@@ -56,6 +56,9 @@ export interface FreeErg {
 }
 
 const clampErg = (w: number) => Math.round(Math.min(ERG_MAX_W, Math.max(ERG_MIN_W, w)));
+const signedW = (w: number) => `${w > 0 ? '+' : w < 0 ? '−' : '±'}${Math.abs(w)} W`;
+const workoutAdjustToast = (s: RunSnapshot) =>
+  s.targetWatts != null ? `Target ${s.targetWatts} W (${signedW(s.offsetW)})` : `Targets ${signedW(s.offsetW)}`;
 
 export interface LiveRide {
   startedAt: number;
@@ -820,8 +823,7 @@ export const useGame = create<GameState>((set, get) => {
             if (!run.adjustable) return toast('Targets are fixed during challenges');
             sendCommands(run.nudgeWatts(5 * dir));
             refresh();
-            const s = run.snapshot();
-            return toast(`Target ${s.targetWatts} W (${s.offsetW >= 0 ? '+' : ''}${s.offsetW} W)`);
+            return toast(workoutAdjustToast(run.snapshot()));
           }
           if (!run && freeErg.on) {
             get().setFreeErg({ watts: freeErg.watts + 5 * dir });
@@ -837,9 +839,9 @@ export const useGame = create<GameState>((set, get) => {
           const dir = a === 'harder' ? 1 : -1;
           if (run) {
             if (!run.adjustable) return toast('Targets are fixed during challenges');
-            sendCommands(run.adjustIntensity(5 * dir));
+            sendCommands(run.nudgeWatts(10 * dir));
             refresh();
-            return toast(`Intensity ${run.snapshot().intensityPct}%`);
+            return toast(workoutAdjustToast(run.snapshot()));
           }
           if (freeErg.on) {
             get().setFreeErg({ watts: freeErg.watts + 10 * dir });

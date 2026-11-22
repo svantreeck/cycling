@@ -69,20 +69,13 @@ export function ChallengeRunner() {
 
       {isWorkout && snap.status !== 'done' && (
         <div className="workout-controls">
-          <button className="chip small" onClick={() => controllerAction('easier')} title="Easier: −5% ( [ key )">
+          <button className="chip small" onClick={() => controllerAction('easier')} title="Easier: −10 W on every target ( [ key; shifting moves 5 W )">
             − Easier
           </button>
-          <span className="adj">
-            Intensity <strong>{snap.intensityPct}%</strong>
-            {snap.offsetW !== 0 && (
-              <>
-                {' '}
-                · {snap.offsetW > 0 ? '+' : ''}
-                {snap.offsetW} W
-              </>
-            )}
+          <span className="adj" title="Your adjustment to every ERG target in this workout">
+            Targets <strong>{snap.offsetW > 0 ? '+' : snap.offsetW < 0 ? '−' : '±'}{Math.abs(snap.offsetW)} W</strong>
           </span>
-          <button className="chip small" onClick={() => controllerAction('harder')} title="Harder: +5% ( ] key )">
+          <button className="chip small" onClick={() => controllerAction('harder')} title="Harder: +10 W on every target ( ] key; shifting moves 5 W )">
             Harder +
           </button>
           <button className="chip small" onClick={() => controllerAction('skip')} title="Skip to the next step (N key)">

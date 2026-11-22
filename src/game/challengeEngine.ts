@@ -35,8 +35,7 @@ export interface RunSnapshot {
   paused: boolean;
   /** workouts only: the rider paused it from a controller or the screen */
   manualPause: boolean;
-  /** workouts only: rider adjustments to ERG targets */
-  intensityPct: number;
+  /** workouts only: the rider's watt adjustment to every ERG target (shifting, harder/easier) */
   offsetW: number;
   result: RunResult | null;
 }
@@ -81,8 +80,7 @@ export class ChallengeRun {
   private needCommand = true;
   private paused = false;
   private manualPause = false;
-  /** workout targets scale (harder/easier) and watt nudge (shifting in ERG) */
-  private intensityPct = 100;
+  /** rider's watt adjustment to ERG targets (shifting and harder/easier both move it, like free-ride ERG) */
   private offsetW = 0;
 
   constructor(challenge: Challenge, ftp: number) {
@@ -113,14 +111,7 @@ export class ChallengeRun {
     return !!this.challenge.workout && this.status !== 'done';
   }
 
-  /** Harder/easier: scale ERG targets in 5% steps (50–150%). */
-  adjustIntensity(deltaPct: number): TrainerCommand[] {
-    if (!this.adjustable) return [];
-    this.intensityPct = Math.min(150, Math.max(50, this.intensityPct + deltaPct));
-    return this.ergRefresh();
-  }
-
-  /** Shifting in ERG: nudge targets by a few watts. */
+  /** Harder/easier or shifting in ERG: move every target by the same watts (−100…+100 W). */
   nudgeWatts(deltaW: number): TrainerCommand[] {
     if (!this.adjustable) return [];
     this.offsetW = Math.max(-100, Math.min(100, this.offsetW + deltaW));
@@ -259,7 +250,6 @@ export class ChallengeRun {
       crackSec: this.lowCadenceMs / 1000,
       paused: this.paused,
       manualPause: this.manualPause,
-      intensityPct: this.intensityPct,
       offsetW: this.offsetW,
       result: this.result,
     };
@@ -273,7 +263,7 @@ export class ChallengeRun {
 
   /** ERG target including the rider's adjustments (always ≥ 0). */
   private targetWatts(pct: number) {
-    return Math.max(0, Math.round((pct / 100) * this.ftp * (this.intensityPct / 100) + this.offsetW));
+    return Math.max(0, Math.round((pct / 100) * this.ftp + this.offsetW));
   }
 
   private isDone() {

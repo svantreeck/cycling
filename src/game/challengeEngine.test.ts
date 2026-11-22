@@ -271,18 +271,19 @@ describe('rider controls', () => {
     return run;
   };
 
-  it('harder/easier scales ERG targets in workouts', () => {
+  it('adjustments move ERG targets by watts, and carry into later steps', () => {
     const run = start(wk);
     expect(run.snapshot().targetWatts).toBe(240);
-    expect(run.adjustIntensity(5)).toEqual([{ type: 'erg', watts: 252 }]);
-    expect(run.snapshot().intensityPct).toBe(105);
-  });
-
-  it('shifting in ERG nudges the target by watts', () => {
-    const run = start(wk);
     expect(run.nudgeWatts(5)).toEqual([{ type: 'erg', watts: 245 }]);
     run.nudgeWatts(5);
     expect(run.snapshot()).toMatchObject({ offsetW: 10, targetWatts: 250 });
+    expect(run.skip()).toEqual([{ type: 'erg', watts: 110 }]); // r1: 100 W + 10 W
+  });
+
+  it('adjustments are clamped to ±100 W', () => {
+    const run = start(wk);
+    for (let i = 0; i < 30; i++) run.nudgeWatts(10);
+    expect(run.snapshot()).toMatchObject({ offsetW: 100, targetWatts: 340 });
   });
 
   it('skip jumps to the next step and can finish the workout', () => {
@@ -310,7 +311,6 @@ describe('rider controls', () => {
   it('challenges stay fixed: no adjustments, skips or pauses', () => {
     const run = start(simple);
     expect(run.adjustable).toBe(false);
-    expect(run.adjustIntensity(5)).toEqual([]);
     expect(run.nudgeWatts(5)).toEqual([]);
     expect(run.skip()).toEqual([]);
     expect(run.setPaused(true)).toEqual([]);
