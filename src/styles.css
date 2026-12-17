@@ -380,3 +380,34 @@ input[type='range'] { padding: 0; }
 .slot-links { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .auto-dismiss { height: 3px; border-radius: 2px; background: var(--accent); margin-top: 10px; transform-origin: left; animation: auto-dismiss linear forwards; }
 @keyframes auto-dismiss { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+
+/* Zwift Click button pictures beside on-screen controls (only for buttons a connected side has). */
+.click-hint { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 22px; height: 22px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #4a4f63, #15171f 70%); border: 1px solid rgba(255, 255, 255, 0.28); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.15); color: #f2f4ff; font-size: 0.7rem; font-weight: 800; line-height: 1; vertical-align: middle; }
+.click-hint.shift { width: 30px; border-radius: 11px; font-size: 0.95rem; }
+.click-hint.side-left .click-hint-glyph { font-size: 0.62rem; }
+.gears .btn, .erg-row .btn, .keep-riding { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.gears .btn .click-hint { font-size: 0.7rem; }
+.gears .btn .click-hint.shift { font-size: 0.95rem; }
+.keep-riding { margin: 0 auto; }
+
+/* Undo and tap-to-jump */
+.chip.undo { background: #3b2a10; color: #ffcc80; animation: toast-in 0.2s ease-out; }
+.timeline.pickable { cursor: pointer; }
+.tl-step.picked { opacity: 1; outline: 2px solid #fff; outline-offset: 1px; }
+.jump-offer { display: flex; gap: 8px; align-items: center; justify-content: center; flex-wrap: wrap; margin-top: 8px; font-size: 0.9rem; }
+.tl-tip { text-align: center; margin-top: 4px; }
+
+/* No controller: the screen is the controller, so make its buttons easy to hit on a tablet mid-effort. */
+.ride.touch .workout-controls { gap: 10px; }
+.ride.touch .workout-controls .chip, .ride.touch .jump-offer .chip { font-size: 1.05rem; padding: 12px 20px; min-height: 52px; }
+.ride.touch .workout-controls .adj { font-size: 1rem; }
+.ride.touch .gears .btn { min-width: 76px; min-height: 60px; font-size: 1.8rem; }
+.ride.touch .erg-row .btn { min-width: 76px; min-height: 52px; font-size: 1.1rem; }
+.ride.touch .timeline.pickable { height: 84px; }
+
+/* Profile: height & weight */
+.setting.body { display: flex; flex-direction: column; gap: 8px; }
+.body-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.body-field { display: inline-flex; align-items: center; gap: 4px; }
+.body-field input { width: 76px; }
+.body-field .unit { color: var(--muted); font-size: 0.85rem; }

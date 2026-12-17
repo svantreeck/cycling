@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { isWebBluetoothAvailable } from '../ble/ftms';
 import { MockTrainer } from '../ble/mockTrainer';
 import { MockController, type ControllerAction } from '../ble/controller';
+import { clickSides } from '../ble/clickButtons';
 import { ZwiftClickController } from '../ble/zwiftClick';
 import { AUTO_RECONNECT_FLAG, isChromeWithFlagOption } from '../ble/remembered';
 import { useGame } from '../store/gameStore';
@@ -357,7 +358,7 @@ function ZwiftClickPanel({ click }: { click: ZwiftClickController }) {
   useGame((s) => s.controllerRev); // re-render on pod changes
   const { connectZwiftClick, disconnectController } = useGame();
   const pods = click.podInfo;
-  const bothSides = pods.filter((p) => p.state === 'connected' || p.state === 'reconnecting').length >= 2 || pods.some((p) => p.side === 'left');
+  const sides = clickSides(pods);
 
   return (
     <div className="zwift">
@@ -383,7 +384,8 @@ function ZwiftClickPanel({ click }: { click: ZwiftClickController }) {
           </div>
         ))}
       </div>
-      {!bothSides && <div className="muted small">Right side only: + shifts up, B shifts down.</div>}
+      {sides.right && !sides.left && <div className="muted small">Right side only: + shifts up, B shifts down. Add the left side to skip (▶) and pause (◀).</div>}
+      {sides.left && !sides.right && <div className="muted small">Left side only: − shifts down, ▲ ▼ harder / easier. Add the right side to shift up.</div>}
     </div>
   );
 }
@@ -401,6 +403,7 @@ export function MockControllerPad() {
     ['pause', 'Pause'],
     ['resume', 'Resume'],
     ['select', 'Select'],
+    ['undo', 'Undo'],
   ];
   return (
     <div className="card sim">

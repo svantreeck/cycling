@@ -32,6 +32,7 @@ const KEY_ACTIONS: Record<string, ControllerAction> = {
   '[': 'easier',
   n: 'skip',
   p: 'pause',
+  u: 'undo',
 };
 
 function useControllerKeys() {

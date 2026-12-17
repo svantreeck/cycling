@@ -1,7 +1,7 @@
 import { Emitter, type Unsubscribe } from './trainer';
 
 /** What a handlebar controller button (or keyboard shortcut) asks the app to do. */
-export type ControllerAction = 'shiftUp' | 'shiftDown' | 'harder' | 'easier' | 'skip' | 'pause' | 'resume' | 'select';
+export type ControllerAction = 'shiftUp' | 'shiftDown' | 'harder' | 'easier' | 'skip' | 'pause' | 'resume' | 'select' | 'undo';
 
 export interface Controller {
   readonly name: string;

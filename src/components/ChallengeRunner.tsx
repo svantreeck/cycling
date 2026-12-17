@@ -1,15 +1,27 @@
 import { CRACK_SEC } from '../game/challengeEngine';
 import { challengeById, fmtDur, roman } from '../game/challenges';
+import { useEffect, useState } from 'react';
 import { useGame } from '../store/gameStore';
+import { ClickHint, useClickSides } from './ClickHint';
 import { stepColor, WorkoutProfile } from './WorkoutProfile';
 
+/** A tapped step waits this long for "Jump" before the offer goes away. */
+const PICK_TIMEOUT_MS = 8000;
+
 export function ChallengeRunner() {
-  const { runSnap: snap, run, abortChallenge, sample, outcome, dismissOutcome, controllerAction } = useGame();
+  const { runSnap: snap, run, abortChallenge, sample, outcome, dismissOutcome, controllerAction, jumpToStep } = useGame();
+  const sides = useClickSides();
+  const [pick, setPick] = useState<number | null>(null);
+  useEffect(() => {
+    if (pick == null) return;
+    const t = setTimeout(() => setPick(null), PICK_TIMEOUT_MS);
+    return () => clearTimeout(t);
+  }, [pick]);
   if (!snap) return null;
   const challenge = run?.challenge ?? challengeById(snap.challengeId);
   if (!challenge) return null;
 
-  if (outcome) return <OutcomeCard onClose={dismissOutcome} />;
+  if (outcome) return <OutcomeCard onClose={dismissOutcome} sides={sides} />;
 
   const { step } = snap;
   const isRamp = challenge.success.kind === 'ramp';
@@ -70,18 +82,25 @@ export function ChallengeRunner() {
       {isWorkout && snap.status !== 'done' && (
         <div className="workout-controls">
           <button className="chip small" onClick={() => controllerAction('easier')} title="Easier: −10 W on every target ( [ key; shifting moves 5 W )">
-            − Easier
+            <ClickHint action="easier" sides={sides} />− Easier
           </button>
           <span className="adj" title="Your adjustment to every ERG target in this workout">
             Targets <strong>{snap.offsetW > 0 ? '+' : snap.offsetW < 0 ? '−' : '±'}{Math.abs(snap.offsetW)} W</strong>
           </span>
           <button className="chip small" onClick={() => controllerAction('harder')} title="Harder: +10 W on every target ( ] key; shifting moves 5 W )">
-            Harder +
+            Harder +<ClickHint action="harder" sides={sides} />
           </button>
-          <button className="chip small" onClick={() => controllerAction('skip')} title="Skip to the next step (N key)">
-            ⏭ Skip
-          </button>
+          {snap.undo ? (
+            <button className="chip small undo" onClick={() => controllerAction('undo')} title={`Go back to where you were in "${snap.undo.label}" (U key)`}>
+              <ClickHint action="undo" sides={sides} />↶ Undo skip
+            </button>
+          ) : (
+            <button className="chip small" onClick={() => controllerAction('skip')} title="Skip to the next step (N key). You can undo it for a few seconds.">
+              <ClickHint action="skip" sides={sides} />⏭ Skip
+            </button>
+          )}
           <button className="chip small" onClick={() => controllerAction(snap.manualPause ? 'resume' : 'pause')} title="Pause / resume (P key)">
+            <ClickHint action="pause" sides={sides} />
             {snap.manualPause ? '▶ Resume' : '⏸ Pause'}
           </button>
         </div>
@@ -98,7 +117,34 @@ export function ChallengeRunner() {
         </div>
       </div>
 
-      <WorkoutProfile steps={challenge.steps} currentIndex={snap.stepIndex} cursorPct={cursorPct} />
+      <WorkoutProfile
+        steps={challenge.steps}
+        currentIndex={snap.stepIndex}
+        cursorPct={cursorPct}
+        pickedIndex={pick ?? undefined}
+        onPick={isWorkout && snap.status !== 'done' ? setPick : undefined}
+      />
+      {pick != null && challenge.steps[pick] && (
+        <div className="jump-offer">
+          <span>
+            {pick === snap.stepIndex ? 'Restart' : 'Jump to'} <strong>{challenge.steps[pick].label}</strong>
+            <span className="muted"> ({fmtDur(challenge.steps[pick].durationSec)})</span>?
+          </span>
+          <button
+            className="chip active"
+            onClick={() => {
+              jumpToStep(pick);
+              setPick(null);
+            }}
+          >
+            {pick === snap.stepIndex ? '↺ Restart step' : pick < snap.stepIndex ? '⏮ Go back' : '⏭ Jump ahead'}
+          </button>
+          <button className="chip" onClick={() => setPick(null)}>
+            Cancel
+          </button>
+        </div>
+      )}
+      {isWorkout && snap.status !== 'done' && pick == null && <div className="muted small tl-tip">Tap the profile to go back or jump to a step.</div>}
 
       <div className="runner-foot">
         <span className="muted small">{next ? `Next: ${next.label} · ${fmtDur(next.durationSec)}` : 'Last step'}</span>
@@ -110,7 +156,7 @@ export function ChallengeRunner() {
   );
 }
 
-function OutcomeCard({ onClose }: { onClose: () => void }) {
+function OutcomeCard({ onClose, sides }: { onClose: () => void; sides: ReturnType<typeof useClickSides> }) {
   const o = useGame((s) => s.outcome)!;
   const ftp = useGame((s) => s.profile.ftp);
   const rateWorkout = useGame((s) => s.rateWorkout);
@@ -156,7 +202,8 @@ function OutcomeCard({ onClose }: { onClose: () => void }) {
         </div>
       )}
       {o.promotion && <div className="promoted">🎖️ Block {o.promotion.block} complete: you're promoted to Rank {roman(o.promotion.rank)}!</div>}
-      <button className="btn primary" onClick={onClose}>
+      <button className="btn primary keep-riding" onClick={onClose}>
+        <ClickHint action="select" sides={sides} />
         Keep riding
       </button>
     </div>

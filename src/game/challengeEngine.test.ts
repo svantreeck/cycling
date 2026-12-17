@@ -297,6 +297,46 @@ describe('rider controls', () => {
     expect(run.done).toBe(true);
   });
 
+  it('undo after a skip returns to the exact spot, even after several quick skips', () => {
+    const run = start(wk); // 1 s into w1
+    run.skip(); // r1
+    run.skip(); // w2
+    expect(run.snapshot().undo).toEqual({ label: 'w1' });
+    expect(run.undoJump()).toEqual([{ type: 'erg', watts: 240 }]);
+    expect(run.snapshot()).toMatchObject({ stepIndex: 1, stepElapsedSec: 1, undo: null });
+    expect(run.undoJump()).toEqual([]); // nothing left to undo
+  });
+
+  it('undo re-opens a workout that a skip into the cool-down marked complete', () => {
+    const run = start(wk);
+    run.jumpTo(4); // cd: passes over w1, r1, w2
+    expect(run.snapshot().result?.passed).toBe(true);
+    run.undoJump();
+    expect(run.snapshot()).toMatchObject({ stepIndex: 1, status: 'running', result: null });
+  });
+
+  it('undo expires after 20 s of riding, but not while stopped', () => {
+    const run = start(wk);
+    run.skip();
+    for (let sec = 12; sec <= 40; sec++) run.update({ t: sec * 1000, power: 0, cadence: 0, speedKph: 0 }); // stopped: clock paused
+    expect(run.snapshot().undo).not.toBeNull();
+    for (let sec = 41; sec <= 62; sec++) run.update({ t: sec * 1000, power: 100, cadence: 90, speedKph: 30 });
+    expect(run.snapshot().undo).toBeNull();
+  });
+
+  it('jumpTo goes back to the start of an earlier step', () => {
+    const run = start(wk);
+    expect(run.jumpTo(0)).toEqual([{ type: 'erg', watts: 100 }]);
+    expect(run.snapshot()).toMatchObject({ stepIndex: 0, stepElapsedSec: 0, undo: { label: 'w1' } });
+  });
+
+  it('challenges stay fixed: no jumps or undo', () => {
+    const run = new ChallengeRun(simple, FTP);
+    run.start();
+    expect(run.jumpTo(3)).toEqual([]);
+    expect(run.undoJump()).toEqual([]);
+  });
+
   it('pause releases the trainer and stops the clock until resumed', () => {
     const run = start(wk);
     expect(run.setPaused(true)).toEqual([{ type: 'free' }]);

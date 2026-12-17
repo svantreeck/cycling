@@ -4,6 +4,8 @@ import { emptyStats, type Stats } from '../game/stats';
 import { initialLevelState, type LevelState } from '../game/xp';
 
 export type SpeedUnit = 'kmh' | 'mph';
+/** How height and weight are shown and entered (stored as cm and kg either way). */
+export type BodyUnit = 'imperial' | 'metric';
 
 export const STORAGE_KEY = 'cyclingquest.profile';
 export const SCHEMA_VERSION = 1;
@@ -50,7 +52,10 @@ export interface Profile {
   completed: Record<string, ChallengeRecord>;
   rides: RideSummary[];
   cosmetics: { kitColor: string };
-  settings: { onboarded: boolean; speedUnit: SpeedUnit };
+  settings: { onboarded: boolean; speedUnit: SpeedUnit; bodyUnit: BodyUnit };
+  /** for road speed: mass and drag (see game/physics.ts) */
+  heightCm: number;
+  weightKg: number;
   /** local date (YYYY-MM-DD) today's-ride bonus was last claimed */
   bonusClaimedOn?: string;
   /** the rider's goal and weekly availability; the coach uses defaults when unset */
@@ -63,6 +68,10 @@ export interface Profile {
   coach?: CoachState;
 }
 
+/** 5'10" and 180 lb */
+export const DEFAULT_HEIGHT_CM = 177.8;
+export const DEFAULT_WEIGHT_KG = 81.65;
+
 export const defaultProfile = (): Profile => ({
   schemaVersion: SCHEMA_VERSION,
   name: 'Rider',
@@ -74,7 +83,9 @@ export const defaultProfile = (): Profile => ({
   stats: emptyStats(),
   promotions: [],
   cosmetics: { kitColor: '#95a5a6' },
-  settings: { onboarded: false, speedUnit: 'kmh' },
+  settings: { onboarded: false, speedUnit: 'kmh', bodyUnit: 'imperial' },
+  heightCm: DEFAULT_HEIGHT_CM,
+  weightKg: DEFAULT_WEIGHT_KG,
 });
 
 /** Read a saved profile, filling any missing fields with defaults. */

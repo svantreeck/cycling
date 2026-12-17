@@ -1,16 +1,15 @@
-import { clampGear, DEFAULT_GEAR, GEAR_COUNT, gearRatio, gradeForGear, MAX_GRADE, MIN_GRADE, virtualSpeedKph } from './gears';
+import { clampGear, DEFAULT_GEAR, GEAR_COUNT, gearRatio, gradeForGear, MAX_GRADE, MIN_GRADE } from './gears';
 
 describe('virtual gears', () => {
   it('gear 12 is the 1:1, flat-road gear', () => {
     expect(DEFAULT_GEAR).toBe(12);
     expect(gearRatio(DEFAULT_GEAR)).toBe(1);
     expect(gradeForGear(DEFAULT_GEAR, 30)).toBe(0);
-    expect(virtualSpeedKph(30, DEFAULT_GEAR)).toBe(30);
   });
 
   it('each shift up covers ~7.5% more road per pedal stroke', () => {
-    expect(virtualSpeedKph(30, DEFAULT_GEAR + 1)).toBeCloseTo(32.25, 2);
-    expect(virtualSpeedKph(30, DEFAULT_GEAR - 1)).toBeCloseTo(27.91, 2);
+    expect(gearRatio(DEFAULT_GEAR + 1)).toBeCloseTo(1.075, 3);
+    expect(gearRatio(DEFAULT_GEAR - 1)).toBeCloseTo(0.9302, 3);
   });
 
   it('a shift is a clear step: higher gears need a steeper grade, more so at speed', () => {

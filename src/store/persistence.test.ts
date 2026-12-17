@@ -1,4 +1,4 @@
-import { STORAGE_KEY, defaultProfile, importProfile, loadProfile, saveProfile } from './persistence';
+import { STORAGE_KEY, defaultProfile, importProfile, loadProfile, migrate, saveProfile } from './persistence';
 
 class MemStorage {
   m = new Map<string, string>();
@@ -28,6 +28,11 @@ describe('persistence', () => {
     expect(p.levels.totalXp).toBe(0);
     st.setItem(STORAGE_KEY, '{not json');
     expect(loadProfile(st)).toEqual(defaultProfile());
+  });
+
+  it("profiles saved before height and weight get 5'10\", 180 lb and imperial units", () => {
+    const old = migrate({ name: 'Old', ftp: 250, settings: { onboarded: true, speedUnit: 'mph' } });
+    expect(old).toMatchObject({ heightCm: 177.8, weightKg: 81.65, settings: { onboarded: true, speedUnit: 'mph', bodyUnit: 'imperial' } });
   });
 
   it('rejects non-profile imports', () => {

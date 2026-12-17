@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { BluetoothTrainer } from '../ble/ftms';
 import { MockTrainer } from '../ble/mockTrainer';
 import { MockController, type Controller, type ControllerAction } from '../ble/controller';
+import { clickButtonFor, clickSides, NO_SIDES } from '../ble/clickButtons';
 import { ZwiftClickController } from '../ble/zwiftClick';
 import { HeartRateMonitor, MockHeartRate, type HeartRateSource, type HrState } from '../ble/heartRate';
 import {
@@ -23,7 +24,8 @@ import { ChallengeRun, type RunResult, type RunSnapshot, type TrainerCommand } f
 import { challengeById, RAMP_TEST, roman, type Challenge, type FitnessSystem } from '../game/challenges';
 import { blockInfo, isPromoted, suggestToday, type Feel } from '../game/coach';
 import { ftpAt, rideMetrics } from '../game/rideMetrics';
-import { clampGear, DEFAULT_GEAR, gradeForGear, virtualSpeedKph } from '../game/gears';
+import { clampGear, DEFAULT_GEAR, gradeForGear } from '../game/gears';
+import { stepSpeed } from '../game/physics';
 import { challengeReward, promotionXp } from '../game/rewards';
 import { addStats, statGains, statLevel, SYSTEMS } from '../game/stats';
 import { addXp, rideXp, type AddXpResult } from '../game/xp';
@@ -132,7 +134,10 @@ interface GameState {
   /** latest heart rate in bpm; null when none has arrived for a few seconds */
   heartRate: number | null;
   /** road speed in the current virtual gear while free riding (sim mode); null in ERG */
+  /** road speed from power and the rider's size (game/physics.ts); null until the trainer sends data */
   virtualKph: number | null;
+  /** the trainer is in free-ride simulation, so the virtual gear sets the resistance */
+  shifting: boolean;
 
   setScreen(s: Screen): void;
   /** Connect a Bluetooth trainer. With `name`, the picker lists only that device (one-tap reconnect). */
@@ -156,7 +161,7 @@ interface GameState {
   dismissCelebration(): void;
   /** Turn free-ride ERG on/off or change its target. Ignored while a challenge controls the trainer. */
   setFreeErg(patch: Partial<FreeErg>): void;
-  updateProfile(patch: Partial<Pick<Profile, 'name' | 'ftp' | 'cosmetics' | 'settings' | 'plan'>>): void;
+  updateProfile(patch: Partial<Pick<Profile, 'name' | 'ftp' | 'cosmetics' | 'settings' | 'plan' | 'heightCm' | 'weightKg'>>): void;
   importJson(json: string): void;
   exportJson(): string;
   resetProfile(): void;
@@ -174,6 +179,8 @@ interface GameState {
   disconnectController(): Promise<void>;
   /** Handle a controller button (or keyboard shortcut). */
   controllerAction(a: ControllerAction): void;
+  /** Workouts: jump to the start of a step (tapped on the profile). Undoable like a skip. */
+  jumpToStep(index: number): void;
   setTodayPick(pick: { suggestionId: string; workoutId: string } | null): void;
 }
 
@@ -224,6 +231,9 @@ const HR_STALE_MS = 5000;
 let lastHrAt = 0;
 /** what the trainer was last told: ERG target or free ride (sim grade), and when the grade was last sent */
 let trainerMode: 'erg' | 'free' = 'free';
+/** virtual road speed (m/s) and the trainer timestamp it was last integrated to */
+let roadMs = 0;
+let lastRoadT: number | null = null;
 let lastGrade: number | null = null;
 let lastGradeAt = 0;
 /** re-send the gear's grade at most this often as speed changes */
@@ -242,8 +252,11 @@ export const useGame = create<GameState>((set, get) => {
       trainerMode = c.type;
       if (c.type === 'erg') {
         t.setErgPower(c.watts).catch((e) => console.warn('Trainer command failed', c, e));
-        set({ virtualKph: null });
-      } else sendGrade(true);
+        set({ shifting: false });
+      } else {
+        set({ shifting: !!t.capabilities.simulation });
+        sendGrade(true);
+      }
     }
   };
 
@@ -345,9 +358,13 @@ export const useGame = create<GameState>((set, get) => {
     const state = get();
     let { profile, ride } = state;
 
-    // In a virtual gear the road speed differs from the trainer's (fixed-gear) speed.
-    const virtualKph = trainerMode === 'free' && state.trainer?.capabilities.simulation ? virtualSpeedKph(sample.speedKph, state.gear) : null;
-    const roadSample = virtualKph != null ? { ...sample, speedKph: virtualKph } : sample;
+    // Road speed comes from power and the rider's size (mass and drag), not the trainer's flywheel, so it's the same
+    // in ERG and in any gear, and builds and fades with momentum.
+    const roadDt = lastRoadT == null ? 0 : Math.min(Math.max(0, sample.t - lastRoadT), MAX_DT_MS) / 1000;
+    lastRoadT = sample.t;
+    roadMs = stepSpeed(roadMs, sample.power, roadDt, profile);
+    const virtualKph = roadMs * 3.6;
+    const roadSample = { ...sample, speedKph: virtualKph };
 
     if (ride) {
       const dt = ride.lastT == null ? 0 : Math.min(Math.max(0, sample.t - ride.lastT), MAX_DT_MS);
@@ -396,6 +413,8 @@ export const useGame = create<GameState>((set, get) => {
   const attach = async (trainer: Trainer, quiet = false) => {
     unsubs.forEach((u) => u());
     unsubs = [];
+    roadMs = 0;
+    lastRoadT = null;
     set((s) => ({ trainer, conn: 'connecting', error: null, freeErg: { ...s.freeErg, on: false } }));
     unsubs.push(trainer.onSample(handleSample));
     unsubs.push(
@@ -405,7 +424,7 @@ export const useGame = create<GameState>((set, get) => {
     );
     try {
       await trainer.connect();
-      set({ conn: 'connected' });
+      set({ conn: 'connected', shifting: trainerMode === 'free' && !!trainer.capabilities.simulation });
       if (trainer instanceof BluetoothTrainer && trainer.identity) {
         rememberTrainer(trainer.identity);
         set({ remembered: loadRemembered() });
@@ -418,6 +437,13 @@ export const useGame = create<GameState>((set, get) => {
   };
 
   let toastTimer: ReturnType<typeof setTimeout> | null = null;
+  /** " · A to undo" when a connected Click side has the A button, so riders learn it. */
+  const undoHint = () => {
+    const c = get().controller;
+    const sides = c instanceof ZwiftClickController ? clickSides(c.podInfo) : NO_SIDES;
+    return clickButtonFor('undo', sides) ? ' · A to undo' : '';
+  };
+
   const toast = (text: string) => {
     if (toastTimer) clearTimeout(toastTimer);
     set({ toast: { text, id: Date.now() } });
@@ -501,6 +527,7 @@ export const useGame = create<GameState>((set, get) => {
     hrmConn: 'disconnected',
     heartRate: null,
     virtualKph: null,
+    shifting: false,
 
     setScreen: (screen) => set({ screen }),
 
@@ -811,6 +838,15 @@ export const useGame = create<GameState>((set, get) => {
 
     setTodayPick: (todayPick) => set({ todayPick }),
 
+    jumpToStep: (index) => {
+      const { run } = get();
+      if (!run?.adjustable) return;
+      sendCommands(run.jumpTo(index));
+      if (run.done) return finalizeRun(run);
+      set({ runSnap: run.snapshot() });
+      toast(`Jumped to ${run.snapshot().step.label}${undoHint()}`);
+    },
+
     controllerAction: (a) => {
       const { run, freeErg, conn, profile, celebrations, outcome, todayPick } = get();
       const refresh = () => set({ runSnap: run!.snapshot() });
@@ -855,7 +891,14 @@ export const useGame = create<GameState>((set, get) => {
           sendCommands(run.skip());
           if (run.done) return finalizeRun(run);
           refresh();
-          return toast(`Skipped to ${run.snapshot().step.label}`);
+          return toast(`Skipped to ${run.snapshot().step.label}${undoHint()}`);
+        }
+        case 'undo': {
+          if (!run) return;
+          if (!run.canUndo) return toast('Nothing to undo');
+          sendCommands(run.undoJump());
+          refresh();
+          return toast(`Back to ${run.snapshot().step.label}`);
         }
         case 'pause':
         case 'resume': {
@@ -870,6 +913,7 @@ export const useGame = create<GameState>((set, get) => {
         case 'select': {
           if (celebrations.length) return get().dismissCelebration();
           if (outcome) return get().dismissOutcome();
+          if (run?.canUndo) return get().controllerAction('undo');
           if (run || conn !== 'connected') return;
           const suggestion = suggestToday({ ...profile });
           const id = todayPick?.suggestionId === suggestion.workout.id ? todayPick.workoutId : suggestion.workout.id;

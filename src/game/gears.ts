@@ -7,7 +7,8 @@
  * depends on how fast you're going and is re-sent as speed changes. A shift then feels like a real one: about a quarter
  * more effort at the same cadence, and much harder to spin out a big gear.
  *
- * Gear 12 is 1:1 with the trainer (virtual speed = trainer speed, flat road). ERG mode ignores gears.
+ * Gear 12 is 1:1 with the trainer (flat road). ERG mode ignores gears. Gears set how riding feels; the speed shown
+ * comes from power and the rider's size (physics.ts), as on a real bike, where a gear changes cadence, not speed.
  */
 
 export const GEAR_COUNT = 24;
@@ -33,9 +34,6 @@ export const clampGear = (g: number) => Math.min(GEAR_COUNT, Math.max(1, Math.ro
 
 /** Virtual road speed ÷ trainer speed for a gear. */
 export const gearRatio = (g: number) => GEAR_STEP ** (clampGear(g) - DEFAULT_GEAR);
-
-/** The road speed this gear gives at the trainer's speed (for display, distance and exports). */
-export const virtualSpeedKph = (trainerKph: number, gear: number) => trainerKph * gearRatio(gear);
 
 /**
  * Grade (percent, 0.1 resolution) to send the trainer so that pedalling at `trainerKph` costs what `gear` would cost

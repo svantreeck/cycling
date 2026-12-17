@@ -37,6 +37,8 @@ export interface RunSnapshot {
   manualPause: boolean;
   /** workouts only: the rider's watt adjustment to every ERG target (shifting, harder/easier) */
   offsetW: number;
+  /** workouts only: set for a short while after a skip or jump, naming the step undo would return to */
+  undo: { label: string } | null;
   result: RunResult | null;
 }
 
@@ -48,6 +50,18 @@ export const CRACK_SEC = 5;
 export const PAUSE_CADENCE = 20;
 /** Ignore gaps longer than this (e.g. Bluetooth hiccup) when integrating time. */
 const MAX_DT_MS = 5000;
+/** A skip or jump can be undone for this many seconds of riding (paused time doesn't count). */
+export const UNDO_WINDOW_SEC = 20;
+
+/** Where the rider was before a skip or jump, so undo can put them back exactly. */
+interface UndoPoint {
+  stepIndex: number;
+  stepElapsedMs: number;
+  status: RunStatus;
+  result: RunResult | null;
+  /** totalElapsedMs when the jump happened */
+  atMs: number;
+}
 
 interface Pt {
   t: number;
@@ -82,6 +96,7 @@ export class ChallengeRun {
   private manualPause = false;
   /** rider's watt adjustment to ERG targets (shifting and harder/easier both move it, like free-ride ERG) */
   private offsetW = 0;
+  private undoPoint: UndoPoint | null = null;
 
   constructor(challenge: Challenge, ftp: number) {
     this.challenge = challenge;
@@ -118,9 +133,63 @@ export class ChallengeRun {
     return this.ergRefresh();
   }
 
-  /** Jump to the next step. */
+  /** Jump to the next step. Can be undone for a while (see undoJump). */
   skip(): TrainerCommand[] {
     if (!this.adjustable) return [];
+    this.saveUndo();
+    return this.advance();
+  }
+
+  /**
+   * Jump to the start of any step. Forward jumps count the steps passed over as finished (as repeated skips
+   * would); backward jumps re-open the workout if it had already been marked complete. Can be undone.
+   */
+  jumpTo(index: number): TrainerCommand[] {
+    if (!this.adjustable || index < 0 || index >= this.challenge.steps.length) return [];
+    this.saveUndo();
+    if (index > this.stepIndex) {
+      let cmds: TrainerCommand[] = [];
+      while (this.stepIndex < index && !this.done) cmds = this.advance();
+      return cmds;
+    }
+    this.stepIndex = index;
+    this.stepElapsedMs = 0;
+    this.lowCadenceMs = 0;
+    if (this.challenge.steps.slice(index).some(isScored)) {
+      this.result = null;
+      this.status = 'running';
+    }
+    return [this.currentCommand()];
+  }
+
+  /** True while the last skip or jump can still be undone. */
+  get canUndo() {
+    return this.undoPoint != null && this.status !== 'done' && this.totalElapsedMs - this.undoPoint.atMs < UNDO_WINDOW_SEC * 1000;
+  }
+
+  /** Put the rider back exactly where they were before the last skip or jump. */
+  undoJump(): TrainerCommand[] {
+    if (!this.adjustable || !this.canUndo) return [];
+    const u = this.undoPoint!;
+    this.undoPoint = null;
+    this.stepIndex = u.stepIndex;
+    this.stepElapsedMs = u.stepElapsedMs;
+    this.status = u.status;
+    this.result = u.result;
+    this.lowCadenceMs = 0;
+    return [this.currentCommand()];
+  }
+
+  private saveUndo() {
+    // Undoing a chain of quick skips goes all the way back to where the first one started.
+    if (this.canUndo) {
+      this.undoPoint!.atMs = this.totalElapsedMs;
+      return;
+    }
+    this.undoPoint = { stepIndex: this.stepIndex, stepElapsedMs: this.stepElapsedMs, status: this.status, result: this.result, atMs: this.totalElapsedMs };
+  }
+
+  private advance(): TrainerCommand[] {
     const finished = this.currentStep;
     this.stepElapsedMs = 0;
     this.lowCadenceMs = 0;
@@ -251,6 +320,7 @@ export class ChallengeRun {
       paused: this.paused,
       manualPause: this.manualPause,
       offsetW: this.offsetW,
+      undo: this.canUndo ? { label: this.challenge.steps[this.undoPoint!.stepIndex].label } : null,
       result: this.result,
     };
   }
@@ -321,9 +391,7 @@ export class ChallengeRun {
     const rule = this.challenge.success;
     if (rule.kind === 'ramp' && step.kind === 'work') this.rampStepsCompleted += 1;
 
-    const remainingScored = this.challenge.steps
-      .slice(this.stepIndex + 1)
-      .some((s) => s.kind === 'work' || s.kind === 'rest' || s.kind === 'effort');
+    const remainingScored = this.challenge.steps.slice(this.stepIndex + 1).some(isScored);
     if (this.result || remainingScored) return;
 
     // That was the last scored step.
@@ -433,3 +501,6 @@ export class ChallengeRun {
     }
   }
 }
+
+/** Steps that count towards a challenge's result (warm-ups and cool-downs don't). */
+const isScored = (s: Step) => s.kind === 'work' || s.kind === 'rest' || s.kind === 'effort';

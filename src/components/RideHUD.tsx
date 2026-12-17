@@ -8,13 +8,14 @@ import { ERG_MAX_W, ERG_MIN_W, useGame } from '../store/gameStore';
 import { convertDistance, convertSpeed, distanceLabel, speedLabel } from '../units';
 import { Avatar } from './Avatar';
 import { ChallengeRunner } from './ChallengeRunner';
+import { ClickHint, useClickSides, useTouchOnly } from './ClickHint';
 import { CoachNotesCard, RideCheckIn } from './CoachNotes';
 import { ConnectPanel, SimControls } from './ConnectPanel';
 import { RideExport } from './RideExport';
 import { XPBar } from './XPBar';
 
 export function RideScreen() {
-  const { sample, ride, profile, startRide, endRide, runSnap, run, conn, lastRide, setScreen, updateProfile, freeErg, hrm, hrmConn, heartRate, virtualKph, gear } = useGame();
+  const { sample, ride, profile, startRide, endRide, runSnap, run, conn, lastRide, setScreen, updateProfile, freeErg, hrm, hrmConn, heartRate, virtualKph, gear, shifting } = useGame();
   const speedKph = virtualKph ?? sample?.speedKph ?? 0;
   const maxHr = useMemo(() => estimateMaxHr(profile.rides), [profile.rides]);
   const hrZone = heartRate != null ? hrZoneFor(heartRate, maxHr) : null;
@@ -23,9 +24,10 @@ export function RideScreen() {
   const power = sample?.power ?? 0;
   const zone = zoneFor(power, profile.ftp);
   const pctFtp = Math.round((power / profile.ftp) * 100);
+  const touchOnly = useTouchOnly();
 
   return (
-    <div className="ride">
+    <div className={`ride ${touchOnly ? 'touch' : ''}`}>
       {conn !== 'connected' && <ConnectPanel />}
 
       <div className="ride-stage" style={{ ['--zone' as string]: zone.color }}>
@@ -71,7 +73,7 @@ export function RideScreen() {
           label="Speed"
           value={convertSpeed(speedKph, unit).toFixed(1)}
           unit={speedLabel(unit)}
-          sub={virtualKph != null ? `gear ${gear}` : undefined}
+          sub={shifting ? `gear ${gear}` : undefined}
           onClick={toggleUnit}
           title={`Tap to switch to ${unit === 'kmh' ? 'mph' : 'km/h'}`}
         />
@@ -123,6 +125,7 @@ const ERG_STEP = 10;
 /** Free-ride trainer mode: Sim (rider controls effort with gears) or ERG (trainer holds a wattage). */
 function ErgControl() {
   const { trainer, conn, freeErg, setFreeErg, profile } = useGame();
+  const sides = useClickSides();
   const [draft, setDraft] = useState(String(freeErg.watts));
   useEffect(() => setDraft(String(freeErg.watts)), [freeErg.watts]);
 
@@ -153,7 +156,7 @@ function ErgControl() {
       {freeErg.on ? (
         <div className="erg-row">
           <button className="btn" onClick={() => setFreeErg({ watts: freeErg.watts - ERG_STEP })}>
-            −{ERG_STEP}
+            <ClickHint action="easier" sides={sides} />−{ERG_STEP}
           </button>
           <label className="erg-input">
             <input
@@ -170,6 +173,7 @@ function ErgControl() {
           </label>
           <button className="btn" onClick={() => setFreeErg({ watts: freeErg.watts + ERG_STEP })}>
             +{ERG_STEP}
+            <ClickHint action="harder" sides={sides} />
           </button>
           <span className="muted small">{Math.round((freeErg.watts / profile.ftp) * 100)}% FTP</span>
         </div>
@@ -232,10 +236,11 @@ function ZoneBar({ power, ftp }: { power: number; ftp: number }) {
 /** Virtual gear shifter (− / gear / +), used in Sim mode and in workout steps that aren't under ERG. */
 function GearShifter() {
   const { gear, controllerAction, controllerConn } = useGame();
+  const sides = useClickSides();
   return (
     <div className="gears">
       <button className="btn" onClick={() => controllerAction('shiftDown')} disabled={gear <= 1} aria-label="Shift down">
-        −
+        <ClickHint action="shiftDown" sides={sides} />−
       </button>
       <div className="gear-display">
         <span className="muted small">Virtual gear</span>
@@ -247,7 +252,7 @@ function GearShifter() {
         </div>
       </div>
       <button className="btn" onClick={() => controllerAction('shiftUp')} disabled={gear >= GEAR_COUNT} aria-label="Shift up">
-        +
+        +<ClickHint action="shiftUp" sides={sides} />
       </button>
       <span className="muted small gear-hint">
         {controllerConn === 'connected' ? 'Shift with your controller' : 'Shift with the − / + keys'}

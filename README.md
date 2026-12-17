@@ -18,8 +18,14 @@ or a subscription.
   FTP ramp test. Passing it promotes you to the next rank.
 - **Over 40 structured workouts:** Zone 2, tempo, sweet spot, threshold, VO₂max, anaerobic and sprint sessions, plus
   pass/fail challenges. The trainer holds the target watts (ERG mode). Workouts adapt to how hard you say they felt.
-- **Free ride with virtual gears:** 24 virtual gears that behave like a real cassette. Each shift changes how far a pedal stroke takes you, and the speed shown follows. Shift them with a Zwift Click or
-  the keyboard.
+- **Free ride with virtual gears:** 24 virtual gears that behave like a real cassette. Each shift changes how hard
+  each pedal stroke is. Shift them with a Zwift Click or the keyboard.
+- **Realistic speed:** your speed comes from your power, height and weight (rolling resistance, air drag and
+  momentum on a flat road), so it builds and fades like a real bike.
+- **Zwift Click hints:** on-screen controls show the Click button that does the same thing, for whichever sides are
+  connected. With no controller, the controls get bigger for tapping on a tablet.
+- **Undo a skip:** for 20 seconds after a skip, tap Undo (or press A or U) to go back to where you were. Tap the
+  workout profile to go back or jump to any step.
 - **Heart rate:** pair a Bluetooth heart-rate monitor to see it live during rides. Average and max appear in the ride
   summary, and heart rate is included in exported rides.
 - **Export your rides:** each ride is recorded second by second and can be exported as a `.tcx` file. Upload it to
