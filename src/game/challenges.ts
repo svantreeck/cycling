@@ -8,6 +8,8 @@ export interface Step {
   mode: StepMode;
   /** ERG target as % of FTP (erg steps), or a guide target for free steps */
   targetPctFtp?: number;
+  /** a short how-to shown on the ride screen during this step (the first ride and the ramp test) */
+  tip?: string;
 }
 
 export type SuccessRule =
@@ -139,7 +141,14 @@ export const RAMP_TEST: Challenge = {
   xpReward: 150,
   repeatable: true,
   steps: [
-    { label: 'Easy spin', kind: 'warmup', durationSec: 180, mode: 'erg', targetPctFtp: 45 },
+    {
+      label: 'Easy spin',
+      kind: 'warmup',
+      durationSec: 180,
+      mode: 'erg',
+      targetPctFtp: 45,
+      tip: "How the ramp works: after this easy spin the target rises every minute. Keep pedalling until you can't hold it, then tap I'm done (it appears once the ramp starts). Your FTP is 75% of your best minute.",
+    },
     ...Array.from({ length: RAMP_MAX_STEPS }, (_, i): Step => ({
       label: `Ramp step ${i + 1}`,
       kind: 'work',
@@ -482,7 +491,40 @@ function withRungs(list: Challenge[]): Challenge[] {
 
 export const WORKOUTS: Challenge[] = withRungs(CATALOG);
 
+const tipStep = (label: string, kind: StepKind, min: number, pct: number, tip: string): Step => ({
+  label,
+  kind,
+  durationSec: min * 60,
+  mode: 'erg',
+  targetPctFtp: pct,
+  tip,
+});
+
+/**
+ * The very first ride: 20 easy minutes that show how the ride screen works, step by step, before the Ramp Test.
+ * It isn't on any ladder; the coach suggests it once, to a new rider with no FTP yet.
+ */
+export const FIRST_SPIN: Challenge = workout(
+  'first-spin',
+  'First Spin',
+  'endurance',
+  'Getting started',
+  [],
+  'Twenty easy minutes to learn the ride screen: the walls, the quest log, adjusting the targets and the workout map. The Ramp Test comes next.',
+  [
+    tipStep('Warm up', 'warmup', 3, 50, 'Welcome! Just pedal: the trainer sets the resistance, so your watts stay on target in any gear. The walls beside the road show the target: knee height is easy, head height is hard.'),
+    tipStep('Warm up', 'warmup', 2, 60, 'The quest log (top left) tracks this workout, the loop and the waystones. Each waystone you pass lights up for XP.'),
+    tipStep('Try a block', 'work', 2, 75, 'Too hard or too easy? Tap +5 W or −5 W on the right: it moves every target in the workout.'),
+    tipStep('Easy', 'rest', 2, 55, 'Tap the workout strip (bottom left) to see the whole workout and jump to any step. Skip moves on to the next one.'),
+    tipStep('Try a block', 'work', 2, 80, 'View changes the camera. With a Zwift Click, its buttons do all of this from the handlebars.'),
+    tipStep('Easy', 'rest', 2, 55, 'Stop pedalling and the ride pauses by itself. Pause holds the workout clock for you.'),
+    tipStep('Steady', 'work', 4, 65, "Nearly there. Next time the coach suggests the Ramp Test: it finds your FTP, so every workout's targets fit you."),
+    tipStep('Cool down', 'cooldown', 3, 50, "At the end you choose: end the ride or keep riding. Then your summary, with export to Strava."),
+  ],
+);
+
 export function challengeById(id: string): Challenge | undefined {
+  if (id === FIRST_SPIN.id) return FIRST_SPIN;
   return CHALLENGES.find((c) => c.id === id) ?? WORKOUTS.find((c) => c.id === id);
 }
 

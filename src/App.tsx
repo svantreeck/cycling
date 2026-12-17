@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo } from 'react';
 import type { ControllerAction } from './ble/controller';
 import { ChallengeBoard } from './components/ChallengeBoard';
 import { Avatar, type Mood } from './components/Avatar';
@@ -10,6 +10,7 @@ import { StatsPanel } from './components/StatsPanel';
 import { TodayCard } from './components/TodayCard';
 import { WeekCard } from './components/WeekCard';
 import { RideView } from './components/ride/RideView';
+import { Setup } from './components/Setup';
 import { XPBar } from './components/XPBar';
 import { tierFor } from './game/avatarTiers';
 import { roman } from './game/challenges';
@@ -105,7 +106,7 @@ export default function App() {
         <DevicesModal />
         <CelebrationModal />
         <ActionToast />
-        {!profile.settings.onboarded && <Onboarding />}
+        {!profile.settings.onboarded && <Setup />}
       </div>
     </>
   );
@@ -165,46 +166,6 @@ function Home() {
       </div>
       <SimControls />
       <MockControllerPad />
-    </div>
-  );
-}
-
-function Onboarding() {
-  const { profile, updateProfile } = useGame();
-  const [name, setName] = useState(profile.name === 'Rider' ? '' : profile.name);
-  const [ftp, setFtp] = useState('');
-  const ftpNum = Math.round(+ftp);
-  return (
-    <div className="modal-backdrop">
-      <div className="modal">
-        <h2>Welcome to Cadence Quest ⚡</h2>
-        <p>
-          You earn XP for every minute you ride, and more in harder zones. Set a goal and the coach suggests a ride each
-          day. Train in 4-week blocks and pass the FTP retest at the end of each one to get promoted. Your avatar gets new gear
-          as you level up.
-        </p>
-        <label>
-          Rider name
-          <input autoFocus value={name} placeholder="Rider" onChange={(e) => setName(e.target.value)} />
-        </label>
-        <label>
-          FTP (watts)
-          <input type="number" value={ftp} placeholder="200" onChange={(e) => setFtp(e.target.value)} />
-          <span className="muted small">Don't know it? Leave it blank (200 W is used) and take the Ramp Test first.</span>
-        </label>
-        <button
-          className="btn primary"
-          onClick={() =>
-            updateProfile({
-              name: name.trim() || 'Rider',
-              ftp: ftpNum >= 50 && ftpNum <= 600 ? ftpNum : 200,
-              settings: { ...profile.settings, onboarded: true },
-            })
-          }
-        >
-          Let's ride
-        </button>
-      </div>
     </div>
   );
 }

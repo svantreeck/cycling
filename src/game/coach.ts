@@ -1,4 +1,4 @@
-import { RAMP_TEST, WORKOUTS, challengeById, roman, totalDurationSec, type Challenge, type WorkoutCategory } from './challenges';
+import { FIRST_SPIN, RAMP_TEST, WORKOUTS, challengeById, roman, totalDurationSec, type Challenge, type WorkoutCategory } from './challenges';
 import { coachInsights, isCadenceInsight, type Insight } from './insights';
 import type { RideMetrics } from './rideMetrics';
 
@@ -147,7 +147,7 @@ export const WEEKDAY_MAX_MIN = 75;
 export const WEEKEND_MAX_MIN = 120;
 const SHORT_MIN = 35;
 
-export type SuggestionKind = 'test' | 'rest' | 'recovery' | 'endurance' | 'hard';
+export type SuggestionKind = 'intro' | 'test' | 'rest' | 'recovery' | 'endurance' | 'hard';
 
 export interface Suggestion {
   workout: Challenge;
@@ -432,6 +432,15 @@ export function suggestToday(p: CoachProfile, now = Date.now()): Suggestion {
   const recovery = challengeById('wk-recovery-30')!;
   const daysToEvent = plan?.goal === 'event' && plan.eventDate ? dayIndex(parseDate(plan.eventDate)) - today : null;
 
+  // 0. A brand-new rider with no FTP: an easy First Spin to learn the ride screen before a maximal test.
+  if (p.ftpHistory.length === 0 && p.rides.length === 0 && (p.completed[RAMP_TEST.id]?.count ?? 0) === 0) {
+    return {
+      workout: FIRST_SPIN,
+      kind: 'intro',
+      reason: 'Start with 20 easy minutes to learn the ride screen. Tips show up as you go. Next time, the Ramp Test finds your FTP.',
+    };
+  }
+
   // 1. Untested FTP: every target depends on it.
   if (p.ftpHistory.length === 0 && (p.completed[RAMP_TEST.id]?.count ?? 0) === 0) {
     return {
@@ -589,6 +598,8 @@ export interface Swaps {
 }
 
 export function swapsFor(c: Challenge): Swaps {
+  // the First Spin's only alternative is going straight to the test
+  if (c.id === FIRST_SPIN.id) return { shorter: null, easier: null, harder: RAMP_TEST };
   if (!c.workout) {
     // The ramp test: the only alternative is an easy ride.
     return { shorter: null, easier: challengeById('wk-z2-45') ?? null, harder: null };

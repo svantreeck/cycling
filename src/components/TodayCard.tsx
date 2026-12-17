@@ -9,6 +9,7 @@ import { FtpNudge } from './CoachNotes';
 import { WorkoutProfile } from './WorkoutProfile';
 
 const KIND_LABEL: Record<SuggestionKind, string> = {
+  intro: 'First ride',
   test: 'FTP test',
   rest: 'Rest day',
   recovery: 'Recovery',

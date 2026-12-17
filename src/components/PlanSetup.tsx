@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { DEFAULT_MINUTES_BY_DAY, GOALS, hardPerWeek, weeklyTargetTss, type GoalId, type TrainingPlan } from '../game/coach';
 import { localDate, useGame } from '../store/gameStore';
 
@@ -8,7 +8,36 @@ const DAY_ORDER = [1, 2, 3, 4, 5, 6, 0];
 const MINUTE_OPTIONS = [0, 30, 45, 60, 75, 90, 120];
 const GOAL_ICON: Record<GoalId, string> = { fitness: '💪', base: '🫁', ftp: '📈', event: '🏁' };
 
+/** The plan editor in its own window (Home, Profile). */
 export function PlanSetup({ onClose }: { onClose: () => void }) {
+  return (
+    <div className="modal-backdrop" onClick={onClose}>
+      <div className="modal plan-setup" onClick={(e) => e.stopPropagation()}>
+        <h2>Your training plan</h2>
+        <PlanForm onSaved={onClose} onCancel={onClose} />
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Goal, riding days and the weekly summary, with Save and a second button (Cancel, or Skip in the first-run setup).
+ * The actions sit in a `.modal-foot`, so they stay in view inside a scrolling modal.
+ */
+export function PlanForm({
+  onSaved,
+  onCancel,
+  saveLabel = 'Save plan',
+  cancelLabel = 'Cancel',
+  extra,
+}: {
+  onSaved: () => void;
+  onCancel: () => void;
+  saveLabel?: string;
+  cancelLabel?: string;
+  /** more actions for the bottom row (the setup's Back) */
+  extra?: ReactNode;
+}) {
   const { profile, updateProfile } = useGame();
   const existing = profile.plan;
   const [goal, setGoal] = useState<GoalId>(existing?.goal ?? 'fitness');
@@ -24,84 +53,82 @@ export function PlanSetup({ onClose }: { onClose: () => void }) {
   const setDay = (i: number, m: number) => setMinutes((ms) => ms.map((x, j) => (j === i ? m : x)));
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal plan-setup" onClick={(e) => e.stopPropagation()}>
-        <h2>Your training plan</h2>
-        <p className="muted">Pick a goal and tell the coach when you can ride. It will suggest a ride each day and adapt as you go.</p>
+    <>
+      <p className="muted">Pick a goal and tell the coach when you can ride. It will suggest a ride each day and adapt as you go.</p>
 
-        <h3>Goal</h3>
-        <div className="goal-grid">
-          {(Object.keys(GOALS) as GoalId[]).map((g) => (
-            <button key={g} className={`goal ${goal === g ? 'active' : ''}`} onClick={() => setGoal(g)}>
-              <span className="goal-icon">{GOAL_ICON[g]}</span>
-              <strong>{GOALS[g].name}</strong>
-              <span className="muted small">{GOALS[g].blurb}</span>
-            </button>
-          ))}
-        </div>
-        {goal === 'event' && (
-          <label>
-            Event date
-            <input type="date" value={eventDate} min={localDate()} onChange={(e) => setEventDate(e.target.value)} />
-            {!eventOk && <span className="muted small">Choose a date in the future.</span>}
-          </label>
-        )}
+      <h3>Goal</h3>
+      <div className="goal-grid">
+        {(Object.keys(GOALS) as GoalId[]).map((g) => (
+          <button key={g} className={`goal ${goal === g ? 'active' : ''}`} onClick={() => setGoal(g)}>
+            <span className="goal-icon">{GOAL_ICON[g]}</span>
+            <strong>{GOALS[g].name}</strong>
+            <span className="muted small">{GOALS[g].blurb}</span>
+          </button>
+        ))}
+      </div>
+      {goal === 'event' && (
+        <label>
+          Event date
+          <input type="date" value={eventDate} min={localDate()} onChange={(e) => setEventDate(e.target.value)} />
+          {!eventOk && <span className="muted small">Choose a date in the future.</span>}
+        </label>
+      )}
 
-        <h3>When can you ride?</h3>
-        <div className="avail">
-          {DAY_ORDER.map((i) => (
-            <div key={i} className="avail-row">
-              <span className="avail-day">{DAY_NAMES[i]}</span>
-              <div className="avail-opts">
-                {MINUTE_OPTIONS.map((m) => (
-                  <button key={m} className={`chip small ${minutes[i] === m ? 'active' : ''}`} onClick={() => setDay(i, m)}>
-                    {fmtMinutes(m)}
-                  </button>
-                ))}
-              </div>
+      <h3>When can you ride?</h3>
+      <div className="avail">
+        {DAY_ORDER.map((i) => (
+          <div key={i} className="avail-row">
+            <span className="avail-day">{DAY_NAMES[i]}</span>
+            <div className="avail-opts">
+              {MINUTE_OPTIONS.map((m) => (
+                <button key={m} className={`chip small ${minutes[i] === m ? 'active' : ''}`} onClick={() => setDay(i, m)}>
+                  {fmtMinutes(m)}
+                </button>
+              ))}
             </div>
-          ))}
-        </div>
+          </div>
+        ))}
+      </div>
 
-        <div className="plan-summary">
-          {ridingDays === 0 ? (
-            'Pick at least one riding day.'
-          ) : (
-            <>
-              {ridingDays} riding days · {hours.toFixed(hours % 1 ? 1 : 0)} h a week · {hardPerWeek(draft)} key workout{hardPerWeek(draft) > 1 ? 's' : ''} a week ·
-              weekly goal <strong>{weeklyTargetTss(draft)} TSS</strong>
-            </>
-          )}
-        </div>
+      <div className="plan-summary">
+        {ridingDays === 0 ? (
+          'Pick at least one riding day.'
+        ) : (
+          <>
+            {ridingDays} riding days · {hours.toFixed(hours % 1 ? 1 : 0)} h a week · {hardPerWeek(draft)} key workout{hardPerWeek(draft) > 1 ? 's' : ''} a week ·
+            weekly goal <strong>{weeklyTargetTss(draft)} TSS</strong>
+          </>
+        )}
+      </div>
 
-        <div className="modal-foot">
+      <div className="modal-foot">
+        <button
+          className="btn primary"
+          disabled={!valid}
+          onClick={() => {
+            updateProfile({ plan: draft });
+            onSaved();
+          }}
+        >
+          {saveLabel}
+        </button>
+        <button className="btn" onClick={onCancel}>
+          {cancelLabel}
+        </button>
+        {existing && (
           <button
-            className="btn primary"
-            disabled={!valid}
+            className="btn danger"
             onClick={() => {
-              updateProfile({ plan: draft });
-              onClose();
+              updateProfile({ plan: undefined });
+              onSaved();
             }}
           >
-            Save plan
+            Remove plan
           </button>
-          <button className="btn" onClick={onClose}>
-            Cancel
-          </button>
-          {existing && (
-            <button
-              className="btn danger"
-              onClick={() => {
-                updateProfile({ plan: undefined });
-                onClose();
-              }}
-            >
-              Remove plan
-            </button>
-          )}
-        </div>
+        )}
+        {extra}
       </div>
-    </div>
+    </>
   );
 }
 

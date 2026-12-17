@@ -1,0 +1,19 @@
+import { useGame } from './gameStore';
+import { defaultProfile } from './persistence';
+
+describe('updateProfile and the FTP history', () => {
+  beforeEach(() => useGame.setState({ profile: defaultProfile() }));
+
+  it('records a first FTP entered by hand, even when it matches the default', () => {
+    const before = useGame.getState().profile.ftp;
+    useGame.getState().updateProfile({ ftp: before });
+    expect(useGame.getState().profile.ftpHistory.map((h) => h.ftp)).toEqual([before]);
+  });
+
+  it('records each change once and ignores re-saving the same value', () => {
+    useGame.getState().updateProfile({ ftp: 245 });
+    useGame.getState().updateProfile({ ftp: 245 });
+    useGame.getState().updateProfile({ ftp: 250 });
+    expect(useGame.getState().profile.ftpHistory.map((h) => h.ftp)).toEqual([245, 250]);
+  });
+});

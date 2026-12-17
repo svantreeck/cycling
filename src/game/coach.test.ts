@@ -74,10 +74,20 @@ describe('isHardRide', () => {
 });
 
 describe('suggestToday', () => {
-  it('asks an untested rider to take the ramp test', () => {
+  it('starts a brand-new rider with no FTP on the First Spin', () => {
     const s = suggestToday({ ftp: 200, ftpHistory: [], completed: {}, rides: [] }, WED);
+    expect(s.kind).toBe('intro');
+    expect(s.workout.id).toBe('first-spin');
+  });
+
+  it('asks an untested rider who has ridden to take the ramp test', () => {
+    const s = suggestToday({ ftp: 200, ftpHistory: [], completed: {}, rides: [ride(WED, 1, { id: 'first-spin', tss: 15 })] }, WED);
     expect(s.kind).toBe('test');
     expect(s.workout.id).toBe('ramp-test');
+  });
+
+  it('the First Spin swaps up to the ramp test and has no easier or shorter version', () => {
+    expect(swapsFor(challengeById('first-spin')!)).toEqual({ shorter: null, easier: null, harder: challengeById('ramp-test') });
   });
 
   it('starts a new rider with easy Zone 2', () => {

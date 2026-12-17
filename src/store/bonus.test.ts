@@ -1,4 +1,4 @@
-import { RAMP_TEST } from '../game/challenges';
+import { FIRST_SPIN } from '../game/challenges';
 import { localDate, todayBonusId } from './gameStore';
 import { defaultProfile, type Profile } from './persistence';
 
@@ -6,8 +6,8 @@ const NOW = new Date(2026, 10, 17, 18, 0).getTime();
 const tested = (): Profile => ({ ...defaultProfile(), ftpHistory: [{ at: NOW - 30 * 86400000, ftp: 220 }] });
 
 describe("today's ride bonus", () => {
-  it("goes to the coach's suggestion (the ramp test for an untested rider)", () => {
-    expect(todayBonusId(defaultProfile(), null, NOW)).toBe(RAMP_TEST.id);
+  it("goes to the coach's suggestion (the First Spin for a brand-new rider)", () => {
+    expect(todayBonusId(defaultProfile(), null, NOW)).toBe(FIRST_SPIN.id);
   });
 
   it('follows a swap picked on the Today card', () => {

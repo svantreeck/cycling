@@ -8,6 +8,8 @@ or a subscription.
 
 ## What it does
 
+- **A guided start:** a short setup (about you, your plan, your trainer) leads to a 20-minute First Spin with on-screen
+  tips. The Ramp Test that finds your FTP comes next. If you already know your FTP, the coach goes straight to training.
 - **Levels and an avatar that gears up:** every minute you ride earns XP, and harder zones earn more. Your avatar's bike
   and kit improve as you level up, and it looks fresh or worn out depending on your recent training load.
 - **Fitness stats:** Endurance, Tempo, Threshold, VO₂max and Anaerobic level up based on time spent in each power zone.
@@ -66,10 +68,11 @@ Cadence Quest needs **Web Bluetooth**:
    - The left side may need to be unlocked by the Zwift app every so often. Without that it stops after about a minute,
      and Cadence Quest reconnects it automatically.
 4. Optional: connect a heart-rate monitor. Wear it first so it wakes up.
-5. Next time, the app remembers your devices and offers one-tap **Reconnect** buttons. Chrome can also reconnect them
+5. Next time, the app remembers your devices, and the Today card on Home offers one-tap **Reconnect** buttons. Chrome can also reconnect them
    automatically if you enable `chrome://flags/#enable-web-bluetooth-new-permissions-backend`.
 
-There's also a built-in **simulator** (trainer and controller) if you want to look around without a bike.
+There's also a built-in **simulator** (trainer, controller and heart rate) if you want to look around without a bike. Its
+buttons show in browsers without Bluetooth; elsewhere, open the app once with `?dev` to show them (`?dev=0` hides them again).
 
 ## Your data
 

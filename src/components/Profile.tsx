@@ -257,7 +257,7 @@ export function ProfileScreen() {
 }
 
 /** Height and weight, in feet/inches and pounds or centimetres and kilograms. Saved as you type valid values. */
-function BodyFields() {
+export function BodyFields() {
   const { profile, updateProfile } = useGame();
   const metric = profile.settings.bodyUnit === 'metric';
   const { ft, inch } = cmToFtIn(profile.heightCm);
@@ -331,7 +331,7 @@ function BodyFields() {
 }
 
 /** A row of choices where one is picked, styled as a gold segmented control. */
-function Segmented<T extends string | number>({ label, value, options, onPick }: { label: string; value: T; options: { value: T; label: string }[]; onPick: (v: T) => void }) {
+export function Segmented<T extends string | number>({ label, value, options, onPick }: { label: string; value: T; options: { value: T; label: string }[]; onPick: (v: T) => void }) {
   return (
     <div className="segmented" role="radiogroup" aria-label={label}>
       {options.map((o) => (

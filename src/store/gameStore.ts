@@ -819,7 +819,8 @@ export const useGame = create<GameState>((set, get) => {
 
     updateProfile: (patch) => {
       const next = { ...get().profile, ...patch };
-      if (patch.ftp != null && patch.ftp !== get().profile.ftp) {
+      // a new FTP, or a first one entered by hand (even if it matches the 200 W default), goes into the history
+      if (patch.ftp != null && (patch.ftp !== get().profile.ftp || get().profile.ftpHistory.length === 0)) {
         next.ftpHistory = [...next.ftpHistory, { at: Date.now(), ftp: patch.ftp }];
       }
       persist(next);
