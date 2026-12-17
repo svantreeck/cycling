@@ -1,0 +1,63 @@
+import { getRoute, routeAt, ROUTE_IDS } from '../game/routes';
+import { blocked, crowdZones, planLandmarks, POND_BANK_M, ROAD_CLEAR_M, SCENERY } from './landmarkPlan';
+import { gridHeightAt, Terrain, terrainGrid } from './terrain';
+import { GRID_LOW_M } from './world';
+
+describe.each(ROUTE_IDS)('%s landmarks', (id) => {
+  const route = getRoute(id);
+  const terrain = new Terrain(route);
+  const plan = planLandmarks(route, terrain);
+
+  it('finds a place for every landmark the route lists', () => {
+    expect(plan.map((p) => p.kind)).toEqual(SCENERY[id].points.map((s) => s.kind));
+  });
+
+  it('keeps every landmark clear of the road, on every stretch of the loop', () => {
+    for (const p of plan) expect(terrain.nearest(p.x, p.z).dist).toBeGreaterThan(p.r + ROAD_CLEAR_M);
+  });
+
+  it('never puts two landmarks on the same ground', () => {
+    for (const a of plan) for (const b of plan) if (a !== b) expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeGreaterThan(a.r + b.r);
+  });
+
+  it('stands each one near where the route lists it, so they stay spread round the loop', () => {
+    SCENERY[id].points.forEach((s, i) => expect(Math.abs(plan[i].d - s.d)).toBeLessThanOrEqual(100));
+  });
+
+  it('keeps trees off them', () => {
+    for (const p of plan) expect(blocked(plan, p.x, p.z)).toBe(true);
+    const road = routeAt(route, 0);
+    expect(blocked(plan, road.x, road.z)).toBe(false);
+  });
+
+  it('digs each pond below its water, with a bank that never reaches over the road', () => {
+    const dug = new Terrain(route);
+    const ponds = plan.filter((p) => p.kind === 'pond');
+    for (const p of ponds) dug.addBasin({ x: p.x, z: p.z, r: p.size!, level: p.level!, bank: POND_BANK_M });
+    for (const p of ponds) {
+      expect(dug.heightAt(p.x, p.z)).toBeLessThan(p.level! - 1);
+      // the water's edge meets ground at or above it all round
+      for (let a = 0; a < 24; a++) {
+        const ang = (a / 24) * Math.PI * 2;
+        const at = (r: number) => dug.heightAt(p.x + Math.cos(ang) * r, p.z + Math.sin(ang) * r);
+        expect(at(p.size! + 3)).toBeGreaterThan(p.level!);
+      }
+    }
+    // as drawn, at the coarsest mesh: no triangle lifted by a bank reaches over the road
+    const grid = terrainGrid(dug, GRID_LOW_M);
+    for (let d = 0; d < route.lengthM; d += 4)
+      for (const l of [-3.5, 0, 3.5]) {
+        const r = routeAt(route, d);
+        expect(gridHeightAt(grid, r.x - r.dz * l, r.z + r.dx * l) - r.y).toBeLessThan(0.03);
+      }
+  });
+});
+
+it('cheers at the start line and at the top of each climb', () => {
+  expect(crowdZones(getRoute('valley'))).toHaveLength(1);
+  const ember = getRoute('emberwood');
+  const zones = crowdZones(ember);
+  expect(zones).toHaveLength(2);
+  expect(zones[1][0]).toBeLessThan(ember.climbs[0].summitM);
+  expect(zones[1][1]).toBeGreaterThan(ember.climbs[0].summitM);
+});

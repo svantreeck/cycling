@@ -24,6 +24,8 @@ export const DIP_FULL_M = 14;
 const DIP_END_M = 34;
 /** how far past the loop the ground is modelled, before it flattens into the plain */
 export const MARGIN_M = 1300;
+/** a pond's level shore, before its bank eases back into the ground around (wider than the coarsest mesh's cells) */
+export const POND_SHORE_M = 12;
 
 export const smooth = (x: number) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
 
@@ -33,6 +35,15 @@ const fbm = (x: number, z: number) =>
   Math.sin(x * 0.0091 - z * 0.0078 + 4) * 0.45 +
   Math.sin(x * 0.021 + 2) * Math.sin(z * 0.019 + 0.5) * 0.2 +
   Math.sin(x * 0.053 + z * 0.047) * 0.06;
+
+/** A pond's hollow: the ground dips below `level` inside radius r, with a level bank easing back to normal around it. */
+export interface Basin {
+  x: number;
+  z: number;
+  r: number;
+  level: number;
+  bank: number;
+}
 
 export interface Nearest {
   /** distance to the road centre line (m) */
@@ -53,6 +64,7 @@ export class Terrain {
   private ch: number;
   private coarseDist: Float32Array;
   private coarseBase: Float32Array;
+  private basins: Basin[] = [];
 
   constructor(private route: Route) {
     const { xs, zs, ys } = route;
@@ -164,8 +176,29 @@ export class Terrain {
     return { dist: dist + (far.dist - dist) * t, roadY };
   }
 
+  /** Dig a pond's hollow. Ponds stand well away from the road (landmarkPlan.ts), so this never touches it. */
+  addBasin(b: Basin) {
+    this.basins.push(b);
+  }
+
   /** Ground height at a point. */
   heightAt(x: number, z: number): number {
+    let h = this.groundAt(x, z);
+    for (const b of this.basins) {
+      const dist = Math.hypot(x - b.x, z - b.z);
+      if (dist >= b.r + b.bank) continue;
+      // a shallow bowl under the water, then a level bank just above it, easing back into the ground around (which
+      // may be higher or lower: a pond on a slope sits on a terrace rather than in a cutting)
+      if (dist < b.r) h = b.level + 0.5 - 2.3 * smooth((b.r - dist) / (b.r * 0.35));
+      else {
+        const w = smooth((dist - b.r - POND_SHORE_M) / (b.bank - POND_SHORE_M));
+        h = (b.level + 0.5) * (1 - w) + h * w;
+      }
+    }
+    return h;
+  }
+
+  private groundAt(x: number, z: number): number {
     const { dist, roadY } = this.nearest(x, z);
     // near the road, follow it exactly; further out, drift towards the blend of the road's heights nearby, all the way
     // before the exact nearest-road search ends (BASE_TO < 120 m)

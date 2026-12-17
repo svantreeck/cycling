@@ -6,8 +6,10 @@
  * the modelled ground, so they can never rise through the road.
  */
 import * as THREE from 'three';
-import { routeAt, type Route } from '../game/routes';
+import { lapPos, routeAt, type Route } from '../game/routes';
 import type { CameraMode, SkyTheme } from '../store/persistence';
+import { blocked, crowdZones, planLandmarks, POND_BANK_M, type Placed } from './landmarkPlan';
+import { Landmarks } from './landmarks';
 import { RiderModel } from './rider';
 import { DIP_FULL_M, peaksFor, Terrain, terrainGrid } from './terrain';
 import { wallHeight, type TrailPt, type WallSeg } from './walls';
@@ -100,6 +102,8 @@ export class World {
   private marker: THREE.Mesh;
   private clouds: THREE.Group;
   private beacons: THREE.Mesh[] = [];
+  readonly plan: Placed[];
+  private landmarks: Landmarks;
   private time = 0;
   quality: Quality;
 
@@ -115,6 +119,9 @@ export class World {
     this.renderer.shadowMap.enabled = !low;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.terrain = new Terrain(route);
+    // landmarks are placed first: ponds dig into the ground, and trees keep off them all
+    this.plan = planLandmarks(route, this.terrain);
+    for (const p of this.plan) if (p.kind === 'pond') this.terrain.addBasin({ x: p.x, z: p.z, r: p.size!, level: p.level!, bank: POND_BANK_M });
 
     const t = THEMES[opts.theme];
     this.scene.background = canvasTexture(4, 256, (g) => {
@@ -139,6 +146,8 @@ export class World {
     this.buildMountains();
     this.buildMarkers();
     this.clouds = this.buildClouds();
+    this.landmarks = new Landmarks({ route, terrain: this.terrain, plan: this.plan, dusk: opts.theme === 'dusk', low });
+    this.scene.add(this.landmarks.group);
 
     this.rider = new RiderModel(opts.kitColor, opts.level, !low);
     this.scene.add(this.rider.group);
@@ -288,6 +297,16 @@ export class World {
     this.scene.add(new THREE.Mesh(dg, lineMat));
   }
 
+  /** where the crowds stand (landmarks.ts), which trees and rocks keep clear of */
+  private inCrowd(d: number, l: number) {
+    if (Math.abs(l) > 9) return false;
+    const L = this.route.lengthM;
+    return crowdZones(this.route).some(([a, b]) => {
+      const at = lapPos(this.route, d - a);
+      return at < b - a + 3 || at > L - 3;
+    });
+  }
+
   private buildTrees() {
     const r = this.route;
     const tr = this.terrain;
@@ -312,6 +331,7 @@ export class World {
       const w = h * (0.28 + rand() * 0.1);
       // keep the whole canopy off the road (and on a loop, off every stretch of it, not just the one it was placed by)
       if (!tr.clearOfRoad(p.x, p.z, ROAD_HALF + 1 + w)) continue;
+      if (blocked(this.plan, p.x, p.z, w + 2) || this.inCrowd(d, l - Math.sign(l) * w)) continue;
       const y = tr.heightAt(p.x, p.z);
       const trunkH = h * 0.25;
       m.compose(new THREE.Vector3(p.x, y + trunkH * 0.8, p.z), q, new THREE.Vector3(w, h, w));
@@ -333,6 +353,7 @@ export class World {
       const p = this.side(d, l);
       const s = 0.4 + rand() ** 2 * 3;
       if (!tr.clearOfRoad(p.x, p.z, 5 + s)) continue;
+      if (blocked(this.plan, p.x, p.z, s + 1) || this.inCrowd(d, l - Math.sign(l) * s)) continue;
       q.setFromEuler(new THREE.Euler(rand() * 3, rand() * 3, rand() * 3));
       m.compose(new THREE.Vector3(p.x, tr.heightAt(p.x, p.z), p.z), q, new THREE.Vector3(s, s * 0.7, s));
       rocks.setMatrixAt(nr++, m);
@@ -610,6 +631,7 @@ export class World {
     this.marker.position.set(p.x, p.y + 4.2 + Math.sin(this.time * 3) * 0.3, p.z);
     this.marker.rotation.y += dt * 2;
     this.clouds.position.x += dt * 1.5;
+    this.landmarks.update(dt, this.time, s.d);
 
     const tgt = this.cameraTarget(this.opts.camera, s.d);
     const k = this.camInit ? 1 - Math.exp(-dt * 5) : 1;

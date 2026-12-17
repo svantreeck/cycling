@@ -135,8 +135,49 @@ function riderSheet(rows: { level: number; kit: string; label: string }[], w = 3
   return [out.width, out.height];
 }
 
+/** A close-up of each landmark (or those of one kind), seen from above and in front, between it and the road. */
+function poiSheet(kind?: string, cols = 4, w = 400, h = 280) {
+  const items = world.plan.filter((p) => !kind || p.kind === kind);
+  let out = document.getElementById('sheet') as HTMLCanvasElement | null;
+  if (!out) {
+    out = document.createElement('canvas');
+    out.id = 'sheet';
+    out.style.cssText = 'position:fixed;left:0;top:0;width:auto;height:auto;z-index:5';
+    document.body.appendChild(out);
+  }
+  out.width = cols * w;
+  out.height = Math.ceil(items.length / cols) * h;
+  const g = out.getContext('2d')!;
+  canvas.style.width = `${w}px`;
+  canvas.style.height = `${h}px`;
+  world.renderer.setPixelRatio(1);
+  world.resize(w, h);
+  items.forEach((p, i) => {
+    show(p.d, 'flow');
+    const fx = Math.sin(p.rot);
+    const fz = Math.cos(p.rot);
+    const dist = p.r * 1.6 + 25;
+    world.camera.position.set(p.x + fx * dist - fz * dist * 0.4, p.y + dist * 0.5, p.z + fz * dist + fx * dist * 0.4);
+    world.camera.fov = 50;
+    world.camera.updateProjectionMatrix();
+    world.camera.lookAt(p.x, p.y + 4, p.z);
+    world.renderer.render(world.scene, world.camera);
+    const x = (i % cols) * w;
+    const y = Math.floor(i / cols) * h;
+    g.drawImage(world.renderer.domElement, x, y, w, h);
+    g.fillStyle = 'rgba(0,0,0,0.6)';
+    g.fillRect(x, y, 170, 20);
+    g.fillStyle = '#fff';
+    g.font = '600 12px system-ui';
+    g.fillText(`${p.kind} · ${Math.round(p.d)} m`, x + 6, y + 14);
+  });
+  return [out.width, out.height];
+}
+
 declare global {
   interface Window {
+    poiSheet: typeof poiSheet;
+    world: World;
     riderSheet: typeof riderSheet;
     sheet: typeof sheet;
     show: typeof show;
@@ -146,6 +187,8 @@ declare global {
 }
 window.show = show;
 window.sheet = sheet;
+window.poiSheet = poiSheet;
+window.world = world;
 window.riderSheet = riderSheet;
 window.routeLength = route.lengthM;
 show(+(q.get('d') ?? 0), (q.get('cam') as CameraMode) ?? 'flow');

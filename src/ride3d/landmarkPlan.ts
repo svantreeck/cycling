@@ -1,0 +1,224 @@
+/**
+ * Where each route's landmarks stand: farms, windmills, villages, ponds and the rest (landmarks.ts builds them).
+ *
+ * Each route lists its landmarks by distance along the loop, side of the road and distance from it. The plan nudges
+ * each one outwards or along the road until it fits: clear of every stretch of road (a loop can pass close by on
+ * another side) and of the landmarks already placed. No three.js here, so the placement can be tested.
+ */
+import { routeAt, type Route, type RouteId } from '../game/routes';
+import type { Terrain } from './terrain';
+
+export type LandmarkKind = 'farm' | 'windmill' | 'village' | 'pond' | 'turbine' | 'castle' | 'stones' | 'lookout' | 'cabins' | 'sheep';
+
+export interface LandmarkSpec {
+  kind: LandmarkKind;
+  /** distance along the loop it stands beside */
+  d: number;
+  /** +1 right of the road, -1 left */
+  side: 1 | -1;
+  /** how far from the road centre (m) */
+  off: number;
+  /** a pond's radius (m) */
+  size?: number;
+}
+
+/**
+ * How much ground each kind needs around its centre (m): nothing else stands inside it, trees included. Buildings are
+ * drawn larger than life (landmarks.ts SCALE), which these allow for.
+ */
+const RADIUS: Record<LandmarkKind, number> = {
+  farm: 36,
+  windmill: 9,
+  village: 36,
+  pond: 0,
+  turbine: 12,
+  castle: 24,
+  stones: 13,
+  lookout: 7,
+  cabins: 24,
+  sheep: 32,
+};
+/** the bank around a pond's water, where the ground eases back to its own height */
+export const POND_BANK_M = 30;
+/**
+ * A pond's bank raises or lowers the ground, so it stays further from the road than the coarsest terrain mesh spacing:
+ * no triangle reaching over the road can have a corner on it.
+ */
+const POND_ROAD_CLEAR_M = 30;
+
+export interface RouteScenery {
+  points: LandmarkSpec[];
+  /** stretches of road lined with tall poplars */
+  avenues: [number, number][];
+  /** lanterns up the climbs */
+  lanterns: boolean;
+  balloons: number;
+  flocks: number;
+}
+
+const turbines = (ds: number[], side: 1 | -1, off: number): LandmarkSpec[] => ds.map((d) => ({ kind: 'turbine', d, side, off }));
+
+export const SCENERY: Record<RouteId, RouteScenery> = {
+  // farmland and water meadows
+  valley: {
+    points: [
+      { kind: 'farm', d: 650, side: 1, off: 42 },
+      { kind: 'windmill', d: 1350, side: -1, off: 24 },
+      { kind: 'sheep', d: 1700, side: 1, off: 44 },
+      { kind: 'pond', d: 2700, side: 1, off: 100, size: 45 },
+      { kind: 'village', d: 3700, side: -1, off: 48 },
+      { kind: 'windmill', d: 4500, side: 1, off: 26 },
+      { kind: 'windmill', d: 4640, side: 1, off: 60 },
+      { kind: 'farm', d: 5500, side: -1, off: 42 },
+      { kind: 'pond', d: 6400, side: -1, off: 92, size: 38 },
+      { kind: 'sheep', d: 7000, side: 1, off: 44 },
+      { kind: 'windmill', d: 7400, side: -1, off: 24 },
+      { kind: 'village', d: 8200, side: 1, off: 48 },
+      { kind: 'pond', d: 9300, side: 1, off: 115, size: 60 },
+    ],
+    avenues: [
+      [1950, 2350],
+      [8800, 9100],
+    ],
+    lanterns: false,
+    balloons: 6,
+    flocks: 3,
+  },
+  // chalk downs: sheep, standing stones, a ruined castle and wind turbines on the ridges
+  rolling: {
+    points: [
+      { kind: 'village', d: 900, side: 1, off: 48 },
+      { kind: 'sheep', d: 1700, side: -1, off: 44 },
+      ...turbines([2400, 2520, 2640], -1, 170),
+      { kind: 'farm', d: 3300, side: 1, off: 42 },
+      { kind: 'sheep', d: 4100, side: 1, off: 44 },
+      { kind: 'castle', d: 5200, side: -1, off: 120 },
+      { kind: 'windmill', d: 6300, side: 1, off: 24 },
+      { kind: 'stones', d: 7200, side: -1, off: 30 },
+      { kind: 'pond', d: 8000, side: 1, off: 95, size: 42 },
+      ...turbines([9000, 9120, 9240, 9360], 1, 190),
+      { kind: 'sheep', d: 9800, side: -1, off: 44 },
+      { kind: 'village', d: 10_500, side: -1, off: 48 },
+      { kind: 'farm', d: 11_000, side: 1, off: 42 },
+      { kind: 'sheep', d: 12_100, side: 1, off: 44 },
+      { kind: 'windmill', d: 13_600, side: -1, off: 24 },
+    ],
+    avenues: [
+      [5600, 5900],
+      [14_200, 14_500],
+    ],
+    lanterns: false,
+    balloons: 5,
+    flocks: 3,
+  },
+  // forest highlands: cabins, fire lookouts, lakes, a keep near the summit and lanterns up Emberpeak
+  emberwood: {
+    points: [
+      { kind: 'cabins', d: 900, side: 1, off: 32 },
+      { kind: 'pond', d: 1700, side: -1, off: 95, size: 42 },
+      { kind: 'lookout', d: 2600, side: 1, off: 20 },
+      { kind: 'village', d: 3150, side: -1, off: 48 },
+      { kind: 'cabins', d: 4300, side: 1, off: 32 },
+      { kind: 'lookout', d: 5500, side: -1, off: 20 },
+      { kind: 'castle', d: 7150, side: 1, off: 60 },
+      { kind: 'pond', d: 8200, side: -1, off: 105, size: 52 },
+      { kind: 'cabins', d: 9300, side: 1, off: 32 },
+      { kind: 'stones', d: 10_300, side: -1, off: 30 },
+      { kind: 'lookout', d: 11_200, side: 1, off: 20 },
+      { kind: 'pond', d: 12_000, side: 1, off: 85, size: 34 },
+      { kind: 'cabins', d: 13_000, side: -1, off: 32 },
+    ],
+    avenues: [],
+    lanterns: true,
+    balloons: 3,
+    flocks: 4,
+  },
+};
+
+export interface Placed {
+  kind: LandmarkKind;
+  x: number;
+  z: number;
+  /** lowest ground under it */
+  y: number;
+  /** turn about the vertical so its front (local +z) faces the road */
+  rot: number;
+  /** ground it keeps to itself (m) */
+  r: number;
+  /** the distance along the loop it stands beside */
+  d: number;
+  seed: number;
+  /** a pond's radius and water level */
+  size?: number;
+  level?: number;
+}
+
+/** room between a landmark and the road's edge (m) */
+export const ROAD_CLEAR_M = 10;
+/** stay this far inside the modelled ground, before it flattens into the plain (m) */
+const EDGE_M = 700;
+
+const footprint = (s: LandmarkSpec) => (s.kind === 'pond' ? (s.size ?? 30) + POND_BANK_M : RADIUS[s.kind]);
+
+/** Place one route's landmarks on its terrain. Any that cannot fit are left out. */
+export function planLandmarks(route: Route, terrain: Terrain, specs = SCENERY[route.id].points): Placed[] {
+  const out: Placed[] = [];
+  const at = (d: number, l: number) => {
+    const p = routeAt(route, d);
+    return { x: p.x - p.dz * l, z: p.z + p.dx * l };
+  };
+  specs.forEach((s, i) => {
+    const r = footprint(s);
+    const pond = s.kind === 'pond';
+    const offs = [0, 15, 30, 45, 65, 90];
+    const shifts = [0, 30, -30, 60, -60, 100, -100];
+    let best: { x: number; z: number; d: number; y: number; cost: number } | null = null;
+    search: for (const shift of shifts)
+      for (const extra of offs) {
+        const d = s.d + shift;
+        const { x, z } = at(d, s.side * (s.off + extra));
+        if (Math.min(x - terrain.minX, terrain.maxX - x, z - terrain.minZ, terrain.maxZ - z) < EDGE_M + r) continue;
+        if (!terrain.clearOfRoad(x, z, r + (pond ? POND_ROAD_CLEAR_M : ROAD_CLEAR_M))) continue;
+        if (out.some((o) => Math.hypot(o.x - x, o.z - z) < o.r + r + 6)) continue;
+        // the lowest ground under it; a pond's water sits at the middle height round its rim, for the least digging
+        const ring: number[] = [];
+        for (const k of pond ? [1, 1.4] : [0.4, 0.8])
+          for (let a = 0; a < 16; a++) {
+            const rr = (pond ? s.size! : r) * k;
+            ring.push(terrain.heightAt(x + Math.cos((a / 16) * Math.PI * 2) * rr, z + Math.sin((a / 16) * Math.PI * 2) * rr));
+          }
+        ring.sort((a, b) => a - b);
+        const y = pond ? ring[ring.length >> 1] : Math.min(terrain.heightAt(x, z), ring[0]);
+        // the first spot that fits will do, but a pond looks for the flattest ground nearby, so its banks stay gentle
+        const cost = pond ? ring[ring.length - 1] - ring[0] + (Math.abs(shift) + extra) * 0.02 : 0;
+        if (!best || cost < best.cost) best = { x, z, d, y, cost };
+        if (!pond) break search;
+      }
+    if (!best) return;
+    const { x, z, d, y } = best;
+    const face = routeAt(route, d - 80);
+    out.push({
+      kind: s.kind,
+      x,
+      z,
+      y,
+      // face a little back down the road, towards riders coming up to it
+      rot: Math.atan2(face.x - x, face.z - z),
+      r,
+      d,
+      seed: 1000 + i * 7919,
+      ...(pond ? { size: s.size, level: y } : {}),
+    });
+  });
+  return out;
+}
+
+/** Is (x, z) inside a landmark's ground, give or take `margin`? (Trees and rocks keep out.) */
+export function blocked(plan: Placed[], x: number, z: number, margin = 0) {
+  return plan.some((p) => (p.x - x) ** 2 + (p.z - z) ** 2 < (p.r + margin) ** 2);
+}
+
+/** Stretches of road with cheering crowds and bunting: the start line and each climb's summit. */
+export function crowdZones(route: Route): [number, number][] {
+  return [[-45, 30] as [number, number], ...route.climbs.map((c) => [c.summitM - 140, c.summitM + 15] as [number, number])];
+}
