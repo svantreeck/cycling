@@ -108,14 +108,15 @@ function StartPanel() {
 
         {!connected && <div className="muted small">Connect your trainer to ride.</div>}
         <div className="rv-start-actions">
-          <button className="btn primary big" disabled={!connected} onClick={() => startRide()}>
-            ▶ Ride {route.name}
-          </button>
+          {/* following a plan, today's workout leads; on a rest day the route ride does */}
           {today && (
-            <button className="btn big" disabled={!connected || !!run} onClick={() => startChallenge(today)}>
+            <button className="btn primary big" disabled={!connected || !!run} onClick={() => startChallenge(today)}>
               <ClickHint action="select" sides={sides} />⚡ Today's workout{todayName ? `: ${todayName}` : ''}
             </button>
           )}
+          <button className={`btn big ${today ? '' : 'primary'}`} disabled={!connected} onClick={() => startRide()}>
+            ▶ Free ride on {route.name}
+          </button>
           <button className="btn" onClick={() => setScreen('challenges')}>
             Choose a workout or challenge
           </button>
