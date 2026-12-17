@@ -5,6 +5,8 @@ import { cmToFtIn, ftInToCm, kgToLb, lbToKg, speedLabel } from '../units';
 import { roman } from '../game/challenges';
 import { GOALS } from '../game/coach';
 import { Avatar } from './Avatar';
+import { speedAtFtp, UpgradeList } from './BikeUpgrades';
+import { upgradesAt } from '../game/equipment';
 import { PlanSetup } from './PlanSetup';
 import { StatsPanel } from './StatsPanel';
 import { fmtClock, ZoneDistribution } from './RideHUD';
@@ -108,6 +110,15 @@ export function ProfileScreen() {
 
       <div className="card">
         <h3>Avatar tiers</h3>
+        <p className="muted small">
+          Each tier upgrades your bike and kit, so the same watts go faster. At your FTP ({profile.ftp} W) you ride{' '}
+          <strong>
+            {speedAtFtp(profile, level).toFixed(1)} {speedLabel(profile.settings.speedUnit)}
+          </strong>
+          {level < AVATAR_TIERS[AVATAR_TIERS.length - 1].minLevel &&
+            `; fully upgraded, ${speedAtFtp(profile, AVATAR_TIERS[AVATAR_TIERS.length - 1].minLevel).toFixed(1)} ${speedLabel(profile.settings.speedUnit)}`}
+          .
+        </p>
         <div className="tier-gallery">
           {AVATAR_TIERS.map((t) => {
             const unlocked = level >= t.minLevel;
@@ -119,6 +130,11 @@ export function ProfileScreen() {
                   {t.title}
                 </div>
                 <div className="muted small">Level {t.minLevel}+</div>
+                {t.minLevel === 1 ? (
+                  <div className="muted small">Baggy kit, sitting up, a dry chain</div>
+                ) : (
+                  <UpgradeList upgrades={upgradesAt(t.minLevel)} />
+                )}
               </div>
             );
           })}

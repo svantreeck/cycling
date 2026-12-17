@@ -21,7 +21,8 @@ or a subscription.
 - **Free ride with virtual gears:** 24 virtual gears that behave like a real cassette. Each shift changes how hard
   each pedal stroke is. Shift them with a Zwift Click or the keyboard.
 - **Realistic speed:** your speed comes from your power, height and weight (rolling resistance, air drag and
-  momentum on a flat road), so it builds and fades like a real bike.
+  momentum on a flat road), so it builds and fades like a real bike. Each avatar tier upgrades your bike and kit
+  (tyres, chain, aero wheels, position, a TT bike…), so the same watts go a few mph faster by the top tier.
 - **Zwift Click hints:** on-screen controls show the Click button that does the same thing, for whichever sides are
   connected. With no controller, the controls get bigger for tapping on a tablet.
 - **Undo a skip:** for 20 seconds after a skip, tap Undo (or press A or U) to go back to where you were. Tap the

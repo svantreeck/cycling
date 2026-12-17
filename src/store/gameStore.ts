@@ -25,6 +25,7 @@ import { challengeById, RAMP_TEST, roman, type Challenge, type FitnessSystem } f
 import { blockInfo, isPromoted, suggestToday, type Feel } from '../game/coach';
 import { ftpAt, rideMetrics } from '../game/rideMetrics';
 import { clampGear, DEFAULT_GEAR, gradeForGear } from '../game/gears';
+import { bikeSetupFor } from '../game/equipment';
 import { stepSpeed } from '../game/physics';
 import { challengeReward, promotionXp } from '../game/rewards';
 import { addStats, statGains, statLevel, SYSTEMS } from '../game/stats';
@@ -358,11 +359,11 @@ export const useGame = create<GameState>((set, get) => {
     const state = get();
     let { profile, ride } = state;
 
-    // Road speed comes from power and the rider's size (mass and drag), not the trainer's flywheel, so it's the same
+    // Road speed comes from power, the rider's size (mass and drag) and their bike and kit, not the trainer's flywheel, so it's the same
     // in ERG and in any gear, and builds and fades with momentum.
     const roadDt = lastRoadT == null ? 0 : Math.min(Math.max(0, sample.t - lastRoadT), MAX_DT_MS) / 1000;
     lastRoadT = sample.t;
-    roadMs = stepSpeed(roadMs, sample.power, roadDt, profile);
+    roadMs = stepSpeed(roadMs, sample.power, roadDt, profile, bikeSetupFor(profile.levels.level));
     const virtualKph = roadMs * 3.6;
     const roadSample = { ...sample, speedKph: virtualKph };
 

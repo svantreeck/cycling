@@ -1,8 +1,10 @@
 import { useEffect } from 'react';
 import { roman } from '../game/challenges';
+import { upgradesAt, upgradesReached } from '../game/equipment';
 import { SYSTEM_INFO } from '../game/stats';
 import { useGame } from '../store/gameStore';
 import { Avatar } from './Avatar';
+import { speedGainText, UpgradeList } from './BikeUpgrades';
 
 /** Mid-ride celebrations close themselves after this long, so they don't cover the ride. */
 export const RIDE_AUTO_DISMISS_MS = 5000;
@@ -69,6 +71,8 @@ export function CelebrationModal() {
   }
 
   const newLevel = c.levels[c.levels.length - 1];
+  const fromLevel = c.levels[0] - 1;
+  const upgraded = upgradesReached(fromLevel, newLevel).length > 0;
   return (
     <div className="modal-backdrop">
       <div className="modal levelup">
@@ -87,8 +91,10 @@ export function CelebrationModal() {
                 ))}
               </div>
             )}
+            <UpgradeList upgrades={upgradesAt(t.minLevel)} detail />
           </div>
         ))}
+        {upgraded && <div className="speed-gain">⚡ Same watts, more speed: {speedGainText(profile, fromLevel, newLevel)}</div>}
         <button className="btn primary" onClick={dismissCelebration}>
           Awesome!
         </button>

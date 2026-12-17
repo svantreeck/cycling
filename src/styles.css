@@ -411,3 +411,9 @@ input[type='range'] { padding: 0; }
 .body-field { display: inline-flex; align-items: center; gap: 4px; }
 .body-field input { width: 76px; }
 .body-field .unit { color: var(--muted); font-size: 0.85rem; }
+
+/* Bike & kit upgrades */
+.upgrades { list-style: none; padding: 0; margin: 6px 0 0; display: flex; flex-direction: column; gap: 4px; text-align: left; font-size: 0.8rem; }
+.upgrades li { display: flex; gap: 6px; align-items: baseline; }
+.upgrade-icon { flex: none; }
+.speed-gain { margin: 10px 0; font-weight: 700; color: var(--gold); }
