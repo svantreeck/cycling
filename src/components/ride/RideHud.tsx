@@ -6,6 +6,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import type { ControllerAction } from '../../ble/controller';
 import { tierFor } from '../../game/avatarTiers';
 import { CRACK_SEC } from '../../game/challengeEngine';
+import { challengeById } from '../../game/challenges';
 import { CLIMB_BEST_XP, CLIMB_XP, LAP_XP, WAYSTONE_XP } from '../../game/quests';
 import { getRoute, lapPos, lapsDone, nextClimb, routeAt, type Route } from '../../game/routes';
 import { xpToNext } from '../../game/xp';
@@ -200,6 +201,10 @@ function QuestLog({ route }: { route: Route }) {
   const nextStone = route.waystones.find((w) => w > at) ?? route.waystones[0] + route.lengthM;
   const prevStone = [...route.waystones].reverse().find((w) => w <= at) ?? route.waystones.at(-1)! - route.lengthM;
   const nc = nextClimb(route, d);
+  // a workout or challenge finished earlier in this ride stays in the log, ticked
+  const lastRun = ride.challenges.at(-1);
+  const lastChallenge = lastRun ? challengeById(lastRun.id) : undefined;
+  const finished = lastRun && lastChallenge ? { name: lastChallenge.name, workout: !!lastChallenge.workout, passed: lastRun.passed, xp: lastRun.xp } : null;
   const blocks = iv?.workout ? iv.steps.filter((x) => x.kind === 'work') : [];
   const blocksDone = iv?.workout ? iv.steps.slice(0, iv.snap.stepIndex).filter((x) => x.kind === 'work').length : 0;
 
@@ -235,6 +240,15 @@ function QuestLog({ route }: { route: Route }) {
               }
               progress={iv.cursorPct / 100}
               xp={`${iv.run.challenge.xpReward} XP`}
+            />
+          )}
+          {!iv && finished && (
+            <Quest
+              done={finished.passed}
+              title={finished.workout ? `Train: ${finished.name}` : finished.name}
+              detail={finished.passed ? `Complete · +${finished.xp} XP` : 'Ended early'}
+              progress={1}
+              xp={`${finished.xp} XP`}
             />
           )}
           {route.climbs.map((c) => {
@@ -363,12 +377,14 @@ function CharacterSheet({ route }: { route: Route }) {
   );
 }
 
-function RailButton({ label, action, icon, onClick }: { label: string; action?: ControllerAction; icon: IconName; onClick?: () => void }) {
+/** A rail button: an icon with a short caption under it, since a tablet never shows the tooltip. */
+function RailButton({ label, caption, action, icon, onClick }: { label: string; caption: string; action?: ControllerAction; icon: IconName; onClick?: () => void }) {
   const controllerAction = useGame((s) => s.controllerAction);
   const sides = useClickSides();
   return (
-    <button className="rv-square" onClick={onClick ?? (() => action && controllerAction(action))} aria-label={label} title={label}>
+    <button className="rv-square captioned" onClick={onClick ?? (() => action && controllerAction(action))} aria-label={label} title={label}>
       <Icon name={icon} />
+      <small aria-hidden="true">{caption}</small>
       {action && <ClickHint action={action} sides={sides} />}
     </button>
   );
@@ -377,12 +393,12 @@ function RailButton({ label, action, icon, onClick }: { label: string; action?: 
 function GearButtons({ gear }: { gear: number }) {
   return (
     <>
-      <RailButton label="Shift up" action="shiftUp" icon="up" />
+      <RailButton label="Shift up" caption="Up" action="shiftUp" icon="up" />
       <div className="rv-square label" title="Virtual gear">
         {gear}
         <small>gear</small>
       </div>
-      <RailButton label="Shift down" action="shiftDown" icon="down" />
+      <RailButton label="Shift down" caption="Down" action="shiftDown" icon="down" />
     </>
   );
 }
@@ -420,8 +436,8 @@ function Rail() {
           {iv.run.ergActive ? (
             iv.workout && (
               <>
-                <RailButton label={`Harder: +${ERG_STEP_W} W on every target`} action="harder" icon="plus" />
-                <RailButton label={`Easier: −${ERG_STEP_W} W on every target`} action="easier" icon="minus" />
+                <RailButton label={`Harder: +${ERG_STEP_W} W on every target`} caption={`+${ERG_STEP_W} W`} action="harder" icon="plus" />
+                <RailButton label={`Easier: −${ERG_STEP_W} W on every target`} caption={`−${ERG_STEP_W} W`} action="easier" icon="minus" />
               </>
             )
           ) : (
@@ -429,25 +445,26 @@ function Rail() {
           )}
           {iv.workout && (
             <>
-              {iv.snap.undo ? <RailButton label={`Undo: back to ${iv.snap.undo.label}`} action="undo" icon="undo" /> : <RailButton label="Skip to the next step" action="skip" icon="skip" />}
-              <RailButton label={iv.snap.manualPause ? 'Resume' : 'Pause'} action={iv.snap.manualPause ? 'resume' : 'pause'} icon={iv.snap.manualPause ? 'play' : 'pause'} />
+              {iv.snap.undo ? <RailButton label={`Undo: back to ${iv.snap.undo.label}`} caption="Undo" action="undo" icon="undo" /> : <RailButton label="Skip to the next step" caption="Skip" action="skip" icon="skip" />}
+              <RailButton label={iv.snap.manualPause ? 'Resume' : 'Pause'} caption={iv.snap.manualPause ? 'Resume' : 'Pause'} action={iv.snap.manualPause ? 'resume' : 'pause'} icon={iv.snap.manualPause ? 'play' : 'pause'} />
             </>
           )}
         </>
       ) : ergNow ? (
         <>
-          <RailButton label={`ERG +${ERG_STEP_W} W`} action="harder" icon="plus" />
+          <RailButton label={`ERG +${ERG_STEP_W} W`} caption={`+${ERG_STEP_W} W`} action="harder" icon="plus" />
           <div className="rv-square label" title="ERG target">
             {freeErg.watts}
             <small>W</small>
           </div>
-          <RailButton label={`ERG −${ERG_STEP_W} W`} action="easier" icon="minus" />
+          <RailButton label={`ERG −${ERG_STEP_W} W`} caption={`−${ERG_STEP_W} W`} action="easier" icon="minus" />
         </>
       ) : (
         <GearButtons gear={gear} />
       )}
-      <button className="rv-square" onClick={nextCamera} aria-label={`Camera: ${CAMERA_NAMES[camera]}. Change camera`} title={`Camera: ${CAMERA_NAMES[camera]} (C)`}>
+      <button className="rv-square captioned" onClick={nextCamera} aria-label={`Camera: ${CAMERA_NAMES[camera]}. Change camera`} title={`Camera: ${CAMERA_NAMES[camera]} (C)`}>
         <Icon name="camera" />
+        <small aria-hidden="true">View</small>
       </button>
       {/* stopped pedalling in a free ride: the obvious next step is to end it (it's also in the corner menu) */}
       {!iv && paused && (
