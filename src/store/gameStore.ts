@@ -236,6 +236,9 @@ export function todayBonusId(
   return todayPick?.suggestionId === s.workout.id ? todayPick.workoutId : s.workout.id;
 }
 
+/** On the result card mid-ride, A ends the ride after a completed workout or ramp test, and keeps riding otherwise. */
+export const endsRideOnA = (o: RunOutcome) => o.result.passed && (!!o.challenge.workout || o.challenge.success.kind === 'ramp');
+
 export const todayBonusClaimed = (profile: Profile, now = Date.now()) => profile.bonusClaimedOn === localDate(new Date(now));
 
 /** Work out trend metrics for saved rides that predate them but still have a stored track (the last few rides). */
@@ -1051,7 +1054,12 @@ export const useGame = create<GameState>((set, get) => {
           if (celebrations.length) return get().dismissCelebration();
           // after the ride the result sits inside the summary, so A closes both at once
           if (!ride && lastRide) return get().dismissSummary();
-          if (outcome) return get().dismissOutcome();
+          if (outcome) {
+            get().dismissOutcome();
+            // a completed workout or ramp test: training's done, so A ends the ride (anything else: keep riding)
+            if (ride && endsRideOnA(outcome)) get().endRide();
+            return;
+          }
           if (run?.canUndo) return get().controllerAction('undo');
           if (run?.adjustable) return get().openWorkoutMap(Math.min(run.challenge.steps.length - 1, run.snapshot().stepIndex + 1));
           if (run || conn !== 'connected') return;

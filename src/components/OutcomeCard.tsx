@@ -1,9 +1,10 @@
 import { roman } from '../game/challenges';
-import { useGame } from '../store/gameStore';
+import { endsRideOnA, useGame } from '../store/gameStore';
 import { ClickHint, useClickSides } from './ClickHint';
 
 /**
- * What a finished workout or challenge earned, with the check-in. Mid-ride: End ride, or Keep riding (A). After the ride
+ * What a finished workout or challenge earned, with the check-in. Mid-ride: End ride or Keep riding; A does the gold one
+ * (End ride after a completed workout or ramp test). After the ride
  * it is `embedded` in the summary, whose Done (A) closes both.
  */
 export function OutcomeCard({ embedded = false }: { embedded?: boolean }) {
@@ -14,6 +15,8 @@ export function OutcomeCard({ embedded = false }: { embedded?: boolean }) {
   const rateWorkout = useGame((s) => s.rateWorkout);
   const riding = useGame((s) => !!s.ride);
   const endRide = useGame((s) => s.endRide);
+  // the A button (and the gold button) goes to what's most likely next
+  const aEnds = endsRideOnA(o);
   const noun = o.challenge.workout ? 'Workout' : 'Challenge';
   return (
     <div className={`card outcome ${o.result.passed ? 'pass' : 'fail'}`}>
@@ -60,16 +63,17 @@ export function OutcomeCard({ embedded = false }: { embedded?: boolean }) {
         <div className="outcome-actions">
           {/* done training: end here and go to the summary (an unrated workout can still be rated there) */}
           <button
-            className="btn primary"
+            className={`btn keep-riding ${aEnds ? 'primary' : ''}`}
             onClick={() => {
               onClose();
               endRide();
             }}
           >
+            {aEnds && <ClickHint action="select" sides={sides} />}
             End ride
           </button>
-          <button className="btn keep-riding" onClick={onClose}>
-            <ClickHint action="select" sides={sides} />
+          <button className={`btn keep-riding ${aEnds ? '' : 'primary'}`} onClick={onClose}>
+            {!aEnds && <ClickHint action="select" sides={sides} />}
             Keep riding
           </button>
         </div>

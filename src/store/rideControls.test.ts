@@ -102,3 +102,23 @@ describe('the A button and the workout map', () => {
     expect(useGame.getState().run).not.toBeNull();
   });
 });
+
+describe('the A button on a finished workout', () => {
+  it('ends the ride after a completed workout, straight to the summary', () => {
+    // finish whatever the tests above left running
+    for (let i = 0; i < 3 && useGame.getState().run; i++) useGame.getState().abortChallenge();
+    if (useGame.getState().ride) useGame.getState().endRide();
+    useGame.getState().dismissSummary();
+    while (useGame.getState().celebrations.length) useGame.getState().dismissCelebration();
+    useGame.getState().startChallenge(workout.id);
+    pedal(5);
+    useGame.getState().jumpToStep(workout.steps.length - 1);
+    pedal(workout.steps.at(-1)!.durationSec + 5);
+    const o = useGame.getState().outcome;
+    expect(o?.result.passed).toBe(true);
+    expect(useGame.getState().ride).not.toBeNull();
+    A();
+    expect(useGame.getState().ride).toBeNull();
+    expect(useGame.getState().lastRide).not.toBeNull();
+  });
+});
