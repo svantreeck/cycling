@@ -24,7 +24,7 @@
 }
 
 * { box-sizing: border-box; }
-body { margin: 0; min-height: 100vh; overflow-x: clip; }
+body { margin: 0; min-height: 100vh; }
 /* A still dusk sky behind every screen: a fixed layer, since background-attachment: fixed is ignored on iPad. */
 body::before {
   content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none;
@@ -46,9 +46,8 @@ p { line-height: 1.45; }
 
 /* layout */
 .app { max-width: 1100px; margin: 0 auto; padding: 0 16px 48px; }
-.topbar { display: flex; align-items: center; gap: 16px; padding: 12px 0; position: sticky; top: 0; z-index: 10; }
-/* the bar's backing runs the full window width while its content stays in the page column */
-.topbar::before { content: ''; position: absolute; top: 0; bottom: 0; left: 50%; width: 100vw; transform: translateX(-50%); z-index: -1; background: linear-gradient(180deg, rgba(18, 13, 31, 0.94), rgba(18, 13, 31, 0.8)); backdrop-filter: blur(8px); border-bottom: 1px solid rgba(255, 213, 79, 0.16); }
+.topbar { position: sticky; top: 0; z-index: 10; background: linear-gradient(180deg, rgba(18, 13, 31, 0.94), rgba(18, 13, 31, 0.8)); backdrop-filter: blur(8px); border-bottom: 1px solid rgba(255, 213, 79, 0.16); }
+.topbar-inner { max-width: 1100px; margin: 0 auto; padding: 12px 16px; display: flex; align-items: center; gap: 16px; }
 .logo { font-family: var(--serif); font-weight: 700; letter-spacing: 0.5px; font-size: 1.3rem; background: linear-gradient(180deg, #fff1c2, var(--gold) 55%, #e0a030); -webkit-background-clip: text; background-clip: text; color: transparent; }
 nav { display: flex; gap: 4px; flex: 1; }
 .tab { background: none; border: 1px solid transparent; color: var(--muted); padding: 7px 14px; border-radius: 10px; cursor: pointer; font-family: var(--serif); font-size: 1rem; position: relative; }
@@ -253,7 +252,7 @@ input[type='range'] { padding: 0; }
 @media (max-width: 720px) {
   .hud, .hud.with-hr { grid-template-columns: repeat(2, 1fr); }
   .metric.big { grid-column: span 2; }
-  .topbar { flex-wrap: wrap; }
+  .topbar-inner { flex-wrap: wrap; }
 }
 
 /* today's ride */

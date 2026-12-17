@@ -69,37 +69,41 @@ export default function App() {
   }, []);
   const { screen, setScreen, error, clearError, profile, ride, run } = useGame();
   return (
-    <div className="app">
+    <>
       <header className="topbar">
-        <div className="logo">⚡ Cadence Quest</div>
-        <nav>
-          {TABS.map((t) => (
-            <button key={t.id} className={`tab ${screen === t.id ? 'active' : ''}`} onClick={() => setScreen(t.id)}>
-              {t.label}
-              {t.id === 'ride' && (ride || run) && <span className="live-dot" />}
-            </button>
-          ))}
-        </nav>
-        <ConnectionChip />
+        <div className="topbar-inner">
+          <div className="logo">⚡ Cadence Quest</div>
+          <nav>
+            {TABS.map((t) => (
+              <button key={t.id} className={`tab ${screen === t.id ? 'active' : ''}`} onClick={() => setScreen(t.id)}>
+                {t.label}
+                {t.id === 'ride' && (ride || run) && <span className="live-dot" />}
+              </button>
+            ))}
+          </nav>
+          <ConnectionChip />
+        </div>
       </header>
 
-      {error && (
-        <div className="toast error" onClick={clearError}>
-          {error} <span className="muted">(dismiss)</span>
-        </div>
-      )}
+      <div className="app">
+        {error && (
+          <div className="toast error" onClick={clearError}>
+            {error} <span className="muted">(dismiss)</span>
+          </div>
+        )}
 
-      <main>
-        {screen === 'home' && <Home />}
-        {screen === 'ride' && <RideScreen />}
-        {screen === 'challenges' && <ChallengeBoard />}
-        {screen === 'profile' && <ProfileScreen />}
-      </main>
+        <main>
+          {screen === 'home' && <Home />}
+          {screen === 'ride' && <RideScreen />}
+          {screen === 'challenges' && <ChallengeBoard />}
+          {screen === 'profile' && <ProfileScreen />}
+        </main>
 
-      <CelebrationModal />
-      <ActionToast />
-      {!profile.settings.onboarded && <Onboarding />}
-    </div>
+        <CelebrationModal />
+        <ActionToast />
+        {!profile.settings.onboarded && <Onboarding />}
+      </div>
+    </>
   );
 }
 
