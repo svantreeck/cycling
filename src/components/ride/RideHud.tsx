@@ -6,11 +6,11 @@ import { useEffect, useState, type ReactNode } from 'react';
 import type { ControllerAction } from '../../ble/controller';
 import { tierFor } from '../../game/avatarTiers';
 import { CRACK_SEC } from '../../game/challengeEngine';
-import { CLIMB_BEST_XP, CLIMB_XP, WAYSTONE_XP } from '../../game/quests';
+import { CLIMB_BEST_XP, CLIMB_XP, LAP_XP, WAYSTONE_XP } from '../../game/quests';
 import { getRoute, lapPos, lapsDone, nextClimb, routeAt, type Route } from '../../game/routes';
 import { xpToNext } from '../../game/xp';
 import { zoneFor } from '../../game/zones';
-import { localDate, useGame } from '../../store/gameStore';
+import { ERG_STEP_W, localDate, useGame } from '../../store/gameStore';
 import { CAMERA_MODES, type CameraMode } from '../../store/persistence';
 import { convertSpeed, speedLabel } from '../../units';
 import { ClickHint, useClickSides } from '../ClickHint';
@@ -165,12 +165,16 @@ function PowerCentre() {
   );
 }
 
-function Quest({ done, title, detail, progress, xp }: { done: boolean; title: string; detail: ReactNode; progress: number; xp: string }) {
+/**
+ * One quest. `repeat` marks one you can do again and again (waystones, loops): once you've done it, its box shows
+ * a dash rather than a tick, since there's always another.
+ */
+function Quest({ done, repeat = false, title, detail, progress, xp }: { done: boolean; repeat?: boolean; title: string; detail: ReactNode; progress: number; xp: string }) {
   return (
-    <div className={`rv-quest ${done ? 'done' : ''}`}>
+    <div className={`rv-quest ${done ? 'done' : ''} ${repeat ? 'repeat' : ''}`}>
       <div className="rv-quest-head">
         <span className="rv-check" aria-hidden="true">
-          {done ? '✓' : ''}
+          {done ? '✓' : repeat ? '–' : ''}
         </span>
         <span className="rv-quest-title">{title}</span>
         <span className="rv-quest-xp">{xp}</span>
@@ -273,10 +277,25 @@ function QuestLog({ route }: { route: Route }) {
           })}
           <Quest
             done={false}
+            repeat={ride.quests.laps > 0}
+            title="Complete the loop"
+            detail={
+              <>
+                {dist(route.lengthM - at, unit)} to the start arch
+                {ride.quests.laps > 0 && <b> · {ride.quests.laps} done</b>}
+              </>
+            }
+            progress={at / route.lengthM}
+            xp={`${LAP_XP} XP`}
+          />
+          <Quest
+            done={false}
+            repeat={ride.quests.waystones > 0}
             title="Light the waystones"
             detail={
               <>
-                {ride.quests.waystones} lit this ride · next in {dist(nextStone - at, unit)}
+                Next in {dist(nextStone - at, unit)}
+                {ride.quests.waystones > 0 && <b> · {ride.quests.waystones} lit</b>}
               </>
             }
             progress={(at - prevStone) / (nextStone - prevStone)}
@@ -379,6 +398,8 @@ function Rail() {
   const ergOk = !!trainer?.capabilities.erg;
   const ramp = iv?.run.challenge.success.kind === 'ramp';
   const cooldown = iv?.snap.status === 'cooldown';
+  const paused = useGame((s) => !!s.ride?.paused);
+  const endRide = useGame((s) => s.endRide);
   const ergNow = !iv && freeErg.on;
   return (
     <div className="rv-rail">
@@ -398,8 +419,8 @@ function Rail() {
           {iv.run.ergActive ? (
             iv.workout && (
               <>
-                <RailButton label="Harder: +10 W on every target" action="harder" icon="plus" />
-                <RailButton label="Easier: −10 W on every target" action="easier" icon="minus" />
+                <RailButton label={`Harder: +${ERG_STEP_W} W on every target`} action="harder" icon="plus" />
+                <RailButton label={`Easier: −${ERG_STEP_W} W on every target`} action="easier" icon="minus" />
               </>
             )
           ) : (
@@ -414,12 +435,12 @@ function Rail() {
         </>
       ) : ergNow ? (
         <>
-          <RailButton label="ERG +10 W" action="harder" icon="plus" />
+          <RailButton label={`ERG +${ERG_STEP_W} W`} action="harder" icon="plus" />
           <div className="rv-square label" title="ERG target">
             {freeErg.watts}
             <small>W</small>
           </div>
-          <RailButton label="ERG −10 W" action="easier" icon="minus" />
+          <RailButton label={`ERG −${ERG_STEP_W} W`} action="easier" icon="minus" />
         </>
       ) : (
         <GearButtons gear={gear} />
@@ -427,6 +448,12 @@ function Rail() {
       <button className="rv-square" onClick={nextCamera} aria-label={`Camera: ${CAMERA_NAMES[camera]}. Change camera`} title={`Camera: ${CAMERA_NAMES[camera]} (C)`}>
         <Icon name="camera" />
       </button>
+      {/* stopped pedalling in a free ride: the obvious next step is to end it (it's also in the corner menu) */}
+      {!iv && paused && (
+        <button className="rv-done end" onClick={endRide} title="End the ride and see your summary">
+          End ride
+        </button>
+      )}
       {cooldown ? (
         <button className="rv-done" onClick={abortChallenge} title="Finish the cool-down now and see how you did">
           Finish

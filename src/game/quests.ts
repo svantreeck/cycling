@@ -2,6 +2,7 @@
  * Quests along a route, worked out as the rider moves from one distance to the next.
  *
  * - Waystones (one per km): 5 XP each, every lap.
+ * - Each full loop (rides start at the start line): 10 XP.
  * - Climbs: a timed attempt starts when you pass the start arch and ends at the summit. A pause (stopping
  *   pedalling) cancels it, and starting a ride halfway up doesn't count. The first climb of each one per day earns
  *   100 XP; beating your previous best time earns 50 XP more. ERG rides count: the time is what it is.
@@ -11,6 +12,7 @@
 import { type Route } from './routes';
 
 export const WAYSTONE_XP = 5;
+export const LAP_XP = 10;
 export const CLIMB_XP = 100;
 export const CLIMB_BEST_XP = 50;
 
@@ -36,7 +38,7 @@ export const emptyQuests = (): QuestState => ({ waystones: 0, attempt: null, cli
 
 export type QuestEvent =
   | { kind: 'waystone'; xp: number }
-  | { kind: 'lap'; lap: number }
+  | { kind: 'lap'; lap: number; xp: number }
   | { kind: 'climbStart'; climbId: string; name: string; bestSec?: number }
   | { kind: 'summit'; climbId: string; name: string; sec: number; xp: number; best: boolean; prevBestSec?: number; firstToday: boolean }
   | { kind: 'climbCancelled'; climbId: string; name: string };
@@ -99,7 +101,8 @@ export function advanceQuests(
       d,
       apply: () => {
         q = { ...q, laps: q.laps + 1 };
-        events.push({ kind: 'lap', lap: q.laps });
+        xp += LAP_XP;
+        events.push({ kind: 'lap', lap: q.laps, xp: LAP_XP });
       },
     });
   }

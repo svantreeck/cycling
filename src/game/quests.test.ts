@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { advanceQuests, CLIMB_BEST_XP, CLIMB_XP, emptyQuests, pauseQuests, WAYSTONE_XP, type ClimbRecord, type QuestState } from './quests';
+import { advanceQuests, CLIMB_BEST_XP, CLIMB_XP, emptyQuests, LAP_XP, pauseQuests, WAYSTONE_XP, type ClimbRecord, type QuestState } from './quests';
 import { getRoute } from './routes';
 
 const ember = getRoute('emberwood');
@@ -30,6 +30,17 @@ describe('route quests', () => {
     expect(q.waystones).toBe(ember.waystones.length * 2);
     expect(xp).toBeGreaterThanOrEqual(ember.waystones.length * 2 * WAYSTONE_XP);
     expect(q.laps).toBe(2);
+  });
+
+  it('each full loop of the route is worth 10 XP', () => {
+    const { events, q } = ride(0, ember.lengthM * 2 + 100, 50);
+    const laps = events.filter((e) => e.kind === 'lap');
+    expect(laps).toEqual([
+      { kind: 'lap', lap: 1, xp: LAP_XP },
+      { kind: 'lap', lap: 2, xp: LAP_XP },
+    ]);
+    expect(LAP_XP).toBe(10);
+    expect(q.xp).toBe(ember.waystones.length * 2 * WAYSTONE_XP + 2 * LAP_XP + q.climbs.reduce((a, c) => a + c.xp, 0));
   });
 
   it('a full climb is timed from the start arch to the summit and earns 100 XP the first time today', () => {

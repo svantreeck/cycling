@@ -31,11 +31,12 @@ export function RideSummaryCard() {
         <div><span className="muted">Challenges</span> {r.challenges.filter((c) => c.passed).length}/{r.challenges.length}</div>
       </div>
       {r.route && <RouteResults route={r.route} />}
+      {/* near the top, so it's seen without scrolling past the check-in and coach notes */}
+      <RideExport ride={r} />
       <ZoneDistribution zoneSec={r.zoneSec} />
       <StatGains zoneSec={r.zoneSec} />
       <RideCheckIn ride={r} />
       {r.durationSec >= 60 && <CoachNotesCard />}
-      <RideExport ride={r} />
     </div>
   );
 }
@@ -50,7 +51,7 @@ function RouteResults({ route: rr }: { route: NonNullable<RideSummary['route']> 
         <span className="kicker">{route.region}</span>
         <strong>{route.name}</strong>
         <span className="muted">
-          {rr.laps > 0 ? ` · ${rr.laps} ${rr.laps === 1 ? 'lap' : 'laps'}` : ''} · {rr.waystones} waystones lit
+          {rr.laps > 0 ? ` · ${rr.laps} ${rr.laps === 1 ? 'lap' : 'laps'}` : ''} · {rr.waystones} {rr.waystones === 1 ? 'waystone' : 'waystones'} lit
           {rr.questXp > 0 ? ` · +${rr.questXp} quest XP` : ''}
         </span>
       </div>

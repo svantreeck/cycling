@@ -1,6 +1,7 @@
 import type { Step } from '../game/challenges';
 import { getRoute } from '../game/routes';
-import { AHEAD_SEC, FREE_AHEAD_M, gradeColor, stepFrac, wallsAhead } from './walls';
+import { stepColor } from '../components/WorkoutProfile';
+import { AHEAD_SEC, FREE_AHEAD_M, gradeColor, HEAD_TOP_M, KNEE_M, stepFrac, stepWallColor, WallEaser, wallHeight, wallsAhead } from './walls';
 
 const route = getRoute('emberwood');
 const steps: Step[] = [
@@ -44,5 +45,43 @@ describe('workout walls', () => {
   it('carry on across the start line into the next lap', () => {
     const sim = wallsAhead({ route, d: route.lengthM - 100, v: 8, ftp: 200 });
     expect(sim.at(-1)!.toM).toBeGreaterThan(route.lengthM + 500);
+  });
+
+  it('stand at the knee for recovery, the shoulder for endurance and over the head above FTP', () => {
+    expect(wallHeight(0.5)).toBeCloseTo(KNEE_M, 5);
+    expect(wallHeight(0.83)).toBeGreaterThan(1.25); // shoulder ~1.33 m
+    expect(wallHeight(0.83)).toBeLessThan(1.4);
+    expect(wallHeight(0.98)).toBeCloseTo(HEAD_TOP_M, 1);
+    expect(wallHeight(1.05)).toBeGreaterThan(HEAD_TOP_M);
+    expect(wallHeight(0)).toBeGreaterThan(0);
+  });
+
+  it('take the colour of the target the rider is actually holding after harder/easier', () => {
+    const tempo = { label: 'Tempo', kind: 'work', durationSec: 600, mode: 'erg', targetPctFtp: 88 } as const;
+    expect(stepWallColor(tempo, 200, 0)).toBe(stepColor(tempo));
+    // +10 W on a 200 W FTP lifts 88% to 93%: sweet spot yellow, not tempo green
+    expect(stepWallColor(tempo, 200, 10)).toBe(stepColor({ ...tempo, targetPctFtp: 93 }));
+    expect(stepWallColor(tempo, 200, 10)).not.toBe(stepColor(tempo));
+  });
+
+  it('glide a step change onto a new estimate instead of jumping, but follow a skip at once', () => {
+    const easer = new WallEaser();
+    const pos = { steps, stepIndex: 0, stepElapsedSec: 100, offsetW: 0 };
+    const first = easer.ease(wallsAhead({ route, d: 1000, v: 10, ftp: 200, workout: pos }), 0.016, 1000);
+    expect(first[0].toM).toBe(1200);
+    // a speed blip moves the estimate 20 m; one frame later the wall has barely moved
+    const blip = easer.ease(wallsAhead({ route, d: 1000, v: 11, ftp: 200, workout: pos }), 0.016, 1000);
+    expect(blip[0].toM).toBeGreaterThan(1200);
+    expect(blip[0].toM).toBeLessThan(1201);
+    // a skip ends the step right here: no easing
+    const skipped = easer.ease(wallsAhead({ route, d: 1000, v: 10, ftp: 200, workout: { ...pos, stepIndex: 1, stepElapsedSec: 0 } }), 0.016, 1000);
+    expect(skipped[0].toM).toBe(1600);
+  });
+
+  it('in Sim, stay fixed to the road as the rider moves', () => {
+    const a = wallsAhead({ route, d: 4000, v: 8, ftp: 200 });
+    const b = wallsAhead({ route, d: 4013, v: 8, ftp: 200 });
+    const at = (w: typeof a, m: number) => w.find((s) => s.fromM <= m && s.toM > m)!;
+    expect(at(b, 4300)).toEqual(at(a, 4300));
   });
 });

@@ -10,7 +10,7 @@ import { routeAt, type Route } from '../game/routes';
 import type { CameraMode, SkyTheme } from '../store/persistence';
 import { RiderModel } from './rider';
 import { DIP_FULL_M, peaksFor, Terrain, terrainGrid } from './terrain';
-import type { TrailPt, WallSeg } from './walls';
+import { wallHeight, type TrailPt, type WallSeg } from './walls';
 
 export type Quality = 'high' | 'low';
 
@@ -34,7 +34,6 @@ export interface FrameState {
   trail: TrailPt[];
 }
 
-const WALL_H = 3.2;
 const WALL_L = 3.3;
 /** how far behind the rider the target line and power trail fade out */
 export const TRAIL_FADE_M = 80;
@@ -511,12 +510,11 @@ export class World {
         cols.push(c.r, c.g, c.b, alphas[i] * camFade(p));
       });
     };
-    const H = WALL_H;
     const fade = (d: number) => Math.max(0, 1 - (riderD - d) / TRAIL_FADE_M);
     const wallFade = (d: number) => Math.max(0, 1 - (riderD - d) / WALL_FADE_M) ** 2;
     // a0/a1: the wall's alpha at each end; r0/r1: its top edge's (the target line), which lingers longer
     const wallPiece = (d0: number, d1: number, frac: number, a0: number, a1: number, r0 = a0, r1 = a1) => {
-      const h = Math.max(0.15, frac * H);
+      const h = wallHeight(frac);
       for (const l of [-WALL_L, WALL_L]) {
         if (a0 > 0 || a1 > 0) quad(pos, col, this.side(d0, l, 0.05), this.side(d1, l, 0.05), this.side(d0, l, h), this.side(d1, l, h), a0, a1);
         quad(rpos, rcol, this.side(d0, l, h - 0.05), this.side(d1, l, h - 0.05), this.side(d0, l, h + 0.05), this.side(d1, l, h + 0.05), r0, r1);
@@ -542,8 +540,8 @@ export class World {
       c.set(a.wallColor);
       wallPiece(a.d, b.d, a.wallFrac, wallFade(a.d), wallFade(b.d), fade(a.d) * 0.85, fade(b.d) * 0.85);
       c.set(b.color);
-      const ha = Math.max(0.15, a.frac * H);
-      const hb = Math.max(0.15, b.frac * H);
+      const ha = wallHeight(a.frac);
+      const hb = wallHeight(b.frac);
       for (const l of [-WALL_L * 0.985, WALL_L * 0.985]) {
         quad(tpos, tcol, this.side(a.d, l, ha - 0.07), this.side(b.d, l, hb - 0.07), this.side(a.d, l, ha + 0.07), this.side(b.d, l, hb + 0.07), fade(a.d), fade(b.d));
       }
@@ -603,7 +601,7 @@ export class World {
     // the orbs show your power: none when you're not pedalling (they'd sit on the road as dark blobs)
     this.orbs.forEach((orb, i) => {
       orb.visible = s.powerFrac > 0.03;
-      orb.position.copy(this.side(s.d, i ? WALL_L : -WALL_L, Math.max(0.15, s.powerFrac * WALL_H)));
+      orb.position.copy(this.side(s.d, i ? WALL_L : -WALL_L, wallHeight(s.powerFrac)));
       (orb.material as THREE.MeshBasicMaterial).color.set(s.powerColor);
       ((orb.children[0] as THREE.Mesh).material as THREE.MeshBasicMaterial).color.set(s.powerColor);
     });

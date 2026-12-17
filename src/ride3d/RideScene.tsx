@@ -9,7 +9,7 @@ import { getRoute, type RouteId } from '../game/routes';
 import { zoneFor } from '../game/zones';
 import { useGame } from '../store/gameStore';
 import { TRAIL_FADE_M, World } from './world';
-import { wallAt, wallsAhead, type TrailPt, type WallSeg } from './walls';
+import { wallAt, WallEaser, wallsAhead, type TrailPt, type WallSeg } from './walls';
 
 /** where the rider was last drawn on each route, so the finish panel shows the scene where the ride ended */
 const lastDrawn = new Map<RouteId, number>();
@@ -20,6 +20,8 @@ const PREDICT_MAX_S = 1.5;
 /** Auto graphics: drop to low when frames average slower than this (s) */
 const SLOW_FRAME_S = 1 / 28;
 const SETTLE_MS = 4000;
+/** smoothing of the speed used to lay out the workout ahead (s) */
+const LAYOUT_SPEED_SEC = 4;
 
 interface Props {
   routeId: RouteId;
@@ -95,7 +97,9 @@ export default function RideScene({ routeId, active, onFail }: Props) {
     let rideId = start?.startedAt ?? null;
     let trail: TrailPt[] = [];
     let walls: WallSeg[] = [];
-    let wallsAt = -Infinity;
+    const easer = new WallEaser();
+    // a steady speed for laying out the workout ahead: a second's wobble shouldn't move a step change 150 s away
+    let layoutV = (useGame.getState().virtualKph ?? 0) / 3.6;
     // Auto graphics: watch a few seconds of frames once things have settled
     let slowSum = 0;
     let slowN = 0;
@@ -128,21 +132,23 @@ export default function RideScene({ routeId, active, onFail }: Props) {
         lastDrawn.set(routeId, d);
       }
 
-      if (now - wallsAt > 250) {
-        wallsAt = now;
-        const snap = s.runSnap;
-        walls = wallsAhead({
-          route,
-          d,
-          v,
-          ftp,
-          workout:
-            s.run && snap && snap.status !== 'done'
-              ? { steps: s.run.challenge.steps, stepIndex: snap.stepIndex, stepElapsedSec: snap.stepElapsedSec, offsetW: snap.offsetW }
-              : null,
-          ergWatts: !s.run && s.freeErg.on ? s.freeErg.watts : null,
-        });
-      }
+      layoutV += (v - layoutV) * (1 - Math.exp(-dt / LAYOUT_SPEED_SEC));
+      const snap = s.runSnap;
+      const workout =
+        s.run && snap && snap.status !== 'done'
+          ? { steps: s.run.challenge.steps, stepIndex: snap.stepIndex, stepElapsedSec: snap.stepElapsedSec, offsetW: snap.offsetW }
+          : null;
+      // a workout is laid out from the last sample (where the step clock was read), not the drawn position, which
+      // runs ahead of it between samples; then each step change eases onto its new place
+      const raw = wallsAhead({
+        route,
+        d: workout && ride ? ride.routeD : d,
+        v: workout ? layoutV : v,
+        ftp,
+        workout,
+        ergWatts: !s.run && s.freeErg.on ? s.freeErg.watts : null,
+      });
+      walls = easer.ease(raw, dt, d);
 
       const power = ride ? s.sample?.power ?? 0 : 0;
       const zone = zoneFor(power, ftp);

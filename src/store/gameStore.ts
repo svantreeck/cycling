@@ -53,6 +53,8 @@ const MAX_DT_MS = 5000;
 const AUTOSAVE_MS = 30_000;
 export const ERG_MIN_W = 50;
 export const ERG_MAX_W = 1000;
+/** harder / easier in ERG (free ride, or every target in a workout) */
+export const ERG_STEP_W = 5;
 
 /** User-chosen ERG target for free riding (outside challenges). */
 export interface FreeErg {
@@ -985,12 +987,12 @@ export const useGame = create<GameState>((set, get) => {
           const dir = a === 'shiftUp' ? 1 : -1;
           if (run?.ergActive) {
             if (!run.adjustable) return toast('Targets are fixed during challenges');
-            sendCommands(run.nudgeWatts(5 * dir));
+            sendCommands(run.nudgeWatts(ERG_STEP_W * dir));
             refresh();
             return toast(workoutAdjustToast(run.snapshot()));
           }
           if (!run && freeErg.on) {
-            get().setFreeErg({ watts: freeErg.watts + 5 * dir });
+            get().setFreeErg({ watts: freeErg.watts + ERG_STEP_W * dir });
             return toast(`ERG ${get().freeErg.watts} W`);
           }
           const gear = clampGear(get().gear + dir);
@@ -1003,12 +1005,12 @@ export const useGame = create<GameState>((set, get) => {
           const dir = a === 'harder' ? 1 : -1;
           if (run) {
             if (!run.adjustable) return toast('Targets are fixed during challenges');
-            sendCommands(run.nudgeWatts(10 * dir));
+            sendCommands(run.nudgeWatts(ERG_STEP_W * dir));
             refresh();
             return toast(workoutAdjustToast(run.snapshot()));
           }
           if (freeErg.on) {
-            get().setFreeErg({ watts: freeErg.watts + 10 * dir });
+            get().setFreeErg({ watts: freeErg.watts + ERG_STEP_W * dir });
             return toast(`ERG ${get().freeErg.watts} W`);
           }
           return get().controllerAction(dir > 0 ? 'shiftUp' : 'shiftDown');

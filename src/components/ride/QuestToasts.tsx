@@ -12,7 +12,7 @@ function text(e: QuestNotice): { title: string; sub?: string; big: boolean } {
     case 'waystone':
       return { title: `Waystone lit · +${e.xp} XP`, big: false };
     case 'lap':
-      return { title: `Lap ${e.lap} complete`, sub: 'The loop carries on', big: true };
+      return { title: `Lap ${e.lap} complete · +${e.xp} XP`, sub: 'The loop carries on', big: true };
     case 'climbStart':
       return { title: `${e.name}: the climb begins`, sub: e.bestSec != null ? `Your best: ${clock(e.bestSec)}` : 'Ride to the summit arch for the time', big: true };
     case 'summit':
