@@ -1,4 +1,6 @@
 import type { CoachState, Feel, Promotion, TrainingPlan } from '../game/coach';
+import type { ClimbRecord } from '../game/quests';
+import { isRouteId, type RouteId } from '../game/routes';
 import type { RideMetrics } from '../game/rideMetrics';
 import { emptyStats, type Stats } from '../game/stats';
 import { initialLevelState, type LevelState } from '../game/xp';
@@ -10,6 +12,9 @@ export type BodyUnit = 'imperial' | 'metric';
 export type GraphicsQuality = 'auto' | 'low';
 /** Sky for the 3D ride scene. */
 export type SkyTheme = 'dusk' | 'day';
+/** 3D ride camera, in the order the camera button cycles through them. */
+export const CAMERA_MODES = ['flow', 'low', 'chase', 'heli', 'diorama'] as const;
+export type CameraMode = (typeof CAMERA_MODES)[number];
 
 export interface Settings {
   onboarded: boolean;
@@ -19,6 +24,8 @@ export interface Settings {
   climbFeel: number;
   graphics: GraphicsQuality;
   sky: SkyTheme;
+  /** the last camera picked in the ride view */
+  camera: CameraMode;
 }
 
 /** Climb feel choices offered in Profile, as fractions of the real gradient. */
@@ -50,6 +57,18 @@ export interface RideSummary {
   feel?: Feel;
   /** cadence and heart-rate numbers the coach compares across rides; missing on older rides */
   metrics?: RideMetrics;
+  /** the route ridden, and what happened on it; missing on rides before routes */
+  route?: RideRoute;
+}
+
+export interface RideRoute {
+  id: RouteId;
+  laps: number;
+  waystones: number;
+  /** climbs completed: id, time (s), and whether it was a new best */
+  climbs: { id: string; sec: number; best: boolean }[];
+  /** XP from waystones and climbs (included in xpEarned) */
+  questXp: number;
 }
 
 export interface ChallengeRecord {
@@ -83,6 +102,10 @@ export interface Profile {
   promotions: Promotion[];
   /** the rider's answers to coach suggestions */
   coach?: CoachState;
+  /** best times and daily completions per climb, keyed by climb id */
+  climbs: Record<string, ClimbRecord>;
+  /** the route last ridden; free rides start there */
+  lastRoute?: RouteId;
 }
 
 /** 5'10" and 180 lb */
@@ -100,7 +123,8 @@ export const defaultProfile = (): Profile => ({
   stats: emptyStats(),
   promotions: [],
   cosmetics: { kitColor: '#95a5a6' },
-  settings: { onboarded: false, speedUnit: 'kmh', bodyUnit: 'imperial', climbFeel: 0.5, graphics: 'auto', sky: 'dusk' },
+  settings: { onboarded: false, speedUnit: 'kmh', bodyUnit: 'imperial', climbFeel: 0.5, graphics: 'auto', sky: 'dusk', camera: 'flow' },
+  climbs: {},
   heightCm: DEFAULT_HEIGHT_CM,
   weightKg: DEFAULT_WEIGHT_KG,
 });
@@ -118,6 +142,8 @@ export function migrate(raw: unknown): Profile {
     cosmetics: { ...base.cosmetics, ...(p.cosmetics ?? {}) },
     settings: cleanSettings({ ...base.settings, ...(p.settings ?? {}) }, base.settings),
     stats: { ...base.stats, ...(p.stats ?? {}) },
+    climbs: p.climbs && typeof p.climbs === 'object' ? p.climbs : {},
+    lastRoute: isRouteId(p.lastRoute) ? p.lastRoute : undefined,
     schemaVersion: SCHEMA_VERSION,
   };
 }
@@ -130,6 +156,7 @@ function cleanSettings(s: Settings, d: Settings): Settings {
     climbFeel: Number.isFinite(feel) && feel >= 0 && feel <= 1 ? feel : d.climbFeel,
     graphics: s.graphics === 'low' ? 'low' : 'auto',
     sky: s.sky === 'day' ? 'day' : 'dusk',
+    camera: (CAMERA_MODES as readonly string[]).includes(s.camera) ? s.camera : d.camera,
   };
 }
 

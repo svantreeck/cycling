@@ -24,7 +24,9 @@ import { ChallengeRun, type RunResult, type RunSnapshot, type TrainerCommand } f
 import { challengeById, RAMP_TEST, roman, type Challenge, type FitnessSystem } from '../game/challenges';
 import { blockInfo, isPromoted, suggestToday, type Feel } from '../game/coach';
 import { ftpAt, rideMetrics } from '../game/rideMetrics';
-import { clampGear, DEFAULT_GEAR, gradeForGear } from '../game/gears';
+import { clampGear, DEFAULT_GEAR, simGrade } from '../game/gears';
+import { advanceQuests, emptyQuests, pauseQuests, type QuestEvent, type QuestState } from '../game/quests';
+import { DEFAULT_ROUTE, getRoute, lapsDone, routeAt, type RouteId } from '../game/routes';
 import { bikeSetupFor } from '../game/equipment';
 import { stepSpeed } from '../game/physics';
 import { challengeReward, promotionXp } from '../game/rewards';
@@ -81,7 +83,14 @@ export interface LiveRide {
   idleMs: number;
   paused: boolean;
   challenges: { id: string; passed: boolean; xp: number; feel?: Feel }[];
+  routeId: RouteId;
+  /** metres ridden along the route (keeps growing lap after lap) */
+  routeD: number;
+  quests: QuestState;
 }
+
+/** A quest event, numbered so the ride view can show each one once. */
+export type QuestNotice = QuestEvent & { id: number; at: number };
 
 export type Celebration =
   | { kind: 'levelUp'; levels: number[]; tiers: AvatarTier[] }
@@ -139,6 +148,10 @@ interface GameState {
   virtualKph: number | null;
   /** the trainer is in free-ride simulation, so the virtual gear sets the resistance */
   shifting: boolean;
+  /** the route the next ride starts on */
+  routeId: RouteId;
+  /** recent quest events (waystones, climbs, laps), newest last */
+  questFeed: QuestNotice[];
 
   setScreen(s: Screen): void;
   /** Connect a Bluetooth trainer. With `name`, the picker lists only that device (one-tap reconnect). */
@@ -146,9 +159,12 @@ interface GameState {
   connectMock(): Promise<void>;
   reconnect(): Promise<void>;
   disconnect(): Promise<void>;
-  startRide(): void;
+  /** Start a ride, on `routeId` or the selected route. */
+  startRide(routeId?: RouteId): void;
+  /** Pick the route for the next ride. */
+  setRoute(id: RouteId): void;
   endRide(): void;
-  startChallenge(id: string): void;
+  startChallenge(id: string, routeId?: RouteId): void;
   abortChallenge(): void;
   dismissOutcome(): void;
   /** Post-workout check-in: record how the last workout felt (the coach uses it to pick the next rung). */
@@ -236,6 +252,9 @@ let trainerMode: 'erg' | 'free' = 'free';
 let roadMs = 0;
 let lastRoadT: number | null = null;
 let lastGrade: number | null = null;
+let questSeq = 0;
+/** quest events kept for the ride view */
+const QUEST_FEED_MAX = 6;
 let lastGradeAt = 0;
 /** re-send the gear's grade at most this often as speed changes */
 const GRADE_REFRESH_MS = 1000;
@@ -266,9 +285,11 @@ export const useGame = create<GameState>((set, get) => {
    * Called on shifts (`force`) and on every sample, throttled, since the right grade changes with speed.
    */
   const sendGrade = (force = false) => {
-    const { trainer: t, sample, gear } = get();
+    const { trainer: t, sample, gear, ride, profile } = get();
     if (!t || trainerMode !== 'free') return;
-    const grade = gradeForGear(gear, sample?.speedKph ?? 0);
+    // On a route, the road's gradient (softened by Climb feel) comes through the gear; off a ride, the road is flat.
+    const road = ride ? routeAt(getRoute(ride.routeId), ride.routeD).grade : 0;
+    const grade = simGrade(gear, sample?.speedKph ?? 0, road, profile.settings.climbFeel);
     const now = Date.now();
     if (!force && (grade === lastGrade || now - lastGradeAt < GRADE_REFRESH_MS)) return;
     lastGrade = grade;
@@ -363,16 +384,40 @@ export const useGame = create<GameState>((set, get) => {
     // in ERG and in any gear, and builds and fades with momentum.
     const roadDt = lastRoadT == null ? 0 : Math.min(Math.max(0, sample.t - lastRoadT), MAX_DT_MS) / 1000;
     lastRoadT = sample.t;
-    roadMs = stepSpeed(roadMs, sample.power, roadDt, profile, bikeSetupFor(profile.levels.level));
+    // On a route, hills slow you and descents carry you (in ERG too: ERG holds the watts, the hill sets the speed).
+    const route = ride ? getRoute(ride.routeId) : null;
+    const grade = ride && route ? routeAt(route, ride.routeD).grade : 0;
+    const v0 = roadMs;
+    roadMs = ride?.paused ? 0 : stepSpeed(roadMs, sample.power, roadDt, profile, bikeSetupFor(profile.levels.level), grade);
     const virtualKph = roadMs * 3.6;
     const roadSample = { ...sample, speedKph: virtualKph };
+    let notices: QuestEvent[] = [];
 
-    if (ride) {
+    if (ride && route) {
       const dt = ride.lastT == null ? 0 : Math.min(Math.max(0, sample.t - ride.lastT), MAX_DT_MS);
       const idle = sample.power <= 0 && sample.cadence <= 0;
       const idleMs = idle ? ride.idleMs + dt : 0;
       const paused = idleMs >= IDLE_PAUSE_MS;
       ride = { ...ride, lastT: sample.t, idleMs, paused };
+      if (paused) {
+        roadMs = 0;
+        // stopping mid-climb ends the timed attempt
+        const p = pauseQuests(route, ride.quests);
+        if (p.events.length) {
+          ride = { ...ride, quests: p.quests };
+          notices = p.events;
+        }
+      } else if (dt > 0) {
+        const nextD = ride.routeD + ((v0 + roadMs) / 2) * (dt / 1000);
+        const step = advanceQuests(route, ride.quests, profile.climbs, ride.routeD, nextD, ride.elapsedSec, ride.elapsedSec + dt / 1000, localDate());
+        ride = { ...ride, routeD: nextD, quests: step.quests, xp: ride.xp + step.xp };
+        notices = step.events;
+        if (step.records !== profile.climbs) {
+          profile = { ...profile, climbs: step.records };
+          persist(profile);
+        }
+        if (step.xp > 0) profile = applyLevelResult(profile, addXp(profile.levels, step.xp));
+      }
       const hr = state.heartRate;
       track.add(roadSample, dt, !paused && dt > 0, hr);
       if (!paused && dt > 0 && hr) {
@@ -396,7 +441,16 @@ export const useGame = create<GameState>((set, get) => {
       }
     }
 
-    set({ sample, ride, profile, virtualKph, ...(state.heartRate != null && Date.now() - lastHrAt > HR_STALE_MS ? { heartRate: null } : {}) });
+    set((s) => ({
+      sample,
+      ride,
+      profile,
+      virtualKph,
+      ...(state.heartRate != null && Date.now() - lastHrAt > HR_STALE_MS ? { heartRate: null } : {}),
+      ...(notices.length
+        ? { questFeed: [...s.questFeed, ...notices.map((e) => ({ ...e, id: ++questSeq, at: Date.now() }))].slice(-QUEST_FEED_MAX) }
+        : {}),
+    }));
 
     const run = get().run;
     if (run) {
@@ -529,6 +583,8 @@ export const useGame = create<GameState>((set, get) => {
     heartRate: null,
     virtualKph: null,
     shifting: false,
+    routeId: initialProfile.lastRoute ?? DEFAULT_ROUTE,
+    questFeed: [],
 
     setScreen: (screen) => set({ screen }),
 
@@ -560,11 +616,22 @@ export const useGame = create<GameState>((set, get) => {
       set({ trainer: null, conn: 'disconnected', sample: null });
     },
 
-    startRide: () => {
+    setRoute: (routeId) => {
+      if (!get().ride) set({ routeId });
+    },
+
+    startRide: (routeId) => {
       if (get().ride) return;
+      const id = routeId ?? get().routeId;
       keepScreenAwake(true);
       track = new TrackRecorder();
+      roadMs = 0;
+      const profile = { ...get().profile, lastRoute: id };
+      persist(profile);
       set({
+        profile,
+        routeId: id,
+        questFeed: [],
         ride: {
           startedAt: Date.now(),
           elapsedSec: 0,
@@ -580,6 +647,9 @@ export const useGame = create<GameState>((set, get) => {
           idleMs: 0,
           paused: false,
           challenges: [],
+          routeId: id,
+          routeD: 0,
+          quests: emptyQuests(),
         },
         lastRide: null,
         screen: 'ride',
@@ -606,6 +676,13 @@ export const useGame = create<GameState>((set, get) => {
         tss: Math.round(ride.stress / 36),
         distanceM: Math.round(track.distance),
         ...(ride.hrSec >= 30 ? { avgHr: Math.round(ride.hrBeats / ride.hrSec), maxHr: ride.maxHr } : {}),
+        route: {
+          id: ride.routeId,
+          laps: lapsDone(getRoute(ride.routeId), ride.routeD),
+          waystones: ride.quests.waystones,
+          climbs: ride.quests.climbs.map((c) => ({ id: c.climbId, sec: c.sec, best: c.best })),
+          questXp: ride.quests.xp,
+        },
       };
       const metrics = rideMetrics(track.points, profile.ftp);
       if (metrics.cadence || metrics.aerobic) summary.metrics = metrics;
@@ -625,7 +702,7 @@ export const useGame = create<GameState>((set, get) => {
       set((s) => ({ ride: null, profile: next, lastRide: summary, celebrations: [...s.celebrations, ...statCelebrations] }));
     },
 
-    startChallenge: (id) => {
+    startChallenge: (id, routeId) => {
       const { trainer, conn, profile, run } = get();
       const c = challengeById(id);
       if (!c) return;
@@ -638,7 +715,7 @@ export const useGame = create<GameState>((set, get) => {
             "This trainer doesn't accept ERG control (FTMS). Update the KICKR firmware in the Wahoo app, and close any other app that is connected to it.",
         });
       }
-      if (!get().ride) get().startRide();
+      if (!get().ride) get().startRide(routeId);
       // The challenge takes over the trainer; free-ride ERG stays off afterwards.
       ergOff();
       const newRun = new ChallengeRun(c, profile.ftp);

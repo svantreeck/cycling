@@ -97,7 +97,7 @@ export function RideScreen() {
 
       <div className="ride-actions">
         {!ride ? (
-          <button className="btn primary big" disabled={conn !== 'connected'} onClick={startRide}>
+          <button className="btn primary big" disabled={conn !== 'connected'} onClick={() => startRide()}>
             ▶ Start free ride
           </button>
         ) : (
