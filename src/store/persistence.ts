@@ -6,6 +6,23 @@ import { initialLevelState, type LevelState } from '../game/xp';
 export type SpeedUnit = 'kmh' | 'mph';
 /** How height and weight are shown and entered (stored as cm and kg either way). */
 export type BodyUnit = 'imperial' | 'metric';
+/** 3D graphics quality: Auto picks by device speed, Low forces the cheapest scene. */
+export type GraphicsQuality = 'auto' | 'low';
+/** Sky for the 3D ride scene. */
+export type SkyTheme = 'dusk' | 'day';
+
+export interface Settings {
+  onboarded: boolean;
+  speedUnit: SpeedUnit;
+  bodyUnit: BodyUnit;
+  /** share of the road gradient the trainer simulates in Sim mode, 0…1 */
+  climbFeel: number;
+  graphics: GraphicsQuality;
+  sky: SkyTheme;
+}
+
+/** Climb feel choices offered in Profile, as fractions of the real gradient. */
+export const CLIMB_FEEL_STEPS = [0.25, 0.5, 0.75, 1] as const;
 
 export const STORAGE_KEY = 'cyclingquest.profile';
 export const SCHEMA_VERSION = 1;
@@ -52,7 +69,7 @@ export interface Profile {
   completed: Record<string, ChallengeRecord>;
   rides: RideSummary[];
   cosmetics: { kitColor: string };
-  settings: { onboarded: boolean; speedUnit: SpeedUnit; bodyUnit: BodyUnit };
+  settings: Settings;
   /** for road speed: mass and drag (see game/physics.ts) */
   heightCm: number;
   weightKg: number;
@@ -83,7 +100,7 @@ export const defaultProfile = (): Profile => ({
   stats: emptyStats(),
   promotions: [],
   cosmetics: { kitColor: '#95a5a6' },
-  settings: { onboarded: false, speedUnit: 'kmh', bodyUnit: 'imperial' },
+  settings: { onboarded: false, speedUnit: 'kmh', bodyUnit: 'imperial', climbFeel: 0.5, graphics: 'auto', sky: 'dusk' },
   heightCm: DEFAULT_HEIGHT_CM,
   weightKg: DEFAULT_WEIGHT_KG,
 });
@@ -99,9 +116,20 @@ export function migrate(raw: unknown): Profile {
     ...p,
     levels: { level: levels.level, xp: levels.xp, totalXp: levels.totalXp },
     cosmetics: { ...base.cosmetics, ...(p.cosmetics ?? {}) },
-    settings: { ...base.settings, ...(p.settings ?? {}) },
+    settings: cleanSettings({ ...base.settings, ...(p.settings ?? {}) }, base.settings),
     stats: { ...base.stats, ...(p.stats ?? {}) },
     schemaVersion: SCHEMA_VERSION,
+  };
+}
+
+/** Hand-edited or imported files can hold any value: fall back to the default for anything out of range. */
+function cleanSettings(s: Settings, d: Settings): Settings {
+  const feel = Number(s.climbFeel);
+  return {
+    ...s,
+    climbFeel: Number.isFinite(feel) && feel >= 0 && feel <= 1 ? feel : d.climbFeel,
+    graphics: s.graphics === 'low' ? 'low' : 'auto',
+    sky: s.sky === 'day' ? 'day' : 'dusk',
   };
 }
 

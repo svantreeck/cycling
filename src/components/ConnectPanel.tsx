@@ -87,11 +87,13 @@ function SlotConnect(props: {
   busy: boolean;
   hint?: string;
   extra?: React.ReactNode;
+  /** the trainer is the one device a ride needs, so only its button is gold */
+  primary?: boolean;
 }) {
-  const { label, onConnect, onOther, simLabel, onSim, onForget, disabled, busy, hint, extra } = props;
+  const { label, onConnect, onOther, simLabel, onSim, onForget, disabled, busy, hint, extra, primary } = props;
   return (
     <>
-      <button className="btn primary slot-main" disabled={disabled || busy} onClick={onConnect} title={onOther ? 'Opens the picker showing only this device' : undefined}>
+      <button className={`btn ${primary ? 'primary ' : ''}slot-main`} disabled={disabled || busy} onClick={onConnect} title={onOther ? 'Opens the picker showing only this device' : undefined}>
         {busy ? 'Connecting…' : label}
       </button>
       <div className="slot-links">
@@ -156,6 +158,7 @@ function TrainerSlot() {
         </>
       ) : (
         <SlotConnect
+          primary
           label={last ? `Reconnect ${last.name}` : 'Connect trainer'}
           onConnect={() => void connectBluetooth(last?.name)}
           onOther={last ? () => void connectBluetooth() : undefined}

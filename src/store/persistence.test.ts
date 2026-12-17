@@ -32,7 +32,15 @@ describe('persistence', () => {
 
   it("profiles saved before height and weight get 5'10\", 180 lb and imperial units", () => {
     const old = migrate({ name: 'Old', ftp: 250, settings: { onboarded: true, speedUnit: 'mph' } });
-    expect(old).toMatchObject({ heightCm: 177.8, weightKg: 81.65, settings: { onboarded: true, speedUnit: 'mph', bodyUnit: 'imperial' } });
+    expect(old).toMatchObject({ heightCm: 177.8, weightKg: 81.65, settings: { onboarded: true, speedUnit: 'mph', bodyUnit: 'imperial', climbFeel: 0.5, graphics: 'auto', sky: 'dusk' } });
+  });
+
+  it('ride settings default to 50% climb feel, auto graphics and a dusk sky, and bad values fall back', () => {
+    expect(defaultProfile().settings).toMatchObject({ climbFeel: 0.5, graphics: 'auto', sky: 'dusk' });
+    const kept = migrate({ settings: { climbFeel: 0.75, graphics: 'low', sky: 'day' } });
+    expect(kept.settings).toMatchObject({ climbFeel: 0.75, graphics: 'low', sky: 'day' });
+    const bad = migrate({ settings: { climbFeel: 3, graphics: 'ultra', sky: 'night' } });
+    expect(bad.settings).toMatchObject({ climbFeel: 0.5, graphics: 'auto', sky: 'dusk' });
   });
 
   it('rejects non-profile imports', () => {

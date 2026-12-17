@@ -204,7 +204,7 @@ function Metric({ label, value, unit, sub, big, highlight, onClick, title }: Met
   return (
     <div
       className={`metric ${big ? 'big' : ''} ${onClick ? 'clickable' : ''}`}
-      style={highlight ? { borderColor: highlight } : undefined}
+      style={highlight ? { borderBottomColor: highlight } : undefined}
       onClick={onClick}
       title={title}
       role={onClick ? 'button' : undefined}

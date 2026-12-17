@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { AVATAR_TIERS, unlockedKitColors } from '../game/avatarTiers';
 import { useGame } from '../store/gameStore';
+import { CLIMB_FEEL_STEPS, type Settings } from '../store/persistence';
 import { cmToFtIn, ftInToCm, kgToLb, lbToKg, speedLabel } from '../units';
 import { roman } from '../game/challenges';
 import { GOALS } from '../game/coach';
@@ -54,22 +55,6 @@ export function ProfileScreen() {
           </span>
         </label>
         <BodyFields />
-        <div className="setting">
-          Speed units
-          <div className="segmented" role="radiogroup" aria-label="Speed units">
-            {(['kmh', 'mph'] as const).map((u) => (
-              <button
-                key={u}
-                role="radio"
-                aria-checked={profile.settings.speedUnit === u}
-                className={profile.settings.speedUnit === u ? 'active' : ''}
-                onClick={() => updateProfile({ settings: { ...profile.settings, speedUnit: u } })}
-              >
-                {speedLabel(u)}
-              </button>
-            ))}
-          </div>
-        </div>
         <div>
           Kit colour
           <div className="swatches">
@@ -88,6 +73,8 @@ export function ProfileScreen() {
           Lifetime XP {Math.floor(profile.levels.totalXp).toLocaleString()} · Rank {profile.promotions.length ? roman(profile.promotions.length) : '–'} ({profile.promotions.length} training block{profile.promotions.length === 1 ? '' : 's'} completed)
         </div>
       </div>
+
+      <RideSettings />
 
       <div className="card">
         <h3>Fitness stats</h3>
@@ -298,6 +285,60 @@ function BodyFields() {
               {u === 'imperial' ? 'ft · lb' : 'cm · kg'}
             </button>
           ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** A row of choices where one is picked, styled as a gold segmented control. */
+function Segmented<T extends string | number>({ label, value, options, onPick }: { label: string; value: T; options: { value: T; label: string }[]; onPick: (v: T) => void }) {
+  return (
+    <div className="segmented" role="radiogroup" aria-label={label}>
+      {options.map((o) => (
+        <button key={o.value} role="radio" aria-checked={value === o.value} className={value === o.value ? 'active' : ''} onClick={() => onPick(o.value)}>
+          {o.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** How riding looks and feels: units, how steep climbs feel on the trainer, 3D quality and sky. */
+function RideSettings() {
+  const { profile, updateProfile } = useGame();
+  const set = (patch: Partial<Settings>) => updateProfile({ settings: { ...profile.settings, ...patch } });
+  const { speedUnit, climbFeel, graphics, sky } = profile.settings;
+  return (
+    <div className="card ride-settings">
+      <h3>Ride settings</h3>
+      <div className="setting">
+        Speed units
+        <div>
+          <Segmented label="Speed units" value={speedUnit} options={(['kmh', 'mph'] as const).map((u) => ({ value: u, label: speedLabel(u) }))} onPick={(u) => set({ speedUnit: u })} />
+        </div>
+      </div>
+      <div className="setting">
+        Climb feel
+        <div className="muted small">
+          How much of a road's gradient your trainer gives you when you're shifting (Sim mode). At {Math.round(climbFeel * 100)}%, a 10% climb feels like {+(climbFeel * 10).toFixed(1)}%.
+          ERG workouts hold your target watts on any hill.
+        </div>
+        <div>
+          <Segmented label="Climb feel" value={climbFeel} options={CLIMB_FEEL_STEPS.map((f) => ({ value: f, label: `${f * 100}%` }))} onPick={(f) => set({ climbFeel: f })} />
+        </div>
+      </div>
+      <div className="setting">
+        Graphics
+        <div className="muted small">Auto picks the detail your device can draw smoothly. Low saves battery on older tablets.</div>
+        <div>
+          <Segmented label="Graphics" value={graphics} options={[{ value: 'auto', label: 'Auto' }, { value: 'low', label: 'Low' }]} onPick={(g) => set({ graphics: g })} />
+        </div>
+      </div>
+      <div className="setting">
+        Sky
+        <div>
+          <Segmented label="Sky" value={sky} options={[{ value: 'dusk', label: 'Dusk' }, { value: 'day', label: 'Day' }]} onPick={(k) => set({ sky: k })} />
         </div>
       </div>
     </div>
