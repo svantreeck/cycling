@@ -583,6 +583,13 @@ input[type='range'] { padding: 0; }
 /* portrait tablets: the finish panel can use more of the width */
 @media (orientation: portrait) and (min-width: 700px) { .rv-finish { width: min(620px, calc(100% - 32px)); } }
 .rv-start { padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+.rv-startside > .card { margin: 0; }
+.rv-startline { padding: 0 4px; text-shadow: 0 1px 4px rgba(0, 0, 0, 0.6); }
+/* the route the next ride goes on (Today's ride, Train) */
+.route-line { display: flex; align-items: baseline; gap: 10px; justify-content: space-between; padding: 8px 10px; border-radius: 10px; background: rgba(255, 231, 166, 0.04); border: 1px solid rgba(255, 213, 79, 0.14); }
+.route-line-text { min-width: 0; }
+.route-line .kicker { margin-right: 4px; }
+.board-route { margin: 0 0 10px; max-width: 720px; }
 .rv-start-title { margin: 0; font-size: 1.6rem; }
 .rv-routes { display: flex; flex-direction: column; gap: 8px; }
 .rv-route { display: flex; flex-direction: column; gap: 2px; text-align: left; background: rgba(20, 15, 10, 0.5); border: 1px solid rgba(255, 213, 79, 0.2); border-radius: 12px; padding: 10px 12px; color: var(--text); cursor: pointer; font: inherit; }

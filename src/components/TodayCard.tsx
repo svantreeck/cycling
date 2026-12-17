@@ -6,6 +6,7 @@ import { localDate, todayBonusClaimed, todayBonusId, useGame } from '../store/ga
 import { ClickHint, useClickSides } from './ClickHint';
 import { dayLabel, KIND_LABEL, useForecast } from './ComingUp';
 import { ReadyStrip } from './ReadyStrip';
+import { RoutePicker } from './RoutePicker';
 import { FtpNudge } from './CoachNotes';
 import { WorkoutProfile } from './WorkoutProfile';
 
@@ -101,6 +102,8 @@ function TodayInner({ suggestion, load, note }: { suggestion: ReturnType<typeof 
             </div>
           </div>
 
+          <RoutePicker />
+
           <div className="today-actions">
             <div className="today-start">
               <button className="btn primary big" disabled={!connected || !!run} onClick={() => startChallenge(workout.id)}>
@@ -124,7 +127,7 @@ function TodayInner({ suggestion, load, note }: { suggestion: ReturnType<typeof 
               {swapBtn('Easier', swaps.easier)}
               {swapBtn('Harder', swaps.harder)}
               <button className="link small" onClick={() => setScreen('challenges')}>
-                All workouts →
+                Choose another workout →
               </button>
             </div>
           </div>

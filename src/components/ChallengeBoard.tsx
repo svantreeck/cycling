@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { totalDurationSec, fmtDur, WORKOUTS, type Challenge, type FitnessSystem, type WorkoutCategory } from '../game/challenges';
 import { REPEAT_FACTOR, BONUS_FACTOR, challengeBoard } from '../game/rewards';
 import { todayBonusId, useGame } from '../store/gameStore';
+import { RoutePicker } from './RoutePicker';
 import { WorkoutProfile } from './WorkoutProfile';
 
 const CATEGORIES: { id: WorkoutCategory | 'all'; label: string; blurb: string }[] = [
@@ -32,7 +33,7 @@ const SYSTEM_LABEL: Record<FitnessSystem, string> = {
 };
 
 export function ChallengeBoard() {
-  const { profile, startChallenge, conn, run, setScreen, todayPick } = useGame();
+  const { profile, startChallenge, conn, run, setDevicesOpen, todayPick } = useGame();
   const [cat, setCat] = useState<WorkoutCategory | 'all'>('all');
   const [len, setLen] = useState<Length>('any');
   const bonusId = todayBonusId(profile, todayPick);
@@ -59,13 +60,16 @@ export function ChallengeBoard() {
           {!connected && (
             <>
               {' · '}
-              <button className="link" onClick={() => setScreen('home')}>
+              <button className="link" onClick={() => setDevicesOpen(true)}>
                 connect a trainer
               </button>{' '}
               to start
             </>
           )}
         </span>
+      </div>
+      <div className="board-route">
+        <RoutePicker />
       </div>
       <div className="filter-row">
         {CATEGORIES.map((c) => (
