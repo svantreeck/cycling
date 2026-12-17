@@ -51,4 +51,37 @@ describe('road speed physics', () => {
   it('a long sample gap is integrated in small steps (no overshoot)', () => {
     expect(stepSpeed(0, 1000, 5, ref)).toBeLessThan(steadySpeed(1000, ref));
   });
+
+  it('climbs are slow, heavier riders climb slower, and the gradient balances power', () => {
+    // ~3 W/kg up 6%: around 13 km/h
+    const up = kph(steadySpeed(250, ref, undefined, 6));
+    expect(up).toBeGreaterThan(11);
+    expect(up).toBeLessThan(16);
+    const heavy = kph(steadySpeed(250, { heightCm: 177.8, weightKg: 100 }, undefined, 6));
+    expect(heavy).toBeLessThan(up);
+    // on a climb, weight matters more than on the flat
+    const flatRatio = steadySpeed(250, { heightCm: 177.8, weightKg: 100 }) / steadySpeed(250, ref);
+    expect(heavy / up).toBeLessThan(flatRatio);
+  });
+
+  it('downhill, the bike speeds up with no power until drag balances gravity', () => {
+    let v = 5;
+    for (let s = 0; s < 10; s++) v = stepSpeed(v, 0, 1, ref, undefined, -6);
+    expect(kph(v)).toBeGreaterThan(30);
+    for (let s = 0; s < 300; s++) v = stepSpeed(v, 0, 1, ref, undefined, -6);
+    const terminal = kph(steadySpeed(0, ref, undefined, -6));
+    expect(terminal).toBeGreaterThan(50);
+    expect(terminal).toBeLessThan(75);
+    expect(kph(v)).toBeCloseTo(terminal, 0);
+    // stopped on a descent, you roll away
+    expect(stepSpeed(0, 0, 1, ref, undefined, -6)).toBeGreaterThan(0);
+    // stopped on a climb with no power, you stay put
+    expect(stepSpeed(0, 0, 1, ref, undefined, 6)).toBe(0);
+  });
+
+  it('the bike slows when the road tips up at the same power', () => {
+    let v = steadySpeed(200, ref);
+    for (let s = 0; s < 20; s++) v = stepSpeed(v, 200, 1, ref, undefined, 8);
+    expect(kph(v)).toBeLessThan(20);
+  });
 });
