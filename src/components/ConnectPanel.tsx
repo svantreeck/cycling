@@ -12,6 +12,26 @@ const isIOS = () =>
   typeof navigator !== 'undefined' &&
   (/iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.userAgent.includes('Macintosh') && navigator.maxTouchPoints > 1));
 
+const DEV_KEY = 'cyclingquest.dev';
+
+/**
+ * The simulated devices are for development and for trying the app without Bluetooth. Riders with Bluetooth don't see
+ * them unless the page was opened once with `?dev` (`?dev=0` turns it off again).
+ */
+export function simulatorAllowed(): boolean {
+  if (import.meta.env.DEV || !isWebBluetoothAvailable()) return true;
+  try {
+    const q = new URLSearchParams(location.search).get('dev');
+    if (q != null) {
+      if (q === '0') localStorage.removeItem(DEV_KEY);
+      else localStorage.setItem(DEV_KEY, '1');
+    }
+    return localStorage.getItem(DEV_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
 export function ConnectionChip() {
   const { conn, trainer, setScreen } = useGame();
   const label =
@@ -102,9 +122,11 @@ function SlotConnect(props: {
             Other…
           </button>
         )}
-        <button className="btn ghost small" disabled={busy} onClick={onSim}>
-          {simLabel}
-        </button>
+        {simulatorAllowed() && (
+          <button className="btn ghost small" disabled={busy} onClick={onSim}>
+            {simLabel}
+          </button>
+        )}
         {onForget && (
           <button className="link small" onClick={onForget}>
             Forget
