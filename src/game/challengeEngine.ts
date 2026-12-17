@@ -73,6 +73,9 @@ interface Pt {
  * Runs a challenge against a stream of trainer samples.
  * Contains no React or Bluetooth code: feed it samples, and it returns trainer commands.
  */
+/** Ramp steps a test needs before it can set an FTP. */
+export const RAMP_MIN_STEPS = 3;
+
 export class ChallengeRun {
   /** set by the store: the workout id earning today's bonus when this run started */
   bonusId: string | undefined;
@@ -421,10 +424,14 @@ export class ChallengeRun {
   private endRamp(reason: string, skip: boolean) {
     const best = this.bestAvg;
     const newFtp = best > 0 ? Math.round(best * 0.75) : undefined;
+    const passed = this.rampStepsCompleted >= RAMP_MIN_STEPS && newFtp != null;
     this.result = {
-      passed: this.rampStepsCompleted >= 3 && newFtp != null,
+      passed,
       aborted: false,
-      reason: newFtp ? `${reason} Best minute: ${Math.round(best)} W, so your new FTP is ${newFtp} W.` : `${reason} Not enough data to set an FTP.`,
+      // Only a test that counts changes the FTP, so only then name a new one.
+      reason: passed
+        ? `${reason} Best minute: ${Math.round(best)} W, so your new FTP is ${newFtp} W.`
+        : `${reason} That was too early to set an FTP (ride at least ${RAMP_MIN_STEPS} ramp steps), so yours stays at ${this.ftp} W.`,
       bestMinutePower: best > 0 ? Math.round(best) : undefined,
       newFtp,
       rampStepsCompleted: this.rampStepsCompleted,

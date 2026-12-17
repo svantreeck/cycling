@@ -155,6 +155,16 @@ describe('ChallengeRun: ramp test', () => {
     expect(run.snapshot().status).toBe('cooldown');
     expect(run.snapshot().result?.newFtp).toBeGreaterThan(0);
   });
+
+  it('stopping before 3 ramp steps fails the test and says the FTP stays as it is', () => {
+    const run = new ChallengeRun(RAMP_TEST, FTP);
+    ride(run, obedient, 180 + 60 * 1 + 30);
+    run.abort();
+    const res = run.snapshot().result!;
+    expect(res.passed).toBe(false);
+    expect(res.reason).toContain(`stays at ${FTP} W`);
+    expect(res.reason).not.toContain('new FTP');
+  });
 });
 
 describe('workouts', () => {

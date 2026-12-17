@@ -396,7 +396,8 @@ function Rail() {
   const abortChallenge = useGame((s) => s.abortChallenge);
   const camera = useGame((s) => s.profile.settings.camera);
   const ergOk = !!trainer?.capabilities.erg;
-  const ramp = iv?.run.challenge.success.kind === 'ramp';
+  // "I'm done" only once the ramp itself has begun: stopping in the warm-up can't set an FTP
+  const ramp = iv?.run.challenge.success.kind === 'ramp' && iv.snap.step.kind === 'work';
   const cooldown = iv?.snap.status === 'cooldown';
   const paused = useGame((s) => !!s.ride?.paused);
   const endRide = useGame((s) => s.endRide);

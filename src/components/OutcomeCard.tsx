@@ -15,7 +15,7 @@ export function OutcomeCard() {
   return (
     <div className={`card outcome ${o.result.passed ? 'pass' : 'fail'}`}>
       <div className="outcome-icon">{o.result.passed ? '🏆' : '💥'}</div>
-      <h2>{o.result.passed ? `${noun} complete!` : o.result.aborted ? (o.challenge.workout ? 'Workout ended early' : 'Challenge abandoned') : `${noun} failed`}</h2>
+      <h2>{o.result.passed ? `${noun} complete!` : o.result.aborted ? (o.challenge.workout ? 'Workout ended early' : 'Challenge abandoned') : o.result.rampStepsCompleted != null ? 'Test ended early' : `${noun} failed`}</h2>
       <div className="outcome-name">{o.challenge.name}</div>
       <p>{o.result.reason}</p>
       {o.result.newFtp != null && o.result.passed && (
