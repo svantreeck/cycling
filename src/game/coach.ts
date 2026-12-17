@@ -1,6 +1,7 @@
-import { FIRST_SPIN, RAMP_TEST, WORKOUTS, challengeById, roman, totalDurationSec, type Challenge, type WorkoutCategory } from './challenges';
+import { FIRST_SPIN, RAMP_TEST, WORKOUTS, challengeById, roman, totalDurationSec, trainingStress, type Challenge, type Step, type WorkoutCategory } from './challenges';
 import { coachInsights, isCadenceInsight, type Insight } from './insights';
 import type { RideMetrics } from './rideMetrics';
+import { ZONES } from './zones';
 
 /**
  * The coach: training load (fitness / fatigue / form) and "today's ride".
@@ -613,4 +614,65 @@ export function swapsFor(c: Challenge): Swaps {
     easier,
     harder: i < rungs.length - 1 ? rungs[i + 1] : null,
   };
+}
+
+// ---- the week ahead -----------------------------------------------------
+
+/** Seconds per power zone if a workout is ridden exactly as prescribed. */
+function plannedZoneSec(steps: Step[]): number[] {
+  const z = ZONES.map(() => 0);
+  for (const st of steps) {
+    const pct = st.targetPctFtp ?? 100;
+    const i = ZONES.findIndex((zone) => pct < zone.maxPct);
+    z[i < 0 ? ZONES.length - 1 : i] += st.durationSec;
+  }
+  return z;
+}
+
+export interface ForecastDay {
+  /** midday on that day (local time) */
+  at: number;
+  suggestion: Suggestion;
+}
+
+/**
+ * The coach's likely suggestions for the `days` days after today. It runs the same daily logic forward, assuming each
+ * suggestion (today's included) is ridden as prescribed and felt "just right". Real rides change it, which is why the
+ * coach re-decides every day; this is a preview, not a schedule.
+ */
+export function forecastDays(p: CoachProfile, days = 6, now = Date.now()): ForecastDay[] {
+  let sim: CoachProfile = { ...p, rides: [...p.rides], completed: { ...p.completed }, ftpHistory: [...p.ftpHistory] };
+  const ride = (s: Suggestion, at: number) => {
+    if (s.kind === 'rest') return;
+    const w = s.workout;
+    sim.rides.push({
+      startedAt: at,
+      durationSec: totalDurationSec(w),
+      tss: w.workout?.tss ?? trainingStress(w.steps),
+      zoneSec: plannedZoneSec(w.steps),
+      challenges: [{ id: w.id, passed: true, feel: 'right' }],
+      feel: 'right',
+    });
+    sim.completed[w.id] = { count: (sim.completed[w.id]?.count ?? 0) + 1 };
+    // a ramp test sets an FTP (assume it stays the same)
+    if (w.id === RAMP_TEST.id) sim.ftpHistory.push({ at, ftp: sim.ftp });
+  };
+  const midday = (ahead: number) => {
+    const d = new Date(now);
+    d.setDate(d.getDate() + ahead);
+    d.setHours(12, 0, 0, 0);
+    return d.getTime();
+  };
+
+  // today first, unless today's training is already done
+  if (trainingLoad(sim.rides, now).todayTss < 30) ride(suggestToday(sim, now), Math.min(now, midday(0)));
+  const out: ForecastDay[] = [];
+  for (let ahead = 1; ahead <= days; ahead++) {
+    const at = midday(ahead);
+    const suggestion = suggestToday(sim, at);
+    out.push({ at, suggestion });
+    ride(suggestion, at);
+    sim = { ...sim };
+  }
+  return out;
 }

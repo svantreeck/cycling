@@ -358,6 +358,17 @@ input[type='range'] { padding: 0; }
 .ready-dev.warn { color: #ffb3b3; font-weight: 600; }
 .ready-more { margin-left: auto; }
 .today-done { display: flex; flex-direction: column; gap: 8px; }
+/* the week ahead */
+.ahead-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
+.ahead-head h3 { margin: 0; }
+.ahead-days { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.ahead-day { display: grid; grid-template-columns: 82px 112px minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 5px 8px; border-radius: 8px; background: rgba(255, 231, 166, 0.03); font-size: 0.9rem; }
+.ahead-dow { font-weight: 700; }
+.ahead-kind { font-size: 0.72rem; font-weight: 800; letter-spacing: 0.5px; text-transform: uppercase; color: var(--muted); }
+.ahead-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ahead-day.kind-hard .ahead-kind, .ahead-day.kind-test .ahead-kind { color: var(--gold); }
+.ahead-day.kind-hard { background: rgba(255, 213, 79, 0.07); }
+.ahead-day.kind-rest { opacity: 0.6; }
 .today-done-title { font-family: var(--serif); font-size: 1.3rem; color: var(--ok); }
 .today-done-rides { margin: 0; padding-left: 18px; }
 .today-done p { margin: 0; }

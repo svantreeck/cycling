@@ -1,6 +1,7 @@
 import { useEffect, useMemo } from 'react';
 import type { ControllerAction } from './ble/controller';
 import { ChallengeBoard } from './components/ChallengeBoard';
+import { ComingUp } from './components/ComingUp';
 import { Avatar, type Mood } from './components/Avatar';
 import { trainingLoad, type TrainingLoad } from './game/coach';
 import { ConnectionChip, DevicesModal, MockControllerPad, SimControls } from './components/ConnectPanel';
@@ -132,6 +133,7 @@ function Home() {
         {/* today's ride first: it's what a visit is for; devices sit in its Ready strip */}
         <div className="home-col">
           <TodayCard />
+          <ComingUp />
         </div>
         <div className="home-col">
           <section className="hero card">

@@ -2,6 +2,7 @@ import { challengeById } from './challenges';
 import {
   blockInfo,
   dayIndex,
+  forecastDays,
   hardPerWeek,
   isHardRide,
   rideTss,
@@ -382,5 +383,42 @@ describe('trend insights shape the suggestion', () => {
     const s = suggestToday(p(rides), WED);
     expect(s.workout.id).toBe('wk-z2-cadence');
     expect(s.reason).toMatch(/cadence drops on hard efforts/);
+  });
+});
+
+describe('forecastDays', () => {
+  const WEEK_PLAN: TrainingPlan = {
+    goal: 'ftp',
+    minutesByDay: [90, 0, 60, 45, 60, 0, 120], // Sun … Sat: rest on Monday and Friday
+    createdAt: new Date(2026, 10, 2, 9).getTime(), // block 1, week 3: a build week
+  };
+  const history = Array.from({ length: 20 }, (_, i) => ride(WED, i + 1, { tss: 45 }));
+  const p: CoachProfile = { ...tested(history), plan: WEEK_PLAN };
+
+  it('previews the next days after today, one per day', () => {
+    const f = forecastDays(p, 6, WED);
+    expect(f).toHaveLength(6);
+    expect(f.map((d) => dayIndex(d.at))).toEqual([1, 2, 3, 4, 5, 6].map((i) => dayIndex(WED) + i));
+  });
+
+  it("follows the plan's rest days", () => {
+    const f = forecastDays(p, 6, WED);
+    const byDay = new Map(f.map((d) => [weekday(dayIndex(d.at)), d.suggestion.kind]));
+    expect(byDay.get(5)).toBe('rest'); // Friday
+    expect(byDay.get(1)).toBe('rest'); // Monday
+    expect(byDay.get(6)).not.toBe('rest'); // Saturday
+  });
+
+  it("spreads key workouts out: never two hard days in a row, and no more than the plan's weekly number", () => {
+    const f = forecastDays(p, 6, WED);
+    const hard = f.filter((d) => d.suggestion.kind === 'hard').map((d) => dayIndex(d.at));
+    for (let i = 1; i < hard.length; i++) expect(hard[i] - hard[i - 1]).toBeGreaterThan(1);
+    expect(hard.length).toBeLessThanOrEqual(hardPerWeek(WEEK_PLAN) + 1);
+  });
+
+  it("a brand-new rider's week: today the First Spin, then the ramp test", () => {
+    const f = forecastDays({ ftp: 200, ftpHistory: [], completed: {}, rides: [] }, 2, WED);
+    expect(f[0].suggestion.workout.id).toBe('ramp-test');
+    expect(f[1].suggestion.workout.id).not.toBe('ramp-test');
   });
 });

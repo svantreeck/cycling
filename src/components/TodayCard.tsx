@@ -1,21 +1,14 @@
 import { useMemo } from 'react';
 import { challengeById, fmtDur, totalDurationSec, trainingStress, type Challenge } from '../game/challenges';
-import { coachNotes, suggestToday, swapsFor, trainingLoad, type SuggestionKind } from '../game/coach';
+import { coachNotes, suggestToday, swapsFor, trainingLoad } from '../game/coach';
 import { BONUS_FACTOR } from '../game/rewards';
 import { localDate, todayBonusClaimed, todayBonusId, useGame } from '../store/gameStore';
 import { ClickHint, useClickSides } from './ClickHint';
+import { dayLabel, KIND_LABEL, useForecast } from './ComingUp';
 import { ReadyStrip } from './ReadyStrip';
 import { FtpNudge } from './CoachNotes';
 import { WorkoutProfile } from './WorkoutProfile';
 
-const KIND_LABEL: Record<SuggestionKind, string> = {
-  intro: 'First ride',
-  test: 'FTP test',
-  rest: 'Rest day',
-  recovery: 'Recovery',
-  endurance: 'Easy day',
-  hard: 'Key workout',
-};
 
 const FORM_HINT: Record<string, string> = {
   Fresh: 'Well rested. A good time for a hard session or a test.',
@@ -156,19 +149,6 @@ function TodayInner({ suggestion, load, note }: { suggestion: ReturnType<typeof 
   );
 }
 
-const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-
-/** When the next planned riding day is, from the plan's minutes per weekday (null without a plan). */
-function nextRideDay(minutesByDay: number[] | undefined, now = new Date()): string | null {
-  if (!minutesByDay) return null;
-  for (let ahead = 1; ahead <= 7; ahead++) {
-    const dow = (now.getDay() + ahead) % 7;
-    const min = minutesByDay[dow];
-    if (min > 0) return `${ahead === 1 ? 'tomorrow' : DAY_NAMES[dow]}, about ${min < 60 ? `${min} min` : `${Math.floor(min / 60)} h${min % 60 ? ` ${min % 60} min` : ''}`}`;
-  }
-  return null;
-}
-
 /** Today's training is done: what you rode, when the next ride is, and a quiet way to ride anyway. */
 function DoneToday({ recovery, connected }: { recovery: Challenge; connected: boolean }) {
   const { profile, startChallenge, startRide, setScreen, setDevicesOpen, run, ride } = useGame();
@@ -176,7 +156,9 @@ function DoneToday({ recovery, connected }: { recovery: Challenge; connected: bo
   const go = (fn: () => void) => () => (connected ? fn() : setDevicesOpen(true));
   const today = localDate();
   const rides = profile.rides.filter((r) => localDate(new Date(r.startedAt)) === today);
-  const next = nextRideDay(profile.plan?.minutesByDay);
+  // the coach's next likely ride, from the week-ahead preview
+  const ahead = useForecast().find((d) => d.suggestion.kind !== 'rest');
+  const next = ahead ? `${dayLabel(ahead.at, true)}, ${ahead.suggestion.workout.name} (${fmtDur(totalDurationSec(ahead.suggestion.workout))})` : null;
   return (
     <div className="today-done">
       <div className="today-done-title">✓ Done for today. Nice work.</div>
