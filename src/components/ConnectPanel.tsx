@@ -33,11 +33,11 @@ export function simulatorAllowed(): boolean {
 }
 
 export function ConnectionChip() {
-  const { conn, trainer, setScreen } = useGame();
+  const { conn, trainer, setDevicesOpen } = useGame();
   const label =
     conn === 'connected' ? trainer?.name ?? 'Connected' : conn === 'connecting' ? 'Connecting…' : conn === 'lost' ? 'Connection lost' : 'No trainer';
   return (
-    <button className={`chip conn-${conn}`} onClick={() => setScreen('home')} title="Trainer connection">
+    <button className={`chip conn-${conn}`} onClick={() => setDevicesOpen(true)} title="Devices">
       <span className="dot" /> {label}
     </button>
   );
@@ -439,6 +439,26 @@ export function MockControllerPad() {
             {label}
           </button>
         ))}
+      </div>
+    </div>
+  );
+}
+
+/** Every device card in a window, from the top-bar chip or the "Devices" link on Today's ride. */
+export function DevicesModal() {
+  const open = useGame((s) => s.devicesOpen);
+  const setOpen = useGame((s) => s.setDevicesOpen);
+  if (!open) return null;
+  return (
+    <div className="modal-backdrop" onClick={() => setOpen(false)}>
+      <div className="modal devices-modal" role="dialog" aria-label="Devices" onClick={(e) => e.stopPropagation()}>
+        <h2>Devices</h2>
+        <ConnectPanel />
+        <div className="modal-foot">
+          <button className="btn primary" onClick={() => setOpen(false)}>
+            Done
+          </button>
+        </div>
       </div>
     </div>
   );

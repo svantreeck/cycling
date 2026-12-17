@@ -159,8 +159,11 @@ interface GameState {
    * `pick` is the step offered for the jump. While it's open it takes every controller press.
    */
   workoutMap: { pick: number | null } | null;
+  /** the Devices window (all device cards), opened from the top-bar chip or Today's device strip */
+  devicesOpen: boolean;
 
   setScreen(s: Screen): void;
+  setDevicesOpen(open: boolean): void;
   /** Connect a Bluetooth trainer. With `name`, the picker lists only that device (one-tap reconnect). */
   connectBluetooth(name?: string): Promise<void>;
   connectMock(): Promise<void>;
@@ -601,8 +604,10 @@ export const useGame = create<GameState>((set, get) => {
     routeId: initialProfile.lastRoute ?? DEFAULT_ROUTE,
     questFeed: [],
     workoutMap: null,
+    devicesOpen: false,
 
     setScreen: (screen) => set({ screen }),
+    setDevicesOpen: (devicesOpen) => set({ devicesOpen }),
 
     connectBluetooth: (name) => attach(new BluetoothTrainer(name ? { name } : {})),
     connectMock: () => attach(new MockTrainer()),

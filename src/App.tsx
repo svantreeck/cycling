@@ -3,7 +3,7 @@ import type { ControllerAction } from './ble/controller';
 import { ChallengeBoard } from './components/ChallengeBoard';
 import { Avatar, type Mood } from './components/Avatar';
 import { trainingLoad, type TrainingLoad } from './game/coach';
-import { ConnectionChip, ConnectPanel, MockControllerPad, SimControls } from './components/ConnectPanel';
+import { ConnectionChip, DevicesModal, MockControllerPad, SimControls } from './components/ConnectPanel';
 import { CelebrationModal } from './components/LevelUpModal';
 import { ProfileScreen } from './components/Profile';
 import { StatsPanel } from './components/StatsPanel';
@@ -102,6 +102,7 @@ export default function App() {
           {screen === 'profile' && <ProfileScreen />}
         </main>
 
+        <DevicesModal />
         <CelebrationModal />
         <ActionToast />
         {!profile.settings.onboarded && <Onboarding />}
@@ -123,10 +124,14 @@ function Home() {
   const tier = tierFor(profile.levels.level);
   const load = useMemo(() => trainingLoad(profile.rides), [profile.rides]);
 
-  // Two columns on wide screens (iPad landscape, laptops) so everything fits without scrolling.
+  // Two columns on wide screens (iPad landscape, laptops): today's ride on the left, you and your week on the right.
   return (
     <div className="home">
       <div className="home-grid">
+        {/* today's ride first: it's what a visit is for; devices sit in its Ready strip */}
+        <div className="home-col">
+          <TodayCard />
+        </div>
         <div className="home-col">
           <section className="hero card">
             <div className="hero-avatar">
@@ -156,10 +161,6 @@ function Home() {
             </div>
           </section>
           <WeekCard />
-        </div>
-        <div className="home-col">
-          <ConnectPanel />
-          <TodayCard />
         </div>
       </div>
       <SimControls />

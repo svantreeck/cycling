@@ -336,7 +336,7 @@ input[type='range'] { padding: 0; }
 .home-grid { display: grid; gap: 12px; margin-top: 12px; }
 .home-col { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .home-col > .card { margin: 0; }
-@media (min-width: 900px) { .home-grid { grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); align-items: start; } }
+@media (min-width: 900px) { .home-grid { grid-template-columns: minmax(0, 6fr) minmax(0, 5fr); align-items: start; } }
 .home .hero { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-areas: 'avatar id' 'xp xp' 'sys sys'; gap: 10px 16px; align-items: center; }
 .hero-avatar { grid-area: avatar; }
 .hero-id { grid-area: id; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
@@ -348,6 +348,23 @@ input[type='range'] { padding: 0; }
 }
 .hero .hero-stats { flex-wrap: wrap; gap: 12px; margin: 4px 0 0; }
 .today-start { display: flex; gap: 10px; flex-wrap: wrap; }
+.today-start .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+/* Ready to ride: the devices a ride uses, on one line */
+.ready { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; border-radius: 10px; background: rgba(255, 213, 79, 0.06); border: 1px solid rgba(255, 213, 79, 0.18); }
+.ready.ok { background: rgba(95, 211, 138, 0.06); border-color: rgba(95, 211, 138, 0.25); }
+.ready-items { display: flex; align-items: center; gap: 8px 14px; flex-wrap: wrap; }
+.ready-dev { font-size: 0.9rem; font-weight: 700; }
+.ready-dev.ok { color: var(--ok); }
+.ready-dev.warn { color: #ffb3b3; font-weight: 600; }
+.ready-more { margin-left: auto; }
+.today-done { display: flex; flex-direction: column; gap: 8px; }
+.today-done-title { font-family: var(--serif); font-size: 1.3rem; color: var(--ok); }
+.today-done-rides { margin: 0; padding-left: 18px; }
+.today-done p { margin: 0; }
+.today .load-strip { border-top: 1px solid rgba(246, 236, 214, 0.08); padding-top: 8px; font-size: 0.8rem; }
+.devices-modal { max-width: 760px; }
+.devices-modal h2 { margin: 0 0 12px; }
+.devices-modal .card.devices { background: none; border: 0; padding: 0; margin: 0; box-shadow: none; }
 .today-start .btn.primary { flex: 1; }
 .pill.bonus { background: rgba(255, 213, 79, 0.15); color: var(--gold); border: 1px solid rgba(255, 213, 79, 0.5); }
 .pill.done { background: rgba(95, 211, 138, 0.15); color: var(--ok); }
