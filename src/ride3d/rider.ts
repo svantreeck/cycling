@@ -210,7 +210,9 @@ export class RiderModel {
     for (const side of [-1, 1]) {
       const sh = shoulder.clone().add(v(side * 0.15, -0.02, -0.01));
       const hand = tt ? v(side * 0.06, 0.92, 0.62) : v(side * 0.2, 0.89, 0.43);
-      const el = tt ? v(side * 0.09, 0.98, 0.45) : v(side * 0.23, 1.08, 0.33);
+      // road bike: the elbow sits in line between shoulder and hand, dropped a little down and back for a relaxed
+      // bend (not flared out); on the TT bike the forearms rest on the pads
+      const el = tt ? v(side * 0.09, 0.98, 0.45) : v(side * 0.17, 1.08, 0.275);
       placeTube(add(new THREE.Mesh(new THREE.CylinderGeometry(0.037, 0.042, 1, 6), kit), this.torso), sh, el);
       placeTube(add(new THREE.Mesh(new THREE.CylinderGeometry(0.029, 0.034, 1, 6), skin), this.torso), el, hand);
     }
