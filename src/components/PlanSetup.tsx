@@ -74,7 +74,7 @@ export function PlanSetup({ onClose }: { onClose: () => void }) {
           )}
         </div>
 
-        <div className="row">
+        <div className="modal-foot">
           <button
             className="btn primary"
             disabled={!valid}

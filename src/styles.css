@@ -184,7 +184,9 @@ input[type='range'] { padding: 0; }
 
 /* modals */
 .modal-backdrop { position: fixed; inset: 0; background: rgba(10, 6, 20, 0.72); display: flex; align-items: center; justify-content: center; z-index: 100; backdrop-filter: blur(4px); }
-.modal { background: linear-gradient(170deg, #2a1d40, #1c1430 60%); border-radius: 18px; padding: 24px; max-width: 460px; width: calc(100% - 32px); border: 1px solid var(--edge-strong); box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5); text-align: left; animation: modal-up 0.25s ease-out; }
+.modal { background: linear-gradient(170deg, #2a1d40, #1c1430 60%); border-radius: 18px; padding: 24px; max-width: 460px; width: calc(100% - 32px); border: 1px solid var(--edge-strong); box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5); text-align: left; animation: modal-up 0.25s ease-out; max-height: calc(100dvh - 32px); overflow-y: auto; }
+/* a modal's action row stays in view at the bottom while the rest scrolls */
+.modal-foot { position: sticky; bottom: -24px; margin: 14px -24px -24px; padding: 12px 24px 16px; background: #1c1430; border-top: 1px solid var(--edge); display: flex; gap: 10px; flex-wrap: wrap; z-index: 1; }
 @keyframes modal-up { from { transform: translateY(16px); opacity: 0; } }
 .modal.levelup { text-align: center; border-color: var(--gold); box-shadow: 0 0 60px rgba(255, 213, 79, 0.25); }
 .levelup-burst { font-size: 1rem; font-weight: 900; letter-spacing: 6px; color: var(--gold); }
@@ -245,7 +247,7 @@ input[type='range'] { padding: 0; }
 .wd.rode .wd-dot { background: var(--gold); border-color: var(--gold); }
 .wd.is-today .wd-name { color: var(--accent); font-weight: 800; }
 .wd.is-today .wd-dot { box-shadow: 0 0 0 2px var(--accent); }
-.plan-setup { max-width: 640px; max-height: 90vh; overflow-y: auto; }
+.plan-setup { max-width: 640px; }
 .plan-setup h3 { margin: 14px 0 6px; }
 .goal-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; }
 .goal { display: flex; flex-direction: column; gap: 4px; text-align: left; background: rgba(255, 231, 166, 0.04); color: var(--text); border: 2px solid rgba(255, 213, 79, 0.14); border-radius: 10px; padding: 10px; cursor: pointer; }
@@ -255,7 +257,7 @@ input[type='range'] { padding: 0; }
 .avail-row { display: flex; align-items: center; gap: 10px; }
 .avail-day { width: 92px; font-size: 0.9rem; }
 .avail-opts { display: flex; gap: 4px; flex-wrap: wrap; }
-.plan-summary { margin: 14px 0; padding: 10px; border-radius: 8px; background: rgba(255, 213, 79, 0.08); border: 1px solid rgba(255, 213, 79, 0.2); font-size: 0.9rem; }
+.plan-summary { margin: 14px 0 0; padding: 10px; border-radius: 8px; background: rgba(255, 213, 79, 0.08); border: 1px solid rgba(255, 213, 79, 0.2); font-size: 0.9rem; }
 
 /* fitness stats + check-in */
 .stats { display: flex; flex-direction: column; gap: 6px; }
@@ -560,3 +562,17 @@ input[type='range'] { padding: 0; }
   .rv-toast, .rv-sheet, .rv-crack, .rv-done.end { animation: none; }
 }
 .rv-finish > .btn.big { position: sticky; bottom: 0; box-shadow: 0 -8px 24px rgba(10, 6, 20, 0.6), 0 2px 0 #b27d12; }
+
+/* Touch screens (iPad): small controls grow to a comfortable 44 px tap size; desktop keeps the compact look. */
+@media (pointer: coarse) {
+  .chip, .chip.small, .btn.small { min-height: 44px; }
+  .chip.small { padding: 4px 12px; }
+  .segmented button { min-height: 40px; padding: 6px 16px; }
+  .btn, .tab { min-height: 44px; }
+  input, select { min-height: 44px; }
+  .swatch { width: 40px; height: 40px; }
+  .swatches { gap: 10px; }
+  /* text links keep their look but get a bigger hit area */
+  .link { padding: 12px 6px; margin: -12px -6px; }
+  a:not(.btn) { padding-block: 10px; margin-block: -10px; }
+}
