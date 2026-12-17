@@ -365,6 +365,8 @@ input[type='range'] { padding: 0; }
 .click-hint.side-left .click-hint-glyph { font-size: 0.62rem; }
 .keep-riding { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
 .keep-riding { margin: 0 auto; }
+.outcome-actions { display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; }
+.outcome-actions .keep-riding { margin: 0; }
 
 /* Undo and tap-to-jump */
 .timeline.pickable { cursor: pointer; }

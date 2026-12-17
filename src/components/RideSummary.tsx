@@ -51,8 +51,13 @@ function RouteResults({ route: rr }: { route: NonNullable<RideSummary['route']> 
         <span className="kicker">{route.region}</span>
         <strong>{route.name}</strong>
         <span className="muted">
-          {rr.laps > 0 ? ` · ${rr.laps} ${rr.laps === 1 ? 'lap' : 'laps'}` : ''} · {rr.waystones} {rr.waystones === 1 ? 'waystone' : 'waystones'} lit
-          {rr.questXp > 0 ? ` · +${rr.questXp} quest XP` : ''}
+          {[
+            rr.laps > 0 && `${rr.laps} ${rr.laps === 1 ? 'lap' : 'laps'}`,
+            `${rr.waystones} ${rr.waystones === 1 ? 'waystone' : 'waystones'} lit`,
+            rr.questXp > 0 && `+${rr.questXp} quest XP`,
+          ]
+            .filter(Boolean)
+            .join(' · ')}
         </span>
       </div>
       {rr.climbs.map((c, i) => (

@@ -2,7 +2,7 @@ import { roman } from '../game/challenges';
 import { useGame } from '../store/gameStore';
 import { ClickHint, useClickSides } from './ClickHint';
 
-/** What a finished workout or challenge earned, with the check-in; A or the button below closes it. */
+/** What a finished workout or challenge earned, with the check-in. Mid-ride: End ride, or Keep riding (A); after the ride: Close (A). */
 export function OutcomeCard() {
   const o = useGame((s) => s.outcome)!;
   const onClose = useGame((s) => s.dismissOutcome);
@@ -10,6 +10,7 @@ export function OutcomeCard() {
   const ftp = useGame((s) => s.profile.ftp);
   const rateWorkout = useGame((s) => s.rateWorkout);
   const riding = useGame((s) => !!s.ride);
+  const endRide = useGame((s) => s.endRide);
   const noun = o.challenge.workout ? 'Workout' : 'Challenge';
   return (
     <div className={`card outcome ${o.result.passed ? 'pass' : 'fail'}`}>
@@ -52,10 +53,29 @@ export function OutcomeCard() {
         </div>
       )}
       {o.promotion && <div className="promoted">🎖️ Block {o.promotion.block} complete: you're promoted to Rank {roman(o.promotion.rank)}!</div>}
-      <button className="btn primary keep-riding" onClick={onClose}>
-        <ClickHint action="select" sides={sides} />
-        {riding ? 'Keep riding' : 'Close'}
-      </button>
+      {riding ? (
+        <div className="outcome-actions">
+          {/* done training: end here and go to the summary (an unrated workout can still be rated there) */}
+          <button
+            className="btn primary"
+            onClick={() => {
+              onClose();
+              endRide();
+            }}
+          >
+            End ride
+          </button>
+          <button className="btn keep-riding" onClick={onClose}>
+            <ClickHint action="select" sides={sides} />
+            Keep riding
+          </button>
+        </div>
+      ) : (
+        <button className="btn primary keep-riding" onClick={onClose}>
+          <ClickHint action="select" sides={sides} />
+          Close
+        </button>
+      )}
     </div>
   );
 }
