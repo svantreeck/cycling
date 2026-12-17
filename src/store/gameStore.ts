@@ -941,7 +941,7 @@ export const useGame = create<GameState>((set, get) => {
       if (get().workoutMap) set({ workoutMap: { pick } });
     },
     closeWorkoutMap: () => set({ workoutMap: null }),
-    dismissSummary: () => set({ lastRide: null }),
+    dismissSummary: () => set({ lastRide: null, outcome: null }),
 
     jumpToStep: (index) => {
       const { run } = get();
@@ -1043,8 +1043,9 @@ export const useGame = create<GameState>((set, get) => {
         // A, in order: close a card, undo a skip, open the workout map, start today's workout.
         case 'select': {
           if (celebrations.length) return get().dismissCelebration();
-          if (outcome) return get().dismissOutcome();
+          // after the ride the result sits inside the summary, so A closes both at once
           if (!ride && lastRide) return get().dismissSummary();
+          if (outcome) return get().dismissOutcome();
           if (run?.canUndo) return get().controllerAction('undo');
           if (run?.adjustable) return get().openWorkoutMap(Math.min(run.challenge.steps.length - 1, run.snapshot().stepIndex + 1));
           if (run || conn !== 'connected') return;

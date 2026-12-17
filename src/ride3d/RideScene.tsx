@@ -130,6 +130,11 @@ export default function RideScene({ routeId, active, onFail }: Props) {
         // ease towards the prediction, never backwards
         else d = Math.max(d, d + (predicted - d) * (1 - Math.exp(-dt * 4)));
         lastDrawn.set(routeId, d);
+      } else if (!s.lastRide && d !== 0) {
+        // the finish panel is closed: back to the start line for the next ride
+        d = 0;
+        trail = [];
+        lastDrawn.set(routeId, 0);
       }
 
       layoutV += (v - layoutV) * (1 - Math.exp(-dt / LAYOUT_SPEED_SEC));

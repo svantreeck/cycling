@@ -135,7 +135,7 @@ function FinishPanel() {
   const sides = useClickSides();
   return (
     <div className="rv-side rv-finish">
-      {outcome && <OutcomeCard />}
+      {outcome && <OutcomeCard embedded />}
       <RideSummaryCard />
       <button className="btn primary big" onClick={dismissSummary}>
         <ClickHint action="select" sides={sides} />

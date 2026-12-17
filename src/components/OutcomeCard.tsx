@@ -2,8 +2,11 @@ import { roman } from '../game/challenges';
 import { useGame } from '../store/gameStore';
 import { ClickHint, useClickSides } from './ClickHint';
 
-/** What a finished workout or challenge earned, with the check-in. Mid-ride: End ride, or Keep riding (A); after the ride: Close (A). */
-export function OutcomeCard() {
+/**
+ * What a finished workout or challenge earned, with the check-in. Mid-ride: End ride, or Keep riding (A). After the ride
+ * it is `embedded` in the summary, whose Done (A) closes both.
+ */
+export function OutcomeCard({ embedded = false }: { embedded?: boolean }) {
   const o = useGame((s) => s.outcome)!;
   const onClose = useGame((s) => s.dismissOutcome);
   const sides = useClickSides();
@@ -71,10 +74,13 @@ export function OutcomeCard() {
           </button>
         </div>
       ) : (
-        <button className="btn primary keep-riding" onClick={onClose}>
-          <ClickHint action="select" sides={sides} />
-          Close
-        </button>
+        // inside the ride summary, the summary's Done closes both
+        !embedded && (
+          <button className="btn primary keep-riding" onClick={onClose}>
+            <ClickHint action="select" sides={sides} />
+            Close
+          </button>
+        )
       )}
     </div>
   );
