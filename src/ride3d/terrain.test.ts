@@ -1,0 +1,92 @@
+import { getRoute, routeAt, ROUTE_IDS } from '../game/routes';
+import { DIP_FULL_M, gridHeightAt, peaksFor, ROAD_DIP_M, Terrain, terrainGrid } from './terrain';
+import { GRID_HIGH_M, GRID_LOW_M } from './world';
+
+describe.each(ROUTE_IDS)('%s terrain', (id) => {
+  const route = getRoute(id);
+  const terrain = new Terrain(route);
+  const side = (d: number, l: number) => {
+    const p = routeAt(route, d);
+    return { x: p.x - p.dz * l, z: p.z + p.dx * l, y: p.y };
+  };
+
+  it('never rises through the road, anywhere on the loop', () => {
+    let worst = -Infinity;
+    for (let d = 0; d < route.lengthM; d += 2.5) {
+      for (const l of [-3.5, -2, 0, 2, 3.5]) {
+        const s = side(d, l);
+        worst = Math.max(worst, terrain.heightAt(s.x, s.z) - s.y);
+      }
+    }
+    // the road surface is drawn 5 cm above the route line
+    expect(worst).toBeLessThan(0.04);
+  });
+
+  it('sits a little below the road beside it, where the verge slopes down to meet it', () => {
+    for (let d = 0; d < route.lengthM; d += 25) {
+      for (const l of [-DIP_FULL_M, DIP_FULL_M]) {
+        const s = side(d, l);
+        const gap = terrain.heightAt(s.x, s.z) - s.y;
+        expect(gap).toBeGreaterThan(-ROAD_DIP_M - 0.6);
+        expect(gap).toBeLessThan(0);
+      }
+    }
+  });
+
+  it.each([GRID_HIGH_M, GRID_LOW_M])('as drawn (a %i m mesh), no triangle crosses above the road', (step) => {
+    const grid = terrainGrid(terrain, step);
+    let worst = -Infinity;
+    let at = 0;
+    for (let d = 0; d < route.lengthM; d += 2) {
+      for (const l of [-3.5, -1.75, 0, 1.75, 3.5]) {
+        const s = side(d, l);
+        const above = gridHeightAt(grid, s.x, s.z) - s.y;
+        if (above > worst) {
+          worst = above;
+          at = d;
+        }
+      }
+    }
+    // the road surface is drawn 5 cm above the route line
+    expect(worst, `worst at ${at} m`).toBeLessThan(0.03);
+  });
+
+  it('has no cliffs near the road (no sudden steps in the ground)', () => {
+    let steepest = 0;
+    for (let d = 0; d < route.lengthM; d += 40) {
+      for (let l = -300; l < 300; l += 10) {
+        const a = side(d, l);
+        const b = side(d, l + 10);
+        steepest = Math.max(steepest, Math.abs(terrain.heightAt(b.x, b.z) - terrain.heightAt(a.x, a.z)));
+      }
+    }
+    // 10 m apart: hillsides rise to ~35°; a hand-over between the near and far ground once made 9 m terraces
+    expect(steepest).toBeLessThan(7.5);
+  });
+
+  it('lines up across the start line: the end of a lap meets the start of the next', () => {
+    for (const l of [-120, -30, -6, 0, 6, 30, 120]) {
+      const end = side(route.lengthM - 0.5, l);
+      const start = side(0.5, l);
+      expect(Math.hypot(end.x - start.x, end.z - start.z)).toBeLessThan(1.5);
+      expect(Math.abs(terrain.heightAt(end.x, end.z) - terrain.heightAt(start.x, start.z))).toBeLessThan(0.5);
+    }
+    // heading and gradient carry straight on through the seam
+    const a = routeAt(route, route.lengthM - 1);
+    const b = routeAt(route, route.lengthM + 1);
+    expect(a.dx * b.dx + a.dz * b.dz).toBeGreaterThan(0.999);
+    expect(Math.abs(a.grade - b.grade)).toBeLessThan(0.3);
+    expect(Math.abs(a.y - b.y)).toBeLessThan(0.2);
+  });
+
+  it('keeps every background peak well clear of the road', () => {
+    let seed = 99;
+    const rand = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
+    for (const pk of peaksFor(terrain, rand)) {
+      let nearest = Infinity;
+      for (let i = 0; i < route.xs.length; i += 4) nearest = Math.min(nearest, Math.hypot(route.xs[i] - pk.x, route.zs[i] - pk.z));
+      // the cone's base edge is over a kilometre from the nearest road
+      expect(nearest - pk.radius).toBeGreaterThan(1000);
+    }
+  });
+});

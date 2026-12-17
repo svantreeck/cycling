@@ -152,6 +152,11 @@ interface GameState {
   routeId: RouteId;
   /** recent quest events (waystones, climbs, laps), newest last */
   questFeed: QuestNotice[];
+  /**
+   * The workout map (the workout profile opened up across the ride view, to jump to a step), or null when closed.
+   * `pick` is the step offered for the jump. While it's open it takes every controller press.
+   */
+  workoutMap: { pick: number | null } | null;
 
   setScreen(s: Screen): void;
   /** Connect a Bluetooth trainer. With `name`, the picker lists only that device (one-tap reconnect). */
@@ -199,6 +204,13 @@ interface GameState {
   /** Workouts: jump to the start of a step (tapped on the profile). Undoable like a skip. */
   jumpToStep(index: number): void;
   setTodayPick(pick: { suggestionId: string; workoutId: string } | null): void;
+  /** Open the workout map (workouts only), optionally with a step already offered. */
+  openWorkoutMap(pick?: number | null): void;
+  /** Offer a step on the workout map for the jump (null: none). */
+  pickStep(index: number | null): void;
+  closeWorkoutMap(): void;
+  /** Close the finish panel after a ride. */
+  dismissSummary(): void;
 }
 
 export const localDate = (d = new Date()) =>
@@ -369,6 +381,7 @@ export const useGame = create<GameState>((set, get) => {
       profile: next,
       run: null,
       runSnap: snap,
+      workoutMap: null,
       outcome: { challenge, result, xp: reward.xp, lines: reward.lines, oldFtp: profile.ftp, promotion },
       ride: ride
         ? { ...ride, xp: ride.xp + reward.xp, challenges: [...ride.challenges, { id: challenge.id, passed: result.passed, xp: reward.xp }] }
@@ -585,6 +598,7 @@ export const useGame = create<GameState>((set, get) => {
     shifting: false,
     routeId: initialProfile.lastRoute ?? DEFAULT_ROUTE,
     questFeed: [],
+    workoutMap: null,
 
     setScreen: (screen) => set({ screen }),
 
@@ -699,7 +713,7 @@ export const useGame = create<GameState>((set, get) => {
         if (track.points.length) saveTrack({ rideId: summary.id, startedAt: ride.startedAt, points: track.points });
       }
       persist(next);
-      set((s) => ({ ride: null, profile: next, lastRide: summary, celebrations: [...s.celebrations, ...statCelebrations] }));
+      set((s) => ({ ride: null, workoutMap: null, profile: next, lastRide: summary, celebrations: [...s.celebrations, ...statCelebrations] }));
     },
 
     startChallenge: (id, routeId) => {
@@ -721,7 +735,7 @@ export const useGame = create<GameState>((set, get) => {
       const newRun = new ChallengeRun(c, profile.ftp);
       newRun.bonusId = todayBonusId(profile, get().todayPick);
       sendCommands(newRun.start());
-      set({ run: newRun, runSnap: newRun.snapshot(), outcome: null, screen: 'ride' });
+      set({ run: newRun, runSnap: newRun.snapshot(), outcome: null, workoutMap: null, screen: 'ride' });
     },
 
     abortChallenge: () => {
@@ -916,6 +930,17 @@ export const useGame = create<GameState>((set, get) => {
 
     setTodayPick: (todayPick) => set({ todayPick }),
 
+    openWorkoutMap: (pick = null) => {
+      const { run } = get();
+      if (!run?.adjustable) return;
+      set({ workoutMap: { pick } });
+    },
+    pickStep: (pick) => {
+      if (get().workoutMap) set({ workoutMap: { pick } });
+    },
+    closeWorkoutMap: () => set({ workoutMap: null }),
+    dismissSummary: () => set({ lastRide: null }),
+
     jumpToStep: (index) => {
       const { run } = get();
       if (!run?.adjustable) return;
@@ -926,8 +951,33 @@ export const useGame = create<GameState>((set, get) => {
     },
 
     controllerAction: (a) => {
-      const { run, freeErg, conn, profile, celebrations, outcome, todayPick } = get();
+      const { run, freeErg, conn, profile, celebrations, outcome, todayPick, workoutMap, ride, lastRide } = get();
       const refresh = () => set({ runSnap: run!.snapshot() });
+
+      // The workout map takes every press while it's open, so nothing changes the ride by accident:
+      // ◀ / − previous step, ▶ / + next step, A jump, ▼ / Z close.
+      if (workoutMap) {
+        if (!run?.adjustable) return set({ workoutMap: null });
+        const last = run.challenge.steps.length - 1;
+        const at = run.snapshot().stepIndex;
+        const from = workoutMap.pick ?? at;
+        switch (a) {
+          case 'shiftDown':
+          case 'pause':
+            return set({ workoutMap: { pick: Math.max(0, from - 1) } });
+          case 'shiftUp':
+          case 'skip':
+            return set({ workoutMap: { pick: Math.min(last, workoutMap.pick == null ? at + 1 : from + 1) } });
+          case 'select':
+            if (workoutMap.pick == null) return set({ workoutMap: { pick: Math.min(last, at + 1) } });
+            set({ workoutMap: null });
+            return get().jumpToStep(workoutMap.pick);
+          case 'easier':
+            return set({ workoutMap: null });
+          default:
+            return;
+        }
+      }
 
       switch (a) {
         case 'shiftUp':
@@ -988,10 +1038,13 @@ export const useGame = create<GameState>((set, get) => {
           refresh();
           return toast(pause ? 'Paused' : 'Resumed');
         }
+        // A, in order: close a card, undo a skip, open the workout map, start today's workout.
         case 'select': {
           if (celebrations.length) return get().dismissCelebration();
           if (outcome) return get().dismissOutcome();
+          if (!ride && lastRide) return get().dismissSummary();
           if (run?.canUndo) return get().controllerAction('undo');
+          if (run?.adjustable) return get().openWorkoutMap(Math.min(run.challenge.steps.length - 1, run.snapshot().stepIndex + 1));
           if (run || conn !== 'connected') return;
           const suggestion = suggestToday({ ...profile });
           const id = todayPick?.suggestionId === suggestion.workout.id ? todayPick.workoutId : suggestion.workout.id;

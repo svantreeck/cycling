@@ -10,7 +10,7 @@ import { speedAtFtp, UpgradeList } from './BikeUpgrades';
 import { upgradesAt } from '../game/equipment';
 import { PlanSetup } from './PlanSetup';
 import { StatsPanel } from './StatsPanel';
-import { fmtClock, ZoneDistribution } from './RideHUD';
+import { fmtClock, ZoneDistribution } from './RideSummary';
 import { RideExport } from './RideExport';
 
 export function ProfileScreen() {

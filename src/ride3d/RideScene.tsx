@@ -1,0 +1,181 @@
+/**
+ * The 3D scene behind the ride view: one World for the route, drawn every frame from the store.
+ *
+ * Loaded lazily (it brings three.js with it). Samples arrive a few times a second, so the rider's position is
+ * predicted between them at the current speed and eased onto each new one; nothing jumps.
+ */
+import { useEffect, useRef, useState } from 'react';
+import { getRoute, type RouteId } from '../game/routes';
+import { zoneFor } from '../game/zones';
+import { useGame } from '../store/gameStore';
+import { TRAIL_FADE_M, World } from './world';
+import { wallAt, wallsAhead, type TrailPt, type WallSeg } from './walls';
+
+/** where the rider was last drawn on each route, so the finish panel shows the scene where the ride ended */
+const lastDrawn = new Map<RouteId, number>();
+/** a sample of the trail every this many metres */
+const TRAIL_STEP_M = 2;
+/** predict at most this far past the last sample (s), in case they stop coming */
+const PREDICT_MAX_S = 1.5;
+/** Auto graphics: drop to low when frames average slower than this (s) */
+const SLOW_FRAME_S = 1 / 28;
+const SETTLE_MS = 4000;
+
+interface Props {
+  routeId: RouteId;
+  /** false while another tab is showing: the scene stops drawing */
+  active: boolean;
+  /** WebGL failed: show the flat backdrop instead */
+  onFail: () => void;
+}
+
+export default function RideScene({ routeId, active, onFail }: Props) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const [world, setWorld] = useState<World | null>(null);
+  const sky = useGame((s) => s.profile.settings.sky);
+  const graphics = useGame((s) => s.profile.settings.graphics);
+  const camera = useGame((s) => s.profile.settings.camera);
+  const kitColor = useGame((s) => s.profile.cosmetics.kitColor);
+  const level = useGame((s) => s.profile.levels.level);
+  const failRef = useRef(onFail);
+  failRef.current = onFail;
+
+  // the world is rebuilt only for a new route or sky; everything else changes on the live one
+  useEffect(() => {
+    const canvas = canvasRef.current!;
+    const { settings, cosmetics, levels } = useGame.getState().profile;
+    let w: World;
+    try {
+      w = new World(canvas, getRoute(routeId), {
+        theme: settings.sky,
+        camera: settings.camera,
+        kitColor: cosmetics.kitColor,
+        level: levels.level,
+        quality: settings.graphics === 'low' ? 'low' : 'high',
+      });
+    } catch (e) {
+      console.warn('3D view unavailable', e);
+      failRef.current();
+      return;
+    }
+    const resize = () => w.resize(canvas.clientWidth, canvas.clientHeight);
+    resize();
+    const ro = new ResizeObserver(resize);
+    ro.observe(canvas);
+    const lost = (e: Event) => {
+      e.preventDefault();
+      failRef.current();
+    };
+    canvas.addEventListener('webglcontextlost', lost);
+    setWorld(w);
+    return () => {
+      ro.disconnect();
+      canvas.removeEventListener('webglcontextlost', lost);
+      setWorld(null);
+      w.dispose();
+    };
+  }, [routeId, sky]);
+
+  useEffect(() => world?.setCamera(camera), [world, camera]);
+  useEffect(() => world?.setRider(kitColor, level), [world, kitColor, level]);
+  useEffect(() => {
+    if (world && graphics === 'low') world.setQuality('low');
+  }, [world, graphics]);
+
+  // the frame loop, only while the ride tab is showing
+  useEffect(() => {
+    if (!world || !active) return;
+    const route = world.route;
+    let raf = 0;
+    let last = performance.now();
+    const start = useGame.getState().ride;
+    let d = start?.routeId === routeId ? start.routeD : lastDrawn.get(routeId) ?? 0;
+    let seenD = start?.routeD ?? null;
+    let seenAt = last;
+    let rideId = start?.startedAt ?? null;
+    let trail: TrailPt[] = [];
+    let walls: WallSeg[] = [];
+    let wallsAt = -Infinity;
+    // Auto graphics: watch a few seconds of frames once things have settled
+    let slowSum = 0;
+    let slowN = 0;
+
+    const loop = (now: number) => {
+      raf = requestAnimationFrame(loop);
+      const dt = Math.min(0.1, (now - last) / 1000);
+      last = now;
+      const s = useGame.getState();
+      const ride = s.ride?.routeId === routeId ? s.ride : null;
+      const ftp = s.run?.ftp ?? s.profile.ftp;
+      const v = ride && !ride.paused ? (s.virtualKph ?? 0) / 3.6 : 0;
+
+      if (ride) {
+        if (ride.startedAt !== rideId) {
+          // a new ride: start from where it starts, with no trail
+          rideId = ride.startedAt;
+          d = ride.routeD;
+          trail = [];
+          seenD = null;
+        }
+        if (ride.routeD !== seenD) {
+          seenD = ride.routeD;
+          seenAt = now;
+        }
+        const predicted = ride.routeD + v * Math.min(PREDICT_MAX_S, (now - seenAt) / 1000);
+        if (Math.abs(predicted - d) > 60) d = predicted;
+        // ease towards the prediction, never backwards
+        else d = Math.max(d, d + (predicted - d) * (1 - Math.exp(-dt * 4)));
+        lastDrawn.set(routeId, d);
+      }
+
+      if (now - wallsAt > 250) {
+        wallsAt = now;
+        const snap = s.runSnap;
+        walls = wallsAhead({
+          route,
+          d,
+          v,
+          ftp,
+          workout:
+            s.run && snap && snap.status !== 'done'
+              ? { steps: s.run.challenge.steps, stepIndex: snap.stepIndex, stepElapsedSec: snap.stepElapsedSec, offsetW: snap.offsetW }
+              : null,
+          ergWatts: !s.run && s.freeErg.on ? s.freeErg.watts : null,
+        });
+      }
+
+      const power = ride ? s.sample?.power ?? 0 : 0;
+      const zone = zoneFor(power, ftp);
+      if (ride && (!trail.length || d - trail.at(-1)!.d >= TRAIL_STEP_M)) {
+        const wall = wallAt(walls, d);
+        trail.push({ d, frac: power / ftp, color: zone.color, wallFrac: wall?.frac ?? 0, wallColor: wall?.color ?? zone.color });
+        while (trail.length && trail[0].d < d - TRAIL_FADE_M - 10) trail.shift();
+      }
+
+      world.frame(dt, {
+        d,
+        v,
+        cadence: ride ? s.sample?.cadence ?? 0 : 0,
+        powerFrac: power / ftp,
+        powerColor: zone.color,
+        walls,
+        trail,
+      });
+
+      // judge 240 frames at a time, skipping the first few seconds while shaders compile
+      if (s.profile.settings.graphics === 'auto' && world.quality === 'high' && now - startedAt > SETTLE_MS) {
+        slowSum += dt;
+        if (++slowN === 240) {
+          if (slowSum / slowN > SLOW_FRAME_S) world.setQuality('low');
+          slowSum = 0;
+          slowN = 0;
+        }
+      }
+    };
+    const startedAt = performance.now();
+    raf = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(raf);
+  }, [world, active, routeId]);
+
+  return <canvas ref={canvasRef} className="rv-canvas" />;
+}

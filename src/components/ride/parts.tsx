@@ -1,0 +1,142 @@
+/** Small pieces the ride view shares: icons, the route minimap and the elevation strip. */
+import { useMemo } from 'react';
+import { elevationAhead, lapPos, routeAt, SAMPLE_M, type Route } from '../../game/routes';
+import { gradeColor } from '../../ride3d/walls';
+import type { SpeedUnit } from '../../store/persistence';
+import { convertDistance, distanceLabel } from '../../units';
+
+const PATHS = {
+  pause: 'M7 5h3v14H7zM14 5h3v14h-3z',
+  play: 'M8 5l11 7-11 7z',
+  skip: 'M6 5l9 7-9 7zM17 5h2v14h-2z',
+  minus: 'M5 11h14v2H5z',
+  plus: 'M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z',
+  camera: 'M4 7h3l2-2h6l2 2h3v12H4zM12 10a3 3 0 100 6 3 3 0 000-6z',
+  down: 'M7 10l5 5 5-5z',
+  up: 'M7 14l5-5 5 5z',
+  flag: 'M6 3h2v18H6zM8 4h10l-2 4 2 4H8z',
+  home: 'M12 4l9 8h-3v8h-5v-5h-2v5H6v-8H3z',
+  undo: 'M12.5 8c-2.65 0-5.05 1-6.9 2.6L2 7v9h9l-3.62-3.62c1.39-1.16 3.16-1.88 5.12-1.88 3.54 0 6.55 2.31 7.6 5.5l2.37-.78C21.08 11.03 17.15 8 12.5 8z',
+  close: 'M6.4 5L12 10.6 17.6 5 19 6.4 13.4 12 19 17.6 17.6 19 12 13.4 6.4 19 5 17.6 10.6 12 5 6.4z',
+} as const;
+export type IconName = keyof typeof PATHS;
+
+export function Icon({ name, size = 22 }: { name: IconName; size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">
+      <path d={PATHS[name]} />
+    </svg>
+  );
+}
+
+export const gradeLabel = (g: number) => `${g < 0 ? '−' : ''}${Math.abs(g).toFixed(1)}%`;
+
+/** Distance in the rider's units, to 2 decimals under 10, else 1. */
+export function dist(m: number, unit: SpeedUnit, withUnit = true) {
+  const v = convertDistance(m, unit);
+  return `${v.toFixed(v < 10 ? 2 : 1)}${withUnit ? ` ${distanceLabel(unit)}` : ''}`;
+}
+
+export const clock = (sec: number) => {
+  sec = Math.max(0, Math.floor(sec));
+  const h = Math.floor(sec / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  const s = sec % 60;
+  return `${h ? `${h}:${String(m).padStart(2, '0')}` : m}:${String(s).padStart(2, '0')}`;
+};
+
+/** Top-down map of the loop with the climbs, the waystones and the rider. */
+export function MiniMap({ route, d, kitColor, size = 160 }: { route: Route; d: number; kitColor: string; size?: number }) {
+  const map = useMemo(() => {
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minZ = Infinity;
+    let maxZ = -Infinity;
+    for (let i = 0; i < route.xs.length; i++) {
+      minX = Math.min(minX, route.xs[i]);
+      maxX = Math.max(maxX, route.xs[i]);
+      minZ = Math.min(minZ, route.zs[i]);
+      maxZ = Math.max(maxZ, route.zs[i]);
+    }
+    const span = Math.max(maxX - minX, maxZ - minZ) * 1.12;
+    const cx = (minX + maxX) / 2;
+    const cz = (minZ + maxZ) / 2;
+    const px = (x: number) => ((x - cx) / span + 0.5) * size;
+    const pz = (z: number) => ((z - cz) / span + 0.5) * size;
+    const path = (from: number, to: number, close = false) => {
+      let s = '';
+      const n = route.xs.length;
+      for (let m = from; m <= to; m += SAMPLE_M * 4) {
+        const i = Math.round(m / SAMPLE_M) % n;
+        s += `${s ? 'L' : 'M'}${px(route.xs[i]).toFixed(1)},${pz(route.zs[i]).toFixed(1)}`;
+      }
+      return close ? `${s}Z` : s;
+    };
+    return {
+      px,
+      pz,
+      loop: path(0, route.lengthM, true),
+      climbs: route.climbs.map((c) => path(c.startM, c.summitM)),
+      start: routeAt(route, 0),
+    };
+  }, [route, size]);
+  const p = routeAt(route, d);
+  const at = lapPos(route, d);
+  return (
+    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="rv-minimap" role="img" aria-label={`Map of ${route.name}`}>
+      <path d={map.loop} fill="none" stroke="rgba(246, 236, 214, 0.35)" strokeWidth={4} strokeLinejoin="round" />
+      {map.climbs.map((c, i) => (
+        <path key={i} d={c} fill="none" stroke="#ff7043" strokeWidth={4} strokeLinecap="round" />
+      ))}
+      {route.waystones.map((w) => {
+        const q = routeAt(route, w);
+        return <circle key={w} cx={map.px(q.x)} cy={map.pz(q.z)} r={2.6} fill={w < at ? '#ffd54f' : 'rgba(246, 236, 214, 0.5)'} />;
+      })}
+      <rect x={map.px(map.start.x) - 3} y={map.pz(map.start.z) - 3} width={6} height={6} fill="#f6ecd6" />
+      <circle cx={map.px(p.x)} cy={map.pz(p.z)} r={6.5} fill={kitColor} stroke="#fff" strokeWidth={2} />
+    </svg>
+  );
+}
+
+/** The road's height over the next few kilometres, coloured by gradient, with climb arches marked. */
+export function ElevationStrip({ route, d, unit, spanM = 3000, height = 46 }: { route: Route; d: number; unit: SpeedUnit; spanM?: number; height?: number }) {
+  // redraw every 10 m: enough for a strip this size
+  const from = Math.floor(d / 10) * 10;
+  const { pts, lo, hi } = useMemo(() => {
+    const pts = elevationAhead(route, from, spanM, 90).map((p) => ({ ...p, g: routeAt(route, p.d).grade }));
+    let lo = Math.min(...pts.map((p) => p.y));
+    const top = Math.max(...pts.map((p) => p.y));
+    const span = Math.max(30, top - lo);
+    lo -= span * 0.1;
+    return { pts, lo, hi: lo + span * 1.25 };
+  }, [route, from, spanM]);
+  const W = 300;
+  const x = (m: number) => ((m - from) / spanM) * W;
+  const y = (v: number) => height - ((v - lo) / (hi - lo)) * height;
+  const marks = route.climbs.flatMap((c) =>
+    [c.startM, c.summitM].flatMap((m) => [m, m + route.lengthM, m + 2 * route.lengthM]).filter((m) => m >= from && m <= from + spanM),
+  );
+  const label = unit === 'mph' ? `Next ${convertDistance(spanM, unit).toFixed(1)} mi` : `Next ${spanM / 1000} km`;
+  return (
+    <div className="rv-elev">
+      <div className="rv-elev-head">
+        <span>{label}</span>
+        <span className="rv-elev-gain">
+          ↑ {Math.round(pts.slice(1).reduce((a, p, i) => a + Math.max(0, p.y - pts[i].y), 0))} m
+        </span>
+      </div>
+      <svg viewBox={`0 0 ${W} ${height}`} preserveAspectRatio="none" style={{ height }} aria-hidden="true">
+        {pts.slice(1).map((p, i) => {
+          const q = pts[i];
+          return (
+            <polygon key={i} points={`${x(q.d)},${height} ${x(q.d)},${y(q.y)} ${x(p.d)},${y(p.y)} ${x(p.d)},${height}`} fill={gradeColor(p.g)} opacity={0.85} />
+          );
+        })}
+        {marks.map((m) => (
+          <line key={m} x1={x(m)} x2={x(m)} y1={0} y2={height} stroke="#f6ecd6" strokeDasharray="3 3" opacity={0.7} vectorEffect="non-scaling-stroke" />
+        ))}
+        <line x1={1} x2={1} y1={0} y2={height} stroke="#fff" strokeWidth={2} vectorEffect="non-scaling-stroke" />
+      </svg>
+    </div>
+  );
+}

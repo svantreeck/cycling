@@ -10,11 +10,6 @@ export function useClickSides(): ClickSides {
   return controller instanceof ZwiftClickController ? clickSides(controller.podInfo) : NO_SIDES;
 }
 
-/** True when nothing but the screen can drive the ride, so its controls should be big enough to tap mid-effort. */
-export function useTouchOnly(): boolean {
-  return useGame((s) => s.controllerConn !== 'connected');
-}
-
 /**
  * A small drawing of the Click button that does `action`, for putting next to the on-screen control.
  * Renders nothing when no connected side has such a button.

@@ -9,7 +9,7 @@ import { ProfileScreen } from './components/Profile';
 import { StatsPanel } from './components/StatsPanel';
 import { TodayCard } from './components/TodayCard';
 import { WeekCard } from './components/WeekCard';
-import { RideScreen } from './components/RideHUD';
+import { RideView } from './components/ride/RideView';
 import { XPBar } from './components/XPBar';
 import { tierFor } from './game/avatarTiers';
 import { roman } from './game/challenges';
@@ -33,6 +33,7 @@ const KEY_ACTIONS: Record<string, ControllerAction> = {
   n: 'skip',
   p: 'pause',
   u: 'undo',
+  a: 'select',
 };
 
 function useControllerKeys() {
@@ -68,9 +69,11 @@ export default function App() {
     void useGame.getState().autoConnect();
   }, []);
   const { screen, setScreen, error, clearError, profile, ride, run } = useGame();
+  // during a ride the scene has the whole screen; the corner menu leads back to the other tabs
+  const riding = !!ride && screen === 'ride';
   return (
     <>
-      <header className="topbar">
+      <header className="topbar" hidden={riding}>
         <div className="topbar-inner">
           <div className="logo">⚡ Cadence Quest</div>
           <nav>
@@ -94,7 +97,7 @@ export default function App() {
 
         <main>
           {screen === 'home' && <Home />}
-          {screen === 'ride' && <RideScreen />}
+          {(screen === 'ride' || ride) && <RideView hidden={screen !== 'ride'} />}
           {screen === 'challenges' && <ChallengeBoard />}
           {screen === 'profile' && <ProfileScreen />}
         </main>

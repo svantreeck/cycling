@@ -1,0 +1,648 @@
+/**
+ * The 3D world for one route: a low-poly three.js scene built entirely from the route at load time (no assets).
+ *
+ * The road is one closed strip, so a lap runs straight into the next with nothing to line up. The ground is a
+ * heightfield from terrain.ts, cut into tiles so the GPU skips what's off screen. Background mountains stand outside
+ * the modelled ground, so they can never rise through the road.
+ */
+import * as THREE from 'three';
+import { routeAt, type Route } from '../game/routes';
+import type { CameraMode, SkyTheme } from '../store/persistence';
+import { RiderModel } from './rider';
+import { DIP_FULL_M, peaksFor, Terrain, terrainGrid } from './terrain';
+import type { TrailPt, WallSeg } from './walls';
+
+export type Quality = 'high' | 'low';
+
+export interface WorldOpts {
+  theme: SkyTheme;
+  camera: CameraMode;
+  kitColor: string;
+  level: number;
+  quality: Quality;
+}
+
+export interface FrameState {
+  d: number;
+  /** m/s */
+  v: number;
+  cadence: number;
+  /** power as a fraction of FTP */
+  powerFrac: number;
+  powerColor: string;
+  walls: WallSeg[];
+  trail: TrailPt[];
+}
+
+const WALL_H = 3.2;
+const WALL_L = 3.3;
+/** how far behind the rider the target line and power trail fade out */
+export const TRAIL_FADE_M = 80;
+/** the solid part of a wall dissolves much sooner, so it never washes over the camera */
+const WALL_FADE_M = 4;
+const ROAD_HALF = 3.5;
+/** terrain mesh spacing (m) */
+export const GRID_HIGH_M = 16;
+export const GRID_LOW_M = 24;
+
+const THEMES = {
+  day: { skyTop: '#4f9fe0', skyMid: '#a6d1ee', horizon: '#dcebf2', sun: '#fff3dc', sunI: 2.2, hemiSky: '#cfe8ff', hemiGround: '#5b6b3a', hemiI: 1.1, fogFar: 2300, grass: '#6fae4f', plain: '#6f9a55', rock: '#7d8a96', cloud: '#ffffff', cloudGlow: '#40464f' },
+  dusk: { skyTop: '#1d1f4a', skyMid: '#8b4a7c', horizon: '#ffa868', sun: '#ffb27a', sunI: 1.9, hemiSky: '#8a7bd0', hemiGround: '#3a2a35', hemiI: 0.9, fogFar: 2000, grass: '#5f8a46', plain: '#4b5a3c', rock: '#5a4f6e', cloud: '#ffd2bd', cloudGlow: '#b0607a' },
+};
+
+/** seeded random so every load builds the same world */
+function rng(seed: number) {
+  return () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+}
+
+function canvasTexture(w: number, h: number, draw: (g: CanvasRenderingContext2D) => void) {
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  draw(c.getContext('2d')!);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function textTexture(lines: string[], bg: string, fg: string, w = 1024, h = 160) {
+  return canvasTexture(w, h, (g) => {
+    g.fillStyle = bg;
+    g.fillRect(0, 0, w, h);
+    g.fillStyle = fg;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    lines.forEach((t, i) => {
+      g.font = `${i === 0 ? 700 : 600} ${i === 0 ? h * 0.42 : h * 0.24}px Georgia, 'Times New Roman', serif`;
+      g.fillText(t, w / 2, h * (lines.length === 1 ? 0.54 : i === 0 ? 0.38 : 0.78));
+    });
+  });
+}
+
+export class World {
+  readonly renderer: THREE.WebGLRenderer;
+  readonly scene = new THREE.Scene();
+  readonly camera = new THREE.PerspectiveCamera(60, 1, 0.1, 6000);
+  readonly terrain: Terrain;
+  private rider: RiderModel;
+  private sun: THREE.DirectionalLight;
+  private wallMesh: THREE.Mesh;
+  private railMesh: THREE.Mesh;
+  private trailMesh: THREE.Mesh;
+  private orbs: THREE.Mesh[] = [];
+  private wallsAt = -1;
+  private camPos = new THREE.Vector3();
+  private camLook = new THREE.Vector3();
+  private camInit = false;
+  private lastRider = new THREE.Vector3();
+  private marker: THREE.Mesh;
+  private clouds: THREE.Group;
+  private beacons: THREE.Mesh[] = [];
+  private time = 0;
+  quality: Quality;
+
+  constructor(
+    canvas: HTMLCanvasElement,
+    readonly route: Route,
+    public opts: WorldOpts,
+  ) {
+    this.quality = opts.quality;
+    const low = opts.quality === 'low';
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: !low, powerPreference: 'high-performance' });
+    this.renderer.setPixelRatio(low ? 1 : Math.min(window.devicePixelRatio, 2));
+    this.renderer.shadowMap.enabled = !low;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.terrain = new Terrain(route);
+
+    const t = THEMES[opts.theme];
+    this.scene.background = canvasTexture(4, 256, (g) => {
+      const grad = g.createLinearGradient(0, 0, 0, 256);
+      grad.addColorStop(0, t.skyTop);
+      grad.addColorStop(0.55, t.skyMid);
+      grad.addColorStop(1, t.horizon);
+      g.fillStyle = grad;
+      g.fillRect(0, 0, 4, 256);
+    });
+    this.scene.fog = new THREE.Fog(t.horizon, 90, t.fogFar);
+    this.scene.add(new THREE.HemisphereLight(t.hemiSky, t.hemiGround, t.hemiI));
+    this.sun = new THREE.DirectionalLight(t.sun, t.sunI);
+    this.sun.castShadow = !low;
+    this.sun.shadow.mapSize.set(1024, 1024);
+    Object.assign(this.sun.shadow.camera, { left: -30, right: 30, top: 30, bottom: -30, near: 1, far: 400 });
+    this.scene.add(this.sun, this.sun.target);
+
+    this.buildTerrain();
+    this.buildRoad();
+    this.buildTrees();
+    this.buildMountains();
+    this.buildMarkers();
+    this.clouds = this.buildClouds();
+
+    this.rider = new RiderModel(opts.kitColor, opts.level, !low);
+    this.scene.add(this.rider.group);
+
+    const basic = (extra: THREE.MeshBasicMaterialParameters) =>
+      new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, side: THREE.DoubleSide, fog: false, ...extra });
+    this.wallMesh = new THREE.Mesh(new THREE.BufferGeometry(), basic({ opacity: 0.42, depthWrite: false, blending: THREE.AdditiveBlending }));
+    this.railMesh = new THREE.Mesh(new THREE.BufferGeometry(), basic({}));
+    this.trailMesh = new THREE.Mesh(new THREE.BufferGeometry(), basic({ depthWrite: false }));
+    for (const m of [this.wallMesh, this.railMesh, this.trailMesh]) {
+      m.frustumCulled = false;
+      this.scene.add(m);
+    }
+    // your power: an orb riding each wall, leaving the trail behind it
+    for (let i = 0; i < 2; i++) {
+      const orb = new THREE.Mesh(new THREE.SphereGeometry(0.16, 16, 12), new THREE.MeshBasicMaterial({ color: '#ffffff', fog: false }));
+      orb.add(new THREE.Mesh(new THREE.SphereGeometry(0.34, 16, 12), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.25, depthWrite: false, fog: false })));
+      this.scene.add(orb);
+      this.orbs.push(orb);
+    }
+    // "this is you", for the high cameras
+    const cone = new THREE.ConeGeometry(0.9, 1.6, 4);
+    cone.rotateX(Math.PI);
+    this.marker = new THREE.Mesh(cone, new THREE.MeshBasicMaterial({ color: '#ffd54f', fog: false }));
+    this.scene.add(this.marker);
+  }
+
+  /** world position `l` metres to the right of the road at distance d, `up` above the road surface */
+  private side(d: number, l: number, up = 0) {
+    const p = routeAt(this.route, d);
+    return new THREE.Vector3(p.x - p.dz * l, p.y + up, p.z + p.dx * l);
+  }
+
+  // ---------------------------------------------------------------- scenery
+
+  private buildTerrain() {
+    const tr = this.terrain;
+    const t = THEMES[this.opts.theme];
+    const grid = terrainGrid(tr, this.opts.quality === 'low' ? GRID_LOW_M : GRID_HIGH_M);
+    const { cols, rows, heights, dists, step: STEP } = grid;
+    const rand = rng(7);
+    const grassA = new THREE.Color(this.opts.theme === 'day' ? t.grass : this.route.def.scenery.grass);
+    const grassB = new THREE.Color('#3f7a3a');
+    const autumn = new THREE.Color('#b9853a');
+    const rock = new THREE.Color('#8a8276');
+    const snow = new THREE.Color('#f3f5f9');
+    const verge = new THREE.Color('#8f9a63');
+    const snowLine = this.route.maxY + 170;
+    const mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+    const TILE = 48;
+    const c = new THREE.Color();
+    for (let tj = 0; tj < rows - 1; tj += TILE)
+      for (let ti = 0; ti < cols - 1; ti += TILE) {
+        const w = Math.min(TILE, cols - 1 - ti) + 1;
+        const h = Math.min(TILE, rows - 1 - tj) + 1;
+        const pos = new Float32Array(w * h * 3);
+        const col = new Float32Array(w * h * 3);
+        for (let j = 0; j < h; j++)
+          for (let i = 0; i < w; i++) {
+            const gi = (tj + j) * cols + ti + i;
+            const k = (j * w + i) * 3;
+            const y = heights[gi];
+            pos[k] = tr.minX + (ti + i) * STEP;
+            pos[k + 1] = y;
+            pos[k + 2] = tr.minZ + (tj + j) * STEP;
+            const dist = dists[gi];
+            if (dist < 7) c.copy(verge);
+            else {
+              const rise = Math.max(0, Math.min(1, (y - this.route.minY) / 250));
+              c.copy(grassA).lerp(grassB, rise * 0.8 + rand() * 0.2);
+              if (rand() < 0.25) c.lerp(autumn, 0.35);
+              if (dist > 250 && y > this.route.maxY + 60) c.lerp(rock, Math.min(1, (y - this.route.maxY - 60) / 80));
+              if (y > snowLine) c.lerp(snow, Math.min(1, (y - snowLine) / 40));
+            }
+            col[k] = c.r;
+            col[k + 1] = c.g;
+            col[k + 2] = c.b;
+          }
+        const idx: number[] = [];
+        for (let j = 0; j < h - 1; j++)
+          for (let i = 0; i < w - 1; i++) {
+            const a = j * w + i;
+            idx.push(a, a + w, a + 1, a + 1, a + w, a + w + 1);
+          }
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+        g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+        g.setIndex(idx);
+        g.computeBoundingSphere();
+        const mesh = new THREE.Mesh(g, mat);
+        mesh.receiveShadow = this.opts.quality !== 'low';
+        this.scene.add(mesh);
+      }
+    // the plain beyond, so the distance never shows a gap
+    const plain = new THREE.Mesh(new THREE.PlaneGeometry(40000, 40000), new THREE.MeshLambertMaterial({ color: t.plain }));
+    plain.rotation.x = -Math.PI / 2;
+    plain.position.set((tr.minX + tr.maxX) / 2, tr.plainY - 0.5, (tr.minZ + tr.maxZ) / 2);
+    this.scene.add(plain);
+  }
+
+  /** A strip along the whole loop between two lateral offsets, `lift` above the road; closed, so it has no seam. */
+  private loopStrip(l0: number, l1: number, lift: number, step = 5) {
+    const L = this.route.lengthM;
+    const n = Math.round(L / step);
+    const pos = new Float32Array(n * 2 * 3);
+    const idx: number[] = [];
+    for (let i = 0; i < n; i++) {
+      const a = this.side(i * step, l0, lift);
+      const b = this.side(i * step, l1, lift);
+      pos.set([a.x, a.y, a.z, b.x, b.y, b.z], i * 6);
+      const j = (i + 1) % n; // the last quad joins back to the first
+      idx.push(i * 2, i * 2 + 1, j * 2, i * 2 + 1, j * 2 + 1, j * 2);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    g.setIndex(idx);
+    g.computeVertexNormals();
+    return g;
+  }
+
+  private buildRoad() {
+    // verges: from the road edge down to the ground, which dips beside the road (terrain.ts), tucked just under it
+    const vergeMat = new THREE.MeshLambertMaterial({ color: '#7d8a55', side: THREE.DoubleSide, flatShading: true });
+    for (const sgn of [-1, 1]) {
+      const g = this.loopStrip(sgn * ROAD_HALF, sgn * DIP_FULL_M, 0.03);
+      const pos = g.getAttribute('position') as THREE.BufferAttribute;
+      for (let i = 1; i < pos.count; i += 2) pos.setY(i, this.terrain.heightAt(pos.getX(i), pos.getZ(i)) - 0.25);
+      g.computeVertexNormals();
+      const verge = new THREE.Mesh(g, vergeMat);
+      verge.receiveShadow = this.opts.quality !== 'low';
+      this.scene.add(verge);
+    }
+    const road = new THREE.Mesh(this.loopStrip(-ROAD_HALF, ROAD_HALF, 0.05), new THREE.MeshLambertMaterial({ color: '#3d4049', side: THREE.DoubleSide }));
+    road.receiveShadow = this.opts.quality !== 'low';
+    this.scene.add(road);
+    const lineMat = new THREE.MeshBasicMaterial({ color: '#e9e7dc', side: THREE.DoubleSide });
+    this.scene.add(new THREE.Mesh(this.loopStrip(3.1, 3.25, 0.08), lineMat), new THREE.Mesh(this.loopStrip(-3.25, -3.1, 0.08), lineMat));
+    // centre dashes in one geometry (one draw call)
+    const pos: number[] = [];
+    const L = this.route.lengthM;
+    for (let d = 0; d < L - 6; d += 12) {
+      const pts = [this.side(d, -0.07, 0.085), this.side(d, 0.07, 0.085), this.side(d + 5, -0.07, 0.085), this.side(d + 5, 0.07, 0.085)];
+      for (const k of [0, 1, 2, 1, 3, 2]) pos.push(pts[k].x, pts[k].y, pts[k].z);
+    }
+    const dg = new THREE.BufferGeometry();
+    dg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    this.scene.add(new THREE.Mesh(dg, lineMat));
+  }
+
+  private buildTrees() {
+    const r = this.route;
+    const tr = this.terrain;
+    const rand = rng(42);
+    const N = this.opts.quality === 'low' ? 1400 : 3200;
+    const cone = new THREE.ConeGeometry(1, 1, 6);
+    cone.translate(0, 0.5, 0);
+    const trunk = new THREE.CylinderGeometry(0.12, 0.18, 1, 5);
+    trunk.translate(0, 0.5, 0);
+    const leaves = new THREE.InstancedMesh(cone, new THREE.MeshLambertMaterial({ flatShading: true }), N);
+    const trunks = new THREE.InstancedMesh(trunk, new THREE.MeshLambertMaterial({ color: '#5a4030' }), N);
+    leaves.castShadow = this.opts.quality !== 'low';
+    const m = new THREE.Matrix4();
+    const q = new THREE.Quaternion();
+    const palette = r.def.scenery.trees.map((h) => new THREE.Color(h));
+    let placed = 0;
+    for (let tries = 0; placed < N && tries < N * 3; tries++) {
+      const d = rand() * r.lengthM;
+      const l = (rand() < 0.5 ? -1 : 1) * (9 + rand() ** 1.6 * 320);
+      const p = this.side(d, l);
+      const h = 5 + rand() * 9;
+      const w = h * (0.28 + rand() * 0.1);
+      // keep the whole canopy off the road (and on a loop, off every stretch of it, not just the one it was placed by)
+      if (!tr.clearOfRoad(p.x, p.z, ROAD_HALF + 1 + w)) continue;
+      const y = tr.heightAt(p.x, p.z);
+      const trunkH = h * 0.25;
+      m.compose(new THREE.Vector3(p.x, y + trunkH * 0.8, p.z), q, new THREE.Vector3(w, h, w));
+      leaves.setMatrixAt(placed, m);
+      leaves.setColorAt(placed, palette[Math.floor(rand() ** 1.4 * palette.length)]);
+      m.compose(new THREE.Vector3(p.x, y - 0.2, p.z), q, new THREE.Vector3(1.2, trunkH, 1.2));
+      trunks.setMatrixAt(placed, m);
+      placed++;
+    }
+    leaves.count = trunks.count = placed;
+    this.scene.add(leaves, trunks);
+
+    const R = 260;
+    const rocks = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), new THREE.MeshLambertMaterial({ color: '#8d877c', flatShading: true }), R);
+    let nr = 0;
+    for (let tries = 0; nr < R && tries < R * 3; tries++) {
+      const d = rand() * r.lengthM;
+      const l = (rand() < 0.5 ? -1 : 1) * (7 + rand() * 120);
+      const p = this.side(d, l);
+      const s = 0.4 + rand() ** 2 * 3;
+      if (!tr.clearOfRoad(p.x, p.z, 5 + s)) continue;
+      q.setFromEuler(new THREE.Euler(rand() * 3, rand() * 3, rand() * 3));
+      m.compose(new THREE.Vector3(p.x, tr.heightAt(p.x, p.z), p.z), q, new THREE.Vector3(s, s * 0.7, s));
+      rocks.setMatrixAt(nr++, m);
+    }
+    rocks.count = nr;
+    rocks.castShadow = this.opts.quality !== 'low';
+    this.scene.add(rocks);
+  }
+
+  /** Far peaks on the horizon, standing on the plain outside the modelled ground (so never near the road). */
+  private buildMountains() {
+    const tr = this.terrain;
+    const rand = rng(99);
+    const t = THEMES[this.opts.theme];
+    const rockMat = new THREE.MeshLambertMaterial({ color: t.rock, flatShading: true });
+    const snowMat = new THREE.MeshLambertMaterial({ color: '#f4f6fa', flatShading: true });
+    const scale = this.route.def.scenery.hills;
+    for (const pk of peaksFor(tr, rand)) {
+      const H = pk.height * Math.max(0.7, scale);
+      const m = new THREE.Mesh(new THREE.ConeGeometry(pk.radius, H, 6 + Math.floor(rand() * 3)), rockMat);
+      m.position.set(pk.x, tr.plainY + H / 2 - 2, pk.z);
+      m.rotation.y = rand() * 3;
+      const cap = new THREE.Mesh(new THREE.ConeGeometry(pk.radius * 0.26, H * 0.26, m.geometry.parameters.radialSegments), snowMat);
+      cap.position.y = H / 2 - H * 0.13 + 0.5;
+      m.add(cap);
+      this.scene.add(m);
+    }
+  }
+
+  private arch(d: number, lines: string[], bg: string, fg: string) {
+    const p = routeAt(this.route, d);
+    const g = new THREE.Group();
+    const pole = new THREE.MeshLambertMaterial({ color: '#2b2e36' });
+    for (const l of [-4.4, 4.4]) {
+      const m = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 5.6, 6), pole);
+      m.position.set(l, 2.8, 0);
+      m.castShadow = this.opts.quality !== 'low';
+      g.add(m);
+    }
+    const banner = new THREE.Mesh(new THREE.BoxGeometry(9.2, 1.4, 0.12), new THREE.MeshBasicMaterial({ map: textTexture(lines, bg, fg) }));
+    banner.position.set(0, 5.1, 0);
+    g.add(banner);
+    g.position.set(p.x, p.y, p.z);
+    g.rotation.y = Math.atan2(p.dx, p.dz);
+    this.scene.add(g);
+  }
+
+  /** A column of light beside the road: the waystones. */
+  private beacon(d: number, color: string, h: number) {
+    const p = this.side(d, 6.5);
+    const m = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.6, 1.1, h, 12, 1, true),
+      new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.35, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }),
+    );
+    m.position.set(p.x, p.y + h / 2, p.z);
+    const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.7, 0), new THREE.MeshBasicMaterial({ color, fog: false }));
+    gem.position.y = -h / 2 + 2.2;
+    m.add(gem);
+    this.scene.add(m);
+    this.beacons.push(gem);
+  }
+
+  private buildMarkers() {
+    const r = this.route;
+    this.arch(0, [r.name.toUpperCase(), r.region], '#1b1430', '#ffd54f');
+    for (const c of r.climbs) {
+      const gain = routeAt(r, c.summitM).y - routeAt(r, c.startM).y;
+      const len = c.summitM - c.startM;
+      this.arch(c.startM, [`${c.name.toUpperCase()}`, `${(len / 1000).toFixed(1)} km · ${((gain / len) * 100).toFixed(1)}% avg`], '#1b2140', '#ffd54f');
+      this.arch(c.summitM, ['SUMMIT', c.name], '#c0392b', '#ffffff');
+      this.beacon(c.summitM, '#ff7043', 60);
+    }
+    for (const w of r.waystones) this.beacon(w, '#ffd54f', 16);
+    // km posts
+    for (let km = 1; km * 1000 < r.lengthM; km++) {
+      const p = routeAt(r, km * 1000);
+      const at = this.side(km * 1000, 4.6, 0.6);
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.5, 1.1, 0.12), new THREE.MeshBasicMaterial({ map: textTexture([`${km}`], '#f5f6f8', '#1b2140', 128, 256) }));
+      post.position.copy(at);
+      post.rotation.y = Math.atan2(p.dx, p.dz);
+      this.scene.add(post);
+    }
+  }
+
+  private buildClouds() {
+    const g = new THREE.Group();
+    const rand = rng(5);
+    const t = THEMES[this.opts.theme];
+    const mat = new THREE.MeshLambertMaterial({ color: t.cloud, emissive: t.cloudGlow, flatShading: true, transparent: true, opacity: 0.92 });
+    const geo = new THREE.IcosahedronGeometry(1, 0);
+    const tr = this.terrain;
+    for (let i = 0; i < 60; i++) {
+      const c = new THREE.Group();
+      c.position.set(tr.minX + rand() * (tr.maxX - tr.minX), this.route.maxY + 420 + rand() * 200, tr.minZ + rand() * (tr.maxZ - tr.minZ));
+      for (let k = 0; k < 4; k++) {
+        const b = new THREE.Mesh(geo, mat);
+        const s = 18 + rand() * 22;
+        b.scale.set(s * 1.6, s * 0.7, s);
+        b.position.set((k - 1.5) * s * 1.1, rand() * 6, rand() * 10);
+        c.add(b);
+      }
+      g.add(c);
+    }
+    this.scene.add(g);
+    return g;
+  }
+
+  // ---------------------------------------------------------------- per frame
+
+  resize(w: number, h: number) {
+    this.renderer.setSize(w, h, false);
+    this.camera.aspect = w / Math.max(1, h);
+    this.camera.updateProjectionMatrix();
+  }
+
+  /** Swap the rider for a new kit colour or tier (a level-up mid-ride), without rebuilding the world. */
+  setRider(kitColor: string, level: number) {
+    if (kitColor === this.opts.kitColor && level === this.opts.level) return;
+    this.opts = { ...this.opts, kitColor, level };
+    const old = this.rider.group;
+    this.rider = new RiderModel(kitColor, level, this.quality !== 'low');
+    this.rider.group.position.copy(old.position);
+    this.rider.group.quaternion.copy(old.quaternion);
+    this.scene.remove(old);
+    old.traverse((o) => {
+      const m = o as THREE.Mesh;
+      m.geometry?.dispose();
+      const mats = ([] as THREE.Material[]).concat((m.material as THREE.Material | THREE.Material[] | undefined) ?? []);
+      for (const x of mats) {
+        (x as THREE.SpriteMaterial).map?.dispose();
+        x.dispose();
+      }
+    });
+    this.scene.add(this.rider.group);
+  }
+
+  setCamera(mode: CameraMode) {
+    this.opts.camera = mode;
+    this.camInit = false;
+  }
+
+  /** Drop to cheaper rendering (Auto graphics on a slow device). */
+  setQuality(q: Quality) {
+    if (q === this.quality) return;
+    this.quality = q;
+    this.renderer.setPixelRatio(q === 'low' ? 1 : Math.min(window.devicePixelRatio, 2));
+    this.renderer.shadowMap.enabled = q !== 'low';
+    this.sun.castShadow = q !== 'low';
+    this.scene.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (m.material) (Array.isArray(m.material) ? m.material : [m.material]).forEach((x) => (x.needsUpdate = true));
+    });
+  }
+
+  /**
+   * Rebuild the walls: the steps ahead of the rider, plus what was ridden behind them (the target the wall had as you
+   * passed, and a trail at the height of your power), fading out behind.
+   */
+  private wallsUpdate(segs: WallSeg[], trail: TrailPt[], riderD: number, powerFrac: number, powerColor: string) {
+    const pos: number[] = [];
+    const col: number[] = [];
+    const rpos: number[] = [];
+    const rcol: number[] = [];
+    const tpos: number[] = [];
+    const tcol: number[] = [];
+    const c = new THREE.Color();
+    // anything within a few metres of the camera fades out, so lines passing beside it never smear across the view
+    const cam = this.camPos;
+    const camFade = (p: THREE.Vector3) => Math.min(1, Math.max(0, (p.distanceTo(cam) - 4) / 7));
+    const quad = (out: number[], cols: number[], a: THREE.Vector3, b: THREE.Vector3, cc: THREE.Vector3, dd: THREE.Vector3, ap = 1, aq = 1) => {
+      const verts = [a, b, cc, b, dd, cc];
+      const alphas = [ap, aq, ap, aq, aq, ap];
+      verts.forEach((p, i) => {
+        out.push(p.x, p.y, p.z);
+        cols.push(c.r, c.g, c.b, alphas[i] * camFade(p));
+      });
+    };
+    const H = WALL_H;
+    const fade = (d: number) => Math.max(0, 1 - (riderD - d) / TRAIL_FADE_M);
+    const wallFade = (d: number) => Math.max(0, 1 - (riderD - d) / WALL_FADE_M) ** 2;
+    // a0/a1: the wall's alpha at each end; r0/r1: its top edge's (the target line), which lingers longer
+    const wallPiece = (d0: number, d1: number, frac: number, a0: number, a1: number, r0 = a0, r1 = a1) => {
+      const h = Math.max(0.15, frac * H);
+      for (const l of [-WALL_L, WALL_L]) {
+        if (a0 > 0 || a1 > 0) quad(pos, col, this.side(d0, l, 0.05), this.side(d1, l, 0.05), this.side(d0, l, h), this.side(d1, l, h), a0, a1);
+        quad(rpos, rcol, this.side(d0, l, h - 0.05), this.side(d1, l, h - 0.05), this.side(d0, l, h + 0.05), this.side(d1, l, h + 0.05), r0, r1);
+      }
+    };
+
+    // ahead: each wall starts where the one before ended, and the first is pulled back to the rider: no gaps
+    let prevEnd = riderD;
+    for (const sg of segs) {
+      if (sg.toM <= riderD) continue;
+      c.set(sg.color);
+      for (let d = prevEnd; d < sg.toM - 0.01; d += 4) wallPiece(d, Math.min(sg.toM, d + 4), sg.frac, 1, 1);
+      prevEnd = sg.toM;
+    }
+
+    // behind: what the walls were as you rode past, plus your power trail, fading out
+    const pts = trail.filter((t) => t.d > riderD - TRAIL_FADE_M && t.d <= riderD);
+    if (pts.length) pts.push({ d: riderD, frac: powerFrac, color: powerColor, wallFrac: pts.at(-1)!.wallFrac, wallColor: pts.at(-1)!.wallColor });
+    for (let i = 0; i + 1 < pts.length; i++) {
+      const a = pts[i];
+      const b = pts[i + 1];
+      if (b.d - a.d < 0.01) continue;
+      c.set(a.wallColor);
+      wallPiece(a.d, b.d, a.wallFrac, wallFade(a.d), wallFade(b.d), fade(a.d) * 0.85, fade(b.d) * 0.85);
+      c.set(b.color);
+      const ha = Math.max(0.15, a.frac * H);
+      const hb = Math.max(0.15, b.frac * H);
+      for (const l of [-WALL_L * 0.985, WALL_L * 0.985]) {
+        quad(tpos, tcol, this.side(a.d, l, ha - 0.07), this.side(b.d, l, hb - 0.07), this.side(a.d, l, ha + 0.07), this.side(b.d, l, hb + 0.07), fade(a.d), fade(b.d));
+      }
+    }
+
+    const set = (mesh: THREE.Mesh, p: number[], cl: number[]) => {
+      mesh.geometry.dispose();
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
+      g.setAttribute('color', new THREE.Float32BufferAttribute(cl, 4));
+      mesh.geometry = g;
+    };
+    set(this.wallMesh, pos, col);
+    set(this.railMesh, rpos, rcol);
+    set(this.trailMesh, tpos, tcol);
+  }
+
+  private cameraTarget(mode: CameraMode, d: number) {
+    const pt = (dd: number, l: number, up: number) => {
+      const p = this.side(dd, l, up);
+      // never inside a hill
+      p.y = Math.max(p.y, this.terrain.heightAt(p.x, p.z) + 1.5);
+      return p;
+    };
+    switch (mode) {
+      case 'chase':
+        return { pos: pt(d - 7.5, 0, 2.7), look: pt(d + 14, 0, 1.0), fov: 58 };
+      case 'flow':
+        // a little higher and further back than 'low', so the trail on the walls stays in view
+        return { pos: pt(d - 11, 0, 2.3), look: pt(d + 30, 0, 1.4), fov: 64 };
+      case 'low':
+        return { pos: pt(d - 5.5, 0.35, 1.35), look: pt(d + 45, 0, 1.1), fov: 68 };
+      case 'heli':
+        return { pos: pt(d - 26, 18, 22), look: pt(d + 8, 0, 0), fov: 50 };
+      case 'diorama':
+        return { pos: pt(d - 95, 48, 52), look: pt(d + 70, 0, 4), fov: 40 };
+    }
+  }
+
+  frame(dt: number, s: FrameState) {
+    this.time += dt;
+    const p = routeAt(this.route, s.d);
+    const ahead = routeAt(this.route, s.d + 1);
+    this.rider.group.position.set(p.x, p.y + 0.05, p.z);
+    this.rider.group.lookAt(ahead.x, ahead.y + 0.05, ahead.z);
+    this.rider.update(dt, s.cadence, s.v);
+
+    // the sun follows the rider so its shadow map stays sharp
+    this.sun.position.set(p.x + 60, p.y + 110, p.z - 40);
+    this.sun.target.position.set(p.x, p.y, p.z);
+
+    // ~20 rebuilds a second keeps the walls glued to the rider
+    if (this.time - this.wallsAt > 0.05) {
+      this.wallsAt = this.time;
+      this.wallsUpdate(s.walls, s.trail, s.d, s.powerFrac, s.powerColor);
+    }
+    // the orbs show your power: none when you're not pedalling (they'd sit on the road as dark blobs)
+    this.orbs.forEach((orb, i) => {
+      orb.visible = s.powerFrac > 0.03;
+      orb.position.copy(this.side(s.d, i ? WALL_L : -WALL_L, Math.max(0.15, s.powerFrac * WALL_H)));
+      (orb.material as THREE.MeshBasicMaterial).color.set(s.powerColor);
+      ((orb.children[0] as THREE.Mesh).material as THREE.MeshBasicMaterial).color.set(s.powerColor);
+    });
+    for (const b of this.beacons) b.rotation.y += dt * 1.2;
+    this.marker.visible = this.opts.camera === 'diorama' || this.opts.camera === 'heli';
+    this.marker.position.set(p.x, p.y + 4.2 + Math.sin(this.time * 3) * 0.3, p.z);
+    this.marker.rotation.y += dt * 2;
+    this.clouds.position.x += dt * 1.5;
+
+    const tgt = this.cameraTarget(this.opts.camera, s.d);
+    const k = this.camInit ? 1 - Math.exp(-dt * 5) : 1;
+    // carry the camera along with the rider first, so smoothing never turns into lag at speed
+    const riderPos = this.rider.group.position;
+    if (this.camInit) {
+      const moved = new THREE.Vector3().subVectors(riderPos, this.lastRider);
+      this.camPos.add(moved);
+      this.camLook.add(moved);
+    }
+    this.lastRider.copy(riderPos);
+    this.camPos.lerp(tgt.pos, k);
+    this.camLook.lerp(tgt.look, k);
+    this.camInit = true;
+    this.camera.position.copy(this.camPos);
+    this.camera.lookAt(this.camLook);
+    if (this.camera.fov !== tgt.fov) {
+      this.camera.fov += (tgt.fov - this.camera.fov) * Math.min(1, k * 2);
+      this.camera.updateProjectionMatrix();
+    }
+    this.renderer.render(this.scene, this.camera);
+  }
+
+  dispose() {
+    this.scene.traverse((o) => {
+      const m = o as THREE.Mesh;
+      m.geometry?.dispose();
+      const mat = m.material as THREE.Material | THREE.Material[] | undefined;
+      if (Array.isArray(mat)) mat.forEach((x) => x.dispose());
+      else mat?.dispose();
+    });
+    this.renderer.dispose();
+  }
+}

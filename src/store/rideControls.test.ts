@@ -1,0 +1,104 @@
+import { vi } from 'vitest';
+import type { TrainerSample } from '../ble/trainer';
+import { WORKOUTS } from '../game/challenges';
+
+/** A trainer the test drives by hand. */
+const fake = vi.hoisted(() => {
+  const state = { emit: (_s: TrainerSample) => {} };
+  class FakeTrainer {
+    name = 'Fake';
+    kind = 'mock' as const;
+    capabilities = { erg: true, simulation: true };
+    async connect() {}
+    async disconnect() {}
+    onSample(cb: (s: TrainerSample) => void) {
+      state.emit = cb;
+      return () => {};
+    }
+    onDisconnect() {
+      return () => {};
+    }
+    async setErgPower() {}
+    async setFreeRide() {}
+  }
+  return { state, FakeTrainer };
+});
+vi.mock('../ble/mockTrainer', () => ({ MockTrainer: fake.FakeTrainer }));
+
+const { useGame } = await import('./gameStore');
+
+let t = 0;
+function pedal(sec: number, power = 150) {
+  for (let i = 0; i < sec; i++) {
+    vi.setSystemTime(Date.now() + 1000);
+    fake.state.emit({ t: (t += 1000), power, cadence: 85, speedKph: 30 });
+  }
+}
+const A = () => useGame.getState().controllerAction('select');
+const step = () => useGame.getState().runSnap!.stepIndex;
+/** a workout with enough steps to move around in */
+const workout = WORKOUTS.find((w) => w.steps.length >= 5)!;
+
+describe('the A button and the workout map', () => {
+  beforeAll(async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 11, 17, 18, 0));
+    await useGame.getState().connectMock();
+    useGame.getState().updateProfile({ settings: { ...useGame.getState().profile.settings, onboarded: true } });
+    useGame.getState().startChallenge(workout.id);
+    pedal(5);
+  });
+
+  it('opens the workout map with the next step offered', () => {
+    A();
+    expect(useGame.getState().workoutMap).toEqual({ pick: step() + 1 });
+  });
+
+  it('takes the Click buttons while open: move the pick, and the ride is untouched', () => {
+    const before = useGame.getState().runSnap!.offsetW;
+    useGame.getState().controllerAction('shiftUp');
+    useGame.getState().controllerAction('skip');
+    expect(useGame.getState().workoutMap!.pick).toBe(step() + 3);
+    useGame.getState().controllerAction('pause');
+    expect(useGame.getState().workoutMap!.pick).toBe(step() + 2);
+    useGame.getState().controllerAction('harder');
+    expect(useGame.getState().runSnap!.offsetW).toBe(before);
+    expect(useGame.getState().runSnap!.manualPause).toBe(false);
+    expect(step()).toBe(0);
+  });
+
+  it('A jumps to the picked step and closes the map', () => {
+    A();
+    expect(useGame.getState().workoutMap).toBeNull();
+    expect(step()).toBe(2);
+  });
+
+  it('A right after a jump undoes it (before opening the map again)', () => {
+    pedal(3);
+    A();
+    expect(step()).toBe(0);
+    expect(useGame.getState().workoutMap).toBeNull();
+    // with nothing left to undo, A opens the map again; Z closes it
+    A();
+    expect(useGame.getState().workoutMap).not.toBeNull();
+    useGame.getState().controllerAction('easier');
+    expect(useGame.getState().workoutMap).toBeNull();
+  });
+
+  it('closes a card first: the workout outcome, then the finish panel', () => {
+    useGame.getState().abortChallenge();
+    expect(useGame.getState().outcome).not.toBeNull();
+    A();
+    expect(useGame.getState().outcome).toBeNull();
+    pedal(60);
+    useGame.getState().endRide();
+    // the stat level-ups the ride earned come first, then the finish panel
+    while (useGame.getState().celebrations.length) A();
+    expect(useGame.getState().lastRide).not.toBeNull();
+    A();
+    expect(useGame.getState().lastRide).toBeNull();
+    // and with nothing open, A starts today's workout
+    A();
+    expect(useGame.getState().run).not.toBeNull();
+  });
+});

@@ -1,0 +1,264 @@
+/**
+ * The ground around a route: a height for any point on the map.
+ *
+ * Near the road the ground sits just under it. Further out, hills grow with the distance from the road, rising into
+ * mountains a kilometre away. Far from the road, the base height blends the heights of the nearby road (so the
+ * middle of a loop doesn't jump between a summit on one side and a valley on the other).
+ */
+import type { Route } from '../game/routes';
+
+/** spatial hash cell for the exact nearest-road search (m) */
+const CELL = 40;
+/** coarse field spacing for far-away distances and blended heights (m) */
+const COARSE = 40;
+/** every Nth road sample in the coarse blend of road heights (distances use every other sample) */
+const COARSE_EVERY = 10;
+/** beyond this distance from the road (m), the nearest-road distance blends into the coarse field */
+const FAR_FROM = 80;
+/** the ground's base height moves from the road's own height to the blend of nearby road heights over this band (m) */
+const BASE_FROM = 30;
+const BASE_TO = 110;
+/** how far the ground sits below the road, out to DIP_FULL_M, rising back to normal by DIP_END_M */
+export const ROAD_DIP_M = 1.2;
+export const DIP_FULL_M = 14;
+const DIP_END_M = 34;
+/** how far past the loop the ground is modelled, before it flattens into the plain */
+export const MARGIN_M = 1300;
+
+export const smooth = (x: number) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
+
+/** A few octaves of smooth waves: cheap rolling noise in -1…1-ish. */
+const fbm = (x: number, z: number) =>
+  Math.sin(x * 0.0042 + 1.3) * Math.cos(z * 0.0037) * 0.9 +
+  Math.sin(x * 0.0091 - z * 0.0078 + 4) * 0.45 +
+  Math.sin(x * 0.021 + 2) * Math.sin(z * 0.019 + 0.5) * 0.2 +
+  Math.sin(x * 0.053 + z * 0.047) * 0.06;
+
+export interface Nearest {
+  /** distance to the road centre line (m) */
+  dist: number;
+  /** the road's height there */
+  roadY: number;
+}
+
+export class Terrain {
+  readonly minX: number;
+  readonly maxX: number;
+  readonly minZ: number;
+  readonly maxZ: number;
+  /** height of the plain beyond the modelled area */
+  readonly plainY: number;
+  private hash = new Map<number, number[]>();
+  private cw: number;
+  private ch: number;
+  private coarseDist: Float32Array;
+  private coarseBase: Float32Array;
+
+  constructor(private route: Route) {
+    const { xs, zs, ys } = route;
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minZ = Infinity;
+    let maxZ = -Infinity;
+    for (let i = 0; i < xs.length; i++) {
+      minX = Math.min(minX, xs[i]);
+      maxX = Math.max(maxX, xs[i]);
+      minZ = Math.min(minZ, zs[i]);
+      maxZ = Math.max(maxZ, zs[i]);
+      const key = this.key(Math.floor(xs[i] / CELL), Math.floor(zs[i] / CELL));
+      const list = this.hash.get(key);
+      if (list) list.push(i);
+      else this.hash.set(key, [i]);
+    }
+    this.minX = minX - MARGIN_M;
+    this.maxX = maxX + MARGIN_M;
+    this.minZ = minZ - MARGIN_M;
+    this.maxZ = maxZ + MARGIN_M;
+    this.plainY = route.minY - 12;
+
+    // coarse field: distance to the road and an inverse-distance blend of its heights
+    this.cw = Math.ceil((this.maxX - this.minX) / COARSE) + 1;
+    this.ch = Math.ceil((this.maxZ - this.minZ) / COARSE) + 1;
+    this.coarseDist = new Float32Array(this.cw * this.ch);
+    this.coarseBase = new Float32Array(this.cw * this.ch);
+    for (let j = 0; j < this.ch; j++) {
+      for (let i = 0; i < this.cw; i++) {
+        const x = this.minX + i * COARSE;
+        const z = this.minZ + j * COARSE;
+        let best = Infinity;
+        let wSum = 0;
+        let ySum = 0;
+        for (let k = 0; k < xs.length; k += 2) {
+          const d2 = (xs[k] - x) ** 2 + (zs[k] - z) ** 2;
+          if (d2 < best) best = d2;
+          if (k % COARSE_EVERY === 0) {
+            const w = 1 / (d2 + 2500) ** 1.5;
+            wSum += w;
+            ySum += w * ys[k];
+          }
+        }
+        this.coarseDist[j * this.cw + i] = Math.sqrt(best);
+        this.coarseBase[j * this.cw + i] = ySum / wSum;
+      }
+    }
+  }
+
+  private key(cx: number, cz: number) {
+    return (cx + 5000) * 10007 + (cz + 5000);
+  }
+
+  private coarse(field: Float32Array, x: number, z: number) {
+    const fx = Math.min(this.cw - 1.001, Math.max(0, (x - this.minX) / COARSE));
+    const fz = Math.min(this.ch - 1.001, Math.max(0, (z - this.minZ) / COARSE));
+    const i = Math.floor(fx);
+    const j = Math.floor(fz);
+    const tx = fx - i;
+    const tz = fz - j;
+    const a = field[j * this.cw + i];
+    const b = field[j * this.cw + i + 1];
+    const c = field[(j + 1) * this.cw + i];
+    const d = field[(j + 1) * this.cw + i + 1];
+    return a + (b - a) * tx + (c - a) * tz + (a - b - c + d) * tx * tz;
+  }
+
+  /** The nearest point of the road, exact within ~120 m, from the coarse field further out. */
+  nearest(x: number, z: number): Nearest {
+    const { xs, zs, ys } = this.route;
+    const cx = Math.floor(x / CELL);
+    const cz = Math.floor(z / CELL);
+    let best = Infinity;
+    let bi = -1;
+    for (let dz = -3; dz <= 3; dz++)
+      for (let dx = -3; dx <= 3; dx++) {
+        const list = this.hash.get(this.key(cx + dx, cz + dz));
+        if (!list) continue;
+        for (const k of list) {
+          const d2 = (xs[k] - x) ** 2 + (zs[k] - z) ** 2;
+          if (d2 < best) {
+            best = d2;
+            bi = k;
+          }
+        }
+      }
+    const far = { dist: this.coarse(this.coarseDist, x, z), roadY: this.coarse(this.coarseBase, x, z) };
+    if (bi < 0 || best > (CELL * 3) ** 2) return far;
+    // refine between the nearest sample and its neighbours, so the distance is to the road line, not its samples
+    const n = xs.length;
+    let dist = Math.sqrt(best);
+    let roadY = ys[bi];
+    for (const nb of [(bi + n - 1) % n, (bi + 1) % n]) {
+      const ax = xs[bi];
+      const az = zs[bi];
+      const bx = xs[nb] - ax;
+      const bz = zs[nb] - az;
+      const t = Math.min(1, Math.max(0, ((x - ax) * bx + (z - az) * bz) / (bx * bx + bz * bz || 1)));
+      const d = Math.hypot(x - ax - bx * t, z - az - bz * t);
+      if (d < dist) {
+        dist = d;
+        roadY = ys[bi] + (ys[nb] - ys[bi]) * t;
+      }
+    }
+    // hand the distance over smoothly to the coarse field before the exact search runs out (heightAt has already
+    // moved to the blended road height by then, so the exact road height doesn't matter out there)
+    const t = smooth((dist - FAR_FROM) / (CELL * 3 - FAR_FROM));
+    return { dist: dist + (far.dist - dist) * t, roadY };
+  }
+
+  /** Ground height at a point. */
+  heightAt(x: number, z: number): number {
+    const { dist, roadY } = this.nearest(x, z);
+    // near the road, follow it exactly; further out, drift towards the blend of the road's heights nearby, all the way
+    // before the exact nearest-road search ends (BASE_TO < 120 m)
+    const blend = smooth((dist - BASE_FROM) / (BASE_TO - BASE_FROM));
+    const base = blend > 0 ? roadY + (this.coarse(this.coarseBase, x, z) - roadY) * blend : roadY;
+    // The ground mesh's triangles are wider than the road, so one can join the verges on both sides across it: the
+    // ground dips under and beside the road (the verge strips in world.ts slope down to meet it) so none can poke up.
+    const dip = -ROAD_DIP_M * (1 - smooth((dist - DIP_FULL_M) / (DIP_END_M - DIP_FULL_M)));
+    // hills: gentle beside the road, mountains a kilometre out
+    const amp = smooth((dist - 10) / 160) * Math.min(300, 18 + dist * 0.22);
+    // the region's character shows far from the road; near it every route is the same gentle verge
+    const scale = 1 + (this.route.def.scenery.hills - 1) * smooth((dist - 300) / 600);
+    const hills = amp * scale * (0.55 + 0.45 * fbm(x, z));
+    const h = base + dip + hills;
+    // past the loop, settle onto the plain so the modelled area has no edge
+    const edge = Math.min(x - this.minX, this.maxX - x, z - this.minZ, this.maxZ - z);
+    const keep = smooth(edge / 500);
+    return this.plainY + (h - this.plainY) * keep;
+  }
+
+  /** Is this spot clear of the road (for trees and rocks)? */
+  clearOfRoad(x: number, z: number, margin = 7) {
+    return this.nearest(x, z).dist > margin;
+  }
+}
+
+/** The ground sampled on a square grid, as the 3D mesh draws it. */
+export interface TerrainGrid {
+  minX: number;
+  minZ: number;
+  step: number;
+  cols: number;
+  rows: number;
+  heights: Float32Array;
+  /** distance from each point to the road, for colouring */
+  dists: Float32Array;
+}
+
+export function terrainGrid(t: Terrain, step: number): TerrainGrid {
+  const cols = Math.ceil((t.maxX - t.minX) / step) + 1;
+  const rows = Math.ceil((t.maxZ - t.minZ) / step) + 1;
+  const heights = new Float32Array(cols * rows);
+  const dists = new Float32Array(cols * rows);
+  for (let j = 0; j < rows; j++)
+    for (let i = 0; i < cols; i++) {
+      const x = t.minX + i * step;
+      const z = t.minZ + j * step;
+      heights[j * cols + i] = t.heightAt(x, z);
+      dists[j * cols + i] = t.nearest(x, z).dist;
+    }
+  return { minX: t.minX, minZ: t.minZ, step, cols, rows, heights, dists };
+}
+
+/**
+ * Height of the drawn mesh at a point: each grid cell is two triangles split along the diagonal from (i+1, j) to
+ * (i, j+1), matching the index order in world.ts.
+ */
+export function gridHeightAt(g: TerrainGrid, x: number, z: number): number {
+  const fx = (x - g.minX) / g.step;
+  const fz = (z - g.minZ) / g.step;
+  const i = Math.min(g.cols - 2, Math.max(0, Math.floor(fx)));
+  const j = Math.min(g.rows - 2, Math.max(0, Math.floor(fz)));
+  const u = fx - i;
+  const w = fz - j;
+  const h = (ii: number, jj: number) => g.heights[(j + jj) * g.cols + i + ii];
+  if (u + w <= 1) return h(0, 0) + (h(1, 0) - h(0, 0)) * u + (h(0, 1) - h(0, 0)) * w;
+  return h(1, 1) + (h(0, 1) - h(1, 1)) * (1 - u) + (h(1, 0) - h(1, 1)) * (1 - w);
+}
+
+/** A background peak: a cone standing on the plain. */
+export interface Peak {
+  x: number;
+  z: number;
+  radius: number;
+  height: number;
+}
+
+/**
+ * Where the far peaks stand: in a ring wholly outside the modelled ground, so none can reach the road (a cone beside
+ * a bend once rose through it in the prototype).
+ */
+export function peaksFor(t: Terrain, rand: () => number, count = 40): Peak[] {
+  const cx = (t.minX + t.maxX) / 2;
+  const cz = (t.minZ + t.maxZ) / 2;
+  const half = Math.max(t.maxX - t.minX, t.maxZ - t.minZ) / 2;
+  const out: Peak[] = [];
+  for (let i = 0; i < count; i++) {
+    const ang = rand() * Math.PI * 2;
+    const height = 380 + rand() * 520;
+    const radius = height * (0.9 + rand() * 0.6);
+    // the modelled square fits inside a circle of radius half·√2; the cone's base stays outside that
+    const dist = half * Math.SQRT2 + radius + 100 + rand() * 1200;
+    out.push({ x: cx + Math.cos(ang) * dist, z: cz + Math.sin(ang) * dist, radius, height });
+  }
+  return out;
+}

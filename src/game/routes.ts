@@ -36,6 +36,8 @@ export interface RouteDef {
   climbs: Omit<Climb, 'id'>[];
   /** altitude at the start line (m) */
   baseAltM: number;
+  /** how the region looks: far hills' size (1 = normal), tree colours, grass */
+  scenery: { hills: number; trees: string[]; grass: string };
 }
 
 export interface Route {
@@ -77,6 +79,7 @@ export const ROUTE_DEFS: Record<RouteId, RouteDef> = {
     ],
     climbs: [],
     baseAltM: 40,
+    scenery: { hills: 0.6, trees: ['#2f6b3a', '#3c7f43', '#4f8a3a', '#5f9a44', '#2a5e44', '#c9a43a'], grass: '#6a9a4a' },
   },
   rolling: {
     id: 'rolling',
@@ -98,6 +101,7 @@ export const ROUTE_DEFS: Record<RouteId, RouteDef> = {
     ],
     climbs: [{ name: 'Thornback Hill', startM: 11_450, summitM: 12_750 }],
     baseAltM: 110,
+    scenery: { hills: 1, trees: ['#2f6b3a', '#3c7f43', '#2a5e44', '#4f8a3a', '#c8612f', '#d98c2b', '#a8432c'], grass: '#5f8a46' },
   },
   emberwood: {
     id: 'emberwood',
@@ -125,6 +129,7 @@ export const ROUTE_DEFS: Record<RouteId, RouteDef> = {
     ],
     climbs: [{ name: 'Emberpeak', startM: 3450, summitM: 6900 }],
     baseAltM: 220,
+    scenery: { hills: 1.6, trees: ['#c8612f', '#d98c2b', '#a8432c', '#8f2f24', '#e0a03a', '#2a5e44', '#3c5f3a'], grass: '#6b7a3e' },
   },
 };
 
