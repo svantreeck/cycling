@@ -1,5 +1,5 @@
 import { challengeById } from './challenges';
-import { challengeBoard, challengeReward, promotionXp } from './rewards';
+import { challengeReward, promotionXp } from './rewards';
 
 const tabata = challengeById('tabata')!; // 300 XP
 const pass = { passed: true, aborted: false, reason: '' };
@@ -24,16 +24,6 @@ describe('challengeReward', () => {
     expect(r.xp).toBe(Math.round(150 * 0.25) + 100);
     const big = challengeReward({ challenge: ramp, result: { ...pass, newFtp: 300 }, previousCompletions: 1, isBonus: false, oldFtp: 200 });
     expect(big.xp).toBe(Math.round(150 * 0.25) + 300);
-  });
-});
-
-describe('challengeBoard', () => {
-  it('lists challenges, locking ones above your level; no promotion trials', () => {
-    const b = challengeBoard(3, {}, undefined);
-    expect(b.some((e) => e.challenge.id.startsWith('promo-'))).toBe(false);
-    expect(b.find((e) => e.challenge.id === 'tabata')!.availability).toBe('locked');
-    expect(b.find((e) => e.challenge.id === 'ramp-test')!.availability).toBe('available');
-    expect(challengeBoard(3, {}, 'spin-up').find((e) => e.isBonus)!.challenge.id).toBe('spin-up');
   });
 });
 

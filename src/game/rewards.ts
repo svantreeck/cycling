@@ -1,5 +1,5 @@
 import type { RunResult } from './challengeEngine';
-import { CHALLENGES, type Challenge } from './challenges';
+import type { Challenge } from './challenges';
 
 export const REPEAT_FACTOR = 0.25;
 export const BONUS_FACTOR = 1.5;
@@ -53,26 +53,3 @@ export function challengeReward({ challenge, result, previousCompletions, isBonu
   return { xp, lines };
 }
 
-export type Availability = 'available' | 'locked' | 'completed';
-
-export interface BoardEntry {
-  challenge: Challenge;
-  availability: Availability;
-  isBonus: boolean;
-}
-
-/** Challenges to show on the board for a rider at `level`. */
-export function challengeBoard(
-  level: number,
-  completed: Record<string, { count: number }>,
-  bonusId: string | undefined,
-): BoardEntry[] {
-  return CHALLENGES.map((c) => {
-    const done = (completed[c.id]?.count ?? 0) > 0;
-    return {
-      challenge: c,
-      availability: level < c.minLevel ? 'locked' : done && !c.repeatable ? 'completed' : 'available',
-      isBonus: c.id === bonusId,
-    };
-  });
-}

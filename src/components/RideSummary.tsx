@@ -29,7 +29,7 @@ export function RideSummaryCard() {
         )}
         {r.tss != null && <div><span className="muted">TSS</span> {r.tss}</div>}
         <div><span className="muted">XP</span> +{r.xpEarned}</div>
-        <div><span className="muted">Challenges</span> {r.challenges.filter((c) => c.passed).length}/{r.challenges.length}</div>
+        <div><span className="muted">Workouts</span> {r.challenges.filter((c) => c.passed).length}/{r.challenges.length}</div>
       </div>
       {r.route && <RouteResults route={r.route} />}
       {/* near the top, so it's seen without scrolling past the check-in and coach notes */}

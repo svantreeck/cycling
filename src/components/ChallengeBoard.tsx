@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { totalDurationSec, fmtDur, WORKOUTS, type Challenge, type FitnessSystem, type WorkoutCategory } from '../game/challenges';
-import { REPEAT_FACTOR, BONUS_FACTOR, challengeBoard } from '../game/rewards';
+import { totalDurationSec, fmtDur, RAMP_TEST, WORKOUTS, type Challenge, type FitnessSystem, type WorkoutCategory } from '../game/challenges';
+import { REPEAT_FACTOR, BONUS_FACTOR } from '../game/rewards';
 import { todayBonusId, useGame } from '../store/gameStore';
 import { RoutePicker } from './RoutePicker';
 import { WorkoutProfile } from './WorkoutProfile';
@@ -37,7 +37,6 @@ export function ChallengeBoard() {
   const [cat, setCat] = useState<WorkoutCategory | 'all'>('all');
   const [len, setLen] = useState<Length>('any');
   const bonusId = todayBonusId(profile, todayPick);
-  const entries = challengeBoard(profile.levels.level, profile.completed, bonusId);
   const connected = conn === 'connected';
   const lengthOk = LENGTHS.find((l) => l.id === len)!.test;
   const catOrder = CATEGORIES.map((c) => c.id);
@@ -120,44 +119,33 @@ export function ChallengeBoard() {
       </div>
 
       <div className="board-head">
-        <h2>Challenges</h2>
-        <span className="muted">Pass/fail tests that earn bonus XP. Promotions come from completing training blocks.</span>
+        <h2>FTP test</h2>
+        <span className="muted">Sets your FTP, so every workout's targets fit your fitness. The coach suggests it when it's due.</span>
       </div>
       <div className="board-grid">
-        {entries.map(({ challenge: c, availability, isBonus }) => {
+        {(() => {
+          const c = RAMP_TEST;
           const rec = profile.completed[c.id];
           const repeat = (rec?.count ?? 0) > 0;
           let xp = repeat ? Math.round(c.xpReward * REPEAT_FACTOR) : c.xpReward;
-          if (isBonus) xp = Math.round(xp * BONUS_FACTOR);
-          const hasErg = c.steps.some((s) => s.kind !== 'warmup' && s.kind !== 'cooldown' && s.mode === 'erg');
-          const locked = availability === 'locked';
+          if (c.id === bonusId) xp = Math.round(xp * BONUS_FACTOR);
           return (
-            <div key={c.id} className={`card ch ${availability} ${isBonus ? 'bonus' : ''}`}>
+            <div className={`card ch ${c.id === bonusId ? 'bonus' : ''}`}>
               <div className="ch-top">
-                <span className="pill tier">Tier {c.tier}</span>
-                {isBonus && <span className="pill gold">★ Today's ride ×{BONUS_FACTOR}</span>}
-                <span className="pill">{c.success.kind === 'ramp' ? 'Test' : hasErg ? 'ERG' : 'Free effort'}</span>
+                {c.id === bonusId && <span className="pill gold">★ Today's ride ×{BONUS_FACTOR}</span>}
+                <span className="pill">Test</span>
               </div>
-              <h3>
-                {locked && '🔒 '}
-                {c.name}
-              </h3>
+              <h3>{c.name}</h3>
               <p className="muted">{c.description}</p>
               <div className="ch-meta">
                 <span>⏱ {fmtDur(totalDurationSec(c))}</span>
                 <span className="xp">+{xp} XP{repeat ? ' (repeat)' : ''}</span>
                 {rec && <span className="muted">✓ {rec.count}/{rec.attempts}</span>}
               </div>
-              {locked ? (
-                <div className="muted small">Unlocks at level {c.minLevel}</div>
-              ) : availability === 'completed' ? (
-                <div className="muted small">Completed</div>
-              ) : (
-                startButton(c)
-              )}
+              {startButton(c)}
             </div>
           );
-        })}
+        })()}
       </div>
     </div>
   );

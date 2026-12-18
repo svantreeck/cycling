@@ -140,7 +140,6 @@ input[type='range'] { padding: 0; }
 .ch-top { display: flex; gap: 6px; flex-wrap: wrap; }
 .ch-meta { display: flex; gap: 12px; font-size: 0.85rem; }
 .ch-meta .xp { color: var(--gold); font-weight: 700; }
-.ch.locked { opacity: 0.5; }
 .ch.bonus { box-shadow: 0 0 0 1px var(--gold), 0 0 20px rgba(255, 213, 79, 0.15); }
 .filter-row { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0 0; }
 .chip.active { background: var(--gold); border-color: var(--gold); color: var(--ink); font-weight: 700; }
