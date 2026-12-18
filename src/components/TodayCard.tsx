@@ -179,6 +179,7 @@ function DoneToday({ recovery, connected }: { recovery: Challenge; connected: bo
         {next ? `Next ride: ${next}. ` : 'The coach picks your next ride tomorrow. '}
         Rest is when the training sinks in.
       </p>
+      <RoutePicker />
       <div className="row">
         <button className="btn small" disabled={!!run} onClick={go(() => startChallenge(recovery.id))}>
           Ride anyway: {recovery.name}

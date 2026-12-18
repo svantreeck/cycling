@@ -585,18 +585,16 @@ input[type='range'] { padding: 0; }
 .rv-start { padding: 16px; display: flex; flex-direction: column; gap: 12px; }
 .rv-startside > .card { margin: 0; }
 .rv-startline { padding: 0 4px; text-shadow: 0 1px 4px rgba(0, 0, 0, 0.6); }
-/* the route the next ride goes on (Today's ride, Train) */
-.route-line { display: flex; align-items: baseline; gap: 10px; justify-content: space-between; padding: 8px 10px; border-radius: 10px; background: rgba(255, 231, 166, 0.04); border: 1px solid rgba(255, 213, 79, 0.14); }
-.route-line-text { min-width: 0; }
-.route-line .kicker { margin-right: 4px; }
+/* the route the next ride goes on (Today's ride, Train): three routes, one tap to pick */
+.route-pick { display: flex; flex-direction: column; gap: 6px; }
+.route-chips { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.route-chip { display: flex; flex-direction: column; justify-content: center; gap: 1px; min-height: 48px; padding: 6px 8px; border-radius: 10px; text-align: center; font: inherit; color: var(--text); cursor: pointer; background: rgba(20, 15, 10, 0.45); border: 1px solid rgba(255, 213, 79, 0.18); }
+.route-chip-name { font-family: var(--serif); font-weight: 700; font-size: 0.92rem; line-height: 1.15; }
+.route-chip-tag { font-size: 0.72rem; color: var(--muted); }
+.route-chip.on { border-color: var(--gold); background: rgba(255, 213, 79, 0.12); box-shadow: 0 0 0 1px var(--gold) inset; }
+.route-chip.on .route-chip-tag { color: var(--gold); }
 .board-route { margin: 0 0 10px; max-width: 720px; }
 .rv-start-title { margin: 0; font-size: 1.6rem; }
-.rv-routes { display: flex; flex-direction: column; gap: 8px; }
-.rv-route { display: flex; flex-direction: column; gap: 2px; text-align: left; background: rgba(20, 15, 10, 0.5); border: 1px solid rgba(255, 213, 79, 0.2); border-radius: 12px; padding: 10px 12px; color: var(--text); cursor: pointer; font: inherit; }
-.rv-route strong { font-family: var(--serif); font-size: 1.1rem; }
-.rv-route.on { border-color: var(--gold); background: rgba(255, 213, 79, 0.1); box-shadow: 0 0 0 1px var(--gold) inset; }
-.rv-route-facts { font-size: 0.8rem; color: var(--muted); }
-.rv-route-blurb { font-size: 0.85rem; margin-top: 4px; }
 .rv-start-actions { display: flex; flex-direction: column; gap: 8px; }
 .rv-start-actions .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
 .rv-finish .btn.big { display: inline-flex; align-items: center; justify-content: center; gap: 8px; flex: none; }
