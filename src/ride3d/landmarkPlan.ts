@@ -218,7 +218,11 @@ export function blocked(plan: Placed[], x: number, z: number, margin = 0) {
   return plan.some((p) => (p.x - x) ** 2 + (p.z - z) ** 2 < (p.r + margin) ** 2);
 }
 
-/** Stretches of road with cheering crowds and bunting: the start line and each climb's summit. */
+/** Stretches of road with cheering crowds and bunting: the start line, each climb's summit and each sprint's finish. */
 export function crowdZones(route: Route): [number, number][] {
-  return [[-45, 30] as [number, number], ...route.climbs.map((c) => [c.summitM - 140, c.summitM + 15] as [number, number])];
+  return [
+    [-45, 30] as [number, number],
+    ...route.climbs.map((c) => [c.summitM - 140, c.summitM + 15] as [number, number]),
+    ...route.sprints.map((s) => [s.finishM - 60, s.finishM + 12] as [number, number]),
+  ];
 }

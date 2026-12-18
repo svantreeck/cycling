@@ -430,11 +430,13 @@ export const useGame = create<GameState>((set, get) => {
         }
       } else if (dt > 0) {
         const nextD = ride.routeD + ((v0 + roadMs) / 2) * (dt / 1000);
-        const step = advanceQuests(route, ride.quests, profile.climbs, ride.routeD, nextD, ride.elapsedSec, ride.elapsedSec + dt / 1000, localDate());
+        const records = { climbs: profile.climbs, sprints: profile.sprints };
+        const move = { prevD: ride.routeD, nextD, prevSec: ride.elapsedSec, nextSec: ride.elapsedSec + dt / 1000, power: sample.power };
+        const step = advanceQuests(route, ride.quests, records, move, localDate());
         ride = { ...ride, routeD: nextD, quests: step.quests, xp: ride.xp + step.xp };
         notices = step.events;
-        if (step.records !== profile.climbs) {
-          profile = { ...profile, climbs: step.records };
+        if (step.records !== records) {
+          profile = { ...profile, climbs: step.records.climbs, sprints: step.records.sprints };
           persist(profile);
         }
         if (step.xp > 0) profile = applyLevelResult(profile, addXp(profile.levels, step.xp));
@@ -704,7 +706,8 @@ export const useGame = create<GameState>((set, get) => {
           id: ride.routeId,
           laps: lapsDone(getRoute(ride.routeId), ride.routeD),
           waystones: ride.quests.waystones,
-          climbs: ride.quests.climbs.map((c) => ({ id: c.climbId, sec: c.sec, best: c.best })),
+          climbs: ride.quests.climbs.map((c) => ({ id: c.id, sec: c.sec, best: c.best })),
+          sprints: ride.quests.sprints.map((c) => ({ id: c.id, sec: c.sec, best: c.best, peakW: c.peakW })),
           questXp: ride.quests.xp,
         },
       };

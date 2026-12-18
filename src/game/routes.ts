@@ -22,6 +22,23 @@ export interface Climb {
   summitM: number;
 }
 
+/** A flat stretch timed flat out: start banner to finish line. */
+export interface Sprint {
+  id: string;
+  name: string;
+  startM: number;
+  finishM: number;
+}
+
+/** A timed stretch of road, climb or sprint, with its start and end along the loop. */
+export interface Segment {
+  kind: 'climb' | 'sprint';
+  id: string;
+  name: string;
+  startM: number;
+  endM: number;
+}
+
 export interface RouteDef {
   id: RouteId;
   name: string;
@@ -34,6 +51,8 @@ export interface RouteDef {
   /** polar shape: [harmonic k, amplitude a, phase φ] */
   shape: [number, number, number][];
   climbs: Omit<Climb, 'id'>[];
+  /** flat stretches to sprint, timed start to finish */
+  sprints: Omit<Sprint, 'id'>[];
   /** altitude at the start line (m) */
   baseAltM: number;
   /** how the region looks: far hills' size (1 = normal), tree colours, grass */
@@ -47,6 +66,7 @@ export interface Route {
   region: string;
   lengthM: number;
   climbs: Climb[];
+  sprints: Sprint[];
   /** waystones: one per kilometre, half a kilometre in */
   waystones: number[];
   xs: Float32Array;
@@ -78,6 +98,11 @@ export const ROUTE_DEFS: Record<RouteId, RouteDef> = {
       [5, 0.025, 0.2],
     ],
     climbs: [],
+    sprints: [
+      { name: 'Millrace Straight', startM: 1550, finishM: 1850 },
+      { name: 'Ferry Lane', startM: 5550, finishM: 5800 },
+      { name: 'Reedbank Sprint', startM: 8250, finishM: 8650 },
+    ],
     baseAltM: 40,
     scenery: { hills: 0.6, trees: ['#2f6b3a', '#3c7f43', '#4f8a3a', '#5f9a44', '#2a5e44', '#c9a43a'], grass: '#6a9a4a' },
   },
@@ -100,6 +125,10 @@ export const ROUTE_DEFS: Record<RouteId, RouteDef> = {
       [7, 0.015, 0],
     ],
     climbs: [{ name: 'Thornback Hill', startM: 11_450, summitM: 12_750 }],
+    sprints: [
+      { name: 'Chalk Lane', startM: 1550, finishM: 1850 },
+      { name: 'Downs Dash', startM: 7450, finishM: 7700 },
+    ],
     baseAltM: 110,
     scenery: { hills: 1, trees: ['#2f6b3a', '#3c7f43', '#2a5e44', '#4f8a3a', '#c8612f', '#d98c2b', '#a8432c'], grass: '#5f8a46' },
   },
@@ -128,6 +157,8 @@ export const ROUTE_DEFS: Record<RouteId, RouteDef> = {
       [5, 0.03, 0.9],
     ],
     climbs: [{ name: 'Emberpeak', startM: 3450, summitM: 6900 }],
+    // a run-in towards the line
+    sprints: [{ name: 'Cinder Straight', startM: 13_300, finishM: 13_600 }],
     baseAltM: 220,
     scenery: { hills: 1.6, trees: ['#c8612f', '#d98c2b', '#a8432c', '#8f2f24', '#e0a03a', '#2a5e44', '#3c5f3a'], grass: '#6b7a3e' },
   },
@@ -144,6 +175,8 @@ export function getRoute(id: RouteId): Route {
   if (!r) cache.set(id, (r = buildRoute(ROUTE_DEFS[id])));
   return r;
 }
+
+const slug = (name: string) => name.toLowerCase().replace(/\s+/g, '-');
 
 export function buildRoute(def: RouteDef): Route {
   const n = Math.round(def.lengthM / SAMPLE_M);
@@ -205,7 +238,8 @@ export function buildRoute(def: RouteDef): Route {
     name: def.name,
     region: def.region,
     lengthM,
-    climbs: def.climbs.map((c) => ({ ...c, id: `${def.id}:${c.name.toLowerCase().replace(/\s+/g, '-')}` })),
+    climbs: def.climbs.map((c) => ({ ...c, id: `${def.id}:${slug(c.name)}` })),
+    sprints: def.sprints.map((s) => ({ ...s, id: `${def.id}:sprint:${slug(s.name)}` })),
     waystones,
     xs,
     zs,
@@ -278,6 +312,30 @@ export function nextClimb(r: Route, d: number): { climb: Climb; toStartM: number
     if (p >= c.startM && p < c.summitM) return { climb: c, toStartM: 0, on: true, progress: (p - c.startM) / (c.summitM - c.startM) };
     const to = c.startM > p ? c.startM - p : c.startM + r.lengthM - p;
     if (!best || to < best.toStartM) best = { climb: c, toStartM: to, on: false, progress: 0 };
+  }
+  return best;
+}
+
+/** Every timed stretch of a route, climbs and sprints, in order along the loop. */
+export function segments(r: Route): Segment[] {
+  return [
+    ...r.climbs.map((c): Segment => ({ kind: 'climb', id: c.id, name: c.name, startM: c.startM, endM: c.summitM })),
+    ...r.sprints.map((s): Segment => ({ kind: 'sprint', id: s.id, name: s.name, startM: s.startM, endM: s.finishM })),
+  ].sort((a, b) => a.startM - b.startM);
+}
+
+/**
+ * The segment you're on, or the next one ahead (this lap or the next), with the distance to its start. `kind` limits
+ * it to climbs or sprints.
+ */
+export function nextSegment(r: Route, d: number, kind?: Segment['kind']): { seg: Segment; toStartM: number; on: boolean; progress: number } | null {
+  const segs = segments(r).filter((s) => !kind || s.kind === kind);
+  const p = lapPos(r, d);
+  let best: { seg: Segment; toStartM: number; on: boolean; progress: number } | null = null;
+  for (const s of segs) {
+    if (p >= s.startM && p < s.endM) return { seg: s, toStartM: 0, on: true, progress: (p - s.startM) / (s.endM - s.startM) };
+    const to = s.startM > p ? s.startM - p : s.startM + r.lengthM - p;
+    if (!best || to < best.toStartM) best = { seg: s, toStartM: to, on: false, progress: 0 };
   }
   return best;
 }

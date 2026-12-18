@@ -2,13 +2,13 @@
  * Everything drawn over the 3D scene during a ride: the power readout in the centre, the quest log, the character
  * sheet with the road ahead, the minimap, the control rail and the corner menu.
  */
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { ControllerAction } from '../../ble/controller';
 import { tierFor } from '../../game/avatarTiers';
 import { CRACK_SEC } from '../../game/challengeEngine';
 import { challengeById } from '../../game/challenges';
-import { CLIMB_BEST_XP, CLIMB_XP, LAP_XP, WAYSTONE_XP } from '../../game/quests';
-import { getRoute, lapPos, lapsDone, nextClimb, routeAt, type Route } from '../../game/routes';
+import { CLIMB_BEST_XP, CLIMB_XP, gapToBest, LAP_XP, SPRINT_BEST_XP, SPRINT_XP, WAYSTONE_XP } from '../../game/quests';
+import { getRoute, lapPos, lapsDone, nextClimb, nextSegment, routeAt, segments, type Route } from '../../game/routes';
 import { xpToNext } from '../../game/xp';
 import { zoneFor } from '../../game/zones';
 import { ERG_STEP_W, localDate, useGame } from '../../store/gameStore';
@@ -17,7 +17,7 @@ import { convertSpeed, speedLabel } from '../../units';
 import { ClickHint, useClickSides } from '../ClickHint';
 import { OutcomeCard } from '../OutcomeCard';
 import { WorkoutProfile } from '../WorkoutProfile';
-import { clock, dist, ElevationStrip, gradeLabel, Icon, MiniMap, type IconName } from './parts';
+import { clock, dist, ElevationStrip, gradeLabel, Icon, MiniMap, segClock, segGap, type IconName } from './parts';
 import { QuestToasts } from './QuestToasts';
 import { WorkoutMap } from './WorkoutMap';
 
@@ -61,6 +61,7 @@ export function RideHud() {
         </div>
       )}
       <PowerCentre />
+      <SegmentCue route={route} />
       <QuestLog route={route} />
       <CharacterSheet route={route} />
       <div className="rv-panel rv-map">
@@ -274,10 +275,10 @@ function QuestLog({ route }: { route: Route }) {
           )}
           {route.climbs.map((c) => {
             const rec = records[c.id];
-            const done = ride.quests.climbs.filter((x) => x.climbId === c.id).at(-1);
+            const done = ride.quests.climbs.filter((x) => x.id === c.id).at(-1);
             const firstToday = rec?.lastDoneOn !== today;
             const onClimb = nc?.climb.id === c.id && nc.on;
-            const on = onClimb && ride.quests.attempt?.climbId === c.id;
+            const on = onClimb && ride.quests.attempt?.id === c.id;
             const elapsed = on ? ride.elapsedSec - ride.quests.attempt!.startSec : 0;
             const toStart = c.startM > at ? c.startM - at : c.startM + route.lengthM - at;
             return (
@@ -310,6 +311,7 @@ function QuestLog({ route }: { route: Route }) {
               />
             );
           })}
+          <SprintQuest route={route} />
           <Quest
             done={false}
             repeat={ride.quests.laps > 0}
@@ -338,6 +340,132 @@ function QuestLog({ route }: { route: Route }) {
           />
         </>
       )}
+    </div>
+  );
+}
+
+/** One quest row for all the route's sprints: the one you're in, or the next, and how many you've done today. */
+function SprintQuest({ route }: { route: Route }) {
+  const ride = useGame((s) => s.ride)!;
+  const records = useGame((s) => s.profile.sprints);
+  const unit = useGame((s) => s.profile.settings.speedUnit);
+  const ns = nextSegment(route, ride.routeD, 'sprint');
+  if (!ns) return null;
+  const s = ns.seg;
+  const today = localDate();
+  const rec = records[s.id];
+  const at = lapPos(route, ride.routeD);
+  const a = ride.quests.attempt;
+  const on = ns.on && a?.id === s.id;
+  const doneToday = route.sprints.filter((x) => records[x.id]?.lastDoneOn === today).length;
+  const best = rec?.bestSec != null && <b> · best {segClock(rec.bestSec, 'sprint')}</b>;
+  return (
+    <Quest
+      done={doneToday === route.sprints.length && !on}
+      repeat={doneToday > 0}
+      title={`Sprint: ${s.name}`}
+      detail={
+        <>
+          {on ? (
+            <>
+              {dist(s.endM - at, unit)} to the line · {segClock(ride.elapsedSec - a!.startSec, 'sprint')}
+            </>
+          ) : ns.on ? (
+            <>Untimed: the clock starts at the banner</>
+          ) : (
+            <>Starts in {dist(ns.toStartM, unit)}</>
+          )}
+          {best}
+          <b>
+            {' '}
+            · {doneToday}/{route.sprints.length} today
+          </b>
+        </>
+      }
+      progress={ns.on ? ns.progress : 0}
+      xp={rec?.lastDoneOn !== today ? `${SPRINT_XP} XP` : rec?.bestSec != null ? `best +${SPRINT_BEST_XP}` : `${SPRINT_XP} XP`}
+    />
+  );
+}
+
+/** how far ahead a climb or sprint is announced (m) */
+const HEADS_UP_M = 500;
+/** the countdown to a start banner, in seconds at your current speed */
+const COUNTDOWN_SEC = 3;
+
+/**
+ * Climbs and sprints, under the power readout: a heads-up as one comes near, a 3-2-1 to its start banner, then the
+ * clock and how far ahead of or behind your best you are. Sprints count in tenths of a second, climbs in seconds.
+ */
+function SegmentCue({ route }: { route: Route }) {
+  const ride = useGame((s) => s.ride)!;
+  const profile = useGame((s) => s.profile);
+  const kph = useGame((s) => s.virtualKph) ?? 0;
+  const unit = profile.settings.speedUnit;
+  const a = ride.quests.attempt;
+  const seg = a ? segments(route).find((s) => s.id === a.id) : undefined;
+  // the clock runs on between the trainer's readings (a few a second), so tenths tick smoothly
+  const last = useRef({ sec: ride.elapsedSec, wall: performance.now() });
+  if (last.current.sec !== ride.elapsedSec) last.current = { sec: ride.elapsedSec, wall: performance.now() };
+  const [, frame] = useState(0);
+  const running = !!seg && !ride.paused;
+  useEffect(() => {
+    if (!running) return;
+    let id = requestAnimationFrame(function tick() {
+      frame((n) => n + 1);
+      id = requestAnimationFrame(tick);
+    });
+    return () => cancelAnimationFrame(id);
+  }, [running]);
+
+  if (a && seg) {
+    const len = seg.endM - seg.startM;
+    const rec = (seg.kind === 'climb' ? profile.climbs : profile.sprints)[seg.id];
+    const sampled = ride.elapsedSec - a.startSec;
+    const shown = sampled + (running ? Math.min(0.5, (performance.now() - last.current.wall) / 1000) : 0);
+    // the gap moves only with real readings, so it doesn't drift between them
+    const gap = gapToBest(rec, (ride.routeD - a.startD) / len, sampled);
+    const ahead = gap != null && gap <= 0;
+    return (
+      <div className={`rv-seg on ${seg.kind}`} role="timer" aria-label={`${seg.name} time`}>
+        <div className="rv-seg-name">
+          {seg.kind === 'sprint' ? '⚡ Sprint' : '⛰ Climb'} · {seg.name} · {dist(seg.endM - lapPos(route, ride.routeD), unit)} to go
+        </div>
+        <div className="rv-seg-time">{segClock(shown, seg.kind)}</div>
+        {gap == null ? (
+          <div className="rv-seg-gap">First go: you set the time to beat</div>
+        ) : (
+          <div className={`rv-seg-gap ${ahead ? 'ahead' : 'behind'}`}>
+            {ahead ? '▲' : '▼'} {segGap(gap, seg.kind)} {ahead ? 'ahead of' : 'behind'} your best
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  const ns = nextSegment(route, ride.routeD);
+  if (!ns || ns.on || ns.toStartM > HEADS_UP_M) return null;
+  const s = ns.seg;
+  const eta = kph > 2 ? ns.toStartM / (kph / 3.6) : Infinity;
+  const rec = (s.kind === 'climb' ? profile.climbs : profile.sprints)[s.id];
+  if (eta <= COUNTDOWN_SEC + 0.5)
+    return (
+      <div className={`rv-seg count ${s.kind}`} aria-live="polite">
+        <div className="rv-seg-name">{s.kind === 'sprint' ? '⚡ Sprint' : '⛰ Climb'} · {s.name}</div>
+        <div key={Math.ceil(eta)} className="rv-seg-count">
+          {Math.max(1, Math.ceil(eta))}
+        </div>
+      </div>
+    );
+  return (
+    <div className={`rv-seg ahead-of ${s.kind}`}>
+      <div className="rv-seg-name">
+        {s.kind === 'sprint' ? '⚡ Sprint' : '⛰ Climb'} in {dist(ns.toStartM, unit)}: <strong>{s.name}</strong>
+      </div>
+      <div className="rv-seg-sub">
+        {dist(s.endM - s.startM, unit)} long
+        {rec?.bestSec != null ? ` · best ${segClock(rec.bestSec, s.kind)}` : ' · no time yet'}
+      </div>
     </div>
   );
 }

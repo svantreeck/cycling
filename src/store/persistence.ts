@@ -1,5 +1,5 @@
 import type { CoachState, Feel, Promotion, TrainingPlan } from '../game/coach';
-import type { ClimbRecord } from '../game/quests';
+import type { SegmentRecord } from '../game/quests';
 import { isRouteId, type RouteId } from '../game/routes';
 import type { RideMetrics } from '../game/rideMetrics';
 import { emptyStats, type Stats } from '../game/stats';
@@ -67,7 +67,9 @@ export interface RideRoute {
   waystones: number;
   /** climbs completed: id, time (s), and whether it was a new best */
   climbs: { id: string; sec: number; best: boolean }[];
-  /** XP from waystones and climbs (included in xpEarned) */
+  /** sprints completed, likewise, with peak power (W); missing on rides before sprints */
+  sprints?: { id: string; sec: number; best: boolean; peakW: number }[];
+  /** XP from waystones, climbs and sprints (included in xpEarned) */
   questXp: number;
 }
 
@@ -103,7 +105,9 @@ export interface Profile {
   /** the rider's answers to coach suggestions */
   coach?: CoachState;
   /** best times and daily completions per climb, keyed by climb id */
-  climbs: Record<string, ClimbRecord>;
+  climbs: Record<string, SegmentRecord>;
+  /** the same for sprints, keyed by sprint id */
+  sprints: Record<string, SegmentRecord>;
   /** the route last ridden; free rides start there */
   lastRoute?: RouteId;
 }
@@ -125,6 +129,7 @@ export const defaultProfile = (): Profile => ({
   cosmetics: { kitColor: '#95a5a6' },
   settings: { onboarded: false, speedUnit: 'kmh', bodyUnit: 'imperial', climbFeel: 0.5, graphics: 'auto', sky: 'dusk', camera: 'flow' },
   climbs: {},
+  sprints: {},
   heightCm: DEFAULT_HEIGHT_CM,
   weightKg: DEFAULT_WEIGHT_KG,
 });
@@ -143,6 +148,7 @@ export function migrate(raw: unknown): Profile {
     settings: cleanSettings({ ...base.settings, ...(p.settings ?? {}) }, base.settings),
     stats: { ...base.stats, ...(p.stats ?? {}) },
     climbs: p.climbs && typeof p.climbs === 'object' ? p.climbs : {},
+    sprints: p.sprints && typeof p.sprints === 'object' ? p.sprints : {},
     lastRoute: isRouteId(p.lastRoute) ? p.lastRoute : undefined,
     schemaVersion: SCHEMA_VERSION,
   };

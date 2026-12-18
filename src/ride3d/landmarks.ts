@@ -9,7 +9,7 @@
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { lapPos, routeAt, type Route, type RouteId } from '../game/routes';
+import { lapPos, routeAt, segments, type Route, type RouteId } from '../game/routes';
 import { crowdZones, SCENERY, type Placed } from './landmarkPlan';
 import { DIP_FULL_M, POND_SHORE_M, type Terrain } from './terrain';
 
@@ -736,7 +736,7 @@ export class Landmarks {
     zones.forEach(([a, b], zi) => {
       // bunting across the road, clear of the arches
       for (let d = a + 6; d < b; d += 14) {
-        if (Math.abs(d) < 10 || r.climbs.some((c) => Math.abs(d - c.summitM) < 10 || Math.abs(d - c.startM) < 10)) continue;
+        if (Math.abs(d) < 10 || segments(r).some((s) => Math.abs(d - s.endM) < 10 || Math.abs(d - s.startM) < 10)) continue;
         const L = this.verge(d, -4.7);
         const R = this.verge(d, 4.7);
         const p = routeAt(r, d);

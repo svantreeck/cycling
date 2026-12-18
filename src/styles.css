@@ -450,7 +450,7 @@ input[type='range'] { padding: 0; }
 .rv-flat { position: absolute; inset: 0; display: grid; place-items: center; padding-top: 10vh; }
 .rv-hud { position: absolute; inset: 0; pointer-events: none; font-variant-numeric: tabular-nums; }
 .rv-hud > * { pointer-events: auto; }
-.rv-hud > .rv-centre, .rv-hud > .rv-progress, .rv-hud > .rv-toast { pointer-events: none; }
+.rv-hud > .rv-centre, .rv-hud > .rv-progress, .rv-hud > .rv-toast, .rv-hud > .rv-seg { pointer-events: none; }
 .rv-panel { background: rgba(22, 16, 34, 0.8); border: 1px solid var(--edge); border-radius: var(--radius); backdrop-filter: blur(6px); box-shadow: 0 10px 30px rgba(6, 3, 14, 0.35); }
 
 /* centre readout */
@@ -603,6 +603,29 @@ input[type='range'] { padding: 0; }
 .route-results-head .kicker { flex-basis: 100%; }
 .route-climb { display: flex; align-items: center; gap: 8px; }
 
+/* climbs and sprints: heads-up, countdown, then the clock and the gap to your best (under the power readout) */
+.rv-seg { --seg: var(--gold); position: absolute; top: calc(3% + 190px); left: 50%; transform: translateX(-50%); text-align: center; white-space: nowrap; padding: 6px 18px 8px; border-radius: 12px; background: rgba(14, 9, 26, 0.72); border: 1px solid color-mix(in srgb, var(--seg) 55%, transparent); box-shadow: 0 4px 18px rgba(0, 0, 0, 0.35); }
+.rv-seg.sprint { --seg: #43d17a; }
+.rv-seg-name { font-size: 0.85rem; font-weight: 700; letter-spacing: 0.3px; color: color-mix(in srgb, var(--seg) 45%, #fff); }
+.rv-seg-name strong { font-family: var(--serif); font-size: 1rem; color: #fff; }
+.rv-seg-sub { font-size: 0.8rem; color: var(--muted); }
+.rv-seg-time { font-size: 2.4rem; font-weight: 800; line-height: 1.05; color: #fff; font-variant-numeric: tabular-nums; }
+.rv-seg-gap { font-size: 0.95rem; font-weight: 700; color: var(--muted); }
+.rv-seg-gap.ahead { color: #43d17a; }
+.rv-seg-gap.behind { color: #ff6b6b; }
+.rv-seg.count { background: none; border: none; box-shadow: none; text-shadow: 0 2px 12px rgba(0, 0, 0, 0.7); }
+.rv-seg-count { font-size: 4.2rem; font-weight: 900; line-height: 1; color: var(--seg); animation: rv-count 0.9s ease-out both; }
+@keyframes rv-count { from { transform: scale(1.6); opacity: 0; } 25% { opacity: 1; } to { transform: scale(1); opacity: 0.85; } }
+.route-sprint { display: flex; align-items: center; gap: 8px; }
+.best-times { display: flex; flex-direction: column; gap: 10px; }
+.best-route-name { margin-bottom: 2px; }
+/* the same columns for every route, so the times line up down the card */
+.best-route .history { table-layout: fixed; width: 100%; }
+.best-route .history td:nth-child(1) { width: 40%; }
+.best-route .history td:nth-child(2), .best-route .history td:nth-child(3) { width: 15%; }
+.best-route .history td:nth-child(4) { width: 20%; }
+.best-route .history td:nth-child(5) { width: 10%; text-align: right; }
+
 /* tablets in portrait and small laptops */
 @media (max-width: 1000px) {
   .rv-quests { width: 250px; }
@@ -614,11 +637,12 @@ input[type='range'] { padding: 0; }
   .rv-quests { width: calc(100% - 100px); }
   .rv-quests:not(.closed) .rv-quest:not(:first-of-type) { display: none; }
   .rv-centre { top: auto; bottom: 230px; }
+  .rv-seg { top: 64px; }
   .rv-char { right: 16px; width: auto; }
   .rv-map { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .rv-toast, .rv-sheet, .rv-crack, .rv-done.end, .rv-tip { animation: none; }
+  .rv-toast, .rv-sheet, .rv-crack, .rv-done.end, .rv-tip, .rv-seg-count { animation: none; }
 }
 .rv-finish > .btn.big { position: sticky; bottom: 0; box-shadow: 0 -8px 24px rgba(10, 6, 20, 0.6), 0 2px 0 #b27d12; }
 

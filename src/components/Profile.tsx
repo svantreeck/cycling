@@ -12,6 +12,8 @@ import { PlanSetup } from './PlanSetup';
 import { StatsPanel } from './StatsPanel';
 import { fmtClock, ZoneDistribution } from './RideSummary';
 import { RideExport } from './RideExport';
+import { dist, segClock } from './ride/parts';
+import { getRoute, ROUTE_IDS, segments } from '../game/routes';
 
 type ProfileTab = 'rider' | 'training' | 'rides' | 'settings';
 const PROFILE_TABS: { id: ProfileTab; label: string }[] = [
@@ -159,6 +161,7 @@ export function ProfileScreen() {
 
       {tab === 'rides' && (
         <>
+          <BestTimes />
           <div className="card">
             <h3>Ride history</h3>
             <p className="muted small">The last few rides keep a second-by-second file you can upload to Strava or other training sites.</p>
@@ -380,6 +383,48 @@ function RideSettings() {
           <Segmented label="Sky" value={sky} options={[{ value: 'dusk', label: 'Dusk' }, { value: 'day', label: 'Day' }]} onPick={(k) => set({ sky: k })} />
         </div>
       </div>
+    </div>
+  );
+}
+
+/** Your best time on every climb and sprint, route by route. */
+function BestTimes() {
+  const profile = useGame((s) => s.profile);
+  const unit = profile.settings.speedUnit;
+  return (
+    <div className="card best-times">
+      <h3>Best times</h3>
+      <p className="muted small">Climbs count from the start arch to the summit, sprints from the green banner to the line. Beat a best for bonus XP.</p>
+      {ROUTE_IDS.map((id) => {
+        const route = getRoute(id);
+        return (
+          <div key={id} className="best-route">
+            <div className="best-route-name">
+              <span className="kicker">{route.region}</span> <strong>{route.name}</strong>
+            </div>
+            <table className="history">
+              <tbody>
+                {segments(route).map((s) => {
+                  const rec = (s.kind === 'climb' ? profile.climbs : profile.sprints)[s.id];
+                  return (
+                    <tr key={s.id}>
+                      <td>
+                        {s.kind === 'climb' ? '⛰' : '⚡'} {s.name}
+                      </td>
+                      <td className="muted">{dist(s.endM - s.startM, unit)}</td>
+                      <td>
+                        <strong>{rec?.bestSec != null ? segClock(rec.bestSec, s.kind) : '—'}</strong>
+                      </td>
+                      <td className="muted small">{rec?.bestAt ? new Date(rec.bestAt).toLocaleDateString() : rec?.count ? '' : 'not ridden yet'}</td>
+                      <td className="muted small">{rec?.count ? `${rec.count}×` : ''}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        );
+      })}
     </div>
   );
 }

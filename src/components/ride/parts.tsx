@@ -45,7 +45,23 @@ export const clock = (sec: number) => {
   return `${h ? `${h}:${String(m).padStart(2, '0')}` : m}:${String(s).padStart(2, '0')}`;
 };
 
-/** Top-down map of the loop with the climbs, the waystones and the rider. */
+/** A climb or sprint time: sprints to a tenth of a second (0:21.4), climbs to the second (12:04). */
+export function segClock(sec: number, kind: 'climb' | 'sprint') {
+  if (kind === 'climb') return clock(sec);
+  const t = Math.max(0, Math.round(sec * 10) / 10);
+  const m = Math.floor(t / 60);
+  return `${m}:${(t - m * 60).toFixed(1).padStart(4, '0')}`;
+}
+
+/** The size of a gap to your best: sprints in tenths (0.4 s), climbs in whole seconds (5 s, or 1:05 past a minute). */
+export function segGap(gap: number, kind: 'climb' | 'sprint') {
+  const a = Math.abs(gap);
+  if (kind === 'sprint') return `${a.toFixed(1)} s`;
+  const s = Math.round(a);
+  return s >= 60 ? clock(s) : `${s} s`;
+}
+
+/** Top-down map of the loop with the climbs, the sprints, the waystones and the rider. */
 export function MiniMap({ route, d, kitColor, size = 160 }: { route: Route; d: number; kitColor: string; size?: number }) {
   const map = useMemo(() => {
     let minX = Infinity;
@@ -77,6 +93,7 @@ export function MiniMap({ route, d, kitColor, size = 160 }: { route: Route; d: n
       pz,
       loop: path(0, route.lengthM, true),
       climbs: route.climbs.map((c) => path(c.startM, c.summitM)),
+      sprints: route.sprints.map((c) => path(c.startM, c.finishM)),
       start: routeAt(route, 0),
     };
   }, [route, size]);
@@ -87,6 +104,9 @@ export function MiniMap({ route, d, kitColor, size = 160 }: { route: Route; d: n
       <path d={map.loop} fill="none" stroke="rgba(246, 236, 214, 0.35)" strokeWidth={4} strokeLinejoin="round" />
       {map.climbs.map((c, i) => (
         <path key={i} d={c} fill="none" stroke="#ff7043" strokeWidth={4} strokeLinecap="round" />
+      ))}
+      {map.sprints.map((c, i) => (
+        <path key={`s${i}`} d={c} fill="none" stroke="#43d17a" strokeWidth={4} strokeLinecap="round" />
       ))}
       {route.waystones.map((w) => {
         const q = routeAt(route, w);
@@ -113,9 +133,10 @@ export function ElevationStrip({ route, d, unit, spanM = 3000, height = 46 }: { 
   const W = 300;
   const x = (m: number) => ((m - from) / spanM) * W;
   const y = (v: number) => height - ((v - lo) / (hi - lo)) * height;
-  const marks = route.climbs.flatMap((c) =>
-    [c.startM, c.summitM].flatMap((m) => [m, m + route.lengthM, m + 2 * route.lengthM]).filter((m) => m >= from && m <= from + spanM),
-  );
+  const laps = (m: number) => [m, m + route.lengthM, m + 2 * route.lengthM].filter((x) => x >= from && x <= from + spanM);
+  const marks = route.climbs.flatMap((c) => [c.startM, c.summitM].flatMap(laps));
+  // sprints: a green band from banner to line
+  const sprints = route.sprints.flatMap((s) => [0, route.lengthM, 2 * route.lengthM].map((k) => [s.startM + k, s.finishM + k])).filter(([a, b]) => b >= from && a <= from + spanM);
   const label = unit === 'mph' ? `Next ${convertDistance(spanM, unit).toFixed(1)} mi` : `Next ${spanM / 1000} km`;
   return (
     <div className="rv-elev">
@@ -132,6 +153,9 @@ export function ElevationStrip({ route, d, unit, spanM = 3000, height = 46 }: { 
             <polygon key={i} points={`${x(q.d)},${height} ${x(q.d)},${y(q.y)} ${x(p.d)},${y(p.y)} ${x(p.d)},${height}`} fill={gradeColor(p.g)} opacity={0.85} />
           );
         })}
+        {sprints.map(([a, b]) => (
+          <rect key={a} x={x(Math.max(from, a))} width={x(Math.min(from + spanM, b)) - x(Math.max(from, a))} y={0} height={height} fill="#43d17a" opacity={0.3} />
+        ))}
         {marks.map((m) => (
           <line key={m} x1={x(m)} x2={x(m)} y1={0} y2={height} stroke="#f6ecd6" strokeDasharray="3 3" opacity={0.7} vectorEffect="non-scaling-stroke" />
         ))}

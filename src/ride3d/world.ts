@@ -69,10 +69,19 @@ function canvasTexture(w: number, h: number, draw: (g: CanvasRenderingContext2D)
   return tex;
 }
 
-function textTexture(lines: string[], bg: string, fg: string, w = 1024, h = 160) {
+function textTexture(lines: string[], bg: string, fg: string, w = 1024, h = 160, chequered = false) {
   return canvasTexture(w, h, (g) => {
     g.fillStyle = bg;
     g.fillRect(0, 0, w, h);
+    if (chequered) {
+      // a finish banner: chequered ends, text in the middle
+      const sq = h / 4;
+      for (const x0 of [0, w - sq * 4])
+        for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) if ((i + j) % 2 === 0) {
+          g.fillStyle = '#f5f5f0';
+          g.fillRect(x0 + i * sq, j * sq, sq, sq);
+        }
+    }
     g.fillStyle = fg;
     g.textAlign = 'center';
     g.textBaseline = 'middle';
@@ -383,7 +392,36 @@ export class World {
     }
   }
 
-  private arch(d: number, lines: string[], bg: string, fg: string) {
+  /** A sprint on the road: a green start line, green edge lines through it, and a chequered finish line. */
+  private buildSprintPaint() {
+    const pos: number[] = [];
+    const col: number[] = [];
+    const c = new THREE.Color();
+    const quad = (d0: number, d1: number, l0: number, l1: number, color: string) => {
+      c.set(color);
+      const p = [this.side(d0, l0, 0.09), this.side(d0, l1, 0.09), this.side(d1, l0, 0.09), this.side(d1, l1, 0.09)];
+      for (const k of [0, 1, 2, 1, 3, 2]) {
+        pos.push(p[k].x, p[k].y, p[k].z);
+        col.push(c.r, c.g, c.b);
+      }
+    };
+    for (const s of this.route.sprints) {
+      quad(s.startM - 0.4, s.startM + 0.4, -ROAD_HALF, ROAD_HALF, '#2ecc71');
+      for (let d = s.startM; d < s.finishM; d += 5) for (const sg of [-1, 1]) quad(d, Math.min(s.finishM, d + 5), sg * 3.1, sg * 3.25, '#2ecc71');
+      // two rows of squares across the road
+      const n = 10;
+      const w = (2 * ROAD_HALF) / n;
+      for (let row = 0; row < 2; row++)
+        for (let i = 0; i < n; i++) quad(s.finishM - 0.7 + row * 0.7, s.finishM + row * 0.7, -ROAD_HALF + i * w, -ROAD_HALF + (i + 1) * w, (i + row) % 2 ? '#f5f5f0' : '#151515');
+    }
+    if (!pos.length) return;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    this.scene.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide })));
+  }
+
+  private arch(d: number, lines: string[], bg: string, fg: string, chequered = false) {
     const p = routeAt(this.route, d);
     const g = new THREE.Group();
     const pole = new THREE.MeshLambertMaterial({ color: '#2b2e36' });
@@ -393,7 +431,7 @@ export class World {
       m.castShadow = this.opts.quality !== 'low';
       g.add(m);
     }
-    const banner = new THREE.Mesh(new THREE.BoxGeometry(9.2, 1.4, 0.12), new THREE.MeshBasicMaterial({ map: textTexture(lines, bg, fg) }));
+    const banner = new THREE.Mesh(new THREE.BoxGeometry(9.2, 1.4, 0.12), new THREE.MeshBasicMaterial({ map: textTexture(lines, bg, fg, 1024, 160, chequered) }));
     banner.position.set(0, 5.1, 0);
     g.add(banner);
     g.position.set(p.x, p.y, p.z);
@@ -426,6 +464,11 @@ export class World {
       this.arch(c.summitM, ['SUMMIT', c.name], '#c0392b', '#ffffff');
       this.beacon(c.summitM, '#ff7043', 60);
     }
+    for (const s of r.sprints) {
+      this.arch(s.startM, ['SPRINT', s.name], '#17603a', '#ffffff');
+      this.arch(s.finishM, ['FINISH', s.name], '#111111', '#ffffff', true);
+    }
+    this.buildSprintPaint();
     for (const w of r.waystones) this.beacon(w, '#ffd54f', 16);
     // km posts
     for (let km = 1; km * 1000 < r.lengthM; km++) {

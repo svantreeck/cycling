@@ -53,11 +53,14 @@ describe.each(ROUTE_IDS)('%s landmarks', (id) => {
   });
 });
 
-it('cheers at the start line and at the top of each climb', () => {
-  expect(crowdZones(getRoute('valley'))).toHaveLength(1);
+it('cheers at the start line, the top of each climb and the end of each sprint', () => {
+  // the valley: the start line and its three sprint finishes
+  expect(crowdZones(getRoute('valley'))).toHaveLength(4);
   const ember = getRoute('emberwood');
   const zones = crowdZones(ember);
-  expect(zones).toHaveLength(2);
+  expect(zones).toHaveLength(3);
   expect(zones[1][0]).toBeLessThan(ember.climbs[0].summitM);
   expect(zones[1][1]).toBeGreaterThan(ember.climbs[0].summitM);
+  expect(zones[2][0]).toBeLessThan(ember.sprints[0].finishM);
+  expect(zones[2][1]).toBeGreaterThan(ember.sprints[0].finishM);
 });

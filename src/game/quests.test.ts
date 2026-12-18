@@ -1,20 +1,38 @@
 import { describe, expect, it } from 'vitest';
-import { advanceQuests, CLIMB_BEST_XP, CLIMB_XP, emptyQuests, LAP_XP, pauseQuests, WAYSTONE_XP, type ClimbRecord, type QuestState } from './quests';
-import { getRoute } from './routes';
+import {
+  advanceQuests,
+  CLIMB_BEST_XP,
+  CLIMB_XP,
+  emptyQuests,
+  gapToBest,
+  LAP_XP,
+  pauseQuests,
+  SPLITS,
+  SPRINT_BEST_XP,
+  SPRINT_XP,
+  WAYSTONE_XP,
+  type QuestEvent,
+  type QuestState,
+  type SegmentRecords,
+} from './quests';
+import { getRoute, type Route } from './routes';
 
 const ember = getRoute('emberwood');
+const valley = getRoute('valley');
 const peak = ember.climbs[0];
+const dash = valley.sprints[0];
+const none = (): SegmentRecords => ({ climbs: {}, sprints: {} });
 
-/** Ride from `from` to `to` metres at a steady `mps`, in 10 m steps. */
-function ride(from: number, to: number, mps = 5, quests = emptyQuests(), records: Record<string, ClimbRecord> = {}, today = '2026-12-17', startSec = 0) {
+/** Ride from `from` to `to` metres at a steady `mps`, in 10 m steps, at `power` watts. */
+function ride(from: number, to: number, mps = 5, quests = emptyQuests(), records = none(), today = '2026-12-17', route: Route = ember, power = 250) {
   let q: QuestState = quests;
   let recs = records;
   let xp = 0;
-  const events = [];
-  let sec = startSec;
+  const events: QuestEvent[] = [];
+  let sec = 0;
   for (let d = from; d < to; d += 10) {
     const next = Math.min(to, d + 10);
-    const step = advanceQuests(ember, q, recs, d, next, sec, sec + (next - d) / mps, today);
+    const step = advanceQuests(route, q, recs, { prevD: d, nextD: next, prevSec: sec, nextSec: sec + (next - d) / mps, power }, today);
     sec += (next - d) / mps;
     q = step.quests;
     recs = step.records;
@@ -40,7 +58,8 @@ describe('route quests', () => {
       { kind: 'lap', lap: 2, xp: LAP_XP },
     ]);
     expect(LAP_XP).toBe(10);
-    expect(q.xp).toBe(ember.waystones.length * 2 * WAYSTONE_XP + 2 * LAP_XP + q.climbs.reduce((a, c) => a + c.xp, 0));
+    const segXp = [...q.climbs, ...q.sprints].reduce((a, c) => a + c.xp, 0);
+    expect(q.xp).toBe(ember.waystones.length * 2 * WAYSTONE_XP + 2 * LAP_XP + segXp);
   });
 
   it('a full climb is timed from the start arch to the summit and earns 100 XP the first time today', () => {
@@ -48,7 +67,7 @@ describe('route quests', () => {
     const summit = events.find((e) => e.kind === 'summit');
     expect(summit).toMatchObject({ kind: 'summit', firstToday: true, best: false, xp: CLIMB_XP });
     expect(q.climbs[0].sec).toBeCloseTo((peak.summitM - peak.startM) / 4, 0);
-    expect(recs[peak.id]).toMatchObject({ count: 1, lastDoneOn: '2026-12-17', bestSec: q.climbs[0].sec });
+    expect(recs.climbs[peak.id]).toMatchObject({ count: 1, lastDoneOn: '2026-12-17', bestSec: q.climbs[0].sec });
   });
 
   it('the same climb again the same day earns nothing, unless it beats the best time', () => {
@@ -57,7 +76,7 @@ describe('route quests', () => {
     expect(slower.events.find((e) => e.kind === 'summit')).toMatchObject({ xp: 0, best: false, firstToday: false });
     const faster = ride(peak.startM - 50, peak.summitM + 50, 5, emptyQuests(), first.recs);
     expect(faster.events.find((e) => e.kind === 'summit')).toMatchObject({ xp: CLIMB_BEST_XP, best: true });
-    expect(faster.recs[peak.id].bestSec).toBeLessThan(first.recs[peak.id].bestSec!);
+    expect(faster.recs.climbs[peak.id].bestSec).toBeLessThan(first.recs.climbs[peak.id].bestSec!);
     // next day: 100 XP again, and 50 more for a best
     const tomorrow = ride(peak.startM - 50, peak.summitM + 50, 6, emptyQuests(), faster.recs, '2026-12-18');
     expect(tomorrow.events.find((e) => e.kind === 'summit')).toMatchObject({ xp: CLIMB_XP + CLIMB_BEST_XP, firstToday: true, best: true });
@@ -68,7 +87,7 @@ describe('route quests', () => {
     expect(midway.events.some((e) => e.kind === 'summit')).toBe(false);
 
     const up = ride(peak.startM - 50, peak.startM + 1000);
-    expect(up.q.attempt?.climbId).toBe(peak.id);
+    expect(up.q.attempt?.id).toBe(peak.id);
     const paused = pauseQuests(ember, up.q);
     expect(paused.events[0]).toMatchObject({ kind: 'climbCancelled' });
     const rest = ride(peak.startM + 1000, peak.summitM + 50, 4, paused.quests);
@@ -76,14 +95,87 @@ describe('route quests', () => {
   });
 
   it('a single big step that passes several markers applies them in order', () => {
-    const step = advanceQuests(ember, emptyQuests(), {}, peak.startM - 10, peak.summitM + 10, 0, 600, '2026-12-17');
+    const step = advanceQuests(ember, emptyQuests(), none(), { prevD: peak.startM - 10, nextD: peak.summitM + 10, prevSec: 0, nextSec: 600 }, '2026-12-17');
     expect(step.events.map((e) => e.kind)).toEqual(expect.arrayContaining(['climbStart', 'summit']));
     expect(step.quests.climbs[0].sec).toBeCloseTo(600 * ((peak.summitM - peak.startM) / (peak.summitM - peak.startM + 20)), 0);
+    // its splits were filled in along the way
+    expect(step.records.climbs[peak.id].bestSplits).toHaveLength(SPLITS + 1);
   });
 
   it('counts the climb on later laps too', () => {
     const lap2Start = ember.lengthM + peak.startM;
     const { events } = ride(lap2Start - 20, ember.lengthM + peak.summitM + 20, 4);
     expect(events.filter((e) => e.kind === 'summit')).toHaveLength(1);
+  });
+});
+
+describe('sprints', () => {
+  it('every route has its sprints: 3 on the flat valley, 2 on the rollers, 1 by the big climb', () => {
+    expect(valley.sprints).toHaveLength(3);
+    expect(getRoute('rolling').sprints).toHaveLength(2);
+    expect(ember.sprints).toHaveLength(1);
+  });
+
+  it('a sprint is timed start to finish, to a tenth, and earns 25 XP the first time today', () => {
+    const { q, recs, events } = ride(dash.startM - 30, dash.finishM + 30, 13, emptyQuests(), none(), '2026-12-17', valley, 700);
+    expect(events.find((e) => e.kind === 'sprintStart')).toMatchObject({ sprintId: dash.id, name: dash.name });
+    const fin = events.find((e) => e.kind === 'sprintFinish');
+    expect(fin).toMatchObject({ kind: 'sprintFinish', xp: SPRINT_XP, firstToday: true, best: false, peakW: 700 });
+    const want = (dash.finishM - dash.startM) / 13;
+    expect(q.sprints[0].sec).toBeCloseTo(want, 1);
+    expect(q.sprints[0].sec * 10).toBe(Math.round(q.sprints[0].sec * 10));
+    expect(fin && 'kph' in fin && fin.kph).toBeCloseTo(13 * 3.6, 0);
+    expect(recs.sprints[dash.id]).toMatchObject({ count: 1, bestSec: q.sprints[0].sec });
+    // sprints keep their own records, apart from climbs
+    expect(recs.climbs).toEqual({});
+  });
+
+  it('beating your best sprint earns 50 XP, even later the same day', () => {
+    const first = ride(dash.startM - 30, dash.finishM + 30, 12, emptyQuests(), none(), '2026-12-17', valley);
+    const again = ride(dash.startM - 30, dash.finishM + 30, 11, emptyQuests(), first.recs, '2026-12-17', valley);
+    expect(again.events.find((e) => e.kind === 'sprintFinish')).toMatchObject({ xp: 0, best: false });
+    const faster = ride(dash.startM - 30, dash.finishM + 30, 14, emptyQuests(), first.recs, '2026-12-17', valley);
+    expect(faster.events.find((e) => e.kind === 'sprintFinish')).toMatchObject({ xp: SPRINT_BEST_XP, best: true, prevBestSec: first.recs.sprints[dash.id].bestSec });
+  });
+
+  it('peak power is the highest power during the sprint, not before it', () => {
+    let q = emptyQuests();
+    let recs = none();
+    const step = (from: number, to: number, power: number) => {
+      const s = advanceQuests(valley, q, recs, { prevD: from, nextD: to, prevSec: from / 12, nextSec: to / 12, power }, '2026-12-17');
+      q = s.quests;
+      recs = s.records;
+      return s;
+    };
+    step(dash.startM - 40, dash.startM - 10, 1200);
+    step(dash.startM - 10, dash.startM + 50, 600);
+    step(dash.startM + 50, dash.startM + 150, 900);
+    const fin = step(dash.startM + 150, dash.finishM + 10, 400).events.find((e) => e.kind === 'sprintFinish');
+    expect(fin).toMatchObject({ peakW: 900 });
+  });
+
+  it('a pause cancels a sprint', () => {
+    const half = ride(dash.startM - 20, dash.startM + 100, 12, emptyQuests(), none(), '2026-12-17', valley);
+    expect(half.q.attempt).toMatchObject({ kind: 'sprint', id: dash.id });
+    expect(pauseQuests(valley, half.q).events[0]).toMatchObject({ kind: 'sprintCancelled', sprintId: dash.id });
+  });
+});
+
+describe('gap to your best', () => {
+  it('compares with your best at the same point, using its splits', () => {
+    // a steady best: halfway in half the time
+    const best = ride(dash.startM - 30, dash.finishM + 30, 12, emptyQuests(), none(), '2026-12-17', valley).recs.sprints[dash.id];
+    expect(best.bestSplits).toHaveLength(SPLITS + 1);
+    const half = best.bestSplits![SPLITS / 2];
+    expect(half).toBeCloseTo(best.bestSec! / 2, 0);
+    expect(gapToBest(best, 0.5, half - 0.4)).toBeCloseTo(-0.4, 5);
+    expect(gapToBest(best, 0.5, half + 1)).toBeCloseTo(1, 5);
+    expect(gapToBest(best, 1, best.bestSec!)).toBeCloseTo(0, 5);
+  });
+
+  it('assumes an even pace for a best kept before splits, and says nothing without a best', () => {
+    expect(gapToBest({ count: 1, bestSec: 100 }, 0.25, 30)).toBeCloseTo(5, 5);
+    expect(gapToBest(undefined, 0.5, 10)).toBeNull();
+    expect(gapToBest({ count: 0 }, 0.5, 10)).toBeNull();
   });
 });

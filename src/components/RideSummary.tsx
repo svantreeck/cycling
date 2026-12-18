@@ -7,6 +7,7 @@ import { useGame } from '../store/gameStore';
 import type { RideSummary } from '../store/persistence';
 import { convertDistance, distanceLabel } from '../units';
 import { CoachNotesCard, RideCheckIn } from './CoachNotes';
+import { segClock } from './ride/parts';
 import { RideExport } from './RideExport';
 
 export function RideSummaryCard() {
@@ -41,10 +42,10 @@ export function RideSummaryCard() {
   );
 }
 
-/** The route part of a ride: where, how many laps, waystones lit and climbs timed. */
+/** The route part of a ride: where, how many laps, waystones lit, and climbs and sprints timed. */
 function RouteResults({ route: rr }: { route: NonNullable<RideSummary['route']> }) {
   const route = getRoute(rr.id);
-  const name = (id: string) => route.climbs.find((c) => c.id === id)?.name ?? id;
+  const name = (id: string) => [...route.climbs, ...route.sprints].find((c) => c.id === id)?.name ?? id;
   return (
     <div className="route-results">
       <div className="route-results-head">
@@ -63,6 +64,13 @@ function RouteResults({ route: rr }: { route: NonNullable<RideSummary['route']> 
       {rr.climbs.map((c, i) => (
         <div key={i} className="route-climb">
           ⛰ {name(c.id)} <strong>{fmtClock(c.sec)}</strong>
+          {c.best && <span className="pill gold-pill">New best</span>}
+        </div>
+      ))}
+      {rr.sprints?.map((c, i) => (
+        <div key={`s${i}`} className="route-sprint">
+          ⚡ {name(c.id)} <strong>{segClock(c.sec, 'sprint')}</strong>
+          {c.peakW > 0 && <span className="muted small">peak {c.peakW} W</span>}
           {c.best && <span className="pill gold-pill">New best</span>}
         </div>
       ))}
