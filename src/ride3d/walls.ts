@@ -24,13 +24,13 @@ export interface WallSeg {
 
 /**
  * How tall a wall (or your power orb) stands, in metres, for a fraction of FTP. Measured against the rider on the
- * road bike: 50% FTP (recovery, grey) at the knee, ~83% (endurance, green) at the shoulder, ~98% (sweet spot,
- * yellow) at the top of the head. So anything over your head is hard work, and under it is easier.
+ * road bike: 50% FTP (recovery, grey) at the ankle, ~83% (tempo, green) at the hip, threshold at the chest and only
+ * the hardest efforts up past the head. Low enough that the scenery beside the road stays in view over them.
  */
-export const KNEE_M = 0.72;
-export const HEAD_TOP_M = 1.6;
-const PER_FTP_M = (HEAD_TOP_M - KNEE_M) / 0.49;
-export const wallHeight = (frac: number) => Math.max(0.15, KNEE_M + (frac - 0.5) * PER_FTP_M);
+export const ANKLE_M = 0.3;
+export const HIP_M = 0.93;
+const PER_FTP_M = (HIP_M - ANKLE_M) / 0.33;
+export const wallHeight = (frac: number) => Math.max(0.15, ANKLE_M + (frac - 0.5) * PER_FTP_M);
 
 /** One sample of what was ridden, every couple of metres. */
 export interface TrailPt {

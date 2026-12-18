@@ -1,7 +1,7 @@
 import type { Step } from '../game/challenges';
 import { getRoute } from '../game/routes';
 import { stepColor } from '../components/WorkoutProfile';
-import { AHEAD_SEC, FREE_AHEAD_M, gradeColor, HEAD_TOP_M, KNEE_M, stepFrac, stepWallColor, WallEaser, wallHeight, wallsAhead } from './walls';
+import { AHEAD_SEC, FREE_AHEAD_M, gradeColor, ANKLE_M, HIP_M, stepFrac, stepWallColor, WallEaser, wallHeight, wallsAhead } from './walls';
 
 const route = getRoute('emberwood');
 const steps: Step[] = [
@@ -47,12 +47,13 @@ describe('workout walls', () => {
     expect(sim.at(-1)!.toM).toBeGreaterThan(route.lengthM + 500);
   });
 
-  it('stand at the knee for recovery, the shoulder for endurance and over the head above FTP', () => {
-    expect(wallHeight(0.5)).toBeCloseTo(KNEE_M, 5);
-    expect(wallHeight(0.83)).toBeGreaterThan(1.25); // shoulder ~1.33 m
-    expect(wallHeight(0.83)).toBeLessThan(1.4);
-    expect(wallHeight(0.98)).toBeCloseTo(HEAD_TOP_M, 1);
-    expect(wallHeight(1.05)).toBeGreaterThan(HEAD_TOP_M);
+  it('stand at the ankle for recovery, the hip for tempo and over the head only for the hardest efforts', () => {
+    expect(wallHeight(0.5)).toBeCloseTo(ANKLE_M, 5);
+    expect(wallHeight(0.83)).toBeCloseTo(HIP_M, 5);
+    // threshold about chest height, well under the old head-high wall
+    expect(wallHeight(1)).toBeGreaterThan(1.1);
+    expect(wallHeight(1)).toBeLessThan(1.35);
+    expect(wallHeight(1.2)).toBeLessThan(1.7);
     expect(wallHeight(0)).toBeGreaterThan(0);
   });
 
