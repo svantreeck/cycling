@@ -45,6 +45,8 @@ function text(e: QuestNotice, unit: SpeedUnit): { title: string; sub?: string; b
 export function QuestToasts() {
   const feed = useGame((s) => s.questFeed);
   const unit = useGame((s) => s.profile.settings.speedUnit);
+  // in a workout or challenge, the line under its readout already says a climb or sprint has started
+  const inRun = useGame((s) => !!s.run);
   const [now, setNow] = useState(Date.now());
   const latest = feed.at(-1);
   const life = latest?.kind === 'summit' || latest?.kind === 'sprintFinish' ? FINISH_MS : SHOW_MS;
@@ -55,6 +57,7 @@ export function QuestToasts() {
     return () => clearTimeout(t);
   }, [latest, life]);
   if (!latest || now - latest.at > life) return null;
+  if (inRun && (latest.kind === 'sprintStart' || latest.kind === 'climbStart')) return null;
   const t = text(latest, unit);
   return (
     <div key={latest.id} className={`rv-toast ${t.big ? 'big' : ''}`} role="status">

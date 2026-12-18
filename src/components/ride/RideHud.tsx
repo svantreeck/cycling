@@ -61,7 +61,6 @@ export function RideHud() {
         </div>
       )}
       <PowerCentre />
-      <SegmentCue route={route} />
       <QuestLog route={route} />
       <CharacterSheet route={route} />
       <div className="rv-panel rv-map">
@@ -184,6 +183,8 @@ function PowerCentre() {
       )}
       {snap?.paused && <div className="rv-paused">{snap.manualPause ? '⏸ Paused' : '⏸ Paused: start pedalling to carry on'}</div>}
       {!iv && ride.paused && <div className="rv-paused">⏸ Paused: start pedalling to carry on</div>}
+      {/* last in the column, so it sits under whatever the readout shows (a workout's is taller) */}
+      <SegmentCue route={getRoute(ride.routeId)} compact={!!iv} />
     </div>
   );
 }
@@ -396,8 +397,10 @@ const COUNTDOWN_SEC = 3;
 /**
  * Climbs and sprints, under the power readout: a heads-up as one comes near, a 3-2-1 to its start banner, then the
  * clock and how far ahead of or behind your best you are. Sprints count in tenths of a second, climbs in seconds.
+ * `compact` (during a workout or challenge, whose readout comes first): only the clock and gap, on one line, while
+ * you're on the segment; the quest log already says when one is coming.
  */
-function SegmentCue({ route }: { route: Route }) {
+function SegmentCue({ route, compact }: { route: Route; compact: boolean }) {
   const ride = useGame((s) => s.ride)!;
   const profile = useGame((s) => s.profile);
   const kph = useGame((s) => s.virtualKph) ?? 0;
@@ -426,6 +429,18 @@ function SegmentCue({ route }: { route: Route }) {
     // the gap moves only with real readings, so it doesn't drift between them
     const gap = gapToBest(rec, (ride.routeD - a.startD) / len, sampled);
     const ahead = gap != null && gap <= 0;
+    if (compact)
+      return (
+        <div className={`rv-seg compact ${seg.kind}`} role="timer" aria-label={`${seg.name} time`}>
+          {seg.kind === 'sprint' ? '⚡' : '⛰'} {seg.name} <strong>{segClock(shown, seg.kind)}</strong>
+          {gap != null && (
+            <span className={`rv-seg-gap ${ahead ? 'ahead' : 'behind'}`}>
+              {' '}
+              {ahead ? '▲' : '▼'} {segGap(gap, seg.kind)}
+            </span>
+          )}
+        </div>
+      );
     return (
       <div className={`rv-seg on ${seg.kind}`} role="timer" aria-label={`${seg.name} time`}>
         <div className="rv-seg-name">
@@ -444,7 +459,7 @@ function SegmentCue({ route }: { route: Route }) {
   }
 
   const ns = nextSegment(route, ride.routeD);
-  if (!ns || ns.on || ns.toStartM > HEADS_UP_M) return null;
+  if (compact || !ns || ns.on || ns.toStartM > HEADS_UP_M) return null;
   const s = ns.seg;
   const eta = kph > 2 ? ns.toStartM / (kph / 3.6) : Infinity;
   const rec = (s.kind === 'climb' ? profile.climbs : profile.sprints)[s.id];

@@ -450,7 +450,7 @@ input[type='range'] { padding: 0; }
 .rv-flat { position: absolute; inset: 0; display: grid; place-items: center; padding-top: 10vh; }
 .rv-hud { position: absolute; inset: 0; pointer-events: none; font-variant-numeric: tabular-nums; }
 .rv-hud > * { pointer-events: auto; }
-.rv-hud > .rv-centre, .rv-hud > .rv-progress, .rv-hud > .rv-toast, .rv-hud > .rv-seg { pointer-events: none; }
+.rv-hud > .rv-centre, .rv-hud > .rv-progress, .rv-hud > .rv-toast { pointer-events: none; }
 .rv-panel { background: rgba(22, 16, 34, 0.8); border: 1px solid var(--edge); border-radius: var(--radius); backdrop-filter: blur(6px); box-shadow: 0 10px 30px rgba(6, 3, 14, 0.35); }
 
 /* centre readout */
@@ -603,8 +603,8 @@ input[type='range'] { padding: 0; }
 .route-results-head .kicker { flex-basis: 100%; }
 .route-climb { display: flex; align-items: center; gap: 8px; }
 
-/* climbs and sprints: heads-up, countdown, then the clock and the gap to your best (under the power readout) */
-.rv-seg { --seg: var(--gold); position: absolute; top: calc(3% + 190px); left: 50%; transform: translateX(-50%); text-align: center; white-space: nowrap; padding: 6px 18px 8px; border-radius: 12px; background: rgba(14, 9, 26, 0.72); border: 1px solid color-mix(in srgb, var(--seg) 55%, transparent); box-shadow: 0 4px 18px rgba(0, 0, 0, 0.35); }
+/* climbs and sprints: heads-up, countdown, then the clock and the gap to your best (last in the power readout's column) */
+.rv-seg { --seg: var(--gold); margin-top: 14px; text-align: center; white-space: nowrap; text-shadow: none; padding: 6px 18px 8px; border-radius: 12px; background: rgba(14, 9, 26, 0.72); border: 1px solid color-mix(in srgb, var(--seg) 55%, transparent); box-shadow: 0 4px 18px rgba(0, 0, 0, 0.35); }
 .rv-seg.sprint { --seg: #43d17a; }
 .rv-seg-name { font-size: 0.85rem; font-weight: 700; letter-spacing: 0.3px; color: color-mix(in srgb, var(--seg) 45%, #fff); }
 .rv-seg-name strong { font-family: var(--serif); font-size: 1rem; color: #fff; }
@@ -614,6 +614,10 @@ input[type='range'] { padding: 0; }
 .rv-seg-gap.ahead { color: #43d17a; }
 .rv-seg-gap.behind { color: #ff6b6b; }
 .rv-seg.count { background: none; border: none; box-shadow: none; text-shadow: 0 2px 12px rgba(0, 0, 0, 0.7); }
+/* in a workout: one quiet line */
+.rv-seg.compact { margin-top: 10px; padding: 3px 12px; border-radius: 999px; font-size: 0.9rem; font-weight: 600; color: color-mix(in srgb, var(--seg) 45%, #fff); }
+.rv-seg.compact strong { color: #fff; font-variant-numeric: tabular-nums; margin-left: 4px; }
+.rv-seg.compact .rv-seg-gap { font-size: 0.9rem; }
 .rv-seg-count { font-size: 4.2rem; font-weight: 900; line-height: 1; color: var(--seg); animation: rv-count 0.9s ease-out both; }
 @keyframes rv-count { from { transform: scale(1.6); opacity: 0; } 25% { opacity: 1; } to { transform: scale(1); opacity: 0.85; } }
 .route-sprint { display: flex; align-items: center; gap: 8px; }
@@ -637,7 +641,6 @@ input[type='range'] { padding: 0; }
   .rv-quests { width: calc(100% - 100px); }
   .rv-quests:not(.closed) .rv-quest:not(:first-of-type) { display: none; }
   .rv-centre { top: auto; bottom: 230px; }
-  .rv-seg { top: 64px; }
   .rv-char { right: 16px; width: auto; }
   .rv-map { display: none; }
 }
