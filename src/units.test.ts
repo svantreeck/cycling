@@ -1,4 +1,4 @@
-import { cmToFtIn, convertSpeed, fmtBody, ftInToCm, kgToLb, lbToKg, speedLabel } from './units';
+import { cmToFtIn, convertSpeed, fmtBody, fmtClimb, ftInToCm, kgToLb, lbToKg, speedLabel } from './units';
 
 describe('speed units', () => {
   it('converts km/h to mph', () => {
@@ -9,6 +9,14 @@ describe('speed units', () => {
   it('labels units', () => {
     expect(speedLabel('kmh')).toBe('km/h');
     expect(speedLabel('mph')).toBe('mph');
+  });
+});
+
+describe('climbing', () => {
+  it('shows height climbed in feet with miles, metres with kilometres', () => {
+    expect(fmtClimb(31, 'mph')).toBe('102 ft');
+    expect(fmtClimb(31, 'kmh')).toBe('31 m');
+    expect(fmtClimb(30.48, 'mph')).toBe('100 ft');
   });
 });
 

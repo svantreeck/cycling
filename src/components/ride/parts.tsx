@@ -3,7 +3,7 @@ import { useMemo } from 'react';
 import { elevationAhead, lapPos, routeAt, SAMPLE_M, type Route } from '../../game/routes';
 import { gradeColor } from '../../ride3d/walls';
 import type { SpeedUnit } from '../../store/persistence';
-import { convertDistance, distanceLabel } from '../../units';
+import { convertDistance, distanceLabel, fmtClimb } from '../../units';
 
 const PATHS = {
   pause: 'M7 5h3v14H7zM14 5h3v14h-3z',
@@ -122,7 +122,7 @@ export function ElevationStrip({ route, d, unit, spanM = 3000, height = 46 }: { 
       <div className="rv-elev-head">
         <span>{label}</span>
         <span className="rv-elev-gain">
-          ↑ {Math.round(pts.slice(1).reduce((a, p, i) => a + Math.max(0, p.y - pts[i].y), 0))} m
+          ↑ {fmtClimb(pts.slice(1).reduce((a, p, i) => a + Math.max(0, p.y - pts[i].y), 0), unit)}
         </span>
       </div>
       <svg viewBox={`0 0 ${W} ${height}`} preserveAspectRatio="none" style={{ height }} aria-hidden="true">

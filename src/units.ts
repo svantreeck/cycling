@@ -17,6 +17,13 @@ export function convertDistance(metres: number, u: SpeedUnit): number {
   return u === 'mph' ? metres / 1000 / KM_PER_MILE : metres / 1000;
 }
 
+const M_PER_FT = 0.3048;
+
+/** A height climbed, in whole feet or metres to match the rider's units: "102 ft" or "31 m". */
+export function fmtClimb(metres: number, u: SpeedUnit): string {
+  return u === 'mph' ? `${Math.round(metres / M_PER_FT)} ft` : `${Math.round(metres)} m`;
+}
+
 export const kgToLb = (kg: number) => kg / KG_PER_LB;
 export const lbToKg = (lb: number) => lb * KG_PER_LB;
 
