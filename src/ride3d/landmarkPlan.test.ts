@@ -24,6 +24,13 @@ describe.each(ROUTE_IDS)('%s landmarks', (id) => {
     SCENERY[id].points.forEach((s, i) => expect(Math.abs(plan[i].d - s.d)).toBeLessThanOrEqual(100));
   });
 
+  it('has something new to look at every few hundred metres, and plenty of kinds', () => {
+    const ds = plan.map((p) => p.d).sort((a, b) => a - b);
+    const gaps = ds.map((d, i) => (i ? d - ds[i - 1] : d + route.lengthM - ds[ds.length - 1]));
+    expect(Math.max(...gaps)).toBeLessThan(700);
+    expect(new Set(plan.map((p) => p.kind)).size).toBeGreaterThanOrEqual(10);
+  });
+
   it('keeps trees off them', () => {
     for (const p of plan) expect(blocked(plan, p.x, p.z)).toBe(true);
     const road = routeAt(route, 0);
