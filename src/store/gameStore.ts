@@ -25,8 +25,8 @@ import { challengeById, RAMP_TEST, roman, type Challenge, type FitnessSystem } f
 import { blockInfo, isPromoted, suggestToday, type Feel } from '../game/coach';
 import { ftpAt, rideMetrics } from '../game/rideMetrics';
 import { clampGear, DEFAULT_GEAR, simGrade } from '../game/gears';
-import { advanceQuests, emptyQuests, pauseQuests, type QuestEvent, type QuestState } from '../game/quests';
-import { DEFAULT_ROUTE, getRoute, lapsDone, routeAt, type RouteId } from '../game/routes';
+import { advanceQuests, deleteTime, emptyQuests, pauseQuests, type QuestEvent, type QuestState } from '../game/quests';
+import { DEFAULT_ROUTE, getRoute, lapsDone, routeAt, type RouteId, type Segment } from '../game/routes';
 import { bikeSetupFor } from '../game/equipment';
 import { stepSpeed } from '../game/physics';
 import { challengeReward, promotionXp } from '../game/rewards';
@@ -189,6 +189,8 @@ interface GameState {
   /** Turn free-ride ERG on/off or change its target. Ignored while a challenge controls the trainer. */
   setFreeErg(patch: Partial<FreeErg>): void;
   updateProfile(patch: Partial<Pick<Profile, 'name' | 'ftp' | 'cosmetics' | 'settings' | 'plan' | 'heightCm' | 'weightKg'>>): void;
+  /** Delete one of your fastest times on a climb or sprint (0 = the best). XP and past rides stay. */
+  deleteSegmentTime(kind: Segment['kind'], id: string, index: number): void;
   importJson(json: string): void;
   exportJson(): string;
   resetProfile(): void;
@@ -829,6 +831,16 @@ export const useGame = create<GameState>((set, get) => {
       if (patch.ftp != null && (patch.ftp !== get().profile.ftp || get().profile.ftpHistory.length === 0)) {
         next.ftpHistory = [...next.ftpHistory, { at: Date.now(), ftp: patch.ftp }];
       }
+      persist(next);
+      set({ profile: next });
+    },
+
+    deleteSegmentTime: (kind, id, index) => {
+      const { profile } = get();
+      const book = kind === 'climb' ? 'climbs' : 'sprints';
+      const rec = profile[book][id];
+      if (!rec) return;
+      const next = { ...profile, [book]: { ...profile[book], [id]: deleteTime(rec, index) } };
       persist(next);
       set({ profile: next });
     },

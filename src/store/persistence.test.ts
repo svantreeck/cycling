@@ -43,6 +43,9 @@ describe('persistence', () => {
     expect(bad.settings).toMatchObject({ climbFeel: 0.5, graphics: 'auto', sky: 'dusk', camera: 'flow' });
     expect(bad.lastRoute).toBeUndefined();
     expect(bad.climbs).toEqual({});
+    // the ghost is on unless it's been turned off
+    expect(bad.settings.ghost).toBe(true);
+    expect(migrate({ settings: { ghost: false } }).settings.ghost).toBe(false);
     expect(migrate({ lastRoute: 'emberwood' }).lastRoute).toBe('emberwood');
   });
 

@@ -96,4 +96,14 @@ describe('riding a route', () => {
     expect(r.route!.climbs[0].id).toBe(peak.id);
     expect(r.xpEarned).toBeGreaterThanOrEqual(r.route!.questXp);
   });
+
+  it('a time can be deleted, keeping the XP and the ride it came from', () => {
+    const before = useGame.getState().profile;
+    useGame.getState().deleteSegmentTime('climb', peak.id, 0);
+    const after = useGame.getState().profile;
+    expect(after.climbs[peak.id].bestSec).toBeUndefined();
+    expect(after.climbs[peak.id].count).toBe(1);
+    expect(after.levels).toEqual(before.levels);
+    expect(after.rides).toEqual(before.rides);
+  });
 });

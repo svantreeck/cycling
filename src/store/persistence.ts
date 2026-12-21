@@ -26,6 +26,8 @@ export interface Settings {
   sky: SkyTheme;
   /** the last camera picked in the ride view */
   camera: CameraMode;
+  /** on climbs and sprints, a see-through rider sets the pace of your best time */
+  ghost: boolean;
 }
 
 /** Climb feel choices offered in Profile, as fractions of the real gradient. */
@@ -127,7 +129,7 @@ export const defaultProfile = (): Profile => ({
   stats: emptyStats(),
   promotions: [],
   cosmetics: { kitColor: '#95a5a6' },
-  settings: { onboarded: false, speedUnit: 'kmh', bodyUnit: 'imperial', climbFeel: 0.5, graphics: 'auto', sky: 'dusk', camera: 'flow' },
+  settings: { onboarded: false, speedUnit: 'kmh', bodyUnit: 'imperial', climbFeel: 0.5, graphics: 'auto', sky: 'dusk', camera: 'flow', ghost: true },
   climbs: {},
   sprints: {},
   heightCm: DEFAULT_HEIGHT_CM,
@@ -163,6 +165,7 @@ function cleanSettings(s: Settings, d: Settings): Settings {
     graphics: s.graphics === 'low' ? 'low' : 'auto',
     sky: s.sky === 'day' ? 'day' : 'dusk',
     camera: (CAMERA_MODES as readonly string[]).includes(s.camera) ? s.camera : d.camera,
+    ghost: typeof s.ghost === 'boolean' ? s.ghost : d.ghost,
   };
 }
 

@@ -10,8 +10,8 @@
  *   - Sprints: 25 XP the first time each day; beating your previous best earns 50 XP more.
  * - Laps are counted when you cross the start line.
  *
- * An attempt notes the time at evenly spaced splits along the segment, and the best attempt keeps them, so the ride
- * view can show how far ahead of or behind your best you are at any point.
+ * An attempt notes the time at evenly spaced splits along the segment, and your fastest times keep them, so the ride
+ * view can show how far ahead of or behind your best you are at any point, and send a ghost along at that pace.
  */
 
 import { segments, type Route, type Segment } from './routes';
@@ -25,6 +25,16 @@ export const SPRINT_BEST_XP = 50;
 /** an attempt notes its time at this many evenly spaced points along the segment (plus the start) */
 export const SPLITS = 20;
 
+/** how many of your fastest times are kept per segment, so deleting the best brings back the one before */
+export const TIMES_KEPT = 3;
+
+/** One completed attempt: its time, when, and the time at each split. */
+export interface SegmentTime {
+  sec: number;
+  at?: number;
+  splits?: number[];
+}
+
 /** Your record on one climb or sprint. */
 export interface SegmentRecord {
   count: number;
@@ -33,6 +43,8 @@ export interface SegmentRecord {
   bestAt?: number;
   /** the best attempt's time at each split (SPLITS + 1 of them, from 0 at the start to bestSec at the end) */
   bestSplits?: number[];
+  /** the next fastest times after the best, fastest first */
+  runnersUp?: SegmentTime[];
   /** local date (YYYY-MM-DD) of the last completed attempt, for the once-a-day XP */
   lastDoneOn?: string;
 }
@@ -129,6 +141,30 @@ export interface QuestStep {
 
 /** Times are kept to a tenth of a second: finer than that, the trainer's few readings a second can't tell. */
 const tenth = (s: number) => Math.round(s * 10) / 10;
+/** Splits are kept finer, so rounding doesn't show as a wobble in the ghost's speed. */
+const hundredth = (s: number) => Math.round(s * 100) / 100;
+
+/** Your fastest times on a segment, best first. */
+export function segmentTimes(rec: SegmentRecord | undefined): SegmentTime[] {
+  if (rec?.bestSec == null) return [];
+  return [{ sec: rec.bestSec, at: rec.bestAt, splits: rec.bestSplits }, ...(rec.runnersUp ?? [])];
+}
+
+/** The record with these times (best first) in place of its own. */
+function withTimes(rec: SegmentRecord, times: SegmentTime[]): SegmentRecord {
+  const { bestSec: _s, bestAt: _a, bestSplits: _p, runnersUp: _r, ...rest } = rec;
+  const [best, ...others] = times.slice(0, TIMES_KEPT);
+  if (!best) return rest;
+  return { ...rest, bestSec: best.sec, bestAt: best.at, bestSplits: best.splits, ...(others.length ? { runnersUp: others } : {}) };
+}
+
+/**
+ * Delete one of your times (0 = the best); the next fastest moves up. How often you've ridden the segment and whether
+ * you've done it today stay, so its daily XP can't be earned again.
+ */
+export function deleteTime(rec: SegmentRecord, index: number): SegmentRecord {
+  return withTimes(rec, segmentTimes(rec).filter((_, i) => i !== index));
+}
 
 /** Move along the route. `records` are the rider's segment records; `today` and `now` stamp a completed one. */
 export function advanceQuests(route: Route, quests: QuestState, records: SegmentRecords, move: Move, today: string, now = Date.now()): QuestStep {
@@ -210,16 +246,15 @@ export function advanceQuests(route: Route, quests: QuestState, records: Segment
           const best = rec.bestSec != null && sec < rec.bestSec;
           const gained = (firstToday ? (climb ? CLIMB_XP : SPRINT_XP) : 0) + (best ? (climb ? CLIMB_BEST_XP : SPRINT_BEST_XP) : 0);
           xp += gained;
-          const newBest = rec.bestSec == null || sec < rec.bestSec;
+          // among your fastest? An equal time ranks after the one that was there first
+          const times = segmentTimes(rec);
+          const rank = times.filter((t) => t.sec <= sec).length;
+          times.splice(rank, 0, { sec, at: now, splits: fillSplits([...a.splits, sec]) });
           recs = {
             ...recs,
             [book]: {
               ...recs[book],
-              [seg.id]: {
-                count: rec.count + 1,
-                lastDoneOn: today,
-                ...(newBest ? { bestSec: sec, bestAt: now, bestSplits: fillSplits([...a.splits, sec]) } : { bestSec: rec.bestSec, bestAt: rec.bestAt, bestSplits: rec.bestSplits }),
-              },
+              [seg.id]: withTimes({ ...rec, count: rec.count + 1, lastDoneOn: today }, times),
             },
           };
           const result: SegmentResult = { id: seg.id, sec, xp: gained, best, peakW: Math.round(a.peakW) };
@@ -236,28 +271,63 @@ export function advanceQuests(route: Route, quests: QuestState, records: Segment
   return { quests: q, records: recs, events, xp };
 }
 
-/** A best attempt's splits, all SPLITS + 1 of them (any missed are filled in evenly). */
+/** An attempt's splits, all SPLITS + 1 of them (any missed are filled in evenly). */
 function fillSplits(s: number[]): number[] {
-  if (s.length === SPLITS + 1) return s.map(tenth);
+  if (s.length === SPLITS + 1) return s.map(hundredth);
   const end = s.at(-1)!;
-  return Array.from({ length: SPLITS + 1 }, (_, k) => tenth(k < s.length - 1 ? s[k] : (end * k) / SPLITS));
+  return Array.from({ length: SPLITS + 1 }, (_, k) => hundredth(k < s.length - 1 ? s[k] : (end * k) / SPLITS));
+}
+
+/** The best attempt's splits. Records from before splits were kept assume an even pace. */
+function bestSplits(rec: SegmentRecord): number[] | null {
+  if (rec.bestSec == null) return null;
+  const s = rec.bestSplits;
+  return s?.length === SPLITS + 1 ? s : Array.from({ length: SPLITS + 1 }, (_, k) => (rec.bestSec! * k) / SPLITS);
+}
+
+/** Time `u` (0…1) of the way from split k to the next: a monotone cubic through the splits, so speed never jumps. */
+function splitCurve(s: number[], k: number, u: number): number {
+  // seconds per split at each end: the harmonic mean of the splits on either side, which can't overshoot
+  const slope = (i: number) => {
+    const before = s[i] - s[i - 1];
+    const after = s[i + 1] - s[i];
+    if (i === 0) return after;
+    if (i === SPLITS) return before;
+    return before > 0 && after > 0 ? (2 * before * after) / (before + after) : 0;
+  };
+  const u2 = u * u;
+  const u3 = u2 * u;
+  return (2 * u3 - 3 * u2 + 1) * s[k] + (u3 - 2 * u2 + u) * slope(k) + (3 * u2 - 2 * u3) * s[k + 1] + (u3 - u2) * slope(k + 1);
+}
+
+/** Where your best attempt was after `sec` seconds, as a fraction of the segment (0…1). Null without a best. */
+export function bestFracAt(rec: SegmentRecord | undefined, sec: number): number | null {
+  const s = rec && bestSplits(rec);
+  if (!s) return null;
+  if (sec <= 0) return 0;
+  if (sec >= s[SPLITS]) return 1;
+  let k = 0;
+  while (k < SPLITS - 1 && s[k + 1] <= sec) k++;
+  let lo = 0;
+  let hi = 1;
+  for (let i = 0; i < 20; i++) {
+    const mid = (lo + hi) / 2;
+    if (splitCurve(s, k, mid) < sec) lo = mid;
+    else hi = mid;
+  }
+  return (k + (lo + hi) / 2) / SPLITS;
 }
 
 /**
  * How far behind (+) or ahead (−) of your best you are, in seconds, `frac` of the way along a segment after `elapsed`
- * seconds. Null without a best to compare with. Records from before splits were kept assume an even pace.
+ * seconds. Null without a best to compare with. On the same curve as the ghost, so the two always agree.
  */
 export function gapToBest(rec: SegmentRecord | undefined, frac: number, elapsed: number): number | null {
-  if (rec?.bestSec == null) return null;
-  const f = Math.min(1, Math.max(0, frac));
-  let bestAt = rec.bestSec * f;
-  const s = rec.bestSplits;
-  if (s && s.length === SPLITS + 1) {
-    const x = f * SPLITS;
-    const k = Math.min(SPLITS - 1, Math.floor(x));
-    bestAt = s[k] + (s[k + 1] - s[k]) * (x - k);
-  }
-  return elapsed - bestAt;
+  const s = rec && bestSplits(rec);
+  if (!s) return null;
+  const x = Math.min(1, Math.max(0, frac)) * SPLITS;
+  const k = Math.min(SPLITS - 1, Math.floor(x));
+  return elapsed - splitCurve(s, k, x - k);
 }
 
 /** The ride paused (the rider stopped pedalling): a climb or sprint in progress no longer counts. */

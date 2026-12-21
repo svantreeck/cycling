@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import {
   advanceQuests,
+  bestFracAt,
   CLIMB_BEST_XP,
   CLIMB_XP,
+  deleteTime,
   emptyQuests,
   gapToBest,
   LAP_XP,
   pauseQuests,
+  segmentTimes,
   SPLITS,
   SPRINT_BEST_XP,
   SPRINT_XP,
@@ -177,5 +180,65 @@ describe('gap to your best', () => {
     expect(gapToBest({ count: 1, bestSec: 100 }, 0.25, 30)).toBeCloseTo(5, 5);
     expect(gapToBest(undefined, 0.5, 10)).toBeNull();
     expect(gapToBest({ count: 0 }, 0.5, 10)).toBeNull();
+  });
+});
+
+describe('your best attempt, second by second', () => {
+  // a sprint that starts slow, surges and fades
+  const pace = Array.from({ length: SPLITS }, (_, k) => 1.5 - 0.6 * Math.sin((Math.PI * k) / SPLITS));
+  const bestSplits = pace.reduce((a, p) => [...a, a.at(-1)! + p], [0]);
+  const rec = { count: 1, bestSec: bestSplits.at(-1)!, bestSplits };
+
+  it('passes every split on time, and agrees with the live gap everywhere', () => {
+    bestSplits.forEach((s, k) => expect(bestFracAt(rec, s)).toBeCloseTo(k / SPLITS, 4));
+    for (let t = 0.3; t < rec.bestSec; t += 0.7) expect(gapToBest(rec, bestFracAt(rec, t)!, t)).toBeCloseTo(0, 3);
+  });
+
+  it('moves smoothly: always forward, with no jump in speed at a split', () => {
+    const dt = 0.05;
+    const speeds: number[] = [];
+    for (let t = dt; t < rec.bestSec - dt; t += dt) speeds.push((bestFracAt(rec, t + dt)! - bestFracAt(rec, t)!) / dt);
+    speeds.forEach((v) => expect(v).toBeGreaterThan(0));
+    for (let i = 1; i < speeds.length; i++) expect(Math.abs(speeds[i] / speeds[i - 1] - 1)).toBeLessThan(0.05);
+  });
+
+  it('stays within the segment, assumes an even pace without splits, and is nothing without a best', () => {
+    expect(bestFracAt(rec, -1)).toBe(0);
+    expect(bestFracAt(rec, 999)).toBe(1);
+    expect(bestFracAt({ count: 1, bestSec: 100 }, 25)).toBeCloseTo(0.25, 4);
+    expect(bestFracAt({ count: 1 }, 25)).toBeNull();
+    expect(bestFracAt(undefined, 25)).toBeNull();
+  });
+});
+
+describe('your fastest times', () => {
+  /** sprint at each speed in turn, on one record */
+  const sprints = (...mps: number[]) => mps.reduce((recs, v) => ride(dash.startM - 30, dash.finishM + 30, v, emptyQuests(), recs, '2026-12-17', valley).recs, none()).sprints[dash.id];
+
+  it('keeps the three fastest, best first, whatever order they came in', () => {
+    const rec = sprints(10, 12, 9, 11, 8);
+    expect(rec.count).toBe(5);
+    expect(segmentTimes(rec).map((t) => t.sec)).toEqual([25, 27.3, 30]);
+    for (const t of segmentTimes(rec)) expect(t.splits).toHaveLength(SPLITS + 1);
+    expect(rec.bestSec).toBe(25);
+  });
+
+  it('deleting the best brings back the one before, splits and all', () => {
+    const rec = deleteTime(sprints(10, 12), 0);
+    expect(rec).toMatchObject({ bestSec: 30, count: 2, lastDoneOn: '2026-12-17' });
+    expect(rec).toEqual({ ...sprints(10), count: 2, bestAt: rec.bestAt });
+  });
+
+  it('deleting a slower one leaves the best alone', () => {
+    const rec = deleteTime(sprints(10, 12, 11), 1);
+    expect(segmentTimes(rec).map((t) => t.sec)).toEqual([25, 30]);
+  });
+
+  it("deleting them all leaves no best, but today's XP can't be earned again", () => {
+    const rec = deleteTime(sprints(12), 0);
+    expect(rec).toEqual({ count: 1, lastDoneOn: '2026-12-17' });
+    const again = ride(dash.startM - 30, dash.finishM + 30, 10, emptyQuests(), { climbs: {}, sprints: { [dash.id]: rec } }, '2026-12-17', valley);
+    expect(again.q.sprints[0]).toMatchObject({ xp: 0, best: false });
+    expect(again.recs.sprints[dash.id].bestSec).toBe(30);
   });
 });

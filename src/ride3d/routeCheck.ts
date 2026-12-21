@@ -26,7 +26,8 @@ const world = new World(canvas, route, {
 const buildMs = Math.round(performance.now() - t0);
 world.resize(innerWidth, innerHeight);
 
-function show(d: number, cam: CameraMode = 'flow') {
+/** `ghostM` puts the ghost that many metres ahead (+) or behind (−) */
+function show(d: number, cam: CameraMode = 'flow', ghostM?: number) {
   world.setCamera(CAMERA_MODES.includes(cam) ? cam : 'flow');
   // a believable ride: Sim walls ahead and a trail behind
   const trail: TrailPt[] = [];
@@ -36,7 +37,7 @@ function show(d: number, cam: CameraMode = 'flow') {
   }
   const walls = wallsAhead({ route, d, v: 8, ftp: 240 });
   // a few frames so the camera settles and the walls are built
-  for (let i = 0; i < 4; i++) world.frame(0.06, { d, v: 8, cadence: 88, powerFrac: 0.8, powerColor: '#2ecc71', walls, trail });
+  for (let i = 0; i < 4; i++) world.frame(0.06, { d, v: 8, cadence: 88, powerFrac: 0.8, powerColor: '#2ecc71', walls, trail, ghost: ghostM == null ? null : { d: d + ghostM, v: 9, opacity: 1 } });
   const lap = ((d % route.lengthM) + route.lengthM) % route.lengthM;
   info.textContent = `${route.name} · d ${Math.round(d)} m (lap pos ${Math.round(lap)}) · ${cam} · built in ${buildMs} ms`;
 }
@@ -45,7 +46,7 @@ function show(d: number, cam: CameraMode = 'flow') {
  * Render many views into one contact sheet (a 2D canvas over the page), `cols` wide, each tile `w`×`h`, labelled.
  * Each view is copied out right after it's drawn, so the WebGL canvas needn't keep its buffer.
  */
-function sheet(views: [number, CameraMode][], cols = 4, w = 400, h = 260) {
+function sheet(views: [number, CameraMode, number?][], cols = 4, w = 400, h = 260) {
   const rows = Math.ceil(views.length / cols);
   let out = document.getElementById('sheet') as HTMLCanvasElement | null;
   if (!out) {
@@ -61,8 +62,8 @@ function sheet(views: [number, CameraMode][], cols = 4, w = 400, h = 260) {
   canvas.style.height = `${h}px`;
   world.renderer.setPixelRatio(1);
   world.resize(w, h);
-  views.forEach(([d, cam], i) => {
-    show(d, cam);
+  views.forEach(([d, cam, ghostM], i) => {
+    show(d, cam, ghostM);
     const x = (i % cols) * w;
     const y = Math.floor(i / cols) * h;
     g.drawImage(world.renderer.domElement, x, y, w, h);

@@ -10,6 +10,8 @@ import { lapPos, routeAt, type Route } from '../game/routes';
 import type { CameraMode, SkyTheme } from '../store/persistence';
 import { blocked, crowdZones, planLandmarks, POND_BANK_M, type Placed } from './landmarkPlan';
 import { Landmarks } from './landmarks';
+import { ghostCadence, type GhostState } from './ghost';
+import { GhostModel } from './ghostModel';
 import { RiderModel } from './rider';
 import { DIP_FULL_M, peaksFor, Terrain, terrainGrid } from './terrain';
 import { wallHeight, type TrailPt, type WallSeg } from './walls';
@@ -34,8 +36,12 @@ export interface FrameState {
   powerColor: string;
   walls: WallSeg[];
   trail: TrailPt[];
+  /** the rider setting the pace of your best time, when there is one */
+  ghost?: GhostState | null;
 }
 
+/** the ghost rides this far to your right (m) */
+const GHOST_L = 1.1;
 const WALL_L = 3.3;
 /** how far behind the rider the target line and power trail fade out */
 export const TRAIL_FADE_M = 80;
@@ -98,6 +104,7 @@ export class World {
   readonly camera = new THREE.PerspectiveCamera(60, 1, 0.1, 6000);
   readonly terrain: Terrain;
   private rider: RiderModel;
+  private ghost: GhostModel;
   private sun: THREE.DirectionalLight;
   private wallMesh: THREE.Mesh;
   private railMesh: THREE.Mesh;
@@ -159,7 +166,8 @@ export class World {
     this.scene.add(this.landmarks.group);
 
     this.rider = new RiderModel(opts.kitColor, opts.level, !low);
-    this.scene.add(this.rider.group);
+    this.ghost = new GhostModel(opts.kitColor, opts.level);
+    this.scene.add(this.rider.group, this.ghost.group);
 
     const basic = (extra: THREE.MeshBasicMaterialParameters) =>
       new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, side: THREE.DoubleSide, fog: false, ...extra });
@@ -520,17 +528,21 @@ export class World {
     this.rider = new RiderModel(kitColor, level, this.quality !== 'low');
     this.rider.group.position.copy(old.position);
     this.rider.group.quaternion.copy(old.quaternion);
-    this.scene.remove(old);
-    old.traverse((o) => {
-      const m = o as THREE.Mesh;
-      m.geometry?.dispose();
-      const mats = ([] as THREE.Material[]).concat((m.material as THREE.Material | THREE.Material[] | undefined) ?? []);
-      for (const x of mats) {
-        (x as THREE.SpriteMaterial).map?.dispose();
-        x.dispose();
-      }
-    });
-    this.scene.add(this.rider.group);
+    const oldGhost = this.ghost.group;
+    this.ghost = new GhostModel(kitColor, level);
+    for (const g of [old, oldGhost]) {
+      this.scene.remove(g);
+      g.traverse((o) => {
+        const m = o as THREE.Mesh;
+        m.geometry?.dispose();
+        const mats = ([] as THREE.Material[]).concat((m.material as THREE.Material | THREE.Material[] | undefined) ?? []);
+        for (const x of mats) {
+          (x as THREE.SpriteMaterial).map?.dispose();
+          x.dispose();
+        }
+      });
+    }
+    this.scene.add(this.rider.group, this.ghost.group);
   }
 
   setCamera(mode: CameraMode) {
@@ -695,7 +707,21 @@ export class World {
       this.camera.fov += (tgt.fov - this.camera.fov) * Math.min(1, k * 2);
       this.camera.updateProjectionMatrix();
     }
+    this.ghostUpdate(dt, s);
     this.renderer.render(this.scene, this.camera);
+  }
+
+  private ghostUpdate(dt: number, s: FrameState) {
+    const g = s.ghost;
+    const d = g?.d ?? s.d;
+    const at = this.side(d, GHOST_L, 0.05);
+    const ahead = this.side(d + 1, GHOST_L, 0.05);
+    this.ghost.group.position.copy(at);
+    this.ghost.group.lookAt(ahead);
+    if (g) this.ghost.update(dt, ghostCadence(g.v), g.v);
+    // once you've dropped it, it thins out before the camera passes through it
+    const near = Math.min(1, Math.max(0, (this.camera.position.distanceTo(at) - 2.5) / 2.5));
+    this.ghost.setOpacity((g?.opacity ?? 0) * near);
   }
 
   dispose() {

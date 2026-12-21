@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from 'react';
 import { getRoute, type RouteId } from '../game/routes';
 import { zoneFor } from '../game/zones';
 import { useGame } from '../store/gameStore';
+import { Ghost } from './ghost';
 import { TRAIL_FADE_M, World } from './world';
 import { wallAt, WallEaser, wallsAhead, type TrailPt, type WallSeg } from './walls';
 
@@ -93,7 +94,11 @@ export default function RideScene({ routeId, active, onFail }: Props) {
     const start = useGame.getState().ride;
     let d = start?.routeId === routeId ? start.routeD : lastDrawn.get(routeId) ?? 0;
     let seenD = start?.routeD ?? null;
+    // the ride clock as drawn: eased exactly like the distance, so the ghost and the rider line up
+    let sec = start?.elapsedSec ?? 0;
+    let seenSec = start?.elapsedSec ?? null;
     let seenAt = last;
+    const ghost = new Ghost();
     let rideId = start?.startedAt ?? null;
     let trail: TrailPt[] = [];
     let walls: WallSeg[] = [];
@@ -118,17 +123,28 @@ export default function RideScene({ routeId, active, onFail }: Props) {
           // a new ride: start from where it starts, with no trail
           rideId = ride.startedAt;
           d = ride.routeD;
+          sec = ride.elapsedSec;
           trail = [];
           seenD = null;
+          ghost.reset();
         }
-        if (ride.routeD !== seenD) {
+        if (ride.routeD !== seenD || ride.elapsedSec !== seenSec) {
           seenD = ride.routeD;
+          seenSec = ride.elapsedSec;
           seenAt = now;
         }
-        const predicted = ride.routeD + v * Math.min(PREDICT_MAX_S, (now - seenAt) / 1000);
-        if (Math.abs(predicted - d) > 60) d = predicted;
-        // ease towards the prediction, never backwards
-        else d = Math.max(d, d + (predicted - d) * (1 - Math.exp(-dt * 4)));
+        const since = ride.paused ? 0 : Math.min(PREDICT_MAX_S, (now - seenAt) / 1000);
+        const predicted = ride.routeD + v * since;
+        const predictedSec = ride.elapsedSec + since;
+        if (Math.abs(predicted - d) > 60) {
+          d = predicted;
+          sec = predictedSec;
+        } else {
+          // ease towards the prediction, never backwards
+          const ease = 1 - Math.exp(-dt * 4);
+          d = Math.max(d, d + (predicted - d) * ease);
+          sec = Math.max(sec, sec + (predictedSec - sec) * ease);
+        }
         lastDrawn.set(routeId, d);
       } else if (!s.lastRide && d !== 0) {
         // the finish panel is closed: back to the start line for the next ride
@@ -171,6 +187,7 @@ export default function RideScene({ routeId, active, onFail }: Props) {
         powerColor: zone.color,
         walls,
         trail,
+        ghost: ride ? ghost.step({ dt, route, d, v, sec, attempt: ride.quests.attempt, records: s.profile, on: s.profile.settings.ghost }) : null,
       });
 
       // judge 240 frames at a time, skipping the first few seconds while shaders compile

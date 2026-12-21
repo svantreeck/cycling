@@ -13,7 +13,8 @@ import { StatsPanel } from './StatsPanel';
 import { fmtClock, ZoneDistribution } from './RideSummary';
 import { RideExport } from './RideExport';
 import { dist, segClock } from './ride/parts';
-import { getRoute, ROUTE_IDS, segments } from '../game/routes';
+import { segmentTimes } from '../game/quests';
+import { getRoute, ROUTE_IDS, segments, type Segment } from '../game/routes';
 
 type ProfileTab = 'rider' | 'training' | 'rides' | 'settings';
 const PROFILE_TABS: { id: ProfileTab; label: string }[] = [
@@ -350,7 +351,7 @@ export function Segmented<T extends string | number>({ label, value, options, on
 function RideSettings() {
   const { profile, updateProfile } = useGame();
   const set = (patch: Partial<Settings>) => updateProfile({ settings: { ...profile.settings, ...patch } });
-  const { speedUnit, climbFeel, graphics, sky } = profile.settings;
+  const { speedUnit, climbFeel, graphics, sky, ghost } = profile.settings;
   return (
     <div className="card ride-settings">
       <h3>Ride settings</h3>
@@ -368,6 +369,13 @@ function RideSettings() {
         </div>
         <div>
           <Segmented label="Climb feel" value={climbFeel} options={CLIMB_FEEL_STEPS.map((f) => ({ value: f, label: `${f * 100}%` }))} onPick={(f) => set({ climbFeel: f })} />
+        </div>
+      </div>
+      <div className="setting">
+        Ghost rider
+        <div className="muted small">On climbs and sprints, a see-through rider sets the pace of your best time.</div>
+        <div>
+          <Segmented label="Ghost rider" value={ghost ? 'on' : 'off'} options={[{ value: 'on', label: 'On' }, { value: 'off', label: 'Off' }]} onPick={(g) => set({ ghost: g === 'on' })} />
         </div>
       </div>
       <div className="setting">
@@ -389,12 +397,10 @@ function RideSettings() {
 
 /** Your best time on every climb and sprint, route by route. */
 function BestTimes() {
-  const profile = useGame((s) => s.profile);
-  const unit = profile.settings.speedUnit;
   return (
     <div className="card best-times">
       <h3>Best times</h3>
-      <p className="muted small">Climbs count from the start arch to the summit, sprints from the green banner to the line. Beat a best for bonus XP.</p>
+      <p className="muted small">Climbs count from the start arch to the summit, sprints from the green banner to the line. Beat a best for bonus XP. Your three fastest times are kept.</p>
       {ROUTE_IDS.map((id) => {
         const route = getRoute(id);
         return (
@@ -404,27 +410,68 @@ function BestTimes() {
             </div>
             <table className="history">
               <tbody>
-                {segments(route).map((s) => {
-                  const rec = (s.kind === 'climb' ? profile.climbs : profile.sprints)[s.id];
-                  return (
-                    <tr key={s.id}>
-                      <td>
-                        {s.kind === 'climb' ? '⛰' : '⚡'} {s.name}
-                      </td>
-                      <td className="muted">{dist(s.endM - s.startM, unit)}</td>
-                      <td>
-                        <strong>{rec?.bestSec != null ? segClock(rec.bestSec, s.kind) : '—'}</strong>
-                      </td>
-                      <td className="muted small">{rec?.bestAt ? new Date(rec.bestAt).toLocaleDateString() : rec?.count ? '' : 'not ridden yet'}</td>
-                      <td className="muted small">{rec?.count ? `${rec.count}×` : ''}</td>
-                    </tr>
-                  );
-                })}
+                {segments(route).map((s) => (
+                  <SegmentRows key={s.id} seg={s} />
+                ))}
               </tbody>
             </table>
           </div>
         );
       })}
     </div>
+  );
+}
+
+/** One climb or sprint: its best time, opening to your fastest few, each of which can be deleted. */
+function SegmentRows({ seg }: { seg: Segment }) {
+  const profile = useGame((s) => s.profile);
+  const deleteSegmentTime = useGame((s) => s.deleteSegmentTime);
+  const [open, setOpen] = useState(false);
+  const rec = (seg.kind === 'climb' ? profile.climbs : profile.sprints)[seg.id];
+  const times = segmentTimes(rec);
+  const day = (at?: number) => (at ? new Date(at).toLocaleDateString() : '');
+  return (
+    <>
+      <tr>
+        <td>
+          {seg.kind === 'climb' ? '⛰' : '⚡'} {seg.name}
+        </td>
+        <td className="muted best-extra">{dist(seg.endM - seg.startM, profile.settings.speedUnit)}</td>
+        <td>
+          <strong>{times.length ? segClock(times[0].sec, seg.kind) : '—'}</strong>
+        </td>
+        <td className="muted small">{times.length ? day(times[0].at) : rec?.count ? '' : 'not ridden yet'}</td>
+        <td className="muted small best-extra">{rec?.count ? `${rec.count}×` : ''}</td>
+        <td>
+          {times.length > 0 && (
+            <button className="btn small ghost" aria-expanded={open} aria-label={`${seg.name}: your fastest times`} onClick={() => setOpen(!open)}>
+              {open ? '▴' : '▾'}
+            </button>
+          )}
+        </td>
+      </tr>
+      {open &&
+        times.map((t, i) => (
+          <tr key={`${t.at}-${t.sec}`} className="best-time">
+            <td className="muted">{['Best', '2nd', '3rd'][i]}</td>
+            <td className="best-extra" />
+            <td>{segClock(t.sec, seg.kind)}</td>
+            <td className="muted small">{day(t.at)}</td>
+            <td className="best-extra" />
+            <td>
+              <button
+                className="btn small danger"
+                aria-label={`Delete ${segClock(t.sec, seg.kind)} on ${seg.name}`}
+                onClick={() => {
+                  const after = i > 0 ? '' : times[1] ? ` ${segClock(times[1].sec, seg.kind)} becomes your best.` : ' You will have no time here.';
+                  if (confirm(`Delete ${segClock(t.sec, seg.kind)} on ${seg.name}?${after} Your XP and ride history stay. This cannot be undone.`)) deleteSegmentTime(seg.kind, seg.id, i);
+                }}
+              >
+                Delete
+              </button>
+            </td>
+          </tr>
+        ))}
+    </>
   );
 }

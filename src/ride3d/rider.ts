@@ -99,8 +99,10 @@ export class RiderModel {
   /** hips sit lower and further forward on the TT bike */
   private hipY = 0.93;
 
-  constructor(kitColor: string, level: number, shadows: boolean) {
-    const has = unlockedLayers(level);
+  /** `plain` leaves out the glow, wings and sparkles (for the ghost) */
+  constructor(kitColor: string, level: number, shadows: boolean, plain = false) {
+    const has = new Set(unlockedLayers(level));
+    if (plain) for (const l of ['aura', 'wings', 'sparkle'] as const) has.delete(l);
     const tt = has.has('ttBike');
     const flat = { flatShading: true };
     const kit = new THREE.MeshLambertMaterial({ color: kitColor, ...flat });
