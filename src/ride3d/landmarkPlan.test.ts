@@ -1,5 +1,5 @@
 import { getRoute, routeAt, ROUTE_IDS } from '../game/routes';
-import { blocked, crowdZones, planLandmarks, POND_BANK_M, ROAD_CLEAR_M, SCENERY } from './landmarkPlan';
+import { blocked, crowdZones, hidesLandmark, planLandmarks, POND_BANK_M, ROAD_CLEAR_M, SCENERY } from './landmarkPlan';
 import { gridHeightAt, Terrain, terrainGrid } from './terrain';
 import { GRID_LOW_M } from './world';
 
@@ -24,10 +24,10 @@ describe.each(ROUTE_IDS)('%s landmarks', (id) => {
     SCENERY[id].points.forEach((s, i) => expect(Math.abs(plan[i].d - s.d)).toBeLessThanOrEqual(100));
   });
 
-  it('has something new to look at every few hundred metres, and plenty of kinds', () => {
+  it('has something new to look at every couple of hundred metres, and plenty of kinds', () => {
     const ds = plan.map((p) => p.d).sort((a, b) => a - b);
     const gaps = ds.map((d, i) => (i ? d - ds[i - 1] : d + route.lengthM - ds[ds.length - 1]));
-    expect(Math.max(...gaps)).toBeLessThan(700);
+    expect(Math.max(...gaps)).toBeLessThanOrEqual(450);
     expect(new Set(plan.map((p) => p.kind)).size).toBeGreaterThanOrEqual(10);
   });
 
@@ -35,6 +35,17 @@ describe.each(ROUTE_IDS)('%s landmarks', (id) => {
     for (const p of plan) expect(blocked(plan, p.x, p.z)).toBe(true);
     const road = routeAt(route, 0);
     expect(blocked(plan, road.x, road.z)).toBe(false);
+  });
+
+  it('keeps trees from hiding a landmark, but only on its own side and as you come up to it', () => {
+    const [first] = plan;
+    const side = SCENERY[id].points[0].side;
+    expect(hidesLandmark(route, [first], first.d - 40, side * 16)).toBe(true);
+    expect(hidesLandmark(route, [first], first.d - 40, -side * 16)).toBe(false);
+    expect(hidesLandmark(route, [first], first.d - 200, side * 16)).toBe(false);
+    expect(hidesLandmark(route, [first], first.d + 200, side * 16)).toBe(false);
+    // well behind it is fine
+    expect(hidesLandmark(route, [first], first.d - 40, side * 200)).toBe(false);
   });
 
   it('digs each pond below its water, with a bank that never reaches over the road', () => {

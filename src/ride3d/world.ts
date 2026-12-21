@@ -10,7 +10,7 @@ import { SunLight } from 'three/addons/lights/SunLight.js';
 import { climbStats, lapPos, routeAt, segmentsOf, type Route } from '../game/routes';
 import { SEGMENT_KINDS } from '../game/segments';
 import type { CameraMode, SkyTheme } from '../settings';
-import { blocked, crowdZones, planLandmarks, POND_BANK_M, type Placed } from './landmarkPlan';
+import { blocked, crowdZones, hidesLandmark, planLandmarks, POND_BANK_M, type Placed } from './landmarkPlan';
 import { Landmarks } from './landmarks';
 import { ghostCadence, type GhostState } from './ghost';
 import { GhostModel } from './ghostModel';
@@ -337,10 +337,10 @@ export class World {
     const r = this.route;
     const tr = this.terrain;
     const rand = rng(42);
-    const N = this.opts.quality === 'low' ? 1400 : 3200;
+    const N = this.opts.quality === 'low' ? 2800 : 6400;
     const cone = new THREE.ConeGeometry(1, 1, 6);
     cone.translate(0, 0.5, 0);
-    const trunk = new THREE.CylinderGeometry(0.12, 0.18, 1, 5);
+    const trunk = new THREE.CylinderGeometry(0.12, 0.18, 1, 5, 1, true);
     trunk.translate(0, 0.5, 0);
     const leaves = new THREE.InstancedMesh(cone, new THREE.MeshLambertMaterial({ flatShading: true }), N);
     const trunks = new THREE.InstancedMesh(trunk, new THREE.MeshLambertMaterial({ color: '#5a4030' }), N);
@@ -349,15 +349,14 @@ export class World {
     const q = new THREE.Quaternion();
     const palette = r.def.scenery.trees.map((h) => new THREE.Color(h));
     let placed = 0;
-    for (let tries = 0; placed < N && tries < N * 3; tries++) {
-      const d = rand() * r.lengthM;
-      const l = (rand() < 0.5 ? -1 : 1) * (9 + rand() ** 1.6 * 320);
+    const plant = (d: number, l: number) => {
+      if (hidesLandmark(r, this.plan, d, l)) return;
       const p = this.side(d, l);
       const h = 5 + rand() * 9;
       const w = h * (0.28 + rand() * 0.1);
       // keep the whole canopy off the road (and on a loop, off every stretch of it, not just the one it was placed by)
-      if (!tr.clearOfRoad(p.x, p.z, ROAD_HALF + 1 + w)) continue;
-      if (blocked(this.plan, p.x, p.z, w + 2) || this.inCrowd(d, l - Math.sign(l) * w)) continue;
+      if (!tr.clearOfRoad(p.x, p.z, ROAD_HALF + 1 + w)) return;
+      if (blocked(this.plan, p.x, p.z, w + 2) || this.inCrowd(d, l - Math.sign(l) * w)) return;
       const y = tr.heightAt(p.x, p.z);
       const trunkH = h * 0.25;
       m.compose(new THREE.Vector3(p.x, y + trunkH * 0.8, p.z), q, new THREE.Vector3(w, h, w));
@@ -366,11 +365,24 @@ export class World {
       m.compose(new THREE.Vector3(p.x, y - 0.2, p.z), q, new THREE.Vector3(1.2, trunkH, 1.2));
       trunks.setMatrixAt(placed, m);
       placed++;
+    };
+    // half stand anywhere, thinning out away from the road; the rest grow in groves near it, between the landmarks
+    for (let tries = 0; placed < N / 2 && tries < N * 2; tries++) plant(rand() * r.lengthM, (rand() < 0.5 ? -1 : 1) * (9 + rand() ** 1.6 * 320));
+    for (let tries = 0; placed < N && tries < N; tries++) {
+      const d = rand() * r.lengthM;
+      const side = rand() < 0.5 ? -1 : 1;
+      const l = side * (16 + rand() ** 1.4 * 110);
+      const size = 8 + rand() * 18;
+      for (let n = 4 + Math.floor(rand() * 9); n > 0 && placed < N; n--) {
+        const a = rand() * Math.PI * 2;
+        const out = Math.sqrt(rand()) * size;
+        plant(d + Math.cos(a) * out, side * Math.max(9, Math.abs(l + Math.sin(a) * out)));
+      }
     }
     leaves.count = trunks.count = placed;
     this.scene.add(leaves, trunks);
 
-    const R = 260;
+    const R = 520;
     const rocks = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), new THREE.MeshLambertMaterial({ color: '#8d877c', flatShading: true }), R);
     let nr = 0;
     for (let tries = 0; nr < R && tries < R * 3; tries++) {

@@ -1,12 +1,12 @@
 /**
  * Where each route's landmarks stand: farms, windmills, villages, ponds, fields of animals and flowers, cafés and the
- * rest (landmarks.ts builds them). Each loop has something new to look at every few hundred metres.
+ * rest (landmarks.ts builds them). Each loop has something new to look at every couple of hundred metres.
  *
  * Each route lists its landmarks by distance along the loop, side of the road and distance from it. The plan nudges
  * each one outwards or along the road until it fits: clear of every stretch of road (a loop can pass close by on
  * another side) and of the landmarks already placed. No three.js here, so the placement can be tested.
  */
-import { routeAt, segmentsOf, type Route, type RouteId } from '../game/routes';
+import { lapPos, routeAt, segmentsOf, type Route, type RouteId } from '../game/routes';
 import { KIND_ORDER, SEGMENT_KINDS } from '../game/segments';
 import type { Terrain } from './terrain';
 
@@ -124,6 +124,33 @@ export const SCENERY: Record<RouteId, RouteScenery> = {
       { kind: 'flowers', d: 8950, side: 1, off: 40 },
       { kind: 'pond', d: 9300, side: -1, off: 115, size: 60 },
       { kind: 'chapel', d: 9700, side: 1, off: 26 },
+      // between those, placed after them so they keep their spots
+      { kind: 'orchard', d: 450, side: -1, off: 40 },
+      { kind: 'cows', d: 820, side: 1, off: 42 },
+      { kind: 'flowers', d: 1160, side: -1, off: 40 },
+      { kind: 'farm', d: 1480, side: 1, off: 42 },
+      { kind: 'horses', d: 1900, side: -1, off: 38 },
+      { kind: 'vineyard', d: 2180, side: 1, off: 42 },
+      { kind: 'chapel', d: 2600, side: 1, off: 26 },
+      { kind: 'sheep', d: 2930, side: 1, off: 44 },
+      { kind: 'farm', d: 3330, side: -1, off: 42 },
+      { kind: 'orchard', d: 3480, side: 1, off: 40 },
+      { kind: 'windmill', d: 3950, side: 1, off: 24 },
+      { kind: 'abbey', d: 4350, side: -1, off: 34 },
+      { kind: 'vineyard', d: 4760, side: -1, off: 42 },
+      { kind: 'horses', d: 5020, side: 1, off: 38 },
+      { kind: 'sheep', d: 5330, side: 1, off: 44 },
+      { kind: 'flowers', d: 5700, side: 1, off: 40 },
+      { kind: 'windmill', d: 5820, side: -1, off: 24 },
+      { kind: 'campsite', d: 6200, side: 1, off: 32 },
+      { kind: 'orchard', d: 6700, side: -1, off: 40 },
+      { kind: 'village', d: 7000, side: 1, off: 48 },
+      { kind: 'chapel', d: 7300, side: -1, off: 26 },
+      { kind: 'vineyard', d: 7620, side: 1, off: 42 },
+      { kind: 'flowers', d: 8020, side: -1, off: 40 },
+      { kind: 'sheep', d: 8450, side: 1, off: 44 },
+      { kind: 'cows', d: 9180, side: 1, off: 42 },
+      { kind: 'farm', d: 9930, side: -1, off: 42 },
     ],
     avenues: [
       [1950, 2350],
@@ -169,6 +196,43 @@ export const SCENERY: Record<RouteId, RouteScenery> = {
       { kind: 'windmill', d: 13_600, side: -1, off: 24 },
       { kind: 'orchard', d: 14_000, side: 1, off: 40 },
       { kind: 'cows', d: 14_650, side: -1, off: 42 },
+      // between those, placed after them so they keep their spots
+      { kind: 'orchard', d: 600, side: 1, off: 40 },
+      { kind: 'cows', d: 700, side: -1, off: 42 },
+      { kind: 'windmill', d: 1500, side: 1, off: 24 },
+      { kind: 'flowers', d: 1830, side: 1, off: 40 },
+      { kind: 'chapel', d: 2180, side: -1, off: 26 },
+      { kind: 'horses', d: 2420, side: 1, off: 38 },
+      { kind: 'vineyard', d: 3100, side: -1, off: 42 },
+      { kind: 'sheep', d: 3480, side: -1, off: 44 },
+      { kind: 'flowers', d: 3780, side: 1, off: 40 },
+      { kind: 'windmill', d: 4380, side: 1, off: 24 },
+      { kind: 'horses', d: 4330, side: -1, off: 38 },
+      { kind: 'village', d: 4900, side: 1, off: 48 },
+      { kind: 'sheep', d: 5420, side: 1, off: 44 },
+      { kind: 'farm', d: 5520, side: -1, off: 42 },
+      { kind: 'chapel', d: 6020, side: 1, off: 26 },
+      { kind: 'orchard', d: 6200, side: -1, off: 40 },
+      { kind: 'cows', d: 6620, side: 1, off: 42 },
+      { kind: 'vineyard', d: 7050, side: 1, off: 42 },
+      { kind: 'cafe', d: 7420, side: 1, off: 26 },
+      { kind: 'horses', d: 7780, side: -1, off: 38 },
+      { kind: 'sheep', d: 8200, side: -1, off: 44 },
+      { kind: 'orchard', d: 8650, side: 1, off: 40 },
+      { kind: 'stones', d: 8830, side: -1, off: 30 },
+      { kind: 'cows', d: 9080, side: -1, off: 42 },
+      { kind: 'campsite', d: 9750, side: 1, off: 32 },
+      { kind: 'windmill', d: 10_120, side: -1, off: 24 },
+      { kind: 'flowers', d: 10_700, side: 1, off: 40 },
+      { kind: 'abbey', d: 10_900, side: -1, off: 34 },
+      { kind: 'chapel', d: 11_500, side: 1, off: 26 },
+      ...turbines([11_850, 11_970], -1, 170),
+      { kind: 'stones', d: 12_350, side: 1, off: 30 },
+      { kind: 'farm', d: 12_700, side: 1, off: 42 },
+      { kind: 'flowers', d: 13_280, side: -1, off: 40 },
+      { kind: 'vineyard', d: 13_420, side: 1, off: 42 },
+      { kind: 'sheep', d: 14_320, side: -1, off: 44 },
+      { kind: 'horses', d: 14_900, side: 1, off: 38 },
     ],
     avenues: [
       [5600, 5900],
@@ -210,6 +274,36 @@ export const SCENERY: Record<RouteId, RouteScenery> = {
       { kind: 'cabins', d: 13_000, side: -1, off: 32 },
       { kind: 'cafe', d: 13_400, side: 1, off: 26 },
       { kind: 'sawmill', d: 13_850, side: -1, off: 34 },
+      // between those, placed after them so they keep their spots
+      { kind: 'sawmill', d: 620, side: -1, off: 34 },
+      { kind: 'deer', d: 1150, side: 1, off: 38 },
+      { kind: 'campsite', d: 1520, side: 1, off: 32 },
+      { kind: 'lookout', d: 1900, side: 1, off: 20 },
+      { kind: 'chapel', d: 2400, side: -1, off: 26 },
+      { kind: 'deer', d: 2880, side: 1, off: 38 },
+      { kind: 'horses', d: 3430, side: 1, off: 38 },
+      { kind: 'cabins', d: 3520, side: -1, off: 32 },
+      { kind: 'sawmill', d: 4050, side: -1, off: 34 },
+      { kind: 'campsite', d: 4600, side: -1, off: 32 },
+      { kind: 'cabins', d: 5150, side: 1, off: 32 },
+      { kind: 'abbey', d: 5250, side: -1, off: 34 },
+      { kind: 'campsite', d: 5820, side: 1, off: 32 },
+      { kind: 'deer', d: 5870, side: -1, off: 38 },
+      { kind: 'sheep', d: 6480, side: 1, off: 44 },
+      { kind: 'cabins', d: 6900, side: -1, off: 32 },
+      { kind: 'lookout', d: 7450, side: 1, off: 20 },
+      { kind: 'chapel', d: 7980, side: 1, off: 26 },
+      { kind: 'stones', d: 8480, side: 1, off: 30 },
+      { kind: 'lookout', d: 9030, side: -1, off: 20 },
+      { kind: 'sawmill', d: 9020, side: 1, off: 34 },
+      { kind: 'campsite', d: 9560, side: -1, off: 32 },
+      { kind: 'sheep', d: 10_050, side: 1, off: 44 },
+      { kind: 'cabins', d: 10_560, side: -1, off: 32 },
+      { kind: 'sawmill', d: 11_000, side: -1, off: 34 },
+      { kind: 'village', d: 11_580, side: 1, off: 48 },
+      { kind: 'lookout', d: 12_350, side: 1, off: 20 },
+      { kind: 'campsite', d: 12_780, side: 1, off: 32 },
+      { kind: 'horses', d: 120, side: 1, off: 38 },
     ],
     avenues: [],
     lanterns: true,
@@ -238,6 +332,8 @@ export interface Placed {
 
 /** room between a landmark and the road's edge (m) */
 export const ROAD_CLEAR_M = 10;
+/** trees leave this much of the roadside open before a landmark, so it's seen coming (m) */
+const SIGHT_M = 70;
 /** stay this far inside the modelled ground, before it flattens into the plain (m) */
 const EDGE_M = 700;
 
@@ -299,6 +395,20 @@ export function planLandmarks(route: Route, terrain: Terrain, specs = SCENERY[ro
 /** Is (x, z) inside a landmark's ground, give or take `margin`? (Trees and rocks keep out.) */
 export function blocked(plan: Placed[], x: number, z: number, margin = 0) {
   return plan.some((p) => (p.x - x) ** 2 + (p.z - z) ** 2 < (p.r + margin) ** 2);
+}
+
+/**
+ * Would a tree `l` metres to the side of the road at distance d stand between the road and a landmark, hiding it from
+ * riders coming up to it?
+ */
+export function hidesLandmark(route: Route, plan: Placed[], d: number, l: number) {
+  return plan.some((p) => {
+    const ahead = lapPos(route, p.d - d);
+    if (ahead > p.r + SIGHT_M && ahead < route.lengthM - p.r) return false;
+    const at = routeAt(route, p.d);
+    const off = (p.z - at.z) * at.dx - (p.x - at.x) * at.dz;
+    return Math.sign(off) === Math.sign(l) && Math.abs(l) < Math.abs(off) + p.r;
+  });
 }
 
 /** Stretches of road with cheering crowds and bunting: the start line, each climb's summit and each sprint's finish. */
