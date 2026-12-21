@@ -177,7 +177,7 @@ input[type='range'] { padding: 0; }
 .segmented button { background: none; border: none; color: var(--muted); padding: 6px 14px; border-radius: 7px; cursor: pointer; font-weight: 700; font-size: 0.9rem; }
 .segmented button:hover:not(.active) { color: var(--text); }
 .segmented button.active { background: var(--gold); color: var(--ink); }
-.profile-tabs { display: flex; width: fit-content; margin: 0 0 14px; }
+.profile-tabs { display: flex; width: fit-content; margin: 16px 0; }
 .profile-tabs button { font-family: var(--serif); font-size: 1rem; padding: 8px 20px; }
 
 
