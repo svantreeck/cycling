@@ -6,6 +6,7 @@
  * the modelled ground, so they can never rise through the road.
  */
 import * as THREE from 'three';
+import { SunLight } from 'three/addons/lights/SunLight.js';
 import { climbStats, lapPos, routeAt, segmentsOf, type Route } from '../game/routes';
 import { SEGMENT_KINDS } from '../game/segments';
 import type { CameraMode, SkyTheme } from '../settings';
@@ -18,6 +19,11 @@ import { DIP_FULL_M, peaksFor, Terrain, terrainGrid } from './terrain';
 import { wallHeight, type TrailPt, type WallSeg } from './walls';
 
 export type Quality = 'high' | 'low';
+
+/** how far from the camera shadows reach; they fade in over the last few metres, too far off to notice */
+const SHADOW_FAR_M = 200;
+/** each of the two shadow maps is this many pixels square */
+const SHADOW_MAP_PX = 2048;
 
 export interface WorldOpts {
   theme: SkyTheme;
@@ -106,7 +112,7 @@ export class World {
   readonly terrain: Terrain;
   private rider: RiderModel;
   private ghost: GhostModel;
-  private sun: THREE.DirectionalLight;
+  private sun: SunLight;
   private wallMesh: THREE.Mesh;
   private railMesh: THREE.Mesh;
   private trailMesh: THREE.Mesh;
@@ -134,7 +140,7 @@ export class World {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: !low, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(low ? 1 : Math.min(window.devicePixelRatio, 2));
     this.renderer.shadowMap.enabled = !low;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.terrain = new Terrain(route);
     // landmarks are placed first: ponds dig into the ground, and trees keep off them all
     this.plan = planLandmarks(route, this.terrain);
@@ -151,11 +157,13 @@ export class World {
     });
     this.scene.fog = new THREE.Fog(t.horizon, 90, t.fogFar);
     this.scene.add(new THREE.HemisphereLight(t.hemiSky, t.hemiGround, t.hemiI));
-    this.sun = new THREE.DirectionalLight(t.sun, t.sunI);
+    // two shadow maps fitted to the view, a sharp one up close and a wide one beyond it, fading out at SHADOW_FAR_M
+    this.sun = new SunLight(t.sun, t.sunI);
+    this.sun.position.set(60, 110, -40);
     this.sun.castShadow = !low;
-    this.sun.shadow.mapSize.set(1024, 1024);
-    Object.assign(this.sun.shadow.camera, { left: -30, right: 30, top: 30, bottom: -30, near: 1, far: 400 });
-    this.scene.add(this.sun, this.sun.target);
+    this.sun.shadow.mapSize.set(SHADOW_MAP_PX, SHADOW_MAP_PX);
+    this.sun.shadow.camera.far = SHADOW_FAR_M;
+    this.scene.add(this.sun);
 
     this.buildTerrain();
     this.buildRoad();
@@ -661,10 +669,6 @@ export class World {
     this.rider.group.position.set(p.x, p.y + 0.05, p.z);
     this.rider.group.lookAt(ahead.x, ahead.y + 0.05, ahead.z);
     this.rider.update(dt, s.cadence, s.v);
-
-    // the sun follows the rider so its shadow map stays sharp
-    this.sun.position.set(p.x + 60, p.y + 110, p.z - 40);
-    this.sun.target.position.set(p.x, p.y, p.z);
 
     // ~20 rebuilds a second keeps the walls glued to the rider
     if (this.time - this.wallsAt > 0.05) {
