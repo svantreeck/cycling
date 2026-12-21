@@ -2,6 +2,7 @@
 import { useMemo } from 'react';
 import { elevationAhead, lapPos, routeAt, SAMPLE_M, segmentsOf, type Route } from '../../game/routes';
 import { SEGMENT_KINDS, type SegmentKind } from '../../game/segments';
+import { railFor, RAIL_OFF_M, trainNow } from '../../ride3d/rail';
 import { gradeColor } from '../../ride3d/walls';
 import { clock, convertDistance, distanceLabel, fmtClimb, type SpeedUnit } from '../../units';
 
@@ -53,7 +54,10 @@ export function segGap(gap: number, kind: SegmentKind) {
   return s >= 60 ? clock(s) : `${s} s`;
 }
 
-/** Top-down map of the loop with the climbs, the sprints, the waystones and the rider. */
+/** a railway is drawn this far from the road: to scale, it would be hidden under it (px on a 160 px map) */
+const RAIL_GAP_PX = 7;
+
+/** Top-down map of the loop with the climbs, the sprints, the waystones, the railway and its train, and the rider. */
 export function MiniMap({ route, d, kitColor, size = 160 }: { route: Route; d: number; kitColor: string; size?: number }) {
   const map = useMemo(() => {
     let minX = Infinity;
@@ -80,9 +84,29 @@ export function MiniMap({ route, d, kitColor, size = 160 }: { route: Route; d: n
       }
       return close ? `${s}Z` : s;
     };
+    const rail = railFor(route);
+    /** a point of the railway, given the distance along the road beside it */
+    const railAt = (at: number) => {
+      const p = routeAt(route, at);
+      const l = (rail!.lateral(at) / RAIL_OFF_M) * (size / 160) * RAIL_GAP_PX;
+      return [px(p.x) - p.dz * l, pz(p.z) + p.dx * l] as const;
+    };
+    let line = '';
+    let tunnel = '';
+    if (rail) {
+      const [from, to] = rail.mouths.map((s) => rail.dAt(s));
+      const pts: string[] = [];
+      for (let at = from; at <= to; at += SAMPLE_M * 4) pts.push(railAt(at).map((v) => v.toFixed(1)).join(','));
+      line = `M${pts.join('L')}`;
+      tunnel = `M${pts[pts.length - 1]}L${pts[0]}`;
+    }
     return {
       px,
       pz,
+      rail,
+      railAt,
+      line,
+      tunnel,
       loop: path(0, route.lengthM, true),
       segments: route.segments.map((s) => ({ id: s.id, color: SEGMENT_KINDS[s.kind].color, path: path(s.startM, s.endM) })),
       start: routeAt(route, 0),
@@ -90,8 +114,17 @@ export function MiniMap({ route, d, kitColor, size = 160 }: { route: Route; d: n
   }, [route, size]);
   const p = routeAt(route, d);
   const at = lapPos(route, d);
+  const train = map.rail && trainNow.s != null ? map.railAt(map.rail.dAt(trainNow.s)) : null;
   return (
     <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="rv-minimap" role="img" aria-label={`Map of ${route.name}`}>
+      {map.rail && (
+        <g fill="none" stroke="#d3a77c">
+          <path d={map.tunnel} strokeWidth={1.2} strokeDasharray="2 3" opacity={0.45} />
+          <path d={map.line} strokeWidth={1.2} />
+          {/* the sleepers */}
+          <path d={map.line} strokeWidth={4} strokeDasharray="1 3.5" />
+        </g>
+      )}
       <path d={map.loop} fill="none" stroke="rgba(246, 236, 214, 0.35)" strokeWidth={4} strokeLinejoin="round" />
       {map.segments.map((s) => (
         <path key={s.id} d={s.path} fill="none" stroke={s.color} strokeWidth={4} strokeLinecap="round" />
@@ -101,6 +134,7 @@ export function MiniMap({ route, d, kitColor, size = 160 }: { route: Route; d: n
         return <circle key={w} cx={map.px(q.x)} cy={map.pz(q.z)} r={2.6} fill={w < at ? '#ffd54f' : 'rgba(246, 236, 214, 0.5)'} />;
       })}
       <rect x={map.px(map.start.x) - 3} y={map.pz(map.start.z) - 3} width={6} height={6} fill="#f6ecd6" />
+      {train && <circle cx={train[0]} cy={train[1]} r={3.4} fill="#37a86b" stroke="#fff" strokeWidth={1.4} />}
       <circle cx={map.px(p.x)} cy={map.pz(p.z)} r={6.5} fill={kitColor} stroke="#fff" strokeWidth={2} />
     </svg>
   );

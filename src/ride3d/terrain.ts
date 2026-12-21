@@ -6,6 +6,7 @@
  * middle of a loop doesn't jump between a summit on one side and a valley on the other).
  */
 import type { Route } from '../game/routes';
+import { railFor, type Rail } from './rail';
 
 /** spatial hash cell for the exact nearest-road search (m) */
 const CELL = 40;
@@ -26,6 +27,16 @@ const DIP_END_M = 34;
 export const MARGIN_M = 1300;
 /** a pond's level shore, before its bank eases back into the ground around (wider than the coarsest mesh's cells) */
 export const POND_SHORE_M = 12;
+
+/** the ground lies this far under a railway's rails (its bed stands on it), level out to RAIL_FLAT_M, easing back by RAIL_EASE_M */
+const RAIL_BED_M = 1.4;
+const RAIL_FLAT_M = 18;
+const RAIL_EASE_M = 42;
+/** a railway stands on arches where it's this far above the ground, either side of a bridge over the road (m) */
+const ARCHES_FROM_M = 3.4;
+/** a tunnel's mound: how high over the rails, and how far behind the mouth the ground reaches it (m) */
+export const MOUND_M = 9;
+export const MOUND_FROM_M = 26;
 
 export const smooth = (x: number) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
 
@@ -65,6 +76,10 @@ export class Terrain {
   private coarseDist: Float32Array;
   private coarseBase: Float32Array;
   private basins: Basin[] = [];
+  /** the route's railway, if it has one */
+  readonly rail: Rail | null;
+  /** where it stands on arches, by distance along it */
+  readonly viaducts: [number, number][] = [];
 
   constructor(private route: Route) {
     const { xs, zs, ys } = route;
@@ -112,6 +127,18 @@ export class Terrain {
         this.coarseDist[j * this.cw + i] = Math.sqrt(best);
         this.coarseBase[j * this.cw + i] = ySum / wSum;
       }
+    }
+
+    this.rail = railFor(route);
+    for (const c of this.rail?.crossings ?? []) {
+      const high = (s: number) => {
+        const p = this.rail!.at(s);
+        return p.y - this.groundAt(p.x, p.z) > ARCHES_FROM_M;
+      };
+      let [a, b] = [c.s, c.s];
+      while (high(a)) a -= 2;
+      while (high(b)) b += 2;
+      this.viaducts.push([a, b]);
     }
   }
 
@@ -184,6 +211,7 @@ export class Terrain {
   /** Ground height at a point. */
   heightAt(x: number, z: number): number {
     let h = this.groundAt(x, z);
+    if (this.rail) h = this.railGround(this.rail, x, z, h);
     for (const b of this.basins) {
       const dist = Math.hypot(x - b.x, z - b.z);
       if (dist >= b.r + b.bank) continue;
@@ -198,6 +226,48 @@ export class Terrain {
     return h;
   }
 
+  /**
+   * Beside a railway the hills begin at the line, not the road, so it needn't cut deep into them: how much less than
+   * `dist` from the road to count. None at the tunnels, which need a hill to go into.
+   */
+  private corridor(x: number, z: number, dist: number) {
+    const near = this.rail?.nearest(x, z);
+    if (!near || near.dist >= dist) return 0;
+    const [a, b] = this.rail!.mouths;
+    const open = Math.min(near.s - a, b - near.s);
+    return (dist - near.dist) * (1 - smooth((near.dist - 60) / 220)) * smooth(open / 160);
+  }
+
+  /** The ground along the railway: cut away or banked up to carry it, and heaped over its tunnels. */
+  private railGround(rail: Rail, x: number, z: number, h: number): number {
+    const near = rail.nearest(x, z);
+    if (!near) return h;
+    const { dist, s, y } = near;
+    const into = Math.max(rail.mouths[0] - s, s - rail.mouths[1]);
+    const ease = 1 - smooth((dist - RAIL_FLAT_M) / (RAIL_EASE_M - RAIL_FLAT_M));
+    const bed = y - RAIL_BED_M;
+    if (into > 0) {
+      // from the level bed at the mouth up on to the hill, under the mound railway.ts builds there
+      const hill = Math.max(h, h + (y + MOUND_M - h) * ease);
+      const cut = h + (bed - h) * ease;
+      return cut + (hill - cut) * smooth((into - MOUND_FROM_M / 2) / MOUND_FROM_M);
+    }
+    // left alone under the arches
+    if (h < bed && this.viaducts.some(([a, b]) => s > a && s < b)) return h;
+    const road = this.nearest(x, z);
+    // banking it up never reaches the road, whose verges slope down to the ground as it is
+    const w = h < bed ? ease * smooth((road.dist - DIP_END_M) / 6) : ease;
+    let out = h + (bed - h) * w;
+    // between the road and the line, no higher than a straight slope from one to the other: the train stays in view
+    const between = 1 - smooth((road.dist + dist - 62) / 14);
+    if (between > 0 && road.dist > DIP_FULL_M) {
+      const t = Math.min(1, (road.dist - DIP_FULL_M) / Math.max(1, road.dist + dist - DIP_FULL_M - RAIL_FLAT_M));
+      const slope = road.roadY - ROAD_DIP_M + (bed - road.roadY + ROAD_DIP_M) * t;
+      if (out > slope) out += (slope - out) * between;
+    }
+    return out;
+  }
+
   private groundAt(x: number, z: number): number {
     const { dist, roadY } = this.nearest(x, z);
     // near the road, follow it exactly; further out, drift towards the blend of the road's heights nearby, all the way
@@ -208,7 +278,8 @@ export class Terrain {
     // ground dips under and beside the road (the verge strips in world.ts slope down to meet it) so none can poke up.
     const dip = -ROAD_DIP_M * (1 - smooth((dist - DIP_FULL_M) / (DIP_END_M - DIP_FULL_M)));
     // hills: gentle beside the road, mountains a kilometre out
-    const amp = smooth((dist - 10) / 160) * Math.min(300, 18 + dist * 0.22);
+    const from = dist - this.corridor(x, z, dist);
+    const amp = smooth((from - 10) / 160) * Math.min(300, 18 + from * 0.22);
     // the region's character shows far from the road; near it every route is the same gentle verge
     const scale = 1 + (this.route.def.scenery.hills - 1) * smooth((dist - 300) / 600);
     const hills = amp * scale * (0.55 + 0.45 * fbm(x, z));

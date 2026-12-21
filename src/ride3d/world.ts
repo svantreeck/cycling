@@ -16,6 +16,8 @@ import { buildHorizon } from './horizon';
 import { bareness, CHARACTER, evergreen, LEAVES_TO, LOOK, snowiness, treeHeight, treeShare, type SceneLook } from './looks';
 import { ghostCadence, type GhostState } from './ghost';
 import { GhostModel } from './ghostModel';
+import { RAIL_OFF_M } from './rail';
+import { Railway } from './railway';
 import { RiderModel } from './rider';
 import { DIP_FULL_M, Terrain, terrainGrid } from './terrain';
 import { canopy, Forest, pickWood, WOODS, type TreeSpec } from './trees';
@@ -128,6 +130,7 @@ export class World {
   private beacons: THREE.Mesh[] = [];
   readonly plan: Placed[];
   private landmarks: Landmarks;
+  private railway?: Railway;
   private forest!: Forest;
   private look: SceneLook;
   /** does the ground change with height, from forest to snow (looks.ts)? */
@@ -181,6 +184,11 @@ export class World {
     this.clouds = this.buildClouds();
     this.landmarks = new Landmarks({ route, terrain: this.terrain, plan: this.plan, dusk: opts.theme === 'dusk', low });
     this.scene.add(this.landmarks.group);
+    const { rail } = this.terrain;
+    if (rail) {
+      this.railway = new Railway({ route, terrain: this.terrain, rail, grass: t.grass, dusk: opts.theme === 'dusk', low });
+      this.scene.add(this.railway.group);
+    }
 
     this.rider = new RiderModel(opts.kitColor, opts.level, !low);
     this.ghost = new GhostModel(opts.kitColor, opts.level);
@@ -408,6 +416,12 @@ export class World {
         if (rand() > treeShare(up)) return;
         if (!evergreens.includes(wood) && rand() < evergreen(up)) wood = pickWood(evergreens, rand());
       }
+      const line = tr.rail?.nearest(x, z);
+      if (line) {
+        // off the railway, and few between it and the road, so the train can be seen
+        const between = tr.nearest(x, z).dist + line.dist < RAIL_OFF_M + 6;
+        if (line.dist < 14 || (between && rand() < 0.75)) return;
+      }
       const h = (5 + rand() * 9) * treeHeight(up);
       const girth = 0.9 + rand() * 0.25;
       const w = canopy(wood.kind, h, girth);
@@ -450,6 +464,7 @@ export class World {
       if (!tr.clearOfRoad(p.x, p.z, 5 + s)) continue;
       if (blocked(this.plan, p.x, p.z, s + 1) || this.inCrowd(d, l - Math.sign(l) * s)) continue;
       q.setFromEuler(new THREE.Euler(rand() * 3, rand() * 3, rand() * 3));
+      if ((tr.rail?.nearest(p.x, p.z)?.dist ?? Infinity) < 11 + s) continue;
       const y = tr.heightAt(p.x, p.z);
       m.compose(new THREE.Vector3(p.x, y, p.z), q, new THREE.Vector3(s, s * 0.7, s));
       rocks.setColorAt(nr, c.copy(stone).lerp(snow, this.alpine ? snowiness(this.climbed(y)) * 0.6 : 0));
@@ -740,6 +755,7 @@ export class World {
     this.marker.rotation.y += dt * 2;
     this.clouds.position.x += dt * 1.5;
     this.landmarks.update(dt, this.time, s.d);
+    this.railway?.update(dt, s.d, s.v);
 
     const tgt = this.cameraTarget(this.opts.camera, s.d);
     const k = this.camInit ? 1 - Math.exp(-dt * 5) : 1;
@@ -779,6 +795,7 @@ export class World {
   }
 
   dispose() {
+    this.railway?.dispose();
     this.scene.traverse((o) => {
       const m = o as THREE.Mesh;
       m.geometry?.dispose();

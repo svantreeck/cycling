@@ -215,7 +215,7 @@ export const SCENERY: Record<RouteId, RouteScenery> = {
       { kind: 'orchard', d: 6200, side: -1, off: 40 },
       { kind: 'cows', d: 6620, side: 1, off: 42 },
       { kind: 'vineyard', d: 7050, side: 1, off: 42 },
-      { kind: 'cafe', d: 7420, side: 1, off: 26 },
+      { kind: 'cafe', d: 7420, side: -1, off: 26 },
       { kind: 'horses', d: 7780, side: -1, off: 38 },
       { kind: 'sheep', d: 8200, side: -1, off: 44 },
       { kind: 'orchard', d: 8650, side: 1, off: 40 },
@@ -332,6 +332,8 @@ export interface Placed {
 
 /** room between a landmark and the road's edge (m) */
 export const ROAD_CLEAR_M = 10;
+/** room between a landmark and a railway's track (m) */
+export const RAIL_CLEAR_M = 9;
 /** trees leave this much of the roadside open before a landmark, so it's seen coming (m) */
 const SIGHT_M = 70;
 /** stay this far inside the modelled ground, before it flattens into the plain (m) */
@@ -358,6 +360,7 @@ export function planLandmarks(route: Route, terrain: Terrain, specs = SCENERY[ro
         const { x, z } = at(d, s.side * (s.off + extra));
         if (Math.min(x - terrain.minX, terrain.maxX - x, z - terrain.minZ, terrain.maxZ - z) < EDGE_M + r) continue;
         if (!terrain.clearOfRoad(x, z, r + (pond ? POND_ROAD_CLEAR_M : ROAD_CLEAR_M))) continue;
+        if ((terrain.rail?.nearest(x, z)?.dist ?? Infinity) < r + RAIL_CLEAR_M) continue;
         if (out.some((o) => Math.hypot(o.x - x, o.z - z) < o.r + r + 6)) continue;
         // the lowest ground under it; a pond's water sits at the middle height round its rim, for the least digging
         const ring: number[] = [];
