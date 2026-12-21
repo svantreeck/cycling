@@ -7,7 +7,7 @@
  */
 import * as THREE from 'three';
 import { SunLight } from 'three/addons/lights/SunLight.js';
-import { climbStats, lapPos, routeAt, segmentsOf, type Route } from '../game/routes';
+import { climbStats, facingAt, lapPos, routeAt, segmentsOf, type Route } from '../game/routes';
 import { SEGMENT_KINDS } from '../game/segments';
 import type { CameraMode, SkyTheme } from '../settings';
 import { shotFor } from './chase';
@@ -844,9 +844,8 @@ export class World {
   frame(dt: number, s: FrameState) {
     this.time += dt;
     const p = routeAt(this.route, s.d);
-    const ahead = routeAt(this.route, s.d + 1);
     this.rider.group.position.set(p.x, p.y + 0.05, p.z);
-    this.rider.group.lookAt(ahead.x, ahead.y + 0.05, ahead.z);
+    this.face(this.rider.group, s.d);
     this.rider.update(dt, s.cadence, s.v);
 
     // ~20 rebuilds a second keeps the walls glued to the rider
@@ -896,13 +895,18 @@ export class World {
     this.renderer.render(this.scene, this.camera);
   }
 
+  /** Turn someone riding at distance d the way the road goes. */
+  private face(rider: THREE.Object3D, d: number) {
+    const to = facingAt(this.route, d);
+    rider.lookAt(rider.position.x + to.x, rider.position.y + to.y, rider.position.z + to.z);
+  }
+
   private ghostUpdate(dt: number, s: FrameState) {
     const g = s.ghost;
     const d = g?.d ?? s.d;
     const at = this.side(d, GHOST_L, 0.05);
-    const ahead = this.side(d + 1, GHOST_L, 0.05);
     this.ghost.group.position.copy(at);
-    this.ghost.group.lookAt(ahead);
+    this.face(this.ghost.group, d);
     if (g) this.ghost.update(dt, ghostCadence(g.v), g.v);
     // once you've dropped it, it thins out before the camera passes through it
     const near = Math.min(1, Math.max(0, (this.camera.position.distanceTo(at) - 2.5) / 2.5));

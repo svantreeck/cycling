@@ -309,6 +309,15 @@ export function routeAt(r: Route, d: number): RoutePoint {
   return { x: lerp(r.xs), y: r.ys[i] + (yj - r.ys[i]) * t, z: lerp(r.zs), dx, dz, grade: lerp(r.grades) };
 }
 
+/**
+ * Which way someone riding at distance d faces, up or down hill too (not a unit vector). The road is straight between
+ * samples, so this is taken from one sample behind to one ahead, or they'd turn in steps.
+ */
+export function facingAt(r: Route, d: number) {
+  const [a, b] = [routeAt(r, d - r.stepM), routeAt(r, d + r.stepM)];
+  return { x: b.x - a.x, y: b.y - a.y, z: b.z - a.z };
+}
+
 /** Elevation for the next `spanM` metres from d, in `count` points: the "next 3 km" strip. */
 export function elevationAhead(r: Route, d: number, spanM = 3000, count = 120): { d: number; y: number }[] {
   const out: { d: number; y: number }[] = [];

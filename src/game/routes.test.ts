@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { climbStats, elevationAhead, getRoute, lapPos, lapsDone, nextSegment, ROUTE_IDS, routeAt, segmentsOf } from './routes';
+import { climbStats, elevationAhead, facingAt, getRoute, lapPos, lapsDone, nextSegment, ROUTE_IDS, routeAt, segmentsOf } from './routes';
 import { LAKE_AT, lakeD, SQUARE } from './lakeLoop';
 
 describe('routes', () => {
@@ -14,6 +14,19 @@ describe('routes', () => {
     const b = routeAt(r, 1234 + r.lengthM * 3);
     expect(b.x).toBeCloseTo(a.x, 3);
     expect(b.y).toBeCloseTo(a.y, 3);
+  });
+
+  it.each(ROUTE_IDS)('a rider on %s turns smoothly, the way the road goes', (id) => {
+    const r = getRoute(id);
+    const turn = (a: { x: number; z: number }, b: { x: number; z: number }) => (Math.abs(Math.atan2(a.x * b.z - a.z * b.x, a.x * b.x + a.z * b.z)) * 180) / Math.PI;
+    let last = facingAt(r, -0.1);
+    for (let d = 0; d < r.lengthM; d += 0.1) {
+      const now = facingAt(r, d);
+      const { dx, dz } = routeAt(r, d);
+      expect(turn(last, now), `turning at ${d} m`).toBeLessThan(1);
+      expect(turn(now, { x: dx, z: dz }), `facing at ${d} m`).toBeLessThan(12);
+      last = now;
+    }
   });
 
   it.each(ROUTE_IDS)('%s samples are evenly spaced along the road', (id) => {
