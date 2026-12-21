@@ -1,0 +1,152 @@
+/** What the rider and bike are built from: rounded shapes made of rings, and a batch that merges parts by material. */
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+
+const X = new THREE.Vector3(1, 0, 0);
+const Y = new THREE.Vector3(0, 1, 0);
+
+export const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+
+/** One ring of a loft: an ellipse round `c`, reaching `a` one way and `b` the other. */
+export interface Ring {
+  c: THREE.Vector3;
+  a: THREE.Vector3;
+  b: THREE.Vector3;
+  /** how far it reaches on the `-b` side, as a share of `b` (1 unless given): 0.4 makes a flat underside */
+  under?: number;
+}
+
+export interface LoftOpts {
+  seg?: number;
+  /** only part of the way round (radians; 0 is along `a`, π/2 along `b`), leaving the shape open: for panels */
+  arc?: [number, number];
+  /** texture repeats round it and along it */
+  repeat?: [number, number];
+}
+
+/** A skin stretched over a row of rings, closed at both ends unless it's only an arc. */
+export function loft(rings: Ring[], { seg = 12, arc, repeat = [1, 1] }: LoftOpts = {}) {
+  const [from, to] = arc ?? [0, Math.PI * 2];
+  // facing outwards whichever way round the rings are given
+  const along = new THREE.Vector3().subVectors(rings[rings.length - 1].c, rings[0].c);
+  const outward = new THREE.Vector3().crossVectors(rings[0].a, rings[0].b).dot(along) > 0;
+  const pos: number[] = [];
+  const uv: number[] = [];
+  const idx: number[] = [];
+  const tri = (a: number, b: number, c: number) => (outward ? idx.push(a, b, c) : idx.push(a, c, b));
+  rings.forEach((r, j) => {
+    for (let i = 0; i <= seg; i++) {
+      const t = from + ((to - from) * i) / seg;
+      const s = Math.sin(t);
+      const p = r.c.clone().addScaledVector(r.a, Math.cos(t)).addScaledVector(r.b, s < 0 ? s * (r.under ?? 1) : s);
+      pos.push(p.x, p.y, p.z);
+      uv.push((i / seg) * repeat[0], (j / (rings.length - 1)) * repeat[1]);
+    }
+  });
+  const w = seg + 1;
+  for (let j = 0; j + 1 < rings.length; j++)
+    for (let i = 0; i < seg; i++) {
+      const a = j * w + i;
+      tri(a, a + 1, a + w);
+      tri(a + 1, a + w + 1, a + w);
+    }
+  if (!arc)
+    for (const end of [0, rings.length - 1]) {
+      const { c } = rings[end];
+      const mid = pos.length / 3;
+      pos.push(c.x, c.y, c.z);
+      uv.push(0, 0);
+      for (let i = 0; i < seg; i++) {
+        const a = end * w + i;
+        if (end) tri(a, a + 1, mid);
+        else tri(a + 1, a, mid);
+      }
+    }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}
+
+/**
+ * An arm or leg piece, one unit long from y = -0.5 to 0.5, for placeLimb. Each step is [how far along (0…1), radius,
+ * and how far it bulges to the back (+z)].
+ */
+export function limb(steps: [number, number, number?][], seg = 9, repeat?: [number, number]) {
+  return loft(
+    steps.map(([t, r, back = 0]) => ({ c: v(0, t - 0.5, back), a: v(r, 0, 0), b: v(0, 0, r) })),
+    { seg, repeat },
+  );
+}
+
+const basis = new THREE.Matrix4();
+
+/**
+ * Stretch a unit-long piece from a to b. Its x stays level across the rider, so a calf stays at the back however the
+ * leg swings (the shortest turn onto the new direction would spin it round as the shin passes upright).
+ */
+export function placeLimb(o: THREE.Object3D, a: THREE.Vector3, b: THREE.Vector3) {
+  const y = new THREE.Vector3().subVectors(b, a);
+  const len = y.length();
+  y.divideScalar(len);
+  const x = X.clone().addScaledVector(y, -y.x).normalize();
+  o.position.copy(a).add(b).multiplyScalar(0.5);
+  o.quaternion.setFromRotationMatrix(basis.makeBasis(x, y, new THREE.Vector3().crossVectors(x, y)));
+  o.scale.set(1, len, 1);
+}
+
+/** Collects parts and merges those of one material into one mesh, so more detail doesn't mean more draw calls. */
+export class Batch {
+  private parts = new Map<THREE.Material, THREE.BufferGeometry[]>();
+
+  add(mat: THREE.Material, geo: THREE.BufferGeometry, m?: THREE.Matrix4) {
+    const g = geo.index ? geo.toNonIndexed() : geo.clone();
+    geo.dispose();
+    if (m) g.applyMatrix4(m);
+    this.parts.set(mat, [...(this.parts.get(mat) ?? []), g]);
+    return this;
+  }
+
+  /** a shape moved to a point, and turned */
+  at(mat: THREE.Material, geo: THREE.BufferGeometry, p: THREE.Vector3, rx = 0, ry = 0, rz = 0) {
+    return this.add(mat, geo, new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, rz)).setPosition(p));
+  }
+
+  box(mat: THREE.Material, p: THREE.Vector3, w: number, h: number, d: number, rx = 0, ry = 0, rz = 0) {
+    return this.at(mat, new THREE.BoxGeometry(w, h, d), p, rx, ry, rz);
+  }
+
+  /** a tube from a to b; `aero` stretches it front to back into a blade */
+  tube(mat: THREE.Material, a: THREE.Vector3, b: THREE.Vector3, r: number, { end = r, seg = 8, aero = 1 } = {}) {
+    const dir = new THREE.Vector3().subVectors(b, a);
+    const len = dir.length();
+    const m = new THREE.Matrix4().compose(a.clone().add(b).multiplyScalar(0.5), new THREE.Quaternion().setFromUnitVectors(Y, dir.divideScalar(len)), new THREE.Vector3(1 / Math.sqrt(aero), 1, aero));
+    return this.add(mat, new THREE.CylinderGeometry(end, r, len, seg), m);
+  }
+
+  /** a tube bent through several points */
+  bend(mat: THREE.Material, pts: THREE.Vector3[], r: number, steps = 14, seg = 7) {
+    return this.add(mat, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, false, 'catmullrom', 0.35), steps, r, seg));
+  }
+
+  /** a limb piece from a to b (see limb) */
+  limb(mat: THREE.Material, a: THREE.Vector3, b: THREE.Vector3, steps: [number, number, number?][], seg?: number, repeat?: [number, number]) {
+    const o = new THREE.Object3D();
+    placeLimb(o, a, b);
+    o.updateMatrix();
+    return this.add(mat, limb(steps, seg, repeat), o.matrix);
+  }
+
+  build(parent: THREE.Object3D, shadows: boolean) {
+    for (const [mat, geos] of this.parts) {
+      const mesh = new THREE.Mesh(mergeGeometries(geos), mat);
+      geos.forEach((g) => g.dispose());
+      mesh.castShadow = shadows;
+      parent.add(mesh);
+    }
+    this.parts.clear();
+    return parent;
+  }
+}

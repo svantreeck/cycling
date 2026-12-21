@@ -1,0 +1,47 @@
+import * as THREE from 'three';
+import { describe, expect, it } from 'vitest';
+import { RiderModel } from './rider';
+import { loft, placeLimb, v } from './riderParts';
+
+/** the volume inside a closed shape: negative if its faces point inwards (they'd be invisible) */
+function volume(g: THREE.BufferGeometry) {
+  const p = g.toNonIndexed().getAttribute('position');
+  let sum = 0;
+  for (let i = 0; i < p.count; i += 3) {
+    const [a, b, c] = [0, 1, 2].map((k) => new THREE.Vector3().fromBufferAttribute(p, i + k));
+    sum += a.dot(b.cross(c)) / 6;
+  }
+  return sum;
+}
+
+describe('rider parts', () => {
+  it('lofts face outwards whichever way their rings run', () => {
+    const rings = [0, 0.5, 1].map((y) => ({ c: v(0, y, 0), a: v(0.2, 0, 0), b: v(0, 0, 0.2) }));
+    const full = Math.PI * 0.2 * 0.2;
+    for (const r of [rings, [...rings].reverse()]) expect(volume(loft(r, { seg: 24 }))).toBeGreaterThan(full * 0.95);
+  });
+
+  it('keeps a calf at the back as the shin swings through upright', () => {
+    const o = new THREE.Object3D();
+    for (let lean = -0.4; lean <= 0.4; lean += 0.05) {
+      placeLimb(o, v(0.1, 1, 0), v(0.11, 0.6, lean));
+      expect(v(0, 0, 1).applyQuaternion(o.quaternion).z).toBeLessThan(-0.6);
+    }
+  });
+});
+
+describe('rider', () => {
+  it('reaches the pedals all the way round without stretching a leg', () => {
+    for (const level of [1, 12, 22]) {
+      const rider = new RiderModel('#c0392b', level, false);
+      const limbs = (rider as unknown as { legs: { thigh: THREE.Object3D; shin: THREE.Object3D }[] }).legs;
+      for (let i = 0; i < 40; i++) {
+        rider.update(1 / 40, 60, 8);
+        for (const { thigh, shin } of limbs) {
+          expect(thigh.scale.y).toBeCloseTo(0.425, 2);
+          expect(shin.scale.y).toBeCloseTo(0.405, 2);
+        }
+      }
+    }
+  });
+});
