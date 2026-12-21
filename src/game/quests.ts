@@ -6,19 +6,21 @@
  * - Climbs and sprints are timed segments (see segments.ts): an attempt starts when you pass the start arch and ends at
  *   the summit or finish line. A pause (stopping pedalling) cancels it, and starting a ride halfway along doesn't count.
  *   ERG rides count: the time is what it is.
- * - Laps are counted when you cross the start line.
+ * - Laps are counted when you cross the start line, and timed from it: the first from a standing start, the rest flying.
+ *   Beating your best lap earns extra. A lap is long enough to need a drink, so stopping doesn't cancel it: the clock
+ *   runs on while you're stopped.
  *
  * An attempt notes the time at evenly spaced splits along the segment, and your fastest times keep them, so the ride
  * view can show how far ahead of or behind your best you are at any point, and send a ghost along at that pace.
  */
 
 import type { Route } from './routes';
-import { addTime, SEGMENT_KINDS, SPLITS, type Segment, type SegmentKind, type SegmentRecords } from './segments';
+import { addTime, SEGMENT_KINDS, type Segment, type SegmentKind, type SegmentRecords } from './segments';
 
 export const WAYSTONE_XP = 5;
 export const LAP_XP = 10;
 
-/** A climb or sprint in progress. */
+/** A climb, sprint or lap in progress. */
 export interface Attempt {
   /** the segment */
   id: string;
@@ -29,6 +31,8 @@ export interface Attempt {
   splits: number[];
   /** highest power so far (W) */
   peakW: number;
+  /** work done so far (J) */
+  joules: number;
 }
 
 export interface SegmentResult {
@@ -38,19 +42,23 @@ export interface SegmentResult {
   xp: number;
   best: boolean;
   peakW: number;
+  /** average power (W), stops and all */
+  avgW: number;
 }
 
 export interface QuestState {
   waystones: number;
   /** a climb or sprint in progress */
   attempt: Attempt | null;
-  /** climbs and sprints finished, in the order ridden */
+  /** the lap in progress, alongside it */
+  lap: Attempt | null;
+  /** climbs, sprints and laps finished, in the order ridden */
   segments: SegmentResult[];
   laps: number;
   xp: number;
 }
 
-export const emptyQuests = (): QuestState => ({ waystones: 0, attempt: null, segments: [], laps: 0, xp: 0 });
+export const emptyQuests = (): QuestState => ({ waystones: 0, attempt: null, lap: null, segments: [], laps: 0, xp: 0 });
 
 /** Which segment an event is about (`id` and `kind` are taken: by the ride view's notice feed, and the event itself). */
 interface About {
@@ -62,7 +70,8 @@ const about = (s: Segment): About => ({ segId: s.id, segKind: s.kind, name: s.na
 
 export type QuestEvent =
   | { kind: 'waystone'; xp: number }
-  | { kind: 'lap'; lap: number; xp: number }
+  /** its time is there unless the lap wasn't ridden from the start line */
+  | { kind: 'lap'; lap: number; xp: number; time?: { sec: number; best: boolean; prevBestSec?: number; avgW: number } }
   | ({ kind: 'segmentStart'; bestSec?: number } & About)
   | ({
       kind: 'segmentFinish';
@@ -113,7 +122,36 @@ export function advanceQuests(route: Route, quests: QuestState, records: Segment
   let recs = records;
   let xp = 0;
   const timeAt = (d: number) => prevSec + ((nextSec - prevSec) * (d - prevD)) / (nextD - prevD || 1);
-  if (q.attempt && move.power != null && move.power > q.attempt.peakW) q = { ...q, attempt: { ...q.attempt, peakW: move.power } };
+  const power = move.power ?? 0;
+  const begin = (seg: Segment, d: number): Attempt => ({ id: seg.id, startSec: timeAt(d), startD: d, splits: [0], peakW: power, joules: 0 });
+  const effort = (a: Attempt | null) => a && { ...a, peakW: Math.max(a.peakW, power), joules: a.joules + power * (nextSec - prevSec) };
+  q = { ...q, attempt: effort(q.attempt), lap: effort(q.lap) };
+  /** Put a finished attempt in the records and the ride's results. */
+  const finish = (seg: Segment, a: Attempt, d: number) => {
+    const worth = SEGMENT_KINDS[seg.kind];
+    const { record, sec, firstToday, best, prevBestSec } = addTime(recs[seg.id], timeAt(d) - a.startSec, a.splits, today, now, worth.splits);
+    const gained = (firstToday ? worth.xp : 0) + (best ? worth.bestXp : 0);
+    const peakW = Math.round(a.peakW);
+    const avgW = sec > 0 ? Math.round(a.joules / sec) : 0;
+    xp += gained;
+    recs = { ...recs, [seg.id]: record };
+    q = { ...q, segments: [...q.segments, { id: seg.id, kind: seg.kind, sec, xp: gained, best, peakW, avgW }] };
+    return { sec, xp: gained, best, prevBestSec, firstToday, peakW, avgW };
+  };
+  /** Note the time at each of a segment's splits; only the attempt's next one counts (not one passed before its start). */
+  const splits = (seg: Segment, slot: 'attempt' | 'lap') => {
+    const n = SEGMENT_KINDS[seg.kind].splits;
+    for (let k = 1; k < n; k++)
+      for (const d of crossings(prevD, nextD, route.lengthM, seg.startM + ((seg.endM - seg.startM) * k) / n))
+        hits.push({
+          d,
+          order: 2,
+          apply: () => {
+            const a = q[slot];
+            if (a?.id === seg.id && a.splits.length === k) q = { ...q, [slot]: { ...a, splits: [...a.splits, timeAt(d) - a.startSec] } };
+          },
+        });
+  };
 
   for (const w of route.waystones) {
     for (const d of crossings(prevD, nextD, route.lengthM, w)) {
@@ -128,47 +166,42 @@ export function advanceQuests(route: Route, quests: QuestState, records: Segment
       });
     }
   }
+  // a ride starts on the line, so its first metre starts the first lap
+  if (prevD === 0 && nextD > 0 && !q.lap) q = { ...q, lap: begin(route.lap, 0) };
+  splits(route.lap, 'lap');
   for (const d of crossings(prevD, nextD, route.lengthM, 0)) {
     if (d <= 0) continue;
     hits.push({
       d,
       order: 0,
       apply: () => {
-        q = { ...q, laps: q.laps + 1 };
+        const done = q.lap && finish(route.lap, q.lap, d);
+        q = { ...q, laps: q.laps + 1, lap: begin(route.lap, d) };
         xp += LAP_XP;
-        events.push({ kind: 'lap', lap: q.laps, xp: LAP_XP });
+        events.push({
+          kind: 'lap',
+          lap: q.laps,
+          xp: LAP_XP + (done?.xp ?? 0),
+          ...(done && { time: { sec: done.sec, best: done.best, prevBestSec: done.prevBestSec, avgW: done.avgW } }),
+        });
       },
     });
   }
 
   for (const seg of route.segments) {
     const len = seg.endM - seg.startM;
-    const worth = SEGMENT_KINDS[seg.kind];
     for (const d of crossings(prevD, nextD, route.lengthM, seg.startM)) {
       hits.push({
         d,
         // a finish and the next start can't share a spot, but if they did, finish first
         order: 1,
         apply: () => {
-          q = { ...q, attempt: { id: seg.id, startSec: timeAt(d), startD: d, splits: [0], peakW: move.power ?? 0 } };
+          q = { ...q, attempt: begin(seg, d) };
           events.push({ kind: 'segmentStart', ...about(seg), bestSec: recs[seg.id]?.bestSec });
         },
       });
     }
-    // splits every SPLITS-th of the way; only the attempt's next one counts (not one passed before the start arch)
-    for (let k = 1; k < SPLITS; k++) {
-      for (const d of crossings(prevD, nextD, route.lengthM, seg.startM + (len * k) / SPLITS)) {
-        hits.push({
-          d,
-          order: 2,
-          apply: () => {
-            const a = q.attempt;
-            if (a?.id !== seg.id || a.splits.length !== k) return;
-            q = { ...q, attempt: { ...a, splits: [...a.splits, timeAt(d) - a.startSec] } };
-          },
-        });
-      }
-    }
+    splits(seg, 'attempt');
     for (const d of crossings(prevD, nextD, route.lengthM, seg.endM)) {
       hits.push({
         d,
@@ -176,13 +209,9 @@ export function advanceQuests(route: Route, quests: QuestState, records: Segment
         apply: () => {
           const a = q.attempt;
           if (a?.id !== seg.id) return;
-          const { record, sec, firstToday, best, prevBestSec } = addTime(recs[seg.id], timeAt(d) - a.startSec, a.splits, today, now);
-          const gained = (firstToday ? worth.xp : 0) + (best ? worth.bestXp : 0);
-          const peakW = Math.round(a.peakW);
-          xp += gained;
-          recs = { ...recs, [seg.id]: record };
-          q = { ...q, attempt: null, segments: [...q.segments, { id: seg.id, kind: seg.kind, sec, xp: gained, best, peakW }] };
-          events.push({ kind: 'segmentFinish', ...about(seg), sec, xp: gained, best, prevBestSec, firstToday, peakW, kph: sec > 0 ? (len / sec) * 3.6 : 0 });
+          const { avgW: _, ...done } = finish(seg, a, d);
+          q = { ...q, attempt: null };
+          events.push({ kind: 'segmentFinish', ...about(seg), ...done, kph: done.sec > 0 ? (len / done.sec) * 3.6 : 0 });
         },
       });
     }
@@ -193,7 +222,10 @@ export function advanceQuests(route: Route, quests: QuestState, records: Segment
   return { quests: q, records: recs, events, xp };
 }
 
-/** The ride paused (the rider stopped pedalling): a climb or sprint in progress no longer counts. */
+/** Time spent stopped, which the ride's own clock leaves out: the lap's counts it. */
+export const stoppedFor = (quests: QuestState, sec: number): QuestState => (quests.lap && sec > 0 ? { ...quests, lap: { ...quests.lap, startSec: quests.lap.startSec - sec } } : quests);
+
+/** The ride paused (the rider stopped pedalling): a climb or sprint in progress no longer counts. A lap still does. */
 export function pauseQuests(route: Route, quests: QuestState): { quests: QuestState; events: QuestEvent[] } {
   const a = quests.attempt;
   if (!a) return { quests, events: [] };

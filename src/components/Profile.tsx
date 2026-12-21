@@ -373,7 +373,7 @@ function RideSettings() {
       </div>
       <div className="setting">
         Ghost rider
-        <div className="muted small">On climbs and sprints, a see-through rider sets the pace of your best time.</div>
+        <div className="muted small">A see-through rider sets the pace of your best time: on climbs and sprints, and round the lap between them.</div>
         <div>
           <Segmented label="Ghost rider" value={ghost ? 'on' : 'off'} options={[{ value: 'on', label: 'On' }, { value: 'off', label: 'Off' }]} onPick={(g) => set({ ghost: g === 'on' })} />
         </div>
@@ -395,12 +395,12 @@ function RideSettings() {
   );
 }
 
-/** Your best time on every climb and sprint, route by route. */
+/** Your best time on every climb and sprint, and for a whole lap, route by route. */
 function BestTimes() {
   return (
     <div className="card best-times">
       <h3>Best times</h3>
-      <p className="muted small">Climbs count from the start arch to the summit, sprints from the green banner to the line. Beat a best for bonus XP. Your three fastest times are kept.</p>
+      <p className="muted small">Climbs count from the start arch to the summit, sprints from the green banner to the line, and laps from the start line round to it again, stops included. Beat a best for bonus XP. Your three fastest times are kept.</p>
       {ROUTE_IDS.map((id) => {
         const route = getRoute(id);
         return (
@@ -410,7 +410,7 @@ function BestTimes() {
             </div>
             <table className="history">
               <tbody>
-                {route.segments.map((s) => (
+                {[...route.segments, route.lap].map((s) => (
                   <SegmentRows key={s.id} seg={s} />
                 ))}
               </tbody>
@@ -422,7 +422,7 @@ function BestTimes() {
   );
 }
 
-/** One climb or sprint: its best time, opening to your fastest few, each of which can be deleted. */
+/** One climb, sprint or lap: its best time, opening to your fastest few, each of which can be deleted. */
 function SegmentRows({ seg }: { seg: Segment }) {
   const profile = useGame((s) => s.profile);
   const deleteSegmentTime = useGame((s) => s.deleteSegmentTime);

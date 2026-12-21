@@ -43,7 +43,7 @@ export interface RideRoute {
   laps: number;
   waystones: number;
   /** climbs and sprints finished: time (s), whether it was a new best, and peak power (W; missing on older climbs) */
-  segments: { id: string; kind: SegmentKind; sec: number; best: boolean; peakW?: number }[];
+  segments: { id: string; kind: SegmentKind; sec: number; best: boolean; peakW?: number; avgW?: number }[];
   /** XP from waystones, climbs and sprints (included in xpEarned) */
   questXp: number;
 }
@@ -77,7 +77,7 @@ export interface Profile {
   promotions: Promotion[];
   /** the rider's answers to coach suggestions */
   coach?: CoachState;
-  /** best times and daily completions for each climb and sprint, by segment id */
+  /** best times and daily completions for each climb, sprint and full lap, by segment id */
   segments: SegmentRecords;
   /** the route last ridden; free rides start there */
   lastRoute?: RouteId;

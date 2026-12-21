@@ -8,7 +8,7 @@ import type { FitnessSystem } from '../game/challenges';
 import type { Feel } from '../game/coach';
 import { bikeSetupFor } from '../game/equipment';
 import { stepSpeed } from '../game/physics';
-import { advanceQuests, emptyQuests, pauseQuests, type QuestEvent, type QuestState } from '../game/quests';
+import { advanceQuests, emptyQuests, pauseQuests, stoppedFor, type QuestEvent, type QuestState } from '../game/quests';
 import { rideMetrics } from '../game/rideMetrics';
 import { getRoute, lapsDone, routeAt, type RouteId } from '../game/routes';
 import { addStats, statGains, statLevel, SYSTEMS } from '../game/stats';
@@ -139,12 +139,16 @@ export function advanceRide(ride: LiveRide, profile: Profile, before: Rolling, {
   const idleMs = sample.power <= 0 && sample.cadence <= 0 ? ride.idleMs + dtMs : 0;
   const paused = idleMs >= IDLE_PAUSE_MS;
   const moving = !paused && dtMs > 0;
-  const still = { ...ride, lastT: sample.t, idleMs, paused };
+  // a stop costs lap time, however long the trainer goes quiet for
+  const sinceMs = ride.lastT == null ? 0 : Math.max(0, sample.t - ride.lastT);
+  const stoppedMs = paused ? sinceMs : ride.paused ? sinceMs - dtMs : 0;
+  const quests = stoppedFor(ride.quests, stoppedMs / 1000);
+  const still = { ...ride, lastT: sample.t, idleMs, paused, quests };
   const base = { rolling, kph: rolling.mps * 3.6, dtMs, moving };
 
   if (paused) {
     // stopping mid-segment ends the timed attempt
-    const stop = pauseQuests(route, ride.quests);
+    const stop = pauseQuests(route, quests);
     return { ...base, rolling: { ...rolling, mps: 0 }, profile, ride: { ...still, quests: stop.quests }, events: stop.events, celebrations: [], worthSaving: false };
   }
   if (!moving) return { ...base, profile, ride: still, events: [], celebrations: [], worthSaving: false };
@@ -152,7 +156,7 @@ export function advanceRide(ride: LiveRide, profile: Profile, before: Rolling, {
   const nextD = ride.routeD + ((before.mps + rolling.mps) / 2) * dt;
   const elapsedSec = ride.elapsedSec + dt;
   const move = { prevD: ride.routeD, nextD, prevSec: ride.elapsedSec, nextSec: elapsedSec, power: sample.power };
-  const step = advanceQuests(route, ride.quests, profile.segments, move, today, now);
+  const step = advanceQuests(route, quests, profile.segments, move, today, now);
 
   const zoneSec = [...ride.zoneSec];
   if (sample.power > 0) zoneSec[zoneFor(sample.power, profile.ftp).id - 1] += dt;

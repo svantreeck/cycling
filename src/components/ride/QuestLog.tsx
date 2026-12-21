@@ -3,10 +3,10 @@ import { localDate } from '../../dates';
 import { challengeById, isTest } from '../../game/challenges';
 import { LAP_XP, WAYSTONE_XP } from '../../game/quests';
 import { lapPos, lapsDone, nextSegment, segmentsOf, type Route } from '../../game/routes';
-import { SEGMENT_KINDS, type SegmentKind, type SegmentRecord } from '../../game/segments';
+import { gapToBest, SEGMENT_KINDS, type SegmentKind, type SegmentRecord } from '../../game/segments';
 import { useGame } from '../../store/gameStore';
 import { clock } from '../../units';
-import { dist, Icon, segClock } from './parts';
+import { dist, Icon, segClock, segGap } from './parts';
 import { useRunPosition } from './useRunPosition';
 
 /**
@@ -138,19 +138,7 @@ export function QuestLog({ route }: { route: Route }) {
             );
           })}
           <SprintQuest route={route} />
-          <Quest
-            done={false}
-            repeat={ride.quests.laps > 0}
-            title="Complete the loop"
-            detail={
-              <>
-                {dist(route.lengthM - at, unit)} to the start arch
-                {ride.quests.laps > 0 && <b> · {ride.quests.laps} done</b>}
-              </>
-            }
-            progress={at / route.lengthM}
-            xp={`${LAP_XP} XP`}
-          />
+          <LapQuest route={route} />
           <Quest
             done={false}
             repeat={ride.quests.waystones > 0}
@@ -167,6 +155,42 @@ export function QuestLog({ route }: { route: Route }) {
         </>
       )}
     </div>
+  );
+}
+
+/** The lap: how far is left, its clock, and how far ahead of or behind your best lap you are. */
+function LapQuest({ route }: { route: Route }) {
+  const ride = useGame((s) => s.ride)!;
+  const rec = useGame((s) => s.profile.segments[route.lap.id]);
+  const unit = useGame((s) => s.profile.settings.speedUnit);
+  const { laps, lap } = ride.quests;
+  const at = lapPos(route, ride.routeD);
+  const sec = lap ? ride.elapsedSec - lap.startSec : 0;
+  const gap = lap ? gapToBest(rec, (ride.routeD - lap.startD) / route.lengthM, sec) : null;
+  const ahead = gap != null && gap <= 0;
+  const level = gap != null && Math.abs(gap) < 0.5;
+  return (
+    <Quest
+      done={false}
+      repeat={laps > 0}
+      title="Complete the loop"
+      detail={
+        <>
+          {dist(route.lengthM - at, unit)} to go
+          {lap && <> · {segClock(sec, 'lap')}</>}
+          {gap != null ? (
+            <span className={`rv-lap-gap ${level ? '' : ahead ? 'ahead' : 'behind'}`}>
+              {' '}
+              {level ? '· level' : `${ahead ? '▲' : '▼'} ${segGap(gap, 'lap')} ${ahead ? 'ahead' : 'behind'}`}
+            </span>
+          ) : (
+            !lap && rec?.bestSec != null && <b> · best {segClock(rec.bestSec, 'lap')}</b>
+          )}
+        </>
+      }
+      progress={at / route.lengthM}
+      xp={`${LAP_XP} XP`}
+    />
   );
 }
 

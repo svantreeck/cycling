@@ -1,4 +1,4 @@
-/** Quest events as they happen: a small note for a waystone, a banner for a summit or a sprint finish. */
+/** Quest events as they happen: a small note for a waystone, a banner for a summit, a sprint finish or a lap. */
 import { useEffect, useState } from 'react';
 import { SEGMENT_KINDS } from '../../game/segments';
 import { useGame } from '../../store/gameStore';
@@ -15,7 +15,17 @@ function text(e: QuestNotice, unit: SpeedUnit): { title: string; sub?: string; b
     case 'waystone':
       return { title: `Waystone lit · +${e.xp} XP`, big: false };
     case 'lap':
-      return { title: `Lap ${e.lap} complete · +${e.xp} XP`, sub: 'The loop carries on', big: true };
+      return {
+        title: `Lap ${e.lap} complete${e.time ? ` · ${segClock(e.time.sec, 'lap')}` : ''}`,
+        sub: [
+          e.time && (e.time.prevBestSec == null ? 'Your first time: the lap to beat' : e.time.best ? `New best by ${segGap(e.time.prevBestSec - e.time.sec, 'lap')}!` : `Best ${segClock(e.time.prevBestSec, 'lap')}`),
+          e.time && e.time.avgW > 0 && `${e.time.avgW} W average`,
+          `+${e.xp} XP`,
+        ]
+          .filter(Boolean)
+          .join(' · '),
+        big: true,
+      };
     case 'segmentStart': {
       const { say } = SEGMENT_KINDS[e.segKind];
       return { title: say.start(e.name), sub: e.bestSec != null ? `Your best: ${segClock(e.bestSec, e.segKind)}` : say.firstTry, big: true };
@@ -47,7 +57,7 @@ export function QuestToasts() {
   const inRun = useGame((s) => !!s.run);
   const [now, setNow] = useState(Date.now());
   const latest = feed.at(-1);
-  const life = latest?.kind === 'segmentFinish' ? FINISH_MS : SHOW_MS;
+  const life = latest?.kind === 'segmentFinish' || latest?.kind === 'lap' ? FINISH_MS : SHOW_MS;
   useEffect(() => {
     if (!latest) return;
     setNow(Date.now());

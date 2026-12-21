@@ -19,8 +19,8 @@ function chase(mps: number, bestSec: number | undefined, { on = true, untilM = 6
   for (let sec = 0, d = dash.startM - 100; d < dash.endM + untilM; sec += DT, d += mps * DT) {
     if (d > dash.startM + pauseAtM) paused = true;
     const attempt: Attempt | null =
-      !paused && d >= dash.startM && d < dash.endM ? { id: dash.id, startSec, startD: dash.startM, splits: [0], peakW: 0 } : null;
-    frames.push({ d, sec: sec - startSec, g: ghost.step({ dt: DT, route, d, v: mps, sec, attempt, records, on }) });
+      !paused && d >= dash.startM && d < dash.endM ? { id: dash.id, startSec, startD: dash.startM, splits: [0], peakW: 0, joules: 0 } : null;
+    frames.push({ d, sec: sec - startSec, g: ghost.step({ dt: DT, route, d, v: mps, sec, attempt, lap: null, records, on }) });
   }
   return frames;
 }
@@ -78,7 +78,33 @@ describe('the ghost', () => {
   });
 
   it("isn't conjured up by a frame of negative length", () => {
-    const g = new Ghost().step({ dt: -0.001, route, d: 0, v: 0, sec: 0, attempt: null, records: {}, on: true });
+    const g = new Ghost().step({ dt: -0.001, route, d: 0, v: 0, sec: 0, attempt: null, lap: null, records: {}, on: true });
     expect(g).toBeNull();
+  });
+
+  it('rides your best lap, giving way to the ghost of a sprint and coming back after it', () => {
+    // you ride the lap at 10 m/s against a best of 11, and the sprint against a best of 12
+    const lapBest = route.lengthM / 11;
+    const records: SegmentRecords = { [route.lap.id]: { count: 1, bestSec: lapBest }, [dash.id]: { count: 1, bestSec: len / 12 } };
+    const lap: Attempt = { id: route.lap.id, startSec: 0, startD: 0, splits: [0], peakW: 0, joules: 0 };
+    const ghost = new Ghost();
+    const seen: { d: number; g: GhostState | null }[] = [];
+    for (let sec = 0, d = 0; d < dash.endM + 200; sec += DT, d += 10 * DT) {
+      const attempt = d >= dash.startM && d < dash.endM ? { ...lap, id: dash.id, startSec: dash.startM / 10, startD: dash.startM } : null;
+      seen.push({ d, g: ghost.step({ dt: DT, route, d, v: 10, sec, attempt, lap, records, on: true }) });
+    }
+    const at = (d: number) => seen.find((x) => x.d >= d)!;
+    // 11 m for each of your 10, but for easing
+    expect(at(1000).g!.d).toBeGreaterThan(1090);
+    expect(at(1000).g!.d).toBeLessThan(1101);
+    // the sprint's: beside you at the banner, then a little ahead
+    expect(at(dash.startM).g!.d).toBeCloseTo(at(dash.startM).d, 0);
+    expect(at(dash.startM + 100).g!.d).toBeLessThan(dash.startM + 125);
+    expect(at(dash.endM + 150).g!.d).toBeGreaterThan((dash.endM + 150) * 1.09);
+    // and it's never seen to jump
+    for (let i = 1; i < seen.length; i++) {
+      const [a, b] = [seen[i - 1].g, seen[i].g];
+      if (a && b && a.opacity > 0.05 && b.opacity > 0.05) expect(Math.abs(b.d - a.d)).toBeLessThan(20 * DT);
+    }
   });
 });

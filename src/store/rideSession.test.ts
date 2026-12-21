@@ -50,6 +50,18 @@ describe('riding, one reading at a time', () => {
     expect(again.ride).toMatchObject({ paused: false, elapsedSec: stopped.ride.elapsedSec + 5 });
   });
 
+  it("a stop doesn't cancel the lap: its clock runs on, even if the trainer goes quiet meanwhile", () => {
+    const lapSec = (x: Advance) => x.ride.elapsedSec - x.ride.quests.lap!.startSec;
+    const moving = ride(30, 200);
+    expect(lapSec(moving)).toBe(29);
+    const stopped = ride(10, 0, { cadence: 0, from: moving });
+    expect(lapSec(stopped)).toBe(39);
+    const sample = { t: stopped.ride.lastT! + 600_000, power: 200, cadence: 85, speedKph: 0 };
+    const back = advanceRide(stopped.ride, stopped.profile, stopped.rolling, { sample, heartRate: null, now: START, today: '2026-12-17' });
+    expect(lapSec(back)).toBe(639);
+    expect(back.ride.elapsedSec).toBe(stopped.ride.elapsedSec + 5);
+  });
+
   it('a gap in the readings counts as 5 s at most', () => {
     const a = ride(10, 200);
     const b = advanceRide(a.ride, a.profile, a.rolling, { sample: { t: a.ride.lastT! + 60_000, power: 200, cadence: 85, speedKph: 0 }, heartRate: null, now: START, today: '2026-12-17' });

@@ -606,8 +606,9 @@ input[type='range'] { padding: 0; }
 .rv-seg-sub { font-size: 0.8rem; color: var(--muted); }
 .rv-seg-time { font-size: 2.4rem; font-weight: 800; line-height: 1.05; color: #fff; font-variant-numeric: tabular-nums; }
 .rv-seg-gap { font-size: 0.95rem; font-weight: 700; color: var(--muted); }
-.rv-seg-gap.ahead { color: #43d17a; }
-.rv-seg-gap.behind { color: #ff6b6b; }
+.rv-lap-gap { font-weight: 700; white-space: nowrap; }
+.rv-seg-gap.ahead, .rv-lap-gap.ahead { color: #43d17a; }
+.rv-seg-gap.behind, .rv-lap-gap.behind { color: #ff6b6b; }
 .rv-seg.count { background: none; border: none; box-shadow: none; text-shadow: 0 2px 12px rgba(0, 0, 0, 0.7); }
 /* in a workout: one quiet line */
 .rv-seg.compact { margin-top: 10px; padding: 3px 12px; border-radius: 999px; font-size: 0.9rem; font-weight: 600; color: color-mix(in srgb, var(--seg) 45%, #fff); }

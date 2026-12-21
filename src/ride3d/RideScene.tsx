@@ -193,7 +193,7 @@ export default function RideScene({ routeId, active, onFail }: Props) {
         powerColor: zone.color,
         walls,
         trail,
-        ghost: ride ? ghost.step({ dt, route, d, v, sec, attempt: ride.quests.attempt, records: s.profile.segments, on: s.profile.settings.ghost }) : null,
+        ghost: ride ? ghost.step({ dt, route, d, v, sec, attempt: ride.quests.attempt, lap: ride.quests.lap, records: s.profile.segments, on: s.profile.settings.ghost }) : null,
       });
 
       // judge 240 frames at a time, skipping the first few seconds while shaders compile, and idle ones, slow on purpose

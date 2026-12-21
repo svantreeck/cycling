@@ -43,6 +43,8 @@ export interface Route {
   lengthM: number;
   /** every climb and sprint, in order along the loop */
   segments: Segment[];
+  /** the whole loop, from the start line round to it again: timed like they are, and alongside them */
+  lap: Segment;
   /** waystones: one per kilometre, half a kilometre in */
   waystones: number[];
   xs: Float32Array;
@@ -220,6 +222,7 @@ export function buildRoute(def: RouteDef): Route {
     region: def.region,
     lengthM,
     segments: def.segments.map((s) => ({ ...s, id: segmentId(def.id, s) })).sort((a, b) => a.startM - b.startM),
+    lap: { kind: 'lap', id: `${def.id}:lap`, name: 'Full lap', startM: 0, endM: lengthM },
     waystones,
     xs,
     zs,

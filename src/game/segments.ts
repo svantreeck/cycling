@@ -1,12 +1,19 @@
 /**
- * Timed stretches of road: climbs and sprints.
+ * Timed stretches of road: climbs, sprints and the whole lap.
  *
  * Every kind works the same way: an attempt starts at the start arch and ends at the finish, your three fastest times
  * are kept with their splits, and the first finish of the day and a new best earn XP. What differs between the kinds
  * is all in SEGMENT_KINDS, so a new kind starts with an entry there.
+ *
+ * A lap is timed alongside the climbs and sprints in it, and stopping doesn't cancel it: its clock runs on (quests.ts).
  */
 
-export type SegmentKind = 'climb' | 'sprint';
+export type SegmentKind = 'climb' | 'sprint' | 'lap';
+
+/** an attempt notes its time at this many evenly spaced points along the segment (plus the start) */
+export const SPLITS = 20;
+/** a lap has hills in it, where the pace changes a lot from one of 20 points to the next */
+export const LAP_SPLITS = 100;
 
 export interface Segment {
   kind: SegmentKind;
@@ -27,6 +34,7 @@ export interface SegmentKindInfo {
   bestXp: number;
   /** timed to a tenth of a second, rather than whole seconds */
   tenths: boolean;
+  splits: number;
   /** an all-out effort: its peak power and speed are worth showing */
   allOut: boolean;
   /** crowds line the road from this far before the finish to this far past it (m) */
@@ -50,6 +58,7 @@ export const SEGMENT_KINDS: Record<SegmentKind, SegmentKindInfo> = {
     xp: 100,
     bestXp: 50,
     tenths: false,
+    splits: SPLITS,
     allOut: false,
     crowd: { beforeM: 140, afterM: 15 },
     say: { start: (name) => `${name}: the climb begins`, firstTry: 'Ride to the summit arch for the time', finished: 'conquered', stopped: 'on a climb' },
@@ -61,17 +70,29 @@ export const SEGMENT_KINDS: Record<SegmentKind, SegmentKindInfo> = {
     xp: 25,
     bestXp: 50,
     tenths: true,
+    splits: SPLITS,
     allOut: true,
     crowd: { beforeM: 60, afterM: 12 },
     say: { start: (name) => `GO! ${name}`, firstTry: 'Flat out to the finish line', finished: 'done', stopped: 'in a sprint' },
+  },
+  lap: {
+    label: 'Lap',
+    icon: '⏱',
+    color: '#ffd54f',
+    // every lap already earns LAP_XP
+    xp: 0,
+    bestXp: 50,
+    tenths: false,
+    splits: LAP_SPLITS,
+    allOut: false,
+    // the start line has its own
+    crowd: { beforeM: 0, afterM: 0 },
+    say: { start: (name) => `${name}: the clock is running`, firstTry: 'Ride back to the start arch for the time', finished: 'done', stopped: 'on a lap' },
   },
 };
 
 /** The kinds, in the order lists show them. */
 export const KIND_ORDER = Object.keys(SEGMENT_KINDS) as SegmentKind[];
-
-/** an attempt notes its time at this many evenly spaced points along the segment (plus the start) */
-export const SPLITS = 20;
 
 /** how many of your fastest times are kept per segment, so deleting the best brings back the one before */
 export const TIMES_KEPT = 3;
@@ -83,13 +104,13 @@ export interface SegmentTime {
   splits?: number[];
 }
 
-/** Your record on one climb or sprint. */
+/** Your record on one climb, sprint or lap. */
 export interface SegmentRecord {
   count: number;
   /** best start-to-finish time (s) */
   bestSec?: number;
   bestAt?: number;
-  /** the best attempt's time at each split (SPLITS + 1 of them, from 0 at the start to bestSec at the end) */
+  /** the best attempt's time at each split (its kind's number of them + 1, from 0 at the start to bestSec at the end) */
   bestSplits?: number[];
   /** the next fastest times after the best, fastest first */
   runnersUp?: SegmentTime[];
@@ -127,12 +148,12 @@ export function deleteTime(rec: SegmentRecord, index: number): SegmentRecord {
   return withTimes(rec, segmentTimes(rec).filter((_, i) => i !== index));
 }
 
-/** Add a finished attempt to a record. `splits` runs from the start arch (0) to the finish. */
-export function addTime(rec: SegmentRecord = { count: 0 }, rawSec: number, splits: number[], today: string, now: number) {
+/** Add a finished attempt to a record. `splits` runs from the start arch (0) to the finish, `n` of them in all. */
+export function addTime(rec: SegmentRecord = { count: 0 }, rawSec: number, splits: number[], today: string, now: number, n = SPLITS) {
   const sec = tenth(rawSec);
   const times = segmentTimes(rec);
   // among your fastest? An equal time ranks after the one that was there first
-  times.splice(times.filter((t) => t.sec <= sec).length, 0, { sec, at: now, splits: fillSplits([...splits, sec]) });
+  times.splice(times.filter((t) => t.sec <= sec).length, 0, { sec, at: now, splits: fillSplits([...splits, sec], n) });
   return {
     record: withTimes({ ...rec, count: rec.count + 1, lastDoneOn: today }, times),
     sec,
@@ -142,18 +163,18 @@ export function addTime(rec: SegmentRecord = { count: 0 }, rawSec: number, split
   };
 }
 
-/** An attempt's splits, all SPLITS + 1 of them (any missed are filled in evenly). */
-function fillSplits(s: number[]): number[] {
-  if (s.length === SPLITS + 1) return s.map(hundredth);
+/** An attempt's splits, all n + 1 of them (any missed are filled in evenly). */
+function fillSplits(s: number[], n: number): number[] {
+  if (s.length === n + 1) return s.map(hundredth);
   const end = s.at(-1)!;
-  return Array.from({ length: SPLITS + 1 }, (_, k) => hundredth(k < s.length - 1 ? s[k] : (end * k) / SPLITS));
+  return Array.from({ length: n + 1 }, (_, k) => hundredth(k < s.length - 1 ? s[k] : (end * k) / n));
 }
 
 /** The best attempt's splits. Records from before splits were kept assume an even pace. */
 function bestSplits(rec: SegmentRecord): number[] | null {
   if (rec.bestSec == null) return null;
   const s = rec.bestSplits;
-  return s?.length === SPLITS + 1 ? s : Array.from({ length: SPLITS + 1 }, (_, k) => (rec.bestSec! * k) / SPLITS);
+  return s && s.length > 1 ? s : [0, rec.bestSec];
 }
 
 /** Time `u` (0…1) of the way from split k to the next: a monotone cubic through the splits, so speed never jumps. */
@@ -163,7 +184,7 @@ function splitCurve(s: number[], k: number, u: number): number {
     const before = s[i] - s[i - 1];
     const after = s[i + 1] - s[i];
     if (i === 0) return after;
-    if (i === SPLITS) return before;
+    if (i === s.length - 1) return before;
     return before > 0 && after > 0 ? (2 * before * after) / (before + after) : 0;
   };
   const u2 = u * u;
@@ -176,9 +197,10 @@ export function bestFracAt(rec: SegmentRecord | undefined, sec: number): number 
   const s = rec && bestSplits(rec);
   if (!s) return null;
   if (sec <= 0) return 0;
-  if (sec >= s[SPLITS]) return 1;
+  const n = s.length - 1;
+  if (sec >= s[n]) return 1;
   let k = 0;
-  while (k < SPLITS - 1 && s[k + 1] <= sec) k++;
+  while (k < n - 1 && s[k + 1] <= sec) k++;
   let lo = 0;
   let hi = 1;
   for (let i = 0; i < 20; i++) {
@@ -186,7 +208,7 @@ export function bestFracAt(rec: SegmentRecord | undefined, sec: number): number 
     if (splitCurve(s, k, mid) < sec) lo = mid;
     else hi = mid;
   }
-  return (k + (lo + hi) / 2) / SPLITS;
+  return (k + (lo + hi) / 2) / n;
 }
 
 /**
@@ -196,7 +218,8 @@ export function bestFracAt(rec: SegmentRecord | undefined, sec: number): number 
 export function gapToBest(rec: SegmentRecord | undefined, frac: number, elapsed: number): number | null {
   const s = rec && bestSplits(rec);
   if (!s) return null;
-  const x = Math.min(1, Math.max(0, frac)) * SPLITS;
-  const k = Math.min(SPLITS - 1, Math.floor(x));
+  const n = s.length - 1;
+  const x = Math.min(1, Math.max(0, frac)) * n;
+  const k = Math.min(n - 1, Math.floor(x));
   return elapsed - splitCurve(s, k, x - k);
 }

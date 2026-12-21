@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { advanceQuests, emptyQuests, LAP_XP, pauseQuests, WAYSTONE_XP, type QuestEvent, type QuestState } from './quests';
+import { advanceQuests, emptyQuests, LAP_XP, pauseQuests, stoppedFor, WAYSTONE_XP, type QuestEvent, type QuestState } from './quests';
 import { getRoute, segmentsOf, type Route } from './routes';
-import { SEGMENT_KINDS, SPLITS, type SegmentRecords } from './segments';
+import { LAP_SPLITS, SEGMENT_KINDS, SPLITS, type SegmentRecords } from './segments';
 
 const ember = getRoute('emberwood');
 const valley = getRoute('valley');
@@ -41,7 +41,7 @@ describe('route quests', () => {
   it('each full loop of the route is worth 10 XP', () => {
     const { events, q } = ride(0, ember.lengthM * 2 + 100, 50);
     const laps = events.filter((e) => e.kind === 'lap');
-    expect(laps).toEqual([
+    expect(laps).toMatchObject([
       { kind: 'lap', lap: 1, xp: LAP_XP },
       { kind: 'lap', lap: 2, xp: LAP_XP },
     ]);
@@ -145,5 +145,59 @@ describe('sprints', () => {
     const half = ride(dash.startM - 20, dash.startM + 100, 12, emptyQuests(), none(), '2026-12-17', valley);
     expect(half.q.attempt).toMatchObject({ id: dash.id });
     expect(pauseQuests(valley, half.q).events[0]).toMatchObject({ kind: 'segmentCancelled', segKind: 'sprint', segId: dash.id });
+  });
+});
+
+describe('timed laps', () => {
+  const L = valley.lengthM;
+  const lapsOf = (events: QuestEvent[]) => events.flatMap((e) => (e.kind === 'lap' ? [e] : []));
+
+  it('times every lap from the start line, the first from the start of the ride, with its average power', () => {
+    const { events, recs, q } = ride(0, L * 2 + 50, 10, undefined, undefined, undefined, valley, 220);
+    const laps = lapsOf(events);
+    expect(laps).toHaveLength(2);
+    for (const l of laps) {
+      expect(l.time!.sec).toBeCloseTo(L / 10, 0);
+      expect(l.time!.avgW).toBeCloseTo(220, -1);
+    }
+    expect(recs[valley.lap.id]).toMatchObject({ count: 2, bestSec: laps[0].time!.sec });
+    expect(recs[valley.lap.id].bestSplits).toHaveLength(LAP_SPLITS + 1);
+    expect(q.segments.filter((s) => s.kind === 'lap')).toHaveLength(2);
+    // the third is under way
+    expect(q.lap!.startD).toBe(2 * L);
+  });
+
+  it('beating your best lap earns extra, on top of what every lap does', () => {
+    const first = ride(0, L, 10, undefined, undefined, undefined, valley);
+    const [l] = lapsOf(ride(0, L, 11, undefined, first.recs, undefined, valley).events);
+    expect(l).toMatchObject({ xp: LAP_XP + SEGMENT_KINDS.lap.bestXp, time: { best: true, prevBestSec: L / 10 } });
+    const [slow] = lapsOf(ride(0, L, 9, undefined, first.recs, undefined, valley).events);
+    expect(slow).toMatchObject({ xp: LAP_XP, time: { best: false } });
+  });
+
+  it('the sprints and climbs in it are timed all the same', () => {
+    const { q } = ride(0, L, 10, undefined, undefined, undefined, valley);
+    expect(q.segments.map((s) => s.kind)).toEqual(['sprint', 'sprint', 'sprint', 'lap']);
+  });
+
+  it('stopping costs time but does not cancel it, unlike a sprint', () => {
+    const half = ride(0, dash.startM + 100, 10, undefined, undefined, undefined, valley);
+    expect(half.q.attempt).not.toBeNull();
+    const stopped = stoppedFor(pauseQuests(valley, half.q).quests, 90);
+    expect(stopped.attempt).toBeNull();
+    let q = stopped;
+    let sec = half.sec;
+    const events: QuestEvent[] = [];
+    for (let d = dash.startM + 100; d < L; d += 10, sec += 1) {
+      const step = advanceQuests(valley, q, {}, { prevD: d, nextD: d + 10, prevSec: sec, nextSec: sec + 1 }, '2026-12-17');
+      q = step.quests;
+      events.push(...step.events);
+    }
+    expect(lapsOf(events)[0].time!.sec).toBeCloseTo(L / 10 + 90, 0);
+  });
+
+  it('a lap joined partway round is counted but not timed', () => {
+    const [l] = lapsOf(ride(3000, L + 10, 10, undefined, undefined, undefined, valley).events);
+    expect(l).toEqual({ kind: 'lap', lap: 1, xp: LAP_XP });
   });
 });

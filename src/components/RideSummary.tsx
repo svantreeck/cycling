@@ -43,11 +43,11 @@ export function RideSummaryCard() {
   );
 }
 
-/** The route part of a ride: where, how many laps, waystones lit, and climbs and sprints timed. */
+/** The route part of a ride: where, how many laps, waystones lit, and climbs, sprints and laps timed. */
 function RouteResults({ route: rr }: { route: NonNullable<RideSummary['route']> }) {
   const route = getRoute(rr.id);
   const name = (id: string) => route.segments.find((s) => s.id === id)?.name ?? id;
-  const finished = KIND_ORDER.flatMap((kind) => rr.segments.filter((s) => s.kind === kind));
+  const finished = KIND_ORDER.flatMap((kind) => rr.segments.filter((s) => s.kind === kind).map((s, i) => ({ ...s, name: kind === 'lap' ? `Lap ${i + 1}` : name(s.id) })));
   return (
     <div className="route-results">
       <div className="route-results-head">
@@ -67,8 +67,9 @@ function RouteResults({ route: rr }: { route: NonNullable<RideSummary['route']> 
         const kind = SEGMENT_KINDS[s.kind];
         return (
           <div key={i} className="route-seg">
-            {kind.icon} {name(s.id)} <strong>{segClock(s.sec, s.kind)}</strong>
+            {kind.icon} {s.name} <strong>{segClock(s.sec, s.kind)}</strong>
             {kind.allOut && !!s.peakW && <span className="muted small">peak {s.peakW} W</span>}
+            {s.kind === 'lap' && !!s.avgW && <span className="muted small">{s.avgW} W average</span>}
             {s.best && <span className="pill gold-pill">New best</span>}
           </div>
         );
