@@ -540,7 +540,9 @@ input[type='range'] { padding: 0; }
 .rv-menu hr { border: 0; border-top: 1px solid var(--edge); margin: 6px 4px; width: auto; }
 
 /* toasts, banners, overlays */
-.rv-toast { position: absolute; top: 46%; left: 50%; transform: translateX(-50%); background: rgba(42, 30, 8, 0.9); border: 1px solid var(--gold); color: var(--gold); padding: 8px 16px; border-radius: 12px; text-align: center; animation: rv-pop 0.35s ease-out; white-space: nowrap; }
+.rv-toast { position: absolute; top: 38%; left: 50%; transform: translateX(-50%); color: #fff; padding: 8px 16px; text-align: center; animation: rv-pop 0.35s ease-out; white-space: nowrap; text-shadow: 0 1px 3px rgba(14, 9, 26, 0.85), 0 2px 14px rgba(14, 9, 26, 0.6); }
+/* no box: a soft shade that fades out behind the words, like the power readout's */
+.rv-toast::before { content: ''; position: absolute; inset: -45% -22%; z-index: -1; background: radial-gradient(ellipse closest-side, rgba(14, 9, 26, 0.62) 0%, rgba(14, 9, 26, 0.36) 50%, transparent 100%); }
 .rv-toast.big { padding: 12px 22px; }
 /* step tips (First Spin, ramp test warm-up): bottom centre, between the character sheet and the minimap */
 .rv-tip { position: absolute; bottom: 16px; left: 452px; right: 212px; max-width: 520px; margin: 0 auto; display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; animation: rv-in 0.3s ease-out; }
@@ -549,8 +551,8 @@ input[type='range'] { padding: 0; }
 .rv-tip-close { margin-left: auto; flex: none; background: none; border: 0; color: var(--muted); cursor: pointer; width: 36px; height: 36px; margin: -8px -8px -8px 0; display: grid; place-items: center; }
 @media (orientation: portrait), (max-width: 1000px) { .rv-tip { bottom: 170px; left: 16px; right: 16px; } }
 .rv-toast-title { font-weight: 800; letter-spacing: 0.5px; }
-.rv-toast.big .rv-toast-title { font-family: var(--serif); font-size: 1.35rem; }
-.rv-toast-sub { font-size: 0.85rem; color: var(--gold-soft); margin-top: 2px; }
+.rv-toast.big .rv-toast-title { font-family: var(--serif); font-size: 1.7rem; color: var(--gold); }
+.rv-toast-sub { font-size: 0.95rem; font-weight: 600; margin-top: 2px; }
 @keyframes rv-pop { from { transform: translateX(-50%) scale(0.85); opacity: 0; } }
 .rv-banner { position: absolute; top: 16px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; background: #3a1822; border: 1px solid #7a2e3e; color: #ffd0d0; padding: 8px 8px 8px 16px; border-radius: 12px; font-weight: 700; z-index: 2; }
 .rv-overlay { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(10, 6, 20, 0.45); padding: 16px; overflow: auto; z-index: 3; }
@@ -599,19 +601,21 @@ input[type='range'] { padding: 0; }
 .route-seg { display: flex; align-items: center; gap: 8px; }
 
 /* climbs and sprints: heads-up, countdown, then the clock and the gap to your best (last in the power readout's column) */
-.rv-seg { --seg: var(--gold); margin-top: 14px; text-align: center; white-space: nowrap; text-shadow: none; padding: 6px 18px 8px; border-radius: 12px; background: rgba(14, 9, 26, 0.72); border: 1px solid color-mix(in srgb, var(--seg) 55%, transparent); box-shadow: 0 4px 18px rgba(0, 0, 0, 0.35); }
+.rv-seg { --seg: var(--gold); position: relative; margin-top: 14px; text-align: center; white-space: nowrap; padding: 6px 18px 8px; text-shadow: 0 1px 3px rgba(14, 9, 26, 0.85), 0 2px 14px rgba(14, 9, 26, 0.6); }
+/* on top of the readout's own shade, so a light one */
+.rv-seg::before { content: ''; position: absolute; inset: -20% -15%; z-index: -1; background: radial-gradient(ellipse closest-side, rgba(14, 9, 26, 0.34) 0%, rgba(14, 9, 26, 0.2) 50%, transparent 100%); }
 .rv-seg.sprint { --seg: #43d17a; }
 .rv-seg-name { font-size: 0.85rem; font-weight: 700; letter-spacing: 0.3px; color: color-mix(in srgb, var(--seg) 45%, #fff); }
 .rv-seg-name strong { font-family: var(--serif); font-size: 1rem; color: #fff; }
-.rv-seg-sub { font-size: 0.8rem; color: var(--muted); }
+.rv-seg-sub { font-size: 0.85rem; font-weight: 600; color: #fff; }
 .rv-seg-time { font-size: 2.4rem; font-weight: 800; line-height: 1.05; color: #fff; font-variant-numeric: tabular-nums; }
 .rv-seg-gap { font-size: 0.95rem; font-weight: 700; color: var(--muted); }
 .rv-lap-gap { font-weight: 700; white-space: nowrap; }
 .rv-seg-gap.ahead, .rv-lap-gap.ahead { color: #43d17a; }
 .rv-seg-gap.behind, .rv-lap-gap.behind { color: #ff6b6b; }
-.rv-seg.count { background: none; border: none; box-shadow: none; text-shadow: 0 2px 12px rgba(0, 0, 0, 0.7); }
+.rv-seg.count { text-shadow: 0 2px 12px rgba(0, 0, 0, 0.7); }
 /* in a workout: one quiet line */
-.rv-seg.compact { margin-top: 10px; padding: 3px 12px; border-radius: 999px; font-size: 0.9rem; font-weight: 600; color: color-mix(in srgb, var(--seg) 45%, #fff); }
+.rv-seg.compact { margin-top: 10px; padding: 3px 12px; font-size: 0.9rem; font-weight: 600; color: color-mix(in srgb, var(--seg) 45%, #fff); }
 .rv-seg.compact strong { color: #fff; font-variant-numeric: tabular-nums; margin-left: 4px; }
 .rv-seg.compact .rv-seg-gap { font-size: 0.9rem; }
 .rv-seg-count { font-size: 4.2rem; font-weight: 900; line-height: 1; color: var(--seg); animation: rv-count 0.9s ease-out both; }
