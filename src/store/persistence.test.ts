@@ -1,11 +1,26 @@
-import { STORAGE_KEY, defaultProfile, importProfile, loadProfile, migrate, saveProfile } from './persistence';
+import { vi } from 'vitest';
+import { hasTrack, saveTrack, TRACKS_KEY } from '../strava/track';
+import { STORAGE_KEY, defaultProfile, importProfile, loadProfile, migrate, readProfile, saveProfile, storageProtected, UNREADABLE_PREFIX, unreadableCopy } from './persistence';
 
 class MemStorage {
   m = new Map<string, string>();
+  /** characters it can hold */
+  constructor(private room = Infinity) {}
+  get length() {
+    return this.m.size;
+  }
+  key(i: number) {
+    return [...this.m.keys()][i] ?? null;
+  }
+  removeItem(k: string) {
+    this.m.delete(k);
+  }
   getItem(k: string) {
     return this.m.get(k) ?? null;
   }
   setItem(k: string, v: string) {
+    const others = [...this.m].reduce((n, [key, val]) => n + (key === k ? 0 : val.length), 0);
+    if (others + v.length > this.room) throw new DOMException('full', 'QuotaExceededError');
     this.m.set(k, v);
   }
 }
@@ -51,5 +66,77 @@ describe('persistence', () => {
 
   it('rejects non-profile imports', () => {
     expect(() => importProfile('{"hello":1}')).toThrow();
+  });
+});
+
+describe('when saving or reading goes wrong', () => {
+  beforeEach(() => void vi.spyOn(console, 'warn').mockImplementation(() => {}));
+  afterEach(() => void vi.restoreAllMocks());
+  const store = (room?: number) => new MemStorage(room) as unknown as Storage;
+  const size = JSON.stringify(defaultProfile()).length;
+  const track = (rideId: string, n = 40) => ({ rideId, startedAt: 0, points: Array.from({ length: n }, (_, sec) => ({ sec, power: 200, cadence: 90, speedKph: 30, distanceM: sec })) });
+
+  it('full storage gives up the oldest ride tracks to save the profile, and no more than it needs', () => {
+    const probe = store();
+    saveTrack(track('a'), probe);
+    const one = probe.getItem(TRACKS_KEY)!.length;
+    const st = store(size + one * 2);
+    for (const id of ['a', 'b']) saveTrack(track(id), st);
+    st.setItem('other', 'x'.repeat(50));
+    expect(saveProfile(defaultProfile(), st)).toBe(true);
+    expect(loadProfile(st)).toEqual(defaultProfile());
+    expect(hasTrack('a', st)).toBe(false);
+    expect(hasTrack('b', st)).toBe(true);
+  });
+
+  it("says so when the profile can't be saved, and leaves the tracks and the last save alone", () => {
+    const st = store(size + 3000);
+    saveProfile(defaultProfile(), st);
+    saveTrack(track('a'), st);
+    const before = [st.getItem(STORAGE_KEY), st.getItem(TRACKS_KEY)];
+    expect(before[1]).not.toBeNull();
+    expect(saveProfile({ ...defaultProfile(), name: 'x'.repeat(5000) }, st)).toBe(false);
+    expect([st.getItem(STORAGE_KEY), st.getItem(TRACKS_KEY)]).toEqual(before);
+  });
+
+  it('keeps a profile it cannot read, even after the fresh one is saved', () => {
+    for (const raw of ['{"name":"Steve","rides":[', '"text"', '[]', '{"rides":{}}', '{"levels":null}']) {
+      const st = store();
+      st.setItem(STORAGE_KEY, raw);
+      const { profile, unreadable } = readProfile(st);
+      expect(unreadable).toBe(true);
+      expect(profile).toEqual(defaultProfile());
+      saveProfile(profile, st);
+      expect(unreadableCopy(st)).toBe(raw);
+      // and only complains the once
+      expect(readProfile(st).unreadable).toBe(false);
+    }
+  });
+
+  it('keeps it even when storage is full', () => {
+    const raw = `{"name":"${'x'.repeat(1000)}`;
+    const st = store(raw.length + 10);
+    st.setItem(STORAGE_KEY, raw);
+    expect(readProfile(st).unreadable).toBe(true);
+    expect(unreadableCopy(st)).toBe(raw);
+  });
+
+  it('a first visit is not a problem', () => {
+    const st = store();
+    expect(readProfile(st)).toEqual({ profile: defaultProfile(), unreadable: false });
+    expect(unreadableCopy(st)).toBeNull();
+    expect(st.length).toBe(0);
+    expect(UNREADABLE_PREFIX.startsWith(STORAGE_KEY)).toBe(true);
+  });
+
+  it('asks the browser to protect the data only when told to, and copes with browsers that cannot', async () => {
+    const storage = { persisted: vi.fn(async () => false), persist: vi.fn(async () => true) };
+    vi.stubGlobal('navigator', { storage });
+    expect(await storageProtected(false)).toBe(false);
+    expect(storage.persist).not.toHaveBeenCalled();
+    expect(await storageProtected(true)).toBe(true);
+    vi.stubGlobal('navigator', {});
+    expect(await storageProtected(true)).toBe(false);
+    vi.unstubAllGlobals();
   });
 });

@@ -39,8 +39,9 @@ import {
   defaultProfile,
   exportProfile,
   importProfile,
-  loadProfile,
+  readProfile,
   saveProfile,
+  storageProtected,
   type Profile,
   type RideSummary,
 } from './persistence';
@@ -117,6 +118,12 @@ interface GameState {
   trainer: Trainer | null;
   conn: ConnStatus;
   error: string | null;
+  /** the last save didn't go through, so progress would be lost on closing the app */
+  saveFailed: boolean;
+  /** the saved profile couldn't be read when the app opened, and was kept aside */
+  unreadable: boolean;
+  /** the browser has promised not to clear our data by itself */
+  storageSafe: boolean;
   sample: TrainerSample | null;
   ride: LiveRide | null;
   lastRide: RideSummary | null;
@@ -195,6 +202,9 @@ interface GameState {
   exportJson(): string;
   resetProfile(): void;
   clearError(): void;
+  dismissStorageNotice(): void;
+  /** Ask the browser not to clear our data by itself, once there are rides to lose. */
+  protectStorage(): Promise<void>;
   connectMockController(): Promise<void>;
   /** Connect a Zwift Click/Ride/Play directly. If one is already connected, adds another side. */
   connectZwiftClick(name?: string): Promise<void>;
@@ -263,6 +273,7 @@ export function backfillMetrics(profile: Profile, storage: Storage | undefined =
 
 let unsubs: Unsubscribe[] = [];
 let lastSave = 0;
+let lastSaveOk = true;
 /** Second-by-second track of the current ride (kept outside the store: it grows every second). */
 let track = new TrackRecorder();
 /** a reading older than this is treated as no heart rate (strap off, or out of range) */
@@ -283,8 +294,12 @@ const GRADE_REFRESH_MS = 1000;
 
 export const useGame = create<GameState>((set, get) => {
   const persist = (profile: Profile) => {
-    saveProfile(profile);
+    const ok = saveProfile(profile);
     lastSave = Date.now();
+    // tell the rider when it changes, not on every try, so a dismissed warning stays away
+    if (ok !== lastSaveOk) set({ saveFailed: !ok });
+    lastSaveOk = ok;
+    return ok;
   };
 
   const sendCommands = (cmds: TrainerCommand[]) => {
@@ -579,7 +594,8 @@ export const useGame = create<GameState>((set, get) => {
     }
   };
 
-  const initialProfile = backfillMetrics(loadProfile());
+  const loaded = readProfile();
+  const initialProfile = backfillMetrics(loaded.profile);
 
   return {
     profile: initialProfile,
@@ -587,6 +603,9 @@ export const useGame = create<GameState>((set, get) => {
     trainer: null,
     conn: 'disconnected',
     error: null,
+    saveFailed: false,
+    unreadable: loaded.unreadable,
+    storageSafe: false,
     sample: null,
     ride: null,
     lastRide: null,
@@ -727,8 +746,10 @@ export const useGame = create<GameState>((set, get) => {
         next = { ...profile, rides: [...profile.rides, summary], stats };
         if (track.points.length) saveTrack({ rideId: summary.id, startedAt: ride.startedAt, points: track.points });
       }
-      persist(next);
-      set((s) => ({ ride: null, workoutMap: null, profile: next, lastRide: summary, celebrations: [...s.celebrations, ...statCelebrations] }));
+      // a ride that couldn't be saved is worth a warning even if an earlier one was dismissed
+      const saveFailed = !persist(next);
+      set((s) => ({ ride: null, saveFailed, workoutMap: null, profile: next, lastRide: summary, celebrations: [...s.celebrations, ...statCelebrations] }));
+      void get().protectStorage();
     },
 
     startChallenge: (id, routeId) => {
@@ -864,6 +885,10 @@ export const useGame = create<GameState>((set, get) => {
     },
 
     clearError: () => set({ error: null }),
+
+    dismissStorageNotice: () => set((s) => (s.saveFailed ? { saveFailed: false } : { unreadable: false })),
+
+    protectStorage: async () => set({ storageSafe: await storageProtected(get().profile.rides.length > 0) }),
 
     connectMockController: () => attachController(new MockController()),
 

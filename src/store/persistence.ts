@@ -4,6 +4,7 @@ import { isRouteId, type RouteId } from '../game/routes';
 import type { RideMetrics } from '../game/rideMetrics';
 import { emptyStats, type Stats } from '../game/stats';
 import { initialLevelState, type LevelState } from '../game/xp';
+import { dropOldestTrack, TRACKS_KEY } from '../strava/track';
 
 export type SpeedUnit = 'kmh' | 'mph';
 /** How height and weight are shown and entered (stored as cm and kg either way). */
@@ -169,22 +170,98 @@ function cleanSettings(s: Settings, d: Settings): Settings {
   };
 }
 
-export function loadProfile(storage: Storage | undefined = globalThis.localStorage): Profile {
-  try {
-    const s = storage?.getItem(STORAGE_KEY);
-    return s ? migrate(JSON.parse(s)) : defaultProfile();
-  } catch (e) {
-    console.warn('Failed to load profile, starting fresh', e);
-    return defaultProfile();
+const isQuotaError = (e: unknown) => e instanceof Error && (e.name === 'QuotaExceededError' || e.name === 'NS_ERROR_DOM_QUOTA_REACHED');
+
+/**
+ * Store a value, making room when storage is full by deleting ride tracks, oldest first: they're by far the biggest
+ * thing kept, and only needed to export a ride. False when it couldn't be stored; the tracks are then left alone.
+ */
+function storeWithRoom(storage: Storage, key: string, value: string): boolean {
+  let tracks: string | null = null;
+  for (;;) {
+    try {
+      storage.setItem(key, value);
+      return true;
+    } catch (e) {
+      try {
+        tracks ??= storage.getItem(TRACKS_KEY);
+        if (isQuotaError(e) && dropOldestTrack(storage)) continue;
+        if (tracks) storage.setItem(TRACKS_KEY, tracks);
+      } catch {
+        // storage is off altogether: nothing more to try
+      }
+      console.warn(`Failed to save ${key}`, e);
+      return false;
+    }
   }
 }
 
-export function saveProfile(p: Profile, storage: Storage | undefined = globalThis.localStorage) {
-  const trimmed = { ...p, rides: p.rides.slice(-MAX_RIDES) };
+/** Could this parsed value be a saved profile? The parts the app can't start without must have the right shape. */
+function looksLikeProfile(raw: unknown): boolean {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return false;
+  const p = raw as Partial<Profile>;
+  return (p.rides === undefined || Array.isArray(p.rides)) && (p.levels === undefined || (typeof p.levels === 'object' && p.levels !== null));
+}
+
+/** Saved data that couldn't be read is kept under this, plus when it was found. */
+export const UNREADABLE_PREFIX = `${STORAGE_KEY}.unreadable.`;
+
+/**
+ * Read the saved profile. One that can't be read is moved aside, never overwritten, and a fresh one starts;
+ * `unreadable` then says so.
+ */
+export function readProfile(storage: Storage | undefined = globalThis.localStorage): { profile: Profile; unreadable: boolean } {
+  let raw: string | null | undefined;
   try {
-    storage?.setItem(STORAGE_KEY, JSON.stringify(trimmed));
+    raw = storage?.getItem(STORAGE_KEY);
   } catch (e) {
-    console.warn('Failed to save profile', e);
+    console.warn('Storage is not available', e);
+  }
+  if (!raw || !storage) return { profile: defaultProfile(), unreadable: false };
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!looksLikeProfile(parsed)) throw new Error('Not a profile');
+    return { profile: migrate(parsed), unreadable: false };
+  } catch (e) {
+    console.warn('Failed to load profile, keeping it aside and starting fresh', e);
+    // out of its old place first, so there is always room for it in the new one
+    storage.removeItem(STORAGE_KEY);
+    if (!storeWithRoom(storage, `${UNREADABLE_PREFIX}${Date.now()}`, raw)) storeWithRoom(storage, STORAGE_KEY, raw);
+    return { profile: defaultProfile(), unreadable: true };
+  }
+}
+
+export const loadProfile = (storage: Storage | undefined = globalThis.localStorage): Profile => readProfile(storage).profile;
+
+/** The most recent saved data that couldn't be read, exactly as it was, or null. */
+export function unreadableCopy(storage: Storage | undefined = globalThis.localStorage): string | null {
+  try {
+    if (!storage) return null;
+    const keys = Array.from({ length: storage.length }, (_, i) => storage.key(i)!).filter((k) => k.startsWith(UNREADABLE_PREFIX));
+    const latest = keys.sort().at(-1);
+    return latest ? storage.getItem(latest) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Save the profile. False when it couldn't be: the rider needs to know, since closing the app would lose it. */
+export function saveProfile(p: Profile, storage: Storage | undefined = globalThis.localStorage): boolean {
+  const trimmed = { ...p, rides: p.rides.slice(-MAX_RIDES) };
+  return !!storage && storeWithRoom(storage, STORAGE_KEY, JSON.stringify(trimmed));
+}
+
+/**
+ * Whether the browser has promised not to clear our data by itself (when the device runs low on space, say). `ask`
+ * requests that promise: most browsers decide by how much the app is used, Firefox asks the rider.
+ */
+export async function storageProtected(ask: boolean): Promise<boolean> {
+  try {
+    const s = globalThis.navigator?.storage;
+    if (!s?.persisted) return false;
+    return (await s.persisted()) || (ask && (await s.persist()));
+  } catch {
+    return false;
   }
 }
 

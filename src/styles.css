@@ -91,6 +91,9 @@ input[type='range'] { padding: 0; }
 
 .banner { background: rgba(255, 170, 60, 0.14); border: 1px solid rgba(255, 170, 60, 0.35); color: #ffd59a; padding: 10px 12px; border-radius: 10px; margin-bottom: 10px; width: 100%; }
 .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); padding: 12px 18px; border-radius: 12px; z-index: 50; cursor: pointer; max-width: 90vw; }
+/* above everything, first-run setup included; at the top, clear of the finish panel's button */
+.storage-notice { position: fixed; top: 76px; left: 50%; transform: translateX(-50%); width: min(520px, calc(100vw - 32px)); z-index: 150; background: #4a1f25; border: 1px solid #8c3a44; border-radius: 12px; padding: 14px 18px; box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5); }
+.storage-notice p { margin: 6px 0 12px; font-size: 0.92rem; }
 .toast.error { background: #4a1f25; border: 1px solid #8c3a44; }
 
 /* xp bar */

@@ -1,4 +1,5 @@
 import { challengeById } from '../game/challenges';
+import { saveFile } from '../saveFile';
 import type { RideSummary } from '../store/persistence';
 import { buildTcx } from './tcx';
 import { loadTrack } from './track';
@@ -32,31 +33,10 @@ export function rideTcx(r: RideSummary): string | null {
   return buildTcx(track, { kj: r.kj, notes: `${rideTitle(r)}. ${rideNotes(r)}` });
 }
 
-/**
- * Save the ride's TCX file. On touch devices (iPad) the share sheet is used where available, since a plain
- * download link may do nothing there; "Save to Files" then makes it uploadable.
- */
+/** Save the ride's TCX file. False when its track is no longer stored. */
 export async function exportRide(r: RideSummary): Promise<boolean> {
   const tcx = rideTcx(r);
   if (!tcx) return false;
-  const name = rideFileName(r);
-  const file = new File([tcx], name, { type: 'application/vnd.garmin.tcx+xml' });
-  const touch = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
-  if (touch && navigator.canShare?.({ files: [file] })) {
-    try {
-      await navigator.share({ files: [file], title: rideTitle(r) });
-      return true;
-    } catch (e) {
-      if (e instanceof DOMException && e.name === 'AbortError') return true;
-      // fall through to a download
-    }
-  }
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(file);
-  a.download = name;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  await saveFile(new File([tcx], rideFileName(r), { type: 'application/vnd.garmin.tcx+xml' }), rideTitle(r));
   return true;
 }

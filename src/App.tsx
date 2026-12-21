@@ -7,6 +7,7 @@ import { trainingLoad, type TrainingLoad } from './game/coach';
 import { ConnectionChip, DevicesModal, MockControllerPad, SimControls } from './components/ConnectPanel';
 import { CelebrationModal } from './components/LevelUpModal';
 import { ProfileScreen } from './components/Profile';
+import { StorageNotices } from './components/StorageNotices';
 import { StatsPanel } from './components/StatsPanel';
 import { TodayCard } from './components/TodayCard';
 import { WeekCard } from './components/WeekCard';
@@ -69,6 +70,7 @@ export default function App() {
   // Reconnect the trainer and shifters from last time, where the browser allows it without a prompt.
   useEffect(() => {
     void useGame.getState().autoConnect();
+    void useGame.getState().protectStorage();
   }, []);
   const { screen, setScreen, error, clearError, profile, ride, run } = useGame();
   // during a ride the scene has the whole screen; the corner menu leads back to the other tabs
@@ -96,6 +98,9 @@ export default function App() {
             {error} <span className="muted">(dismiss)</span>
           </div>
         )}
+
+        {/* not mid-ride: it can wait for the finish panel */}
+        {!riding && <StorageNotices />}
 
         <main>
           {screen === 'home' && <Home />}

@@ -94,6 +94,15 @@ export function saveTrack(track: Track, storage: Storage | undefined = globalThi
   }
 }
 
+/** Delete the oldest kept track, to make room for something that matters more. False when there are none left. */
+export function dropOldestTrack(storage: Storage | undefined = globalThis.localStorage): boolean {
+  const all = readAll(storage);
+  if (!all.length) return false;
+  if (all.length === 1) storage?.removeItem(TRACKS_KEY);
+  else storage?.setItem(TRACKS_KEY, JSON.stringify(all.slice(1)));
+  return true;
+}
+
 export function loadTrack(rideId: string, storage: Storage | undefined = globalThis.localStorage): Track | null {
   const t = readAll(storage).find((x) => x.rideId === rideId);
   if (!t) return null;

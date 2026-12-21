@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { AVATAR_TIERS, unlockedKitColors } from '../game/avatarTiers';
+import { saveBackup, saveUnreadable } from '../saveFile';
 import { useGame } from '../store/gameStore';
-import { CLIMB_FEEL_STEPS, type Settings } from '../store/persistence';
+import { CLIMB_FEEL_STEPS, unreadableCopy, type Settings } from '../store/persistence';
 import { cmToFtIn, ftInToCm, kgToLb, lbToKg, speedLabel } from '../units';
 import { roman } from '../game/challenges';
 import { GOALS } from '../game/coach';
@@ -27,7 +28,7 @@ const PROFILE_TABS: { id: ProfileTab; label: string }[] = [
 let lastTab: ProfileTab = 'rider';
 
 export function ProfileScreen() {
-  const { profile, updateProfile, exportJson, importJson, resetProfile } = useGame();
+  const { profile, updateProfile, exportJson, importJson, resetProfile, storageSafe } = useGame();
   const [tab, setTab] = useState<ProfileTab>(lastTab);
   const pickTab = (t: ProfileTab) => {
     lastTab = t;
@@ -38,15 +39,7 @@ export function ProfileScreen() {
   const [editingPlan, setEditingPlan] = useState(false);
   const level = profile.levels.level;
   const colors = unlockedKitColors(level);
-
-  const download = () => {
-    const blob = new Blob([exportJson()], { type: 'application/json' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = `cadence-quest-${new Date().toISOString().slice(0, 10)}.json`;
-    a.click();
-    URL.revokeObjectURL(a.href);
-  };
+  const oldData = tab === 'settings' ? unreadableCopy() : null;
 
   return (
     <div className="profile">
@@ -211,10 +204,11 @@ export function ProfileScreen() {
           <div className="card">
             <h3>Save data</h3>
             <p className="muted small">
-              Progress is saved in this browser's local storage. Clearing your browser data deletes it, so export a backup now and then.
+              Progress is saved in this browser's local storage. Clearing your browser data deletes it, so export a backup now and then.{' '}
+              {storageSafe ? 'The browser has agreed not to clear it by itself.' : 'The browser may also clear it by itself, for example when the device runs low on space.'}
             </p>
             <div className="row">
-              <button className="btn" onClick={download}>
+              <button className="btn" onClick={() => void saveBackup(exportJson())}>
                 Export backup
               </button>
               <button className="btn" onClick={() => fileRef.current?.click()}>
@@ -239,6 +233,11 @@ export function ProfileScreen() {
               >
                 Reset progress
               </button>
+              {oldData && (
+                <button className="btn" onClick={() => void saveUnreadable(oldData)}>
+                  Save unreadable old data
+                </button>
+              )}
             </div>
           </div>
 

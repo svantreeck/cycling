@@ -80,6 +80,10 @@ Everything stays in your browser's local storage. There are no accounts, servers
 data deletes your progress, so use **Profile → Export backup** now and then. Nothing is uploaded anywhere unless you
 upload a ride file yourself.
 
+The app asks the browser not to clear your data by itself, and **Profile → Settings** says whether it agreed. If
+progress can't be saved, the app tells you so you can export a backup first. When storage fills up, the recordings used
+for `.tcx` exports are dropped, oldest first, before anything else.
+
 ## Development
 
 You need Node 24 or later.
