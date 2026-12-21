@@ -186,7 +186,7 @@ export class World {
       this.scene.add(orb);
       this.orbs.push(orb);
     }
-    // "this is you", for the high cameras
+    // "this is you", for the helicopter camera
     const cone = new THREE.ConeGeometry(0.9, 1.6, 4);
     cone.rotateX(Math.PI);
     this.marker = new THREE.Mesh(cone, new THREE.MeshBasicMaterial({ color: '#ffd54f', fog: false }));
@@ -644,8 +644,6 @@ export class World {
       return p;
     };
     switch (mode) {
-      case 'chase':
-        return { pos: pt(d - 7.5, 0, 2.7), look: pt(d + 14, 0, 1.0), fov: 58 };
       case 'flow':
         // a little higher and further back than 'low', so the trail on the walls stays in view
         return { pos: pt(d - 11, 0, 2.3), look: pt(d + 30, 0, 1.4), fov: 64 };
@@ -653,8 +651,6 @@ export class World {
         return { pos: pt(d - 5.5, 0.35, 1.35), look: pt(d + 45, 0, 1.1), fov: 68 };
       case 'heli':
         return { pos: pt(d - 26, 18, 22), look: pt(d + 8, 0, 0), fov: 50 };
-      case 'diorama':
-        return { pos: pt(d - 95, 48, 52), look: pt(d + 70, 0, 4), fov: 40 };
     }
   }
 
@@ -683,7 +679,7 @@ export class World {
       ((orb.children[0] as THREE.Mesh).material as THREE.MeshBasicMaterial).color.set(s.powerColor);
     });
     for (const b of this.beacons) b.rotation.y += dt * 1.2;
-    this.marker.visible = this.opts.camera === 'diorama' || this.opts.camera === 'heli';
+    this.marker.visible = this.opts.camera === 'heli';
     this.marker.position.set(p.x, p.y + 4.2 + Math.sin(this.time * 3) * 0.3, p.z);
     this.marker.rotation.y += dt * 2;
     this.clouds.position.x += dt * 1.5;

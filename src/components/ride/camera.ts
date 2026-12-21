@@ -2,7 +2,7 @@
 import { CAMERA_MODES, type CameraMode } from '../../settings';
 import { useGame } from '../../store/gameStore';
 
-export const CAMERA_NAMES: Record<CameraMode, string> = { flow: 'Flow', low: 'Low', chase: 'Chase', heli: 'Helicopter', diorama: 'Diorama' };
+export const CAMERA_NAMES: Record<CameraMode, string> = { flow: 'Flow', low: 'Low', heli: 'Helicopter' };
 
 /** On to the next camera, and remember it. */
 export function nextCamera() {

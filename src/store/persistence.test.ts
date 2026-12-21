@@ -56,6 +56,8 @@ describe('persistence', () => {
     expect(kept.settings).toMatchObject({ climbFeel: 0.75, graphics: 'low', sky: 'day' });
     const bad = migrate({ settings: { climbFeel: 3, graphics: 'ultra', sky: 'night', camera: 'tv' }, lastRoute: 'moon' });
     expect(bad.settings).toMatchObject({ climbFeel: 0.5, graphics: 'auto', sky: 'dusk', camera: 'flow' });
+    // a camera that's since been removed
+    expect(migrate({ settings: { camera: 'diorama' } }).settings.camera).toBe('flow');
     expect(bad.lastRoute).toBeUndefined();
     expect(bad.segments).toEqual({});
     // the ghost is on unless it's been turned off

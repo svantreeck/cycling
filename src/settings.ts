@@ -6,7 +6,7 @@ export type GraphicsQuality = 'auto' | 'low';
 /** Sky for the 3D ride scene. */
 export type SkyTheme = 'dusk' | 'day';
 /** 3D ride camera, in the order the camera button cycles through them. */
-export const CAMERA_MODES = ['flow', 'low', 'chase', 'heli', 'diorama'] as const;
+export const CAMERA_MODES = ['flow', 'low', 'heli'] as const;
 export type CameraMode = (typeof CAMERA_MODES)[number];
 
 export interface Settings {
