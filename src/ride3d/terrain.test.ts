@@ -1,5 +1,5 @@
 import { getRoute, routeAt, ROUTE_IDS } from '../game/routes';
-import { DIP_FULL_M, gridHeightAt, peaksFor, ROAD_DIP_M, Terrain, terrainGrid } from './terrain';
+import { DIP_FULL_M, gridHeightAt, ROAD_DIP_M, Terrain, terrainGrid } from './terrain';
 import { GRID_HIGH_M, GRID_LOW_M } from './world';
 
 describe.each(ROUTE_IDS)('%s terrain', (id) => {
@@ -77,16 +77,5 @@ describe.each(ROUTE_IDS)('%s terrain', (id) => {
     expect(a.dx * b.dx + a.dz * b.dz).toBeGreaterThan(0.999);
     expect(Math.abs(a.grade - b.grade)).toBeLessThan(0.3);
     expect(Math.abs(a.y - b.y)).toBeLessThan(0.2);
-  });
-
-  it('keeps every background peak well clear of the road', () => {
-    let seed = 99;
-    const rand = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
-    for (const pk of peaksFor(terrain, rand)) {
-      let nearest = Infinity;
-      for (let i = 0; i < route.xs.length; i += 4) nearest = Math.min(nearest, Math.hypot(route.xs[i] - pk.x, route.zs[i] - pk.z));
-      // the cone's base edge is over a kilometre from the nearest road
-      expect(nearest - pk.radius).toBeGreaterThan(1000);
-    }
   });
 });

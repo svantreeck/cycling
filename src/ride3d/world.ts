@@ -12,10 +12,12 @@ import { SEGMENT_KINDS } from '../game/segments';
 import type { CameraMode, SkyTheme } from '../settings';
 import { blocked, crowdZones, hidesLandmark, planLandmarks, POND_BANK_M, type Placed } from './landmarkPlan';
 import { Landmarks } from './landmarks';
+import { buildHorizon } from './horizon';
+import { bareness, CHARACTER, evergreen, LEAVES_TO, LOOK, snowiness, treeHeight, treeShare, type SceneLook } from './looks';
 import { ghostCadence, type GhostState } from './ghost';
 import { GhostModel } from './ghostModel';
 import { RiderModel } from './rider';
-import { DIP_FULL_M, peaksFor, Terrain, terrainGrid } from './terrain';
+import { DIP_FULL_M, Terrain, terrainGrid } from './terrain';
 import { canopy, Forest, pickWood, WOODS, type TreeSpec } from './trees';
 import { wallHeight, type TrailPt, type WallSeg } from './walls';
 
@@ -56,14 +58,12 @@ export const TRAIL_FADE_M = 80;
 /** the solid part of a wall dissolves much sooner, so it never washes over the camera */
 const WALL_FADE_M = 4;
 const ROAD_HALF = 3.5;
+/** high ground on an alpine route: heath and scree, then snow, blue enough to look white in the warm light */
+const BARE = '#8b8680';
+const SNOW = '#dde9ff';
 /** terrain mesh spacing (m) */
 export const GRID_HIGH_M = 16;
 export const GRID_LOW_M = 24;
-
-const THEMES = {
-  day: { skyTop: '#4f9fe0', skyMid: '#a6d1ee', horizon: '#dcebf2', sun: '#fff3dc', sunI: 2.2, hemiSky: '#cfe8ff', hemiGround: '#5b6b3a', hemiI: 1.1, fogFar: 2300, grass: '#6fae4f', plain: '#6f9a55', rock: '#7d8a96', cloud: '#ffffff', cloudGlow: '#40464f' },
-  dusk: { skyTop: '#1d1f4a', skyMid: '#8b4a7c', horizon: '#ffa868', sun: '#ffb27a', sunI: 1.9, hemiSky: '#8a7bd0', hemiGround: '#3a2a35', hemiI: 0.9, fogFar: 2000, grass: '#5f8a46', plain: '#4b5a3c', rock: '#5a4f6e', cloud: '#ffd2bd', cloudGlow: '#b0607a' },
-};
 
 /** seeded random so every load builds the same world */
 function rng(seed: number) {
@@ -129,6 +129,9 @@ export class World {
   readonly plan: Placed[];
   private landmarks: Landmarks;
   private forest!: Forest;
+  private look: SceneLook;
+  /** does the ground change with height, from forest to snow (looks.ts)? */
+  private alpine: boolean;
   private time = 0;
   quality: Quality;
 
@@ -148,20 +151,22 @@ export class World {
     this.plan = planLandmarks(route, this.terrain);
     for (const p of this.plan) if (p.kind === 'pond') this.terrain.addBasin({ x: p.x, z: p.z, r: p.size!, level: p.level!, bank: POND_BANK_M });
 
-    const t = THEMES[opts.theme];
+    this.alpine = CHARACTER[route.id].alpine;
+    const t = (this.look = LOOK[route.id][opts.theme]);
     this.scene.background = canvasTexture(4, 256, (g) => {
       const grad = g.createLinearGradient(0, 0, 0, 256);
       grad.addColorStop(0, t.skyTop);
-      grad.addColorStop(0.55, t.skyMid);
-      grad.addColorStop(1, t.horizon);
+      // the sky fills the whole view, and the horizon is about half way down it
+      grad.addColorStop(0.3, t.skyMid);
+      grad.addColorStop(0.52, t.horizon);
       g.fillStyle = grad;
       g.fillRect(0, 0, 4, 256);
     });
-    this.scene.fog = new THREE.Fog(t.horizon, 90, t.fogFar);
+    this.scene.fog = new THREE.Fog(t.fog, t.fogNear, t.fogFar);
     this.scene.add(new THREE.HemisphereLight(t.hemiSky, t.hemiGround, t.hemiI));
     // two shadow maps fitted to the view, a sharp one up close and a wide one beyond it, fading out at SHADOW_FAR_M
     this.sun = new SunLight(t.sun, t.sunI);
-    this.sun.position.set(60, 110, -40);
+    this.sun.position.set(...t.sunAt);
     this.sun.castShadow = !low;
     this.sun.shadow.mapSize.set(SHADOW_MAP_PX, SHADOW_MAP_PX);
     this.sun.shadow.camera.far = SHADOW_FAR_M;
@@ -170,7 +175,8 @@ export class World {
     this.buildTerrain();
     this.buildRoad();
     this.buildTrees();
-    this.buildMountains();
+    const { horizon } = CHARACTER[route.id];
+    this.scene.add(buildHorizon(horizon, this.terrain, route.def.scenery.hills, t.far, rng(99)));
     this.buildMarkers();
     this.clouds = this.buildClouds();
     this.landmarks = new Landmarks({ route, terrain: this.terrain, plan: this.plan, dusk: opts.theme === 'dusk', low });
@@ -213,16 +219,17 @@ export class World {
 
   private buildTerrain() {
     const tr = this.terrain;
-    const t = THEMES[this.opts.theme];
+    const t = this.look;
     const grid = terrainGrid(tr, this.opts.quality === 'low' ? GRID_LOW_M : GRID_HIGH_M);
     const { cols, rows, heights, dists, step: STEP } = grid;
     const rand = rng(7);
-    const grassA = new THREE.Color(this.opts.theme === 'day' ? t.grass : this.route.def.scenery.grass);
-    const grassB = new THREE.Color('#3f7a3a');
-    const autumn = new THREE.Color('#b9853a');
+    const grassA = new THREE.Color(t.grass);
+    const grassB = new THREE.Color(t.high);
+    const patch = new THREE.Color(t.patch);
     const rock = new THREE.Color('#8a8276');
-    const snow = new THREE.Color('#f3f5f9');
-    const verge = new THREE.Color('#8f9a63');
+    const snow = new THREE.Color(SNOW);
+    const bare = new THREE.Color(BARE);
+    const verge = new THREE.Color(t.verge);
     const snowLine = this.route.maxY + 170;
     const mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
     const TILE = 48;
@@ -246,7 +253,14 @@ export class World {
             else {
               const rise = Math.max(0, Math.min(1, (y - this.route.minY) / 250));
               c.copy(grassA).lerp(grassB, rise * 0.8 + rand() * 0.2);
-              if (rand() < 0.25) c.lerp(autumn, 0.35);
+              if (rand() < t.patchShare) c.lerp(patch, 0.4);
+            }
+            if (this.alpine) {
+              const up = this.climbed(y);
+              c.lerp(bare, bareness(up) * (0.55 + rand() * 0.35));
+              // a ragged edge to the snow
+              c.lerp(snow, snowiness(up + (rand() - 0.5) * 0.16) * 0.97);
+              // crags on the mountains around, higher than the road ever goes
               if (dist > 250 && y > this.route.maxY + 60) c.lerp(rock, Math.min(1, (y - this.route.maxY - 60) / 80));
               if (y > snowLine) c.lerp(snow, Math.min(1, (y - snowLine) / 40));
             }
@@ -296,22 +310,29 @@ export class World {
     return g;
   }
 
+  /** how far up a height is between the lowest point of the road (0) and the highest (1); it can go past both */
+  private climbed(y: number) {
+    return (y - this.route.minY) / (this.route.maxY - this.route.minY);
+  }
+
   private buildRoad() {
+    const t = this.look;
     // verges: from the road edge down to the ground, which dips beside the road (terrain.ts), tucked just under it
-    const vergeMat = new THREE.MeshLambertMaterial({ color: '#7d8a55', side: THREE.DoubleSide, flatShading: true });
+    const vergeMat = new THREE.MeshLambertMaterial({ color: this.alpine ? '#ffffff' : t.shoulder, vertexColors: this.alpine, side: THREE.DoubleSide, flatShading: true });
     for (const sgn of [-1, 1]) {
       const g = this.loopStrip(sgn * ROAD_HALF, sgn * DIP_FULL_M, 0.03);
       const pos = g.getAttribute('position') as THREE.BufferAttribute;
       for (let i = 1; i < pos.count; i += 2) pos.setY(i, this.terrain.heightAt(pos.getX(i), pos.getZ(i)) - 0.25);
       g.computeVertexNormals();
+      if (this.alpine) g.setAttribute('color', this.shoulderColors(pos));
       const verge = new THREE.Mesh(g, vergeMat);
       verge.receiveShadow = this.opts.quality !== 'low';
       this.scene.add(verge);
     }
-    const road = new THREE.Mesh(this.loopStrip(-ROAD_HALF, ROAD_HALF, 0.05), new THREE.MeshLambertMaterial({ color: '#3d4049', side: THREE.DoubleSide }));
+    const road = new THREE.Mesh(this.loopStrip(-ROAD_HALF, ROAD_HALF, 0.05), new THREE.MeshLambertMaterial({ color: t.road, side: THREE.DoubleSide }));
     road.receiveShadow = this.opts.quality !== 'low';
     this.scene.add(road);
-    const lineMat = new THREE.MeshBasicMaterial({ color: '#e9e7dc', side: THREE.DoubleSide });
+    const lineMat = new THREE.MeshBasicMaterial({ color: t.line, side: THREE.DoubleSide });
     this.scene.add(new THREE.Mesh(this.loopStrip(3.1, 3.25, 0.08), lineMat), new THREE.Mesh(this.loopStrip(-3.25, -3.1, 0.08), lineMat));
     // centre dashes in one geometry (one draw call)
     const pos: number[] = [];
@@ -323,6 +344,40 @@ export class World {
     const dg = new THREE.BufferGeometry();
     dg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     this.scene.add(new THREE.Mesh(dg, lineMat));
+    if (this.alpine) this.buildLeaves();
+  }
+
+  /** An alpine route's shoulders: bare, then snowy, along with the ground beside them. */
+  private shoulderColors(pos: THREE.BufferAttribute) {
+    const [base, bare, snow] = [this.look.shoulder, BARE, SNOW].map((x) => new THREE.Color(x));
+    const c = new THREE.Color();
+    const cols = new Float32Array(pos.count * 3);
+    for (let i = 0; i < pos.count; i++) {
+      const up = this.climbed(pos.getY(i));
+      c.copy(base).lerp(bare, bareness(up)).lerp(snow, snowiness(up) * 0.97);
+      cols.set([c.r, c.g, c.b], i * 3);
+    }
+    return new THREE.BufferAttribute(cols, 3);
+  }
+
+  /** Fallen leaves along both edges of the road, as far up as the autumn trees go. */
+  private buildLeaves() {
+    const rand = rng(61);
+    const N = this.opts.quality === 'low' ? 3500 : 9000;
+    const leaves = new THREE.InstancedMesh(new THREE.CircleGeometry(0.13, 4).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }), N);
+    const tones = ['#c8612f', '#d98c2b', '#a8432c', '#e0a03a'].map((h) => new THREE.Color(h));
+    const m = new THREE.Matrix4();
+    let n = 0;
+    for (let i = 0; i < N; i++) {
+      // thickest at the very edge
+      const p = this.side(rand() * this.route.lengthM, (rand() < 0.5 ? -1 : 1) * (ROAD_HALF - 0.05 - rand() ** 2 * 1.3), 0.1);
+      const [turn, tone] = [rand() * Math.PI * 2, tones[Math.floor(rand() * tones.length)]];
+      if (this.climbed(p.y) > LEAVES_TO) continue;
+      leaves.setMatrixAt(n, m.makeRotationY(turn).setPosition(p));
+      leaves.setColorAt(n++, tone);
+    }
+    leaves.count = n;
+    this.scene.add(leaves);
   }
 
   /** where the crowds stand (landmarks.ts), which trees and rocks keep clear of */
@@ -341,18 +396,27 @@ export class World {
     const rand = rng(42);
     const N = this.opts.quality === 'low' ? 2800 : 6400;
     const woods = WOODS[r.id];
+    const evergreens = woods.filter((w) => w.kind === 'pine' || w.kind === 'spruce');
+    const snow = new THREE.Color(SNOW);
     const trees: TreeSpec[] = [];
     const plant = (d: number, l: number, wood = pickWood(woods, rand())) => {
       if (hidesLandmark(r, this.plan, d, l)) return;
       const { x, z } = this.side(d, l);
-      const h = 5 + rand() * 9;
+      const y = tr.heightAt(x, z);
+      const up = this.alpine ? this.climbed(y) : 0;
+      if (this.alpine) {
+        if (rand() > treeShare(up)) return;
+        if (!evergreens.includes(wood) && rand() < evergreen(up)) wood = pickWood(evergreens, rand());
+      }
+      const h = (5 + rand() * 9) * treeHeight(up);
       const girth = 0.9 + rand() * 0.25;
       const w = canopy(wood.kind, h, girth);
       // keep the whole canopy off the road (and on a loop, off every stretch of it, not just the one it was placed by)
       if (!tr.clearOfRoad(x, z, ROAD_HALF + 1 + w)) return;
       if (blocked(this.plan, x, z, w + 2) || this.inCrowd(d, l - Math.sign(l) * w)) return;
       const color = new THREE.Color(wood.colors[Math.floor(rand() ** 1.4 * wood.colors.length)]);
-      trees.push({ kind: wood.kind, x, y: tr.heightAt(x, z), z, h, girth, rot: rand() * Math.PI * 2, color });
+      color.lerp(snow, snowiness(up) * 0.7);
+      trees.push({ kind: wood.kind, x, y, z, h, girth, rot: rand() * Math.PI * 2, color });
     };
     // half stand anywhere, thinning out away from the road; the rest grow in groves near it, between the landmarks
     for (let tries = 0; trees.length < N / 2 && tries < N * 2; tries++) plant(rand() * r.lengthM, (rand() < 0.5 ? -1 : 1) * (9 + rand() ** 1.6 * 320));
@@ -375,7 +439,8 @@ export class World {
     const m = new THREE.Matrix4();
     const q = new THREE.Quaternion();
     const R = 520;
-    const rocks = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), new THREE.MeshLambertMaterial({ color: '#8d877c', flatShading: true }), R);
+    const rocks = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), new THREE.MeshLambertMaterial({ flatShading: true }), R);
+    const [stone, c] = [new THREE.Color('#8d877c'), new THREE.Color()];
     let nr = 0;
     for (let tries = 0; nr < R && tries < R * 3; tries++) {
       const d = rand() * r.lengthM;
@@ -385,32 +450,14 @@ export class World {
       if (!tr.clearOfRoad(p.x, p.z, 5 + s)) continue;
       if (blocked(this.plan, p.x, p.z, s + 1) || this.inCrowd(d, l - Math.sign(l) * s)) continue;
       q.setFromEuler(new THREE.Euler(rand() * 3, rand() * 3, rand() * 3));
-      m.compose(new THREE.Vector3(p.x, tr.heightAt(p.x, p.z), p.z), q, new THREE.Vector3(s, s * 0.7, s));
+      const y = tr.heightAt(p.x, p.z);
+      m.compose(new THREE.Vector3(p.x, y, p.z), q, new THREE.Vector3(s, s * 0.7, s));
+      rocks.setColorAt(nr, c.copy(stone).lerp(snow, this.alpine ? snowiness(this.climbed(y)) * 0.6 : 0));
       rocks.setMatrixAt(nr++, m);
     }
     rocks.count = nr;
     rocks.castShadow = this.opts.quality !== 'low';
     this.scene.add(rocks);
-  }
-
-  /** Far peaks on the horizon, standing on the plain outside the modelled ground (so never near the road). */
-  private buildMountains() {
-    const tr = this.terrain;
-    const rand = rng(99);
-    const t = THEMES[this.opts.theme];
-    const rockMat = new THREE.MeshLambertMaterial({ color: t.rock, flatShading: true });
-    const snowMat = new THREE.MeshLambertMaterial({ color: '#f4f6fa', flatShading: true });
-    const scale = this.route.def.scenery.hills;
-    for (const pk of peaksFor(tr, rand)) {
-      const H = pk.height * Math.max(0.7, scale);
-      const m = new THREE.Mesh(new THREE.ConeGeometry(pk.radius, H, 6 + Math.floor(rand() * 3)), rockMat);
-      m.position.set(pk.x, tr.plainY + H / 2 - 2, pk.z);
-      m.rotation.y = rand() * 3;
-      const cap = new THREE.Mesh(new THREE.ConeGeometry(pk.radius * 0.26, H * 0.26, m.geometry.parameters.radialSegments), snowMat);
-      cap.position.y = H / 2 - H * 0.13 + 0.5;
-      m.add(cap);
-      this.scene.add(m);
-    }
   }
 
   /** A sprint on the road: a green start line, green edge lines through it, and a chequered finish line. */
@@ -505,7 +552,7 @@ export class World {
   private buildClouds() {
     const g = new THREE.Group();
     const rand = rng(5);
-    const t = THEMES[this.opts.theme];
+    const t = this.look;
     const mat = new THREE.MeshLambertMaterial({ color: t.cloud, emissive: t.cloudGlow, flatShading: true, transparent: true, opacity: 0.92 });
     const geo = new THREE.IcosahedronGeometry(1, 0);
     const tr = this.terrain;
@@ -514,7 +561,7 @@ export class World {
       c.position.set(tr.minX + rand() * (tr.maxX - tr.minX), this.route.maxY + 420 + rand() * 200, tr.minZ + rand() * (tr.maxZ - tr.minZ));
       for (let k = 0; k < 4; k++) {
         const b = new THREE.Mesh(geo, mat);
-        const s = 18 + rand() * 22;
+        const s = (18 + rand() * 22) * t.cloudSize;
         b.scale.set(s * 1.6, s * 0.7, s);
         b.position.set((k - 1.5) * s * 1.1, rand() * 6, rand() * 10);
         c.add(b);

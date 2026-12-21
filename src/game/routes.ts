@@ -31,8 +31,8 @@ export interface RouteDef {
   segments: Omit<Segment, 'id'>[];
   /** altitude at the start line (m) */
   baseAltM: number;
-  /** how the region looks: far hills' size (1 = normal) and grass (its trees are in ride3d/trees.ts) */
-  scenery: { hills: number; grass: string };
+  /** how big the region's far hills are (1 = normal); its colours are in ride3d/looks.ts and its trees in ride3d/trees.ts */
+  scenery: { hills: number };
 }
 
 export interface Route {
@@ -79,7 +79,7 @@ export const ROUTE_DEFS: Record<RouteId, RouteDef> = {
       { kind: 'sprint', name: 'Reedbank Sprint', startM: 8250, endM: 8650 },
     ],
     baseAltM: 40,
-    scenery: { hills: 0.6, grass: '#6a9a4a' },
+    scenery: { hills: 0.6 },
   },
   rolling: {
     id: 'rolling',
@@ -105,7 +105,7 @@ export const ROUTE_DEFS: Record<RouteId, RouteDef> = {
       { kind: 'climb', name: 'Thornback Hill', startM: 11_450, endM: 12_750 },
     ],
     baseAltM: 110,
-    scenery: { hills: 1, grass: '#5f8a46' },
+    scenery: { hills: 1 },
   },
   emberwood: {
     id: 'emberwood',
@@ -137,7 +137,7 @@ export const ROUTE_DEFS: Record<RouteId, RouteDef> = {
       { kind: 'sprint', name: 'Cinder Straight', startM: 13_300, endM: 13_600 },
     ],
     baseAltM: 220,
-    scenery: { hills: 1.6, grass: '#6b7a3e' },
+    scenery: { hills: 1.6 },
   },
 };
 

@@ -1,0 +1,124 @@
+/**
+ * What gives each route its own look: the light, sky and ground by day and at dusk, the horizon, and (on Emberwood)
+ * how the mountain changes on the way up. The trees are in trees.ts.
+ */
+import type { RouteId } from '../game/routes';
+import type { SkyTheme } from '../settings';
+import { smooth } from './terrain';
+
+export interface SceneLook {
+  /** the sky from the top of the view down to the horizon */
+  skyTop: string;
+  skyMid: string;
+  horizon: string;
+  fog: string;
+  fogNear: number;
+  fogFar: number;
+  sun: string;
+  sunI: number;
+  /** the direction the sun shines from */
+  sunAt: [number, number, number];
+  hemiSky: string;
+  hemiGround: string;
+  hemiI: number;
+  /** grass beside the road, and higher up the hillsides */
+  grass: string;
+  high: string;
+  /** a second colour on this share of the ground (0…1), in patches */
+  patch: string;
+  patchShare: number;
+  /** the flat land out to the horizon */
+  plain: string;
+  /** the ground right by the road, and the strip that joins it to the road */
+  verge: string;
+  shoulder: string;
+  road: string;
+  line: string;
+  /** the hills or mountains on the horizon */
+  far: string;
+  cloud: string;
+  cloudGlow: string;
+  /** 1 = normal */
+  cloudSize: number;
+}
+
+/** what stands on the horizon: round green hills, long bare ridges or snowy peaks */
+export type HorizonKind = 'hills' | 'ridges' | 'peaks';
+
+export const CHARACTER: Record<RouteId, { horizon: HorizonKind; /** forest at the foot, snow at the top */ alpine: boolean }> = {
+  valley: { horizon: 'hills', alpine: false },
+  rolling: { horizon: 'ridges', alpine: false },
+  emberwood: { horizon: 'peaks', alpine: true },
+};
+
+/*
+ * An alpine route by height, where `up` is 0 at the lowest point of the road and 1 at the highest: autumn forest, then
+ * evergreens, then bare ground with few trees, then snow.
+ */
+/** 0…1: how far evergreens have taken over from the autumn trees */
+export const evergreen = (up: number) => Math.max(0, Math.min(1, (up - 0.45) / 0.2));
+/** 0…1: how bare the ground is */
+export const bareness = (up: number) => smooth((up - 0.5) / 0.28);
+/** 0…1: how snowy it is */
+export const snowiness = (up: number) => smooth((up - 0.78) / 0.2);
+/** the share of trees that still grow there */
+export const treeShare = (up: number) => 1 - 0.72 * smooth((up - 0.5) / 0.45);
+/** how tall they grow, 1 = full height */
+export const treeHeight = (up: number) => 1 - 0.4 * smooth((up - 0.6) / 0.4);
+/** fallen leaves lie up to here */
+export const LEAVES_TO = 0.62;
+
+const valleyGround = { grass: '#5fae4c', high: '#4b9447', patch: '#93c95c', patchShare: 0.25, plain: '#69a659', verge: '#86b45a', shoulder: '#7da655', road: '#4a4e58', line: '#eceadf' };
+const downsGround = { grass: '#a3ad52', high: '#8f9f4a', patch: '#d2bd6c', patchShare: 0.35, plain: '#a0a758', verge: '#bcbd84', shoulder: '#b9b886', road: '#5d5d5f', line: '#f4f1e4' };
+const emberGround = { grass: '#7d9140', high: '#8a7a3e', patch: '#c9702f', patchShare: 0.3, plain: '#76803f', verge: '#94854a', shoulder: '#8f8148', road: '#363840', line: '#eae2cd' };
+
+export const LOOK: Record<RouteId, Record<SkyTheme, SceneLook>> = {
+  valley: {
+    day: {
+      ...valleyGround,
+      skyTop: '#76b1dc', skyMid: '#bfdde8', horizon: '#f6ecd6', fog: '#e6e9dc', fogNear: 60, fogFar: 1700,
+      sun: '#ffe8bf', sunI: 2.1, sunAt: [80, 85, -50],
+      hemiSky: '#dcecf4', hemiGround: '#5f7a45', hemiI: 1.2,
+      far: '#6f9f78', cloud: '#fffaf0', cloudGlow: '#4a4a48', cloudSize: 0.8,
+    },
+    dusk: {
+      ...valleyGround, grass: '#56914b', high: '#3f7347', patch: '#7fa35a', plain: '#4d7050',
+      skyTop: '#2c3a72', skyMid: '#a4749f', horizon: '#ffcfae', fog: '#d8a9a6', fogNear: 60, fogFar: 1700,
+      sun: '#ffc6a0', sunI: 1.8, sunAt: [80, 75, -50],
+      hemiSky: '#b3a8e0', hemiGround: '#46504a', hemiI: 1.25,
+      far: '#55668a', cloud: '#ffd9d2', cloudGlow: '#a0607c', cloudSize: 0.8,
+    },
+  },
+  rolling: {
+    day: {
+      ...downsGround,
+      skyTop: '#2a86de', skyMid: '#86c1f0', horizon: '#e2eff4', fog: '#dbe7ea', fogNear: 140, fogFar: 3300,
+      sun: '#fff6df', sunI: 2.4, sunAt: [55, 120, -40],
+      hemiSky: '#cfe8ff', hemiGround: '#7a7446', hemiI: 1.1,
+      far: '#9aa663', cloud: '#ffffff', cloudGlow: '#484f58', cloudSize: 1.7,
+    },
+    dusk: {
+      ...downsGround, grass: '#8f8a48', high: '#76753f', patch: '#b99a55', plain: '#7a7346', verge: '#9d9562', shoulder: '#988f62', road: '#443f45',
+      skyTop: '#27437f', skyMid: '#c98568', horizon: '#ffd98a', fog: '#e8b67c', fogNear: 120, fogFar: 2900,
+      sun: '#ffcf85', sunI: 2.1, sunAt: [80, 80, -50],
+      hemiSky: '#9a94c8', hemiGround: '#4a3c30', hemiI: 0.95,
+      far: '#86754f', cloud: '#ffe0b0', cloudGlow: '#b8704e', cloudSize: 1.7,
+    },
+  },
+  emberwood: {
+    day: {
+      ...emberGround,
+      skyTop: '#3f86c6', skyMid: '#9cc4da', horizon: '#fbdcae', fog: '#b9cadb', fogNear: 110, fogFar: 2600,
+      sun: '#ffdfae', sunI: 2.7, sunAt: [90, 88, -50],
+      hemiSky: '#cfe0f5', hemiGround: '#7a6a58', hemiI: 1.35,
+      far: '#66738e', cloud: '#fff6ea', cloudGlow: '#7a6e68', cloudSize: 1,
+    },
+    dusk: {
+      ...emberGround, grass: '#6f7a3a', high: '#735f38', patch: '#b05f2c', plain: '#58523a', road: '#2d2b34',
+      skyTop: '#1b1540', skyMid: '#8a3a5c', horizon: '#ff9a52', fog: '#c9785a', fogNear: 90, fogFar: 2100,
+      sun: '#ffb37c', sunI: 2.4, sunAt: [90, 85, -50],
+      hemiSky: '#9a86d6', hemiGround: '#4c3730', hemiI: 1.25,
+      far: '#5a4c74', cloud: '#ffab84', cloudGlow: '#93405a', cloudSize: 1,
+    },
+  },
+};
