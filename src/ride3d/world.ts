@@ -104,7 +104,7 @@ function textTexture(lines: string[], bg: string, fg: string, w = 1024, h = 160,
     g.textAlign = 'center';
     g.textBaseline = 'middle';
     lines.forEach((t, i) => {
-      g.font = `${i === 0 ? 700 : 600} ${i === 0 ? h * 0.42 : h * 0.24}px Georgia, 'Times New Roman', serif`;
+      g.font = `${i === 0 ? 800 : 600} ${i === 0 ? h * 0.42 : h * 0.24}px system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif`;
       g.fillText(t, w / 2, h * (lines.length === 1 ? 0.54 : i === 0 ? 0.38 : 0.78));
     });
   });
