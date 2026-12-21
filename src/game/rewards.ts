@@ -22,7 +22,15 @@ export interface Reward {
   lines: string[];
 }
 
-/** XP for a finished workout (the same every time) or ramp test (less for repeats, more on Today's ride and for a higher FTP). */
+/** The extra XP when this was today's ride, noted in `lines`. */
+function todayExtra(base: number, isBonus: boolean, lines: string[]): number {
+  if (!isBonus) return 0;
+  const extra = Math.round(base * (BONUS_FACTOR - 1));
+  lines.push(`Today's ride bonus ×${BONUS_FACTOR}: +${extra} XP`);
+  return extra;
+}
+
+/** XP for a finished workout (the same every time) or ramp test (less for repeats, more for a higher FTP). Both pay more on today's ride. */
 export function challengeReward({ challenge, result, previousCompletions, isBonus, oldFtp }: RewardInput): Reward {
   if (!result.passed) {
     const what = isTest(challenge) ? 'test XP' : 'workout bonus';
@@ -30,7 +38,8 @@ export function challengeReward({ challenge, result, previousCompletions, isBonu
   }
   if (!isTest(challenge)) {
     // Training is meant to be repeated, so workouts pay full every time.
-    return { xp: challenge.xpReward, lines: [`Workout bonus: ${challenge.xpReward} XP (training load ${challenge.workout.tss} TSS)`] };
+    const lines = [`Workout bonus: ${challenge.xpReward} XP (training load ${challenge.workout.tss} TSS)`];
+    return { xp: challenge.xpReward + todayExtra(challenge.xpReward, isBonus, lines), lines };
   }
   const lines: string[] = [];
   let base = challenge.xpReward;
@@ -40,12 +49,7 @@ export function challengeReward({ challenge, result, previousCompletions, isBonu
   } else {
     lines.push(`First completion: ${base} XP`);
   }
-  if (isBonus) {
-    const bonus = Math.round(base * (BONUS_FACTOR - 1));
-    base += bonus;
-    lines.push(`Today's ride bonus ×${BONUS_FACTOR}: +${bonus} XP`);
-  }
-  let xp = base;
+  let xp = base + todayExtra(base, isBonus, lines);
   if (result.newFtp != null && result.newFtp > oldFtp) {
     const gain = Math.min(FTP_GAIN_XP_CAP, (result.newFtp - oldFtp) * FTP_GAIN_XP_PER_WATT);
     xp += gain;

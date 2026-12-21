@@ -39,6 +39,14 @@ describe('workout rewards', () => {
     expect(challengeReward({ challenge: z2, result: pass, previousCompletions: 0, isBonus: false, oldFtp: 200 }).xp).toBe(z2.xpReward);
     expect(challengeReward({ challenge: z2, result: pass, previousCompletions: 9, isBonus: false, oldFtp: 200 }).xp).toBe(z2.xpReward);
   });
+  it("pays half as much again on today's ride, first time or not", () => {
+    for (const previousCompletions of [0, 9]) {
+      const r = challengeReward({ challenge: z2, result: pass, previousCompletions, isBonus: true, oldFtp: 200 });
+      expect(r.xp).toBe(Math.round(z2.xpReward * 1.5));
+      expect(r.lines).toHaveLength(2);
+    }
+    expect(challengeReward({ challenge: z2, result: { ...pass, passed: false }, previousCompletions: 0, isBonus: true, oldFtp: 200 }).xp).toBe(0);
+  });
   it('pays nothing when ended early', () => {
     expect(challengeReward({ challenge: z2, result: { ...pass, passed: false, aborted: true }, previousCompletions: 0, isBonus: false, oldFtp: 200 }).xp).toBe(0);
   });

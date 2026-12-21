@@ -1,6 +1,7 @@
 import { vi } from 'vitest';
 import type { TrainerSample } from '../ble/trainer';
 import { WORKOUTS } from '../game/challenges';
+import { suggestToday } from '../game/coach';
 
 /** A trainer the test drives by hand. */
 const fake = vi.hoisted(() => {
@@ -120,5 +121,37 @@ describe('the A button on a finished workout', () => {
     A();
     expect(useGame.getState().ride).toBeNull();
     expect(useGame.getState().lastRide).not.toBeNull();
+  });
+});
+
+/** Close every card and end whatever the tests above left running. */
+function clear() {
+  const g = useGame.getState;
+  for (let i = 0; i < 3 && g().run; i++) g().abortChallenge();
+  g().endRide();
+  g().dismissOutcome();
+  g().dismissSummary();
+  while (g().celebrations.length) g().dismissCelebration();
+}
+
+describe("today's ride bonus", () => {
+  it('is paid once a day, for the workout that was offered', () => {
+    clear();
+    vi.setSystemTime(new Date(2026, 11, 19, 18, 0));
+    // today's ride, swapped for this workout
+    useGame.getState().setTodayPick({ suggestionId: suggestToday(useGame.getState().profile).workout.id, workoutId: workout.id });
+    A();
+    const { challenge } = useGame.getState().run!;
+    expect(challenge.id).toBe(workout.id);
+    const finish = () => {
+      useGame.getState().jumpToStep(challenge.steps.length - 1);
+      pedal(challenge.steps.at(-1)!.durationSec + 5);
+      return useGame.getState().outcome!.xp;
+    };
+    expect(finish()).toBe(Math.round(challenge.xpReward * 1.5));
+    expect(useGame.getState().profile.bonusClaimedOn).toBe('2026-12-19');
+    expect(useGame.getState().ride!.challenges.at(-1)!.xp).toBe(Math.round(challenge.xpReward * 1.5));
+    useGame.getState().startChallenge(challenge.id);
+    expect(finish()).toBe(challenge.xpReward);
   });
 });
