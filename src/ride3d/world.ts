@@ -30,6 +30,11 @@ import { wallHeight, type TrailPt, type WallSeg } from './walls';
 
 export type Quality = 'high' | 'low';
 
+/**
+ * Nothing closer to the camera than this is drawn. The smaller it is, the worse far-off heights can be told apart: at 0.1
+ * the lake flickered with the ground under it.
+ */
+const NEAR_M = 0.6;
 /** how far from the camera shadows reach; they fade in over the last few metres, too far off to notice */
 const SHADOW_FAR_M = 200;
 /** each of the two shadow maps is this many pixels square */
@@ -112,7 +117,7 @@ function textTexture(lines: string[], bg: string, fg: string, w = 1024, h = 160,
 export class World {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
-  readonly camera = new THREE.PerspectiveCamera(60, 1, 0.1, 6000);
+  readonly camera = new THREE.PerspectiveCamera(60, 1, NEAR_M, 6000);
   readonly terrain: Terrain;
   private rider: RiderModel;
   private ghost: GhostModel;

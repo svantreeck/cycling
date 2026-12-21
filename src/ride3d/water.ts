@@ -26,18 +26,25 @@ uniform float uTime;
 uniform vec3 uShallow;
 float cell(vec2 p) { p = fract(p * vec2(0.1031, 0.1130)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
 // a random shade for each long triangle of the surface
-float facet(vec2 p) { vec2 q = vec2(p.x + p.y * 0.5, p.y); vec2 c = floor(q); vec2 f = q - c; return cell(c * 2.0 + step(1.0, f.x + f.y)); }`,
+float facet(vec2 p) { vec2 q = vec2(p.x + p.y * 0.5, p.y); vec2 c = floor(q); vec2 f = q - c; return cell(c * 2.0 + step(1.0, f.x + f.y)); }
+// 1 where a triangle covers a good few pixels, down to 0 where it's about to be smaller than one
+float resolved(vec2 p) { return 1.0 - smoothstep(0.25, 0.8, max(length(dFdx(p)), length(dFdy(p)))); }`,
       )
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
 {
-  // fading out far away, where they'd shimmer, and close by, where they'd look like shards
-  float seen = (1.0 - smoothstep(60.0, 260.0, vViewPosition.z)) * (0.3 + 0.7 * smoothstep(8.0, 45.0, vViewPosition.z));
-  float a = facet(vec2((vFlow.x - uTime * ${speed.toFixed(2)}) / 5.0, vFlow.y / 1.5));
-  float b = facet(vec2((vFlow.x - uTime * ${(speed * 1.6).toFixed(2)}) / 3.2 + 40.0, vFlow.y / 1.1 + 9.0));
+  // fading out close by, where they'd look like shards, and each kind where it gets smaller than a pixel and would shimmer
+  float seen = 0.3 + 0.7 * smoothstep(8.0, 45.0, vViewPosition.z);
+  vec2 pa = vFlow.xy / vec2(5.0, 1.5);
+  vec2 pb = vFlow.xy / vec2(3.2, 1.1);
+  float a = mix(0.5, facet(pa - vec2(uTime * ${(speed / 5).toFixed(3)}, 0.0)), resolved(pa));
+  float b = mix(0.1, step(0.9, facet(pb - vec2(uTime * ${((speed * 1.6) / 3.2).toFixed(3)} - 40.0, -9.0))), resolved(pb));
+  // broad, faint ones show from further away
+  vec2 pc = vFlow.xy / vec2(70.0, 45.0);
+  float c = mix(0.5, facet(pc - vec2(uTime * ${(speed / 70).toFixed(4)}, 0.0)), resolved(pc));
   diffuseColor.rgb = mix(diffuseColor.rgb, uShallow, smoothstep(0.55, 1.0, vFlow.z) * 0.75);
-  diffuseColor.rgb *= 1.0 + seen * ((a - 0.5) * 0.2 + step(0.9, b) * 0.5);
+  diffuseColor.rgb *= 1.0 + seen * ((a - 0.5) * 0.2 + b * 0.5) + (c - 0.5) * 0.13;
 }`,
       );
   };
