@@ -1,23 +1,21 @@
 /**
- * Willow Valley's river as you see it, along the course river.ts lays out: the moving water and its two lakes, the
- * bridges that carry the road over it, and the willows, reeds and ducks along its banks.
+ * Willow Valley's river as you see it, along the course river.ts lays out: the moving water (water.ts) and its two
+ * lakes, the bridges that carry the road over it (roadBridges.ts), and the willows, reeds and ducks along its banks.
  */
 import * as THREE from 'three';
 import { routeAt, type Route } from '../game/routes';
-import { BLOB, BOX, CONE4, CYL8, Kit, pick, rng, ROCK, type Col } from './kit';
+import { BLOB, BOX, CONE4, CYL8, Kit, pick, rng, ROCK } from './kit';
 import { blocked, type Placed } from './landmarkPlan';
 import type { Lake, River } from './river';
-import { Sweep } from './sweep';
+import { RoadBridges } from './roadBridges';
 import type { Terrain } from './terrain';
+import { waterMaterial, waterSurface } from './water';
 
 /** things along the banks are drawn in lengths of about this (m), so the graphics card can skip those out of view */
 const PIECE_M = 480;
 /** the water is drawn this far past its edge, into the bank (m) */
 const UNDER_BANK_M = 5;
 
-const STONE = ['#b7ab92', '#aca087', '#c1b69e'];
-const STONE_DARK = '#7f7664';
-const COPING = '#d6ccb4';
 const WOOD = ['#7a5a40', '#86654a', '#6e5039'];
 const WOOD_DARK = '#4d3828';
 
@@ -36,14 +34,13 @@ export class RiverScene {
   readonly group = new THREE.Group();
   private clock = { value: 0 };
   private solid = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
-  private masonry = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide });
-  /** its faces are seen from both sides, so their shadows are cast from a little further back, or they'd speckle themselves */
-  private shade = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 3, polygonOffsetUnits: 8 });
+  private bridges: RoadBridges;
   private ducks?: { mesh: THREE.InstancedMesh; at: { lake: Lake; r: number; a: number; turn: number; bob: number }[] };
 
   constructor(private o: RiverSceneOpts) {
     this.buildWater();
-    o.river.crossings.forEach((c, i) => this.buildBridge(o.terrain.bridges[i], c.d, c.kind));
+    this.bridges = new RoadBridges(o);
+    o.river.crossings.forEach((c, i) => this.group.add(this.bridges.build({ span: o.terrain.bridges[i], over: c.d, kind: c.kind, waterY: o.river.at(c.s).y })));
     this.buildWillows();
     this.buildReeds();
     this.buildStones();
@@ -53,59 +50,10 @@ export class RiverScene {
 
   // ------------------------------------------------------------ water
 
-  /**
-   * Water with streaks of light and shade drifting along it at `speed` m/s. Each point carries `flow`: metres along the
-   * stream and across it, and 0 in the middle to 1 at the edge.
-   */
-  private water(speed: number) {
-    const mat = new THREE.MeshPhongMaterial({ color: this.o.dusk ? '#5c7690' : '#4a94bd', specular: this.o.dusk ? '#ff9f68' : '#8fb4c4', shininess: 60 });
-    const shallow = new THREE.Color(this.o.dusk ? '#8c9a9c' : '#74b7bb');
-    mat.onBeforeCompile = (sh) => {
-      sh.uniforms.uTime = this.clock;
-      sh.uniforms.uShallow = { value: shallow };
-      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 flow;\nvarying vec3 vFlow;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvFlow = flow;');
-      sh.fragmentShader = sh.fragmentShader
-        .replace(
-          '#include <common>',
-          `#include <common>
-varying vec3 vFlow;
-uniform float uTime;
-uniform vec3 uShallow;
-float cell(vec2 p) { p = fract(p * vec2(0.1031, 0.1130)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
-// a random shade for each long triangle of the surface
-float facet(vec2 p) { vec2 q = vec2(p.x + p.y * 0.5, p.y); vec2 c = floor(q); vec2 f = q - c; return cell(c * 2.0 + step(1.0, f.x + f.y)); }`,
-        )
-        .replace(
-          '#include <color_fragment>',
-          `#include <color_fragment>
-{
-  // fading out far away, where they'd shimmer, and close by, where they'd look like shards
-  float seen = (1.0 - smoothstep(60.0, 260.0, vViewPosition.z)) * (0.3 + 0.7 * smoothstep(8.0, 45.0, vViewPosition.z));
-  float a = facet(vec2((vFlow.x - uTime * ${speed.toFixed(2)}) / 5.0, vFlow.y / 1.5));
-  float b = facet(vec2((vFlow.x - uTime * ${(speed * 1.6).toFixed(2)}) / 3.2 + 40.0, vFlow.y / 1.1 + 9.0));
-  diffuseColor.rgb = mix(diffuseColor.rgb, uShallow, smoothstep(0.55, 1.0, vFlow.z) * 0.75);
-  diffuseColor.rgb *= 1.0 + seen * ((a - 0.5) * 0.2 + step(0.9, b) * 0.5);
-}`,
-        );
-    };
-    // each speed is a shader of its own
-    mat.customProgramCacheKey = () => `water ${speed}`;
-    return mat;
-  }
-
   private buildWater() {
-    const { river, low } = this.o;
-    const add = (pos: number[], flow: number[], idx: number[], mat: THREE.Material) => {
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-      g.setAttribute('flow', new THREE.Float32BufferAttribute(flow, 3));
-      g.setAttribute('normal', new THREE.Float32BufferAttribute(pos.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
-      g.setIndex(idx);
-      const m = new THREE.Mesh(g, mat);
-      m.receiveShadow = !low;
-      this.group.add(m);
-    };
-    const stream = this.water(1.5);
+    const { river, low, dusk } = this.o;
+    const add = (pos: number[], flow: number[], idx: number[], mat: THREE.Material) => this.group.add(waterSurface(pos, flow, idx, mat, !low));
+    const stream = waterMaterial({ speed: 1.5, dusk, clock: this.clock });
     const STEP = 6;
     // from a little way into one lake to a little way into the other
     const [from, to] = [river.lakes[0].r * 0.8, river.lengthM - river.lakes[1].r * 0.8];
@@ -131,7 +79,7 @@ float facet(vec2 p) { vec2 q = vec2(p.x + p.y * 0.5, p.y); vec2 c = floor(q); ve
       }
       add(pos, flow, idx, stream);
     }
-    const still = this.water(0.25);
+    const still = waterMaterial({ speed: 0.25, dusk, clock: this.clock });
     for (const l of river.lakes) {
       const [pos, flow, idx]: number[][] = [[l.x, l.level, l.z], [l.x, l.z, 0], []];
       const N = 48;
@@ -148,138 +96,6 @@ float facet(vec2 p) { vec2 q = vec2(p.x + p.y * 0.5, p.y); vec2 c = floor(q); ve
       }
       add(pos, flow, idx, still);
     }
-  }
-
-  // ------------------------------------------------------------ bridges
-
-  private buildBridge([a, b]: [number, number], over: number, kind: 'timber' | 'stone') {
-    const t = new Sweep({ at: (d) => routeAt(this.o.route, d) });
-    // on to firm ground at both ends
-    const ends: [number, number] = [a - 6, b + 6];
-    if (kind === 'stone') this.stoneBridge(t, ends, over);
-    else this.timberBridge(t, ends);
-    const m = t.build(this.masonry)!;
-    m.castShadow = m.receiveShadow = !this.o.low;
-    m.customDepthMaterial = this.shade;
-    this.group.add(m);
-  }
-
-  private roadY(d: number) {
-    return routeAt(this.o.route, d).y;
-  }
-
-  private groundAt(d: number, l: number) {
-    const p = routeAt(this.o.route, d);
-    return this.o.ground(p.x - p.dz * l, p.z + p.dx * l);
-  }
-
-  /** a block standing on the ground under the road, `half` long and `wide` to each side of `l`, up to `hi` below the road */
-  private block(t: Sweep, d: number, l: number, half: number, wide: number, lo: number, hi: number, color: Col) {
-    const c = [[-half, l - wide], [half, l - wide], [half, l + wide], [-half, l + wide], [-half, l - wide]] as const;
-    for (let k = 0; k < 4; k++) t.face(t.point(d + c[k][0], c[k][1], lo), t.point(d + c[k + 1][0], c[k + 1][1], lo), t.point(d + c[k][0], c[k][1], hi), t.point(d + c[k + 1][0], c[k + 1][1], hi), color);
-    t.face(t.point(d - half, l - wide, hi), t.point(d + half, l - wide, hi), t.point(d - half, l + wide, hi), t.point(d + half, l + wide, hi), color);
-  }
-
-  /** Low stone arches from bank to bank, an odd number so that one spans the middle of the river. */
-  private stoneBridge(t: Sweep, [from, to]: [number, number], over: number) {
-    const W = 4.15;
-    const PIER = 1.7;
-    const CROWN = 0.95;
-    const side = Math.max(over - from, to - over);
-    const n = Math.max(1, Math.round((side / 11.5 - 0.5))) * 2 + 1;
-    const len = (side * 2) / n;
-    const start = over - side;
-    const water = this.o.river.at(this.o.river.sAt(over)).y;
-    for (let i = 0; i < n; i++) {
-      const [a, b] = [start + i * len, start + (i + 1) * len];
-      const mid = (a + b) / 2;
-      const r = len / 2 - PIER / 2;
-      // half an ellipse: as tall as there's room for
-      const rise = Math.min(r, Math.max(1.2, this.roadY(mid) - CROWN - water - 0.7));
-      const N = 14;
-      const curve = (k: number, grow = 0): [number, number] => {
-        const an = (k / N) * Math.PI;
-        const s = mid - Math.cos(an) * (r + grow);
-        return [s, this.roadY(s) - CROWN - rise + Math.sin(an) * (rise + grow)];
-      };
-      for (let k = 0; k < N; k++) {
-        const [[s0, y0], [s1, y1]] = [curve(k), curve(k + 1)];
-        for (const g of [-1, 1]) {
-          t.face(t.point(s0, g * W, y0), t.point(s1, g * W, y1), t.point(s0, g * W, this.roadY(s0)), t.point(s1, g * W, this.roadY(s1)), STONE[(k * 5 + i) % 3]);
-          // the ring of long stones round the arch
-          const [[m0, v0], [m1, v1]] = [curve(k, 0.5), curve(k + 1, 0.5)];
-          t.face(t.point(s0, g * (W + 0.08), y0), t.point(s1, g * (W + 0.08), y1), t.point(m0, g * (W + 0.08), v0), t.point(m1, g * (W + 0.08), v1), k % 2 ? COPING : '#c4b99f');
-        }
-        t.face(t.point(s0, -W, y0), t.point(s1, -W, y1), t.point(s0, W, y0), t.point(s1, W, y1), STONE_DARK);
-      }
-    }
-    for (let i = 0; i <= n; i++) {
-      const d = start + i * len;
-      const foot = Math.min(this.groundAt(d, -W), this.groundAt(d, 0), this.groundAt(d, W)) - 1.5;
-      this.block(t, d, 0, PIER / 2, W, foot, this.roadY(d) - 0.05, STONE[i % 3]);
-      if (i === 0 || i === n) continue;
-      // a pointed cutwater on each side, splitting the stream, with a sloping cap
-      const top = Math.max(water + 1.3, this.roadY(d) - 3.1);
-      for (const g of [-1, 1]) {
-        const [l0, l1] = [g * W, g * (W + 1.5)];
-        const q = (s: number, l: number, y: number) => t.point(d + s, l, y);
-        for (const e of [-1, 1]) {
-          t.face(q(e * (PIER / 2 + 0.15), l0, foot), q(0, l1, foot), q(e * (PIER / 2 + 0.15), l0, top), q(0, l1, top), STONE[(i + 1) % 3]);
-          t.face(q(e * (PIER / 2 + 0.15), l0, top), q(0, l1, top), q(0, l0, top + 1.1), q(0, l0, top + 1.1), COPING);
-        }
-      }
-    }
-    // the parapets, on a string course, with a coping and a pillar at each end
-    const end = start + n * len;
-    for (const g of [-1, 1]) {
-      const at = (l: number) => g * l;
-      t.carry(start, end, [[at(3.4), 0.02], [at(3.72), 0.02]], [STONE_DARK]);
-      t.carry(start, end, [[at(W), -0.38], [at(W + 0.14), -0.3], [at(W + 0.14), -0.06], [at(W), 0]], [COPING]);
-      t.carry(start, end, [[at(3.72), 0], [at(3.72), 0.72]], [STONE[1]], 3);
-      t.carry(start, end, [[at(W), 0], [at(W), 0.72]], [STONE[0]], 3);
-      t.carry(start, end, [[at(3.66), 0.7], [at(3.66), 0.88], [at(W + 0.08), 0.88], [at(W + 0.08), 0.7]], [COPING]);
-      for (const d of [start, end]) {
-        const y = this.roadY(d);
-        this.block(t, d, at(3.98), 0.5, 0.42, y - 2.4, y + 1.15, STONE[2]);
-        this.block(t, d, at(3.98), 0.6, 0.52, y + 1.15, y + 1.35, COPING);
-      }
-    }
-  }
-
-  /** A low timber bridge on rows of piles, with a railing each side. */
-  private timberBridge(t: Sweep, [from, to]: [number, number]) {
-    const n = Math.round((to - from) / 6.5);
-    const len = (to - from) / n;
-    // beams under the edges of the road, and a boarded kerb
-    for (const g of [-1, 1]) {
-      const at = (l: number) => g * l;
-      t.carry(from, to, [[at(4.05), -0.12], [at(4.05), -0.78], [at(3.6), -0.78], [at(3.6), -0.12]], [WOOD[0], WOOD_DARK, WOOD_DARK]);
-      for (let d = from; d < to - 0.4; d += 0.8) t.face(t.point(d, at(3.42), 0.02 + this.roadY(d)), t.point(d + 0.76, at(3.42), 0.02 + this.roadY(d)), t.point(d, at(4.15), 0.02 + this.roadY(d)), t.point(d + 0.76, at(4.15), 0.02 + this.roadY(d)), WOOD[Math.round(d * 7) % 3]);
-      t.carry(from, to, [[at(4.15), 0.02], [at(4.15), -0.14]], [WOOD_DARK]);
-    }
-    t.carry(from, to, [[-3.6, -0.3], [3.6, -0.3]], [WOOD_DARK]);
-    for (let i = 0; i <= n; i++) {
-      const d = from + i * len;
-      const y = this.roadY(d);
-      const feet = [-3.5, 0, 3.5].map((l) => this.groundAt(d, l) - 1);
-      t.beam(t.point(d, -4.3, y - 0.98), t.point(d, 4.3, y - 0.98), 0.42, WOOD[1]);
-      [-3.5, 0, 3.5].forEach((l, k) => t.beam(t.point(d, l * 1.04, feet[k]), t.point(d, l, y - 0.8), 0.44, WOOD[(i + k) % 3]));
-      // crossed braces where there's height for them
-      if (y - Math.max(...feet) > 3) {
-        t.beam(t.point(d + 0.25, -3.5, y - 1.2), t.point(d + 0.25, 0, y - 2.7), 0.2, WOOD[2]);
-        t.beam(t.point(d + 0.25, 3.5, y - 1.2), t.point(d + 0.25, 0, y - 2.7), 0.2, WOOD[2]);
-      }
-      for (const g of [-1, 1]) t.beam(t.point(d, g * 4.02, y - 0.7), t.point(d, g * 4.02, y + 1.12), 0.24, WOOD[0]);
-    }
-    for (let i = 0; i < n; i++)
-      for (const g of [-1, 1]) {
-        const [a, b] = [from + i * len, from + (i + 1) * len];
-        const mid = (a + b) / 2;
-        const p = (d: number, up: number) => t.point(d, g * 4.02, this.roadY(d) + up);
-        t.beam(p(mid, -0.4), p(mid, 1.0), 0.16, WOOD[1]);
-        t.beam(p(a, 1.05), p(b, 1.05), 0.18, WOOD[1]);
-        t.beam(p(a, 0.55), p(b, 0.55), 0.12, WOOD[2]);
-      }
   }
 
   // ------------------------------------------------------------ along the banks
@@ -472,7 +288,7 @@ float facet(vec2 p) { vec2 q = vec2(p.x + p.y * 0.5, p.y); vec2 c = floor(q); ve
   }
 
   dispose() {
-    this.shade.dispose();
+    this.bridges.dispose();
   }
 }
 
