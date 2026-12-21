@@ -18,6 +18,28 @@ export function crisp<M extends THREE.Material>(mat: M): M {
   return mat;
 }
 
+/**
+ * Ground by water: crisp, with sand along the water's edge and mud under it, their edges following the height of the
+ * ground (`above`, metres over the water at each corner) rather than its triangles.
+ */
+export function shoreline<M extends THREE.Material>(mat: M): M {
+  crisp(mat);
+  const base = mat.onBeforeCompile;
+  mat.onBeforeCompile = (sh, renderer) => {
+    base.call(mat, sh, renderer);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float above;\nvarying float vAbove;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvAbove = above;');
+    sh.uniforms.uSand = { value: new THREE.Color('#cdbd8e') };
+    sh.uniforms.uMud = { value: new THREE.Color('#77754f') };
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vAbove;\nuniform vec3 uSand;\nuniform vec3 uMud;')
+      // each triangle's own shade carries on into its sand
+      .replace('#include <color_fragment>', '#include <color_fragment>\nif (vAbove < 0.34) diffuseColor.rgb = (vAbove < -0.3 ? uMud : uSand) * (0.86 + 0.5 * vColor.g);');
+  };
+  // or it would share crisp's shader, which three.js tells apart by the function above
+  mat.customProgramCacheKey = () => 'shoreline';
+  return mat;
+}
+
 interface Flora {
   /** grass colours; lighter than the ground, or it wouldn't show */
   grass: string[];

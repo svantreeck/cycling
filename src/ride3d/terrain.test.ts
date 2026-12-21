@@ -26,6 +26,8 @@ describe.each(ROUTE_IDS)('%s terrain', (id) => {
     for (let d = 0; d < route.lengthM; d += 25) {
       for (const l of [-DIP_FULL_M, DIP_FULL_M]) {
         const s = side(d, l);
+        // the ground falls away to the river by its bridges
+        if (terrain.river && terrain.river.bridgeDist(s.x, s.z) < 75) continue;
         const gap = terrain.heightAt(s.x, s.z) - s.y;
         expect(gap).toBeGreaterThan(-ROAD_DIP_M - 0.6);
         expect(gap).toBeLessThan(0);

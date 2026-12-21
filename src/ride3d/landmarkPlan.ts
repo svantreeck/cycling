@@ -105,7 +105,6 @@ export const SCENERY: Record<RouteId, RouteScenery> = {
       { kind: 'sheep', d: 1700, side: 1, off: 44 },
       { kind: 'flowers', d: 2050, side: -1, off: 40 },
       { kind: 'cows', d: 2350, side: 1, off: 42 },
-      { kind: 'pond', d: 2700, side: -1, off: 100, size: 45 },
       { kind: 'horses', d: 3150, side: 1, off: 38 },
       { kind: 'village', d: 3700, side: -1, off: 48 },
       { kind: 'chapel', d: 4150, side: 1, off: 26 },
@@ -114,7 +113,6 @@ export const SCENERY: Record<RouteId, RouteScenery> = {
       { kind: 'flowers', d: 5000, side: -1, off: 40 },
       { kind: 'farm', d: 5500, side: -1, off: 42 },
       { kind: 'orchard', d: 5950, side: 1, off: 40 },
-      { kind: 'pond', d: 6400, side: -1, off: 92, size: 38 },
       { kind: 'cows', d: 6700, side: 1, off: 42 },
       { kind: 'sheep', d: 7050, side: -1, off: 44 },
       { kind: 'windmill', d: 7400, side: 1, off: 24 },
@@ -143,6 +141,7 @@ export const SCENERY: Record<RouteId, RouteScenery> = {
       { kind: 'flowers', d: 5700, side: 1, off: 40 },
       { kind: 'windmill', d: 5820, side: -1, off: 24 },
       { kind: 'campsite', d: 6200, side: 1, off: 32 },
+      { kind: 'horses', d: 6450, side: -1, off: 38 },
       { kind: 'orchard', d: 6700, side: -1, off: 40 },
       { kind: 'village', d: 7000, side: 1, off: 48 },
       { kind: 'chapel', d: 7300, side: -1, off: 26 },
@@ -334,6 +333,10 @@ export interface Placed {
 export const ROAD_CLEAR_M = 10;
 /** room between a landmark and a railway's track (m) */
 export const RAIL_CLEAR_M = 9;
+/** and the middle of a bridge over it, so the bridge can be seen (m) */
+const BRIDGE_CLEAR_M = 34;
+/** room between a landmark and a river's edge (m) */
+export const RIVER_CLEAR_M = 7;
 /** trees leave this much of the roadside open before a landmark, so it's seen coming (m) */
 const SIGHT_M = 70;
 /** stay this far inside the modelled ground, before it flattens into the plain (m) */
@@ -361,6 +364,8 @@ export function planLandmarks(route: Route, terrain: Terrain, specs = SCENERY[ro
         if (Math.min(x - terrain.minX, terrain.maxX - x, z - terrain.minZ, terrain.maxZ - z) < EDGE_M + r) continue;
         if (!terrain.clearOfRoad(x, z, r + (pond ? POND_ROAD_CLEAR_M : ROAD_CLEAR_M))) continue;
         if ((terrain.rail?.nearest(x, z)?.dist ?? Infinity) < r + RAIL_CLEAR_M) continue;
+        if ((terrain.water(x, z)?.edge ?? Infinity) < r + RIVER_CLEAR_M) continue;
+        if (terrain.river && terrain.river.bridgeDist(x, z) < r + BRIDGE_CLEAR_M) continue;
         if (out.some((o) => Math.hypot(o.x - x, o.z - z) < o.r + r + 6)) continue;
         // the lowest ground under it; a pond's water sits at the middle height round its rim, for the least digging
         const ring: number[] = [];

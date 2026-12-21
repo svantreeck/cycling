@@ -3,6 +3,7 @@ import { useMemo } from 'react';
 import { elevationAhead, lapPos, routeAt, SAMPLE_M, segmentsOf, type Route } from '../../game/routes';
 import { SEGMENT_KINDS, type SegmentKind } from '../../game/segments';
 import { railFor, trainNow } from '../../ride3d/rail';
+import { riverFor } from '../../ride3d/river';
 import { gradeColor } from '../../ride3d/walls';
 import { clock, convertDistance, distanceLabel, fmtClimb, type SpeedUnit } from '../../units';
 
@@ -54,12 +55,14 @@ export function segGap(gap: number, kind: SegmentKind) {
   return s >= 60 ? clock(s) : `${s} s`;
 }
 
-/** a railway is drawn this far from the road: to scale, it would be hidden under it (px on a 160 px map) */
-const RAIL_GAP_PX = 6;
+/** a railway or a river is drawn this far from the road: to scale, it would be hidden under it (px on a 160 px map) */
+const SIDE_GAP_PX = 6;
 /** and drawn swinging across the road over this distance: to scale, each crossing would be a sharp kink (m) */
-const RAIL_SWING_M = 1100;
+const SIDE_SWING_M = 1100;
+/** a shorter swing for the river, whose bridges are closer together (m) */
+const RIVER_SWING_M = 620;
 
-/** Top-down map of the loop with the climbs, the sprints, the waystones, the railway and its train, and the rider. */
+/** Top-down map of the loop with the climbs, the sprints, the waystones, the railway and its train or the river, and the rider. */
 export function MiniMap({ route, d, kitColor, size = 160 }: { route: Route; d: number; kitColor: string; size?: number }) {
   const map = useMemo(() => {
     let minX = Infinity;
@@ -87,25 +90,29 @@ export function MiniMap({ route, d, kitColor, size = 160 }: { route: Route; d: n
       return close ? `${s}Z` : s;
     };
     const rail = railFor(route);
-    /** a point of the railway, given the distance along the road beside it */
-    const railAt = (at: number) => {
+    /** a point `side` of the road (1 right, -1 left), at the distance the lines beside it are drawn */
+    const beside = (at: number, side: number) => {
       const p = routeAt(route, at);
-      const l = rail!.sideAt(at, RAIL_SWING_M) * (size / 160) * RAIL_GAP_PX;
+      const l = side * (size / 160) * SIDE_GAP_PX;
       return [px(p.x) - p.dz * l, pz(p.z) + p.dx * l] as const;
     };
-    let line = '';
-    if (rail) {
-      const [from, to] = rail.mouths.map((s) => rail.dAt(s));
+    const railAt = (at: number) => beside(at, rail!.sideAt(at, SIDE_SWING_M));
+    const lineOf = (from: number, to: number, point: (at: number) => readonly [number, number]) => {
       const pts: string[] = [];
-      for (let at = from; at <= to; at += SAMPLE_M * 4) pts.push(railAt(at).map((v) => v.toFixed(1)).join(','));
-      line = `M${pts.join('L')}`;
-    }
+      for (let at = from; at <= to; at += SAMPLE_M * 4) pts.push(point(at).map((v) => v.toFixed(1)).join(','));
+      return `M${pts.join('L')}`;
+    };
+    const river = riverFor(route);
+    const [from, to] = river ? [river.dAt(0), river.dAt(river.lengthM)] : [0, 0];
+    const riverAt = (at: number) => beside(at, river!.sideAt(at, RIVER_SWING_M));
     return {
       px,
       pz,
       rail,
       railAt,
-      line,
+      line: rail && lineOf(rail.dAt(rail.mouths[0]), rail.dAt(rail.mouths[1]), railAt),
+      river: river && lineOf(from, to, riverAt),
+      lakes: river ? [from, to].map(riverAt) : [],
       loop: path(0, route.lengthM, true),
       segments: route.segments.map((s) => ({ id: s.id, color: SEGMENT_KINDS[s.kind].color, path: path(s.startM, s.endM) })),
       start: routeAt(route, 0),
@@ -117,7 +124,15 @@ export function MiniMap({ route, d, kitColor, size = 160 }: { route: Route; d: n
   return (
     <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="rv-minimap" role="img" aria-label={`Map of ${route.name}`}>
       {/* one quiet line, so the route stays the thing you see first */}
-      {map.rail && <path d={map.line} fill="none" stroke="#c9a27c" strokeWidth={1.2} strokeLinecap="round" strokeLinejoin="round" opacity={0.5} />}
+      {map.line && <path d={map.line} fill="none" stroke="#c9a27c" strokeWidth={1.2} strokeLinecap="round" strokeLinejoin="round" opacity={0.5} />}
+      {map.river && (
+        <g opacity={0.6}>
+          <path d={map.river} fill="none" stroke="#5fa8d8" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" />
+          {map.lakes.map(([x, y]) => (
+            <circle key={x} cx={x} cy={y} r={3.2} fill="#5fa8d8" />
+          ))}
+        </g>
+      )}
       <path d={map.loop} fill="none" stroke="rgba(246, 236, 214, 0.35)" strokeWidth={4} strokeLinejoin="round" />
       {map.segments.map((s) => (
         <path key={s.id} d={s.path} fill="none" stroke={s.color} strokeWidth={4} strokeLinecap="round" />

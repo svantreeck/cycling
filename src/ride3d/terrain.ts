@@ -5,8 +5,9 @@
  * mountains a kilometre away. Far from the road, the base height blends the heights of the nearby road (so the
  * middle of a loop doesn't jump between a summit on one side and a valley on the other).
  */
-import type { Route } from '../game/routes';
+import { routeAt, type Route } from '../game/routes';
 import { railFor, type Rail } from './rail';
+import { riverFor, type River, type Water } from './river';
 
 /** spatial hash cell for the exact nearest-road search (m) */
 const CELL = 40;
@@ -37,6 +38,23 @@ const ARCHES_FROM_M = 3.4;
 /** a tunnel's mound: how high over the rails, and how far behind the mouth the ground reaches it (m) */
 export const MOUND_M = 9;
 export const MOUND_FROM_M = 26;
+
+/** a river's bank slopes up from the bed this steeply (m per m), to just above the water, then eases up into the ground around */
+const BANK_SLOPE = 0.3;
+const BANK_TOP_M = 0.7;
+const BED_M = 2.2;
+const BANK_EASE_M = 40;
+/** the road stands on a bank beside it, level this far out (less by a bridge) and falling away this steeply */
+const ROAD_BANK_M = 14;
+const BRIDGE_BANK_M = 6;
+const ROAD_BANK_SLOPE = 0.55;
+/** with the water this close to the road, nothing rises between the two (m) */
+const VIEW_M = 130;
+/** a bridge is needed where the ground is this far below the road (m); away from a river it's ROAD_DIP_M */
+const BRIDGE_FROM_M = 1.7;
+/** the ground is drawn finer within this distance of the water's edge, and of a bridge (m) */
+const FINE_EDGE_M = 14;
+const FINE_BRIDGE_M = 45;
 
 export const smooth = (x: number) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
 
@@ -80,6 +98,10 @@ export class Terrain {
   readonly rail: Rail | null;
   /** where it stands on arches, by distance along it */
   readonly viaducts: [number, number][] = [];
+  /** the route's river, if it has one */
+  readonly river: River | null;
+  /** where the road goes over it on a bridge, by distance along the road */
+  readonly bridges: [number, number][] = [];
 
   constructor(private route: Route) {
     const { xs, zs, ys } = route;
@@ -139,6 +161,17 @@ export class Terrain {
       while (high(a)) a -= 2;
       while (high(b)) b += 2;
       this.viaducts.push([a, b]);
+    }
+    this.river = riverFor(route);
+    for (const c of this.river?.crossings ?? []) {
+      const high = (d: number) => {
+        const p = routeAt(route, d);
+        return [-3.5, 0, 3.5].some((l) => p.y - this.heightAt(p.x - p.dz * l, p.z + p.dx * l) > BRIDGE_FROM_M);
+      };
+      let [a, b] = [c.d, c.d];
+      while (high(a)) a -= 1;
+      while (high(b)) b += 1;
+      this.bridges.push([a, b]);
     }
   }
 
@@ -212,6 +245,7 @@ export class Terrain {
   heightAt(x: number, z: number): number {
     let h = this.groundAt(x, z);
     if (this.rail) h = this.railGround(this.rail, x, z, h);
+    if (this.river) h = this.riverGround(this.river, x, z, h);
     for (const b of this.basins) {
       const dist = Math.hypot(x - b.x, z - b.z);
       if (dist >= b.r + b.bank) continue;
@@ -227,10 +261,12 @@ export class Terrain {
   }
 
   /**
-   * Beside a railway the hills begin at the line, not the road, so it needn't cut deep into them: how much less than
+   * Beside a railway or a river the hills begin there, not at the road, so it needn't cut deep into them: how much less than
    * `dist` from the road to count. None at the tunnels, which need a hill to go into.
    */
   private corridor(x: number, z: number, dist: number) {
+    const water = this.river?.water(x, z);
+    if (water) return Math.max(0, dist - Math.max(0, water.edge)) * (1 - smooth((water.edge - 60) / 220));
     const near = this.rail?.nearest(x, z);
     if (!near || near.dist >= dist) return 0;
     const [a, b] = this.rail!.mouths;
@@ -266,6 +302,38 @@ export class Terrain {
       if (out > slope) out += (slope - out) * between;
     }
     return out;
+  }
+
+  /** The ground along the river: its bed, its banks, and the bank the road stands on beside it. */
+  private riverGround(river: River, x: number, z: number, h: number): number {
+    const water = river.water(x, z);
+    if (!water) return h;
+    const { edge, level } = water;
+    const road = this.nearest(x, z);
+    // between the road and the water, no higher than a straight slope from one to the other: the water stays in view
+    const gap = road.dist + edge;
+    if (edge > 0 && road.dist > DIP_FULL_M && gap < VIEW_M && road.dist < river.offRoad(x, z, this)) {
+      const t = Math.min(1, (road.dist - DIP_FULL_M) / Math.max(1, gap - DIP_FULL_M - 4));
+      const slope = road.roadY - ROAD_DIP_M + (level + BANK_TOP_M - road.roadY + ROAD_DIP_M) * t;
+      if (h > slope) h += (slope - h) * smooth((VIEW_M - gap) / 40);
+    }
+    if (edge > BANK_EASE_M + 4) return h;
+    const bank = level + Math.min(BANK_TOP_M, Math.max(-BED_M, edge * BANK_SLOPE));
+    const valley = bank + Math.max(0, h - bank) * smooth((edge - 4) / BANK_EASE_M);
+    const flat = BRIDGE_BANK_M + (ROAD_BANK_M - BRIDGE_BANK_M) * smooth((river.bridgeDist(x, z) - 30) / 35);
+    const fill = Math.min(h, road.roadY - ROAD_DIP_M - Math.max(0, road.dist - flat) * ROAD_BANK_SLOPE);
+    return valley + Math.max(0, fill - valley) * smooth((edge - 1.5) / 5);
+  }
+
+  /** The nearest water of the river, if it has one and it's anywhere near. */
+  water(x: number, z: number): Water | null {
+    return this.river?.water(x, z) ?? null;
+  }
+
+  /** Should the ground here be drawn finer than the rest, for the river's banks? */
+  fineAt(x: number, z: number, margin: number) {
+    const w = this.water(x, z);
+    return !!w && (w.edge < FINE_EDGE_M + margin || this.river!.bridgeDist(x, z) < FINE_BRIDGE_M + margin);
   }
 
   private groundAt(x: number, z: number): number {
@@ -306,7 +374,15 @@ export interface TerrainGrid {
   heights: Float32Array;
   /** distance from each point to the road, for colouring */
   dists: Float32Array;
+  /**
+   * Cells drawn finer, by `j * cols + i`: each split into FINE × FINE smaller ones, with the heights of all their
+   * corners, row by row.
+   */
+  fine: Map<number, Float32Array>;
 }
+
+/** how many smaller cells a side a fine cell is split into */
+export const FINE = 4;
 
 export function terrainGrid(t: Terrain, step: number): TerrainGrid {
   const cols = Math.ceil((t.maxX - t.minX) / step) + 1;
@@ -320,21 +396,45 @@ export function terrainGrid(t: Terrain, step: number): TerrainGrid {
       heights[j * cols + i] = t.heightAt(x, z);
       dists[j * cols + i] = t.nearest(x, z).dist;
     }
-  return { minX: t.minX, minZ: t.minZ, step, cols, rows, heights, dists };
+  const grid: TerrainGrid = { minX: t.minX, minZ: t.minZ, step, cols, rows, heights, dists, fine: new Map() };
+  if (!t.river) return grid;
+  const isFine = new Set<number>();
+  for (let j = 0; j < rows - 1; j++) for (let i = 0; i < cols - 1; i++) if (t.fineAt(t.minX + (i + 0.5) * step, t.minZ + (j + 0.5) * step, step * 0.7)) isFine.add(j * cols + i);
+  for (const cell of isFine) {
+    const [i, j] = [cell % cols, Math.floor(cell / cols)];
+    const hs = new Float32Array((FINE + 1) ** 2);
+    for (let b = 0; b <= FINE; b++)
+      for (let a = 0; a <= FINE; a++) {
+        const [u, w] = [a / FINE, b / FINE];
+        // along an edge it shares with an ordinary cell it follows that cell's straight side, so no gap shows
+        const seam = (a === 0 && !isFine.has(cell - 1)) || (a === FINE && !isFine.has(cell + 1)) || (b === 0 && !isFine.has(cell - cols)) || (b === FINE && !isFine.has(cell + cols));
+        const [x, z] = [t.minX + (i + u) * step, t.minZ + (j + w) * step];
+        hs[b * (FINE + 1) + a] = seam ? gridHeightAt(grid, x, z, cell) : t.heightAt(x, z);
+      }
+    grid.fine.set(cell, hs);
+  }
+  return grid;
 }
 
 /**
  * Height of the drawn mesh at a point: each grid cell is two triangles split along the diagonal from (i+1, j) to
  * (i, j+1), matching the index order in world.ts.
  */
-export function gridHeightAt(g: TerrainGrid, x: number, z: number): number {
+export function gridHeightAt(g: TerrainGrid, x: number, z: number, cell?: number): number {
   const fx = (x - g.minX) / g.step;
   const fz = (z - g.minZ) / g.step;
-  const i = Math.min(g.cols - 2, Math.max(0, Math.floor(fx)));
-  const j = Math.min(g.rows - 2, Math.max(0, Math.floor(fz)));
-  const u = fx - i;
-  const w = fz - j;
-  const h = (ii: number, jj: number) => g.heights[(j + jj) * g.cols + i + ii];
+  // the cell it's in, unless told which (a point on the edge of two)
+  const i = cell === undefined ? Math.min(g.cols - 2, Math.max(0, Math.floor(fx))) : cell % g.cols;
+  const j = cell === undefined ? Math.min(g.rows - 2, Math.max(0, Math.floor(fz))) : Math.floor(cell / g.cols);
+  let u = fx - i;
+  let w = fz - j;
+  let h = (ii: number, jj: number) => g.heights[(j + jj) * g.cols + i + ii];
+  const fine = g.fine.get(j * g.cols + i);
+  if (fine) {
+    const [a, b] = [u, w].map((k) => Math.min(FINE - 1, Math.max(0, Math.floor(k * FINE))));
+    h = (ii, jj) => fine[(b + jj) * (FINE + 1) + a + ii];
+    [u, w] = [u * FINE - a, w * FINE - b];
+  }
   if (u + w <= 1) return h(0, 0) + (h(1, 0) - h(0, 0)) * u + (h(0, 1) - h(0, 0)) * w;
   return h(1, 1) + (h(0, 1) - h(1, 1)) * (1 - u) + (h(1, 0) - h(1, 1)) * (1 - w);
 }

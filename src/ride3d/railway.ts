@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import type { Route } from '../game/routes';
 import type { Col } from './kit';
 import { trainNow, type Rail } from './rail';
+import { Sweep } from './sweep';
 import { MOUND_FROM_M, MOUND_M, type Terrain } from './terrain';
 import { Train } from './train';
 import { TrainRun } from './trainRun';
@@ -28,61 +29,6 @@ const BALLAST = '#948b7e';
 const SLEEPER = '#5a4738';
 const STEEL = '#c3c7cd';
 const SOOT = '#0c0a0d';
-
-/** Coloured four-sided faces laid along the line: every corner is a distance along it, how far right, and a height. */
-class Track {
-  private pos: number[] = [];
-  private col: number[] = [];
-  private c = new THREE.Color();
-
-  constructor(private rail: Rail) {}
-
-  point(s: number, l: number, y: number): THREE.Vector3 {
-    const p = this.rail.at(s);
-    return new THREE.Vector3(p.x - p.dz * l, y, p.z + p.dx * l);
-  }
-
-  face(a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, d: THREE.Vector3, color: Col) {
-    this.c.set(color);
-    for (const v of [a, b, c, b, d, c]) {
-      this.pos.push(v.x, v.y, v.z);
-      this.col.push(this.c.r, this.c.g, this.c.b);
-    }
-  }
-
-  /** the outline `[right, up from the rails][]` carried from s0 to s1; `colors` has one for each of its sides */
-  carry(s0: number, s1: number, outline: [number, number][], colors: Col[], step = 4) {
-    const n = Math.max(1, Math.round((s1 - s0) / step));
-    for (let i = 0; i < n; i++) {
-      const [a, b] = [s0 + ((s1 - s0) * i) / n, s0 + ((s1 - s0) * (i + 1)) / n];
-      const [ya, yb] = [this.rail.at(a).y, this.rail.at(b).y];
-      for (let k = 0; k + 1 < outline.length; k++) {
-        const [[l0, u0], [l1, u1]] = [outline[k], outline[k + 1]];
-        this.face(this.point(a, l0, ya + u0), this.point(b, l0, yb + u0), this.point(a, l1, ya + u1), this.point(b, l1, yb + u1), colors[k % colors.length]);
-      }
-    }
-  }
-
-  /** a square beam between two points, `w` thick */
-  beam(a: THREE.Vector3, b: THREE.Vector3, w: number, color: Col) {
-    const along = new THREE.Vector3().subVectors(b, a).normalize();
-    const side = Math.abs(along.y) > 0.9 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0);
-    const u = new THREE.Vector3().crossVectors(along, side).normalize().multiplyScalar(w / 2);
-    const v = new THREE.Vector3().crossVectors(along, u).normalize().multiplyScalar(w / 2);
-    const at = (p: THREE.Vector3, i: number, j: number) => p.clone().addScaledVector(u, i).addScaledVector(v, j);
-    const ring: [number, number][] = [[-1, -1], [1, -1], [1, 1], [-1, 1], [-1, -1]];
-    for (let k = 0; k < 4; k++) this.face(at(a, ...ring[k]), at(b, ...ring[k]), at(a, ...ring[k + 1]), at(b, ...ring[k + 1]), color);
-  }
-
-  build(mat: THREE.Material): THREE.Mesh | null {
-    if (!this.pos.length) return null;
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
-    g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
-    g.computeVertexNormals();
-    return new THREE.Mesh(g, mat);
-  }
-}
 
 export interface RailwayOpts {
   route: Route;
@@ -112,7 +58,7 @@ export class Railway {
     this.group.add(this.train.group);
   }
 
-  private add(t: Track, shadows = true) {
+  private add(t: Sweep, shadows = true) {
     const m = t.build(this.mat);
     if (!m) return;
     m.receiveShadow = !this.o.low;
@@ -128,7 +74,7 @@ export class Railway {
     const grass = new THREE.Color(this.o.grass).multiplyScalar(0.92);
     for (let i = 0; i < n; i++) {
       const [from, to] = [a + ((b - a) * i) / n, a + ((b - a) * (i + 1)) / n];
-      const t = new Track(rail);
+      const t = new Sweep(rail);
       // the bed: ballast over a grassy bank, except on the viaducts, which have a deck of their own
       let s = from;
       for (const [v0, v1] of [...terrain.viaducts, [Infinity, Infinity]]) {
@@ -148,7 +94,7 @@ export class Railway {
   /** Brick arches from a to b, with an iron bridge in the middle where the line goes over the road at `over`. */
   private buildViaduct([a, b]: [number, number], over: number) {
     const { rail } = this.o;
-    const t = new Track(rail);
+    const t = new Sweep(rail);
     const bank = 6;
     for (const [from, to] of [[a - bank, over - SPAN_M], [over + SPAN_M, b + bank]]) {
       const n = Math.max(1, Math.round((to - from) / ARCH_M));
@@ -174,7 +120,7 @@ export class Railway {
   }
 
   /** One arch, from the middle of a pier to the middle of the next. */
-  private arch(t: Track, a: number, b: number) {
+  private arch(t: Sweep, a: number, b: number) {
     const { rail } = this.o;
     const mid = (a + b) / 2;
     const r = (b - a) / 2 - PIER_M / 2;
@@ -201,7 +147,7 @@ export class Railway {
   }
 
   /** A pier under the ends of two arches, or a stouter one that holds the end of the iron bridge. */
-  private pier(t: Track, s: number, stout: boolean) {
+  private pier(t: Sweep, s: number, stout: boolean) {
     const { rail } = this.o;
     const y = rail.at(s).y;
     const foot = Math.min(this.groundAt(s, -DECK), this.groundAt(s, DECK), this.groundAt(s)) - 1.5;
@@ -237,7 +183,7 @@ export class Railway {
   /** The bridge over the road: an iron deck hung from an arch on each side. */
   private buildBridge(over: number) {
     const { rail } = this.o;
-    const t = new Track(rail);
+    const t = new Sweep(rail);
     const [a, b] = [over - SPAN_M, over + SPAN_M];
     t.carry(a, b, [[-DECK, -0.25], [DECK, -0.25], [DECK, -0.95], [-DECK, -0.95], [-DECK, -0.25]], [BALLAST, IRON, '#2f5650', IRON], 3);
     const N = 12;
@@ -267,7 +213,7 @@ export class Railway {
   /** A tunnel's mouth, in a grassy mound that runs back into the hill; `dir` is the way into the hill along the line. */
   private buildMouth(at: number, dir: 1 | -1) {
     const { rail } = this.o;
-    const t = new Track(rail);
+    const t = new Sweep(rail);
     const y0 = rail.at(at).y;
     const p = (into: number, l: number, up: number) => t.point(at + dir * into, l, y0 + up);
     const [half, side, top] = [3.1, 3.4, 8.2];
