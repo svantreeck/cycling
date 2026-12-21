@@ -108,13 +108,18 @@ export class Rail {
     return `${i},${j}`;
   }
 
+  /** which side of the road it's on beside distance d: 1 right, -1 left, in between while it swings across */
+  sideAt(d: number, swingM = SWING_M) {
+    let l: number = this.def.side;
+    for (const c of this.def.crossings) l *= 1 - 2 * smooth((d - c) / swingM + 0.5);
+    return l;
+  }
+
   /** how far right of the road it is, beside distance d (m) */
   lateral(d: number) {
-    const { crossings, side, fromD, toD } = this.def;
-    let l: number = side;
-    for (const c of crossings) l *= 1 - 2 * smooth((d - c) / SWING_M + 0.5);
+    const { fromD, toD } = this.def;
     const out = Math.max(smooth((fromD + TUNNEL_SWING_M - d) / TUNNEL_SWING_M), smooth((d - toD + TUNNEL_SWING_M) / TUNNEL_SWING_M));
-    return l * (RAIL_OFF_M + (TUNNEL_OFF_M - RAIL_OFF_M) * out);
+    return this.sideAt(d) * (RAIL_OFF_M + (TUNNEL_OFF_M - RAIL_OFF_M) * out);
   }
 
   private height(d: number) {
