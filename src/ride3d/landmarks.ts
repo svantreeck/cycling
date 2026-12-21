@@ -1079,19 +1079,23 @@ export class Landmarks {
     if (!n) return;
     const body = new THREE.InstancedMesh(BLOB, new THREE.MeshLambertMaterial({ color: '#f1ede4', flatShading: true }), n);
     const head = new THREE.InstancedMesh(BOX, new THREE.MeshLambertMaterial({ color: '#2a2526', flatShading: true }), n);
+    const legs = new Kit();
+    for (const x of [-0.24, 0.24]) for (const z of [-0.4, 0.4]) legs.add(BOX, '#2a2526', { x, y: -0.12, z, sx: 0.13, sy: 0.62, sz: 0.13 });
+    const leg = new THREE.InstancedMesh(legs.build(this.solid)!.geometry, this.solid, n);
     const m = new THREE.Matrix4();
     const q = new THREE.Quaternion();
     this.sheepAt.forEach((sh, i) => {
       q.setFromAxisAngle(Y, sh.ry);
       m.compose(sh.p.clone().setY(sh.p.y + 0.7 * sh.s), q, new THREE.Vector3(1.0, 0.75, 1.45).multiplyScalar(sh.s));
       body.setMatrixAt(i, m);
+      leg.setMatrixAt(i, m.compose(sh.p, q, new THREE.Vector3().setScalar(sh.s)));
       const fwd = new THREE.Vector3(Math.sin(sh.ry), 0, Math.cos(sh.ry)).multiplyScalar(0.8 * sh.s);
       // heads down, grazing
       m.compose(sh.p.clone().add(fwd).setY(sh.p.y + 0.35 * sh.s), q, new THREE.Vector3(0.38, 0.42, 0.5).multiplyScalar(sh.s));
       head.setMatrixAt(i, m);
     });
-    body.castShadow = !this.o.low;
-    this.group.add(body, head);
+    body.castShadow = leg.castShadow = !this.o.low;
+    this.group.add(body, head, leg);
   }
 
   /** stretches of road lined with tall poplars */
