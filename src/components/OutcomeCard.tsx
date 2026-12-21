@@ -1,5 +1,6 @@
 import { isTest, roman } from '../game/challenges';
-import { endsRideOnA, useGame } from '../store/gameStore';
+import { useGame } from '../store/gameStore';
+import { endsRideOnA } from '../store/rideSlice';
 import { ClickHint, useClickSides } from './ClickHint';
 
 /**

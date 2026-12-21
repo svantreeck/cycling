@@ -1,6 +1,7 @@
 /** Quest events as they happen: a small note for a waystone, a banner for a summit or a sprint finish. */
 import { useEffect, useState } from 'react';
-import { useGame, type QuestNotice } from '../../store/gameStore';
+import { useGame } from '../../store/gameStore';
+import type { QuestNotice } from '../../store/rideSlice';
 import type { SpeedUnit } from '../../store/persistence';
 import { convertSpeed, speedLabel } from '../../units';
 import { segClock, segGap } from './parts';

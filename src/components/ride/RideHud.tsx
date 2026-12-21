@@ -12,7 +12,8 @@ import { CLIMB_BEST_XP, CLIMB_XP, gapToBest, LAP_XP, SPRINT_BEST_XP, SPRINT_XP, 
 import { getRoute, lapPos, lapsDone, nextClimb, nextSegment, routeAt, segments, type Route } from '../../game/routes';
 import { xpToNext } from '../../game/xp';
 import { zoneFor } from '../../game/zones';
-import { ERG_STEP_W, useGame } from '../../store/gameStore';
+import { ERG_STEP_W } from '../../store/controlSlice';
+import { useGame } from '../../store/gameStore';
 import { CAMERA_MODES, type CameraMode } from '../../store/persistence';
 import { convertSpeed, speedLabel } from '../../units';
 import { ClickHint, useClickSides } from '../ClickHint';

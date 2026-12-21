@@ -1,5 +1,5 @@
-import type { ControllerAction } from './controller';
-import type { PodInfo } from './zwiftClick';
+import type { Controller, ControllerAction } from './controller';
+import { ZwiftClickController, type PodInfo } from './zwiftClick';
 import type { ZwiftButton } from './zwiftProtocol';
 
 /** Which Zwift Click sides can press buttons right now. */
@@ -23,6 +23,9 @@ export function clickSides(pods: readonly PodInfo[]): ClickSides {
     right: live.some((p) => p.side !== 'left'),
   };
 }
+
+/** The sides of whatever controller is connected (none, unless it's a Zwift one). */
+export const controllerSides = (c: Controller | null) => (c instanceof ZwiftClickController ? clickSides(c.podInfo) : NO_SIDES);
 
 const LEFT_BUTTONS: ReadonlySet<ZwiftButton> = new Set<ZwiftButton>(['left', 'up', 'right', 'down', 'shiftUpLeft', 'shiftDownLeft', 'powerUpLeft', 'onOffLeft']);
 

@@ -1,13 +1,11 @@
-import { BUTTON_GLYPH, buttonSide, clickButtonFor, clickSides, NO_SIDES, type ClickSides } from '../ble/clickButtons';
+import { BUTTON_GLYPH, buttonSide, clickButtonFor, controllerSides, type ClickSides } from '../ble/clickButtons';
 import type { ControllerAction } from '../ble/controller';
-import { ZwiftClickController } from '../ble/zwiftClick';
 import { useGame } from '../store/gameStore';
 
 /** Which Zwift Click sides are connected; re-renders when pods come, go or identify their side. */
 export function useClickSides(): ClickSides {
   useGame((s) => s.controllerRev);
-  const controller = useGame((s) => s.controller);
-  return controller instanceof ZwiftClickController ? clickSides(controller.podInfo) : NO_SIDES;
+  return controllerSides(useGame((s) => s.controller));
 }
 
 /**

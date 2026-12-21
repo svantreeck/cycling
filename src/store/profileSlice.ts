@@ -1,0 +1,122 @@
+/** The part of the store that holds the rider's profile, and keeps it saved. */
+import { ftpAt, rideMetrics } from '../game/rideMetrics';
+import { deleteTime } from '../game/quests';
+import type { Segment } from '../game/routes';
+import { loadTrack } from '../strava/track';
+import { defaultProfile, exportProfile, importProfile, readProfile, saveProfile, storageProtected, type Profile } from './persistence';
+import { errorMessage, type GetState, type SetState } from './slice';
+import type { GameState } from './gameStore';
+
+const AUTOSAVE_MS = 30_000;
+
+export interface ProfileSlice {
+  profile: Profile;
+  /** the last save didn't go through, so progress would be lost on closing the app */
+  saveFailed: boolean;
+  /** the saved profile couldn't be read when the app opened, and was kept aside */
+  unreadable: boolean;
+  /** the browser has promised not to clear our data by itself */
+  storageSafe: boolean;
+
+  updateProfile(patch: Partial<Pick<Profile, 'name' | 'ftp' | 'cosmetics' | 'settings' | 'plan' | 'heightCm' | 'weightKg'>>): void;
+  /** Accept the coach's suggestion to raise FTP without a retest. */
+  raiseFtp(ftp: number): void;
+  /** "Not now" to the coach's FTP suggestion. */
+  dismissFtpNudge(): void;
+  /** Delete one of your fastest times on a climb or sprint (0 = the best). XP and past rides stay. */
+  deleteSegmentTime(kind: Segment['kind'], id: string, index: number): void;
+  importJson(json: string): void;
+  exportJson(): string;
+  resetProfile(): void;
+  dismissStorageNotice(): void;
+  /** Ask the browser not to clear our data by itself, once there are rides to lose. */
+  protectStorage(): Promise<void>;
+}
+
+/** The one way to change the profile: save it, then show it, along with anything else that changes with it. */
+export type ChangeProfile = (next: Profile, also?: Partial<GameState>) => boolean;
+
+/** Work out trend metrics for saved rides that predate them but still have a stored track (the last few rides). */
+function backfillMetrics(profile: Profile): Profile {
+  let changed = false;
+  const rides = profile.rides.map((r) => {
+    if (r.metrics) return r;
+    const t = loadTrack(r.id);
+    if (!t) return r;
+    const m = rideMetrics(t.points, ftpAt(profile.ftpHistory, r.startedAt, profile.ftp));
+    if (!m.cadence && !m.aerobic) return r;
+    changed = true;
+    return { ...r, metrics: m };
+  });
+  if (!changed) return profile;
+  const next = { ...profile, rides };
+  saveProfile(next);
+  return next;
+}
+
+export function createProfileSlice(set: SetState, get: GetState) {
+  let lastSave = 0;
+  let lastSaveOk = true;
+
+  /** Save a profile. False when it couldn't be. */
+  const save = (profile: Profile) => {
+    const ok = saveProfile(profile);
+    lastSave = Date.now();
+    // tell the rider when it changes, not on every try, so a dismissed warning stays away
+    if (ok !== lastSaveOk) set({ saveFailed: !ok });
+    lastSaveOk = ok;
+    return ok;
+  };
+  const change: ChangeProfile = (profile, also) => {
+    const ok = save(profile);
+    set({ ...also, profile });
+    return ok;
+  };
+  /** During a ride the profile changes every second, so it's saved only every so often. */
+  const autosave = () => {
+    if (Date.now() - lastSave > AUTOSAVE_MS) save(get().profile);
+  };
+
+  const loaded = readProfile();
+  const slice: ProfileSlice = {
+    profile: backfillMetrics(loaded.profile),
+    saveFailed: false,
+    unreadable: loaded.unreadable,
+    storageSafe: false,
+
+    updateProfile: (patch) => {
+      const { profile } = get();
+      const next = { ...profile, ...patch };
+      // a new FTP, or a first one entered by hand (even if it matches the 200 W default), goes into the history
+      if (patch.ftp != null && (patch.ftp !== profile.ftp || profile.ftpHistory.length === 0)) {
+        next.ftpHistory = [...next.ftpHistory, { at: Date.now(), ftp: patch.ftp }];
+      }
+      change(next);
+    },
+    raiseFtp: (ftp) => get().updateProfile({ ftp }),
+    dismissFtpNudge: () => {
+      const { profile } = get();
+      change({ ...profile, coach: { ...profile.coach, ftpNudgeDismissedAt: Date.now() } });
+    },
+    deleteSegmentTime: (kind, id, index) => {
+      const { profile } = get();
+      const book = kind === 'climb' ? 'climbs' : 'sprints';
+      const rec = profile[book][id];
+      if (rec) change({ ...profile, [book]: { ...profile[book], [id]: deleteTime(rec, index) } });
+    },
+
+    importJson: (json) => {
+      try {
+        change(importProfile(json), { error: null });
+      } catch (e) {
+        set({ error: errorMessage(e) });
+      }
+    },
+    exportJson: () => exportProfile(get().profile),
+    resetProfile: () => void change(defaultProfile(), { celebrations: [] }),
+
+    dismissStorageNotice: () => set((s) => (s.saveFailed ? { saveFailed: false } : { unreadable: false })),
+    protectStorage: async () => set({ storageSafe: await storageProtected(get().profile.rides.length > 0) }),
+  };
+  return { slice, save, change, autosave };
+}
