@@ -10,6 +10,7 @@ import { SunLight } from 'three/addons/lights/SunLight.js';
 import { climbStats, lapPos, routeAt, segmentsOf, type Route } from '../game/routes';
 import { SEGMENT_KINDS } from '../game/segments';
 import type { CameraMode, SkyTheme } from '../settings';
+import { shotFor } from './chase';
 import { blocked, crowdZones, hidesLandmark, planLandmarks, POND_BANK_M, type Placed } from './landmarkPlan';
 import { Landmarks } from './landmarks';
 import { buildHorizon } from './horizon';
@@ -835,30 +836,6 @@ export class World {
     set(this.trailMesh, tpos, tcol);
   }
 
-  private cameraTarget(mode: CameraMode, d: number) {
-    const pt = (dd: number, l: number, up: number) => {
-      const p = this.side(dd, l, up);
-      // never inside a hill
-      p.y = Math.max(p.y, this.terrain.heightAt(p.x, p.z) + 1.5);
-      return p;
-    };
-    /** look this far ahead, but less round a tight corner, or the rider would leave the view */
-    const ahead = (back: number, on: number) => {
-      const [a, b] = [this.side(d - back, 0), this.side(d + on, 0)];
-      const straight = Math.hypot(a.x - b.x, a.z - b.z) / (back + on);
-      return d + on * Math.max(0.3, 1 - (1 - straight) * 2.2);
-    };
-    switch (mode) {
-      case 'flow':
-        // a little higher and further back than 'low', so the trail on the walls stays in view
-        return { pos: pt(d - 11, 0, 2.3), look: pt(ahead(11, 30), 0, 1.4), fov: 64 };
-      case 'low':
-        return { pos: pt(d - 5.5, 0.35, 1.35), look: pt(ahead(5.5, 45), 0, 1.1), fov: 68 };
-      case 'heli':
-        return { pos: pt(d - 26, 18, 22), look: pt(d + 8, 0, 0), fov: 50 };
-    }
-  }
-
   frame(dt: number, s: FrameState) {
     this.time += dt;
     const p = routeAt(this.route, s.d);
@@ -889,7 +866,7 @@ export class World {
     this.riverScene?.update(this.time);
     this.lakeScene?.update(this.time, p.x, p.z);
 
-    const tgt = this.cameraTarget(this.opts.camera, s.d);
+    const tgt = shotFor(this.opts.camera, this.route, (x, z) => this.terrain.heightAt(x, z), s.d);
     const k = this.camInit ? 1 - Math.exp(-dt * 5) : 1;
     // carry the camera along with the rider first, so smoothing never turns into lag at speed
     const riderPos = this.rider.group.position;
