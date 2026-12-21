@@ -109,7 +109,7 @@ export class Terrain {
   /** where the road goes over water on a bridge, by distance along the road */
   readonly bridges: [number, number][] = [];
 
-  constructor(private route: Route) {
+  constructor(readonly route: Route) {
     const { xs, zs, ys } = route;
     let minX = Infinity;
     let maxX = -Infinity;

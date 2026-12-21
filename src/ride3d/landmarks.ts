@@ -12,6 +12,7 @@ import * as THREE from 'three';
 import { lapPos, routeAt, segmentsOf, type Route, type RouteId } from '../game/routes';
 import { BLOB, BOX, CONE4, CONE8, cyl, CYL12, CYL8, DOME, Kit, pick, PRISM, rng, ROCK, WHEEL, Y, type Col, type Xf } from './kit';
 import { crowdZones, SCENERY, type Placed } from './landmarkPlan';
+import { wallSide } from './lake/wall';
 import { DIP_FULL_M, POND_SHORE_M, type Terrain } from './terrain';
 
 interface Look {
@@ -1193,7 +1194,8 @@ export class Landmarks {
       for (let d = a; d < b; d += 1.4)
         for (const sgn of [-1, 1]) {
           if (rand() < 0.3) continue;
-          const l = sgn * (4.8 + rand() * 2.2);
+          // in front of the wall, where there is one
+          const l = sgn * (wallSide(this.o.terrain, d) === sgn ? 4.5 + rand() * 0.6 : 4.8 + rand() * 2.2);
           const v = this.verge(d + rand(), l);
           people.push({ p: new THREE.Vector3(v.x, v.y, v.z), ry: v.ry + (sgn > 0 ? -Math.PI / 2 : Math.PI / 2) + (rand() - 0.5), zone: zi, phase: rand() * 10, flag: rand() < 0.25 ? flagCount++ : -1 });
         }
@@ -1282,11 +1284,11 @@ export class Landmarks {
       env.deleteAttribute('uv');
       env.computeVertexNormals();
       const R = 11 + rand() * 4;
-      const kit = new Kit();
-      kit.add(BOX, '#7a5c43', { y: -R * 1.15 - 3.2, sx: 1.6, sy: 1.2, sz: 1.6 });
       // the ropes run up to a ring of the envelope's corners a little above its mouth (every other one is on a diagonal)
       const ring = (Math.PI * 8) / 10;
       const neck = { r: R * Math.sin(ring) * (1 + Math.cos(ring) * 0.62) * Math.SQRT1_2, y: R * Math.cos(ring) * 1.15 };
+      const kit = new Kit();
+      kit.add(BOX, '#7a5c43', { y: -R * 1.15 - 3.2, sx: 1.6, sy: 1.2, sz: 1.6 });
       for (const [a, b] of [
         [-1, -1],
         [1, -1],

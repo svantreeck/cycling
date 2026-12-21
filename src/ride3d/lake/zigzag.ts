@@ -1,13 +1,13 @@
 /** The climb's hairpins: a pale stone wall along the outer side of the road, so the zigzag reads from across the lake. */
-import { FOOT, lakeD, TOP } from '../../game/lakeLoop';
+import { FOOT, TOP } from '../../game/lakeLoop';
 import { routeAt } from '../../game/routes';
 import { BOX, Kit, pick, rng, ROCK } from '../kit';
 import type { Stage } from './stage';
+import { WALL_FROM, WALL_L, WALL_THICK_M, WALL_TO, wallSide } from './wall';
 
 const WALL = ['#fff4de', '#f3e6cc', '#fffaf0'];
 const ROCKS = ['#8b8377', '#9a9184', '#a59b8c'];
-/** the wall stands this far from the middle of the road, in pieces this long (m) */
-const WALL_L = 5.7;
+/** the wall is in pieces this long (m) */
 const PIECE_M = 2.5;
 
 export function buildZigzag(stage: Stage) {
@@ -15,16 +15,8 @@ export function buildZigzag(stage: Stage) {
   const rand = rng(317);
   const k = new Kit();
   const at = (d: number) => routeAt(route, d);
-  /** the side the ground falls away on; in a hairpin that's the outside */
-  const outer = (d: number) => {
-    const [a, b] = [at(d - 8), at(d + 8)];
-    const turn = a.dx * b.dz - a.dz * b.dx;
-    if (Math.abs(turn) > 0.35) return -Math.sign(turn);
-    const [l, r] = [stage.side(d, -13), stage.side(d, 13)];
-    return ground(l.x, l.z) < ground(r.x, r.z) ? -1 : 1;
-  };
-  for (let d = lakeD(FOOT[0] - 30, FOOT[1] + 21); d < lakeD(TOP[0] + 10, TOP[1] - 1); d += PIECE_M) {
-    const side = outer(d);
+  for (let d = WALL_FROM; d < WALL_TO; d += PIECE_M) {
+    const side = wallSide(terrain, d);
     const [p, q] = [stage.side(d, side * WALL_L), stage.side(d + PIECE_M, side * WALL_L)];
     const len = Math.hypot(q.x - p.x, q.z - p.z);
     k.add(BOX, pick(rand, WALL), {
@@ -36,7 +28,7 @@ export function buildZigzag(stage: Stage) {
       rz: Math.atan2(q.y - p.y, len),
       sx: len + 0.3,
       sy: 5.5,
-      sz: 0.6,
+      sz: WALL_THICK_M,
     });
   }
   // rocks on the banks between the legs
