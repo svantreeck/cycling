@@ -65,6 +65,12 @@ export const snowiness = (up: number) => smooth((up - 0.78) / 0.2);
 export const treeShare = (up: number) => 1 - 0.72 * smooth((up - 0.5) / 0.45);
 /** how tall they grow, 1 = full height */
 export const treeHeight = (up: number) => 1 - 0.4 * smooth((up - 0.6) / 0.4);
+/** the share of the roadside grass that still grows there: the last of it pokes through the first snow */
+export const grassShare = (up: number) => 1 - smooth((up - 0.45) / 0.53);
+/** how tall that grass is, 1 = full height */
+export const grassHeight = (up: number) => 1 - 0.5 * smooth((up - 0.5) / 0.4);
+/** the share of its flowers, which stop well before it does */
+export const flowerShare = (up: number) => 1 - smooth((up - 0.4) / 0.25);
 /** fallen leaves lie up to here */
 export const LEAVES_TO = 0.62;
 

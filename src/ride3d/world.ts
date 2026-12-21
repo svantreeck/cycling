@@ -16,10 +16,11 @@ import { buildHorizon } from './horizon';
 import { bareness, CHARACTER, evergreen, LEAVES_TO, LOOK, snowiness, treeHeight, treeShare, type SceneLook } from './looks';
 import { ghostCadence, type GhostState } from './ghost';
 import { GhostModel } from './ghostModel';
+import { crisp, Meadow } from './meadow';
 import { RAIL_OFF_M } from './rail';
 import { Railway } from './railway';
 import { RiderModel } from './rider';
-import { DIP_FULL_M, Terrain, terrainGrid } from './terrain';
+import { DIP_FULL_M, gridHeightAt, Terrain, terrainGrid, type TerrainGrid } from './terrain';
 import { canopy, Forest, pickWood, WOODS, type TreeSpec } from './trees';
 import { wallHeight, type TrailPt, type WallSeg } from './walls';
 
@@ -132,6 +133,9 @@ export class World {
   private landmarks: Landmarks;
   private railway?: Railway;
   private forest!: Forest;
+  private meadow?: Meadow;
+  /** the ground as drawn */
+  private grid!: TerrainGrid;
   private look: SceneLook;
   /** does the ground change with height, from forest to snow (looks.ts)? */
   private alpine: boolean;
@@ -178,6 +182,7 @@ export class World {
     this.buildTerrain();
     this.buildRoad();
     this.buildTrees();
+    if (!low) this.buildMeadow();
     const { horizon } = CHARACTER[route.id];
     this.scene.add(buildHorizon(horizon, this.terrain, route.def.scenery.hills, t.far, rng(99)));
     this.buildMarkers();
@@ -228,7 +233,7 @@ export class World {
   private buildTerrain() {
     const tr = this.terrain;
     const t = this.look;
-    const grid = terrainGrid(tr, this.opts.quality === 'low' ? GRID_LOW_M : GRID_HIGH_M);
+    const grid = (this.grid = terrainGrid(tr, this.opts.quality === 'low' ? GRID_LOW_M : GRID_HIGH_M));
     const { cols, rows, heights, dists, step: STEP } = grid;
     const rand = rng(7);
     const grassA = new THREE.Color(t.grass);
@@ -239,7 +244,7 @@ export class World {
     const bare = new THREE.Color(BARE);
     const verge = new THREE.Color(t.verge);
     const snowLine = this.route.maxY + 170;
-    const mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+    const mat = crisp(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }));
     const TILE = 48;
     const c = new THREE.Color();
     for (let tj = 0; tj < rows - 1; tj += TILE)
@@ -326,13 +331,13 @@ export class World {
   private buildRoad() {
     const t = this.look;
     // verges: from the road edge down to the ground, which dips beside the road (terrain.ts), tucked just under it
-    const vergeMat = new THREE.MeshLambertMaterial({ color: this.alpine ? '#ffffff' : t.shoulder, vertexColors: this.alpine, side: THREE.DoubleSide, flatShading: true });
+    const vergeMat = crisp(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, flatShading: true }));
     for (const sgn of [-1, 1]) {
       const g = this.loopStrip(sgn * ROAD_HALF, sgn * DIP_FULL_M, 0.03);
       const pos = g.getAttribute('position') as THREE.BufferAttribute;
       for (let i = 1; i < pos.count; i += 2) pos.setY(i, this.terrain.heightAt(pos.getX(i), pos.getZ(i)) - 0.25);
       g.computeVertexNormals();
-      if (this.alpine) g.setAttribute('color', this.shoulderColors(pos));
+      g.setAttribute('color', this.shoulderColors(pos));
       const verge = new THREE.Mesh(g, vergeMat);
       verge.receiveShadow = this.opts.quality !== 'low';
       this.scene.add(verge);
@@ -355,17 +360,39 @@ export class World {
     if (this.alpine) this.buildLeaves();
   }
 
-  /** An alpine route's shoulders: bare, then snowy, along with the ground beside them. */
+  /** The shoulders' colours: a little of the grass here and there, and on an alpine route bare, then snowy, higher up. */
   private shoulderColors(pos: THREE.BufferAttribute) {
-    const [base, bare, snow] = [this.look.shoulder, BARE, SNOW].map((x) => new THREE.Color(x));
+    const [base, grass, patch, bare, snow] = [this.look.shoulder, this.look.grass, this.look.patch, BARE, SNOW].map((x) => new THREE.Color(x));
+    const rand = rng(31);
     const c = new THREE.Color();
     const cols = new Float32Array(pos.count * 3);
     for (let i = 0; i < pos.count; i++) {
-      const up = this.climbed(pos.getY(i));
-      c.copy(base).lerp(bare, bareness(up)).lerp(snow, snowiness(up) * 0.97);
+      c.copy(base).lerp(rand() < 0.7 ? grass : patch, rand() * 0.45);
+      if (this.alpine) {
+        const up = this.climbed(pos.getY(i));
+        c.lerp(bare, bareness(up)).lerp(snow, snowiness(up) * 0.97);
+      }
       cols.set([c.r, c.g, c.b], i * 3);
     }
     return new THREE.BufferAttribute(cols, 3);
+  }
+
+  /** Grass and flowers by the road, clear of the crowds, the landmarks and the railway. */
+  private buildMeadow() {
+    const tr = this.terrain;
+    const ground = (d: number, l: number) => {
+      const p = this.side(d, l);
+      if (!tr.clearOfRoad(p.x, p.z, ROAD_HALF + 0.5) || this.inCrowd(d, l)) return null;
+      if (blocked(this.plan, p.x, p.z) || (tr.rail?.nearest(p.x, p.z)?.dist ?? Infinity) < 9) return null;
+      // on the shoulder, or the ground where that's higher
+      const y = gridHeightAt(this.grid, p.x, p.z);
+      const edge = this.side(d, Math.sign(l) * DIP_FULL_M);
+      const out = (Math.abs(l) - ROAD_HALF) / (DIP_FULL_M - ROAD_HALF);
+      p.y = out < 1 ? Math.max(y, p.y + (tr.heightAt(edge.x, edge.z) - 0.25 - p.y) * out) : y;
+      return p;
+    };
+    this.meadow = new Meadow({ id: this.route.id, lengthM: this.route.lengthM, ground, climbed: this.alpine ? (y) => this.climbed(y) : undefined });
+    this.scene.add(this.meadow.group);
   }
 
   /** Fallen leaves along both edges of the road, as far up as the autumn trees go. */
@@ -633,6 +660,7 @@ export class World {
     this.renderer.shadowMap.enabled = q !== 'low';
     this.sun.castShadow = q !== 'low';
     if (q === 'low') this.forest.setLow();
+    if (this.meadow) this.meadow.group.visible = q !== 'low';
     this.scene.traverse((o) => {
       const m = o as THREE.Mesh;
       if (m.material) (Array.isArray(m.material) ? m.material : [m.material]).forEach((x) => (x.needsUpdate = true));
@@ -772,6 +800,7 @@ export class World {
     this.camInit = true;
     this.camera.position.copy(this.camPos);
     this.forest.update(this.camPos.x, this.camPos.z);
+    this.meadow?.update(this.camPos.x, this.camPos.z);
     this.camera.lookAt(this.camLook);
     if (this.camera.fov !== tgt.fov) {
       this.camera.fov += (tgt.fov - this.camera.fov) * Math.min(1, k * 2);
