@@ -21,6 +21,8 @@ const PREDICT_MAX_S = 1.5;
 /** Auto graphics: drop to low when frames average slower than this (s) */
 const SLOW_FRAME_S = 1 / 28;
 const SETTLE_MS = 4000;
+/** with no ride on, or paused, draw about 30 times a second: less heat and battery (just under 1/30 s, as frames never land exactly) */
+const IDLE_FRAME_MS = 30;
 /** smoothing of the speed used to lay out the workout ahead (s) */
 const LAYOUT_SPEED_SEC = 4;
 
@@ -111,10 +113,12 @@ export default function RideScene({ routeId, active, onFail }: Props) {
 
     const loop = (now: number) => {
       raf = requestAnimationFrame(loop);
-      const dt = Math.min(0.1, (now - last) / 1000);
-      last = now;
       const s = useGame.getState();
       const ride = s.ride?.routeId === routeId ? s.ride : null;
+      const idle = !ride || ride.paused;
+      if (idle && now - last < IDLE_FRAME_MS) return;
+      const dt = Math.min(0.1, (now - last) / 1000);
+      last = now;
       const ftp = s.run?.ftp ?? s.profile.ftp;
       const v = ride && !ride.paused ? (s.virtualKph ?? 0) / 3.6 : 0;
 
@@ -190,8 +194,8 @@ export default function RideScene({ routeId, active, onFail }: Props) {
         ghost: ride ? ghost.step({ dt, route, d, v, sec, attempt: ride.quests.attempt, records: s.profile.segments, on: s.profile.settings.ghost }) : null,
       });
 
-      // judge 240 frames at a time, skipping the first few seconds while shaders compile
-      if (s.profile.settings.graphics === 'auto' && world.quality === 'high' && now - startedAt > SETTLE_MS) {
+      // judge 240 frames at a time, skipping the first few seconds while shaders compile, and idle ones, slow on purpose
+      if (!idle && s.profile.settings.graphics === 'auto' && world.quality === 'high' && now - startedAt > SETTLE_MS) {
         slowSum += dt;
         if (++slowN === 240) {
           if (slowSum / slowN > SLOW_FRAME_S) world.setQuality('low');
