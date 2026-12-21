@@ -1284,13 +1284,16 @@ export class Landmarks {
       const R = 11 + rand() * 4;
       const kit = new Kit();
       kit.add(BOX, '#7a5c43', { y: -R * 1.15 - 3.2, sx: 1.6, sy: 1.2, sz: 1.6 });
+      // the ropes run up to a ring of the envelope's corners a little above its mouth (every other one is on a diagonal)
+      const ring = (Math.PI * 8) / 10;
+      const neck = { r: R * Math.sin(ring) * (1 + Math.cos(ring) * 0.62) * Math.SQRT1_2, y: R * Math.cos(ring) * 1.15 };
       for (const [a, b] of [
         [-1, -1],
         [1, -1],
         [-1, 1],
         [1, 1],
       ])
-        kit.tube(BOX, '#3a3a3a', new THREE.Vector3(a * 0.7, -R * 1.15 - 2, b * 0.7), new THREE.Vector3(a * R * 0.3, -R * 1.07, b * R * 0.3), 0.06);
+        kit.tube(BOX, '#3a3a3a', new THREE.Vector3(a * 0.7, -R * 1.15 - 2.1, b * 0.7), new THREE.Vector3(a * neck.r, neck.y, b * neck.r), 0.09);
       const obj = new THREE.Group();
       const envMesh = new THREE.Mesh(env, this.solid);
       envMesh.scale.setScalar(R);
