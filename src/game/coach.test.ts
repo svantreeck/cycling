@@ -111,7 +111,7 @@ describe('suggestToday', () => {
   it('goes easy the day after a hard session', () => {
     const s = suggestToday(tested([ride(WED, 1, { id: 'wk-vo2-5x3' })]), WED);
     expect(s.kind).toBe('endurance');
-    expect(s.workout.workout!.focus).toBe('Zone 2');
+    expect(s.workout.workout.focus).toBe('Zone 2');
     expect(s.reason).toMatch(/yesterday/);
   });
 
@@ -123,19 +123,19 @@ describe('suggestToday', () => {
   });
 
   it('a new rider starts hard days with sweet spot', () => {
-    expect(suggestToday(tested([ride(WED, 2, { id: 'wk-z2-60' })]), WED).workout.workout!.category).toBe('sweetspot');
+    expect(suggestToday(tested([ride(WED, 2, { id: 'wk-z2-60' })]), WED).workout.workout.category).toBe('sweetspot');
   });
 
   it('picks the most overdue hard category, one rung up after a completion', () => {
     // sweet spot was 2 days ago (not due, spacing 4); threshold never → overdue
     const s = suggestToday(tested([ride(WED, 2, { id: 'wk-ss-3x10' })]), WED);
     expect(s.kind).toBe('hard');
-    expect(s.workout.workout!.category).toBe('threshold');
+    expect(s.workout.workout.category).toBe('threshold');
 
     const s2 = suggestToday(tested([ride(WED, 9, { id: 'wk-thr-2x10' }), ride(WED, 6, { id: 'wk-ss-3x10' }), ride(WED, 3, { id: 'wk-vo2-4x3' })]), WED);
-    expect(s2.workout.workout!.category).toBe('sweetspot');
-    const prev = challengeById('wk-ss-3x10')!.workout!.rung;
-    expect(s2.workout.workout!.rung).toBe(prev + 1);
+    expect(s2.workout.workout.category).toBe('sweetspot');
+    const prev = challengeById('wk-ss-3x10')!.workout.rung;
+    expect(s2.workout.workout.rung).toBe(prev + 1);
     expect(s2.reason).toMatch(/One step up from Sweet Spot 3×10/);
   });
 
@@ -150,26 +150,26 @@ describe('suggestToday', () => {
 
   it('check-in: easy → two rungs up, hard → repeat; two early endings → one rung down', () => {
     const around = (last: RideLog[]) => tested([ride(WED, 9, { id: 'wk-thr-2x10' }), ...last, ride(WED, 3, { id: 'wk-vo2-4x3' })]);
-    const base = challengeById('wk-ss-3x10')!.workout!.rung;
+    const base = challengeById('wk-ss-3x10')!.workout.rung;
     const ssRide = (feel?: 'easy' | 'right' | 'hard', passed = true) => {
       const r = ride(WED, 6, { id: 'wk-ss-3x10', passed });
       r.challenges[0].feel = feel;
       return r;
     };
-    expect(suggestToday(around([ssRide('easy')]), WED).workout.workout!.rung).toBe(base + 2);
-    expect(suggestToday(around([ssRide('right')]), WED).workout.workout!.rung).toBe(base + 1);
+    expect(suggestToday(around([ssRide('easy')]), WED).workout.workout.rung).toBe(base + 2);
+    expect(suggestToday(around([ssRide('right')]), WED).workout.workout.rung).toBe(base + 1);
     const hard = suggestToday(around([ssRide('hard')]), WED);
     expect(hard.workout.id).toBe('wk-ss-3x10');
     expect(hard.reason).toMatch(/felt hard/);
     const twice = suggestToday(around([ride(WED, 12, { id: 'wk-ss-3x10', passed: false }), ssRide(undefined, false)]), WED);
-    expect(twice.workout.workout!.rung).toBe(base - 1);
+    expect(twice.workout.workout.rung).toBe(base - 1);
     expect(twice.reason).toMatch(/tough twice/);
   });
 
   it('keeps weekday sessions within 75 minutes', () => {
     // top sweet spot rungs are ~90 min; progression from 3×15 must stay ≤ 75 min on a weekday
     const s = suggestToday(tested([ride(WED, 9, { id: 'wk-thr-2x10' }), ride(WED, 6, { id: 'wk-ss-3x15' }), ride(WED, 3, { id: 'wk-vo2-4x3' })]), WED);
-    expect(s.workout.workout!.category).toBe('sweetspot');
+    expect(s.workout.workout.category).toBe('sweetspot');
     expect(s.workout.steps.reduce((a, x) => a + x.durationSec, 0)).toBeLessThanOrEqual(75 * 60);
   });
 
@@ -185,9 +185,9 @@ describe('swapsFor', () => {
   it('moves one rung for easier/harder and picks a shorter session in the same category', () => {
     const ss = challengeById('wk-ss-3x10')!;
     const s = swapsFor(ss);
-    expect(s.harder!.workout!.rung).toBe(ss.workout!.rung + 1);
-    expect(s.easier!.workout!.rung).toBe(ss.workout!.rung - 1);
-    expect(s.shorter!.workout!.category).toBe('sweetspot');
+    expect(s.harder!.workout.rung).toBe(ss.workout.rung + 1);
+    expect(s.easier!.workout.rung).toBe(ss.workout.rung - 1);
+    expect(s.shorter!.workout.category).toBe('sweetspot');
     expect(s.shorter!.steps.reduce((a, x) => a + x.durationSec, 0)).toBeLessThanOrEqual(49 * 60);
   });
 
@@ -235,9 +235,9 @@ describe('plans', () => {
 
   it('the goal decides which category comes first', () => {
     const rides = [ride(WED, 3, { id: 'wk-z2-60' })];
-    expect(suggestToday(withPlan(rides, plan('base')), WED).workout.workout!.category).toBe('tempo');
-    expect(suggestToday(withPlan(rides, plan('event', { eventDate: '2027-06-01' })), WED).workout.workout!.category).toBe('threshold');
-    expect(suggestToday(withPlan(rides, plan('ftp')), WED).workout.workout!.category).toBe('sweetspot');
+    expect(suggestToday(withPlan(rides, plan('base')), WED).workout.workout.category).toBe('tempo');
+    expect(suggestToday(withPlan(rides, plan('event', { eventDate: '2027-06-01' })), WED).workout.workout.category).toBe('threshold');
+    expect(suggestToday(withPlan(rides, plan('ftp')), WED).workout.workout.category).toBe('sweetspot');
   });
 
   it('base goal allows one hard day a week', () => {

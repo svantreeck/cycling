@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { totalDurationSec, fmtDur, RAMP_TEST, WORKOUTS, type Challenge, type FitnessSystem, type WorkoutCategory } from '../game/challenges';
+import { totalDurationSec, fmtDur, isTest, LIBRARY, type FitnessSystem, type WorkoutCategory } from '../game/challenges';
 import { REPEAT_FACTOR, BONUS_FACTOR } from '../game/rewards';
 import { todayBonusId, useGame } from '../store/gameStore';
 import { RoutePicker } from './RoutePicker';
@@ -14,6 +14,7 @@ const CATEGORIES: { id: WorkoutCategory | 'all'; label: string; blurb: string }[
   { id: 'vo2max', label: 'VO₂max', blurb: 'Hard 2–5 minute efforts at 106–120% FTP. They raise your aerobic ceiling. One a week is plenty.' },
   { id: 'anaerobic', label: 'Anaerobic', blurb: 'Short, very hard efforts above 120% FTP. Builds punch for attacks and short climbs.' },
   { id: 'sprint', label: 'Sprint', blurb: 'All-out sprints on free resistance: shift into a big gear and go. Full recovery between each one.' },
+  { id: 'ftp', label: 'FTP Test', blurb: "Sets your FTP, so every workout's targets fit your fitness. The coach suggests it when it's due." },
 ];
 
 type Length = 'any' | 'short' | 'medium' | 'long';
@@ -40,14 +41,8 @@ export function ChallengeBoard() {
   const connected = conn === 'connected';
   const lengthOk = LENGTHS.find((l) => l.id === len)!.test;
   const catOrder = CATEGORIES.map((c) => c.id);
-  const workouts = WORKOUTS.filter((w) => (cat === 'all' || w.workout!.category === cat) && lengthOk(totalDurationSec(w) / 60)).sort(
-    (a, b) => catOrder.indexOf(a.workout!.category) - catOrder.indexOf(b.workout!.category) || a.workout!.rung - b.workout!.rung,
-  );
-
-  const startButton = (c: Challenge) => (
-    <button className="btn primary" disabled={!connected || !!run} onClick={() => startChallenge(c.id)}>
-      {run ? 'Ride in progress' : 'Start'}
-    </button>
+  const workouts = LIBRARY.filter((w) => (cat === 'all' || w.workout.category === cat) && lengthOk(totalDurationSec(w) / 60)).sort(
+    (a, b) => catOrder.indexOf(a.workout.category) - catOrder.indexOf(b.workout.category) || a.workout.rung - b.workout.rung,
   );
 
   return (
@@ -90,62 +85,44 @@ export function ChallengeBoard() {
         {workouts.map((c) => {
           const rec = profile.completed[c.id];
           const bonus = c.id === bonusId;
+          const test = isTest(c);
+          const repeat = test && (rec?.count ?? 0) > 0;
+          const xp = Math.round(Math.round(c.xpReward * (repeat ? REPEAT_FACTOR : 1)) * (bonus ? BONUS_FACTOR : 1));
           return (
-            <div key={c.id} className={`card ch workout cat-${c.workout!.category} ${bonus ? 'bonus' : ''}`}>
+            <div key={c.id} className={`card ch workout cat-${c.workout.category} ${bonus ? 'bonus' : ''}`}>
               <div className="ch-top">
                 {bonus && <span className="pill gold">★ Today's ride ×{BONUS_FACTOR}</span>}
-                <span className="pill tier">{c.workout!.focus}</span>
-                <span className="pill">{c.workout!.tss} TSS</span>
-                <span className="pill rungs" title="Difficulty within this category">
-                  {'▮'.repeat(c.workout!.rung)}
-                  <span className="dim">{'▮'.repeat(c.workout!.rungs - c.workout!.rung)}</span>
-                </span>
+                <span className="pill tier">{c.workout.focus}</span>
+                {/* a test ends when you do, so it has no set training load or difficulty */}
+                {!test && (
+                  <>
+                    <span className="pill">{c.workout.tss} TSS</span>
+                    <span className="pill rungs" title="Difficulty within this category">
+                      {'▮'.repeat(c.workout.rung)}
+                      <span className="dim">{'▮'.repeat(c.workout.rungs - c.workout.rung)}</span>
+                    </span>
+                  </>
+                )}
               </div>
               <h3>{c.name}</h3>
               <WorkoutProfile steps={c.steps} small />
               <p className="muted">{c.description}</p>
-              {c.workout!.trains.length > 0 && (
-                <div className="muted small">Builds: {c.workout!.trains.map((t) => SYSTEM_LABEL[t]).join(' + ')}</div>
+              {c.workout.trains.length > 0 && (
+                <div className="muted small">Builds: {c.workout.trains.map((t) => SYSTEM_LABEL[t]).join(' + ')}</div>
               )}
               <div className="ch-meta">
-                <span>⏱ {fmtDur(totalDurationSec(c))}</span>
-                <span className="xp">+{bonus ? Math.round(c.xpReward * BONUS_FACTOR) : c.xpReward} XP</span>
+                <span>⏱ {test ? 'up to ' : ''}{fmtDur(totalDurationSec(c))}</span>
+                <span className="xp">
+                  +{xp} XP{repeat ? ' (repeat)' : ''}
+                </span>
                 {rec && rec.count > 0 && <span className="muted">✓ ×{rec.count}</span>}
               </div>
-              {startButton(c)}
+              <button className="btn primary" disabled={!connected || !!run} onClick={() => startChallenge(c.id)}>
+                {run ? 'Ride in progress' : 'Start'}
+              </button>
             </div>
           );
         })}
-      </div>
-
-      <div className="board-head">
-        <h2>FTP test</h2>
-        <span className="muted">Sets your FTP, so every workout's targets fit your fitness. The coach suggests it when it's due.</span>
-      </div>
-      <div className="board-grid">
-        {(() => {
-          const c = RAMP_TEST;
-          const rec = profile.completed[c.id];
-          const repeat = (rec?.count ?? 0) > 0;
-          let xp = repeat ? Math.round(c.xpReward * REPEAT_FACTOR) : c.xpReward;
-          if (c.id === bonusId) xp = Math.round(xp * BONUS_FACTOR);
-          return (
-            <div className={`card ch ${c.id === bonusId ? 'bonus' : ''}`}>
-              <div className="ch-top">
-                {c.id === bonusId && <span className="pill gold">★ Today's ride ×{BONUS_FACTOR}</span>}
-                <span className="pill">Test</span>
-              </div>
-              <h3>{c.name}</h3>
-              <p className="muted">{c.description}</p>
-              <div className="ch-meta">
-                <span>⏱ {fmtDur(totalDurationSec(c))}</span>
-                <span className="xp">+{xp} XP{repeat ? ' (repeat)' : ''}</span>
-                {rec && <span className="muted">✓ {rec.count}/{rec.attempts}</span>}
-              </div>
-              {startButton(c)}
-            </div>
-          );
-        })()}
       </div>
     </div>
   );

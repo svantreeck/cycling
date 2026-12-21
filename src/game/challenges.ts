@@ -13,7 +13,7 @@ export interface Step {
 }
 
 /** What a workout is filed under in the list. */
-export type WorkoutCategory = 'endurance' | 'tempo' | 'sweetspot' | 'threshold' | 'vo2max' | 'anaerobic' | 'sprint';
+export type WorkoutCategory = 'endurance' | 'tempo' | 'sweetspot' | 'threshold' | 'vo2max' | 'anaerobic' | 'sprint' | 'ftp';
 
 /** The fitness systems a workout develops; these become the rider's RPG-style stats. */
 export type FitnessSystem = 'endurance' | 'tempo' | 'threshold' | 'vo2max' | 'anaerobic';
@@ -22,7 +22,7 @@ export interface WorkoutInfo {
   category: WorkoutCategory;
   /** short physiological focus, e.g. "Zone 2" or "VO₂max" */
   focus: string;
-  /** fitness systems this workout trains, primary first (empty for recovery rides) */
+  /** fitness systems this workout trains, primary first (empty for recovery rides and tests) */
   trains: FitnessSystem[];
   /** training stress score (TSS) when ridden as prescribed */
   tss: number;
@@ -32,19 +32,21 @@ export interface WorkoutInfo {
   rungs: number;
 }
 
-/** Something structured to ride: a training workout, or the ramp test (the one without `workout`). */
+/** Something structured to ride: a training workout, or the ramp test (category `ftp`). */
 export interface Challenge {
   id: string;
   name: string;
   description: string;
   xpReward: number;
   steps: Step[];
-  /** Workouts can't be failed: the clock pauses when you stop pedalling, and they pay full XP every time. */
-  workout?: WorkoutInfo;
+  workout: WorkoutInfo;
 }
 
-/** The ramp test: its targets are fixed, it ends when you can't hold them, and it sets your FTP. */
-export const isTest = (c: Challenge) => !c.workout;
+/**
+ * Is this an FTP test? Its targets are fixed, it ends when you can't hold them, and it sets your FTP. Any other
+ * workout can't be failed: the clock pauses when you stop pedalling, and it pays full XP every time.
+ */
+export const isTest = (c: Challenge) => c.workout.category === 'ftp';
 
 // ---- ramp test ----------------------------------------------------------
 
@@ -52,30 +54,33 @@ export const RAMP_START_PCT = 50;
 export const RAMP_STEP_PCT = 6;
 export const RAMP_MAX_STEPS = 30;
 
+const RAMP_STEPS: Step[] = [
+  {
+    label: 'Easy spin',
+    kind: 'warmup',
+    durationSec: 180,
+    mode: 'erg',
+    targetPctFtp: 45,
+    tip: "How the ramp works: after this easy spin the target rises every minute. Keep pedalling until you can't hold it, then tap I'm done (it appears once the ramp starts). Your FTP is 75% of your best minute.",
+  },
+  ...Array.from({ length: RAMP_MAX_STEPS }, (_, i): Step => ({
+    label: `Ramp step ${i + 1}`,
+    kind: 'work',
+    durationSec: 60,
+    mode: 'erg',
+    targetPctFtp: RAMP_START_PCT + RAMP_STEP_PCT * i,
+  })),
+  { label: 'Cool down', kind: 'cooldown', durationSec: 180, mode: 'erg', targetPctFtp: 45 },
+];
+
 export const RAMP_TEST: Challenge = {
   id: 'ramp-test',
   name: 'Ramp Test',
   description:
     'Resistance rises every minute until you can no longer hold it. Your FTP is set to 75% of your best 1-minute power. Raising your FTP earns bonus XP.',
   xpReward: 150,
-  steps: [
-    {
-      label: 'Easy spin',
-      kind: 'warmup',
-      durationSec: 180,
-      mode: 'erg',
-      targetPctFtp: 45,
-      tip: "How the ramp works: after this easy spin the target rises every minute. Keep pedalling until you can't hold it, then tap I'm done (it appears once the ramp starts). Your FTP is 75% of your best minute.",
-    },
-    ...Array.from({ length: RAMP_MAX_STEPS }, (_, i): Step => ({
-      label: `Ramp step ${i + 1}`,
-      kind: 'work',
-      durationSec: 60,
-      mode: 'erg',
-      targetPctFtp: RAMP_START_PCT + RAMP_STEP_PCT * i,
-    })),
-    { label: 'Cool down', kind: 'cooldown', durationSec: 180, mode: 'erg', targetPctFtp: 45 },
-  ],
+  steps: RAMP_STEPS,
+  workout: { category: 'ftp', focus: 'FTP Test', trains: [], tss: trainingStress(RAMP_STEPS), rung: 1, rungs: 1 },
 };
 
 // ---- training workouts --------------------------------------------------
@@ -334,7 +339,7 @@ const CATALOG: Challenge[] = [
 /** Assign ladder rungs per category, ordered by main-set stress (ties keep catalog order). */
 function withRungs(list: Challenge[]): Challenge[] {
   const byCat = new Map<WorkoutCategory, Challenge[]>();
-  for (const w of list) byCat.set(w.workout!.category, [...(byCat.get(w.workout!.category) ?? []), w]);
+  for (const w of list) byCat.set(w.workout.category, [...(byCat.get(w.workout.category) ?? []), w]);
   const rung = new Map<string, [number, number]>();
   for (const ws of byCat.values()) {
     const sorted = [...ws].sort((a, b) => mainSetStress(a.steps) - mainSetStress(b.steps));
@@ -342,11 +347,14 @@ function withRungs(list: Challenge[]): Challenge[] {
   }
   return list.map((w) => {
     const [r, n] = rung.get(w.id)!;
-    return { ...w, workout: { ...w.workout!, rung: r, rungs: n } };
+    return { ...w, workout: { ...w.workout, rung: r, rungs: n } };
   });
 }
 
 export const WORKOUTS: Challenge[] = withRungs(CATALOG);
+
+/** Everything on the Train page: the workouts, and the FTP test. */
+export const LIBRARY: Challenge[] = [...WORKOUTS, RAMP_TEST];
 
 const tipStep = (label: string, kind: StepKind, min: number, pct: number, tip: string): Step => ({
   label,
@@ -381,7 +389,7 @@ export const FIRST_SPIN: Challenge = workout(
 );
 
 export function challengeById(id: string): Challenge | undefined {
-  return [FIRST_SPIN, RAMP_TEST, ...WORKOUTS].find((c) => c.id === id);
+  return [FIRST_SPIN, ...LIBRARY].find((c) => c.id === id);
 }
 
 /** Challenges the app used to have. They can't be ridden any more, but past rides still name them. All were hard. */

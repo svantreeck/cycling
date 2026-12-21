@@ -1,4 +1,4 @@
-import { FIRST_SPIN, RAMP_TEST, WORKOUTS, challengeById, isRetired, isTest, roman, totalDurationSec, trainingStress, type Challenge, type Step, type WorkoutCategory } from './challenges';
+import { FIRST_SPIN, RAMP_TEST, WORKOUTS, challengeById, isRetired, isTest, roman, totalDurationSec, type Challenge, type Step, type WorkoutCategory } from './challenges';
 import { coachInsights, isCadenceInsight, type Insight } from './insights';
 import type { RideMetrics } from './rideMetrics';
 import { ZONES } from './zones';
@@ -111,7 +111,7 @@ export function isHardRide(r: RideLog): boolean {
   for (const c of r.challenges) {
     const ch = challengeById(c.id);
     if (isRetired(c.id) || (ch && isTest(ch))) return true;
-    if (ch?.workout && HARD_CATEGORIES.includes(ch.workout.category)) return true;
+    if (ch && HARD_CATEGORIES.includes(ch.workout.category)) return true;
   }
   const z4plus = r.zoneSec.slice(3).reduce((a, b) => a + b, 0);
   const z5plus = r.zoneSec.slice(4).reduce((a, b) => a + b, 0);
@@ -130,7 +130,7 @@ function workoutAttempts(rides: RideLog[]): Attempt[] {
   for (const r of [...rides].sort((a, b) => a.startedAt - b.startedAt)) {
     for (const c of r.challenges) {
       const w = challengeById(c.id);
-      if (w?.workout) out.push({ workout: w, passed: c.passed, feel: c.feel, day: dayIndex(r.startedAt) });
+      if (w && !isTest(w)) out.push({ workout: w, passed: c.passed, feel: c.feel, day: dayIndex(r.startedAt) });
     }
   }
   return out;
@@ -139,7 +139,7 @@ function workoutAttempts(rides: RideLog[]): Attempt[] {
 // ---- picking ----------------------------------------------------------------
 
 const ladder = (cat: WorkoutCategory) =>
-  WORKOUTS.filter((w) => w.workout!.category === cat).sort((a, b) => a.workout!.rung - b.workout!.rung);
+  WORKOUTS.filter((w) => w.workout.category === cat).sort((a, b) => a.workout.rung - b.workout.rung);
 const minutes = (c: Challenge) => totalDurationSec(c) / 60;
 
 /** Until riders set their availability, keep weekday sessions under this, and allow longer rides at weekends. */
@@ -353,7 +353,7 @@ export function weekProgress(rides: RideLog[], plan: TrainingPlan, now = Date.no
  */
 function progressIn(cat: WorkoutCategory, attempts: Attempt[], maxMin: number, filter: (w: Challenge) => boolean = () => true) {
   const rungs = ladder(cat).filter(filter);
-  const inCat = attempts.filter((a) => a.workout.workout!.category === cat && filter(a.workout));
+  const inCat = attempts.filter((a) => a.workout.workout.category === cat && filter(a.workout));
   const last = inCat[inCat.length - 1];
   const prev = inCat[inCat.length - 2];
   let idx: number;
@@ -398,7 +398,7 @@ const parseDate = (s: string) => {
   return new Date(y, m - 1, d, 12).getTime();
 };
 
-const pureZ2 = (w: Challenge) => w.workout!.trains.length === 1 && w.workout!.trains[0] === 'endurance' && w.workout!.focus === 'Zone 2';
+const pureZ2 = (w: Challenge) => w.workout.trains.length === 1 && w.workout.trains[0] === 'endurance' && w.workout.focus === 'Zone 2';
 
 /** Longest plain Zone 2 ride that fits in `maxMin` (or the shortest one if none fits). */
 function fitZ2(maxMin: number): Challenge {
@@ -567,7 +567,7 @@ export function suggestToday(p: CoachProfile, now = Date.now()): Suggestion {
   const taper = daysToEvent != null && daysToEvent > 0 && daysToEvent <= 7;
   const maxMin = taper ? Math.min(dayMin, 45) : dayMin;
   const lastDay = (cat: WorkoutCategory) => {
-    const a = [...attempts].reverse().find((x) => x.workout.workout!.category === cat);
+    const a = [...attempts].reverse().find((x) => x.workout.workout.category === cat);
     return a ? a.day : null;
   };
   let best = rules.categories[0][0];
@@ -583,7 +583,7 @@ export function suggestToday(p: CoachProfile, now = Date.now()): Suggestion {
   });
   const { workout, why } = progressIn(best, attempts, maxMin);
   const d = lastDay(best);
-  const label = workout.workout!.focus;
+  const label = workout.workout.focus;
   const due = d == null ? `Time to try some ${label.toLowerCase()} work.` : `${label} is due: your last session was ${daysAgo(today - d)}.`;
   const taperNote = taper ? ` Taper week: shorter sessions so you're fresh in ${daysToEvent} days.` : '';
   return { workout, kind: 'hard', reason: `${due} ${why}${taperNote}` };
@@ -600,7 +600,7 @@ export interface Swaps {
 export function swapsFor(c: Challenge): Swaps {
   // the First Spin's only alternative is going straight to the test
   if (c.id === FIRST_SPIN.id) return { shorter: null, easier: null, harder: RAMP_TEST };
-  if (!c.workout) {
+  if (isTest(c)) {
     // The ramp test: the only alternative is an easy ride.
     return { shorter: null, easier: challengeById('wk-z2-45') ?? null, harder: null };
   }
@@ -647,7 +647,7 @@ export function forecastDays(p: CoachProfile, days = 6, now = Date.now()): Forec
     sim.rides.push({
       startedAt: at,
       durationSec: totalDurationSec(w),
-      tss: w.workout?.tss ?? trainingStress(w.steps),
+      tss: w.workout.tss,
       zoneSec: plannedZoneSec(w.steps),
       challenges: [{ id: w.id, passed: true, feel: 'right' }],
       feel: 'right',

@@ -21,7 +21,7 @@ import {
 import type { Trainer, TrainerSample, Unsubscribe } from '../ble/trainer';
 import { tiersReached, type AvatarTier } from '../game/avatarTiers';
 import { ChallengeRun, type RunResult, type RunSnapshot, type TrainerCommand } from '../game/challengeEngine';
-import { challengeById, RAMP_TEST, roman, type Challenge, type FitnessSystem } from '../game/challenges';
+import { challengeById, isTest, RAMP_TEST, roman, type Challenge, type FitnessSystem } from '../game/challenges';
 import { blockInfo, isPromoted, suggestToday, type Feel } from '../game/coach';
 import { ftpAt, rideMetrics } from '../game/rideMetrics';
 import { clampGear, DEFAULT_GEAR, simGrade } from '../game/gears';
@@ -811,7 +811,11 @@ export const useGame = create<GameState>((set, get) => {
       if (!lastRide) return;
       // Also tag a finished workout that wasn't rated, so its ladder steps up (or repeats) to match.
       const tag = (r: RideSummary): RideSummary => {
-        const i = r.challenges.map((c) => c.passed && !c.feel && !!challengeById(c.id)?.workout).lastIndexOf(true);
+        const ratable = (id: string) => {
+          const w = challengeById(id);
+          return !!w && !isTest(w);
+        };
+        const i = r.challenges.map((c) => c.passed && !c.feel && ratable(c.id)).lastIndexOf(true);
         return { ...r, feel, challenges: i < 0 ? r.challenges : r.challenges.map((c, j) => (j === i ? { ...c, feel } : c)) };
       };
       const rides = profile.rides.map((r) => (r.id === lastRide.id ? tag(r) : r));

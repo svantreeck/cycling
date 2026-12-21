@@ -1,6 +1,6 @@
 import type { TrainerSample } from '../ble/trainer';
 import { ChallengeRun, type TrainerCommand } from './challengeEngine';
-import { RAMP_TEST, WORKOUTS, challengeById, riddenName, mainSetStress, totalDurationSec, trainingStress, type Challenge } from './challenges';
+import { isTest, LIBRARY, RAMP_TEST, WORKOUTS, challengeById, riddenName, mainSetStress, totalDurationSec, trainingStress, type Challenge } from './challenges';
 
 const FTP = 200;
 
@@ -163,13 +163,13 @@ describe('workouts', () => {
       expect(w.steps.every((s) => s.targetPctFtp != null)).toBe(true);
       // Only sprints use free resistance, and only for the sprint itself.
       const free = w.steps.filter((s) => s.mode === 'free');
-      if (w.workout!.category === 'sprint') expect(free.every((s) => s.kind === 'effort')).toBe(true);
+      if (w.workout.category === 'sprint') expect(free.every((s) => s.kind === 'effort')).toBe(true);
       else expect(free).toEqual([]);
       expect(w.steps[0].kind).toBe('warmup');
       expect(w.steps[w.steps.length - 1].kind).toBe('cooldown');
-      expect(w.workout!.tss).toBe(trainingStress(w.steps));
-      expect(w.workout!.tss).toBeGreaterThan(5);
-      expect(w.workout!.tss).toBeLessThan(150);
+      expect(w.workout.tss).toBe(trainingStress(w.steps));
+      expect(w.workout.tss).toBeGreaterThan(5);
+      expect(w.workout.tss).toBeLessThan(150);
     }
   });
 
@@ -183,7 +183,7 @@ describe('workouts', () => {
     };
     for (const w of WORKOUTS) {
       const work = w.steps.filter((s) => s.kind === 'work');
-      const b = w.workout!.focus === 'Zone 2' ? [56, 75] : band[w.workout!.category];
+      const b = w.workout.focus === 'Zone 2' ? [56, 75] : band[w.workout.category];
       if (!b) continue;
       for (const s of work) {
         expect(s.targetPctFtp, `${w.id} ${s.label}`).toBeGreaterThanOrEqual(b[0]);
@@ -193,22 +193,22 @@ describe('workouts', () => {
   });
 
   it('catalog: every category is a ladder of 3+ rungs ordered by main-set stress, with a ≤35-min option', () => {
-    const cats = new Set(WORKOUTS.map((w) => w.workout!.category));
+    const cats = new Set(WORKOUTS.map((w) => w.workout.category));
     expect([...cats].sort()).toEqual(['anaerobic', 'endurance', 'sprint', 'sweetspot', 'tempo', 'threshold', 'vo2max']);
     for (const cat of cats) {
-      const ladder = WORKOUTS.filter((w) => w.workout!.category === cat).sort((a, b) => a.workout!.rung - b.workout!.rung);
+      const ladder = WORKOUTS.filter((w) => w.workout.category === cat).sort((a, b) => a.workout.rung - b.workout.rung);
       expect(ladder.length, cat).toBeGreaterThanOrEqual(3);
-      expect(ladder.map((w) => w.workout!.rung)).toEqual(ladder.map((_, i) => i + 1));
-      expect(ladder.every((w) => w.workout!.rungs === ladder.length)).toBe(true);
+      expect(ladder.map((w) => w.workout.rung)).toEqual(ladder.map((_, i) => i + 1));
+      expect(ladder.every((w) => w.workout.rungs === ladder.length)).toBe(true);
       for (let i = 1; i < ladder.length; i++) expect(mainSetStress(ladder[i].steps)).toBeGreaterThanOrEqual(mainSetStress(ladder[i - 1].steps));
       expect(ladder.some((w) => totalDurationSec(w) <= 35 * 60), `${cat} short option`).toBe(true);
     }
   });
 
   it('catalog: every fitness system is trained, and sweet spot counts for tempo and threshold', () => {
-    const trained = new Set(WORKOUTS.flatMap((w) => w.workout!.trains));
+    const trained = new Set(WORKOUTS.flatMap((w) => w.workout.trains));
     expect([...trained].sort()).toEqual(['anaerobic', 'endurance', 'tempo', 'threshold', 'vo2max']);
-    for (const w of WORKOUTS.filter((w) => w.workout!.category === 'sweetspot')) expect(w.workout!.trains).toEqual(['tempo', 'threshold']);
+    for (const w of WORKOUTS.filter((w) => w.workout.category === 'sweetspot')) expect(w.workout.trains).toEqual(['tempo', 'threshold']);
   });
 
   it('sprint workouts release the trainer for each sprint and complete', () => {
@@ -313,6 +313,14 @@ describe('rider controls', () => {
     expect(run.undoJump()).toEqual([]);
     expect(run.setPaused(true)).toEqual([]);
     expect(run.snapshot()).toMatchObject({ stepIndex: 0, targetWatts });
+  });
+});
+
+describe('the FTP test in the workout list', () => {
+  it('sits in its own category, after the workouts, and is the only test', () => {
+    expect(LIBRARY.filter((c) => c.workout.category === 'ftp')).toEqual([RAMP_TEST]);
+    expect(LIBRARY.filter(isTest)).toEqual([RAMP_TEST]);
+    expect(LIBRARY).toHaveLength(WORKOUTS.length + 1);
   });
 });
 

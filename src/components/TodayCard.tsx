@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { challengeById, fmtDur, riddenName, totalDurationSec, trainingStress, type Challenge } from '../game/challenges';
+import { challengeById, fmtDur, riddenName, totalDurationSec, type Challenge } from '../game/challenges';
 import { coachNotes, suggestToday, swapsFor, trainingLoad } from '../game/coach';
 import { BONUS_FACTOR } from '../game/rewards';
 import { localDate, todayBonusClaimed, todayBonusId, useGame } from '../store/gameStore';
@@ -37,7 +37,7 @@ function TodayInner({ suggestion, load, note }: { suggestion: ReturnType<typeof 
   const swapped = workout.id !== suggestion.workout.id;
   const swaps = swapsFor(workout);
   const connected = conn === 'connected';
-  const tss = workout.workout?.tss ?? trainingStress(workout.steps);
+  const tss = workout.workout.tss;
   const bonus = todayBonusId(profile, todayPick) === workout.id;
   const claimed = todayBonusClaimed(profile);
   const xp = bonus ? Math.round(workout.xpReward * BONUS_FACTOR) : workout.xpReward;
@@ -91,7 +91,7 @@ function TodayInner({ suggestion, load, note }: { suggestion: ReturnType<typeof 
 
           <div className="today-workout">
             <div className="today-title">
-              {workout.workout && <span className="pill tier">{workout.workout.focus}</span>}
+              <span className="pill tier">{workout.workout.focus}</span>
               <h3>{workout.name}</h3>
             </div>
             <WorkoutProfile steps={workout.steps} small />

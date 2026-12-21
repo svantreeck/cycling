@@ -96,7 +96,7 @@ export function coachInsights(input: InsightInput, now = Date.now()): Insight[] 
     .filter((r) => r.startedAt > ftpSetAt)
     .flatMap((r) => r.challenges)
     .filter((c) => {
-      const cat = challengeById(c.id)?.workout?.category;
+      const cat = challengeById(c.id)?.workout.category;
       return c.passed && c.feel && cat && HARD_CATEGORIES.includes(cat);
     })
     .slice(-3);

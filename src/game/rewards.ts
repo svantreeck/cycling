@@ -1,5 +1,5 @@
 import type { RunResult } from './challengeEngine';
-import type { Challenge } from './challenges';
+import { isTest, type Challenge } from './challenges';
 
 export const REPEAT_FACTOR = 0.25;
 export const BONUS_FACTOR = 1.5;
@@ -25,10 +25,10 @@ export interface Reward {
 /** XP for a finished workout (the same every time) or ramp test (less for repeats, more on Today's ride and for a higher FTP). */
 export function challengeReward({ challenge, result, previousCompletions, isBonus, oldFtp }: RewardInput): Reward {
   if (!result.passed) {
-    const what = challenge.workout ? 'workout bonus' : 'test XP';
+    const what = isTest(challenge) ? 'test XP' : 'workout bonus';
     return { xp: 0, lines: [`No ${what} this time, but your ride XP still counts.`] };
   }
-  if (challenge.workout) {
+  if (!isTest(challenge)) {
     // Training is meant to be repeated, so workouts pay full every time.
     return { xp: challenge.xpReward, lines: [`Workout bonus: ${challenge.xpReward} XP (training load ${challenge.workout.tss} TSS)`] };
   }
