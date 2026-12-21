@@ -1,5 +1,5 @@
 import type { TrainerSample } from '../ble/trainer';
-import { fmtDur, type Challenge, type Step } from './challenges';
+import { fmtDur, isTest, type Challenge, type Step } from './challenges';
 
 export type TrainerCommand = { type: 'erg'; watts: number } | { type: 'free' };
 
@@ -9,8 +9,6 @@ export interface RunResult {
   passed: boolean;
   aborted: boolean;
   reason: string;
-  /** best average power over the rule window (bestAvg) */
-  bestAvgPower?: number;
   /** ramp test outputs */
   bestMinutePower?: number;
   newFtp?: number;
@@ -26,10 +24,10 @@ export interface RunSnapshot {
   stepRemainingSec: number;
   totalElapsedSec: number;
   targetWatts: number | null;
-  /** 0..1 progress towards meeting the success rule */
+  /** how far through it is (0..1) */
   ruleProgress: number;
   ruleLabel: string;
-  /** seconds cadence has been below the crack threshold */
+  /** ramp test only: seconds cadence has been below the crack threshold */
   crackSec: number;
   /** workouts only: the clock is stopped (rider stopped pedalling, or paused it) */
   paused: boolean;
@@ -42,10 +40,12 @@ export interface RunSnapshot {
   result: RunResult | null;
 }
 
-/** Below this cadence in an ERG work step for CRACK_SEC, the rider has "cracked". */
-export const CRACK_CADENCE = 60;
-export const RAMP_CRACK_CADENCE = 50;
+/** Below this cadence in a ramp step for CRACK_SEC, the rider has "cracked": the test is over. */
+export const CRACK_CADENCE = 50;
 export const CRACK_SEC = 5;
+/** The ramp test sets your FTP to this share of your best average over this long. */
+const FTP_SHARE = 0.75;
+const FTP_WINDOW_SEC = 60;
 /** Workouts pause their clock below this cadence (rider stopped for a drink, etc.). */
 export const PAUSE_CADENCE = 20;
 /** Ignore gaps longer than this (e.g. Bluetooth hiccup) when integrating time. */
@@ -69,13 +69,13 @@ interface Pt {
   dt: number;
 }
 
-/**
- * Runs a challenge against a stream of trainer samples.
- * Contains no React or Bluetooth code: feed it samples, and it returns trainer commands.
- */
 /** Ramp steps a test needs before it can set an FTP. */
 export const RAMP_MIN_STEPS = 3;
 
+/**
+ * Runs a workout or the ramp test against a stream of trainer samples.
+ * Contains no React or Bluetooth code: feed it samples, and it returns trainer commands.
+ */
 export class ChallengeRun {
   /** set by the store: the workout id earning today's bonus when this run started */
   bonusId: string | undefined;
@@ -90,9 +90,7 @@ export class ChallengeRun {
   private status: RunStatus = 'running';
   private result: RunResult | null = null;
   private pts: Pt[] = [];
-  private bestAvg = 0;
-  private cadenceStreakMs = 0;
-  private cadenceGraceMs = 0;
+  private bestMinute = 0;
   private rampStepsCompleted = 0;
   private needCommand = true;
   private paused = false;
@@ -123,10 +121,10 @@ export class ChallengeRun {
     return { type: 'free' };
   }
 
-  // ---- rider controls (workouts only; challenges are tests and stay fixed) --------------------------
+  // ---- rider controls (workouts only; the ramp test stays fixed) --------------------------
 
   get adjustable() {
-    return !!this.challenge.workout && this.status !== 'done';
+    return !isTest(this.challenge) && this.status !== 'done';
   }
 
   /** Harder/easier or shifting in ERG: move every target by the same watts (−100…+100 W). */
@@ -253,7 +251,7 @@ export class ChallengeRun {
     if (dt === 0) return cmds;
 
     // Workouts can't be failed: stopping pedalling (or pausing) just stops the clock.
-    this.paused = !!this.challenge.workout && (this.manualPause || sample.cadence < PAUSE_CADENCE);
+    this.paused = !isTest(this.challenge) && (this.manualPause || sample.cadence < PAUSE_CADENCE);
     if (this.paused) return cmds;
 
     const step = this.currentStep;
@@ -261,7 +259,7 @@ export class ChallengeRun {
     this.totalElapsedMs += dt;
 
     if (this.status === 'running') {
-      this.evaluate(step, sample, dt);
+      if (isTest(this.challenge) && step.kind === 'work') this.trackRamp(sample, dt);
       if (this.isDone()) return [...cmds, { type: 'free' }];
     }
     if (this.needCommand) {
@@ -291,14 +289,13 @@ export class ChallengeRun {
     if (this.status === 'done') return [];
     if (this.result) {
       this.status = 'done';
-    } else if (this.challenge.success.kind === 'ramp') {
+    } else if (isTest(this.challenge)) {
       // "I'm done" during a ramp test: score it and roll into the cooldown.
       this.endRamp('You stopped the test.', true);
       this.needCommand = false;
       return [this.currentCommand()];
     } else {
-      const reason = this.challenge.workout ? 'Workout ended early.' : 'Challenge abandoned.';
-      this.result = { passed: false, aborted: true, reason, bestAvgPower: this.bestAvgOrUndef() };
+      this.result = { passed: false, aborted: true, reason: 'Workout ended early.' };
       this.status = 'done';
     }
     return [{ type: 'free' }];
@@ -330,10 +327,6 @@ export class ChallengeRun {
 
   // ---- internals ----------------------------------------------------------
 
-  private watts(pct: number) {
-    return Math.round((pct / 100) * this.ftp);
-  }
-
   /** ERG target including the rider's adjustments (always ≥ 0). */
   private targetWatts(pct: number) {
     return Math.max(0, Math.round((pct / 100) * this.ftp + this.offsetW));
@@ -343,87 +336,31 @@ export class ChallengeRun {
     return this.status === 'done';
   }
 
-  private evaluate(step: Step, sample: TrainerSample, dt: number) {
-    const rule = this.challenge.success;
-
-    // Crack detection on ERG work steps (challenges only; workouts pause instead).
-    if (step.mode === 'erg' && step.kind === 'work' && !this.challenge.workout) {
-      const threshold = rule.kind === 'ramp' ? RAMP_CRACK_CADENCE : CRACK_CADENCE;
-      this.lowCadenceMs = sample.cadence < threshold ? this.lowCadenceMs + dt : 0;
-      if (this.lowCadenceMs >= CRACK_SEC * 1000) {
-        if (rule.kind === 'ramp') {
-          this.endRamp('You cracked. Nice work.', true);
-        } else {
-          this.result = { passed: false, aborted: false, reason: `You cracked on "${step.label}". Cadence dropped below ${threshold} rpm.` };
-          this.status = 'done';
-        }
-        return;
-      }
-    }
-
-    // Track power for rolling windows (ramp uses 60 s best; bestAvg uses its window).
-    const tracksPower = rule.kind === 'ramp' ? step.kind === 'work' : rule.kind === 'bestAvg' && step.kind === 'effort';
-    if (tracksPower) {
-      const windowSec = rule.kind === 'bestAvg' ? rule.windowSec : 60;
-      this.pts.push({ t: sample.t, power: sample.power, dt });
-      const avg = this.rollingAvg(windowSec);
-      if (avg != null && avg > this.bestAvg) this.bestAvg = avg;
-      if (rule.kind === 'bestAvg' && this.bestAvg >= this.watts(rule.pctFtp)) {
-        this.pass(`Target hit: ${Math.round(this.bestAvg)} W for ${rule.windowSec}s.`);
-        this.skipToCooldown();
-      }
-    }
-
-    if (rule.kind === 'cadence' && step.kind === 'effort') {
-      if (sample.cadence >= rule.rpm) {
-        this.cadenceStreakMs += dt;
-        this.cadenceGraceMs = 0;
-      } else {
-        // allow 2 s of slop before resetting the streak
-        this.cadenceGraceMs += dt;
-        if (this.cadenceGraceMs > 2000) this.cadenceStreakMs = 0;
-      }
-      if (this.cadenceStreakMs >= rule.durationSec * 1000) {
-        this.pass(`Held ${rule.rpm}+ rpm for ${rule.durationSec}s.`);
-        this.skipToCooldown();
-      }
-    }
+  /** During the ramp: has the rider cracked, and what's their best minute so far? */
+  private trackRamp(sample: TrainerSample, dt: number) {
+    this.lowCadenceMs = sample.cadence < CRACK_CADENCE ? this.lowCadenceMs + dt : 0;
+    if (this.lowCadenceMs >= CRACK_SEC * 1000) return this.endRamp('You cracked. Nice work.', true);
+    this.pts.push({ t: sample.t, power: sample.power, dt });
+    const avg = this.rollingAvg(FTP_WINDOW_SEC);
+    if (avg != null && avg > this.bestMinute) this.bestMinute = avg;
   }
 
   private onStepFinished(step: Step) {
-    const rule = this.challenge.success;
-    if (rule.kind === 'ramp' && step.kind === 'work') this.rampStepsCompleted += 1;
+    if (isTest(this.challenge) && step.kind === 'work') this.rampStepsCompleted += 1;
 
     const remainingScored = this.challenge.steps.slice(this.stepIndex + 1).some(isScored);
     if (this.result || remainingScored) return;
 
     // That was the last scored step.
-    if (rule.kind === 'completeAll') {
-      this.pass(this.challenge.workout ? 'Workout complete. Nice training!' : 'All intervals completed.');
-    } else if (rule.kind === 'ramp') {
-      this.endRamp('You finished every ramp step.', false);
-    } else if (step.kind === 'effort' || step.kind === 'work' || step.kind === 'rest') {
-      this.result = {
-        passed: false,
-        aborted: false,
-        reason: rule.kind === 'bestAvg'
-          ? `Best ${rule.windowSec}s average was ${Math.round(this.bestAvg)} W. You needed ${this.watts(rule.pctFtp)} W.`
-          : `Couldn't hold ${rule.kind === 'cadence' ? rule.rpm : ''} rpm long enough.`,
-        bestAvgPower: this.bestAvgOrUndef(),
-      };
-      this.status = 'cooldown';
-    }
-  }
-
-  private pass(reason: string) {
-    this.result = { passed: true, aborted: false, reason, bestAvgPower: this.bestAvgOrUndef() };
+    if (isTest(this.challenge)) return this.endRamp('You finished every ramp step.', false);
+    this.result = { passed: true, aborted: false, reason: 'Workout complete. Nice training!' };
     this.status = 'cooldown';
   }
 
   /** @param skip jump straight to the cooldown (mid-step crack/stop) vs. letting the step loop advance naturally */
   private endRamp(reason: string, skip: boolean) {
-    const best = this.bestAvg;
-    const newFtp = best > 0 ? Math.round(best * 0.75) : undefined;
+    const best = this.bestMinute;
+    const newFtp = best > 0 ? Math.round(best * FTP_SHARE) : undefined;
     const passed = this.rampStepsCompleted >= RAMP_MIN_STEPS && newFtp != null;
     this.result = {
       passed,
@@ -472,42 +409,19 @@ export class ChallengeRun {
     return sum / covered;
   }
 
-  private bestAvgOrUndef() {
-    return this.bestAvg > 0 ? Math.round(this.bestAvg) : undefined;
-  }
-
   private ruleProgress(): { progress: number; label: string } {
-    const rule = this.challenge.success;
+    if (isTest(this.challenge))
+      return {
+        progress: Math.min(1, this.rampStepsCompleted / 20),
+        label: `Best minute: ${Math.round(this.bestMinute)} W · est. FTP ${Math.round(this.bestMinute * FTP_SHARE)} W`,
+      };
     const steps = this.challenge.steps;
-    if (this.challenge.workout) {
-      const total = steps.reduce((a, s) => a + s.durationSec, 0);
-      const done = Math.min(total, steps.slice(0, this.stepIndex).reduce((a, s) => a + s.durationSec, 0) + this.stepElapsedMs / 1000);
-      const p = this.status === 'done' && this.result?.passed ? 1 : done / Math.max(1, total);
-      return { progress: p, label: `${Math.floor(p * 100)}% done · ${fmtDur(total - done)} left` };
-    }
-    switch (rule.kind) {
-      case 'completeAll': {
-        const work = steps.filter((s) => s.kind === 'work');
-        const done = steps.slice(0, this.stepIndex).filter((s) => s.kind === 'work').length;
-        return { progress: this.result?.passed ? 1 : done / Math.max(1, work.length), label: `${done}/${work.length} intervals` };
-      }
-      case 'bestAvg': {
-        const target = this.watts(rule.pctFtp);
-        return { progress: Math.min(1, this.bestAvg / target), label: `Best ${rule.windowSec}s: ${Math.round(this.bestAvg)} / ${target} W` };
-      }
-      case 'cadence':
-        return {
-          progress: Math.min(1, this.cadenceStreakMs / (rule.durationSec * 1000)),
-          label: `${Math.floor(this.cadenceStreakMs / 1000)} / ${rule.durationSec}s at ${rule.rpm}+ rpm`,
-        };
-      case 'ramp':
-        return {
-          progress: Math.min(1, this.rampStepsCompleted / 20),
-          label: `Best minute: ${Math.round(this.bestAvg)} W · est. FTP ${Math.round(this.bestAvg * 0.75)} W`,
-        };
-    }
+    const total = steps.reduce((a, s) => a + s.durationSec, 0);
+    const done = Math.min(total, steps.slice(0, this.stepIndex).reduce((a, s) => a + s.durationSec, 0) + this.stepElapsedMs / 1000);
+    const p = this.status === 'done' && this.result?.passed ? 1 : done / Math.max(1, total);
+    return { progress: p, label: `${Math.floor(p * 100)}% done · ${fmtDur(total - done)} left` };
   }
 }
 
-/** Steps that count towards a challenge's result (warm-ups and cool-downs don't). */
+/** Steps that count towards the result (warm-ups and cool-downs don't). */
 const isScored = (s: Step) => s.kind === 'work' || s.kind === 'rest' || s.kind === 'effort';

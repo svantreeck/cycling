@@ -80,8 +80,6 @@ export interface ChallengeRecord {
   count: number;
   attempts: number;
   lastCompletedAt?: number;
-  /** best avg power (bestAvg rules) */
-  best?: number;
 }
 
 export interface Profile {

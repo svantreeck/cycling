@@ -1,4 +1,4 @@
-import { FIRST_SPIN, RAMP_TEST, WORKOUTS, challengeById, roman, totalDurationSec, trainingStress, type Challenge, type Step, type WorkoutCategory } from './challenges';
+import { FIRST_SPIN, RAMP_TEST, WORKOUTS, challengeById, isRetired, isTest, roman, totalDurationSec, trainingStress, type Challenge, type Step, type WorkoutCategory } from './challenges';
 import { coachInsights, isCadenceInsight, type Insight } from './insights';
 import type { RideMetrics } from './rideMetrics';
 import { ZONES } from './zones';
@@ -106,13 +106,12 @@ export function trainingLoad(rides: RideLog[], now = Date.now()): TrainingLoad {
 const HARD_CATEGORIES: WorkoutCategory[] = ['sweetspot', 'threshold', 'vo2max', 'tempo', 'anaerobic', 'sprint'];
 
 
-/** A ride counts as hard if it included a hard workout or challenge, or enough time at threshold or above. */
+/** A ride counts as hard if it included a hard workout, a ramp test or an old challenge, or enough time at threshold or above. */
 export function isHardRide(r: RideLog): boolean {
   for (const c of r.challenges) {
     const ch = challengeById(c.id);
-    if (!ch) continue;
-    if (!ch.workout) return true; // challenges and the ramp test are all hard efforts
-    if (HARD_CATEGORIES.includes(ch.workout.category)) return true;
+    if (isRetired(c.id) || (ch && isTest(ch))) return true;
+    if (ch?.workout && HARD_CATEGORIES.includes(ch.workout.category)) return true;
   }
   const z4plus = r.zoneSec.slice(3).reduce((a, b) => a + b, 0);
   const z5plus = r.zoneSec.slice(4).reduce((a, b) => a + b, 0);

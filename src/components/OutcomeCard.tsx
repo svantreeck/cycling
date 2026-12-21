@@ -1,9 +1,9 @@
-import { roman } from '../game/challenges';
+import { isTest, roman } from '../game/challenges';
 import { endsRideOnA, useGame } from '../store/gameStore';
 import { ClickHint, useClickSides } from './ClickHint';
 
 /**
- * What a finished workout or challenge earned, with the check-in. Mid-ride: End ride or Keep riding; A does the gold one
+ * What a finished workout or ramp test earned, with the check-in. Mid-ride: End ride or Keep riding; A does the gold one
  * (End ride after a completed workout or ramp test). After the ride
  * it is `embedded` in the summary, whose Done (A) closes both.
  */
@@ -17,11 +17,11 @@ export function OutcomeCard({ embedded = false }: { embedded?: boolean }) {
   const endRide = useGame((s) => s.endRide);
   // the A button (and the gold button) goes to what's most likely next
   const aEnds = endsRideOnA(o);
-  const noun = o.challenge.workout ? 'Workout' : 'Challenge';
+  const test = isTest(o.challenge);
   return (
     <div className={`card outcome ${o.result.passed ? 'pass' : 'fail'}`}>
       <div className="outcome-icon">{o.result.passed ? '🏆' : '💥'}</div>
-      <h2>{o.result.passed ? `${noun} complete!` : o.result.aborted ? (o.challenge.workout ? 'Workout ended early' : 'Challenge abandoned') : o.result.rampStepsCompleted != null ? 'Test ended early' : `${noun} failed`}</h2>
+      <h2>{o.result.passed ? `${test ? 'Test' : 'Workout'} complete!` : `${test ? 'Test' : 'Workout'} ended early`}</h2>
       <div className="outcome-name">{o.challenge.name}</div>
       <p>{o.result.reason}</p>
       {o.result.newFtp != null && o.result.passed && (
@@ -35,7 +35,7 @@ export function OutcomeCard({ embedded = false }: { embedded?: boolean }) {
         ))}
       </ul>
       {o.xp > 0 && <div className="xp-burst">+{o.xp} XP</div>}
-      {o.challenge.workout && o.result.passed && (
+      {!test && o.result.passed && (
         <div className="checkin">
           <div className="checkin-q">How did that feel?</div>
           <div className="checkin-opts">

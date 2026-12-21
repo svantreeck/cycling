@@ -1,25 +1,24 @@
 import { challengeById } from './challenges';
 import { challengeReward, promotionXp } from './rewards';
 
-const tabata = challengeById('tabata')!; // 300 XP
+const ramp = challengeById('ramp-test')!; // 150 XP
 const pass = { passed: true, aborted: false, reason: '' };
 
-describe('challengeReward', () => {
+describe('challengeReward: the ramp test', () => {
   it('pays full on first completion, 25% on repeats', () => {
-    expect(challengeReward({ challenge: tabata, result: pass, previousCompletions: 0, isBonus: false, oldFtp: 200 }).xp).toBe(300);
-    expect(challengeReward({ challenge: tabata, result: pass, previousCompletions: 2, isBonus: false, oldFtp: 200 }).xp).toBe(75);
+    expect(challengeReward({ challenge: ramp, result: pass, previousCompletions: 0, isBonus: false, oldFtp: 200 }).xp).toBe(150);
+    expect(challengeReward({ challenge: ramp, result: pass, previousCompletions: 2, isBonus: false, oldFtp: 200 }).xp).toBe(38);
   });
 
   it("applies the today's-ride bonus", () => {
-    expect(challengeReward({ challenge: tabata, result: pass, previousCompletions: 0, isBonus: true, oldFtp: 200 }).xp).toBe(450);
+    expect(challengeReward({ challenge: ramp, result: pass, previousCompletions: 0, isBonus: true, oldFtp: 200 }).xp).toBe(225);
   });
 
   it('pays nothing on failure', () => {
-    expect(challengeReward({ challenge: tabata, result: { ...pass, passed: false }, previousCompletions: 0, isBonus: false, oldFtp: 200 }).xp).toBe(0);
+    expect(challengeReward({ challenge: ramp, result: { ...pass, passed: false }, previousCompletions: 0, isBonus: false, oldFtp: 200 }).xp).toBe(0);
   });
 
   it('adds capped FTP-gain bonus for ramp tests', () => {
-    const ramp = challengeById('ramp-test')!;
     const r = challengeReward({ challenge: ramp, result: { ...pass, newFtp: 210 }, previousCompletions: 1, isBonus: false, oldFtp: 200 });
     expect(r.xp).toBe(Math.round(150 * 0.25) + 100);
     const big = challengeReward({ challenge: ramp, result: { ...pass, newFtp: 300 }, previousCompletions: 1, isBonus: false, oldFtp: 200 });

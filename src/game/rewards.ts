@@ -22,9 +22,10 @@ export interface Reward {
   lines: string[];
 }
 
+/** XP for a finished workout (the same every time) or ramp test (less for repeats, more on Today's ride and for a higher FTP). */
 export function challengeReward({ challenge, result, previousCompletions, isBonus, oldFtp }: RewardInput): Reward {
   if (!result.passed) {
-    const what = challenge.workout ? 'workout bonus' : 'challenge XP';
+    const what = challenge.workout ? 'workout bonus' : 'test XP';
     return { xp: 0, lines: [`No ${what} this time, but your ride XP still counts.`] };
   }
   if (challenge.workout) {

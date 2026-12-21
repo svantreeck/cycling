@@ -1,4 +1,4 @@
-import { challengeById } from '../game/challenges';
+import { riddenName } from '../game/challenges';
 import { saveFile } from '../saveFile';
 import type { RideSummary } from '../store/persistence';
 import { buildTcx } from './tcx';
@@ -9,7 +9,7 @@ export const STRAVA_UPLOAD_URL = 'https://www.strava.com/upload/select';
 
 /** Activity title: the main workout ridden, if any. */
 export function rideTitle(r: RideSummary): string {
-  const done = r.challenges.filter((c) => c.passed).map((c) => challengeById(c.id)?.name).filter(Boolean);
+  const done = r.challenges.filter((c) => c.passed).map((c) => riddenName(c.id)).filter(Boolean);
   return done.length ? `Cadence Quest: ${done.join(' + ')}` : 'Cadence Quest ride';
 }
 

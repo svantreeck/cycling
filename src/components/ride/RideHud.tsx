@@ -6,7 +6,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { ControllerAction } from '../../ble/controller';
 import { tierFor } from '../../game/avatarTiers';
 import { CRACK_SEC } from '../../game/challengeEngine';
-import { challengeById } from '../../game/challenges';
+import { challengeById, isTest } from '../../game/challenges';
 import { CLIMB_BEST_XP, CLIMB_XP, gapToBest, LAP_XP, SPRINT_BEST_XP, SPRINT_XP, WAYSTONE_XP } from '../../game/quests';
 import { getRoute, lapPos, lapsDone, nextClimb, nextSegment, routeAt, segments, type Route } from '../../game/routes';
 import { xpToNext } from '../../game/xp';
@@ -23,7 +23,7 @@ import { WorkoutMap } from './WorkoutMap';
 
 const CAMERA_NAMES: Record<CameraMode, string> = { flow: 'Flow', low: 'Low', chase: 'Chase', heli: 'Helicopter', diorama: 'Diorama' };
 
-/** The workout (or challenge) position: the step, time left in it, and progress through the whole thing. */
+/** The workout (or ramp test) position: the step, time left in it, and progress through the whole thing. */
 function useInterval() {
   const run = useGame((s) => s.run);
   const snap = useGame((s) => s.runSnap);
@@ -35,7 +35,7 @@ function useInterval() {
     run,
     snap,
     steps,
-    workout: !!run.challenge.workout,
+    workout: !isTest(run.challenge),
     left: snap.stepRemainingSec,
     frac: snap.step.durationSec ? snap.stepElapsedSec / snap.step.durationSec : 0,
     cursorPct: ((before + snap.stepElapsedSec) / total) * 100,
@@ -224,10 +224,10 @@ function QuestLog({ route }: { route: Route }) {
   const nextStone = route.waystones.find((w) => w > at) ?? route.waystones[0] + route.lengthM;
   const prevStone = [...route.waystones].reverse().find((w) => w <= at) ?? route.waystones.at(-1)! - route.lengthM;
   const nc = nextClimb(route, d);
-  // a workout or challenge finished earlier in this ride stays in the log, ticked
+  // a workout or ramp test finished earlier in this ride stays in the log, ticked
   const lastRun = ride.challenges.at(-1);
   const lastChallenge = lastRun ? challengeById(lastRun.id) : undefined;
-  const finished = lastRun && lastChallenge ? { name: lastChallenge.name, workout: !!lastChallenge.workout, passed: lastRun.passed, xp: lastRun.xp } : null;
+  const finished = lastRun && lastChallenge ? { name: lastChallenge.name, workout: !isTest(lastChallenge), passed: lastRun.passed, xp: lastRun.xp } : null;
   const blocks = iv?.workout ? iv.steps.filter((x) => x.kind === 'work') : [];
   const blocksDone = iv?.workout ? iv.steps.slice(0, iv.snap.stepIndex).filter((x) => x.kind === 'work').length : 0;
 
@@ -397,7 +397,7 @@ const COUNTDOWN_SEC = 3;
 /**
  * Climbs and sprints, under the power readout: a heads-up as one comes near, a 3-2-1 to its start banner, then the
  * clock and how far ahead of or behind your best you are. Sprints count in tenths of a second, climbs in seconds.
- * `compact` (during a workout or challenge, whose readout comes first): only the clock and gap, on one line, while
+ * `compact` (during a workout or ramp test, whose readout comes first): only the clock and gap, on one line, while
  * you're on the segment; the quest log already says when one is coming.
  */
 function SegmentCue({ route, compact }: { route: Route; compact: boolean }) {
@@ -577,7 +577,7 @@ function Rail() {
   const camera = useGame((s) => s.profile.settings.camera);
   const ergOk = !!trainer?.capabilities.erg;
   // "I'm done" only once the ramp itself has begun: stopping in the warm-up can't set an FTP
-  const ramp = iv?.run.challenge.success.kind === 'ramp' && iv.snap.step.kind === 'work';
+  const ramp = iv && isTest(iv.run.challenge) && iv.snap.step.kind === 'work';
   const cooldown = iv?.snap.status === 'cooldown';
   const paused = useGame((s) => !!s.ride?.paused);
   const endRide = useGame((s) => s.endRide);
@@ -596,7 +596,7 @@ function Rail() {
       )}
       {iv ? (
         <>
-          {/* ERG steps: harder / easier move every target; free steps (sprints, challenges): shift gears */}
+          {/* ERG steps: harder / easier move every target; free steps (sprints): shift gears */}
           {iv.run.ergActive ? (
             iv.workout && (
               <>
@@ -663,7 +663,6 @@ function CornerMenu() {
     setOpen(false);
     fn();
   };
-  const isWorkout = !!run?.challenge.workout;
   return (
     <div className="rv-corner">
       <button className="rv-square" onClick={() => setOpen(!open)} aria-expanded={open} aria-label="Menu" title="Home, Train, Profile, end the ride">
@@ -676,7 +675,7 @@ function CornerMenu() {
             Home
           </button>
           <button role="menuitem" onClick={go(() => setScreen('challenges'))}>
-            {run ? 'Train' : 'Take a challenge'}
+            Train
           </button>
           <button role="menuitem" onClick={go(() => setScreen('profile'))}>
             Profile
@@ -684,13 +683,7 @@ function CornerMenu() {
           <hr />
           {run && (
             <button role="menuitem" onClick={go(abortChallenge)}>
-              {snapStatus === 'cooldown'
-                ? 'Finish the cool-down'
-                : isWorkout
-                  ? 'End workout'
-                  : run.challenge.success.kind === 'ramp'
-                    ? "I'm done (end the test)"
-                    : 'Abandon challenge'}
+              {snapStatus === 'cooldown' ? 'Finish the cool-down' : isTest(run.challenge) ? "I'm done (end the test)" : 'End workout'}
             </button>
           )}
           <button role="menuitem" className="danger" onClick={go(endRide)}>

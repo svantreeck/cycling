@@ -19,7 +19,7 @@ or a subscription.
 - **Training blocks and promotions:** training runs in 4-week blocks (3 build weeks and 1 recovery week), ending with an
   FTP ramp test. Passing it promotes you to the next rank.
 - **Over 40 structured workouts:** Zone 2, tempo, sweet spot, threshold, VO₂max, anaerobic and sprint sessions, plus
-  pass/fail challenges. The trainer holds the target watts (ERG mode). Workouts adapt to how hard you say they felt.
+  an FTP ramp test. The trainer holds the target watts (ERG mode). Workouts adapt to how hard you say they felt.
 - **Free ride with virtual gears:** 24 virtual gears that behave like a real cassette. Each shift changes how hard
   each pedal stroke is. Shift them with a Zwift Click or the keyboard.
 - **Realistic speed:** your speed comes from your power, height and weight (rolling resistance, air drag and
@@ -103,7 +103,7 @@ Main areas of the code:
 | Path | What's there |
 | --- | --- |
 | `src/ble/` | Bluetooth: FTMS and Cycling Power trainers, the Zwift controller protocol, the simulator |
-| `src/game/` | Workouts and challenges, the challenge engine, the coach (training load, blocks, suggestions), XP and stats |
+| `src/game/` | Workouts and the ramp test, the engine that runs them, the coach (training load, blocks, suggestions), XP and stats |
 | `src/store/` | App state (zustand) and saving to local storage |
 | `src/strava/` | Ride recording and `.tcx` export |
 | `src/components/` | React UI |

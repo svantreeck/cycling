@@ -45,7 +45,7 @@ function text(e: QuestNotice, unit: SpeedUnit): { title: string; sub?: string; b
 export function QuestToasts() {
   const feed = useGame((s) => s.questFeed);
   const unit = useGame((s) => s.profile.settings.speedUnit);
-  // in a workout or challenge, the line under its readout already says a climb or sprint has started
+  // in a workout or ramp test, the line under its readout already says a climb or sprint has started
   const inRun = useGame((s) => !!s.run);
   const [now, setNow] = useState(Date.now());
   const latest = feed.at(-1);

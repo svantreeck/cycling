@@ -57,7 +57,7 @@ export const ERG_MAX_W = 1000;
 /** harder / easier in ERG (free ride, or every target in a workout) */
 export const ERG_STEP_W = 5;
 
-/** User-chosen ERG target for free riding (outside challenges). */
+/** User-chosen ERG target for free riding (outside workouts). */
 export interface FreeErg {
   on: boolean;
   watts: number;
@@ -192,7 +192,7 @@ interface GameState {
   /** "Not now" to the coach's FTP suggestion. */
   dismissFtpNudge(): void;
   dismissCelebration(): void;
-  /** Turn free-ride ERG on/off or change its target. Ignored while a challenge controls the trainer. */
+  /** Turn free-ride ERG on/off or change its target. Ignored while a workout controls the trainer. */
   setFreeErg(patch: Partial<FreeErg>): void;
   updateProfile(patch: Partial<Pick<Profile, 'name' | 'ftp' | 'cosmetics' | 'settings' | 'plan' | 'heightCm' | 'weightKg'>>): void;
   /** Delete one of your fastest times on a climb or sprint (0 = the best). XP and past rides stay. */
@@ -247,8 +247,8 @@ export function todayBonusId(
   return todayPick?.suggestionId === s.workout.id ? todayPick.workoutId : s.workout.id;
 }
 
-/** On the result card mid-ride, A ends the ride after a completed workout or ramp test, and keeps riding otherwise. */
-export const endsRideOnA = (o: RunOutcome) => o.result.passed && (!!o.challenge.workout || o.challenge.success.kind === 'ramp');
+/** On the result card mid-ride, A ends the ride after a completed workout or ramp test, and keeps riding after one cut short. */
+export const endsRideOnA = (o: RunOutcome) => o.result.passed;
 
 export const todayBonusClaimed = (profile: Profile, now = Date.now()) => profile.bonusClaimedOn === localDate(new Date(now));
 
@@ -376,7 +376,6 @@ export const useGame = create<GameState>((set, get) => {
           attempts: record.attempts + 1,
           count: record.count + (result.passed ? 1 : 0),
           lastCompletedAt: result.passed ? Date.now() : record.lastCompletedAt,
-          best: Math.max(record.best ?? 0, result.bestAvgPower ?? 0) || undefined,
         },
       },
     };
@@ -755,7 +754,7 @@ export const useGame = create<GameState>((set, get) => {
       const { trainer, conn, profile, run } = get();
       const c = challengeById(id);
       if (!c) return;
-      if (run) return set({ error: 'Finish the current challenge first.' });
+      if (run) return set({ error: 'Finish the current workout first.' });
       if (!trainer || conn !== 'connected') return set({ error: 'Connect your trainer first.' });
       const needsErg = c.steps.some((s) => s.mode === 'erg');
       if (needsErg && !trainer.capabilities.erg) {
@@ -765,7 +764,7 @@ export const useGame = create<GameState>((set, get) => {
         });
       }
       if (!get().ride) get().startRide(routeId);
-      // The challenge takes over the trainer; free-ride ERG stays off afterwards.
+      // The workout takes over the trainer; free-ride ERG stays off afterwards.
       ergOff();
       const newRun = new ChallengeRun(c, profile.ftp);
       newRun.bonusId = todayBonusId(profile, get().todayPick);
@@ -1034,7 +1033,7 @@ export const useGame = create<GameState>((set, get) => {
         case 'shiftDown': {
           const dir = a === 'shiftUp' ? 1 : -1;
           if (run?.ergActive) {
-            if (!run.adjustable) return toast('Targets are fixed during challenges');
+            if (!run.adjustable) return toast('Targets are fixed in the ramp test');
             sendCommands(run.nudgeWatts(ERG_STEP_W * dir));
             refresh();
             return toast(workoutAdjustToast(run.snapshot()));
@@ -1052,7 +1051,7 @@ export const useGame = create<GameState>((set, get) => {
         case 'easier': {
           const dir = a === 'harder' ? 1 : -1;
           if (run) {
-            if (!run.adjustable) return toast('Targets are fixed during challenges');
+            if (!run.adjustable) return toast('Targets are fixed in the ramp test');
             sendCommands(run.nudgeWatts(ERG_STEP_W * dir));
             refresh();
             return toast(workoutAdjustToast(run.snapshot()));
@@ -1065,7 +1064,7 @@ export const useGame = create<GameState>((set, get) => {
         }
         case 'skip': {
           if (!run) return;
-          if (!run.adjustable) return toast("You can't skip steps in a challenge");
+          if (!run.adjustable) return toast("You can't skip steps in the ramp test");
           sendCommands(run.skip());
           if (run.done) return finalizeRun(run);
           refresh();
@@ -1081,7 +1080,7 @@ export const useGame = create<GameState>((set, get) => {
         case 'pause':
         case 'resume': {
           if (!run) return;
-          if (!run.adjustable) return toast("Challenges can't be paused");
+          if (!run.adjustable) return toast("The ramp test can't be paused");
           // One "pause" button toggles; an explicit "resume" always resumes.
           const pause = a === 'pause' && !run.snapshot().manualPause;
           sendCommands(run.setPaused(pause));

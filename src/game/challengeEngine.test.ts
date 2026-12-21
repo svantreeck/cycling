@@ -1,6 +1,6 @@
 import type { TrainerSample } from '../ble/trainer';
 import { ChallengeRun, type TrainerCommand } from './challengeEngine';
-import { RAMP_TEST, WORKOUTS, challengeById, mainSetStress, totalDurationSec, trainingStress, type Challenge } from './challenges';
+import { RAMP_TEST, WORKOUTS, challengeById, riddenName, mainSetStress, totalDurationSec, trainingStress, type Challenge } from './challenges';
 
 const FTP = 200;
 
@@ -25,10 +25,7 @@ const simple: Challenge = {
   id: 'test',
   name: 'Test',
   description: '',
-  tier: 1,
-  minLevel: 1,
   xpReward: 100,
-  repeatable: true,
   steps: [
     { label: 'wu', kind: 'warmup', durationSec: 10, mode: 'erg', targetPctFtp: 50 },
     { label: 'w1', kind: 'work', durationSec: 10, mode: 'erg', targetPctFtp: 120 },
@@ -36,10 +33,10 @@ const simple: Challenge = {
     { label: 'w2', kind: 'work', durationSec: 10, mode: 'erg', targetPctFtp: 120 },
     { label: 'cd', kind: 'cooldown', durationSec: 10, mode: 'erg', targetPctFtp: 40 },
   ],
-  success: { kind: 'completeAll' },
+  workout: { category: 'endurance', focus: 'Zone 2', trains: ['endurance'], tss: 10, rung: 1, rungs: 1 },
 };
 
-describe('ChallengeRun: completeAll (ERG)', () => {
+describe('ChallengeRun: a workout, start to finish', () => {
   it('passes when every interval is completed and emits ERG targets per step', () => {
     const run = new ChallengeRun(simple, FTP);
     const cmds = ride(run, obedient);
@@ -51,22 +48,7 @@ describe('ChallengeRun: completeAll (ERG)', () => {
     expect(cmds[cmds.length - 1]).toEqual({ type: 'free' });
   });
 
-  it('fails when cadence drops below 60 rpm for 5 s in a work step', () => {
-    const run = new ChallengeRun(simple, FTP);
-    ride(run, (sec, r) => ({ ...obedient(sec, r), cadence: sec >= 12 ? 40 : 90 }));
-    const s = run.snapshot();
-    expect(s.result?.passed).toBe(false);
-    expect(s.result?.reason).toMatch(/cracked/);
-    expect(s.status).toBe('done');
-  });
-
-  it('a short cadence dip does not crack', () => {
-    const run = new ChallengeRun(simple, FTP);
-    ride(run, (sec, r) => ({ ...obedient(sec, r), cadence: sec >= 12 && sec < 15 ? 40 : 90 }));
-    expect(run.snapshot().result?.passed).toBe(true);
-  });
-
-  it('abort before completion is a fail; abort during cooldown keeps the pass', () => {
+  it("ending before the last interval doesn't count; ending during the cool-down keeps the pass", () => {
     const a = new ChallengeRun(simple, FTP);
     ride(a, obedient, 15);
     a.abort();
@@ -90,47 +72,6 @@ describe('ChallengeRun: completeAll (ERG)', () => {
   });
 });
 
-describe('ChallengeRun: bestAvg (free effort)', () => {
-  const sprint = challengeById('first-sprint')!; // 10 s ≥ 150% FTP = 300 W
-
-  it('passes as soon as the window average beats the target, then skips to cooldown', () => {
-    const run = new ChallengeRun(sprint, FTP);
-    const warmupSec = 300;
-    const cmds: TrainerCommand[] = [];
-    ride(run, (sec) => {
-      if (sec < warmupSec) return { power: 110 };
-      return { power: sec < warmupSec + 20 ? 320 : 150 };
-    }, warmupSec + 15);
-    const s = run.snapshot();
-    expect(s.result?.passed).toBe(true);
-    expect(s.status).toBe('cooldown');
-    expect(s.step.kind).toBe('cooldown');
-    void cmds;
-  });
-
-  it('switches the trainer to free-ride for the effort step', () => {
-    const run = new ChallengeRun(sprint, FTP);
-    const cmds = ride(run, () => ({ power: 110 }), 301);
-    expect(cmds).toContainEqual({ type: 'free' });
-  });
-
-  it('fails if the peak is never reached', () => {
-    const run = new ChallengeRun(sprint, FTP);
-    ride(run, () => ({ power: 250 }));
-    const r = run.snapshot().result!;
-    expect(r.passed).toBe(false);
-    expect(r.reason).toMatch(/250 W/);
-  });
-});
-
-describe('ChallengeRun: cadence', () => {
-  it('passes after holding the rpm, tolerating a brief dip', () => {
-    const run = new ChallengeRun(challengeById('spin-up')!, FTP);
-    ride(run, (sec) => ({ power: 120, cadence: sec >= 300 ? (sec === 320 ? 95 : 105) : 85 }), 370);
-    expect(run.snapshot().result?.passed).toBe(true);
-  });
-});
-
 describe('ChallengeRun: ramp test', () => {
   it('computes FTP as 75% of best minute when the rider cracks', () => {
     const run = new ChallengeRun(RAMP_TEST, FTP);
@@ -145,6 +86,17 @@ describe('ChallengeRun: ramp test', () => {
     expect(res.newFtp).toBe(237);
     expect(res.passed).toBe(true);
     expect(run.snapshot().status).not.toBe('running');
+  });
+
+  it('a short dip in cadence is not a crack; 5 s below 50 rpm is, on ramp steps only', () => {
+    const dip = (from: number, sec: number) => {
+      const run = new ChallengeRun(RAMP_TEST, FTP);
+      ride(run, (t, r) => ({ ...obedient(t, r), cadence: t > from && t <= from + sec ? 45 : 90 }), 180 + 60 * 5);
+      return run.snapshot();
+    };
+    expect(dip(400, 4)).toMatchObject({ status: 'running', crackSec: 0 });
+    expect(dip(400, 5).status).toBe('cooldown');
+    expect(dip(60, 30).status).toBe('running'); // the warm-up
   });
 
   it("'I'm done' ends the ramp into cooldown with ERG cooldown target", () => {
@@ -168,7 +120,7 @@ describe('ChallengeRun: ramp test', () => {
 });
 
 describe('workouts', () => {
-  const wk: Challenge = { ...simple, id: 'wk', workout: { category: 'endurance', focus: 'Zone 2', trains: ['endurance'], tss: 10, rung: 1, rungs: 1 } };
+  const wk = simple;
 
   it('never cracks: stopping pedalling pauses the clock, and the workout resumes after', () => {
     const run = new ChallengeRun(wk, FTP);
@@ -273,7 +225,7 @@ describe('workouts', () => {
 });
 
 describe('rider controls', () => {
-  const wk: Challenge = { ...simple, id: 'wk2', workout: { category: 'threshold', focus: 'Threshold', trains: ['threshold'], tss: 10, rung: 1, rungs: 1 } };
+  const wk = simple;
   const start = (c: Challenge) => {
     const run = new ChallengeRun(c, FTP);
     run.start();
@@ -340,13 +292,6 @@ describe('rider controls', () => {
     expect(run.snapshot()).toMatchObject({ stepIndex: 0, stepElapsedSec: 0, undo: { label: 'w1' } });
   });
 
-  it('challenges stay fixed: no jumps or undo', () => {
-    const run = new ChallengeRun(simple, FTP);
-    run.start();
-    expect(run.jumpTo(3)).toEqual([]);
-    expect(run.undoJump()).toEqual([]);
-  });
-
   it('pause releases the trainer and stops the clock until resumed', () => {
     const run = start(wk);
     expect(run.setPaused(true)).toEqual([{ type: 'free' }]);
@@ -358,12 +303,25 @@ describe('rider controls', () => {
     expect(run.snapshot().stepElapsedSec).toBe(before + 2);
   });
 
-  it('challenges stay fixed: no adjustments, skips or pauses', () => {
-    const run = start(simple);
+  it('the ramp test stays fixed: no adjustments, skips, jumps or pauses', () => {
+    const run = start(RAMP_TEST);
+    const { targetWatts } = run.snapshot();
     expect(run.adjustable).toBe(false);
     expect(run.nudgeWatts(5)).toEqual([]);
     expect(run.skip()).toEqual([]);
+    expect(run.jumpTo(3)).toEqual([]);
+    expect(run.undoJump()).toEqual([]);
     expect(run.setPaused(true)).toEqual([]);
-    expect(run.snapshot().targetWatts).toBe(240);
+    expect(run.snapshot()).toMatchObject({ stepIndex: 0, targetWatts });
+  });
+});
+
+describe('retired challenges', () => {
+  it("can't be started, but past rides still name them", () => {
+    expect(challengeById('tabata')).toBeUndefined();
+    expect(riddenName('tabata')).toBe('Twenty-Tens');
+    expect(riddenName('wk-z2-60')).toBe('Endurance 60');
+    expect(riddenName('ramp-test')).toBe('Ramp Test');
+    expect(riddenName('no-such-ride')).toBeUndefined();
   });
 });

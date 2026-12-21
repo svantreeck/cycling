@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { challengeById, fmtDur, totalDurationSec, trainingStress, type Challenge } from '../game/challenges';
+import { challengeById, fmtDur, riddenName, totalDurationSec, trainingStress, type Challenge } from '../game/challenges';
 import { coachNotes, suggestToday, swapsFor, trainingLoad } from '../game/coach';
 import { BONUS_FACTOR } from '../game/rewards';
 import { localDate, todayBonusClaimed, todayBonusId, useGame } from '../store/gameStore';
@@ -167,7 +167,7 @@ function DoneToday({ recovery, connected }: { recovery: Challenge; connected: bo
       <div className="today-done-title">✓ Done for today. Nice work.</div>
       <ul className="today-done-rides">
         {rides.map((r) => {
-          const names = r.challenges.map((c) => challengeById(c.id)?.name).filter(Boolean);
+          const names = r.challenges.map((c) => riddenName(c.id)).filter(Boolean);
           return (
             <li key={r.id}>
               <strong>{names.length ? names.join(', ') : 'Free ride'}</strong> · {fmtDur(r.durationSec)} · {r.tss} TSS · +{r.xpEarned} XP
