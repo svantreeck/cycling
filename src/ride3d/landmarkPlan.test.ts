@@ -25,8 +25,15 @@ describe.each(ROUTE_IDS)('%s landmarks', (id) => {
   });
 
   it('has something new to look at every couple of hundred metres, and plenty of kinds', () => {
-    const ds = plan.map((p) => p.d).sort((a, b) => a - b);
-    const gaps = ds.map((d, i) => (i ? d - ds[i - 1] : d + route.lengthM - ds[ds.length - 1]));
+    const L = route.lengthM;
+    // over two laps, so the gap across the start line counts too
+    const sights = [0, L].flatMap((lap) => [...plan.map((p) => [p.d, p.d]), ...(SCENERY[id].sights ?? [])].map(([a, b]) => [a + lap, b + lap])).sort((a, b) => a[0] - b[0]);
+    let seen = sights[0][1];
+    const gaps = sights.slice(1).map(([a, b]) => {
+      const gap = a - seen;
+      seen = Math.max(seen, b);
+      return gap;
+    });
     expect(Math.max(...gaps)).toBeLessThanOrEqual(450);
     expect(new Set(plan.map((p) => p.kind)).size).toBeGreaterThanOrEqual(10);
   });

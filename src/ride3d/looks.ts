@@ -42,13 +42,14 @@ export interface SceneLook {
   cloudSize: number;
 }
 
-/** what stands on the horizon: round green hills, long bare ridges or snowy peaks */
-export type HorizonKind = 'hills' | 'ridges' | 'peaks';
+/** what stands on the horizon: round green hills, long bare ridges, snowy peaks, or broad mountains deep in snow */
+export type HorizonKind = 'hills' | 'ridges' | 'peaks' | 'alps';
 
 export const CHARACTER: Record<RouteId, { horizon: HorizonKind; /** forest at the foot, snow at the top */ alpine: boolean }> = {
   valley: { horizon: 'hills', alpine: false },
   rolling: { horizon: 'ridges', alpine: false },
   emberwood: { horizon: 'peaks', alpine: true },
+  lake: { horizon: 'alps', alpine: false },
 };
 
 /*
@@ -75,6 +76,7 @@ export const flowerShare = (up: number) => 1 - smooth((up - 0.4) / 0.25);
 export const LEAVES_TO = 0.62;
 
 const valleyGround = { grass: '#5fae4c', high: '#4b9447', patch: '#93c95c', patchShare: 0.25, plain: '#69a659', verge: '#86b45a', shoulder: '#7da655', road: '#4a4e58', line: '#eceadf' };
+const lakeGround = { grass: '#6db254', high: '#4d8a4c', patch: '#a2cc62', patchShare: 0.25, plain: '#6a9e5c', verge: '#86b45a', shoulder: '#7da655', road: '#4a4e58', line: '#eceadf' };
 const downsGround = { grass: '#a3ad52', high: '#8f9f4a', patch: '#d2bd6c', patchShare: 0.35, plain: '#a0a758', verge: '#bcbd84', shoulder: '#b9b886', road: '#5d5d5f', line: '#f4f1e4' };
 const emberGround = { grass: '#7d9140', high: '#8a7a3e', patch: '#c9702f', patchShare: 0.3, plain: '#76803f', verge: '#94854a', shoulder: '#8f8148', road: '#363840', line: '#eae2cd' };
 
@@ -125,6 +127,22 @@ export const LOOK: Record<RouteId, Record<SkyTheme, SceneLook>> = {
       sun: '#ffb37c', sunI: 2.4, sunAt: [90, 85, -50],
       hemiSky: '#9a86d6', hemiGround: '#4c3730', hemiI: 1.25,
       far: '#5a4c74', cloud: '#ffab84', cloudGlow: '#93405a', cloudSize: 1,
+    },
+  },
+  lake: {
+    day: {
+      ...lakeGround,
+      skyTop: '#3f93d8', skyMid: '#a3d3f0', horizon: '#eef5f6', fog: '#cfe2ec', fogNear: 200, fogFar: 4600,
+      sun: '#fff1d2', sunI: 2.4, sunAt: [70, 100, -60],
+      hemiSky: '#d6ebfa', hemiGround: '#66794f', hemiI: 1.2,
+      far: '#7f94ad', cloud: '#ffffff', cloudGlow: '#4a5058', cloudSize: 1.1,
+    },
+    dusk: {
+      ...lakeGround, grass: '#56904f', high: '#3c6a4c', patch: '#7fa35a', plain: '#4d7050',
+      skyTop: '#22356f', skyMid: '#b0709a', horizon: '#ffc79a', fog: '#c99aa6', fogNear: 160, fogFar: 4200,
+      sun: '#ffbf90', sunI: 2, sunAt: [80, 75, -50],
+      hemiSky: '#aaa6e4', hemiGround: '#46504a', hemiI: 1.25,
+      far: '#4f5c88', cloud: '#ffd2c4', cloudGlow: '#a0607c', cloudSize: 1.1,
     },
   },
 };

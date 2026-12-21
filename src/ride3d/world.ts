@@ -13,9 +13,11 @@ import type { CameraMode, SkyTheme } from '../settings';
 import { blocked, crowdZones, hidesLandmark, planLandmarks, POND_BANK_M, type Placed } from './landmarkPlan';
 import { Landmarks } from './landmarks';
 import { buildHorizon } from './horizon';
+import { LakeScene } from './lake/scene';
 import { bareness, CHARACTER, evergreen, LEAVES_TO, LOOK, snowiness, treeHeight, treeShare, type SceneLook } from './looks';
 import { ghostCadence, type GhostState } from './ghost';
 import { GhostModel } from './ghostModel';
+import { pick, rng } from './kit';
 import { crisp, Meadow, shoreline } from './meadow';
 import { RAIL_OFF_M } from './rail';
 import { Railway } from './railway';
@@ -65,17 +67,13 @@ const ROAD_HALF = 3.5;
 /** high ground on an alpine route: heath and scree, then snow, blue enough to look white in the warm light */
 const BARE = '#8b8680';
 const SNOW = '#dde9ff';
+/** the finer ground by water: rock where it's this steep (the up part of its normal), and sand on the beach */
+const STEEP = 0.72;
+const CLIFF = ['#8b8377', '#7f786d', '#968d80', '#746e65'];
+const SAND = ['#ecd8a4', '#e7d099', '#f0dfb0'];
 /** terrain mesh spacing (m) */
 export const GRID_HIGH_M = 16;
 export const GRID_LOW_M = 24;
-
-/** seeded random so every load builds the same world */
-function rng(seed: number) {
-  return () => {
-    seed = (seed * 1664525 + 1013904223) >>> 0;
-    return seed / 4294967296;
-  };
-}
 
 function canvasTexture(w: number, h: number, draw: (g: CanvasRenderingContext2D) => void) {
   const c = document.createElement('canvas');
@@ -134,6 +132,7 @@ export class World {
   private landmarks: Landmarks;
   private railway?: Railway;
   private riverScene?: RiverScene;
+  private lakeScene?: LakeScene;
   private forest!: Forest;
   private meadow?: Meadow;
   /** the ground as drawn */
@@ -197,10 +196,15 @@ export class World {
       this.scene.add(this.railway.group);
     }
 
-    const { river } = this.terrain;
+    const { river, lake } = this.terrain;
+    const ground = (x: number, z: number) => gridHeightAt(this.grid, x, z);
     if (river) {
-      this.riverScene = new RiverScene({ route, terrain: this.terrain, river, plan: this.plan, dusk: opts.theme === 'dusk', low, ground: (x, z) => gridHeightAt(this.grid, x, z) });
+      this.riverScene = new RiverScene({ route, terrain: this.terrain, river, plan: this.plan, dusk: opts.theme === 'dusk', low, ground });
       this.scene.add(this.riverScene.group);
+    }
+    if (lake) {
+      this.lakeScene = new LakeScene({ route, terrain: this.terrain, lake, dusk: opts.theme === 'dusk', low, ground });
+      this.scene.add(this.lakeScene.group);
     }
 
     this.rider = new RiderModel(opts.kitColor, opts.level, !low);
@@ -315,14 +319,18 @@ export class World {
   }
 
   /**
-   * The finer ground along a river: each small triangle takes the colour of the big one it's part of, so the fields
-   * carry on across it, but for the lush grass beside the water. The shore and the bed are coloured by height
-   * (meadow.ts, shoreline).
+   * The finer ground along a river or a lake: each small triangle takes the colour of the big one it's part of, so the
+   * fields carry on across it, but for the lush grass beside the water, bare rock on cliffs, and sand. The shore and the
+   * bed are coloured by height (meadow.ts, shoreline).
    */
   private buildBanks(shades: Float32Array) {
     const g = this.grid;
     const mat = shoreline(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }));
-    const lush = ['#4f9a45', '#5aa84a', '#47903f'].map((h) => new THREE.Color(h));
+    const [lush, cliff, sand] = [['#4f9a45', '#5aa84a', '#47903f'], CLIFF, SAND].map((hs) => hs.map((h) => new THREE.Color(h)));
+    const { lake } = this.terrain;
+    const [u, v] = [new THREE.Vector3(), new THREE.Vector3()];
+    /** how far up a triangle faces: 1 level, 0 sheer */
+    const level = ([a, b, c]: number[][]) => Math.abs(u.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]).cross(v.set(c[0] - a[0], c[1] - a[1], c[2] - a[2])).normalize().y);
     const rand = rng(17);
     const c = new THREE.Color();
     // in lengths the graphics card can skip when out of view
@@ -342,7 +350,9 @@ export class World {
             // the big triangle's colour is its last corner's (meadow.ts, crisp)
             c.fromArray(shades, (cell + 1 + (inside ? g.cols : 0)) * 3);
             const water = this.terrain.water(x, z);
-            if (water && water.edge < 9 + rand() * 7) c.lerp(lush[Math.floor(rand() * lush.length)], 0.65);
+            if (lake?.isSand(x, z)) c.copy(pick(rand, sand));
+            else if (lake && level(tri) < STEEP) c.copy(pick(rand, cliff));
+            else if (water && !lake?.isCliff(x, z) && water.edge < 9 + rand() * 7) c.lerp(pick(rand, lush), 0.65);
             for (const p of tri) {
               lot.pos.push(...p);
               lot.above.push(water ? p[1] - water.level : 9);
@@ -363,9 +373,9 @@ export class World {
   }
 
   /** A strip along the whole loop between two lateral offsets, `lift` above the road; closed, so it has no seam. */
-  private loopStrip(l0: number, l1: number, lift: number, step = 5, skip?: (d: number) => boolean) {
-    const L = this.route.lengthM;
-    const n = Math.round(L / step);
+  private loopStrip(l0: number, l1: number, lift: number, skip?: (d: number) => boolean) {
+    const { lengthM, stepM: step } = this.route;
+    const n = Math.round(lengthM / step);
     const pos = new Float32Array(n * 2 * 3);
     const idx: number[] = [];
     for (let i = 0; i < n; i++) {
@@ -388,6 +398,12 @@ export class World {
     return this.terrain.bridges.some(([a, b]) => d > a - margin && d < b + margin);
   }
 
+  /** is it a street in a town at d, paved right up to the road? */
+  private inTown(d: number) {
+    const { x, z } = this.side(d, 0);
+    return this.terrain.lake?.town(x, z) === 0;
+  }
+
   /** how far up a height is between the lowest point of the road (0) and the highest (1); it can go past both */
   private climbed(y: number) {
     return (y - this.route.minY) / (this.route.maxY - this.route.minY);
@@ -398,7 +414,7 @@ export class World {
     // verges: from the road edge down to the ground, which dips beside the road (terrain.ts), tucked just under it
     const vergeMat = crisp(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, flatShading: true }));
     for (const sgn of [-1, 1]) {
-      const g = this.loopStrip(sgn * ROAD_HALF, sgn * DIP_FULL_M, 0.03, 5, (d) => this.onBridge(d));
+      const g = this.loopStrip(sgn * ROAD_HALF, sgn * DIP_FULL_M, 0.03, (d) => this.onBridge(d) || this.inTown(d));
       const pos = g.getAttribute('position') as THREE.BufferAttribute;
       for (let i = 1; i < pos.count; i += 2) pos.setY(i, this.terrain.heightAt(pos.getX(i), pos.getZ(i)) - 0.25);
       g.computeVertexNormals();
@@ -448,6 +464,7 @@ export class World {
     const ground = (d: number, l: number) => {
       const p = this.side(d, l);
       if (!tr.clearOfRoad(p.x, p.z, ROAD_HALF + 0.5) || this.inCrowd(d, l)) return null;
+      if (tr.lake?.noGrass(p.x, p.z)) return null;
       if (blocked(this.plan, p.x, p.z) || (tr.rail?.nearest(p.x, p.z)?.dist ?? Infinity) < 9) return null;
       if ((tr.water(p.x, p.z)?.edge ?? Infinity) < 2.2) return null;
       // on the shoulder, or the ground where that's higher
@@ -503,6 +520,7 @@ export class World {
     const plant = (d: number, l: number, wood = pickWood(woods, rand())) => {
       if (hidesLandmark(r, this.plan, d, l)) return;
       const { x, z } = this.side(d, l);
+      if (tr.lake?.noTrees(x, z, rand())) return;
       const y = tr.heightAt(x, z);
       const up = this.alpine ? this.climbed(y) : 0;
       if (this.alpine) {
@@ -520,7 +538,7 @@ export class World {
         // none in the river, and few between it and the road, so the water can be seen
         const road = tr.nearest(x, z).dist;
         if (water.edge < 5 || (road + water.edge < 115 && road < 105 && rand() < 0.88)) return;
-        if (tr.river!.bridgeDist(x, z) < 45) return;
+        if (tr.river && tr.river.bridgeDist(x, z) < 45) return;
       }
       const h = (5 + rand() * 9) * treeHeight(up);
       const girth = 0.9 + rand() * 0.25;
@@ -566,6 +584,7 @@ export class World {
       q.setFromEuler(new THREE.Euler(rand() * 3, rand() * 3, rand() * 3));
       if ((tr.rail?.nearest(p.x, p.z)?.dist ?? Infinity) < 11 + s) continue;
       if ((tr.water(p.x, p.z)?.edge ?? Infinity) < s) continue;
+      if (tr.lake && (tr.lake.town(p.x, p.z) < 6 || tr.lake.isResort(p.x, p.z, 6))) continue;
       const y = tr.heightAt(p.x, p.z);
       m.compose(new THREE.Vector3(p.x, y, p.z), q, new THREE.Vector3(s, s * 0.7, s));
       rocks.setColorAt(nr, c.copy(stone).lerp(snow, this.alpine ? snowiness(this.climbed(y)) * 0.6 : 0));
@@ -733,7 +752,10 @@ export class World {
     this.renderer.setPixelRatio(q === 'low' ? 1 : Math.min(window.devicePixelRatio, 2));
     this.renderer.shadowMap.enabled = q !== 'low';
     this.sun.castShadow = q !== 'low';
-    if (q === 'low') this.forest.setLow();
+    if (q === 'low') {
+      this.forest.setLow();
+      this.lakeScene?.setLow();
+    }
     if (this.meadow) this.meadow.group.visible = q !== 'low';
     this.scene.traverse((o) => {
       const m = o as THREE.Mesh;
@@ -820,12 +842,18 @@ export class World {
       p.y = Math.max(p.y, this.terrain.heightAt(p.x, p.z) + 1.5);
       return p;
     };
+    /** look this far ahead, but less round a tight corner, or the rider would leave the view */
+    const ahead = (back: number, on: number) => {
+      const [a, b] = [this.side(d - back, 0), this.side(d + on, 0)];
+      const straight = Math.hypot(a.x - b.x, a.z - b.z) / (back + on);
+      return d + on * Math.max(0.3, 1 - (1 - straight) * 2.2);
+    };
     switch (mode) {
       case 'flow':
         // a little higher and further back than 'low', so the trail on the walls stays in view
-        return { pos: pt(d - 11, 0, 2.3), look: pt(d + 30, 0, 1.4), fov: 64 };
+        return { pos: pt(d - 11, 0, 2.3), look: pt(ahead(11, 30), 0, 1.4), fov: 64 };
       case 'low':
-        return { pos: pt(d - 5.5, 0.35, 1.35), look: pt(d + 45, 0, 1.1), fov: 68 };
+        return { pos: pt(d - 5.5, 0.35, 1.35), look: pt(ahead(5.5, 45), 0, 1.1), fov: 68 };
       case 'heli':
         return { pos: pt(d - 26, 18, 22), look: pt(d + 8, 0, 0), fov: 50 };
     }
@@ -859,6 +887,7 @@ export class World {
     this.landmarks.update(dt, this.time, s.d);
     this.railway?.update(dt, s.d, s.v);
     this.riverScene?.update(this.time);
+    this.lakeScene?.update(this.time, p.x, p.z);
 
     const tgt = this.cameraTarget(this.opts.camera, s.d);
     const k = this.camInit ? 1 - Math.exp(-dt * 5) : 1;
@@ -901,6 +930,7 @@ export class World {
   dispose() {
     this.railway?.dispose();
     this.riverScene?.dispose();
+    this.lakeScene?.dispose();
     this.scene.traverse((o) => {
       const m = o as THREE.Mesh;
       m.geometry?.dispose();

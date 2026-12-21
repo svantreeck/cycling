@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { climbStats, elevationAhead, getRoute, lapPos, lapsDone, nextSegment, ROUTE_IDS, routeAt, SAMPLE_M, segmentsOf } from './routes';
+import { climbStats, elevationAhead, getRoute, lapPos, lapsDone, nextSegment, ROUTE_IDS, routeAt, segmentsOf } from './routes';
+import { LAKE_AT, lakeD, SQUARE } from './lakeLoop';
 
 describe('routes', () => {
   it.each(ROUTE_IDS)('%s is a closed loop: the path and the height both come back to the start', (id) => {
     const r = getRoute(id);
     const start = routeAt(r, 0);
     const end = routeAt(r, r.lengthM - 0.01);
-    expect(Math.hypot(end.x - start.x, end.z - start.z)).toBeLessThan(SAMPLE_M + 0.5);
+    expect(Math.hypot(end.x - start.x, end.z - start.z)).toBeLessThan(r.stepM + 0.5);
     expect(Math.abs(end.y - start.y)).toBeLessThan(0.5);
     // a lap later, you're in the same place
     const a = routeAt(r, 1234);
@@ -19,8 +20,8 @@ describe('routes', () => {
     const r = getRoute(id);
     for (let i = 1; i < r.xs.length; i += 97) {
       const step = Math.hypot(r.xs[i] - r.xs[i - 1], r.zs[i] - r.zs[i - 1]);
-      expect(step).toBeGreaterThan(SAMPLE_M * 0.98);
-      expect(step).toBeLessThan(SAMPLE_M * 1.02);
+      expect(step).toBeGreaterThan(r.stepM * 0.98);
+      expect(step).toBeLessThan(r.stepM * 1.02);
     }
   });
 
@@ -31,7 +32,7 @@ describe('routes', () => {
     expect((rise / 10) * 100).toBeCloseTo(routeAt(r, d + 5).grade, 0);
   });
 
-  it('the three routes have the planned characters', () => {
+  it('the routes have the planned characters', () => {
     const valley = getRoute('valley');
     const rolling = getRoute('rolling');
     const ember = getRoute('emberwood');
@@ -86,7 +87,8 @@ describe('sprints', () => {
       for (let d = s.startM; d <= s.endM; d += 10) expect(Math.abs(routeAt(r, d).grade)).toBeLessThan(2.5);
       for (const c of segmentsOf(r, 'climb')) expect(s.endM < c.startM - 200 || s.startM > c.endM + 200).toBe(true);
       expect(s.startM).toBeGreaterThan(300);
-      expect(s.endM).toBeLessThan(r.lengthM - 300);
+      // far enough for its result to have been read before the lap's comes up
+      expect(s.endM).toBeLessThan(r.lengthM - 150);
     }
   });
 
@@ -99,5 +101,55 @@ describe('sprints', () => {
     // past the sprint, the next is the climb on the next lap
     expect(nextSegment(r, s.endM + 10)).toMatchObject({ seg: { kind: 'climb' }, toStartM: r.lengthM - s.endM - 10 + segmentsOf(r, 'climb')[0].startM });
     expect(nextSegment(r, s.endM + 10, 'sprint')?.seg.id).toBe(s.id);
+  });
+});
+
+describe('the lake', () => {
+  const r = getRoute('lake');
+  /** how far the road turns between two distances, in degrees, right positive */
+  const turned = (from: number, to: number) => {
+    let sum = 0;
+    for (let d = from; d < to; d += 1) {
+      const [a, b] = [routeAt(r, d), routeAt(r, d + 1)];
+      sum += Math.asin(a.dx * b.dz - a.dz * b.dx);
+    }
+    return (sum * 180) / Math.PI;
+  };
+
+  it('is a lap of under 12 km', () => {
+    expect(r.lengthM).toBeGreaterThan(11_500);
+    expect(r.lengthM).toBeLessThan(12_000);
+  });
+
+  it('goes round the square in five right-angled corners: left, right, right, right, left', () => {
+    const { x0, x1, z0, z1 } = SQUARE;
+    const mid = (z0 + z1) / 2;
+    const corners = [[x0, mid], [x0, z0], [x1, z0], [x1, z1], [x0, z1]].map(([x, z], i) => (i ? lakeD(x, z) : lakeD(x0 - 6, mid - 6)));
+    corners.forEach((d, i) => expect(turned(d - 22, d + 22), `corner ${i + 1}`).toBeCloseTo(i % 4 ? 90 : -90, -1));
+  });
+
+  it('climbs in four hairpins, steepest at the end', () => {
+    const [climb] = segmentsOf(r, 'climb');
+    const { lengthM, gainM, avgGrade } = climbStats(r, climb);
+    expect(lengthM).toBeGreaterThan(650);
+    expect(lengthM).toBeLessThan(750);
+    expect(gainM).toBeGreaterThan(50);
+    expect(avgGrade).toBeGreaterThan(7);
+    expect(routeAt(r, climb.endM - 150).grade).toBeGreaterThan(9.5);
+    // where it turns right round within 60 m
+    let hairpins = 0;
+    for (let d = climb.startM; d < climb.endM; d += 10) if (Math.abs(turned(d, d + 60)) > 140) (hairpins++, (d += 60));
+    expect(hairpins).toBe(4);
+  });
+
+  it('is dead level through the town, from the end of the harbour sprint to the promenade', () => {
+    for (let d = 11_300; d < r.lengthM + 1200; d += 10) expect(routeAt(r, d).y).toBeCloseTo(r.def.baseAltM, 1);
+  });
+
+  it('comes down gently from the falls, and dips to the beach', () => {
+    expect(Math.min(...r.grades)).toBeGreaterThan(-5);
+    const beach = routeAt(r, LAKE_AT.beach).y;
+    expect(beach).toBeLessThan(routeAt(r, LAKE_AT.beach - 900).y - 2);
+    expect(beach).toBeLessThan(r.def.baseAltM - 2);
   });
 });

@@ -12,7 +12,7 @@ function facts(id: RouteId, unit: 'kmh' | 'mph') {
 }
 
 /**
- * Where the next ride goes: the three routes side by side, one tap to pick, with the chosen route's facts underneath.
+ * Where the next ride goes: the routes side by side, one tap to pick, with the chosen route's facts underneath.
  * Shared by Today's ride (Home and the Ride tab, ready or done for the day) and Train, so every way of starting a ride
  * shows the same choice. During a ride the route is fixed, so only its name and facts show.
  */
@@ -48,4 +48,4 @@ export function RoutePicker() {
 }
 
 /** what each route rides like, in a word or two */
-const TERRAIN: Record<RouteId, string> = { valley: 'Flat', rolling: 'Rolling hills', emberwood: 'Big climb' };
+const TERRAIN: Record<RouteId, string> = { valley: 'Flat', rolling: 'Rolling hills', emberwood: 'Big climb', lake: 'Short climb' };

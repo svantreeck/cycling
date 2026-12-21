@@ -1,0 +1,279 @@
+/**
+ * The land inside and around the lake route: the lake's shore, the cliffs with the falls between them and the river
+ * above, level ground for the town, and the beach. Its road is in game/lakeLoop.ts, and everything here is placed from
+ * the same spots.
+ *
+ * No three.js here: the map on the ride screen draws the lake too, and the ground can be tested.
+ */
+import { smooth } from '../../game/ease';
+import { FOOT, LAKE_AT, lakeD, SQUARE, TOP } from '../../game/lakeLoop';
+import { routeAt, type Route, type RoutePoint } from '../../game/routes';
+import type { Water } from '../river';
+
+/** the lake lies this far below the town's streets (m) */
+const QUAY_M = 4.8;
+/** half the width of the falls, and of the river above them (m) */
+export const FALLS_HALF_M = 22;
+/** the river runs this far below the road at the bridge, and rises this much for each metre upstream */
+const RIVER_BELOW_M = 4;
+const RIVER_SLOPE = 0.012;
+/** how far upstream there is a river (m) */
+export const RIVER_M = 850;
+/** the cliffs rise from the water this far either way from the falls (m) */
+const CLIFFS_M = 520;
+/** the two arms of the town: the harbour street with the square at its end, and the promenade */
+export const HARBOUR = { x0: 1540, x1: 2330, z0: -650, z1: -534 };
+export const PROMENADE = { x0: SQUARE.x0 - 26, x1: 2330, z0: -534, z1: -80 };
+/** the paving stands this far above the ground in the town and across the road from the beach (m) */
+const PAVED_M = 0.25;
+/** the ground beside the road is this far under it (terrain.ts), and falls away from there where the shore is close */
+const SHOULDER_M = 1.2;
+const SHOULDER_OUT_M = 14;
+const HILLSIDE = 0.62;
+/** the lake's floor (m) */
+const DEEP_M = 3.5;
+/** half the length of the beach, and of the row of hotels across the road from it (m) */
+export const BEACH_HALF_M = 236;
+export const HOTELS_HALF_M = 128;
+/** the water's edge at the beach, from the road (m) */
+const BEACH_WIDE_M = 62;
+/** along the clifftop it's straight down from this far from the road, so the falls are seen from it (m) */
+const CLIFFTOP_M = 16;
+/** no further from the shore than this is measured (m) */
+const FAR_M = 160;
+/** spatial hash cell for the shoreline (m) */
+const CELL = 40;
+/** points of the shoreline are no further apart than this (m) */
+const SHORE_STEP_M = 14;
+
+const mix = (a: number, b: number, t: number) => a + (b - a) * t;
+
+export class LakeLand {
+  /** the height of the lake, and of the town's streets */
+  readonly level: number;
+  readonly townY: number;
+  /** the height of the river at the top of the falls */
+  readonly riverY: number;
+  /** the water's edge, all the way round */
+  readonly shoreline: [number, number][];
+  readonly fallsD = LAKE_AT.falls;
+  readonly beachD = LAKE_AT.beach;
+  /** where the road crosses the falls, and at the middle of the beach, which it runs straight along */
+  private falls: RoutePoint;
+  private beach: RoutePoint;
+  /** the pieces of the shoreline by the square they start in, and by the bands of z they cross */
+  private hash = new Map<number, number[]>();
+  private bands = new Map<number, number[]>();
+
+  constructor(route: Route) {
+    this.townY = routeAt(route, 0).y;
+    this.level = this.townY - QUAY_M;
+    this.falls = routeAt(route, this.fallsD);
+    this.beach = routeAt(route, this.beachD);
+    this.riverY = this.falls.y - RIVER_BELOW_M;
+    this.shoreline = this.trace(route);
+    const file = (to: Map<number, number[]>, key: number, i: number) => {
+      const list = to.get(key);
+      if (list) list.push(i);
+      else to.set(key, [i]);
+    };
+    this.shoreline.forEach(([x, z], i) => {
+      file(this.hash, this.key(Math.floor(x / CELL), Math.floor(z / CELL)), i);
+      const [, nz] = this.shoreline[(i + 1) % this.shoreline.length];
+      for (let b = Math.floor(Math.min(z, nz) / CELL); b <= Math.floor(Math.max(z, nz) / CELL); b++) file(this.bands, b, i);
+    });
+  }
+
+  /** The shore, a few dozen metres right of the road most of the way, with bays in it. */
+  private trace(route: Route): [number, number][] {
+    const pts: [number, number][] = [];
+    const right = (d: number, l: number) => {
+      const p = routeAt(route, d);
+      pts.push([p.x - p.dz * l, p.z + p.dx * l]);
+    };
+    const winding = (d: number) => 33 + 9 * Math.sin(d / 310) + 5 * Math.sin(d / 97);
+    const [quay, quayEnd, cliffs] = [lakeD(2200, -490), lakeD(2200, -110), lakeD(-2240, 625)];
+    const { falls, beach, foot } = LAKE_AT;
+    for (let d = quay; d < foot; d += 12) right(d, mix(26, winding(d), smooth((d - quayEnd) / 200)));
+    // the hillside under the zigzag stands back from the water a little
+    pts.push([-1600, 700], [-1730, 712], [-1860, 690], [-1980, 640], [-2090, 570]);
+    for (let d = cliffs + 70; d < falls + 40; d += 8) right(d, CLIFFTOP_M);
+    for (let d = falls + 40; d < route.lengthM - 560; d += 12) {
+      const off = mix(CLIFFTOP_M, winding(d) + 14, 1 - 0.3 * smooth((d - 9000) / 500));
+      // further out where the road is high, with room for a hillside down from it
+      const high = SHOULDER_OUT_M + 4 + (routeAt(route, d).y - this.level) / HILLSIDE;
+      const slope = mix(CLIFFTOP_M, Math.max(off, high), smooth((d - falls - 30) / 330));
+      right(d, mix(slope, BEACH_WIDE_M, smooth((310 - Math.abs(d - beach)) / 110)));
+    }
+    // the harbour's quay is straight
+    pts.push([HARBOUR.x0, HARBOUR.z1], [PROMENADE.x0, HARBOUR.z1]);
+    return pts.flatMap(([x, z], i) => {
+      const [nx, nz] = pts[(i + 1) % pts.length];
+      const k = Math.max(1, Math.ceil(Math.hypot(nx - x, nz - z) / SHORE_STEP_M));
+      return Array.from({ length: k }, (_, j) => [mix(x, nx, j / k), mix(z, nz, j / k)] as [number, number]);
+    });
+  }
+
+  private key(a: number, b: number) {
+    return (a + 5000) * 10007 + b + 5000;
+  }
+
+  private inside(x: number, z: number) {
+    let within = false;
+    const p = this.shoreline;
+    for (const i of this.bands.get(Math.floor(z / CELL)) ?? []) {
+      const [ax, az] = p[i];
+      const [bx, bz] = p[(i + 1) % p.length];
+      if (az > z !== bz > z && x < ((bx - ax) * (z - az)) / (bz - az) + ax) within = !within;
+    }
+    return within;
+  }
+
+  /** How far from the lake's edge: negative in the water. Neither goes past FAR_M. */
+  edge(x: number, z: number) {
+    const [cx, cz] = [Math.floor(x / CELL), Math.floor(z / CELL)];
+    const p = this.shoreline;
+    let best = FAR_M;
+    for (let j = -4; j <= 4; j++)
+      for (let i = -4; i <= 4; i++)
+        for (const k of this.hash.get(this.key(cx + i, cz + j)) ?? []) {
+          const [ax, az] = p[k];
+          const [bx, bz] = p[(k + 1) % p.length];
+          const ex = bx - ax;
+          const ez = bz - az;
+          const t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez || 1)));
+          best = Math.min(best, Math.hypot(x - ax - ex * t, z - az - ez * t));
+        }
+    return this.inside(x, z) ? -best : best;
+  }
+
+  /** A spot by the bridge over the falls: `up` metres upstream of it and `along` the road from its middle. */
+  atFalls(x: number, z: number) {
+    const { x: fx, z: fz, dx, dz } = this.falls;
+    return { up: (x - fx) * dz - (z - fz) * dx, along: (x - fx) * dx + (z - fz) * dz };
+  }
+
+  private fromFalls(x: number, z: number) {
+    return Math.hypot(x - this.falls.x, z - this.falls.z);
+  }
+
+  /** the middle of the river `up` metres upstream, along the road from the middle of the bridge */
+  riverBend(up: number) {
+    return 40 * Math.sin(up / 130) * smooth(up / 160);
+  }
+
+  riverHeight(up: number) {
+    return this.riverY + Math.max(0, up) * RIVER_SLOPE;
+  }
+
+  /** A spot by the beach: `along` the road from its middle, `out` metres right of the road. */
+  atBeach(x: number, z: number) {
+    const { x: bx, z: bz, dx, dz } = this.beach;
+    return { along: (x - bx) * dx + (z - bz) * dz, out: (z - bz) * dx - (x - bx) * dz };
+  }
+
+  /** How far outside the town's streets (m): 0 in them. */
+  town(x: number, z: number) {
+    return Math.min(...[HARBOUR, PROMENADE].map(({ x0, x1, z0, z1 }) => Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(z0 - z, 0, z - z1))));
+  }
+
+  /** up on the cliffs or below them, where there's rock rather than grass at the water's edge */
+  isCliff(x: number, z: number) {
+    return this.fromFalls(x, z) < CLIFFS_M;
+  }
+
+  /** Sand, ragged at both ends of the beach. */
+  isSand(x: number, z: number) {
+    const { along, out } = this.atBeach(x, z);
+    return out > 9.5 && out < 90 && Math.abs(along) < BEACH_HALF_M + 7 * Math.sin(out * 0.9) - Math.max(0, 26 - out) * 1.2;
+  }
+
+  /** The beach and the hotels across the road from it, and `margin` metres round them. */
+  isResort(x: number, z: number, margin = 0) {
+    const { along, out } = this.atBeach(x, z);
+    if (out > 0) return out < 100 && Math.abs(along) < BEACH_HALF_M + 12 + margin;
+    return out > -38 - margin && Math.abs(along) < HOTELS_HALF_M + 22 + margin;
+  }
+
+  /** the hillside the zigzag climbs, whose legs are only a cell or two of the ground apart */
+  isZigzag(x: number, z: number) {
+    return x > TOP[0] - 45 && x < FOOT[0] + 45 && z > FOOT[1] + 11 && z < TOP[1] + 40;
+  }
+
+  /** The nearest water, of the lake or of the river above the falls: null far from any. */
+  water(x: number, z: number): Water | null {
+    const { up, along } = this.atFalls(x, z);
+    if (up > -8 && up < RIVER_M && Math.abs(along) < 220) return { edge: Math.abs(along - this.riverBend(up)) - FALLS_HALF_M, level: this.riverHeight(up) };
+    const edge = this.edge(x, z);
+    return edge < FAR_M - 1 ? { edge, level: this.level } : null;
+  }
+
+  /** Should the ground here be drawn finer than the rest? */
+  isFine(x: number, z: number, margin: number) {
+    const w = this.water(x, z);
+    if (w && w.edge < 9 + margin && w.edge > -10 - margin) return true;
+    const beach = this.atBeach(x, z);
+    if (beach.out > 4 && beach.out < 82 && Math.abs(beach.along) < 275) return true;
+    if (this.isZigzag(x, z)) return true;
+    const { up, along } = this.atFalls(x, z);
+    if (Math.abs(along) < 75 && Math.abs(up) < 45) return true;
+    if (this.fromFalls(x, z) > CLIFFS_M + 20) return false;
+    const e = this.edge(x, z);
+    return e < 66 && e > -14;
+  }
+
+  /** The height of the ground, where without any of this it would be `h`. `road` is the nearest road. */
+  ground(x: number, z: number, h: number, road: { dist: number; roadY: number }) {
+    const town = this.town(x, z);
+    if (town < 170) h = mix(h, this.townY - PAVED_M, 1 - smooth((town - 8) / 162));
+    h = this.beachGround(x, z, h, road);
+    return this.riverGround(x, z, h);
+  }
+
+  /** down to the shore, over cliffs, banks and the beach, and under the lake */
+  private beachGround(x: number, z: number, h: number, road: { dist: number; roadY: number }) {
+    const { along, out } = this.atBeach(x, z);
+    // level ground for the hotels
+    if (out < 0 && out > -90) h = mix(h, road.roadY - PAVED_M, smooth((190 - Math.abs(along)) / 50) * (1 - smooth((-out - 36) / 50)));
+    const beach = out > 0 && out < FAR_M ? smooth((BEACH_HALF_M + 54 - Math.abs(along)) / 60) : 0;
+    const edge = this.edge(x, z);
+    if (edge < 0) return this.level + Math.max(-DEEP_M, edge * mix(0.3, 0.08, beach));
+    if (edge >= FAR_M - 1) return h;
+    // sheer by the falls, less so further from them
+    const [cliff, sheer] = [smooth((CLIFFS_M - this.fromFalls(x, z)) / 180), smooth((70 - this.fromFalls(x, z)) / 30)];
+    const slope = mix(0.45, 0.1, beach) + 2.6 * cliff + 40 * sheer;
+    const shore = this.level + Math.min(edge * 0.3, 0.9) + Math.max(0, edge - 3) * slope;
+    // steeper further up, to be above the hills as they'd be anyway before FAR_M
+    const bank = Math.min(h, shore + Math.max(0, edge - 70) * 0.3);
+    // the road's own shoulder is never cut away, and a hillside runs down from it
+    const shoulder = road.roadY - SHOULDER_M - Math.max(0, road.dist - SHOULDER_OUT_M) * (HILLSIDE + 1.2 * cliff + 60 * sheer);
+    return Math.min(h, Math.max(bank, shoulder));
+  }
+
+  /** the valley the river comes down, and the gap it falls through */
+  private riverGround(x: number, z: number, h: number) {
+    const { up, along } = this.atFalls(x, z);
+    if (up < -13 || up > RIVER_M || Math.abs(along) > 260) return h;
+    const edge = Math.abs(along - this.riverBend(up)) - FALLS_HALF_M;
+    const bank = edge < 0 ? Math.max(-1.4, edge * 0.6) : edge * mix(0.9, 0.35, smooth(up / 40));
+    return mix(h, Math.min(h, this.riverHeight(up) + bank), smooth((RIVER_M - up) / 350) * smooth((260 - Math.abs(along)) / 110));
+  }
+
+  /** No grass or flowers grow in the town, on the sand, or by the falls. */
+  noGrass(x: number, z: number) {
+    const { up, along } = this.atFalls(x, z);
+    if (Math.abs(along) < 66 && up > -40 && up < 26) return true;
+    return this.town(x, z) < 28 || (Math.abs(this.atBeach(x, z).out) > 5 && this.isResort(x, z));
+  }
+
+  /** Nor any trees, nor on the clifftop or the zigzag, so both can be seen from across the lake. `luck` is random, 0…1. */
+  noTrees(x: number, z: number, luck: number) {
+    if (this.noGrass(x, z) || this.isResort(x, z, 8)) return true;
+    if (x < FOOT[0] + 90 && x > TOP[0] - 90 && z > 690 && z < TOP[1] + 14) return z > 840 || luck < 0.9;
+    return this.fromFalls(x, z) < CLIFFS_M + 100 && this.edge(x, z) < 34;
+  }
+}
+
+let lake: LakeLand | undefined;
+/** The route's lake, if it goes round one. Cached: it never changes. */
+export const lakeFor = (route: Route) => (route.id === 'lake' ? (lake ??= new LakeLand(route)) : null);

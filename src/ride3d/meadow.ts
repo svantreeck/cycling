@@ -53,6 +53,8 @@ const FLORA: Record<RouteId, Flora> = {
   rolling: { grass: ['#b9bd58', '#d3c670', '#9db04c'], flowers: ['#ef4a35', '#fff8e6', '#ffd23f'] },
   // heather and tormentil in bleached mountain grass
   emberwood: { grass: ['#d2b25a', '#b9a04a', '#e0c273'], flowers: ['#c77ae0', '#e3a0ea', '#ffb52e'] },
+  // daisies, bellflowers and globeflowers on the lake's banks
+  lake: { grass: ['#7dbb55', '#97cc62', '#62a94c'], flowers: ['#ffffff', '#7f8ff0', '#ffdc4a'] },
 };
 
 /** high on an alpine route the grass is bleached, then frosted */

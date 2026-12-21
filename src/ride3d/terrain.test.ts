@@ -26,8 +26,11 @@ describe.each(ROUTE_IDS)('%s terrain', (id) => {
     for (let d = 0; d < route.lengthM; d += 25) {
       for (const l of [-DIP_FULL_M, DIP_FULL_M]) {
         const s = side(d, l);
-        // the ground falls away to the river by its bridges
+        // the ground falls away to the river by its bridges, and below the falls
         if (terrain.river && terrain.river.bridgeDist(s.x, s.z) < 75) continue;
+        if (terrain.bridges.some(([a, b]) => d > a - 20 && d < b + 20)) continue;
+        // and in a zigzag, the next leg is higher or lower
+        if (terrain.lake?.isZigzag(s.x, s.z)) continue;
         const gap = terrain.heightAt(s.x, s.z) - s.y;
         expect(gap).toBeGreaterThan(-ROAD_DIP_M - 0.6);
         expect(gap).toBeLessThan(0);
@@ -62,6 +65,8 @@ describe.each(ROUTE_IDS)('%s terrain', (id) => {
         // the walls of a tunnel's mouth are meant to be steep
         const line = terrain.rail?.nearest(a.x, a.z);
         if (line && Math.max(terrain.rail!.mouths[0] - line.s, line.s - terrain.rail!.mouths[1]) > -60) continue;
+        // so are the cliffs by the falls, and the walls between the legs of a zigzag
+        if (terrain.lake?.isCliff(a.x, a.z) || terrain.lake?.isZigzag(a.x, a.z)) continue;
         steepest = Math.max(steepest, Math.abs(terrain.heightAt(b.x, b.z) - terrain.heightAt(a.x, a.z)));
       }
     }

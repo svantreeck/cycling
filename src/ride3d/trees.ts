@@ -42,6 +42,13 @@ export const WOODS: Record<RouteId, Wood[]> = {
     { kind: 'pine', share: 20, colors: ['#2a5e44', '#3c5f3a'] },
     { kind: 'spruce', share: 20, colors: ['#2a5e44', '#24503c'] },
   ],
+  // the lake: dark spruces on the slopes, among fresh green
+  lake: [
+    { kind: 'broadleaf', share: 40, colors: ['#5d9a45', '#4a8a48', '#74ab4c', '#3c7f43'] },
+    { kind: 'spruce', share: 34, colors: ['#2a5e44', '#2f6b3a', '#24503c'] },
+    { kind: 'pine', share: 16, colors: ['#2f6b3a', '#2a5e44'] },
+    { kind: 'birch', share: 10, colors: ['#8dbb55', '#7fae4c'] },
+  ],
 };
 
 /** a kind picked from a route's mix by `u`, 0…1 */

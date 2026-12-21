@@ -6,6 +6,7 @@
  * middle of a loop doesn't jump between a summit on one side and a valley on the other).
  */
 import { routeAt, type Route } from '../game/routes';
+import { FALLS_HALF_M, lakeFor, type LakeLand } from './lake/land';
 import { railFor, type Rail } from './rail';
 import { riverFor, type River, type Water } from './river';
 
@@ -13,8 +14,9 @@ import { riverFor, type River, type Water } from './river';
 const CELL = 40;
 /** coarse field spacing for far-away distances and blended heights (m) */
 const COARSE = 40;
-/** every Nth road sample in the coarse blend of road heights (distances use every other sample) */
-const COARSE_EVERY = 10;
+/** the coarse field looks at the road this often for distances, and this often for the blend of its heights (m) */
+const COARSE_ROAD_M = 10;
+const COARSE_BLEND_M = 50;
 /** beyond this distance from the road (m), the nearest-road distance blends into the coarse field */
 const FAR_FROM = 80;
 /** the ground's base height moves from the road's own height to the blend of nearby road heights over this band (m) */
@@ -52,6 +54,8 @@ const ROAD_BANK_SLOPE = 0.55;
 const VIEW_M = 130;
 /** a bridge is needed where the ground is this far below the road (m); away from a river it's ROAD_DIP_M */
 const BRIDGE_FROM_M = 1.7;
+/** the bridge over the falls reaches this far past the water at each end (m) */
+const FALLS_BANK_M = 5;
 /** the ground is drawn finer within this distance of the water's edge, and of a bridge (m) */
 const FINE_EDGE_M = 14;
 const FINE_BRIDGE_M = 45;
@@ -100,7 +104,9 @@ export class Terrain {
   readonly viaducts: [number, number][] = [];
   /** the route's river, if it has one */
   readonly river: River | null;
-  /** where the road goes over it on a bridge, by distance along the road */
+  /** the lake it goes round, if it does */
+  readonly lake: LakeLand | null;
+  /** where the road goes over water on a bridge, by distance along the road */
   readonly bridges: [number, number][] = [];
 
   constructor(private route: Route) {
@@ -130,6 +136,8 @@ export class Terrain {
     this.ch = Math.ceil((this.maxZ - this.minZ) / COARSE) + 1;
     this.coarseDist = new Float32Array(this.cw * this.ch);
     this.coarseBase = new Float32Array(this.cw * this.ch);
+    const every = Math.round(COARSE_ROAD_M / route.stepM);
+    const blendEvery = Math.round(COARSE_BLEND_M / route.stepM);
     for (let j = 0; j < this.ch; j++) {
       for (let i = 0; i < this.cw; i++) {
         const x = this.minX + i * COARSE;
@@ -137,10 +145,10 @@ export class Terrain {
         let best = Infinity;
         let wSum = 0;
         let ySum = 0;
-        for (let k = 0; k < xs.length; k += 2) {
+        for (let k = 0; k < xs.length; k += every) {
           const d2 = (xs[k] - x) ** 2 + (zs[k] - z) ** 2;
           if (d2 < best) best = d2;
-          if (k % COARSE_EVERY === 0) {
+          if (k % blendEvery === 0) {
             const w = 1 / (d2 + 2500) ** 1.5;
             wSum += w;
             ySum += w * ys[k];
@@ -151,6 +159,8 @@ export class Terrain {
       }
     }
 
+    this.lake = lakeFor(route);
+    if (this.lake) this.bridges.push([this.lake.fallsD - FALLS_HALF_M - FALLS_BANK_M, this.lake.fallsD + FALLS_HALF_M + FALLS_BANK_M]);
     this.rail = railFor(route);
     for (const c of this.rail?.crossings ?? []) {
       const high = (s: number) => {
@@ -241,9 +251,31 @@ export class Terrain {
     this.basins.push(b);
   }
 
+  /**
+   * The nearest road, but at the height of all the road around, the nearest counting by far the most: between two legs
+   * of a zigzag the ground is a slope, not a step halfway.
+   */
+  private between(x: number, z: number): Nearest {
+    const near = this.nearest(x, z);
+    if (near.dist > BASE_TO) return near;
+    const { xs, zs, ys } = this.route;
+    const [cx, cz] = [Math.floor(x / CELL), Math.floor(z / CELL)];
+    let [weights, sum] = [0, 0];
+    for (let dz = -3; dz <= 3; dz++)
+      for (let dx = -3; dx <= 3; dx++)
+        for (const k of this.hash.get(this.key(cx + dx, cz + dz)) ?? []) {
+          const w = 1 / ((xs[k] - x) ** 2 + (zs[k] - z) ** 2 + 0.5) ** 2;
+          weights += w;
+          sum += w * ys[k];
+        }
+    return { dist: near.dist, roadY: weights ? sum / weights : near.roadY };
+  }
+
   /** Ground height at a point. */
   heightAt(x: number, z: number): number {
-    let h = this.groundAt(x, z);
+    const road = this.lake ? this.between(x, z) : this.nearest(x, z);
+    let h = this.groundAt(x, z, road);
+    if (this.lake) h = this.lake.ground(x, z, h, road);
     if (this.rail) h = this.railGround(this.rail, x, z, h);
     if (this.river) h = this.riverGround(this.river, x, z, h);
     for (const b of this.basins) {
@@ -325,19 +357,20 @@ export class Terrain {
     return valley + Math.max(0, fill - valley) * smooth((edge - 1.5) / 5);
   }
 
-  /** The nearest water of the river, if it has one and it's anywhere near. */
+  /** The nearest water of the river or the lake, if it has one and it's anywhere near. */
   water(x: number, z: number): Water | null {
-    return this.river?.water(x, z) ?? null;
+    return (this.river ?? this.lake)?.water(x, z) ?? null;
   }
 
-  /** Should the ground here be drawn finer than the rest, for the river's banks? */
+  /** Should the ground here be drawn finer than the rest, for the river's banks or the lake's cliffs? */
   fineAt(x: number, z: number, margin: number) {
+    if (this.lake) return this.lake.isFine(x, z, margin);
+    if (!this.river) return false;
     const w = this.water(x, z);
-    return !!w && (w.edge < FINE_EDGE_M + margin || this.river!.bridgeDist(x, z) < FINE_BRIDGE_M + margin);
+    return !!w && (w.edge < FINE_EDGE_M + margin || this.river.bridgeDist(x, z) < FINE_BRIDGE_M + margin);
   }
 
-  private groundAt(x: number, z: number): number {
-    const { dist, roadY } = this.nearest(x, z);
+  private groundAt(x: number, z: number, { dist, roadY } = this.nearest(x, z)): number {
     // near the road, follow it exactly; further out, drift towards the blend of the road's heights nearby, all the way
     // before the exact nearest-road search ends (BASE_TO < 120 m)
     const blend = smooth((dist - BASE_FROM) / (BASE_TO - BASE_FROM));
@@ -397,7 +430,7 @@ export function terrainGrid(t: Terrain, step: number): TerrainGrid {
       dists[j * cols + i] = t.nearest(x, z).dist;
     }
   const grid: TerrainGrid = { minX: t.minX, minZ: t.minZ, step, cols, rows, heights, dists, fine: new Map() };
-  if (!t.river) return grid;
+  if (!t.river && !t.lake) return grid;
   const isFine = new Set<number>();
   for (let j = 0; j < rows - 1; j++) for (let i = 0; i < cols - 1; i++) if (t.fineAt(t.minX + (i + 0.5) * step, t.minZ + (j + 0.5) * step, step * 0.7)) isFine.add(j * cols + i);
   for (const cell of isFine) {

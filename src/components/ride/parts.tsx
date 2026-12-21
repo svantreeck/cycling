@@ -1,7 +1,8 @@
 /** Small pieces the ride view shares: icons, the route minimap and the elevation strip. */
 import { useMemo } from 'react';
-import { elevationAhead, lapPos, routeAt, SAMPLE_M, segmentsOf, type Route } from '../../game/routes';
+import { elevationAhead, lapPos, routeAt, segmentsOf, type Route } from '../../game/routes';
 import { SEGMENT_KINDS, type SegmentKind } from '../../game/segments';
+import { lakeFor } from '../../ride3d/lake/land';
 import { railFor, trainNow } from '../../ride3d/rail';
 import { riverFor } from '../../ride3d/river';
 import { gradeColor } from '../../ride3d/walls';
@@ -55,6 +56,8 @@ export function segGap(gap: number, kind: SegmentKind) {
   return s >= 60 ? clock(s) : `${s} s`;
 }
 
+/** the map's lines have a point this often along the road (m) */
+const MAP_STEP_M = 20;
 /** a railway or a river is drawn this far from the road: to scale, it would be hidden under it (px on a 160 px map) */
 const SIDE_GAP_PX = 6;
 /** and drawn swinging across the road over this distance: to scale, each crossing would be a sharp kink (m) */
@@ -62,7 +65,7 @@ const SIDE_SWING_M = 1100;
 /** a shorter swing for the river, whose bridges are closer together (m) */
 const RIVER_SWING_M = 620;
 
-/** Top-down map of the loop with the climbs, the sprints, the waystones, the railway and its train or the river, and the rider. */
+/** Top-down map of the loop with the climbs, the sprints, the waystones, the railway and its train, the river or the lake, and the rider. */
 export function MiniMap({ route, d, kitColor, size = 160 }: { route: Route; d: number; kitColor: string; size?: number }) {
   const map = useMemo(() => {
     let minX = Infinity;
@@ -83,8 +86,8 @@ export function MiniMap({ route, d, kitColor, size = 160 }: { route: Route; d: n
     const path = (from: number, to: number, close = false) => {
       let s = '';
       const n = route.xs.length;
-      for (let m = from; m <= to; m += SAMPLE_M * 4) {
-        const i = Math.round(m / SAMPLE_M) % n;
+      for (let m = from; m <= to; m += MAP_STEP_M) {
+        const i = Math.round(m / route.stepM) % n;
         s += `${s ? 'L' : 'M'}${px(route.xs[i]).toFixed(1)},${pz(route.zs[i]).toFixed(1)}`;
       }
       return close ? `${s}Z` : s;
@@ -99,10 +102,11 @@ export function MiniMap({ route, d, kitColor, size = 160 }: { route: Route; d: n
     const railAt = (at: number) => beside(at, rail!.sideAt(at, SIDE_SWING_M));
     const lineOf = (from: number, to: number, point: (at: number) => readonly [number, number]) => {
       const pts: string[] = [];
-      for (let at = from; at <= to; at += SAMPLE_M * 4) pts.push(point(at).map((v) => v.toFixed(1)).join(','));
+      for (let at = from; at <= to; at += MAP_STEP_M) pts.push(point(at).map((v) => v.toFixed(1)).join(','));
       return `M${pts.join('L')}`;
     };
     const river = riverFor(route);
+    const lake = lakeFor(route);
     const [from, to] = river ? [river.dAt(0), river.dAt(river.lengthM)] : [0, 0];
     const riverAt = (at: number) => beside(at, river!.sideAt(at, RIVER_SWING_M));
     return {
@@ -113,6 +117,7 @@ export function MiniMap({ route, d, kitColor, size = 160 }: { route: Route; d: n
       line: rail && lineOf(rail.dAt(rail.mouths[0]), rail.dAt(rail.mouths[1]), railAt),
       river: river && lineOf(from, to, riverAt),
       lakes: river ? [from, to].map(riverAt) : [],
+      lake: lake && `M${lake.shoreline.map(([x, z]) => `${px(x).toFixed(1)},${pz(z).toFixed(1)}`).join('L')}Z`,
       loop: path(0, route.lengthM, true),
       segments: route.segments.map((s) => ({ id: s.id, color: SEGMENT_KINDS[s.kind].color, path: path(s.startM, s.endM) })),
       start: routeAt(route, 0),
@@ -133,6 +138,7 @@ export function MiniMap({ route, d, kitColor, size = 160 }: { route: Route; d: n
           ))}
         </g>
       )}
+      {map.lake && <path d={map.lake} fill="#5fa8d8" opacity={0.35} />}
       <path d={map.loop} fill="none" stroke="rgba(246, 236, 214, 0.35)" strokeWidth={4} strokeLinejoin="round" />
       {map.segments.map((s) => (
         <path key={s.id} d={s.path} fill="none" stroke={s.color} strokeWidth={4} strokeLinecap="round" />

@@ -1,0 +1,106 @@
+import { LAKE_AT } from '../../game/lakeLoop';
+import { getRoute, routeAt, ROUTE_IDS } from '../../game/routes';
+import { planLandmarks } from '../landmarkPlan';
+import { gridHeightAt, Terrain, terrainGrid } from '../terrain';
+import { GRID_HIGH_M, GRID_LOW_M } from '../world';
+import { FALLS_HALF_M, lakeFor } from './land';
+
+const route = getRoute('lake');
+const terrain = new Terrain(route);
+const lake = lakeFor(route)!;
+const side = (d: number, l: number) => {
+  const p = routeAt(route, d);
+  return { x: p.x - p.dz * l, z: p.z + p.dx * l, y: p.y };
+};
+const loop = (step: number) => Array.from({ length: Math.floor(route.lengthM / step) }, (_, i) => i * step);
+
+it('only the lake route goes round one', () => {
+  expect(ROUTE_IDS.filter((id) => lakeFor(getRoute(id)))).toEqual(['lake']);
+});
+
+it('is on your right all the way round, and never under the road but at the falls', () => {
+  for (const d of loop(10)) {
+    if (Math.abs(d - LAKE_AT.falls) < 60) continue;
+    const p = side(d, 0);
+    expect(lake.edge(p.x, p.z), `at ${d} m`).toBeGreaterThan(13);
+    expect(lake.level).toBeLessThan(p.y - 1.5);
+  }
+  // open water in the middle
+  expect(lake.edge(0, 80)).toBeLessThan(-150);
+});
+
+it('is close enough to see: within 100 m of the road nearly everywhere but on the climb', () => {
+  const far = loop(20).filter((d) => {
+    const p = side(d, 0);
+    return lake.edge(p.x, p.z) > 100;
+  });
+  expect((far.length * 20) / route.lengthM).toBeLessThan(0.16);
+});
+
+it('has a river over the falls, a long way down, under the bridge', () => {
+  const p = side(LAKE_AT.falls, 0);
+  expect(p.y - lake.riverY).toBeGreaterThan(3);
+  expect(lake.riverY - lake.level).toBeGreaterThan(50);
+  expect(lake.water(p.x, p.z)).toMatchObject({ level: lake.riverY });
+  const [[a, b]] = terrain.bridges;
+  expect(a).toBeLessThan(LAKE_AT.falls - FALLS_HALF_M);
+  expect(b).toBeGreaterThan(LAKE_AT.falls + FALLS_HALF_M);
+});
+
+it.each([GRID_HIGH_M, GRID_LOW_M])('as drawn (a %i m mesh), the ground stays under the water, and above it on the shore', (step) => {
+  const grid = terrainGrid(terrain, step);
+  const { shoreline } = lake;
+  shoreline.forEach(([x, z], i) => {
+    const [[ax, az], [bx, bz]] = [shoreline[(i + shoreline.length - 1) % shoreline.length], shoreline[(i + 1) % shoreline.length]];
+    const len = Math.hypot(bx - ax, bz - az) || 1;
+    const out = (m: number) => {
+      const [px, pz] = [x + ((bz - az) / len) * m, z - ((bx - ax) / len) * m];
+      return { edge: lake.edge(px, pz), up: gridHeightAt(grid, px, pz) - lake.level, falls: lake.atFalls(px, pz) };
+    };
+    for (const m of [-12, 12]) {
+      const p = out(m);
+      if (p.edge < -10) expect(p.up, `bed at ${x}, ${z}`).toBeLessThan(0);
+      // the falls come down there
+      else if (p.edge > 10 && Math.abs(p.falls.along) > 40) expect(p.up, `shore at ${x}, ${z}`).toBeGreaterThan(0);
+    }
+  });
+});
+
+it('has a beach of sand sloping gently to the water, level with the road', () => {
+  for (let along = -180; along <= 180; along += 20) {
+    const at = (out: number) => side(LAKE_AT.beach + along, out);
+    for (const out of [12, 30, 50]) expect(lake.isSand(at(out).x, at(out).z)).toBe(true);
+    const [top, edge] = [at(14), at(61)];
+    const drop = terrain.heightAt(top.x, top.z) - terrain.heightAt(edge.x, edge.z);
+    expect(drop).toBeGreaterThan(0);
+    expect(drop).toBeLessThan(5);
+  }
+  expect(lake.isSand(side(LAKE_AT.beach + 300, 20).x, side(LAKE_AT.beach + 300, 20).z)).toBe(false);
+});
+
+it('has level ground for the town, just under its paving', () => {
+  for (let d = 11_300; d < route.lengthM + 900; d += 20)
+    for (const l of [-14, -8]) {
+      const p = side(d, l);
+      const down = p.y - terrain.heightAt(p.x, p.z);
+      expect(down, `at ${d} m`).toBeGreaterThan(0.1);
+      expect(down, `at ${d} m`).toBeLessThan(0.6);
+    }
+});
+
+it('has no landmark in the water, the town or the resort', () => {
+  for (const p of planLandmarks(route, terrain)) {
+    expect(lake.edge(p.x, p.z)).toBeGreaterThan(p.r);
+    expect(lake.town(p.x, p.z)).toBeGreaterThan(p.r);
+    expect(lake.isResort(p.x, p.z)).toBe(false);
+  }
+});
+
+it('keeps trees and grass off the sand and the streets, and the zigzag open', () => {
+  const at = (d: number, l: number) => [side(d, l).x, side(d, l).z] as const;
+  expect(lake.noGrass(...at(LAKE_AT.beach, 30))).toBe(true);
+  expect(lake.noGrass(...at(route.lengthM - 100, -12))).toBe(true);
+  expect(lake.noTrees(...at(LAKE_AT.foot + 300, 8), 0.99)).toBe(true);
+  expect(lake.noGrass(...at(3000, 10))).toBe(false);
+  expect(lake.noTrees(...at(3000, -20), 0)).toBe(false);
+});

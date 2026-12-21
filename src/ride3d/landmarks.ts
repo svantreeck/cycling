@@ -27,6 +27,7 @@ const LOOKS: Record<RouteId, Look> = {
   valley: { walls: ['#efe6d2', '#e8d7b5', '#f3efe6', '#d9c3a0'], roofs: ['#a4503a', '#8e4433', '#5b5f6e', '#b5653f'], mill: '#ece6d6', stone: '#9c9384', wood: '#6b4a33' },
   rolling: { walls: ['#ece4d4', '#d6c6a8', '#c9b48c', '#e6dccb'], roofs: ['#a88a52', '#8f7444', '#5b5f6e', '#9b7d48'], mill: '#a8553a', stone: '#a29a8a', wood: '#6b4a33' },
   emberwood: { walls: ['#7a5236', '#8a6040', '#6b4a33', '#9a7250'], roofs: ['#3f3a3a', '#4b3b33', '#2f4a3a', '#5a3a2e'], mill: '#8a6040', stone: '#857c70', wood: '#5a3d2a' },
+  lake: { walls: ['#efe2c8', '#e6b98a', '#e9d3a8', '#d9a08a'], roofs: ['#b0563a', '#9c4a34', '#c06a44', '#a4503a'], mill: '#ece6d6', stone: '#a39c90', wood: '#6b4a33' },
 };
 
 const SHIRTS = ['#e74c3c', '#f1c40f', '#3498db', '#2ecc71', '#ffffff', '#e67e22', '#9b59b6', '#1abc9c', '#ff6f91', '#34495e'];

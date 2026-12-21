@@ -2,19 +2,23 @@
  * Routes: closed loops ridden in laps.
  *
  * A route is a closed path on the ground plus an elevation profile along it. The path is a wobbly circle drawn in
- * polar form (radius = R·(1 + Σ a·cos(kθ + φ))), so it always closes and never crosses itself; it's then resampled
- * every SAMPLE_M metres of road. Elevation comes from a hand-shaped gradient profile, nudged so a lap ends at the
- * height it started.
+ * polar form (radius = R·(1 + Σ a·cos(kθ + φ))), so it always closes and never crosses itself, or a line drawn from
+ * corner to corner (roadLine.ts); it's then resampled every few metres of road. Elevation comes from a hand-shaped
+ * gradient profile, nudged so a lap ends at the height it started.
  *
  * Everything else (speed on hills, the trainer's gradient, the 3D scene, quests) asks `routeAt(route, d)`, where d is
  * the distance ridden: it wraps around the loop, so d keeps growing lap after lap.
  */
 
+import { bump, plateau } from './ease';
+import { LAKE_AT, LAKE_LINE, lakeDescent, lakeGrade } from './lakeLoop';
+import { resample, type RoadLine } from './roadLine';
 import type { Segment, SegmentKind } from './segments';
 
-export const SAMPLE_M = 5;
+/** the road's points are this far apart, unless a route has corners too tight for it (m) */
+const STEP_M = 5;
 
-export type RouteId = 'valley' | 'rolling' | 'emberwood';
+export type RouteId = 'valley' | 'rolling' | 'emberwood' | 'lake';
 
 export interface RouteDef {
   id: RouteId;
@@ -25,8 +29,12 @@ export interface RouteDef {
   lengthM: number;
   /** gradient in % at distance d along the loop (before the closing correction) */
   grade: (d: number) => number;
-  /** polar shape: [harmonic k, amplitude a, phase φ] */
-  shape: [number, number, number][];
+  /** where the closing correction goes, by weight: all round the loop, unless it says otherwise */
+  closing?: (d: number) => number;
+  /** the path: a polar shape, [harmonic k, amplitude a, phase φ][], or a line */
+  path: [number, number, number][] | RoadLine;
+  /** how far apart its points are (m) */
+  stepM?: number;
   /** climbs, from the start arch to the summit, and flat stretches to sprint, from the banner to the line */
   segments: Omit<Segment, 'id'>[];
   /** altitude at the start line (m) */
@@ -41,6 +49,8 @@ export interface Route {
   name: string;
   region: string;
   lengthM: number;
+  /** how far apart the points of xs, zs, ys and grades are along the road (m) */
+  stepM: number;
   /** every climb and sprint, in order along the loop */
   segments: Segment[];
   /** the whole loop, from the start line round to it again: timed like they are, and alongside them */
@@ -57,11 +67,6 @@ export interface Route {
   ascentM: number;
 }
 
-const smooth = (x: number) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
-/** 1 between a and b, easing in and out over w metres. */
-const plateau = (d: number, a: number, b: number, w: number) => smooth((d - a) / w) * (1 - smooth((d - (b - w)) / w));
-const bump = (d: number, c: number, w: number) => Math.exp(-(((d - c) / w) ** 2));
-
 export const ROUTE_DEFS: Record<RouteId, RouteDef> = {
   valley: {
     id: 'valley',
@@ -70,7 +75,7 @@ export const ROUTE_DEFS: Record<RouteId, RouteDef> = {
     blurb: 'Flat river roads. Steady and smooth: made for endurance rides and intervals.',
     lengthM: 10_000,
     grade: (d) => 0.6 * Math.sin((d / 10_000) * Math.PI * 2 * 3) + 0.35 * Math.sin((d / 10_000) * Math.PI * 2 * 7 + 1),
-    shape: [
+    path: [
       [2, 0.16, 0.4],
       [3, 0.07, 1.9],
       [5, 0.025, 0.2],
@@ -95,7 +100,7 @@ export const ROUTE_DEFS: Record<RouteId, RouteDef> = {
       // Thornback Hill: ~1.3 km at ~5%
       4.2 * plateau(d, 11_400, 12_700, 200) -
       4.2 * plateau(d, 12_900, 14_200, 200),
-    shape: [
+    path: [
       [2, 0.12, 2.2],
       [3, 0.09, 0.3],
       [4, 0.04, 1.2],
@@ -128,7 +133,7 @@ export const ROUTE_DEFS: Record<RouteId, RouteDef> = {
       4.5 * bump(d, 11_900, 220) +
       3.5 * bump(d, 12_700, 180) -
       3.5 * bump(d, 13_150, 180),
-    shape: [
+    path: [
       [2, 0.14, 1.1],
       [3, 0.1, 2.6],
       [5, 0.03, 0.9],
@@ -140,6 +145,26 @@ export const ROUTE_DEFS: Record<RouteId, RouteDef> = {
     ],
     baseAltM: 220,
     scenery: { hills: 1.6 },
+  },
+  lake: {
+    id: 'lake',
+    name: 'Silvermere Loop',
+    region: 'The Silver Lakes',
+    blurb: 'Once round the lake: a short, steep zigzag to the top of the falls, a sprint along the beach and another through the harbour town.',
+    lengthM: LAKE_LINE.lengthM,
+    grade: lakeGrade,
+    closing: lakeDescent,
+    path: LAKE_LINE,
+    // hairpins and street corners
+    stepM: 2.5,
+    segments: [
+      { kind: 'climb', name: 'Cascade Climb', startM: Math.round(LAKE_AT.foot + 5), endM: Math.round(LAKE_AT.top) },
+      { kind: 'sprint', name: 'Beach Parade', startM: Math.round(LAKE_AT.beach - 190), endM: Math.round(LAKE_AT.beach + 60) },
+      // into town along the harbour, done before the start line
+      { kind: 'sprint', name: 'Harbour Street', startM: 11_300, endM: 11_600 },
+    ],
+    baseAltM: 200,
+    scenery: { hills: 1.3 },
   },
 };
 
@@ -161,11 +186,9 @@ function segmentId(route: RouteId, { kind, name }: Omit<Segment, 'id'>) {
   return kind === 'climb' ? `${route}:${slug}` : `${route}:${kind}:${slug}`;
 }
 
-export function buildRoute(def: RouteDef): Route {
-  const n = Math.round(def.lengthM / SAMPLE_M);
-  const lengthM = n * SAMPLE_M;
-
-  // Path: a dense polar curve, measured, then resampled every SAMPLE_M metres of road.
+/** A polar curve as `n` points along it, `stepM` apart. */
+function polarPath(shape: [number, number, number][], n: number, stepM: number) {
+  // drawn finely and measured first
   const DENSE = 8192;
   const px = new Float64Array(DENSE + 1);
   const pz = new Float64Array(DENSE + 1);
@@ -173,29 +196,40 @@ export function buildRoute(def: RouteDef): Route {
   for (let i = 0; i <= DENSE; i++) {
     const th = (i / DENSE) * Math.PI * 2;
     let r = 1;
-    for (const [k, a, ph] of def.shape) r += a * Math.cos(k * th + ph);
+    for (const [k, a, ph] of shape) r += a * Math.cos(k * th + ph);
     px[i] = Math.cos(th) * r;
     pz[i] = Math.sin(th) * r;
     if (i > 0) cum[i] = cum[i - 1] + Math.hypot(px[i] - px[i - 1], pz[i] - pz[i - 1]);
   }
-  const scale = lengthM / cum[DENSE];
+  const scale = (n * stepM) / cum[DENSE];
   const xs = new Float32Array(n);
   const zs = new Float32Array(n);
   let j = 0;
   for (let i = 0; i < n; i++) {
-    const target = (i * SAMPLE_M) / scale;
+    const target = (i * stepM) / scale;
     while (j < DENSE - 1 && cum[j + 1] < target) j++;
     const t = (target - cum[j]) / (cum[j + 1] - cum[j] || 1);
     // centre the loop on the start line, so world coordinates near the rider stay small
     xs[i] = (px[j] + (px[j + 1] - px[j]) * t - px[0]) * scale;
     zs[i] = (pz[j] + (pz[j + 1] - pz[j]) * t - pz[0]) * scale;
   }
+  return { xs, zs };
+}
 
-  // Elevation: the shaped gradient, less its average, so a lap climbs exactly as much as it descends.
+export function buildRoute(def: RouteDef): Route {
+  const stepM = def.stepM ?? STEP_M;
+  const n = Math.round(def.lengthM / stepM);
+  const lengthM = n * stepM;
+  const { xs, zs } = Array.isArray(def.path) ? polarPath(def.path, n, stepM) : resample(def.path, n);
+
+  // Elevation: the shaped gradient, less what's left over at the end of it, so a lap climbs exactly as much as it descends.
   const raw = new Float64Array(n);
-  let mean = 0;
-  for (let i = 0; i < n; i++) mean += raw[i] = def.grade(i * SAMPLE_M);
-  mean /= n;
+  const share = new Float64Array(n);
+  let [over, shares] = [0, 0];
+  for (let i = 0; i < n; i++) {
+    over += raw[i] = def.grade(i * stepM);
+    shares += share[i] = def.closing?.(i * stepM) ?? 1;
+  }
   const grades = new Float32Array(n);
   const ys = new Float32Array(n);
   let y = def.baseAltM;
@@ -203,11 +237,11 @@ export function buildRoute(def: RouteDef): Route {
   let maxY = -Infinity;
   let ascentM = 0;
   for (let i = 0; i < n; i++) {
-    grades[i] = raw[i] - mean;
+    grades[i] = raw[i] - (over / shares) * share[i];
     ys[i] = y;
     minY = Math.min(minY, y);
     maxY = Math.max(maxY, y);
-    const dy = (grades[i] / 100) * SAMPLE_M;
+    const dy = (grades[i] / 100) * stepM;
     if (dy > 0) ascentM += dy;
     y += dy;
   }
@@ -221,6 +255,7 @@ export function buildRoute(def: RouteDef): Route {
     name: def.name,
     region: def.region,
     lengthM,
+    stepM,
     segments: def.segments.map((s) => ({ ...s, id: segmentId(def.id, s) })).sort((a, b) => a.startM - b.startM),
     lap: { kind: 'lap', id: `${def.id}:lap`, name: 'Full lap', startM: 0, endM: lengthM },
     waystones,
@@ -253,14 +288,14 @@ export interface RoutePoint {
 /** Position, direction and gradient at distance d (any lap), interpolated between samples. */
 export function routeAt(r: Route, d: number): RoutePoint {
   const n = r.xs.length;
-  const f = lapPos(r, d) / SAMPLE_M;
+  const f = lapPos(r, d) / r.stepM;
   const i = Math.floor(f) % n;
   const t = f - Math.floor(f);
   const j = (i + 1) % n;
   const k = (i + 2) % n;
   const lerp = (a: Float32Array) => a[i] + (a[j] - a[i]) * t;
   // the last sample's next height is the first one's, which the elevation correction lines up
-  const yj = j === 0 ? r.ys[n - 1] + (r.grades[n - 1] / 100) * SAMPLE_M : r.ys[j];
+  const yj = j === 0 ? r.ys[n - 1] + (r.grades[n - 1] / 100) * r.stepM : r.ys[j];
   // direction blends between this segment and the next, so turns are smooth
   const d1x = r.xs[j] - r.xs[i];
   const d1z = r.zs[j] - r.zs[i];

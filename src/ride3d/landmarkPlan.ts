@@ -6,6 +6,7 @@
  * each one outwards or along the road until it fits: clear of every stretch of road (a loop can pass close by on
  * another side) and of the landmarks already placed. No three.js here, so the placement can be tested.
  */
+import { LAKE_AT, LAKE_LINE } from '../game/lakeLoop';
 import { lapPos, routeAt, segmentsOf, type Route, type RouteId } from '../game/routes';
 import { KIND_ORDER, SEGMENT_KINDS } from '../game/segments';
 import type { Terrain } from './terrain';
@@ -90,6 +91,8 @@ export interface RouteScenery {
   lanterns: boolean;
   balloons: number;
   flocks: number;
+  /** stretches with sights of their own, where there's no need for a landmark */
+  sights?: [number, number][];
 }
 
 const turbines = (ds: number[], side: 1 | -1, off: number): LandmarkSpec[] => ds.map((d) => ({ kind: 'turbine', d, side, off }));
@@ -308,6 +311,40 @@ export const SCENERY: Record<RouteId, RouteScenery> = {
     lanterns: true,
     balloons: 3,
     flocks: 4,
+  },
+  // farms and vines above the lake; all on the left, so the water stays in view
+  lake: {
+    points: [
+      { kind: 'vineyard', d: 1450, side: -1, off: 42 },
+      { kind: 'chapel', d: 1800, side: -1, off: 30 },
+      { kind: 'orchard', d: 2150, side: -1, off: 40 },
+      { kind: 'farm', d: 2550, side: -1, off: 44 },
+      { kind: 'sheep', d: 2950, side: -1, off: 44 },
+      { kind: 'windmill', d: 3300, side: -1, off: 30 },
+      { kind: 'horses', d: 3650, side: -1, off: 38 },
+      { kind: 'village', d: 4100, side: -1, off: 52 },
+      { kind: 'cows', d: 4550, side: -1, off: 42 },
+      { kind: 'campsite', d: 6300, side: -1, off: 40 },
+      { kind: 'flowers', d: 7400, side: -1, off: 42 },
+      { kind: 'sheep', d: 7700, side: -1, off: 44 },
+      { kind: 'chapel', d: 8100, side: -1, off: 30 },
+      { kind: 'vineyard', d: 8500, side: -1, off: 42 },
+      { kind: 'castle', d: 8950, side: -1, off: 60 },
+      { kind: 'farm', d: 9350, side: -1, off: 44 },
+      { kind: 'orchard', d: 10_170, side: -1, off: 44 },
+      { kind: 'cafe', d: 10_450, side: -1, off: 28 },
+      { kind: 'vineyard', d: 10_850, side: -1, off: 42 },
+    ],
+    avenues: [[1150, 1350]],
+    lanterns: false,
+    balloons: 5,
+    flocks: 3,
+    // the zigzag, the clifftop and the falls; the beach; and the town, on past the start line
+    sights: [
+      [LAKE_AT.foot, LAKE_AT.falls + 120],
+      [LAKE_AT.beach - 240, LAKE_AT.beach + 240],
+      [11_250, LAKE_LINE.lengthM + 1000],
+    ],
   },
 };
 

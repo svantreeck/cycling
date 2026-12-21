@@ -72,7 +72,7 @@ describe('riding a route', () => {
   it('in Sim mode the trainer feels half the gradient (Climb feel 50%) in the 1:1 gear', () => {
     pedal(3, 250);
     // the grade is re-sent only when it changes, so compare the last one sent with the road where we are now
-    const road = ember.grades[Math.floor((useGame.getState().ride!.routeD % ember.lengthM) / 5)];
+    const road = ember.grades[Math.floor((useGame.getState().ride!.routeD % ember.lengthM) / ember.stepM)];
     const sent = fake.state.grades.at(-1)!;
     expect(sent).toBeGreaterThan(road * 0.5 - 1);
     expect(sent).toBeLessThan(road * 0.5 + 1);
