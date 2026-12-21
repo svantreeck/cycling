@@ -23,6 +23,8 @@ const SLOW_FRAME_S = 1 / 28;
 const SETTLE_MS = 4000;
 /** with no ride on, or paused, draw about 30 times a second: less heat and battery (just under 1/30 s, as frames never land exactly) */
 const IDLE_FRAME_MS = 30;
+/** while riding, every other frame on a 120 Hz screen (8.3 ms apart), and every frame on a 60 Hz one */
+const RIDE_FRAME_MS = 10;
 /** smoothing of the speed used to lay out the workout ahead (s) */
 const LAYOUT_SPEED_SEC = 4;
 
@@ -116,7 +118,7 @@ export default function RideScene({ routeId, active, onFail }: Props) {
       const s = useGame.getState();
       const ride = s.ride?.routeId === routeId ? s.ride : null;
       const idle = !ride || ride.paused;
-      if (idle && now - last < IDLE_FRAME_MS) return;
+      if (now - last < (idle ? IDLE_FRAME_MS : RIDE_FRAME_MS)) return;
       const dt = Math.min(0.1, (now - last) / 1000);
       last = now;
       const ftp = s.run?.ftp ?? s.profile.ftp;
