@@ -1,6 +1,5 @@
-import type { Step } from '../game/challenges';
+import { stepColor, type Step } from '../game/challenges';
 import { getRoute } from '../game/routes';
-import { stepColor } from '../components/WorkoutProfile';
 import { AHEAD_SEC, FREE_AHEAD_M, gradeColor, ANKLE_M, HIP_M, stepFrac, stepWallColor, WallEaser, wallHeight, wallsAhead } from './walls';
 
 const route = getRoute('emberwood');

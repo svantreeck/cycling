@@ -1,4 +1,4 @@
-import { cmToFtIn, convertSpeed, fmtClimb, ftInToCm, kgToLb, lbToKg, speedLabel } from './units';
+import { clock, cmToFtIn, convertSpeed, fmtClimb, ftInToCm, kgToLb, lbToKg, speedLabel } from './units';
 
 describe('speed units', () => {
   it('converts km/h to mph', () => {
@@ -30,4 +30,8 @@ describe('body units', () => {
     expect(kgToLb(81.65)).toBeCloseTo(180, 0);
     expect(lbToKg(180)).toBeCloseTo(81.65, 2);
   });
+});
+
+it('writes times with minutes and seconds, and hours when there are any', () => {
+  expect([0, 42.9, 724, 3909, -3].map(clock)).toEqual(['0:00', '0:42', '12:04', '1:05:09', '0:00']);
 });

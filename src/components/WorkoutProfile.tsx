@@ -1,17 +1,5 @@
 import type { MouseEvent } from 'react';
-import type { Step } from '../game/challenges';
-
-/** Bar colour for a step, matching the power-zone colours in game/zones.ts. */
-export const stepColor = (s: Step) => {
-  if (s.kind === 'effort') return '#9b59b6';
-  const p = s.targetPctFtp ?? 50;
-  if (p >= 121) return '#e74c3c';
-  if (p >= 106) return '#e67e22';
-  if (p >= 91) return '#f1c40f';
-  if (p >= 76) return '#2ecc71';
-  if (p >= 56) return '#3498db';
-  return '#7f8c8d';
-};
+import { stepColor, type Step } from '../game/challenges';
 
 interface Props {
   steps: Step[];

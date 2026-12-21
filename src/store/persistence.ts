@@ -4,35 +4,8 @@ import type { SegmentKind, SegmentRecords } from '../game/segments';
 import type { RideMetrics } from '../game/rideMetrics';
 import { emptyStats, type Stats } from '../game/stats';
 import { initialLevelState, type LevelState } from '../game/xp';
+import { cleanSettings, DEFAULT_SETTINGS, type Settings } from '../settings';
 import { dropOldestTrack, TRACKS_KEY } from '../strava/track';
-
-export type SpeedUnit = 'kmh' | 'mph';
-/** How height and weight are shown and entered (stored as cm and kg either way). */
-export type BodyUnit = 'imperial' | 'metric';
-/** 3D graphics quality: Auto picks by device speed, Low forces the cheapest scene. */
-export type GraphicsQuality = 'auto' | 'low';
-/** Sky for the 3D ride scene. */
-export type SkyTheme = 'dusk' | 'day';
-/** 3D ride camera, in the order the camera button cycles through them. */
-export const CAMERA_MODES = ['flow', 'low', 'chase', 'heli', 'diorama'] as const;
-export type CameraMode = (typeof CAMERA_MODES)[number];
-
-export interface Settings {
-  onboarded: boolean;
-  speedUnit: SpeedUnit;
-  bodyUnit: BodyUnit;
-  /** share of the road gradient the trainer simulates in Sim mode, 0…1 */
-  climbFeel: number;
-  graphics: GraphicsQuality;
-  sky: SkyTheme;
-  /** the last camera picked in the ride view */
-  camera: CameraMode;
-  /** on climbs and sprints, a see-through rider sets the pace of your best time */
-  ghost: boolean;
-}
-
-/** Climb feel choices offered in Profile, as fractions of the real gradient. */
-export const CLIMB_FEEL_STEPS = [0.25, 0.5, 0.75, 1] as const;
 
 export const STORAGE_KEY = 'cyclingquest.profile';
 /** 1 → 2: climbs and sprints, kept apart until then, became `segments` (in the profile and in each ride). */
@@ -125,7 +98,7 @@ export const defaultProfile = (): Profile => ({
   stats: emptyStats(),
   promotions: [],
   cosmetics: { kitColor: '#95a5a6' },
-  settings: { onboarded: false, speedUnit: 'kmh', bodyUnit: 'imperial', climbFeel: 0.5, graphics: 'auto', sky: 'dusk', camera: 'flow', ghost: true },
+  settings: { ...DEFAULT_SETTINGS },
   segments: {},
   heightCm: DEFAULT_HEIGHT_CM,
   weightKg: DEFAULT_WEIGHT_KG,
@@ -160,25 +133,12 @@ export function migrate(raw: unknown): Profile {
     ...p,
     levels: { level: levels.level, xp: levels.xp, totalXp: levels.totalXp },
     cosmetics: { ...base.cosmetics, ...(p.cosmetics ?? {}) },
-    settings: cleanSettings({ ...base.settings, ...(p.settings ?? {}) }, base.settings),
+    settings: cleanSettings(p.settings),
     stats: { ...base.stats, ...(p.stats ?? {}) },
     rides: (p.rides ?? []).map(withSegments),
     segments: { ...orEmpty(climbs), ...orEmpty(sprints), ...orEmpty(p.segments) } as SegmentRecords,
     lastRoute: isRouteId(p.lastRoute) ? p.lastRoute : undefined,
     schemaVersion: SCHEMA_VERSION,
-  };
-}
-
-/** Hand-edited or imported files can hold any value: fall back to the default for anything out of range. */
-function cleanSettings(s: Settings, d: Settings): Settings {
-  const feel = Number(s.climbFeel);
-  return {
-    ...s,
-    climbFeel: Number.isFinite(feel) && feel >= 0 && feel <= 1 ? feel : d.climbFeel,
-    graphics: s.graphics === 'low' ? 'low' : 'auto',
-    sky: s.sky === 'day' ? 'day' : 'dusk',
-    camera: (CAMERA_MODES as readonly string[]).includes(s.camera) ? s.camera : d.camera,
-    ghost: typeof s.ghost === 'boolean' ? s.ghost : d.ghost,
   };
 }
 

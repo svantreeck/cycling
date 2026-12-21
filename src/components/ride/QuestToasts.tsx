@@ -3,8 +3,7 @@ import { useEffect, useState } from 'react';
 import { SEGMENT_KINDS } from '../../game/segments';
 import { useGame } from '../../store/gameStore';
 import type { QuestNotice } from '../../store/rideSlice';
-import type { SpeedUnit } from '../../store/persistence';
-import { convertSpeed, speedLabel } from '../../units';
+import { convertSpeed, speedLabel, type SpeedUnit } from '../../units';
 import { segClock, segGap } from './parts';
 
 /** how long each notice stays up (ms) */

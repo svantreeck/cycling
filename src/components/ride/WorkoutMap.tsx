@@ -4,10 +4,12 @@
  * carries on underneath.
  */
 import { useEffect } from 'react';
-import { stepColor, WorkoutProfile } from '../WorkoutProfile';
+import { stepColor } from '../../game/challenges';
+import { WorkoutProfile } from '../WorkoutProfile';
 import { ClickHint, useClickSides } from '../ClickHint';
 import { useGame } from '../../store/gameStore';
-import { clock, Icon } from './parts';
+import { clock } from '../../units';
+import { Icon } from './parts';
 
 /** Close after this long without a press, so a Click rider never gets stuck in it. */
 const IDLE_MS = 15_000;

@@ -8,7 +8,7 @@
 import * as THREE from 'three';
 import { climbStats, lapPos, routeAt, segmentsOf, type Route } from '../game/routes';
 import { SEGMENT_KINDS } from '../game/segments';
-import type { CameraMode, SkyTheme } from '../store/persistence';
+import type { CameraMode, SkyTheme } from '../settings';
 import { blocked, crowdZones, planLandmarks, POND_BANK_M, type Placed } from './landmarkPlan';
 import { Landmarks } from './landmarks';
 import { ghostCadence, type GhostState } from './ghost';

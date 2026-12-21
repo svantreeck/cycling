@@ -1,5 +1,3 @@
-import type { TrackPoint } from '../strava/track';
-
 /**
  * A few numbers per ride, worked out from its second-by-second track when it ends, that the coach compares across
  * rides to spot trends. Kept small: the track itself is only stored for the last few rides.
@@ -25,6 +23,14 @@ export interface RideMetrics {
   };
 }
 
+/** One second of the ride. */
+export interface MetricsPoint {
+  sec: number;
+  power: number;
+  cadence: number;
+  hr?: number;
+}
+
 const Z2_MIN = 0.55;
 const Z2_MAX = 0.76;
 const Z4_MIN = 0.91;
@@ -40,7 +46,7 @@ export const median = (xs: number[]): number => {
 
 const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
 
-export function rideMetrics(points: TrackPoint[], ftp: number): RideMetrics {
+export function rideMetrics(points: MetricsPoint[], ftp: number): RideMetrics {
   const out: RideMetrics = {};
   const pedalling = points.filter((p) => p.power > 0 && p.cadence >= 20);
 
@@ -59,7 +65,7 @@ export function rideMetrics(points: TrackPoint[], ftp: number): RideMetrics {
   if (Object.keys(cadence).length) out.cadence = cadence;
 
   // ---- aerobic: points whose 30-second average power is in Zone 2, with heart rate
-  const steady: TrackPoint[] = [];
+  const steady: MetricsPoint[] = [];
   let sum = 0;
   for (let i = 0; i < points.length; i++) {
     sum += points[i].power;
@@ -75,7 +81,7 @@ export function rideMetrics(points: TrackPoint[], ftp: number): RideMetrics {
     out.aerobic = { sec: steady.length, watts: Math.round(watts), hr: Math.round(hr) };
     if (steady.length >= 2400) {
       const half = steady.length >> 1;
-      const ef = (ps: TrackPoint[]) => mean(ps.map((p) => p.power)) / mean(ps.map((p) => p.hr!));
+      const ef = (ps: MetricsPoint[]) => mean(ps.map((p) => p.power)) / mean(ps.map((p) => p.hr!));
       const first = ef(steady.slice(0, half));
       const second = ef(steady.slice(half));
       out.aerobic.drift = Math.round(((first - second) / first) * 1000) / 10;

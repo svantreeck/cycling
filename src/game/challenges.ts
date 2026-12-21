@@ -12,6 +12,18 @@ export interface Step {
   tip?: string;
 }
 
+/** A step's colour in the profile and on the walls, matching the power-zone colours in zones.ts. */
+export const stepColor = (s: Step) => {
+  if (s.kind === 'effort') return '#9b59b6';
+  const p = s.targetPctFtp ?? 50;
+  if (p >= 121) return '#e74c3c';
+  if (p >= 106) return '#e67e22';
+  if (p >= 91) return '#f1c40f';
+  if (p >= 76) return '#2ecc71';
+  if (p >= 56) return '#3498db';
+  return '#7f8c8d';
+};
+
 /** What a workout is filed under in the list. */
 export type WorkoutCategory = 'endurance' | 'tempo' | 'sweetspot' | 'threshold' | 'vo2max' | 'anaerobic' | 'sprint' | 'ftp';
 

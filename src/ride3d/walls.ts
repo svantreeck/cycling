@@ -7,10 +7,9 @@
  *
  * Behind you, a trail records the wall you rode past and your own power, so you can see how you did.
  */
-import type { Step } from '../game/challenges';
+import { stepColor, type Step } from '../game/challenges';
 import { routeAt, type Route } from '../game/routes';
 import { zoneFor } from '../game/zones';
-import { stepColor } from '../components/WorkoutProfile';
 
 export interface WallSeg {
   fromM: number;

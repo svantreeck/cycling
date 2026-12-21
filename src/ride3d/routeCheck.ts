@@ -7,7 +7,7 @@
  * window.show(d, cam) moves the rider without rebuilding the world; window.ready is true once it's built.
  */
 import { getRoute, isRouteId, routeAt } from '../game/routes';
-import { CAMERA_MODES, type CameraMode } from '../store/persistence';
+import { CAMERA_MODES, type CameraMode } from '../settings';
 import { wallsAhead, type TrailPt } from './walls';
 import { World } from './world';
 

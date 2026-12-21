@@ -3,8 +3,7 @@ import { useMemo } from 'react';
 import { elevationAhead, lapPos, routeAt, SAMPLE_M, segmentsOf, type Route } from '../../game/routes';
 import { SEGMENT_KINDS, type SegmentKind } from '../../game/segments';
 import { gradeColor } from '../../ride3d/walls';
-import type { SpeedUnit } from '../../store/persistence';
-import { convertDistance, distanceLabel, fmtClimb } from '../../units';
+import { clock, convertDistance, distanceLabel, fmtClimb, type SpeedUnit } from '../../units';
 
 const PATHS = {
   pause: 'M7 5h3v14H7zM14 5h3v14h-3z',
@@ -37,14 +36,6 @@ export function dist(m: number, unit: SpeedUnit, withUnit = true) {
   const v = convertDistance(m, unit);
   return `${v.toFixed(v < 10 ? 2 : 1)}${withUnit ? ` ${distanceLabel(unit)}` : ''}`;
 }
-
-export const clock = (sec: number) => {
-  sec = Math.max(0, Math.floor(sec));
-  const h = Math.floor(sec / 3600);
-  const m = Math.floor((sec % 3600) / 60);
-  const s = sec % 60;
-  return `${h ? `${h}:${String(m).padStart(2, '0')}` : m}:${String(s).padStart(2, '0')}`;
-};
 
 /** A climb or sprint time: sprints to a tenth of a second (0:21.4), climbs to the second (12:04). */
 export function segClock(sec: number, kind: SegmentKind) {

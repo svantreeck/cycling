@@ -1,11 +1,10 @@
-import type { TrackPoint } from '../strava/track';
-import { ftpAt, median, rideMetrics } from './rideMetrics';
+import { ftpAt, median, rideMetrics, type MetricsPoint } from './rideMetrics';
 
 const FTP = 200;
 
 /** A track of `sec` seconds starting at `from`, with per-second power, cadence and heart rate. */
-function track(sec: number, f: (s: number) => { power: number; cadence: number; hr?: number }, from = 0): TrackPoint[] {
-  return Array.from({ length: sec }, (_, i) => ({ sec: from + i, speedKph: 30, distanceM: 0, ...f(from + i) }));
+function track(sec: number, f: (s: number) => { power: number; cadence: number; hr?: number }, from = 0): MetricsPoint[] {
+  return Array.from({ length: sec }, (_, i) => ({ sec: from + i, ...f(from + i) }));
 }
 
 describe('ride metrics', () => {

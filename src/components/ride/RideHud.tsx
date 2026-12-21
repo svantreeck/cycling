@@ -15,12 +15,12 @@ import { xpToNext } from '../../game/xp';
 import { zoneFor } from '../../game/zones';
 import { ERG_STEP_W } from '../../store/controlSlice';
 import { useGame } from '../../store/gameStore';
-import { CAMERA_MODES, type CameraMode } from '../../store/persistence';
-import { convertSpeed, speedLabel } from '../../units';
+import { CAMERA_MODES, type CameraMode } from '../../settings';
+import { clock, convertSpeed, speedLabel } from '../../units';
 import { ClickHint, useClickSides } from '../ClickHint';
 import { OutcomeCard } from '../OutcomeCard';
 import { WorkoutProfile } from '../WorkoutProfile';
-import { clock, dist, ElevationStrip, gradeLabel, Icon, MiniMap, segClock, segGap, type IconName } from './parts';
+import { dist, ElevationStrip, gradeLabel, Icon, MiniMap, segClock, segGap, type IconName } from './parts';
 import { QuestToasts } from './QuestToasts';
 import { WorkoutMap } from './WorkoutMap';
 

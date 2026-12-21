@@ -1,0 +1,53 @@
+/** What the rider can set in Profile, or picks during a ride and finds the same next time. */
+import type { BodyUnit, SpeedUnit } from './units';
+
+/** 3D graphics quality: Auto picks by device speed, Low forces the cheapest scene. */
+export type GraphicsQuality = 'auto' | 'low';
+/** Sky for the 3D ride scene. */
+export type SkyTheme = 'dusk' | 'day';
+/** 3D ride camera, in the order the camera button cycles through them. */
+export const CAMERA_MODES = ['flow', 'low', 'chase', 'heli', 'diorama'] as const;
+export type CameraMode = (typeof CAMERA_MODES)[number];
+
+export interface Settings {
+  onboarded: boolean;
+  speedUnit: SpeedUnit;
+  bodyUnit: BodyUnit;
+  /** share of the road gradient the trainer simulates in Sim mode, 0…1 */
+  climbFeel: number;
+  graphics: GraphicsQuality;
+  sky: SkyTheme;
+  /** the last camera picked in the ride view */
+  camera: CameraMode;
+  /** on climbs and sprints, a see-through rider sets the pace of your best time */
+  ghost: boolean;
+}
+
+/** Climb feel choices offered in Profile, as fractions of the real gradient. */
+export const CLIMB_FEEL_STEPS = [0.25, 0.5, 0.75, 1] as const;
+
+export const DEFAULT_SETTINGS: Settings = {
+  onboarded: false,
+  speedUnit: 'kmh',
+  bodyUnit: 'imperial',
+  climbFeel: 0.5,
+  graphics: 'auto',
+  sky: 'dusk',
+  camera: 'flow',
+  ghost: true,
+};
+
+/** Saved settings with any gaps filled in. Hand-edited or imported files can hold any value: what's out of range becomes the default. */
+export function cleanSettings(saved: Partial<Settings> | undefined): Settings {
+  const d = DEFAULT_SETTINGS;
+  const s = { ...d, ...saved };
+  const feel = Number(s.climbFeel);
+  return {
+    ...s,
+    climbFeel: Number.isFinite(feel) && feel >= 0 && feel <= 1 ? feel : d.climbFeel,
+    graphics: s.graphics === 'low' ? 'low' : 'auto',
+    sky: s.sky === 'day' ? 'day' : 'dusk',
+    camera: (CAMERA_MODES as readonly string[]).includes(s.camera) ? s.camera : d.camera,
+    ghost: typeof s.ghost === 'boolean' ? s.ghost : d.ghost,
+  };
+}

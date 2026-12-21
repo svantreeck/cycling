@@ -1,5 +1,12 @@
-import type { TrainerSample } from '../ble/trainer';
 import { fmtDur, isTest, type Challenge, type Step } from './challenges';
+
+/** One reading from the trainer. */
+export interface Reading {
+  /** ms timestamp */
+  t: number;
+  power: number;
+  cadence: number;
+}
 
 export type TrainerCommand = { type: 'erg'; watts: number } | { type: 'free' };
 
@@ -235,7 +242,7 @@ export class ChallengeRun {
     return [this.currentCommand()];
   }
 
-  update(sample: TrainerSample): TrainerCommand[] {
+  update(sample: Reading): TrainerCommand[] {
     if (this.status === 'done') return [];
     const cmds: TrainerCommand[] = [];
     if (this.needCommand) {
@@ -337,7 +344,7 @@ export class ChallengeRun {
   }
 
   /** During the ramp: has the rider cracked, and what's their best minute so far? */
-  private trackRamp(sample: TrainerSample, dt: number) {
+  private trackRamp(sample: Reading, dt: number) {
     this.lowCadenceMs = sample.cadence < CRACK_CADENCE ? this.lowCadenceMs + dt : 0;
     if (this.lowCadenceMs >= CRACK_SEC * 1000) return this.endRamp('You cracked. Nice work.', true);
     this.pts.push({ t: sample.t, power: sample.power, dt });

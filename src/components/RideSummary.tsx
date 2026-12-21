@@ -6,7 +6,7 @@ import { statGains, SYSTEM_INFO, SYSTEMS } from '../game/stats';
 import { ZONES } from '../game/zones';
 import { useGame } from '../store/gameStore';
 import type { RideSummary } from '../store/persistence';
-import { convertDistance, distanceLabel } from '../units';
+import { clock, convertDistance, distanceLabel } from '../units';
 import { CoachNotesCard, RideCheckIn } from './CoachNotes';
 import { segClock } from './ride/parts';
 import { RideExport } from './RideExport';
@@ -18,7 +18,7 @@ export function RideSummaryCard() {
     <div className="card summary">
       <h3>Ride complete 🎉</h3>
       <div className="summary-grid">
-        <div><span className="muted">Time</span> {fmtClock(r.durationSec)}</div>
+        <div><span className="muted">Time</span> {clock(r.durationSec)}</div>
         {r.distanceM != null && (
           <div><span className="muted">Distance</span> {convertDistance(r.distanceM, unit).toFixed(1)} {distanceLabel(unit)}</div>
         )}
@@ -101,13 +101,4 @@ export function ZoneDistribution({ zoneSec }: { zoneSec: number[] }) {
       )}
     </div>
   );
-}
-
-export function fmtClock(sec: number) {
-  sec = Math.floor(sec);
-  const h = Math.floor(sec / 3600);
-  const m = Math.floor((sec % 3600) / 60);
-  const s = sec % 60;
-  const mm = String(m).padStart(h ? 2 : 1, '0');
-  return `${h ? h + ':' : ''}${mm}:${String(s).padStart(2, '0')}`;
 }

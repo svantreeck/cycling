@@ -1,4 +1,8 @@
-import type { SpeedUnit } from './store/persistence';
+/** Numbers as the rider reads them: speeds, distances, heights and weights in their units, and times. */
+
+export type SpeedUnit = 'kmh' | 'mph';
+/** How height and weight are shown and entered (stored as cm and kg either way). */
+export type BodyUnit = 'imperial' | 'metric';
 
 const CM_PER_INCH = 2.54;
 const KG_PER_LB = 0.45359237;
@@ -33,3 +37,12 @@ export function cmToFtIn(cm: number): { ft: number; inch: number } {
   return { ft: Math.floor(total / 12), inch: total % 12 };
 }
 export const ftInToCm = (ft: number, inch: number) => (ft * 12 + inch) * CM_PER_INCH;
+
+/** Seconds as 0:42, 12:04 or 1:05:09. */
+export function clock(sec: number): string {
+  sec = Math.max(0, Math.floor(sec));
+  const h = Math.floor(sec / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  const s = sec % 60;
+  return `${h ? `${h}:${String(m).padStart(2, '0')}` : m}:${String(s).padStart(2, '0')}`;
+}

@@ -1,5 +1,4 @@
-import type { TrainerSample } from '../ble/trainer';
-import { ChallengeRun, type TrainerCommand } from './challengeEngine';
+import { ChallengeRun, type Reading, type TrainerCommand } from './challengeEngine';
 import { isTest, LIBRARY, RAMP_TEST, WORKOUTS, challengeById, riddenName, mainSetStress, totalDurationSec, trainingStress, type Challenge } from './challenges';
 
 const FTP = 200;
@@ -7,12 +6,12 @@ const FTP = 200;
 /** Feed the run 1 Hz samples from `fn(elapsedSec, run)` until it's done or maxSec passes. */
 function ride(
   run: ChallengeRun,
-  fn: (sec: number, run: ChallengeRun) => Partial<TrainerSample>,
+  fn: (sec: number, run: ChallengeRun) => Partial<Reading>,
   maxSec = 7200,
 ) {
   const cmds: TrainerCommand[] = [...run.start()];
   for (let sec = 0; sec <= maxSec && !run.done; sec++) {
-    const s = { t: sec * 1000, power: 0, cadence: 90, speedKph: 30, ...fn(sec, run) };
+    const s = { t: sec * 1000, power: 0, cadence: 90, ...fn(sec, run) };
     cmds.push(...run.update(s));
   }
   return cmds;
@@ -64,10 +63,10 @@ describe('ChallengeRun: a workout, start to finish', () => {
   it('handles big sample gaps (time warp) without skipping step commands', () => {
     const run = new ChallengeRun(simple, FTP);
     run.start();
-    run.update({ t: 0, power: 100, cadence: 90, speedKph: 0 });
-    const cmds = run.update({ t: 5000, power: 100, cadence: 90, speedKph: 0 });
+    run.update({ t: 0, power: 100, cadence: 90 });
+    const cmds = run.update({ t: 5000, power: 100, cadence: 90 });
     expect(cmds).toEqual([]);
-    const cmds2 = run.update({ t: 10000, power: 100, cadence: 90, speedKph: 0 });
+    const cmds2 = run.update({ t: 10000, power: 100, cadence: 90 });
     expect(cmds2).toEqual([{ type: 'erg', watts: 240 }]);
   });
 });
@@ -134,11 +133,11 @@ describe('workouts', () => {
   it('reports paused in the snapshot and does not advance', () => {
     const run = new ChallengeRun(wk, FTP);
     run.start();
-    run.update({ t: 0, power: 100, cadence: 90, speedKph: 30 });
-    run.update({ t: 3000, power: 100, cadence: 90, speedKph: 30 });
-    run.update({ t: 6000, power: 0, cadence: 0, speedKph: 0 });
+    run.update({ t: 0, power: 100, cadence: 90 });
+    run.update({ t: 3000, power: 100, cadence: 90 });
+    run.update({ t: 6000, power: 0, cadence: 0 });
     expect(run.snapshot()).toMatchObject({ paused: true, stepElapsedSec: 3 });
-    run.update({ t: 7000, power: 100, cadence: 85, speedKph: 30 });
+    run.update({ t: 7000, power: 100, cadence: 85 });
     expect(run.snapshot()).toMatchObject({ paused: false, stepElapsedSec: 4 });
   });
 
@@ -229,7 +228,7 @@ describe('rider controls', () => {
   const start = (c: Challenge) => {
     const run = new ChallengeRun(c, FTP);
     run.start();
-    for (let sec = 0; sec <= 11; sec++) run.update({ t: sec * 1000, power: 100, cadence: 90, speedKph: 30 }); // into w1 (120% = 240 W)
+    for (let sec = 0; sec <= 11; sec++) run.update({ t: sec * 1000, power: 100, cadence: 90 }); // into w1 (120% = 240 W)
     return run;
   };
 
@@ -280,9 +279,9 @@ describe('rider controls', () => {
   it('undo expires after 20 s of riding, but not while stopped', () => {
     const run = start(wk);
     run.skip();
-    for (let sec = 12; sec <= 40; sec++) run.update({ t: sec * 1000, power: 0, cadence: 0, speedKph: 0 }); // stopped: clock paused
+    for (let sec = 12; sec <= 40; sec++) run.update({ t: sec * 1000, power: 0, cadence: 0 }); // stopped: clock paused
     expect(run.snapshot().undo).not.toBeNull();
-    for (let sec = 41; sec <= 62; sec++) run.update({ t: sec * 1000, power: 100, cadence: 90, speedKph: 30 });
+    for (let sec = 41; sec <= 62; sec++) run.update({ t: sec * 1000, power: 100, cadence: 90 });
     expect(run.snapshot().undo).toBeNull();
   });
 
@@ -296,10 +295,10 @@ describe('rider controls', () => {
     const run = start(wk);
     expect(run.setPaused(true)).toEqual([{ type: 'free' }]);
     const before = run.snapshot().stepElapsedSec;
-    for (let sec = 12; sec <= 15; sec++) run.update({ t: sec * 1000, power: 0, cadence: 60, speedKph: 20 });
+    for (let sec = 12; sec <= 15; sec++) run.update({ t: sec * 1000, power: 0, cadence: 60 });
     expect(run.snapshot()).toMatchObject({ manualPause: true, paused: true, targetWatts: null, stepElapsedSec: before });
     expect(run.setPaused(false)).toEqual([{ type: 'erg', watts: 240 }]);
-    for (let sec = 16; sec <= 17; sec++) run.update({ t: sec * 1000, power: 240, cadence: 90, speedKph: 30 });
+    for (let sec = 16; sec <= 17; sec++) run.update({ t: sec * 1000, power: 240, cadence: 90 });
     expect(run.snapshot().stepElapsedSec).toBe(before + 2);
   });
 

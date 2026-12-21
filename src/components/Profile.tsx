@@ -2,8 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import { AVATAR_TIERS, unlockedKitColors } from '../game/avatarTiers';
 import { saveBackup, saveUnreadable } from '../saveFile';
 import { useGame } from '../store/gameStore';
-import { CLIMB_FEEL_STEPS, unreadableCopy, type Settings } from '../store/persistence';
-import { cmToFtIn, ftInToCm, kgToLb, lbToKg, speedLabel } from '../units';
+import { CLIMB_FEEL_STEPS, type Settings } from '../settings';
+import { unreadableCopy } from '../store/persistence';
+import { clock, cmToFtIn, ftInToCm, kgToLb, lbToKg, speedLabel } from '../units';
 import { roman } from '../game/challenges';
 import { GOALS } from '../game/coach';
 import { Avatar } from './Avatar';
@@ -11,7 +12,7 @@ import { speedAtFtp, UpgradeList } from './BikeUpgrades';
 import { upgradesAt } from '../game/equipment';
 import { PlanSetup } from './PlanSetup';
 import { StatsPanel } from './StatsPanel';
-import { fmtClock, ZoneDistribution } from './RideSummary';
+import { ZoneDistribution } from './RideSummary';
 import { RideExport } from './RideExport';
 import { dist, segClock } from './ride/parts';
 import { getRoute, ROUTE_IDS } from '../game/routes';
@@ -178,7 +179,7 @@ export function ProfileScreen() {
                   {[...profile.rides].reverse().slice(0, 30).map((r) => (
                     <tr key={r.id}>
                       <td>{new Date(r.startedAt).toLocaleDateString()}</td>
-                      <td>{fmtClock(r.durationSec)}</td>
+                      <td>{clock(r.durationSec)}</td>
                       <td>{r.avgPower} W</td>
                       <td>{r.kj}</td>
                       <td>+{r.xpEarned}</td>
