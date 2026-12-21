@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { DEFAULT_MINUTES_BY_DAY, GOALS, hardPerWeek, weeklyTargetTss, type GoalId, type TrainingPlan } from '../game/coach';
-import { localDate, useGame } from '../store/gameStore';
+import { localDate } from '../dates';
+import { useGame } from '../store/gameStore';
 
 const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 /** Monday-first display order (indexes into minutesByDay, which starts on Sunday). */

@@ -4,6 +4,7 @@
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { ControllerAction } from '../../ble/controller';
+import { localDate } from '../../dates';
 import { tierFor } from '../../game/avatarTiers';
 import { CRACK_SEC } from '../../game/challengeEngine';
 import { challengeById, isTest } from '../../game/challenges';
@@ -11,7 +12,7 @@ import { CLIMB_BEST_XP, CLIMB_XP, gapToBest, LAP_XP, SPRINT_BEST_XP, SPRINT_XP, 
 import { getRoute, lapPos, lapsDone, nextClimb, nextSegment, routeAt, segments, type Route } from '../../game/routes';
 import { xpToNext } from '../../game/xp';
 import { zoneFor } from '../../game/zones';
-import { ERG_STEP_W, localDate, useGame } from '../../store/gameStore';
+import { ERG_STEP_W, useGame } from '../../store/gameStore';
 import { CAMERA_MODES, type CameraMode } from '../../store/persistence';
 import { convertSpeed, speedLabel } from '../../units';
 import { ClickHint, useClickSides } from '../ClickHint';

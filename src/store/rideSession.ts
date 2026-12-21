@@ -1,0 +1,221 @@
+/**
+ * A ride from start to finish, as plain functions: what the rider has, plus one reading from the trainer, gives what
+ * they have now. Nothing here saves, shows or sends anything; the store does that with the results.
+ */
+import type { TrainerSample } from '../ble/trainer';
+import { tiersReached, type AvatarTier } from '../game/avatarTiers';
+import type { FitnessSystem } from '../game/challenges';
+import type { Feel } from '../game/coach';
+import { bikeSetupFor } from '../game/equipment';
+import { stepSpeed } from '../game/physics';
+import { advanceQuests, emptyQuests, pauseQuests, type QuestEvent, type QuestState } from '../game/quests';
+import { rideMetrics } from '../game/rideMetrics';
+import { getRoute, lapsDone, routeAt, type RouteId } from '../game/routes';
+import { addStats, statGains, statLevel, SYSTEMS } from '../game/stats';
+import { addXp, rideXp } from '../game/xp';
+import { zoneFor } from '../game/zones';
+import type { TrackPoint } from '../strava/track';
+import type { Profile, RideSummary } from './persistence';
+
+/** stopped pedalling for this long: the ride pauses */
+const IDLE_PAUSE_MS = 5000;
+/** a longer gap between readings (a Bluetooth hiccup) counts as this much */
+const MAX_DT_MS = 5000;
+/** rides shorter than this aren't kept */
+const MIN_RIDE_SEC = 60;
+/** heart rate is averaged only with at least this much of it */
+const MIN_HR_SEC = 30;
+
+export interface LiveRide {
+  startedAt: number;
+  elapsedSec: number;
+  xp: number;
+  /** watt-seconds (J) */
+  joules: number;
+  maxPower: number;
+  zoneSec: number[];
+  /** Σ (power / FTP)² × seconds; TSS = stress / 36 */
+  stress: number;
+  /** Σ bpm × seconds and the seconds it covers, for the average heart rate */
+  hrBeats: number;
+  hrSec: number;
+  maxHr: number;
+  lastT: number | null;
+  idleMs: number;
+  paused: boolean;
+  challenges: { id: string; passed: boolean; xp: number; feel?: Feel }[];
+  routeId: RouteId;
+  /** metres ridden along the route (keeps growing lap after lap) */
+  routeD: number;
+  quests: QuestState;
+}
+
+export type Celebration =
+  | { kind: 'levelUp'; levels: number[]; tiers: AvatarTier[] }
+  | { kind: 'promotion'; rank: number; block: number; oldFtp: number; newFtp: number; xp: number }
+  | { kind: 'stat'; system: FitnessSystem; level: number };
+
+/** The rider's speed along the road (m/s), and the trainer time it was worked out for. */
+export interface Rolling {
+  mps: number;
+  lastT: number | null;
+}
+
+export const standstill = (): Rolling => ({ mps: 0, lastT: null });
+
+export const newRide = (routeId: RouteId, startedAt: number): LiveRide => ({
+  startedAt,
+  elapsedSec: 0,
+  xp: 0,
+  joules: 0,
+  maxPower: 0,
+  zoneSec: [0, 0, 0, 0, 0, 0, 0],
+  stress: 0,
+  hrBeats: 0,
+  hrSec: 0,
+  maxHr: 0,
+  lastT: null,
+  idleMs: 0,
+  paused: false,
+  challenges: [],
+  routeId,
+  routeD: 0,
+  quests: emptyQuests(),
+});
+
+/** Give the rider XP. Levelling up is something to celebrate. */
+export function gainXp(profile: Profile, xp: number): { profile: Profile; celebrations: Celebration[] } {
+  if (xp <= 0) return { profile, celebrations: [] };
+  const { state, levelsGained } = addXp(profile.levels, xp);
+  return {
+    profile: { ...profile, levels: state },
+    celebrations: levelsGained.length ? [{ kind: 'levelUp', levels: levelsGained, tiers: tiersReached(profile.levels.level, state.level) }] : [],
+  };
+}
+
+export interface Reading {
+  sample: TrainerSample;
+  heartRate: number | null;
+  /** ms, and the rider's own date */
+  now: number;
+  today: string;
+}
+
+export interface Advance {
+  profile: Profile;
+  ride: LiveRide;
+  rolling: Rolling;
+  /** road speed (km/h) */
+  kph: number;
+  /** the time this reading covers (ms), and whether the ride was moving (not paused) for it */
+  dtMs: number;
+  moving: boolean;
+  events: QuestEvent[];
+  celebrations: Celebration[];
+  /** something the rider would hate to lose: a segment time or a new level */
+  worthSaving: boolean;
+}
+
+const gapMs = (t: number, lastT: number | null) => (lastT == null ? 0 : Math.min(Math.max(0, t - lastT), MAX_DT_MS));
+
+/**
+ * Road speed after a reading. It comes from power, the rider's size (mass and drag) and their bike and kit, not the
+ * trainer's flywheel, so it's the same in ERG and in any gear, and builds and fades with momentum. On a route, hills
+ * slow you and descents carry you (in ERG too: ERG holds the watts, the hill sets the speed).
+ */
+export function roll(rolling: Rolling, sample: TrainerSample, profile: Profile, ride: LiveRide | null): Rolling {
+  const grade = ride ? routeAt(getRoute(ride.routeId), ride.routeD).grade : 0;
+  const dtSec = gapMs(sample.t, rolling.lastT) / 1000;
+  const mps = ride?.paused ? 0 : stepSpeed(rolling.mps, sample.power, dtSec, profile, bikeSetupFor(profile.levels.level), grade);
+  return { mps, lastT: sample.t };
+}
+
+/** Move the ride on by one reading. */
+export function advanceRide(ride: LiveRide, profile: Profile, before: Rolling, { sample, heartRate, now, today }: Reading): Advance {
+  const route = getRoute(ride.routeId);
+  const rolling = roll(before, sample, profile, ride);
+  const dtMs = gapMs(sample.t, ride.lastT);
+  const dt = dtMs / 1000;
+  const idleMs = sample.power <= 0 && sample.cadence <= 0 ? ride.idleMs + dtMs : 0;
+  const paused = idleMs >= IDLE_PAUSE_MS;
+  const moving = !paused && dtMs > 0;
+  const still = { ...ride, lastT: sample.t, idleMs, paused };
+  const base = { rolling, kph: rolling.mps * 3.6, dtMs, moving };
+
+  if (paused) {
+    // stopping mid-segment ends the timed attempt
+    const stop = pauseQuests(route, ride.quests);
+    return { ...base, rolling: { ...rolling, mps: 0 }, profile, ride: { ...still, quests: stop.quests }, events: stop.events, celebrations: [], worthSaving: false };
+  }
+  if (!moving) return { ...base, profile, ride: still, events: [], celebrations: [], worthSaving: false };
+
+  const nextD = ride.routeD + ((before.mps + rolling.mps) / 2) * dt;
+  const elapsedSec = ride.elapsedSec + dt;
+  const records = { climbs: profile.climbs, sprints: profile.sprints };
+  const move = { prevD: ride.routeD, nextD, prevSec: ride.elapsedSec, nextSec: elapsedSec, power: sample.power };
+  const step = advanceQuests(route, ride.quests, records, move, today, now);
+
+  const zoneSec = [...ride.zoneSec];
+  if (sample.power > 0) zoneSec[zoneFor(sample.power, profile.ftp).id - 1] += dt;
+  const pedalled = rideXp(sample.power, profile.ftp, dt);
+  const recorded = step.records === records ? profile : { ...profile, climbs: step.records.climbs, sprints: step.records.sprints };
+  const quested = gainXp(recorded, step.xp);
+  const gained = gainXp(quested.profile, pedalled);
+  const celebrations = [...quested.celebrations, ...gained.celebrations];
+
+  return {
+    ...base,
+    profile: gained.profile,
+    ride: {
+      ...still,
+      routeD: nextD,
+      quests: step.quests,
+      xp: ride.xp + step.xp + pedalled,
+      elapsedSec,
+      joules: ride.joules + sample.power * dt,
+      maxPower: Math.max(ride.maxPower, sample.power),
+      zoneSec,
+      stress: ride.stress + (sample.power / profile.ftp) ** 2 * dt,
+      ...(heartRate ? { hrBeats: ride.hrBeats + heartRate * dt, hrSec: ride.hrSec + dt, maxHr: Math.max(ride.maxHr, heartRate) } : {}),
+    },
+    events: step.events,
+    celebrations,
+    worthSaving: step.records !== records || celebrations.length > 0,
+  };
+}
+
+/** The ride is over: its summary, and the rider with it in their history (`kept`, unless it was very short). */
+export function finishRide(ride: LiveRide, profile: Profile, track: { points: TrackPoint[]; distance: number }) {
+  const metrics = rideMetrics(track.points, profile.ftp);
+  const summary: RideSummary = {
+    id: `${ride.startedAt}`,
+    startedAt: ride.startedAt,
+    durationSec: Math.round(ride.elapsedSec),
+    kj: Math.round(ride.joules / 1000),
+    avgPower: ride.elapsedSec > 0 ? Math.round(ride.joules / ride.elapsedSec) : 0,
+    maxPower: ride.maxPower,
+    zoneSec: ride.zoneSec.map(Math.round),
+    xpEarned: Math.round(ride.xp),
+    challenges: ride.challenges,
+    tss: Math.round(ride.stress / 36),
+    distanceM: Math.round(track.distance),
+    ...(ride.hrSec >= MIN_HR_SEC ? { avgHr: Math.round(ride.hrBeats / ride.hrSec), maxHr: ride.maxHr } : {}),
+    route: {
+      id: ride.routeId,
+      laps: lapsDone(getRoute(ride.routeId), ride.routeD),
+      waystones: ride.quests.waystones,
+      climbs: ride.quests.climbs.map((c) => ({ id: c.id, sec: c.sec, best: c.best })),
+      sprints: ride.quests.sprints.map((c) => ({ id: c.id, sec: c.sec, best: c.best, peakW: c.peakW })),
+      questXp: ride.quests.xp,
+    },
+    ...(metrics.cadence || metrics.aerobic ? { metrics } : {}),
+  };
+  if (ride.elapsedSec < MIN_RIDE_SEC) return { summary, profile, celebrations: [], kept: false };
+
+  const stats = addStats(profile.stats, statGains(summary.zoneSec));
+  const celebrations = SYSTEMS.flatMap((system): Celebration[] => {
+    const { level } = statLevel(stats[system]);
+    return level > statLevel(profile.stats[system]).level ? [{ kind: 'stat', system, level }] : [];
+  });
+  return { summary, profile: { ...profile, rides: [...profile.rides, summary], stats }, celebrations, kept: true };
+}

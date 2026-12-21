@@ -19,20 +19,17 @@ import {
   type RememberedDevices,
 } from '../ble/remembered';
 import type { Trainer, TrainerSample, Unsubscribe } from '../ble/trainer';
-import { tiersReached, type AvatarTier } from '../game/avatarTiers';
-import { ChallengeRun, type RunResult, type RunSnapshot, type TrainerCommand } from '../game/challengeEngine';
-import { challengeById, isTest, RAMP_TEST, roman, type Challenge, type FitnessSystem } from '../game/challenges';
-import { blockInfo, isPromoted, suggestToday, type Feel } from '../game/coach';
+import { localDate } from '../dates';
+import { ChallengeRun, type RunSnapshot, type TrainerCommand } from '../game/challengeEngine';
+import { challengeById, isTest } from '../game/challenges';
+import { suggestToday, type Feel } from '../game/coach';
 import { ftpAt, rideMetrics } from '../game/rideMetrics';
 import { clampGear, DEFAULT_GEAR, simGrade } from '../game/gears';
-import { advanceQuests, deleteTime, emptyQuests, pauseQuests, type QuestEvent, type QuestState } from '../game/quests';
-import { DEFAULT_ROUTE, getRoute, lapsDone, routeAt, type RouteId, type Segment } from '../game/routes';
-import { bikeSetupFor } from '../game/equipment';
-import { stepSpeed } from '../game/physics';
-import { challengeReward, promotionXp } from '../game/rewards';
-import { addStats, statGains, statLevel, SYSTEMS } from '../game/stats';
-import { addXp, rideXp, type AddXpResult } from '../game/xp';
-import { zoneFor } from '../game/zones';
+import { deleteTime, type QuestEvent } from '../game/quests';
+import { DEFAULT_ROUTE, getRoute, routeAt, type RouteId, type Segment } from '../game/routes';
+import { todayBonusId, todayWorkoutId, type TodayPick } from '../game/todayBonus';
+import { finishRun, type RunOutcome } from './finishRun';
+import { advanceRide, finishRide, newRide, roll, standstill, type Celebration, type LiveRide } from './rideSession';
 import { keepScreenAwake } from '../wakeLock';
 import { loadTrack, saveTrack, TrackRecorder } from '../strava/track';
 import {
@@ -49,8 +46,6 @@ import {
 export type Screen = 'home' | 'ride' | 'challenges' | 'profile';
 export type ConnStatus = 'disconnected' | 'connecting' | 'connected' | 'lost';
 
-const IDLE_PAUSE_MS = 5000;
-const MAX_DT_MS = 5000;
 const AUTOSAVE_MS = 30_000;
 export const ERG_MIN_W = 50;
 export const ERG_MAX_W = 1000;
@@ -68,49 +63,8 @@ const signedW = (w: number) => `${w > 0 ? '+' : w < 0 ? '−' : '±'}${Math.abs(
 const workoutAdjustToast = (s: RunSnapshot) =>
   s.targetWatts != null ? `Target ${s.targetWatts} W (${signedW(s.offsetW)})` : `Targets ${signedW(s.offsetW)}`;
 
-export interface LiveRide {
-  startedAt: number;
-  elapsedSec: number;
-  xp: number;
-  /** watt-seconds (J) */
-  joules: number;
-  maxPower: number;
-  zoneSec: number[];
-  /** Σ (power / FTP)² × seconds; TSS = stress / 36 */
-  stress: number;
-  /** Σ bpm × seconds and the seconds it covers, for the average heart rate */
-  hrBeats: number;
-  hrSec: number;
-  maxHr: number;
-  lastT: number | null;
-  idleMs: number;
-  paused: boolean;
-  challenges: { id: string; passed: boolean; xp: number; feel?: Feel }[];
-  routeId: RouteId;
-  /** metres ridden along the route (keeps growing lap after lap) */
-  routeD: number;
-  quests: QuestState;
-}
-
 /** A quest event, numbered so the ride view can show each one once. */
 export type QuestNotice = QuestEvent & { id: number; at: number };
-
-export type Celebration =
-  | { kind: 'levelUp'; levels: number[]; tiers: AvatarTier[] }
-  | { kind: 'promotion'; rank: number; block: number; oldFtp: number; newFtp: number; xp: number }
-  | { kind: 'stat'; system: FitnessSystem; level: number };
-
-export interface RunOutcome {
-  challenge: Challenge;
-  result: RunResult;
-  xp: number;
-  lines: string[];
-  oldFtp: number;
-  /** post-workout check-in, once answered */
-  feel?: Feel;
-  /** set when this ramp test completed a training block */
-  promotion?: { rank: number; block: number };
-}
 
 interface GameState {
   profile: Profile;
@@ -139,8 +93,7 @@ interface GameState {
   gear: number;
   /** brief feedback for controller/keyboard actions */
   toast: { text: string; id: number } | null;
-  /** a swap chosen on the Today card, valid while the suggestion it replaced is still current */
-  todayPick: { suggestionId: string; workoutId: string } | null;
+  todayPick: TodayPick | null;
   /** bumps when the controller's own state changes (pods, battery, log) so panels re-render */
   controllerRev: number;
   /** the trainer and shifters connected last time, for one-tap or automatic reconnects */
@@ -219,7 +172,7 @@ interface GameState {
   controllerAction(a: ControllerAction): void;
   /** Workouts: jump to the start of a step (tapped on the profile). Undoable like a skip. */
   jumpToStep(index: number): void;
-  setTodayPick(pick: { suggestionId: string; workoutId: string } | null): void;
+  setTodayPick(pick: TodayPick | null): void;
   /** Open the workout map (workouts only), optionally with a step already offered. */
   openWorkoutMap(pick?: number | null): void;
   /** Offer a step on the workout map for the jump (null: none). */
@@ -229,28 +182,8 @@ interface GameState {
   dismissSummary(): void;
 }
 
-export const localDate = (d = new Date()) =>
-  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-
-/**
- * The workout that earns today's ×1.5 XP bonus: the coach's suggestion, or the swap the rider picked on the Today card.
- * Undefined once claimed today, and on rest days (the bonus shouldn't tempt anyone into riding then).
- */
-export function todayBonusId(
-  profile: Profile,
-  todayPick: { suggestionId: string; workoutId: string } | null,
-  now = Date.now(),
-): string | undefined {
-  if (profile.bonusClaimedOn === localDate(new Date(now))) return undefined;
-  const s = suggestToday(profile, now);
-  if (s.kind === 'rest') return undefined;
-  return todayPick?.suggestionId === s.workout.id ? todayPick.workoutId : s.workout.id;
-}
-
 /** On the result card mid-ride, A ends the ride after a completed workout or ramp test, and keeps riding after one cut short. */
 export const endsRideOnA = (o: RunOutcome) => o.result.passed;
-
-export const todayBonusClaimed = (profile: Profile, now = Date.now()) => profile.bonusClaimedOn === localDate(new Date(now));
 
 /** Work out trend metrics for saved rides that predate them but still have a stored track (the last few rides). */
 export function backfillMetrics(profile: Profile, storage: Storage | undefined = globalThis.localStorage): Profile {
@@ -280,9 +213,7 @@ const HR_STALE_MS = 5000;
 let lastHrAt = 0;
 /** what the trainer was last told: ERG target or free ride (sim grade), and when the grade was last sent */
 let trainerMode: 'erg' | 'free' = 'free';
-/** virtual road speed (m/s) and the trainer timestamp it was last integrated to */
-let roadMs = 0;
-let lastRoadT: number | null = null;
+let rolling = standstill();
 let lastGrade: number | null = null;
 let questSeq = 0;
 /** quest events kept for the ride view */
@@ -333,162 +264,41 @@ export const useGame = create<GameState>((set, get) => {
     t.setFreeRide(grade).catch((e) => console.warn('Trainer command failed', 'free', e));
   };
 
-  /** Fold an addXp result into state, queueing level-up celebrations. */
-  const applyLevelResult = (profile: Profile, res: AddXpResult): Profile => {
-    const before = profile.levels;
-    const next = { ...profile, levels: res.state };
-    const celebrations: Celebration[] = [];
-    if (res.levelsGained.length) {
-      celebrations.push({
-        kind: 'levelUp',
-        levels: res.levelsGained,
-        tiers: tiersReached(before.level, res.state.level),
-      });
-    }
-    if (celebrations.length) {
-      set((s) => ({ celebrations: [...s.celebrations, ...celebrations] }));
-      persist(next);
-    }
-    return next;
-  };
-
   const finalizeRun = (run: ChallengeRun) => {
     const snap = run.snapshot();
     const result = snap.result ?? { passed: false, aborted: true, reason: 'Ended.' };
-    const { profile, ride } = get();
-    const challenge = run.challenge;
-    const record = profile.completed[challenge.id] ?? { count: 0, attempts: 0 };
-    // The bonus is decided by the suggestion as it stood when the workout started (rides are only added at ride end).
-    const isBonus = run.bonusId === challenge.id;
-    const reward = challengeReward({
-      challenge,
-      result,
-      previousCompletions: record.count,
-      isBonus,
-      oldFtp: profile.ftp,
-    });
-
-    let next: Profile = {
-      ...profile,
-      completed: {
-        ...profile.completed,
-        [challenge.id]: {
-          attempts: record.attempts + 1,
-          count: record.count + (result.passed ? 1 : 0),
-          lastCompletedAt: result.passed ? Date.now() : record.lastCompletedAt,
-        },
-      },
-    };
-    if (result.passed && isBonus) next.bonusClaimedOn = localDate();
-    if (result.passed && result.newFtp && challenge.id === RAMP_TEST.id) {
-      next.ftp = result.newFtp;
-      next.ftpHistory = [...next.ftpHistory, { at: Date.now(), ftp: result.newFtp }];
-    }
-    // Passing the retest at the end of a training block earns a promotion.
-    let promotion: RunOutcome['promotion'];
-    const block = next.plan ? blockInfo(next.plan) : null;
-    if (result.passed && challenge.id === RAMP_TEST.id && next.plan && block?.retestFor && !isPromoted(next.promotions, next.plan, block.retestFor)) {
-      const rank = next.promotions.length + 1;
-      const bonus = promotionXp(rank);
-      const newFtp = result.newFtp ?? profile.ftp;
-      next.promotions = [...next.promotions, { planCreatedAt: next.plan.createdAt, block: block.retestFor, at: Date.now(), oldFtp: profile.ftp, newFtp }];
-      reward.xp += bonus;
-      reward.lines.push(`Block ${block.retestFor} complete: promoted to Rank ${roman(rank)}! +${bonus} XP`);
-      promotion = { rank, block: block.retestFor };
-      set((s) => ({ celebrations: [...s.celebrations, { kind: 'promotion', rank, block: block.retestFor!, oldFtp: profile.ftp, newFtp, xp: bonus }] }));
-    }
-    if (reward.xp > 0) next = applyLevelResult(next, addXp(next.levels, reward.xp));
-
-    persist(next);
-    set({
-      profile: next,
+    const { profile, outcome, celebrations } = finishRun(get().profile, run.challenge, result, run.bonusId === run.challenge.id);
+    persist(profile);
+    set(({ ride, ...s }) => ({
+      profile,
       run: null,
       runSnap: snap,
       workoutMap: null,
-      outcome: { challenge, result, xp: reward.xp, lines: reward.lines, oldFtp: profile.ftp, promotion },
-      ride: ride
-        ? { ...ride, xp: ride.xp + reward.xp, challenges: [...ride.challenges, { id: challenge.id, passed: result.passed, xp: reward.xp }] }
-        : ride,
-    });
+      outcome,
+      celebrations: [...s.celebrations, ...celebrations],
+      ride: ride && { ...ride, xp: ride.xp + outcome.xp, challenges: [...ride.challenges, { id: run.challenge.id, passed: result.passed, xp: outcome.xp }] },
+    }));
   };
 
   const handleSample = (sample: TrainerSample) => {
-    const state = get();
-    let { profile, ride } = state;
-
-    // Road speed comes from power, the rider's size (mass and drag) and their bike and kit, not the trainer's flywheel, so it's the same
-    // in ERG and in any gear, and builds and fades with momentum.
-    const roadDt = lastRoadT == null ? 0 : Math.min(Math.max(0, sample.t - lastRoadT), MAX_DT_MS) / 1000;
-    lastRoadT = sample.t;
-    // On a route, hills slow you and descents carry you (in ERG too: ERG holds the watts, the hill sets the speed).
-    const route = ride ? getRoute(ride.routeId) : null;
-    const grade = ride && route ? routeAt(route, ride.routeD).grade : 0;
-    const v0 = roadMs;
-    roadMs = ride?.paused ? 0 : stepSpeed(roadMs, sample.power, roadDt, profile, bikeSetupFor(profile.levels.level), grade);
-    const virtualKph = roadMs * 3.6;
-    const roadSample = { ...sample, speedKph: virtualKph };
-    let notices: QuestEvent[] = [];
-
-    if (ride && route) {
-      const dt = ride.lastT == null ? 0 : Math.min(Math.max(0, sample.t - ride.lastT), MAX_DT_MS);
-      const idle = sample.power <= 0 && sample.cadence <= 0;
-      const idleMs = idle ? ride.idleMs + dt : 0;
-      const paused = idleMs >= IDLE_PAUSE_MS;
-      ride = { ...ride, lastT: sample.t, idleMs, paused };
-      if (paused) {
-        roadMs = 0;
-        // stopping mid-climb ends the timed attempt
-        const p = pauseQuests(route, ride.quests);
-        if (p.events.length) {
-          ride = { ...ride, quests: p.quests };
-          notices = p.events;
-        }
-      } else if (dt > 0) {
-        const nextD = ride.routeD + ((v0 + roadMs) / 2) * (dt / 1000);
-        const records = { climbs: profile.climbs, sprints: profile.sprints };
-        const move = { prevD: ride.routeD, nextD, prevSec: ride.elapsedSec, nextSec: ride.elapsedSec + dt / 1000, power: sample.power };
-        const step = advanceQuests(route, ride.quests, records, move, localDate());
-        ride = { ...ride, routeD: nextD, quests: step.quests, xp: ride.xp + step.xp };
-        notices = step.events;
-        if (step.records !== records) {
-          profile = { ...profile, climbs: step.records.climbs, sprints: step.records.sprints };
-          persist(profile);
-        }
-        if (step.xp > 0) profile = applyLevelResult(profile, addXp(profile.levels, step.xp));
-      }
-      const hr = state.heartRate;
-      track.add(roadSample, dt, !paused && dt > 0, hr);
-      if (!paused && dt > 0 && hr) {
-        ride = { ...ride, hrBeats: ride.hrBeats + hr * (dt / 1000), hrSec: ride.hrSec + dt / 1000, maxHr: Math.max(ride.maxHr, hr) };
-      }
-      if (!paused && dt > 0) {
-        const zone = zoneFor(sample.power, profile.ftp);
-        const zoneSec = [...ride.zoneSec];
-        if (sample.power > 0) zoneSec[zone.id - 1] += dt / 1000;
-        const gained = rideXp(sample.power, profile.ftp, dt / 1000);
-        ride = {
-          ...ride,
-          elapsedSec: ride.elapsedSec + dt / 1000,
-          joules: ride.joules + sample.power * (dt / 1000),
-          maxPower: Math.max(ride.maxPower, sample.power),
-          zoneSec,
-          stress: ride.stress + (sample.power / profile.ftp) ** 2 * (dt / 1000),
-          xp: ride.xp + gained,
-        };
-        if (gained > 0) profile = applyLevelResult(profile, addXp(profile.levels, gained));
-      }
+    const { ride, profile, heartRate } = get();
+    const now = Date.now();
+    const patch: Partial<GameState> = { sample };
+    if (ride) {
+      const a = advanceRide(ride, profile, rolling, { sample, heartRate, now, today: localDate() });
+      rolling = a.rolling;
+      track.add({ ...sample, speedKph: a.kph }, a.dtMs, a.moving, heartRate);
+      const notices = a.events.map((e) => ({ ...e, id: ++questSeq, at: now }));
+      Object.assign(patch, { ride: a.ride, profile: a.profile, virtualKph: a.kph });
+      if (notices.length) patch.questFeed = [...get().questFeed, ...notices].slice(-QUEST_FEED_MAX);
+      if (a.celebrations.length) patch.celebrations = [...get().celebrations, ...a.celebrations];
+      if (a.worthSaving) persist(a.profile);
+    } else {
+      rolling = roll(rolling, sample, profile, null);
+      patch.virtualKph = rolling.mps * 3.6;
     }
-
-    set((s) => ({
-      sample,
-      ride,
-      profile,
-      virtualKph,
-      ...(state.heartRate != null && Date.now() - lastHrAt > HR_STALE_MS ? { heartRate: null } : {}),
-      ...(notices.length
-        ? { questFeed: [...s.questFeed, ...notices.map((e) => ({ ...e, id: ++questSeq, at: Date.now() }))].slice(-QUEST_FEED_MAX) }
-        : {}),
-    }));
+    if (heartRate != null && now - lastHrAt > HR_STALE_MS) patch.heartRate = null;
+    set(patch);
 
     const run = get().run;
     if (run) {
@@ -498,7 +308,7 @@ export const useGame = create<GameState>((set, get) => {
     }
     sendGrade();
 
-    if (Date.now() - lastSave > AUTOSAVE_MS) persist(get().profile);
+    if (now - lastSave > AUTOSAVE_MS) persist(get().profile);
   };
 
   const ergOff = () => set((s) => ({ freeErg: { ...s.freeErg, on: false } }));
@@ -506,8 +316,7 @@ export const useGame = create<GameState>((set, get) => {
   const attach = async (trainer: Trainer, quiet = false) => {
     unsubs.forEach((u) => u());
     unsubs = [];
-    roadMs = 0;
-    lastRoadT = null;
+    rolling = standstill();
     set((s) => ({ trainer, conn: 'connecting', error: null, freeErg: { ...s.freeErg, on: false } }));
     unsubs.push(trainer.onSample(handleSample));
     unsubs.push(
@@ -670,32 +479,14 @@ export const useGame = create<GameState>((set, get) => {
       const id = routeId ?? get().routeId;
       keepScreenAwake(true);
       track = new TrackRecorder();
-      roadMs = 0;
+      rolling = { ...rolling, mps: 0 };
       const profile = { ...get().profile, lastRoute: id };
       persist(profile);
       set({
         profile,
         routeId: id,
         questFeed: [],
-        ride: {
-          startedAt: Date.now(),
-          elapsedSec: 0,
-          xp: 0,
-          joules: 0,
-          maxPower: 0,
-          zoneSec: [0, 0, 0, 0, 0, 0, 0],
-          stress: 0,
-          hrBeats: 0,
-          hrSec: 0,
-          maxHr: 0,
-          lastT: null,
-          idleMs: 0,
-          paused: false,
-          challenges: [],
-          routeId: id,
-          routeD: 0,
-          quests: emptyQuests(),
-        },
+        ride: newRide(id, Date.now()),
         lastRide: null,
         screen: 'ride',
       });
@@ -708,45 +499,11 @@ export const useGame = create<GameState>((set, get) => {
       sendCommands([{ type: 'free' }]);
       ergOff();
       keepScreenAwake(false);
-      const summary: RideSummary = {
-        id: `${ride.startedAt}`,
-        startedAt: ride.startedAt,
-        durationSec: Math.round(ride.elapsedSec),
-        kj: Math.round(ride.joules / 1000),
-        avgPower: ride.elapsedSec > 0 ? Math.round(ride.joules / ride.elapsedSec) : 0,
-        maxPower: ride.maxPower,
-        zoneSec: ride.zoneSec.map(Math.round),
-        xpEarned: Math.round(ride.xp),
-        challenges: ride.challenges,
-        tss: Math.round(ride.stress / 36),
-        distanceM: Math.round(track.distance),
-        ...(ride.hrSec >= 30 ? { avgHr: Math.round(ride.hrBeats / ride.hrSec), maxHr: ride.maxHr } : {}),
-        route: {
-          id: ride.routeId,
-          laps: lapsDone(getRoute(ride.routeId), ride.routeD),
-          waystones: ride.quests.waystones,
-          climbs: ride.quests.climbs.map((c) => ({ id: c.id, sec: c.sec, best: c.best })),
-          sprints: ride.quests.sprints.map((c) => ({ id: c.id, sec: c.sec, best: c.best, peakW: c.peakW })),
-          questXp: ride.quests.xp,
-        },
-      };
-      const metrics = rideMetrics(track.points, profile.ftp);
-      if (metrics.cadence || metrics.aerobic) summary.metrics = metrics;
-      let next = profile;
-      const statCelebrations: Celebration[] = [];
-      if (ride.elapsedSec >= 60) {
-        const stats = addStats(profile.stats, statGains(summary.zoneSec));
-        for (const sys of SYSTEMS) {
-          const before = statLevel(profile.stats[sys]).level;
-          const after = statLevel(stats[sys]).level;
-          if (after > before) statCelebrations.push({ kind: 'stat', system: sys, level: after });
-        }
-        next = { ...profile, rides: [...profile.rides, summary], stats };
-        if (track.points.length) saveTrack({ rideId: summary.id, startedAt: ride.startedAt, points: track.points });
-      }
+      const { summary, profile: next, celebrations, kept } = finishRide(ride, profile, track);
+      if (kept && track.points.length) saveTrack({ rideId: summary.id, startedAt: ride.startedAt, points: track.points });
       // a ride that couldn't be saved is worth a warning even if an earlier one was dismissed
       const saveFailed = !persist(next);
-      set((s) => ({ ride: null, saveFailed, workoutMap: null, profile: next, lastRide: summary, celebrations: [...s.celebrations, ...statCelebrations] }));
+      set((s) => ({ ride: null, saveFailed, workoutMap: null, profile: next, lastRide: summary, celebrations: [...s.celebrations, ...celebrations] }));
       void get().protectStorage();
     },
 
@@ -1105,8 +862,7 @@ export const useGame = create<GameState>((set, get) => {
           if (run?.canUndo) return get().controllerAction('undo');
           if (run?.adjustable) return get().openWorkoutMap(Math.min(run.challenge.steps.length - 1, run.snapshot().stepIndex + 1));
           if (run || conn !== 'connected') return;
-          const suggestion = suggestToday({ ...profile });
-          const id = todayPick?.suggestionId === suggestion.workout.id ? todayPick.workoutId : suggestion.workout.id;
+          const id = todayWorkoutId(suggestToday(profile).workout.id, todayPick);
           get().startChallenge(id);
           return toast(`Starting ${challengeById(id)?.name ?? 'ride'}`);
         }

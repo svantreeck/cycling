@@ -1,0 +1,135 @@
+import { RAMP_TEST, WORKOUTS } from '../game/challenges';
+import { getRoute } from '../game/routes';
+import { SPRINT_XP } from '../game/quests';
+import { finishRun } from './finishRun';
+import { defaultProfile, type Profile } from './persistence';
+import { advanceRide, finishRide, gainXp, newRide, standstill, type Advance } from './rideSession';
+
+const START = new Date(2026, 11, 17, 18, 0).getTime();
+const DAY = 86_400_000;
+const track = { points: [], distance: 5000 };
+
+/** Ride `sec` one-second readings on from `from`, or from the start of the valley loop. */
+function ride(sec: number, power: number, opts: { cadence?: number; hr?: number; from?: Advance; profile?: Profile; startM?: number } = {}): Advance & { all: Advance[] } {
+  const { cadence = 85, hr = null } = opts;
+  let a = opts.from ?? ({ ride: { ...newRide('valley', START), routeD: opts.startM ?? 0 }, profile: opts.profile ?? defaultProfile(), rolling: standstill() } as Advance);
+  const t0 = a.ride.lastT ?? 0;
+  const all: Advance[] = [];
+  for (let i = 1; i <= sec; i++) {
+    a = advanceRide(a.ride, a.profile, a.rolling, { sample: { t: t0 + i * 1000, power, cadence, speedKph: 0 }, heartRate: hr, now: START + i * 1000, today: '2026-12-17' });
+    all.push(a);
+  }
+  return { ...a, all };
+}
+
+describe('riding, one reading at a time', () => {
+  it('adds up time, work, zones, heart rate and XP, and moves along the road', () => {
+    const a = ride(61, 150, { hr: 130 }); // the first reading only starts the clock
+    expect(a.ride).toMatchObject({ elapsedSec: 60, joules: 9000, maxPower: 150, hrSec: 60, maxHr: 130, paused: false });
+    expect(a.ride.zoneSec).toEqual([0, 60, 0, 0, 0, 0, 0]);
+    expect(a.ride.xp).toBeCloseTo(12, 5);
+    expect(a.profile.levels.totalXp).toBeCloseTo(12, 5);
+    expect(a.ride.routeD).toBeGreaterThan(200);
+    expect(a.kph).toBeGreaterThan(20);
+  });
+
+  it('never changes what it was given', () => {
+    const before = newRide('valley', START);
+    const copy = structuredClone(before);
+    advanceRide({ ...before, lastT: 0 }, defaultProfile(), standstill(), { sample: { t: 1000, power: 200, cadence: 90, speedKph: 0 }, heartRate: 120, now: START, today: '2026-12-17' });
+    expect(before).toEqual(copy);
+  });
+
+  it('pauses after 5 s without pedalling: the clock and the bike stop, until the rider starts again', () => {
+    const moving = ride(30, 200);
+    const stopped = ride(10, 0, { cadence: 0, from: moving });
+    expect(stopped.ride.paused).toBe(true);
+    expect(stopped.rolling.mps).toBe(0);
+    expect(stopped.ride.elapsedSec).toBe(moving.ride.elapsedSec + 4);
+    const again = ride(5, 200, { from: stopped });
+    expect(again.ride).toMatchObject({ paused: false, elapsedSec: stopped.ride.elapsedSec + 5 });
+  });
+
+  it('a gap in the readings counts as 5 s at most', () => {
+    const a = ride(10, 200);
+    const b = advanceRide(a.ride, a.profile, a.rolling, { sample: { t: a.ride.lastT! + 60_000, power: 200, cadence: 85, speedKph: 0 }, heartRate: null, now: START, today: '2026-12-17' });
+    expect(b.ride.elapsedSec).toBe(a.ride.elapsedSec + 5);
+  });
+
+  it('a sprint time is worth saving straight away, with its XP', () => {
+    const sprint = getRoute('valley').sprints[0];
+    const a = ride(60, 400, { startM: sprint.startM - 50 });
+    const done = a.all.filter((x) => x.worthSaving);
+    expect(done.length).toBeGreaterThanOrEqual(1);
+    expect(done[0].profile.sprints[sprint.id].count).toBe(1);
+    expect(done[0].profile.levels.totalXp).toBeGreaterThan(SPRINT_XP);
+  });
+});
+
+describe('XP', () => {
+  it('celebrates a new level, with the tier it brings, and nothing otherwise', () => {
+    const p = { ...defaultProfile(), levels: { level: 4, xp: 0, totalXp: 0 } };
+    expect(gainXp(p, 10).celebrations).toEqual([]);
+    const up = gainXp(p, 700);
+    expect(up.profile.levels.level).toBe(5);
+    expect(up.celebrations).toMatchObject([{ kind: 'levelUp', levels: [5], tiers: [{ title: 'Domestique' }] }]);
+  });
+});
+
+describe('finishing a ride', () => {
+  it('sums it up and adds it to the history', () => {
+    const a = ride(121, 210, { hr: 140 });
+    const f = finishRide(a.ride, a.profile, track);
+    expect(f.summary).toMatchObject({ id: `${START}`, durationSec: 120, kj: 25, avgPower: 210, maxPower: 210, avgHr: 140, maxHr: 140, distanceM: 5000, route: { id: 'valley', laps: 0 } });
+    expect(f.kept).toBe(true);
+    expect(f.profile.rides).toEqual([f.summary]);
+    expect(f.profile.stats.threshold).toBeGreaterThan(0);
+  });
+
+  it("doesn't keep a ride under a minute, though its XP stays", () => {
+    const a = ride(40, 210);
+    const f = finishRide(a.ride, a.profile, track);
+    expect(f.kept).toBe(false);
+    expect(f.profile.rides).toEqual([]);
+    expect(f.profile.levels.totalXp).toBeGreaterThan(0);
+  });
+});
+
+describe('finishing a workout or the ramp test', () => {
+  const passed = { passed: true, aborted: false, reason: '' };
+  const wk = WORKOUTS[0];
+
+  it("counts it, pays its XP and claims the bonus only for today's ride", () => {
+    const { profile, outcome } = finishRun(defaultProfile(), wk, passed, false, START);
+    expect(profile.completed[wk.id]).toEqual({ attempts: 1, count: 1, lastCompletedAt: START });
+    expect(outcome.xp).toBe(wk.xpReward);
+    expect(profile.levels.totalXp).toBe(wk.xpReward);
+    expect(profile.bonusClaimedOn).toBeUndefined();
+    expect(finishRun(defaultProfile(), wk, passed, true, START).profile.bonusClaimedOn).toBe('2026-12-17');
+  });
+
+  it('one ended early counts as an attempt and nothing more', () => {
+    const { profile, outcome } = finishRun(defaultProfile(), wk, { passed: false, aborted: true, reason: '' }, true, START);
+    expect(profile.completed[wk.id]).toMatchObject({ attempts: 1, count: 0 });
+    expect(outcome.xp).toBe(0);
+    expect(profile.bonusClaimedOn).toBeUndefined();
+  });
+
+  it('a passed ramp test sets the FTP, and at the end of a block earns one promotion', () => {
+    const day26 = START + 2 * DAY; // the last days of a 28-day block that began on a Monday
+    const p: Profile = { ...defaultProfile(), plan: { goal: 'ftp', minutesByDay: [60, 60, 60, 60, 60, 60, 60], createdAt: START - 24 * DAY } };
+    const first = finishRun(p, RAMP_TEST, { ...passed, newFtp: 220 }, false, day26);
+    expect(first.profile).toMatchObject({ ftp: 220, ftpHistory: [{ at: day26, ftp: 220 }], promotions: [{ block: 1, oldFtp: 200, newFtp: 220 }] });
+    expect(first.outcome.promotion).toEqual({ rank: 1, block: 1 });
+    expect(first.celebrations[0]).toMatchObject({ kind: 'promotion', rank: 1 });
+    const second = finishRun(first.profile, RAMP_TEST, { ...passed, newFtp: 225 }, false, day26 + DAY);
+    expect(second.profile.promotions).toHaveLength(1);
+    expect(second.outcome.promotion).toBeUndefined();
+  });
+
+  it('a ramp test stopped too early leaves the FTP alone', () => {
+    const { profile } = finishRun(defaultProfile(), RAMP_TEST, { passed: false, aborted: false, reason: '', newFtp: 120 }, false, START);
+    expect(profile.ftp).toBe(200);
+    expect(profile.ftpHistory).toEqual([]);
+  });
+});

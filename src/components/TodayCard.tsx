@@ -2,7 +2,9 @@ import { useMemo } from 'react';
 import { challengeById, fmtDur, riddenName, totalDurationSec, type Challenge } from '../game/challenges';
 import { coachNotes, suggestToday, swapsFor, trainingLoad } from '../game/coach';
 import { BONUS_FACTOR } from '../game/rewards';
-import { localDate, todayBonusClaimed, todayBonusId, useGame } from '../store/gameStore';
+import { localDate } from '../dates';
+import { todayBonusClaimed, todayBonusId, todayWorkoutId } from '../game/todayBonus';
+import { useGame } from '../store/gameStore';
 import { ClickHint, useClickSides } from './ClickHint';
 import { dayLabel, KIND_LABEL, useForecast } from './ComingUp';
 import { ReadyStrip } from './ReadyStrip';
@@ -31,9 +33,9 @@ export function TodayCard() {
 
 function TodayInner({ suggestion, load, note }: { suggestion: ReturnType<typeof suggestToday>; load: ReturnType<typeof trainingLoad>; note?: ReturnType<typeof coachNotes>[number] }) {
   const { conn, run, ride, startChallenge, startRide, setScreen, todayPick, setTodayPick, profile } = useGame();
-  const chosenId = todayPick?.suggestionId === suggestion.workout.id ? todayPick.workoutId : null;
+  const chosenId = todayWorkoutId(suggestion.workout.id, todayPick);
   const setChosenId = (id: string | null) => setTodayPick(id ? { suggestionId: suggestion.workout.id, workoutId: id } : null);
-  const workout: Challenge = (chosenId && challengeById(chosenId)) || suggestion.workout;
+  const workout: Challenge = challengeById(chosenId) ?? suggestion.workout;
   const swapped = workout.id !== suggestion.workout.id;
   const swaps = swapsFor(workout);
   const connected = conn === 'connected';

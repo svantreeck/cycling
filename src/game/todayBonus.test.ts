@@ -1,6 +1,7 @@
-import { FIRST_SPIN } from '../game/challenges';
-import { localDate, todayBonusId } from './gameStore';
-import { defaultProfile, type Profile } from './persistence';
+import { localDate } from '../dates';
+import { defaultProfile, type Profile } from '../store/persistence';
+import { FIRST_SPIN } from './challenges';
+import { todayBonusId } from './todayBonus';
 
 const NOW = new Date(2026, 10, 17, 18, 0).getTime();
 const tested = (): Profile => ({ ...defaultProfile(), ftpHistory: [{ at: NOW - 30 * 86400000, ftp: 220 }] });
