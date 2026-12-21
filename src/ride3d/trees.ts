@@ -1,0 +1,346 @@
+/**
+ * The trees: pines, slim spruces, round broadleaf trees and white-trunked birches, in a mix that suits each route.
+ *
+ * There are thousands along a loop, so each shape is modelled twice, full and simple, and drawn instanced. As the
+ * camera moves on, trees swap between the two at FULL_M (Forest.update), beyond the reach of the shadows, so only the
+ * full ones need to cast any.
+ */
+import * as THREE from 'three';
+import type { RouteId } from '../game/routes';
+
+export const TREE_KINDS = ['pine', 'spruce', 'broadleaf', 'birch'] as const;
+export type TreeKind = (typeof TREE_KINDS)[number];
+
+/** one kind's part of a route's woods */
+interface Wood {
+  kind: TreeKind;
+  /** out of 100 */
+  share: number;
+  /** the first ones are the most common */
+  colors: string[];
+}
+
+export const WOODS: Record<RouteId, Wood[]> = {
+  // farmland: mostly leafy trees and birches
+  valley: [
+    { kind: 'broadleaf', share: 48, colors: ['#4f8a3a', '#3c7f43', '#5f9a44', '#2f6b3a', '#c9a43a'] },
+    { kind: 'birch', share: 24, colors: ['#6fa548', '#7fae4c', '#5f9a44', '#c9a43a'] },
+    { kind: 'pine', share: 18, colors: ['#2f6b3a', '#2a5e44', '#3c7f43'] },
+    { kind: 'spruce', share: 10, colors: ['#2a5e44', '#2f6b3a'] },
+  ],
+  // the downs: a bit of everything, on the turn to autumn
+  rolling: [
+    { kind: 'broadleaf', share: 30, colors: ['#4f8a3a', '#c8612f', '#3c7f43', '#d98c2b', '#a8432c'] },
+    { kind: 'birch', share: 22, colors: ['#7fae4c', '#d9a23a', '#6fa548'] },
+    { kind: 'pine', share: 28, colors: ['#2f6b3a', '#3c7f43', '#2a5e44'] },
+    { kind: 'spruce', share: 20, colors: ['#2a5e44', '#2f6b3a'] },
+  ],
+  // the highlands: full autumn colour among dark evergreens
+  emberwood: [
+    { kind: 'broadleaf', share: 48, colors: ['#c8612f', '#d98c2b', '#a8432c', '#8f2f24', '#e0a03a'] },
+    { kind: 'birch', share: 12, colors: ['#e0a03a', '#d98c2b'] },
+    { kind: 'pine', share: 20, colors: ['#2a5e44', '#3c5f3a'] },
+    { kind: 'spruce', share: 20, colors: ['#2a5e44', '#24503c'] },
+  ],
+};
+
+/** a kind picked from a route's mix by `u`, 0…1 */
+export function pickWood(woods: Wood[], u: number): Wood {
+  let left = u * woods.reduce((sum, w) => sum + w.share, 0);
+  return woods.find((w) => (left -= w.share) < 0) ?? woods[woods.length - 1];
+}
+
+/** a crown's radius and height, and how high it starts, for a tree 1 m tall */
+const SIZE: Record<TreeKind, { r: number; h: number; base: number }> = {
+  pine: { r: 0.31, h: 1.05, base: 0.14 },
+  spruce: { r: 0.19, h: 1.25, base: 0.1 },
+  broadleaf: { r: 0.42, h: 0.78, base: 0.24 },
+  birch: { r: 0.25, h: 0.88, base: 0.26 },
+};
+
+/** a tree to plant: where, how tall (m) and how stout (1 = normal) */
+export interface TreeSpec {
+  kind: TreeKind;
+  x: number;
+  y: number;
+  z: number;
+  h: number;
+  girth: number;
+  /** turn about the vertical */
+  rot: number;
+  color: THREE.Color;
+}
+
+/** how far a tree's branches reach (m) */
+export const canopy = (kind: TreeKind, h: number, girth: number) => SIZE[kind].r * h * girth * 1.08;
+
+// ------------------------------------------------------------------ shapes
+
+type Vec = [number, number, number];
+/** a vertex colour: a grey for crowns (it tints the tree's own colour), or red, green and blue */
+type Shade = number | Vec;
+
+const BARK: Vec = [0.105, 0.05, 0.028];
+const ROOT: Vec = [0.06, 0.03, 0.018];
+const BIRCH_BARK: Vec = [0.78, 0.76, 0.7];
+const BIRCH_MARK: Vec = [0.05, 0.045, 0.04];
+
+class Shape {
+  private pos: number[] = [];
+  private col: number[] = [];
+
+  tri(a: Vec, b: Vec, c: Vec, sa: Shade, sb: Shade, sc: Shade) {
+    this.pos.push(...a, ...b, ...c);
+    for (const s of [sa, sb, sc]) this.col.push(...(typeof s === 'number' ? [s, s, s] : s));
+  }
+
+  /** a tapering tube with open ends, both hidden in the ground or the crown */
+  tube(a: Vec, ra: number, b: Vec, rb: number, sides: number, sa: Shade, sb = sa) {
+    const at = ([x, y, z]: Vec, r: number, i: number): Vec => [x + Math.cos((i / sides) * Math.PI * 2) * r, y, z + Math.sin((i / sides) * Math.PI * 2) * r];
+    for (let i = 0; i < sides; i++) {
+      this.tri(at(a, ra, i), at(b, rb, i), at(a, ra, i + 1), sa, sb, sa);
+      this.tri(at(a, ra, i + 1), at(b, rb, i), at(b, rb, i + 1), sa, sb, sb);
+    }
+  }
+
+  geometry() {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
+    g.computeVertexNormals();
+    return g;
+  }
+}
+
+/** a steady 0…1 for a number, so the full and simple versions of a shape come out alike */
+const noise = (n: number) => {
+  const s = Math.sin(n * 127.1) * 43758.5453;
+  return s - Math.floor(s);
+};
+
+/** Skirts of boughs, one above another, with ragged rims when `ragged`. Fits radius 1, height 0…1. */
+function conifer(seed: number, tiers: number, sides: number, ragged: boolean) {
+  const s = new Shape();
+  for (let t = 0; t < tiers; t++) {
+    const u = t / tiers;
+    const y = u * 0.86;
+    const tip: Vec = [0, t === tiers - 1 ? 1 : y + (1 - y) * 0.65, 0];
+    const r = (1 - u) ** 0.85 * (0.94 + noise(seed + t) * 0.12) + 0.02;
+    const turn = noise(seed + t + 50) * Math.PI * 2;
+    const n = ragged ? sides * 2 : sides;
+    const rim: Vec[] = [];
+    for (let i = 0; i < n; i++) {
+      const wobble = ragged ? noise(seed + t * 31 + i) - 0.5 : 0;
+      const outer = !ragged || i % 2 === 0;
+      const a = turn + ((i + wobble * 0.18) / n) * Math.PI * 2;
+      const rr = r * (ragged ? (outer ? 1 + wobble * 0.18 : 0.85) : 0.96);
+      rim.push([Math.cos(a) * rr, y - (ragged && outer ? 0.035 * (1 - u * 0.6) : 0), Math.sin(a) * rr]);
+    }
+    const low = 0.72 + u * 0.22;
+    const high = 0.98 + u * 0.2;
+    rim.forEach((a, i) => {
+      const b = rim[(i + 1) % n];
+      s.tri(a, tip, b, low, high, low);
+      // the dark underside
+      if (ragged) s.tri(a, b, [0, y + 0.07, 0], 0.45, 0.45, 0.35);
+    });
+  }
+  return s.geometry();
+}
+
+/** x, y, z, radius and how tall for its width */
+type Blob = [number, number, number, number, number];
+
+/** A crown of lumpy blobs, darker below. Fits radius 1, height 0…1. */
+function leafy(seed: number, blobs: Blob[], full: boolean) {
+  const s = new Shape();
+  blobs.forEach(([x, y, z, r, tall], b) => {
+    const ball = new THREE.IcosahedronGeometry(1, full ? 1 : 0);
+    const pos = ball.getAttribute('position');
+    const k = noise(seed + b) * 100;
+    const at = (i: number): [Vec, number] => {
+      const [px, py, pz] = [pos.getX(i), pos.getY(i), pos.getZ(i)];
+      const lump = Math.sin(px * 5.1 + k) * Math.sin(py * 4.7 + k * 1.3) * Math.sin(pz * 5.3 + k * 0.7) + 0.5 * Math.sin(px * 9 + pz * 8 + k);
+      // a coarse ball is smaller than the round one it stands for
+      const rr = r * (full ? 1 + 0.11 * lump : 1.1);
+      const p: Vec = [x + px * rr, y + py * rr * tall, z + pz * rr];
+      return [p, 0.62 + 0.42 * Math.max(0, Math.min(1, p[1])) + 0.16 * py];
+    };
+    for (let i = 0; i < pos.count; i += 3) {
+      const [[a, sa], [bb, sb], [c, sc]] = [at(i), at(i + 1), at(i + 2)];
+      s.tri(a, bb, c, sa, sb, sc);
+    }
+    ball.dispose();
+  });
+  return s.geometry();
+}
+
+/** A trunk from the ground to the middle of the crown, height 0…1, with a few boughs holding up a broad crown. */
+function trunk(full: boolean, boughs: number) {
+  const s = new Shape();
+  const sides = full ? 5 : 3;
+  s.tube([0, 0, 0], full && boughs ? 0.085 : 0.055, [0, 0.1, 0], 0.052, sides, boughs ? ROOT : BARK, BARK);
+  s.tube([0, 0.1, 0], 0.052, [0, 1, 0], 0.026, sides, BARK);
+  for (let i = 0; full && i < boughs; i++) {
+    const a = ((i + noise(i)) / boughs) * Math.PI * 2;
+    const y = 0.42 + noise(i + 9) * 0.2;
+    s.tube([0, y, 0], 0.024, [Math.cos(a) * 0.3, y + 0.3, Math.sin(a) * 0.3], 0.01, 4, BARK);
+  }
+  return s.geometry();
+}
+
+/** A birch's slim white trunk, with dark marks. */
+function birchTrunk(full: boolean) {
+  const s = new Shape();
+  const bands = full ? 6 : 1;
+  const r = (u: number) => 0.03 - 0.014 * u;
+  for (let i = 0; i < bands; i++) {
+    const [a, b] = [i / bands, (i + 1) / bands];
+    const mark = full ? a + (b - a) * 0.78 : b;
+    s.tube([0, a, 0], r(a), [0, mark, 0], r(mark), full ? 5 : 3, BIRCH_BARK);
+    if (full) s.tube([0, mark, 0], r(mark) * 1.03, [0, b, 0], r(b), 5, BIRCH_MARK);
+  }
+  return s.geometry();
+}
+
+const BROAD: Blob[][] = [
+  [[0, 0.52, 0, 0.78, 0.5], [0.42, 0.36, 0.2, 0.52, 0.5], [-0.4, 0.4, 0.22, 0.52, 0.5], [0.02, 0.38, -0.45, 0.52, 0.5]],
+  [[0.05, 0.55, 0, 0.74, 0.55], [-0.45, 0.34, -0.1, 0.5, 0.5], [0.36, 0.42, -0.3, 0.52, 0.5], [0.2, 0.3, 0.45, 0.46, 0.5]],
+];
+const SLIM: Blob[] = [[0, 0.3, 0, 0.62, 0.42], [0.16, 0.56, 0.1, 0.56, 0.42], [-0.08, 0.8, -0.04, 0.38, 0.45]];
+
+/** the crowns each kind comes in, and its trunk, full or simple */
+const SHAPES: Record<TreeKind, (full: boolean) => { crowns: THREE.BufferGeometry[]; trunk: THREE.BufferGeometry }> = {
+  pine: (full) => ({ crowns: [3, 8].map((seed) => conifer(seed, full ? 4 : 3, full ? 6 : 7, full)), trunk: trunk(full, 0) }),
+  spruce: (full) => ({ crowns: [conifer(5, full ? 5 : 3, 5, full)], trunk: trunk(full, 0) }),
+  broadleaf: (full) => ({ crowns: BROAD.map((blobs, i) => leafy(11 + i, blobs, full)), trunk: trunk(full, 3) }),
+  birch: (full) => ({ crowns: [leafy(21, SLIM, full)], trunk: birchTrunk(full) }),
+};
+
+// ------------------------------------------------------------------ the forest
+
+/** trees nearer the camera than this are the full version (m): past the shadows (world.ts SHADOW_FAR_M), corners of the view included */
+export const FULL_M = 245;
+/** the same on low graphics, which has no shadows to cover for */
+export const FULL_LOW_M = 90;
+/** look for trees to swap each time the camera has moved this far (m) */
+const STEP_M = 4;
+
+interface Tree {
+  x: number;
+  z: number;
+  crownAt: THREE.Matrix4;
+  trunkAt: THREE.Matrix4;
+  color: THREE.Color;
+  shape: { full: Stand; simple: Stand };
+  /** which of the two it's in now, and where */
+  stand: Stand;
+  slot: number;
+}
+
+/** Every tree of one shape and version, drawn together. Trees come and go; the gap left is filled by the last one. */
+class Stand {
+  private trees: Tree[] = [];
+  readonly crowns: THREE.InstancedMesh;
+  readonly trunks: THREE.InstancedMesh;
+
+  constructor(crown: THREE.BufferGeometry, trunkShape: THREE.BufferGeometry, mat: THREE.Material, room: number) {
+    this.crowns = new THREE.InstancedMesh(crown, mat, room);
+    this.trunks = new THREE.InstancedMesh(trunkShape, mat, room);
+    this.crowns.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(room * 3), 3);
+    for (const m of [this.crowns, this.trunks]) {
+      m.count = 0;
+      // they stand all round the loop, so some are always in view
+      m.frustumCulled = false;
+    }
+  }
+
+  add(t: Tree) {
+    t.stand = this;
+    this.put(t, this.trees.length);
+    this.crowns.count = this.trunks.count = this.trees.length;
+  }
+
+  remove(t: Tree) {
+    const last = this.trees.pop()!;
+    if (last !== t) this.put(last, t.slot);
+    this.crowns.count = this.trunks.count = this.trees.length;
+  }
+
+  private put(t: Tree, slot: number) {
+    this.trees[slot] = t;
+    t.slot = slot;
+    this.crowns.setMatrixAt(slot, t.crownAt);
+    this.trunks.setMatrixAt(slot, t.trunkAt);
+    this.crowns.setColorAt(slot, t.color);
+    // send the graphics card only what changed
+    for (const a of [this.crowns.instanceMatrix, this.trunks.instanceMatrix, this.crowns.instanceColor!]) {
+      a.addUpdateRange(slot * a.itemSize, a.itemSize);
+      a.needsUpdate = true;
+    }
+  }
+}
+
+export class Forest {
+  readonly group = new THREE.Group();
+  private trees: Tree[] = [];
+  private seenFrom: { x: number; z: number } | null = null;
+  private fullM: number;
+
+  constructor(specs: TreeSpec[], low: boolean) {
+    this.fullM = low ? FULL_LOW_M : FULL_M;
+    const mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+    const up = new THREE.Vector3(0, 1, 0);
+    const q = new THREE.Quaternion();
+    for (const kind of TREE_KINDS) {
+      const mine = specs.filter((s) => s.kind === kind);
+      if (!mine.length) continue;
+      const [full, simple] = [SHAPES[kind](true), SHAPES[kind](false)];
+      const n = full.crowns.length;
+      const shapes = full.crowns.map((crown, i) => {
+        const room = Math.ceil((mine.length - i) / n);
+        const shape = { full: new Stand(crown, full.trunk, mat, room), simple: new Stand(simple.crowns[i], simple.trunk, mat, room) };
+        shape.full.crowns.castShadow = shape.full.trunks.castShadow = !low;
+        for (const s of [shape.full, shape.simple]) this.group.add(s.crowns, s.trunks);
+        return shape;
+      });
+      const size = SIZE[kind];
+      mine.forEach((s, i) => {
+        const shape = shapes[i % n];
+        q.setFromAxisAngle(up, s.rot);
+        const r = size.r * s.h * s.girth;
+        const tree: Tree = {
+          x: s.x,
+          z: s.z,
+          crownAt: new THREE.Matrix4().compose(new THREE.Vector3(s.x, s.y + size.base * s.h, s.z), q, new THREE.Vector3(r, size.h * s.h, r)),
+          // sunk a little, for sloping ground
+          trunkAt: new THREE.Matrix4().compose(new THREE.Vector3(s.x, s.y - 0.3, s.z), q, new THREE.Vector3(s.h, (size.base + size.h * 0.45) * s.h, s.h)),
+          color: s.color,
+          shape,
+          stand: shape.simple,
+          slot: 0,
+        };
+        shape.simple.add(tree);
+        this.trees.push(tree);
+      });
+    }
+  }
+
+  /** Swap trees between their full and simple versions for a camera at (x, z). */
+  update(x: number, z: number) {
+    if (this.seenFrom && Math.hypot(x - this.seenFrom.x, z - this.seenFrom.z) < STEP_M) return;
+    this.seenFrom = { x, z };
+    for (const t of this.trees) {
+      const want = (t.x - x) ** 2 + (t.z - z) ** 2 < this.fullM ** 2 ? t.shape.full : t.shape.simple;
+      if (want === t.stand) continue;
+      t.stand.remove(t);
+      want.add(t);
+    }
+  }
+
+  /** Fewer full trees, when a slow device drops to low graphics. */
+  setLow() {
+    this.fullM = FULL_LOW_M;
+    this.seenFrom = null;
+  }
+}

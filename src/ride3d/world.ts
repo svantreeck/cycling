@@ -16,6 +16,7 @@ import { ghostCadence, type GhostState } from './ghost';
 import { GhostModel } from './ghostModel';
 import { RiderModel } from './rider';
 import { DIP_FULL_M, peaksFor, Terrain, terrainGrid } from './terrain';
+import { canopy, Forest, pickWood, WOODS, type TreeSpec } from './trees';
 import { wallHeight, type TrailPt, type WallSeg } from './walls';
 
 export type Quality = 'high' | 'low';
@@ -127,6 +128,7 @@ export class World {
   private beacons: THREE.Mesh[] = [];
   readonly plan: Placed[];
   private landmarks: Landmarks;
+  private forest!: Forest;
   private time = 0;
   quality: Quality;
 
@@ -338,50 +340,40 @@ export class World {
     const tr = this.terrain;
     const rand = rng(42);
     const N = this.opts.quality === 'low' ? 2800 : 6400;
-    const cone = new THREE.ConeGeometry(1, 1, 6);
-    cone.translate(0, 0.5, 0);
-    const trunk = new THREE.CylinderGeometry(0.12, 0.18, 1, 5, 1, true);
-    trunk.translate(0, 0.5, 0);
-    const leaves = new THREE.InstancedMesh(cone, new THREE.MeshLambertMaterial({ flatShading: true }), N);
-    const trunks = new THREE.InstancedMesh(trunk, new THREE.MeshLambertMaterial({ color: '#5a4030' }), N);
-    leaves.castShadow = this.opts.quality !== 'low';
-    const m = new THREE.Matrix4();
-    const q = new THREE.Quaternion();
-    const palette = r.def.scenery.trees.map((h) => new THREE.Color(h));
-    let placed = 0;
-    const plant = (d: number, l: number) => {
+    const woods = WOODS[r.id];
+    const trees: TreeSpec[] = [];
+    const plant = (d: number, l: number, wood = pickWood(woods, rand())) => {
       if (hidesLandmark(r, this.plan, d, l)) return;
-      const p = this.side(d, l);
+      const { x, z } = this.side(d, l);
       const h = 5 + rand() * 9;
-      const w = h * (0.28 + rand() * 0.1);
+      const girth = 0.9 + rand() * 0.25;
+      const w = canopy(wood.kind, h, girth);
       // keep the whole canopy off the road (and on a loop, off every stretch of it, not just the one it was placed by)
-      if (!tr.clearOfRoad(p.x, p.z, ROAD_HALF + 1 + w)) return;
-      if (blocked(this.plan, p.x, p.z, w + 2) || this.inCrowd(d, l - Math.sign(l) * w)) return;
-      const y = tr.heightAt(p.x, p.z);
-      const trunkH = h * 0.25;
-      m.compose(new THREE.Vector3(p.x, y + trunkH * 0.8, p.z), q, new THREE.Vector3(w, h, w));
-      leaves.setMatrixAt(placed, m);
-      leaves.setColorAt(placed, palette[Math.floor(rand() ** 1.4 * palette.length)]);
-      m.compose(new THREE.Vector3(p.x, y - 0.2, p.z), q, new THREE.Vector3(1.2, trunkH, 1.2));
-      trunks.setMatrixAt(placed, m);
-      placed++;
+      if (!tr.clearOfRoad(x, z, ROAD_HALF + 1 + w)) return;
+      if (blocked(this.plan, x, z, w + 2) || this.inCrowd(d, l - Math.sign(l) * w)) return;
+      const color = new THREE.Color(wood.colors[Math.floor(rand() ** 1.4 * wood.colors.length)]);
+      trees.push({ kind: wood.kind, x, y: tr.heightAt(x, z), z, h, girth, rot: rand() * Math.PI * 2, color });
     };
     // half stand anywhere, thinning out away from the road; the rest grow in groves near it, between the landmarks
-    for (let tries = 0; placed < N / 2 && tries < N * 2; tries++) plant(rand() * r.lengthM, (rand() < 0.5 ? -1 : 1) * (9 + rand() ** 1.6 * 320));
-    for (let tries = 0; placed < N && tries < N; tries++) {
+    for (let tries = 0; trees.length < N / 2 && tries < N * 2; tries++) plant(rand() * r.lengthM, (rand() < 0.5 ? -1 : 1) * (9 + rand() ** 1.6 * 320));
+    for (let tries = 0; trees.length < N && tries < N; tries++) {
       const d = rand() * r.lengthM;
       const side = rand() < 0.5 ? -1 : 1;
       const l = side * (16 + rand() ** 1.4 * 110);
       const size = 8 + rand() * 18;
-      for (let n = 4 + Math.floor(rand() * 9); n > 0 && placed < N; n--) {
+      // mostly one kind of tree to a grove
+      const main = pickWood(woods, rand());
+      for (let n = 4 + Math.floor(rand() * 9); n > 0 && trees.length < N; n--) {
         const a = rand() * Math.PI * 2;
         const out = Math.sqrt(rand()) * size;
-        plant(d + Math.cos(a) * out, side * Math.max(9, Math.abs(l + Math.sin(a) * out)));
+        plant(d + Math.cos(a) * out, side * Math.max(9, Math.abs(l + Math.sin(a) * out)), rand() < 0.65 ? main : undefined);
       }
     }
-    leaves.count = trunks.count = placed;
-    this.scene.add(leaves, trunks);
+    this.forest = new Forest(trees, this.opts.quality === 'low');
+    this.scene.add(this.forest.group);
 
+    const m = new THREE.Matrix4();
+    const q = new THREE.Quaternion();
     const R = 520;
     const rocks = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), new THREE.MeshLambertMaterial({ color: '#8d877c', flatShading: true }), R);
     let nr = 0;
@@ -578,6 +570,7 @@ export class World {
     this.renderer.setPixelRatio(q === 'low' ? 1 : Math.min(window.devicePixelRatio, 2));
     this.renderer.shadowMap.enabled = q !== 'low';
     this.sun.castShadow = q !== 'low';
+    if (q === 'low') this.forest.setLow();
     this.scene.traverse((o) => {
       const m = o as THREE.Mesh;
       if (m.material) (Array.isArray(m.material) ? m.material : [m.material]).forEach((x) => (x.needsUpdate = true));
@@ -715,6 +708,7 @@ export class World {
     this.camLook.lerp(tgt.look, k);
     this.camInit = true;
     this.camera.position.copy(this.camPos);
+    this.forest.update(this.camPos.x, this.camPos.z);
     this.camera.lookAt(this.camLook);
     if (this.camera.fov !== tgt.fov) {
       this.camera.fov += (tgt.fov - this.camera.fov) * Math.min(1, k * 2);
