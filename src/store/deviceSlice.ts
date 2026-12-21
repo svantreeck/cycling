@@ -207,9 +207,8 @@ export function createDeviceSlice(set: SetState, get: GetState, { link, toast, o
       }
     },
     disconnect: async () => {
-      const { trainer, run } = get();
-      if (run) get().abortChallenge();
-      if (get().ride) get().endRide();
+      const { trainer } = get();
+      get().endRide();
       onTrainer.drop();
       await trainer?.disconnect().catch(() => undefined);
       set((s) => ({ trainer: null, conn: 'disconnected', sample: null, freeErg: { ...s.freeErg, on: false } }));

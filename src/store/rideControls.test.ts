@@ -155,3 +155,39 @@ describe("today's ride bonus", () => {
     expect(finish()).toBe(challenge.xpReward);
   });
 });
+
+describe('ending the ride during a ramp test', () => {
+  const ramp = (sec: number) => {
+    clear();
+    useGame.getState().updateProfile({ ftp: 200 });
+    useGame.getState().startChallenge('ramp-test');
+    pedal(sec, 250);
+  };
+
+  it('finishes the test too: the FTP counts, the ride lists it, and the next workout can start', () => {
+    ramp(1200);
+    expect(useGame.getState().runSnap!.status).toBe('running');
+    useGame.getState().endRide();
+    const s = useGame.getState();
+    expect(s).toMatchObject({ ride: null, run: null, outcome: { result: { passed: true } } });
+    expect(s.profile.ftp).toBe(188); // 75% of the best minute
+    expect(s.lastRide!.challenges).toMatchObject([{ id: 'ramp-test', passed: true }]);
+    expect(s.lastRide!.challenges[0].xp).toBeGreaterThan(0);
+    s.startChallenge(workout.id);
+    expect(useGame.getState()).toMatchObject({ error: null, run: { challenge: { id: workout.id } } });
+  });
+
+  it('leaves the FTP alone when it was too early to set one', () => {
+    ramp(30);
+    useGame.getState().endRide();
+    expect(useGame.getState()).toMatchObject({ run: null, profile: { ftp: 200 }, outcome: { xp: 0, result: { passed: false } } });
+  });
+
+  it("\"I'm done\" on its own still rolls into the cool-down", () => {
+    ramp(1200);
+    useGame.getState().abortChallenge();
+    expect(useGame.getState().runSnap!.status).toBe('cooldown');
+    expect(useGame.getState().ride).not.toBeNull();
+    clear();
+  });
+});

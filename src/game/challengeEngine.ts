@@ -308,6 +308,12 @@ export class ChallengeRun {
     return [{ type: 'free' }];
   }
 
+  /** The ride is over: stop altogether. A ramp test is scored first, without its cooldown. */
+  end(): TrainerCommand[] {
+    this.abort();
+    return this.done ? [{ type: 'free' }] : this.abort();
+  }
+
   snapshot(): RunSnapshot {
     const step = this.currentStep;
     const target = step.mode === 'erg' && step.targetPctFtp != null && !this.manualPause ? this.targetWatts(step.targetPctFtp) : null;

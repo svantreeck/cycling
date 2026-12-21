@@ -185,7 +185,7 @@ export function createRideSlice(set: SetState, get: GetState, profile: Profile, 
     },
 
     endRide: () => {
-      if (get().run) get().abortChallenge();
+      steer((run) => run.end());
       const { ride, profile, celebrations } = get();
       if (!ride) return;
       link.send([{ type: 'free' }]);
