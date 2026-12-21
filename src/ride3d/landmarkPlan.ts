@@ -6,7 +6,8 @@
  * each one outwards or along the road until it fits: clear of every stretch of road (a loop can pass close by on
  * another side) and of the landmarks already placed. No three.js here, so the placement can be tested.
  */
-import { routeAt, type Route, type RouteId } from '../game/routes';
+import { routeAt, segmentsOf, type Route, type RouteId } from '../game/routes';
+import { KIND_ORDER, SEGMENT_KINDS } from '../game/segments';
 import type { Terrain } from './terrain';
 
 export type LandmarkKind =
@@ -304,7 +305,9 @@ export function blocked(plan: Placed[], x: number, z: number, margin = 0) {
 export function crowdZones(route: Route): [number, number][] {
   return [
     [-45, 30] as [number, number],
-    ...route.climbs.map((c) => [c.summitM - 140, c.summitM + 15] as [number, number]),
-    ...route.sprints.map((s) => [s.finishM - 60, s.finishM + 12] as [number, number]),
+    ...KIND_ORDER.flatMap((kind) => {
+      const { beforeM, afterM } = SEGMENT_KINDS[kind].crowd;
+      return segmentsOf(route, kind).map((s) => [s.endM - beforeM, s.endM + afterM] as [number, number]);
+    }),
   ];
 }

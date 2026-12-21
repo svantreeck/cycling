@@ -1,24 +1,25 @@
 import { describe, expect, it } from 'vitest';
-import type { Attempt, SegmentRecords } from '../game/quests';
+import type { Attempt } from '../game/quests';
 import { getRoute } from '../game/routes';
+import type { SegmentRecords } from '../game/segments';
 import { Ghost, type GhostState } from './ghost';
 
 const route = getRoute('valley');
-const dash = route.sprints[0];
-const len = dash.finishM - dash.startM;
+const dash = route.segments[0];
+const len = dash.endM - dash.startM;
 const DT = 1 / 60;
 
 /** Ride at `mps` from 100 m before the sprint to `untilM` past its line, against a best of `bestSec`. */
 function chase(mps: number, bestSec: number | undefined, { on = true, untilM = 60, pauseAtM = Infinity } = {}) {
-  const records: SegmentRecords = { climbs: {}, sprints: { [dash.id]: { count: 1, bestSec } } };
+  const records: SegmentRecords = { [dash.id]: { count: 1, bestSec } };
   const ghost = new Ghost();
   const startSec = 100 / mps;
   const frames: { d: number; sec: number; g: GhostState | null }[] = [];
   let paused = false;
-  for (let sec = 0, d = dash.startM - 100; d < dash.finishM + untilM; sec += DT, d += mps * DT) {
+  for (let sec = 0, d = dash.startM - 100; d < dash.endM + untilM; sec += DT, d += mps * DT) {
     if (d > dash.startM + pauseAtM) paused = true;
     const attempt: Attempt | null =
-      !paused && d >= dash.startM && d < dash.finishM ? { kind: 'sprint', id: dash.id, startSec, startD: dash.startM, splits: [0], peakW: 0 } : null;
+      !paused && d >= dash.startM && d < dash.endM ? { id: dash.id, startSec, startD: dash.startM, splits: [0], peakW: 0 } : null;
     frames.push({ d, sec: sec - startSec, g: ghost.step({ dt: DT, route, d, v: mps, sec, attempt, records, on }) });
   }
   return frames;
@@ -57,11 +58,11 @@ describe('the ghost', () => {
   it('rolls on past the line as it fades, whoever wins', () => {
     const won = chase(10, 25, { untilM: 100 });
     const past = won.find((x) => x.sec > 26)!;
-    expect(past.g!.d).toBeGreaterThan(dash.finishM);
+    expect(past.g!.d).toBeGreaterThan(dash.endM);
     expect(past.g!.opacity).toBeLessThan(1);
     expect(won.find((x) => x.sec > 27.1)!.g).toBeNull();
     const lost = chase(14, 25, { untilM: 60 });
-    expect(lost.find((x) => x.d > dash.finishM + 10)!.g!.opacity).toBeLessThan(1);
+    expect(lost.find((x) => x.d > dash.endM + 10)!.g!.opacity).toBeLessThan(1);
     expect(lost.at(-1)!.g).toBeNull();
   });
 
@@ -77,7 +78,7 @@ describe('the ghost', () => {
   });
 
   it("isn't conjured up by a frame of negative length", () => {
-    const g = new Ghost().step({ dt: -0.001, route, d: 0, v: 0, sec: 0, attempt: null, records: { climbs: {}, sprints: {} }, on: true });
+    const g = new Ghost().step({ dt: -0.001, route, d: 0, v: 0, sec: 0, attempt: null, records: {}, on: true });
     expect(g).toBeNull();
   });
 });

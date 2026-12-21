@@ -1,6 +1,6 @@
 import { RAMP_TEST, WORKOUTS } from '../game/challenges';
 import { getRoute } from '../game/routes';
-import { SPRINT_XP } from '../game/quests';
+import { SEGMENT_KINDS } from '../game/segments';
 import { finishRun } from './finishRun';
 import { defaultProfile, type Profile } from './persistence';
 import { advanceRide, finishRide, gainXp, newRide, standstill, type Advance } from './rideSession';
@@ -57,12 +57,12 @@ describe('riding, one reading at a time', () => {
   });
 
   it('a sprint time is worth saving straight away, with its XP', () => {
-    const sprint = getRoute('valley').sprints[0];
+    const sprint = getRoute('valley').segments[0];
     const a = ride(60, 400, { startM: sprint.startM - 50 });
     const done = a.all.filter((x) => x.worthSaving);
     expect(done.length).toBeGreaterThanOrEqual(1);
-    expect(done[0].profile.sprints[sprint.id].count).toBe(1);
-    expect(done[0].profile.levels.totalXp).toBeGreaterThan(SPRINT_XP);
+    expect(done[0].profile.segments[sprint.id].count).toBe(1);
+    expect(done[0].profile.levels.totalXp).toBeGreaterThan(SEGMENT_KINDS.sprint.xp);
   });
 });
 

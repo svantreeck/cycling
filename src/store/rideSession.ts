@@ -151,14 +151,14 @@ export function advanceRide(ride: LiveRide, profile: Profile, before: Rolling, {
 
   const nextD = ride.routeD + ((before.mps + rolling.mps) / 2) * dt;
   const elapsedSec = ride.elapsedSec + dt;
-  const records = { climbs: profile.climbs, sprints: profile.sprints };
   const move = { prevD: ride.routeD, nextD, prevSec: ride.elapsedSec, nextSec: elapsedSec, power: sample.power };
-  const step = advanceQuests(route, ride.quests, records, move, today, now);
+  const step = advanceQuests(route, ride.quests, profile.segments, move, today, now);
 
   const zoneSec = [...ride.zoneSec];
   if (sample.power > 0) zoneSec[zoneFor(sample.power, profile.ftp).id - 1] += dt;
   const pedalled = rideXp(sample.power, profile.ftp, dt);
-  const recorded = step.records === records ? profile : { ...profile, climbs: step.records.climbs, sprints: step.records.sprints };
+  const timed = step.records !== profile.segments;
+  const recorded = timed ? { ...profile, segments: step.records } : profile;
   const quested = gainXp(recorded, step.xp);
   const gained = gainXp(quested.profile, pedalled);
   const celebrations = [...quested.celebrations, ...gained.celebrations];
@@ -180,7 +180,7 @@ export function advanceRide(ride: LiveRide, profile: Profile, before: Rolling, {
     },
     events: step.events,
     celebrations,
-    worthSaving: step.records !== records || celebrations.length > 0,
+    worthSaving: timed || celebrations.length > 0,
   };
 }
 
@@ -204,8 +204,7 @@ export function finishRide(ride: LiveRide, profile: Profile, track: { points: Tr
       id: ride.routeId,
       laps: lapsDone(getRoute(ride.routeId), ride.routeD),
       waystones: ride.quests.waystones,
-      climbs: ride.quests.climbs.map((c) => ({ id: c.id, sec: c.sec, best: c.best })),
-      sprints: ride.quests.sprints.map((c) => ({ id: c.id, sec: c.sec, best: c.best, peakW: c.peakW })),
+      segments: ride.quests.segments.map(({ xp: _, ...s }) => s),
       questXp: ride.quests.xp,
     },
     ...(metrics.cadence || metrics.aerobic ? { metrics } : {}),

@@ -1,6 +1,7 @@
 /** What a finished ride earned: time, work, zones, the route's laps, waystones and climbs, and the check-in. */
 import { fmtDur } from '../game/challenges';
 import { getRoute } from '../game/routes';
+import { KIND_ORDER, SEGMENT_KINDS } from '../game/segments';
 import { statGains, SYSTEM_INFO, SYSTEMS } from '../game/stats';
 import { ZONES } from '../game/zones';
 import { useGame } from '../store/gameStore';
@@ -45,7 +46,8 @@ export function RideSummaryCard() {
 /** The route part of a ride: where, how many laps, waystones lit, and climbs and sprints timed. */
 function RouteResults({ route: rr }: { route: NonNullable<RideSummary['route']> }) {
   const route = getRoute(rr.id);
-  const name = (id: string) => [...route.climbs, ...route.sprints].find((c) => c.id === id)?.name ?? id;
+  const name = (id: string) => route.segments.find((s) => s.id === id)?.name ?? id;
+  const finished = KIND_ORDER.flatMap((kind) => rr.segments.filter((s) => s.kind === kind));
   return (
     <div className="route-results">
       <div className="route-results-head">
@@ -61,19 +63,16 @@ function RouteResults({ route: rr }: { route: NonNullable<RideSummary['route']> 
             .join(' · ')}
         </span>
       </div>
-      {rr.climbs.map((c, i) => (
-        <div key={i} className="route-climb">
-          ⛰ {name(c.id)} <strong>{fmtClock(c.sec)}</strong>
-          {c.best && <span className="pill gold-pill">New best</span>}
-        </div>
-      ))}
-      {rr.sprints?.map((c, i) => (
-        <div key={`s${i}`} className="route-sprint">
-          ⚡ {name(c.id)} <strong>{segClock(c.sec, 'sprint')}</strong>
-          {c.peakW > 0 && <span className="muted small">peak {c.peakW} W</span>}
-          {c.best && <span className="pill gold-pill">New best</span>}
-        </div>
-      ))}
+      {finished.map((s, i) => {
+        const kind = SEGMENT_KINDS[s.kind];
+        return (
+          <div key={i} className="route-seg">
+            {kind.icon} {name(s.id)} <strong>{segClock(s.sec, s.kind)}</strong>
+            {kind.allOut && !!s.peakW && <span className="muted small">peak {s.peakW} W</span>}
+            {s.best && <span className="pill gold-pill">New best</span>}
+          </div>
+        );
+      })}
     </div>
   );
 }

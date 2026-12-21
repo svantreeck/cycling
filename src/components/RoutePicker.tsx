@@ -1,4 +1,4 @@
-import { climbStats, getRoute, ROUTE_IDS, type RouteId } from '../game/routes';
+import { climbStats, getRoute, ROUTE_IDS, segmentsOf, type RouteId } from '../game/routes';
 import { useGame } from '../store/gameStore';
 import { fmtClimb } from '../units';
 import { dist } from './ride/parts';
@@ -6,7 +6,7 @@ import { dist } from './ride/parts';
 /** One line of route facts: loop length, climbing, and the main climb. */
 function facts(id: RouteId, unit: 'kmh' | 'mph') {
   const r = getRoute(id);
-  const climb = r.climbs[0];
+  const [climb] = segmentsOf(r, 'climb');
   const cs = climb ? climbStats(r, climb) : null;
   return `${dist(r.lengthM, unit)} loop · ↑ ${fmtClimb(r.ascentM, unit)}${cs && climb ? ` · ${climb.name} ${dist(cs.lengthM, unit)} at ${cs.avgGrade.toFixed(1)}%` : ''}`;
 }

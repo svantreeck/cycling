@@ -1,5 +1,6 @@
 /** Quest events as they happen: a small note for a waystone, a banner for a summit or a sprint finish. */
 import { useEffect, useState } from 'react';
+import { SEGMENT_KINDS } from '../../game/segments';
 import { useGame } from '../../store/gameStore';
 import type { QuestNotice } from '../../store/rideSlice';
 import type { SpeedUnit } from '../../store/persistence';
@@ -16,30 +17,27 @@ function text(e: QuestNotice, unit: SpeedUnit): { title: string; sub?: string; b
       return { title: `Waystone lit · +${e.xp} XP`, big: false };
     case 'lap':
       return { title: `Lap ${e.lap} complete · +${e.xp} XP`, sub: 'The loop carries on', big: true };
-    case 'climbStart':
-      return { title: `${e.name}: the climb begins`, sub: e.bestSec != null ? `Your best: ${segClock(e.bestSec, 'climb')}` : 'Ride to the summit arch for the time', big: true };
-    case 'sprintStart':
-      return { title: `GO! ${e.name}`, sub: e.bestSec != null ? `Your best: ${segClock(e.bestSec, 'sprint')}` : 'Flat out to the finish line', big: true };
-    case 'summit':
-    case 'sprintFinish': {
-      const kind = e.kind === 'summit' ? 'climb' : 'sprint';
+    case 'segmentStart': {
+      const { say } = SEGMENT_KINDS[e.segKind];
+      return { title: say.start(e.name), sub: e.bestSec != null ? `Your best: ${segClock(e.bestSec, e.segKind)}` : say.firstTry, big: true };
+    }
+    case 'segmentFinish': {
+      const { say, label, allOut } = SEGMENT_KINDS[e.segKind];
       return {
-        title: `${e.name} ${kind === 'climb' ? 'conquered' : 'done'} · ${segClock(e.sec, kind)}`,
+        title: `${e.name} ${say.finished} · ${segClock(e.sec, e.segKind)}`,
         sub: [
-          e.prevBestSec == null ? 'Your first time: the time to beat' : e.best ? `New best by ${segGap(e.prevBestSec - e.sec, kind)}!` : `Best ${segClock(e.prevBestSec, kind)}`,
-          kind === 'sprint' && `${convertSpeed(e.kph, unit).toFixed(1)} ${speedLabel(unit)}`,
-          kind === 'sprint' && e.peakW > 0 && `peak ${e.peakW} W`,
-          e.xp > 0 ? `+${e.xp} XP` : e.firstToday ? null : `${kind === 'climb' ? 'Climb' : 'Sprint'} XP already earned today`,
+          e.prevBestSec == null ? 'Your first time: the time to beat' : e.best ? `New best by ${segGap(e.prevBestSec - e.sec, e.segKind)}!` : `Best ${segClock(e.prevBestSec, e.segKind)}`,
+          allOut && `${convertSpeed(e.kph, unit).toFixed(1)} ${speedLabel(unit)}`,
+          allOut && e.peakW > 0 && `peak ${e.peakW} W`,
+          e.xp > 0 ? `+${e.xp} XP` : e.firstToday ? null : `${label} XP already earned today`,
         ]
           .filter(Boolean)
           .join(' · '),
         big: true,
       };
     }
-    case 'climbCancelled':
-      return { title: `${e.name}: timing stopped`, sub: 'Pausing on a climb cancels the attempt', big: false };
-    case 'sprintCancelled':
-      return { title: `${e.name}: timing stopped`, sub: 'Pausing in a sprint cancels the attempt', big: false };
+    case 'segmentCancelled':
+      return { title: `${e.name}: timing stopped`, sub: `Pausing ${SEGMENT_KINDS[e.segKind].say.stopped} cancels the attempt`, big: false };
   }
 }
 
@@ -50,7 +48,7 @@ export function QuestToasts() {
   const inRun = useGame((s) => !!s.run);
   const [now, setNow] = useState(Date.now());
   const latest = feed.at(-1);
-  const life = latest?.kind === 'summit' || latest?.kind === 'sprintFinish' ? FINISH_MS : SHOW_MS;
+  const life = latest?.kind === 'segmentFinish' ? FINISH_MS : SHOW_MS;
   useEffect(() => {
     if (!latest) return;
     setNow(Date.now());
@@ -58,7 +56,7 @@ export function QuestToasts() {
     return () => clearTimeout(t);
   }, [latest, life]);
   if (!latest || now - latest.at > life) return null;
-  if (inRun && (latest.kind === 'sprintStart' || latest.kind === 'climbStart')) return null;
+  if (inRun && latest.kind === 'segmentStart') return null;
   const t = text(latest, unit);
   return (
     <div key={latest.id} className={`rv-toast ${t.big ? 'big' : ''}`} role="status">

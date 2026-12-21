@@ -1,7 +1,6 @@
 /** The part of the store that holds the rider's profile, and keeps it saved. */
 import { ftpAt, rideMetrics } from '../game/rideMetrics';
-import { deleteTime } from '../game/quests';
-import type { Segment } from '../game/routes';
+import { deleteTime } from '../game/segments';
 import { loadTrack } from '../strava/track';
 import { defaultProfile, exportProfile, importProfile, readProfile, saveProfile, storageProtected, type Profile } from './persistence';
 import { errorMessage, type GetState, type SetState } from './slice';
@@ -24,7 +23,7 @@ export interface ProfileSlice {
   /** "Not now" to the coach's FTP suggestion. */
   dismissFtpNudge(): void;
   /** Delete one of your fastest times on a climb or sprint (0 = the best). XP and past rides stay. */
-  deleteSegmentTime(kind: Segment['kind'], id: string, index: number): void;
+  deleteSegmentTime(id: string, index: number): void;
   importJson(json: string): void;
   exportJson(): string;
   resetProfile(): void;
@@ -98,11 +97,10 @@ export function createProfileSlice(set: SetState, get: GetState) {
       const { profile } = get();
       change({ ...profile, coach: { ...profile.coach, ftpNudgeDismissedAt: Date.now() } });
     },
-    deleteSegmentTime: (kind, id, index) => {
+    deleteSegmentTime: (id, index) => {
       const { profile } = get();
-      const book = kind === 'climb' ? 'climbs' : 'sprints';
-      const rec = profile[book][id];
-      if (rec) change({ ...profile, [book]: { ...profile[book], [id]: deleteTime(rec, index) } });
+      const rec = profile.segments[id];
+      if (rec) change({ ...profile, segments: { ...profile.segments, [id]: deleteTime(rec, index) } });
     },
 
     importJson: (json) => {

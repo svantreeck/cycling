@@ -14,8 +14,8 @@ import { StatsPanel } from './StatsPanel';
 import { fmtClock, ZoneDistribution } from './RideSummary';
 import { RideExport } from './RideExport';
 import { dist, segClock } from './ride/parts';
-import { segmentTimes } from '../game/quests';
-import { getRoute, ROUTE_IDS, segments, type Segment } from '../game/routes';
+import { getRoute, ROUTE_IDS } from '../game/routes';
+import { SEGMENT_KINDS, segmentTimes, type Segment } from '../game/segments';
 
 type ProfileTab = 'rider' | 'training' | 'rides' | 'settings';
 const PROFILE_TABS: { id: ProfileTab; label: string }[] = [
@@ -409,7 +409,7 @@ function BestTimes() {
             </div>
             <table className="history">
               <tbody>
-                {segments(route).map((s) => (
+                {route.segments.map((s) => (
                   <SegmentRows key={s.id} seg={s} />
                 ))}
               </tbody>
@@ -426,14 +426,14 @@ function SegmentRows({ seg }: { seg: Segment }) {
   const profile = useGame((s) => s.profile);
   const deleteSegmentTime = useGame((s) => s.deleteSegmentTime);
   const [open, setOpen] = useState(false);
-  const rec = (seg.kind === 'climb' ? profile.climbs : profile.sprints)[seg.id];
+  const rec = profile.segments[seg.id];
   const times = segmentTimes(rec);
   const day = (at?: number) => (at ? new Date(at).toLocaleDateString() : '');
   return (
     <>
       <tr>
         <td>
-          {seg.kind === 'climb' ? '⛰' : '⚡'} {seg.name}
+          {SEGMENT_KINDS[seg.kind].icon} {seg.name}
         </td>
         <td className="muted best-extra">{dist(seg.endM - seg.startM, profile.settings.speedUnit)}</td>
         <td>
@@ -463,7 +463,7 @@ function SegmentRows({ seg }: { seg: Segment }) {
                 aria-label={`Delete ${segClock(t.sec, seg.kind)} on ${seg.name}`}
                 onClick={() => {
                   const after = i > 0 ? '' : times[1] ? ` ${segClock(times[1].sec, seg.kind)} becomes your best.` : ' You will have no time here.';
-                  if (confirm(`Delete ${segClock(t.sec, seg.kind)} on ${seg.name}?${after} Your XP and ride history stay. This cannot be undone.`)) deleteSegmentTime(seg.kind, seg.id, i);
+                  if (confirm(`Delete ${segClock(t.sec, seg.kind)} on ${seg.name}?${after} Your XP and ride history stay. This cannot be undone.`)) deleteSegmentTime(seg.id, i);
                 }}
               >
                 Delete

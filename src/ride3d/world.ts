@@ -6,7 +6,8 @@
  * the modelled ground, so they can never rise through the road.
  */
 import * as THREE from 'three';
-import { lapPos, routeAt, type Route } from '../game/routes';
+import { climbStats, lapPos, routeAt, segmentsOf, type Route } from '../game/routes';
+import { SEGMENT_KINDS } from '../game/segments';
 import type { CameraMode, SkyTheme } from '../store/persistence';
 import { blocked, crowdZones, planLandmarks, POND_BANK_M, type Placed } from './landmarkPlan';
 import { Landmarks } from './landmarks';
@@ -413,14 +414,14 @@ export class World {
         col.push(c.r, c.g, c.b);
       }
     };
-    for (const s of this.route.sprints) {
+    for (const s of segmentsOf(this.route, 'sprint')) {
       quad(s.startM - 0.4, s.startM + 0.4, -ROAD_HALF, ROAD_HALF, '#2ecc71');
-      for (let d = s.startM; d < s.finishM; d += 5) for (const sg of [-1, 1]) quad(d, Math.min(s.finishM, d + 5), sg * 3.1, sg * 3.25, '#2ecc71');
+      for (let d = s.startM; d < s.endM; d += 5) for (const sg of [-1, 1]) quad(d, Math.min(s.endM, d + 5), sg * 3.1, sg * 3.25, '#2ecc71');
       // two rows of squares across the road
       const n = 10;
       const w = (2 * ROAD_HALF) / n;
       for (let row = 0; row < 2; row++)
-        for (let i = 0; i < n; i++) quad(s.finishM - 0.7 + row * 0.7, s.finishM + row * 0.7, -ROAD_HALF + i * w, -ROAD_HALF + (i + 1) * w, (i + row) % 2 ? '#f5f5f0' : '#151515');
+        for (let i = 0; i < n; i++) quad(s.endM - 0.7 + row * 0.7, s.endM + row * 0.7, -ROAD_HALF + i * w, -ROAD_HALF + (i + 1) * w, (i + row) % 2 ? '#f5f5f0' : '#151515');
     }
     if (!pos.length) return;
     const g = new THREE.BufferGeometry();
@@ -465,16 +466,16 @@ export class World {
   private buildMarkers() {
     const r = this.route;
     this.arch(0, [r.name.toUpperCase(), r.region], '#1b1430', '#ffd54f');
-    for (const c of r.climbs) {
-      const gain = routeAt(r, c.summitM).y - routeAt(r, c.startM).y;
-      const len = c.summitM - c.startM;
-      this.arch(c.startM, [`${c.name.toUpperCase()}`, `${(len / 1000).toFixed(1)} km · ${((gain / len) * 100).toFixed(1)}% avg`], '#1b2140', '#ffd54f');
-      this.arch(c.summitM, ['SUMMIT', c.name], '#c0392b', '#ffffff');
-      this.beacon(c.summitM, '#ff7043', 60);
-    }
-    for (const s of r.sprints) {
-      this.arch(s.startM, ['SPRINT', s.name], '#17603a', '#ffffff');
-      this.arch(s.finishM, ['FINISH', s.name], '#111111', '#ffffff', true);
+    for (const s of r.segments) {
+      if (s.kind === 'climb') {
+        const { lengthM, avgGrade } = climbStats(r, s);
+        this.arch(s.startM, [s.name.toUpperCase(), `${(lengthM / 1000).toFixed(1)} km · ${avgGrade.toFixed(1)}% avg`], '#1b2140', '#ffd54f');
+        this.arch(s.endM, ['SUMMIT', s.name], '#c0392b', '#ffffff');
+        this.beacon(s.endM, SEGMENT_KINDS.climb.color, 60);
+      } else {
+        this.arch(s.startM, ['SPRINT', s.name], '#17603a', '#ffffff');
+        this.arch(s.endM, ['FINISH', s.name], '#111111', '#ffffff', true);
+      }
     }
     this.buildSprintPaint();
     for (const w of r.waystones) this.beacon(w, '#ffd54f', 16);

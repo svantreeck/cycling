@@ -1,6 +1,7 @@
 /** Small pieces the ride view shares: icons, the route minimap and the elevation strip. */
 import { useMemo } from 'react';
-import { elevationAhead, lapPos, routeAt, SAMPLE_M, type Route } from '../../game/routes';
+import { elevationAhead, lapPos, routeAt, SAMPLE_M, segmentsOf, type Route } from '../../game/routes';
+import { SEGMENT_KINDS, type SegmentKind } from '../../game/segments';
 import { gradeColor } from '../../ride3d/walls';
 import type { SpeedUnit } from '../../store/persistence';
 import { convertDistance, distanceLabel, fmtClimb } from '../../units';
@@ -46,17 +47,17 @@ export const clock = (sec: number) => {
 };
 
 /** A climb or sprint time: sprints to a tenth of a second (0:21.4), climbs to the second (12:04). */
-export function segClock(sec: number, kind: 'climb' | 'sprint') {
-  if (kind === 'climb') return clock(sec);
+export function segClock(sec: number, kind: SegmentKind) {
+  if (!SEGMENT_KINDS[kind].tenths) return clock(sec);
   const t = Math.max(0, Math.round(sec * 10) / 10);
   const m = Math.floor(t / 60);
   return `${m}:${(t - m * 60).toFixed(1).padStart(4, '0')}`;
 }
 
 /** The size of a gap to your best: sprints in tenths (0.4 s), climbs in whole seconds (5 s, or 1:05 past a minute). */
-export function segGap(gap: number, kind: 'climb' | 'sprint') {
+export function segGap(gap: number, kind: SegmentKind) {
   const a = Math.abs(gap);
-  if (kind === 'sprint') return `${a.toFixed(1)} s`;
+  if (SEGMENT_KINDS[kind].tenths) return `${a.toFixed(1)} s`;
   const s = Math.round(a);
   return s >= 60 ? clock(s) : `${s} s`;
 }
@@ -92,8 +93,7 @@ export function MiniMap({ route, d, kitColor, size = 160 }: { route: Route; d: n
       px,
       pz,
       loop: path(0, route.lengthM, true),
-      climbs: route.climbs.map((c) => path(c.startM, c.summitM)),
-      sprints: route.sprints.map((c) => path(c.startM, c.finishM)),
+      segments: route.segments.map((s) => ({ id: s.id, color: SEGMENT_KINDS[s.kind].color, path: path(s.startM, s.endM) })),
       start: routeAt(route, 0),
     };
   }, [route, size]);
@@ -102,11 +102,8 @@ export function MiniMap({ route, d, kitColor, size = 160 }: { route: Route; d: n
   return (
     <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="rv-minimap" role="img" aria-label={`Map of ${route.name}`}>
       <path d={map.loop} fill="none" stroke="rgba(246, 236, 214, 0.35)" strokeWidth={4} strokeLinejoin="round" />
-      {map.climbs.map((c, i) => (
-        <path key={i} d={c} fill="none" stroke="#ff7043" strokeWidth={4} strokeLinecap="round" />
-      ))}
-      {map.sprints.map((c, i) => (
-        <path key={`s${i}`} d={c} fill="none" stroke="#43d17a" strokeWidth={4} strokeLinecap="round" />
+      {map.segments.map((s) => (
+        <path key={s.id} d={s.path} fill="none" stroke={s.color} strokeWidth={4} strokeLinecap="round" />
       ))}
       {route.waystones.map((w) => {
         const q = routeAt(route, w);
@@ -134,9 +131,9 @@ export function ElevationStrip({ route, d, unit, spanM = 3000, height = 46 }: { 
   const x = (m: number) => ((m - from) / spanM) * W;
   const y = (v: number) => height - ((v - lo) / (hi - lo)) * height;
   const laps = (m: number) => [m, m + route.lengthM, m + 2 * route.lengthM].filter((x) => x >= from && x <= from + spanM);
-  const marks = route.climbs.flatMap((c) => [c.startM, c.summitM].flatMap(laps));
+  const marks = segmentsOf(route, 'climb').flatMap((c) => [c.startM, c.endM].flatMap(laps));
   // sprints: a green band from banner to line
-  const sprints = route.sprints.flatMap((s) => [0, route.lengthM, 2 * route.lengthM].map((k) => [s.startM + k, s.finishM + k])).filter(([a, b]) => b >= from && a <= from + spanM);
+  const sprints = segmentsOf(route, 'sprint').flatMap((s) => [0, route.lengthM, 2 * route.lengthM].map((k) => [s.startM + k, s.endM + k])).filter(([a, b]) => b >= from && a <= from + spanM);
   const label = unit === 'mph' ? `Next ${convertDistance(spanM, unit).toFixed(1)} mi` : `Next ${spanM / 1000} km`;
   return (
     <div className="rv-elev">
@@ -154,7 +151,7 @@ export function ElevationStrip({ route, d, unit, spanM = 3000, height = 46 }: { 
           );
         })}
         {sprints.map(([a, b]) => (
-          <rect key={a} x={x(Math.max(from, a))} width={x(Math.min(from + spanM, b)) - x(Math.max(from, a))} y={0} height={height} fill="#43d17a" opacity={0.3} />
+          <rect key={a} x={x(Math.max(from, a))} width={x(Math.min(from + spanM, b)) - x(Math.max(from, a))} y={0} height={height} fill={SEGMENT_KINDS.sprint.color} opacity={0.3} />
         ))}
         {marks.map((m) => (
           <line key={m} x1={x(m)} x2={x(m)} y1={0} y2={height} stroke="#f6ecd6" strokeDasharray="3 3" opacity={0.7} vectorEffect="non-scaling-stroke" />

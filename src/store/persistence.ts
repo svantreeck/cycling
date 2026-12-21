@@ -1,6 +1,6 @@
 import type { CoachState, Feel, Promotion, TrainingPlan } from '../game/coach';
-import type { SegmentRecord } from '../game/quests';
 import { isRouteId, type RouteId } from '../game/routes';
+import type { SegmentKind, SegmentRecords } from '../game/segments';
 import type { RideMetrics } from '../game/rideMetrics';
 import { emptyStats, type Stats } from '../game/stats';
 import { initialLevelState, type LevelState } from '../game/xp';
@@ -35,7 +35,8 @@ export interface Settings {
 export const CLIMB_FEEL_STEPS = [0.25, 0.5, 0.75, 1] as const;
 
 export const STORAGE_KEY = 'cyclingquest.profile';
-export const SCHEMA_VERSION = 1;
+/** 1 → 2: climbs and sprints, kept apart until then, became `segments` (in the profile and in each ride). */
+export const SCHEMA_VERSION = 2;
 const MAX_RIDES = 200;
 
 export interface RideSummary {
@@ -68,10 +69,8 @@ export interface RideRoute {
   id: RouteId;
   laps: number;
   waystones: number;
-  /** climbs completed: id, time (s), and whether it was a new best */
-  climbs: { id: string; sec: number; best: boolean }[];
-  /** sprints completed, likewise, with peak power (W); missing on rides before sprints */
-  sprints?: { id: string; sec: number; best: boolean; peakW: number }[];
+  /** climbs and sprints finished: time (s), whether it was a new best, and peak power (W; missing on older climbs) */
+  segments: { id: string; kind: SegmentKind; sec: number; best: boolean; peakW?: number }[];
   /** XP from waystones, climbs and sprints (included in xpEarned) */
   questXp: number;
 }
@@ -105,10 +104,8 @@ export interface Profile {
   promotions: Promotion[];
   /** the rider's answers to coach suggestions */
   coach?: CoachState;
-  /** best times and daily completions per climb, keyed by climb id */
-  climbs: Record<string, SegmentRecord>;
-  /** the same for sprints, keyed by sprint id */
-  sprints: Record<string, SegmentRecord>;
+  /** best times and daily completions for each climb and sprint, by segment id */
+  segments: SegmentRecords;
   /** the route last ridden; free rides start there */
   lastRoute?: RouteId;
 }
@@ -129,16 +126,33 @@ export const defaultProfile = (): Profile => ({
   promotions: [],
   cosmetics: { kitColor: '#95a5a6' },
   settings: { onboarded: false, speedUnit: 'kmh', bodyUnit: 'imperial', climbFeel: 0.5, graphics: 'auto', sky: 'dusk', camera: 'flow', ghost: true },
-  climbs: {},
-  sprints: {},
+  segments: {},
   heightCm: DEFAULT_HEIGHT_CM,
   weightKg: DEFAULT_WEIGHT_KG,
 });
 
-/** Read a saved profile, filling any missing fields with defaults. */
+type OldResult = Omit<RideRoute['segments'][number], 'kind'>;
+/** Schema 1 kept climbs and sprints apart. */
+interface OldProfile extends Partial<Profile> {
+  climbs?: SegmentRecords;
+  sprints?: SegmentRecords;
+}
+type OldRoute = RideRoute & { climbs?: OldResult[]; sprints?: OldResult[] };
+
+function withSegments(ride: RideSummary): RideSummary {
+  if (!ride.route || Array.isArray(ride.route.segments)) return ride;
+  const { climbs, sprints, ...route } = ride.route as OldRoute;
+  const as = (kind: SegmentKind, list?: OldResult[]) => (Array.isArray(list) ? list : []).map((r) => ({ ...r, kind }));
+  return { ...ride, route: { ...route, segments: [...as('climb', climbs), ...as('sprint', sprints)] } };
+}
+
+/** An object to spread, whatever a hand-edited file holds instead. */
+const orEmpty = <T extends object>(x: T | undefined): Partial<T> => (x && typeof x === 'object' ? x : {});
+
+/** Read a saved profile of any version, filling any missing fields with defaults. */
 export function migrate(raw: unknown): Profile {
   if (!raw || typeof raw !== 'object') return defaultProfile();
-  const p = raw as Partial<Profile>;
+  const { climbs, sprints, ...p } = raw as OldProfile;
   const base = defaultProfile();
   const levels = { ...base.levels, ...(p.levels ?? {}) };
   return {
@@ -148,8 +162,8 @@ export function migrate(raw: unknown): Profile {
     cosmetics: { ...base.cosmetics, ...(p.cosmetics ?? {}) },
     settings: cleanSettings({ ...base.settings, ...(p.settings ?? {}) }, base.settings),
     stats: { ...base.stats, ...(p.stats ?? {}) },
-    climbs: p.climbs && typeof p.climbs === 'object' ? p.climbs : {},
-    sprints: p.sprints && typeof p.sprints === 'object' ? p.sprints : {},
+    rides: (p.rides ?? []).map(withSegments),
+    segments: { ...orEmpty(climbs), ...orEmpty(sprints), ...orEmpty(p.segments) } as SegmentRecords,
     lastRoute: isRouteId(p.lastRoute) ? p.lastRoute : undefined,
     schemaVersion: SCHEMA_VERSION,
   };

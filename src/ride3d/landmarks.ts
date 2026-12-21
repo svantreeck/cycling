@@ -10,7 +10,7 @@
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { lapPos, routeAt, segments, type Route, type RouteId } from '../game/routes';
+import { lapPos, routeAt, segmentsOf, type Route, type RouteId } from '../game/routes';
 import { crowdZones, SCENERY, type Placed } from './landmarkPlan';
 import { DIP_FULL_M, POND_SHORE_M, type Terrain } from './terrain';
 
@@ -1236,9 +1236,9 @@ export class Landmarks {
     const k = new Kit();
     const g = new Kit();
     if (SCENERY[r.id].lanterns)
-      for (const c of r.climbs) {
+      for (const c of segmentsOf(r, 'climb')) {
         let i = 0;
-        for (let d = c.startM + 40; d < c.summitM - 20; d += 55, i++) {
+        for (let d = c.startM + 40; d < c.endM - 20; d += 55, i++) {
           const l = i % 2 ? 5.2 : -5.2;
           const v = this.verge(d, l);
           k.push(v.x, v.y, v.z, v.ry);
@@ -1260,7 +1260,7 @@ export class Landmarks {
     zones.forEach(([a, b], zi) => {
       // bunting across the road, clear of the arches
       for (let d = a + 6; d < b; d += 14) {
-        if (Math.abs(d) < 10 || segments(r).some((s) => Math.abs(d - s.endM) < 10 || Math.abs(d - s.startM) < 10)) continue;
+        if (Math.abs(d) < 10 || r.segments.some((s) => Math.abs(d - s.endM) < 10 || Math.abs(d - s.startM) < 10)) continue;
         const L = this.verge(d, -4.7);
         const R = this.verge(d, 4.7);
         const p = routeAt(r, d);

@@ -57,11 +57,57 @@ describe('persistence', () => {
     const bad = migrate({ settings: { climbFeel: 3, graphics: 'ultra', sky: 'night', camera: 'tv' }, lastRoute: 'moon' });
     expect(bad.settings).toMatchObject({ climbFeel: 0.5, graphics: 'auto', sky: 'dusk', camera: 'flow' });
     expect(bad.lastRoute).toBeUndefined();
-    expect(bad.climbs).toEqual({});
+    expect(bad.segments).toEqual({});
     // the ghost is on unless it's been turned off
     expect(bad.settings.ghost).toBe(true);
     expect(migrate({ settings: { ghost: false } }).settings.ghost).toBe(false);
     expect(migrate({ lastRoute: 'emberwood' }).lastRoute).toBe('emberwood');
+  });
+
+  describe('profiles from before climbs and sprints were kept together', () => {
+    const climb = { count: 2, bestSec: 900, runnersUp: [{ sec: 950 }], lastDoneOn: '2026-12-10' };
+    const sprint = { count: 5, bestSec: 24.3, bestSplits: [0, 24.3], lastDoneOn: '2026-12-12' };
+    const route = { id: 'emberwood', distanceM: 14000, laps: 1, waystones: 14, questXp: 200 };
+    const old = {
+      schema: 1,
+      name: 'Old',
+      climbs: { 'emberwood:peak': climb },
+      sprints: { 'emberwood:sprint:dash': sprint },
+      rides: [
+        { id: 'c', route: { ...route, climbs: [{ id: 'emberwood:peak', sec: 900, best: true }], sprints: [{ id: 'emberwood:sprint:dash', sec: 24.3, best: false, peakW: 800 }] } },
+        { id: 'b', route: { ...route, climbs: [{ id: 'emberwood:peak', sec: 950, best: false }] } }, // before sprints
+        { id: 'a' }, // before routes
+      ],
+    };
+
+    it('keeps every time, in the profile and in past rides', () => {
+      const p = migrate(old);
+      expect(p.segments).toEqual({ 'emberwood:peak': climb, 'emberwood:sprint:dash': sprint });
+      expect(p.rides.map((r) => r.route?.segments)).toEqual([
+        [
+          { id: 'emberwood:peak', kind: 'climb', sec: 900, best: true },
+          { id: 'emberwood:sprint:dash', kind: 'sprint', sec: 24.3, best: false, peakW: 800 },
+        ],
+        [{ id: 'emberwood:peak', kind: 'climb', sec: 950, best: false }],
+        undefined,
+      ]);
+      expect(p.rides[0].route).toMatchObject(route);
+      for (const x of [p, p.rides[0].route, p.rides[1].route]) {
+        expect(x).not.toHaveProperty('climbs');
+        expect(x).not.toHaveProperty('sprints');
+      }
+    });
+
+    it('comes out the same read a second time, and from a backup file', () => {
+      const p = migrate(old);
+      expect(migrate(JSON.parse(JSON.stringify(p)))).toEqual(p);
+      expect(importProfile(JSON.stringify({ ...old, levels: defaultProfile().levels })).segments).toEqual(p.segments);
+    });
+
+    it('does without records that make no sense', () => {
+      expect(migrate({ climbs: 'x', sprints: null, segments: 3 }).segments).toEqual({});
+      expect(migrate({ rides: [{ id: 'a', route: { ...route, climbs: 'x' } }] }).rides[0].route?.segments).toEqual([]);
+    });
   });
 
   it('rejects non-profile imports', () => {

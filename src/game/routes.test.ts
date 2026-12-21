@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { climbStats, elevationAhead, getRoute, lapPos, lapsDone, nextClimb, nextSegment, ROUTE_IDS, routeAt, SAMPLE_M, segments } from './routes';
+import { climbStats, elevationAhead, getRoute, lapPos, lapsDone, nextSegment, ROUTE_IDS, routeAt, SAMPLE_M, segmentsOf } from './routes';
 
 describe('routes', () => {
   it.each(ROUTE_IDS)('%s is a closed loop: the path and the height both come back to the start', (id) => {
@@ -39,10 +39,10 @@ describe('routes', () => {
     expect(rolling.lengthM).toBe(15_000);
     expect(ember.lengthM).toBe(14_000);
     // flat: no climb, gentle gradients
-    expect(valley.climbs).toHaveLength(0);
+    expect(segmentsOf(valley, 'climb')).toHaveLength(0);
     expect(Math.max(...valley.grades.map(Math.abs))).toBeLessThan(1.5);
     // Emberpeak: over 3 km at about 6%
-    const peak = climbStats(ember, ember.climbs[0]);
+    const peak = climbStats(ember, segmentsOf(ember, 'climb')[0]);
     expect(peak.lengthM).toBeGreaterThan(3000);
     expect(peak.avgGrade).toBeGreaterThan(5);
     expect(peak.avgGrade).toBeLessThan(8);
@@ -59,12 +59,12 @@ describe('routes', () => {
 
   it('finds the climb ahead, across the finish line too', () => {
     const r = getRoute('emberwood');
-    expect(nextClimb(r, 1000)).toMatchObject({ on: false, toStartM: 2450 });
-    expect(nextClimb(r, 5000)?.on).toBe(true);
-    expect(nextClimb(r, 5000)?.progress).toBeCloseTo((5000 - 3450) / 3450, 3);
+    expect(nextSegment(r, 1000, 'climb')).toMatchObject({ on: false, toStartM: 2450 });
+    expect(nextSegment(r, 5000, 'climb')?.on).toBe(true);
+    expect(nextSegment(r, 5000, 'climb')?.progress).toBeCloseTo((5000 - 3450) / 3450, 3);
     // past the summit: the next one is on the next lap
-    expect(nextClimb(r, 8000)?.toStartM).toBe(14_000 - 8000 + 3450);
-    expect(nextClimb(getRoute('valley'), 0)).toBeNull();
+    expect(nextSegment(r, 8000, 'climb')?.toStartM).toBe(14_000 - 8000 + 3450);
+    expect(nextSegment(getRoute('valley'), 0, 'climb')).toBeNull();
   });
 
   it('gives the elevation ahead for the strip', () => {
@@ -80,24 +80,24 @@ describe('routes', () => {
 describe('sprints', () => {
   it.each(ROUTE_IDS)('%s: sprints are short and flat, apart from the climbs and the start line', (id) => {
     const r = getRoute(id);
-    for (const s of r.sprints) {
-      expect(s.finishM - s.startM).toBeGreaterThanOrEqual(200);
-      expect(s.finishM - s.startM).toBeLessThanOrEqual(400);
-      for (let d = s.startM; d <= s.finishM; d += 10) expect(Math.abs(routeAt(r, d).grade)).toBeLessThan(2.5);
-      for (const c of r.climbs) expect(s.finishM < c.startM - 200 || s.startM > c.summitM + 200).toBe(true);
+    for (const s of segmentsOf(r, 'sprint')) {
+      expect(s.endM - s.startM).toBeGreaterThanOrEqual(200);
+      expect(s.endM - s.startM).toBeLessThanOrEqual(400);
+      for (let d = s.startM; d <= s.endM; d += 10) expect(Math.abs(routeAt(r, d).grade)).toBeLessThan(2.5);
+      for (const c of segmentsOf(r, 'climb')) expect(s.endM < c.startM - 200 || s.startM > c.endM + 200).toBe(true);
       expect(s.startM).toBeGreaterThan(300);
-      expect(s.finishM).toBeLessThan(r.lengthM - 300);
+      expect(s.endM).toBeLessThan(r.lengthM - 300);
     }
   });
 
   it('segments list climbs and sprints in order, and nextSegment finds the one ahead or underway', () => {
     const r = getRoute('emberwood');
-    expect(segments(r).map((s) => s.kind)).toEqual(['climb', 'sprint']);
-    const s = r.sprints[0];
+    expect(r.segments.map((s) => s.kind)).toEqual(['climb', 'sprint']);
+    const s = segmentsOf(r, 'sprint')[0];
     expect(nextSegment(r, s.startM - 100)).toMatchObject({ seg: { id: s.id }, toStartM: 100, on: false });
     expect(nextSegment(r, s.startM + 150)).toMatchObject({ seg: { id: s.id }, on: true, progress: 0.5 });
     // past the sprint, the next is the climb on the next lap
-    expect(nextSegment(r, s.finishM + 10)).toMatchObject({ seg: { kind: 'climb' }, toStartM: r.lengthM - s.finishM - 10 + r.climbs[0].startM });
-    expect(nextSegment(r, s.finishM + 10, 'sprint')?.seg.id).toBe(s.id);
+    expect(nextSegment(r, s.endM + 10)).toMatchObject({ seg: { kind: 'climb' }, toStartM: r.lengthM - s.endM - 10 + segmentsOf(r, 'climb')[0].startM });
+    expect(nextSegment(r, s.endM + 10, 'sprint')?.seg.id).toBe(s.id);
   });
 });

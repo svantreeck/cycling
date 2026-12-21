@@ -1,7 +1,7 @@
 import { vi } from 'vitest';
 import type { TrainerSample } from '../ble/trainer';
 import { getRoute } from '../game/routes';
-import { CLIMB_XP } from '../game/quests';
+import { SEGMENT_KINDS } from '../game/segments';
 
 /** A trainer the test drives by hand: it records what it was told and emits the samples we give it. */
 const fake = vi.hoisted(() => {
@@ -33,7 +33,7 @@ vi.mock('../ble/mockTrainer', () => ({ MockTrainer: fake.FakeTrainer }));
 const { useGame } = await import('./gameStore');
 
 const ember = getRoute('emberwood');
-const peak = ember.climbs[0];
+const peak = ember.segments[0];
 let t = 0;
 /** Ride `sec` seconds at `power`, one sample a second. */
 function pedal(sec: number, power: number) {
@@ -80,12 +80,12 @@ describe('riding a route', () => {
 
   it('a climb started at the arch and ridden to the summit earns climb XP and a best time', () => {
     const xpBefore = useGame.getState().ride!.xp;
-    while (useGame.getState().ride!.routeD < peak.summitM + 50) pedal(10, 250);
+    while (useGame.getState().ride!.routeD < peak.endM + 50) pedal(10, 250);
     const s = useGame.getState();
-    expect(s.ride!.quests.climbs).toHaveLength(1);
-    expect(s.ride!.xp - xpBefore).toBeGreaterThan(CLIMB_XP);
-    expect(s.profile.climbs[peak.id].bestSec).toBeGreaterThan(600);
-    expect(s.questFeed.some((e) => e.kind === 'summit')).toBe(true);
+    expect(s.ride!.quests.segments).toHaveLength(1);
+    expect(s.ride!.xp - xpBefore).toBeGreaterThan(SEGMENT_KINDS.climb.xp);
+    expect(s.profile.segments[peak.id].bestSec).toBeGreaterThan(600);
+    expect(s.questFeed.some((e) => e.kind === 'segmentFinish')).toBe(true);
   });
 
   it('the ride summary records the route, waystones and climbs', () => {
@@ -93,16 +93,16 @@ describe('riding a route', () => {
     const r = useGame.getState().lastRide!;
     expect(r.route).toMatchObject({ id: 'emberwood', laps: 0 });
     expect(r.route!.waystones).toBeGreaterThan(5);
-    expect(r.route!.climbs[0].id).toBe(peak.id);
+    expect(r.route!.segments[0]).toMatchObject({ id: peak.id, kind: 'climb' });
     expect(r.xpEarned).toBeGreaterThanOrEqual(r.route!.questXp);
   });
 
   it('a time can be deleted, keeping the XP and the ride it came from', () => {
     const before = useGame.getState().profile;
-    useGame.getState().deleteSegmentTime('climb', peak.id, 0);
+    useGame.getState().deleteSegmentTime(peak.id, 0);
     const after = useGame.getState().profile;
-    expect(after.climbs[peak.id].bestSec).toBeUndefined();
-    expect(after.climbs[peak.id].count).toBe(1);
+    expect(after.segments[peak.id].bestSec).toBeUndefined();
+    expect(after.segments[peak.id].count).toBe(1);
     expect(after.levels).toEqual(before.levels);
     expect(after.rides).toEqual(before.rides);
   });

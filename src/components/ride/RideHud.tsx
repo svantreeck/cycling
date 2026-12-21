@@ -8,8 +8,9 @@ import { localDate } from '../../dates';
 import { tierFor } from '../../game/avatarTiers';
 import { CRACK_SEC } from '../../game/challengeEngine';
 import { challengeById, isTest } from '../../game/challenges';
-import { CLIMB_BEST_XP, CLIMB_XP, gapToBest, LAP_XP, SPRINT_BEST_XP, SPRINT_XP, WAYSTONE_XP } from '../../game/quests';
-import { getRoute, lapPos, lapsDone, nextClimb, nextSegment, routeAt, segments, type Route } from '../../game/routes';
+import { LAP_XP, WAYSTONE_XP } from '../../game/quests';
+import { getRoute, lapPos, lapsDone, nextSegment, routeAt, segmentsOf, type Route } from '../../game/routes';
+import { gapToBest, SEGMENT_KINDS, type Segment, type SegmentKind, type SegmentRecord } from '../../game/segments';
 import { xpToNext } from '../../game/xp';
 import { zoneFor } from '../../game/zones';
 import { ERG_STEP_W } from '../../store/controlSlice';
@@ -213,9 +214,15 @@ function Quest({ done, repeat = false, title, detail, progress, xp }: { done: bo
   );
 }
 
+/** What a climb or sprint is worth now: the day's first finish, then only beating your best. */
+function xpOnOffer(kind: SegmentKind, rec: SegmentRecord | undefined, today: string): string {
+  const { xp, bestXp } = SEGMENT_KINDS[kind];
+  return rec?.lastDoneOn === today && rec.bestSec != null ? `best +${bestXp}` : `${xp} XP`;
+}
+
 function QuestLog({ route }: { route: Route }) {
   const ride = useGame((s) => s.ride)!;
-  const records = useGame((s) => s.profile.climbs);
+  const records = useGame((s) => s.profile.segments);
   const unit = useGame((s) => s.profile.settings.speedUnit);
   const iv = useInterval();
   const [open, setOpen] = useState(true);
@@ -225,7 +232,7 @@ function QuestLog({ route }: { route: Route }) {
   const today = localDate();
   const nextStone = route.waystones.find((w) => w > at) ?? route.waystones[0] + route.lengthM;
   const prevStone = [...route.waystones].reverse().find((w) => w <= at) ?? route.waystones.at(-1)! - route.lengthM;
-  const nc = nextClimb(route, d);
+  const nc = nextSegment(route, d, 'climb');
   // a workout or ramp test finished earlier in this ride stays in the log, ticked
   const lastRun = ride.challenges.at(-1);
   const lastChallenge = lastRun ? challengeById(lastRun.id) : undefined;
@@ -276,11 +283,10 @@ function QuestLog({ route }: { route: Route }) {
               xp={`${finished.xp} XP`}
             />
           )}
-          {route.climbs.map((c) => {
+          {segmentsOf(route, 'climb').map((c) => {
             const rec = records[c.id];
-            const done = ride.quests.climbs.filter((x) => x.id === c.id).at(-1);
-            const firstToday = rec?.lastDoneOn !== today;
-            const onClimb = nc?.climb.id === c.id && nc.on;
+            const done = ride.quests.segments.filter((x) => x.id === c.id).at(-1);
+            const onClimb = nc?.seg.id === c.id && nc.on;
             const on = onClimb && ride.quests.attempt?.id === c.id;
             const elapsed = on ? ride.elapsedSec - ride.quests.attempt!.startSec : 0;
             const toStart = c.startM > at ? c.startM - at : c.startM + route.lengthM - at;
@@ -292,7 +298,7 @@ function QuestLog({ route }: { route: Route }) {
                 detail={
                   on ? (
                     <>
-                      {dist(c.summitM - at, unit)} to the summit · {clock(elapsed)}
+                      {dist(c.endM - at, unit)} to the summit · {clock(elapsed)}
                       {rec?.bestSec != null && <b> · best {clock(rec.bestSec)}</b>}
                     </>
                   ) : onClimb ? (
@@ -310,7 +316,7 @@ function QuestLog({ route }: { route: Route }) {
                   )
                 }
                 progress={onClimb ? nc!.progress : done ? 1 : 0}
-                xp={firstToday ? `${CLIMB_XP} XP` : rec?.bestSec != null ? `best +${CLIMB_BEST_XP}` : `${CLIMB_XP} XP`}
+                xp={xpOnOffer('climb', rec, today)}
               />
             );
           })}
@@ -350,7 +356,7 @@ function QuestLog({ route }: { route: Route }) {
 /** One quest row for all the route's sprints: the one you're in, or the next, and how many you've done today. */
 function SprintQuest({ route }: { route: Route }) {
   const ride = useGame((s) => s.ride)!;
-  const records = useGame((s) => s.profile.sprints);
+  const records = useGame((s) => s.profile.segments);
   const unit = useGame((s) => s.profile.settings.speedUnit);
   const ns = nextSegment(route, ride.routeD, 'sprint');
   if (!ns) return null;
@@ -360,11 +366,12 @@ function SprintQuest({ route }: { route: Route }) {
   const at = lapPos(route, ride.routeD);
   const a = ride.quests.attempt;
   const on = ns.on && a?.id === s.id;
-  const doneToday = route.sprints.filter((x) => records[x.id]?.lastDoneOn === today).length;
+  const sprints = segmentsOf(route, 'sprint');
+  const doneToday = sprints.filter((x) => records[x.id]?.lastDoneOn === today).length;
   const best = rec?.bestSec != null && <b> · best {segClock(rec.bestSec, 'sprint')}</b>;
   return (
     <Quest
-      done={doneToday === route.sprints.length && !on}
+      done={doneToday === sprints.length && !on}
       repeat={doneToday > 0}
       title={`Sprint: ${s.name}`}
       detail={
@@ -381,12 +388,12 @@ function SprintQuest({ route }: { route: Route }) {
           {best}
           <b>
             {' '}
-            · {doneToday}/{route.sprints.length} today
+            · {doneToday}/{sprints.length} today
           </b>
         </>
       }
       progress={ns.on ? ns.progress : 0}
-      xp={rec?.lastDoneOn !== today ? `${SPRINT_XP} XP` : rec?.bestSec != null ? `best +${SPRINT_BEST_XP}` : `${SPRINT_XP} XP`}
+      xp={xpOnOffer('sprint', rec, today)}
     />
   );
 }
@@ -395,6 +402,8 @@ function SprintQuest({ route }: { route: Route }) {
 const HEADS_UP_M = 500;
 /** the countdown to a start banner, in seconds at your current speed */
 const COUNTDOWN_SEC = 3;
+
+const kindName = (s: Segment) => `${SEGMENT_KINDS[s.kind].icon} ${SEGMENT_KINDS[s.kind].label}`;
 
 /**
  * Climbs and sprints, under the power readout: a heads-up as one comes near, a 3-2-1 to its start banner, then the
@@ -408,7 +417,7 @@ function SegmentCue({ route, compact }: { route: Route; compact: boolean }) {
   const kph = useGame((s) => s.virtualKph) ?? 0;
   const unit = profile.settings.speedUnit;
   const a = ride.quests.attempt;
-  const seg = a ? segments(route).find((s) => s.id === a.id) : undefined;
+  const seg = a ? route.segments.find((s) => s.id === a.id) : undefined;
   // the clock runs on between the trainer's readings (a few a second), so tenths tick smoothly
   const last = useRef({ sec: ride.elapsedSec, wall: performance.now() });
   if (last.current.sec !== ride.elapsedSec) last.current = { sec: ride.elapsedSec, wall: performance.now() };
@@ -425,7 +434,7 @@ function SegmentCue({ route, compact }: { route: Route; compact: boolean }) {
 
   if (a && seg) {
     const len = seg.endM - seg.startM;
-    const rec = (seg.kind === 'climb' ? profile.climbs : profile.sprints)[seg.id];
+    const rec = profile.segments[seg.id];
     const sampled = ride.elapsedSec - a.startSec;
     const shown = sampled + (running ? Math.min(0.5, (performance.now() - last.current.wall) / 1000) : 0);
     // the gap moves only with real readings, so it doesn't drift between them
@@ -434,7 +443,7 @@ function SegmentCue({ route, compact }: { route: Route; compact: boolean }) {
     if (compact)
       return (
         <div className={`rv-seg compact ${seg.kind}`} role="timer" aria-label={`${seg.name} time`}>
-          {seg.kind === 'sprint' ? '⚡' : '⛰'} {seg.name} <strong>{segClock(shown, seg.kind)}</strong>
+          {SEGMENT_KINDS[seg.kind].icon} {seg.name} <strong>{segClock(shown, seg.kind)}</strong>
           {gap != null && (
             <span className={`rv-seg-gap ${ahead ? 'ahead' : 'behind'}`}>
               {' '}
@@ -446,7 +455,7 @@ function SegmentCue({ route, compact }: { route: Route; compact: boolean }) {
     return (
       <div className={`rv-seg on ${seg.kind}`} role="timer" aria-label={`${seg.name} time`}>
         <div className="rv-seg-name">
-          {seg.kind === 'sprint' ? '⚡ Sprint' : '⛰ Climb'} · {seg.name} · {dist(seg.endM - lapPos(route, ride.routeD), unit)} to go
+          {kindName(seg)} · {seg.name} · {dist(seg.endM - lapPos(route, ride.routeD), unit)} to go
         </div>
         <div className="rv-seg-time">{segClock(shown, seg.kind)}</div>
         {gap == null ? (
@@ -464,11 +473,11 @@ function SegmentCue({ route, compact }: { route: Route; compact: boolean }) {
   if (compact || !ns || ns.on || ns.toStartM > HEADS_UP_M) return null;
   const s = ns.seg;
   const eta = kph > 2 ? ns.toStartM / (kph / 3.6) : Infinity;
-  const rec = (s.kind === 'climb' ? profile.climbs : profile.sprints)[s.id];
+  const rec = profile.segments[s.id];
   if (eta <= COUNTDOWN_SEC + 0.5)
     return (
       <div className={`rv-seg count ${s.kind}`} aria-live="polite">
-        <div className="rv-seg-name">{s.kind === 'sprint' ? '⚡ Sprint' : '⛰ Climb'} · {s.name}</div>
+        <div className="rv-seg-name">{kindName(s)} · {s.name}</div>
         <div key={Math.ceil(eta)} className="rv-seg-count">
           {Math.max(1, Math.ceil(eta))}
         </div>
@@ -477,7 +486,7 @@ function SegmentCue({ route, compact }: { route: Route; compact: boolean }) {
   return (
     <div className={`rv-seg ahead-of ${s.kind}`}>
       <div className="rv-seg-name">
-        {s.kind === 'sprint' ? '⚡ Sprint' : '⛰ Climb'} in {dist(ns.toStartM, unit)}: <strong>{s.name}</strong>
+        {kindName(s)} in {dist(ns.toStartM, unit)}: <strong>{s.name}</strong>
       </div>
       <div className="rv-seg-sub">
         {dist(s.endM - s.startM, unit)} long

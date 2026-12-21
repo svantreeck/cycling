@@ -596,7 +596,7 @@ input[type='range'] { padding: 0; }
 .route-results { margin: 12px 0; padding: 10px 12px; border-radius: 10px; background: rgba(255, 213, 79, 0.06); border: 1px solid var(--edge); display: flex; flex-direction: column; gap: 6px; }
 .route-results-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
 .route-results-head .kicker { flex-basis: 100%; }
-.route-climb { display: flex; align-items: center; gap: 8px; }
+.route-seg { display: flex; align-items: center; gap: 8px; }
 
 /* climbs and sprints: heads-up, countdown, then the clock and the gap to your best (last in the power readout's column) */
 .rv-seg { --seg: var(--gold); margin-top: 14px; text-align: center; white-space: nowrap; text-shadow: none; padding: 6px 18px 8px; border-radius: 12px; background: rgba(14, 9, 26, 0.72); border: 1px solid color-mix(in srgb, var(--seg) 55%, transparent); box-shadow: 0 4px 18px rgba(0, 0, 0, 0.35); }
@@ -615,7 +615,6 @@ input[type='range'] { padding: 0; }
 .rv-seg.compact .rv-seg-gap { font-size: 0.9rem; }
 .rv-seg-count { font-size: 4.2rem; font-weight: 900; line-height: 1; color: var(--seg); animation: rv-count 0.9s ease-out both; }
 @keyframes rv-count { from { transform: scale(1.6); opacity: 0; } 25% { opacity: 1; } to { transform: scale(1); opacity: 0.85; } }
-.route-sprint { display: flex; align-items: center; gap: 8px; }
 .best-times { display: flex; flex-direction: column; gap: 10px; }
 .best-route-name { margin-bottom: 2px; }
 /* the same columns for every route, so the times line up down the card */

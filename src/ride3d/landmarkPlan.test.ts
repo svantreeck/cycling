@@ -64,10 +64,11 @@ it('cheers at the start line, the top of each climb and the end of each sprint',
   // the valley: the start line and its three sprint finishes
   expect(crowdZones(getRoute('valley'))).toHaveLength(4);
   const ember = getRoute('emberwood');
+  const [climb, sprint] = ember.segments;
   const zones = crowdZones(ember);
   expect(zones).toHaveLength(3);
-  expect(zones[1][0]).toBeLessThan(ember.climbs[0].summitM);
-  expect(zones[1][1]).toBeGreaterThan(ember.climbs[0].summitM);
-  expect(zones[2][0]).toBeLessThan(ember.sprints[0].finishM);
-  expect(zones[2][1]).toBeGreaterThan(ember.sprints[0].finishM);
+  expect(zones[1][0]).toBeLessThan(climb.endM);
+  expect(zones[1][1]).toBeGreaterThan(climb.endM);
+  expect(zones[2][0]).toBeLessThan(sprint.endM);
+  expect(zones[2][1]).toBeGreaterThan(sprint.endM);
 });

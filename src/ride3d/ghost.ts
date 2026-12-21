@@ -4,8 +4,9 @@
  * It fades in beside you just before the start, matches your speed to the banner, then rides your best from there. At
  * the end, or when the attempt is over, it rolls on at its own speed while it fades away. No best time, no ghost.
  */
-import { bestFracAt, type Attempt, type SegmentRecord, type SegmentRecords } from '../game/quests';
-import { nextSegment, segments, type Route, type Segment } from '../game/routes';
+import type { Attempt } from '../game/quests';
+import { nextSegment, type Route } from '../game/routes';
+import { bestFracAt, type SegmentRecords } from '../game/segments';
 
 /** it appears this long before the start, at your current speed (s), as the 3-2-1 does */
 const LEAD_SEC = 3.5;
@@ -35,9 +36,6 @@ export interface GhostInput {
   /** the rider's setting */
   on: boolean;
 }
-
-const recordFor = (records: SegmentRecords, seg: Pick<Segment, 'kind' | 'id'>): SegmentRecord | undefined =>
-  (seg.kind === 'climb' ? records.climbs : records.sprints)[seg.id];
 
 /** A believable cadence for a speed (m/s): grinding up a climb, spinning on the flat. */
 export const ghostCadence = (v: number) => (v < 0.5 ? 0 : Math.min(108, Math.max(65, 62 + v * 3.6)));
@@ -74,10 +72,10 @@ export class Ghost {
     if (!attempt) {
       const next = nextSegment(route, d);
       const near = next && !next.on && v > 1 && next.toStartM / v <= LEAD_SEC;
-      return near && recordFor(records, next.seg)?.bestSec != null ? { d, beside: true } : null;
+      return near && records[next.seg.id]?.bestSec != null ? { d, beside: true } : null;
     }
-    const seg = segments(route).find((s) => s.id === attempt.id);
-    const rec = recordFor(records, attempt);
+    const seg = route.segments.find((s) => s.id === attempt.id);
+    const rec = records[attempt.id];
     if (!seg || rec?.bestSec == null) return null;
     const t = sec - attempt.startSec;
     if (t <= 0) return { d, beside: true };
