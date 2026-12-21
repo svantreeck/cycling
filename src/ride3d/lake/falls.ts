@@ -11,9 +11,10 @@ import type { Stage } from './stage';
 /** the lake's water is drawn this far past its edge, into the bank (m) */
 const UNDER_BANK_M = 6;
 /** the falls' front, from the lip: how far right of the road, and how far down of the whole drop */
-const FRONT = [
+export const FRONT = [
   [10.5, 0],
   [12.2, 0.012],
+  [13.1, 0.06],
   [13.8, 0.18],
   [14.9, 0.5],
   [15.8, 0.8],
@@ -63,9 +64,12 @@ export function buildWater(stage: Stage, bridges: RoadBridges) {
   for (let i = 0; i <= ROWS; i++) {
     const t = -FRONT[0][0] - 0.5 + (i / ROWS) * RIVER_M;
     for (const u of ACROSS) {
-      const along = lake.riverBend(t) + u * FALLS_HALF_M;
+      // narrowing to the width of the falls at the lip, and paler there, where it starts to break up
+      const lip = i === 0;
+      const wide = lip ? 1 : i === 1 ? 1.1 : ACROSS[3];
+      const along = lake.riverBend(t) + Math.max(-wide, Math.min(wide, u)) * FALLS_HALF_M;
       rp.push(p.x + p.dx * along + p.dz * t, lake.riverHeight(t), p.z + p.dz * along - p.dx * t);
-      rf.push(-t, along, Math.min(1, Math.abs(u)));
+      rf.push(-t, along, lip ? 1 : Math.min(1, Math.abs(u)));
     }
     if (!i) continue;
     for (let j = 0; j < ACROSS.length - 1; j++) {
@@ -90,13 +94,20 @@ export function buildFalls(stage: Stage): (time: number) => void {
 
   const sweep = new Sweep({ at: (d) => routeAt(route, d) });
   const STRIPS = 52;
-  for (let i = 0; i < STRIPS; i++) {
-    const [u0, u1] = [i, i + 1].map((k) => (k / STRIPS - 0.5) * 2 * FALLS_HALF_M);
+  const fronts = Array.from({ length: STRIPS }, () => {
     const out = rand() * RAGGED_M;
-    const front = FRONT.map(([l, down], k) => [l + (k ? out * Math.min(1, k / 2) : 0), top - down * drop]);
-    for (let k = 0; k + 1 < front.length; k++) {
+    return FRONT.map(([l, down], k) => [l + (k ? out * Math.min(1, k / 2) : 0), top - down * drop]);
+  });
+  // both ends turn back to the rock
+  const end = FRONT.map(([, down]) => [FRONT[0][0] - 2.5, top - down * drop]);
+  const uAt = (i: number) => (i / STRIPS - 0.5) * 2 * FALLS_HALF_M;
+  for (let i = 0; i <= STRIPS; i++) {
+    const [before, front] = [fronts[i - 1] ?? end, fronts[i] ?? end];
+    for (let k = 0; k + 1 < FRONT.length; k++) {
       const [[l0, y0], [l1, y1]] = [front[k], front[k + 1]];
-      sweep.face(at(u0, l0, y0), at(u1, l0, y0), at(u0, l1, y1), at(u1, l1, y1), pick(rand, colors));
+      if (i < STRIPS) sweep.face(at(uAt(i), l0, y0), at(uAt(i + 1), l0, y0), at(uAt(i), l1, y1), at(uAt(i + 1), l1, y1), pick(rand, colors));
+      // the side of the one that stands out further, so there's no gap between them
+      sweep.face(at(uAt(i), before[k][0], y0), at(uAt(i), l0, y0), at(uAt(i), before[k + 1][0], y1), at(uAt(i), l1, y1), colors[3]);
     }
   }
   const streaks = stage.picture(64, 128, (g) => {

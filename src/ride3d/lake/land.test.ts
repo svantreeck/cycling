@@ -3,6 +3,7 @@ import { getRoute, routeAt, ROUTE_IDS } from '../../game/routes';
 import { planLandmarks } from '../landmarkPlan';
 import { gridHeightAt, Terrain, terrainGrid } from '../terrain';
 import { GRID_HIGH_M, GRID_LOW_M } from '../world';
+import { FRONT } from './falls';
 import { FALLS_HALF_M, lakeFor } from './land';
 
 const route = getRoute('lake');
@@ -64,6 +65,18 @@ it.each([GRID_HIGH_M, GRID_LOW_M])('as drawn (a %i m mesh), the ground stays und
       else if (p.edge > 10 && Math.abs(p.falls.along) > 40) expect(p.up, `shore at ${x}, ${z}`).toBeGreaterThan(0);
     }
   });
+});
+
+it.each([GRID_HIGH_M, GRID_LOW_M])('as drawn (a %i m mesh), no rock sticks out through the falls or the river above them', (step) => {
+  const grid = terrainGrid(terrain, step);
+  const p = side(LAKE_AT.falls, 0);
+  const { dx, dz } = routeAt(route, LAKE_AT.falls);
+  const drop = lake.riverY - lake.level;
+  for (let along = 4 - FALLS_HALF_M; along <= FALLS_HALF_M - 4; along += 1) {
+    const up = (out: number) => gridHeightAt(grid, p.x + dx * along - dz * out, p.z + dz * along + dx * out) - lake.riverY;
+    for (let out = -30; out < FRONT[0][0]; out += 1) expect(up(out), `${along} m along, ${out} m out`).toBeLessThan(0);
+    for (const [out, down] of FRONT) expect(up(out), `${along} m along, ${out} m out`).toBeLessThan(-down * drop + 0.01);
+  }
 });
 
 it('has a beach of sand sloping gently to the water, level with the road', () => {

@@ -19,6 +19,9 @@ const RIVER_BELOW_M = 4;
 const RIVER_SLOPE = 0.012;
 /** how far upstream there is a river (m) */
 export const RIVER_M = 850;
+/** the river's bed ends this far from the middle of the road, and its banks this far (m) */
+const LIP_M = 9;
+const BANKS_OUT_M = 24;
 /** the cliffs rise from the water this far either way from the falls (m) */
 const CLIFFS_M = 520;
 /** the two arms of the town: the harbour street with the square at its end, and the promenade */
@@ -253,8 +256,11 @@ export class LakeLand {
   /** the valley the river comes down, and the gap it falls through */
   private riverGround(x: number, z: number, h: number) {
     const { up, along } = this.atFalls(x, z);
-    if (up < -13 || up > RIVER_M || Math.abs(along) > 260) return h;
+    // its banks run right out to the edge of the cliff
+    if (up < -BANKS_OUT_M || up > RIVER_M || Math.abs(along) > 260) return h;
     const edge = Math.abs(along - this.riverBend(up)) - FALLS_HALF_M;
+    // the rock drops away behind the falling water, or it would stick out through it
+    if (up < -LIP_M && edge < 1) return Math.min(h, this.level - 1);
     const bank = edge < 0 ? Math.max(-1.4, edge * 0.6) : edge * mix(0.9, 0.35, smooth(up / 40));
     return mix(h, Math.min(h, this.riverHeight(up) + bank), smooth((RIVER_M - up) / 350) * smooth((260 - Math.abs(along)) / 110));
   }
