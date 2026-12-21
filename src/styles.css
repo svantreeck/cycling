@@ -106,12 +106,10 @@ input[type='range'] { padding: 0; }
 
 /* home */
 .hero { display: flex; gap: 24px; align-items: center; flex-wrap: wrap; }
-.hero-info { flex: 1; min-width: 260px; }
 .hero-name { font-family: var(--serif); font-size: 1.8rem; font-weight: 700; }
 .hero-title { color: var(--accent); font-weight: 700; text-transform: uppercase; letter-spacing: 2px; font-size: 0.85rem; }
 .hero-stats { display: flex; gap: 18px; margin: 8px 0; color: var(--muted); }
 .hero-stats strong { color: var(--text); }
-.home-actions { display: flex; gap: 12px; margin: 12px 0; }
 .connect { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .connect.warn { border-color: var(--danger); }
 
@@ -157,7 +155,6 @@ input[type='range'] { padding: 0; }
 .chip.small { font-size: 0.75rem; padding: 4px 10px; }
 .pill.rungs { letter-spacing: -1px; color: var(--accent); }
 .pill.rungs .dim { color: rgba(255, 255, 255, 0.18); }
-.paused-banner { background: rgba(255, 213, 79, 0.12); border: 1px solid var(--edge); color: var(--text); font-weight: 700; padding: 8px; border-radius: 8px; text-align: center; }
 
 /* profile */
 .tier-gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 10px; }
@@ -197,7 +194,6 @@ input[type='range'] { padding: 0; }
 .levelup-num { font-family: var(--serif); font-size: 5rem; font-weight: 700; line-height: 1; background: linear-gradient(180deg, #fff59d, #ff8f00); -webkit-background-clip: text; background-clip: text; color: transparent; animation: pop 0.6s ease-out; }
 .tier-unlock { background: rgba(255, 231, 166, 0.05); border: 1px solid rgba(255, 213, 79, 0.2); border-radius: 12px; padding: 10px; margin: 10px 0; }
 .big-emoji { font-size: 3rem; }
-.modal-actions { display: flex; gap: 10px; justify-content: flex-end; }
 
 /* avatar fx */
 .av-aura { animation: aura 2.4s ease-in-out infinite; transform-origin: 160px 115px; }
@@ -584,7 +580,6 @@ input[type='range'] { padding: 0; }
 .rv-side > .card { margin: 0; }
 /* portrait tablets: the finish panel can use more of the width */
 @media (orientation: portrait) and (min-width: 700px) { .rv-finish { width: min(620px, calc(100% - 32px)); } }
-.rv-start { padding: 16px; display: flex; flex-direction: column; gap: 12px; }
 .rv-startside > .card { margin: 0; }
 .rv-startline { padding: 0 4px; text-shadow: 0 1px 4px rgba(0, 0, 0, 0.6); }
 /* the route the next ride goes on (Today's ride, Train): three routes, one tap to pick */
@@ -596,9 +591,6 @@ input[type='range'] { padding: 0; }
 .route-chip.on { border-color: var(--gold); background: rgba(255, 213, 79, 0.12); box-shadow: 0 0 0 1px var(--gold) inset; }
 .route-chip.on .route-chip-tag { color: var(--gold); }
 .board-route { margin: 0 0 10px; max-width: 720px; }
-.rv-start-title { margin: 0; font-size: 1.6rem; }
-.rv-start-actions { display: flex; flex-direction: column; gap: 8px; }
-.rv-start-actions .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
 .rv-finish .btn.big { display: inline-flex; align-items: center; justify-content: center; gap: 8px; flex: none; }
 .route-results { margin: 12px 0; padding: 10px 12px; border-radius: 10px; background: rgba(255, 213, 79, 0.06); border: 1px solid var(--edge); display: flex; flex-direction: column; gap: 6px; }
 .route-results-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }

@@ -33,10 +33,3 @@ export function cmToFtIn(cm: number): { ft: number; inch: number } {
   return { ft: Math.floor(total / 12), inch: total % 12 };
 }
 export const ftInToCm = (ft: number, inch: number) => (ft * 12 + inch) * CM_PER_INCH;
-
-/** e.g. 5'10" · 180 lb, or 178 cm · 82 kg */
-export function fmtBody(heightCm: number, weightKg: number, metric: boolean): string {
-  if (metric) return `${Math.round(heightCm)} cm · ${Math.round(weightKg)} kg`;
-  const { ft, inch } = cmToFtIn(heightCm);
-  return `${ft}'${inch}" · ${Math.round(kgToLb(weightKg))} lb`;
-}

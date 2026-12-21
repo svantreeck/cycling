@@ -1,4 +1,4 @@
-import { cmToFtIn, convertSpeed, fmtBody, fmtClimb, ftInToCm, kgToLb, lbToKg, speedLabel } from './units';
+import { cmToFtIn, convertSpeed, fmtClimb, ftInToCm, kgToLb, lbToKg, speedLabel } from './units';
 
 describe('speed units', () => {
   it('converts km/h to mph', () => {
@@ -29,9 +29,5 @@ describe('body units', () => {
   it('converts weight both ways', () => {
     expect(kgToLb(81.65)).toBeCloseTo(180, 0);
     expect(lbToKg(180)).toBeCloseTo(81.65, 2);
-  });
-  it('formats in either system', () => {
-    expect(fmtBody(177.8, 81.65, false)).toBe(`5'10" · 180 lb`);
-    expect(fmtBody(177.8, 81.65, true)).toBe('178 cm · 82 kg');
   });
 });

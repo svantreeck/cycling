@@ -231,8 +231,6 @@ export function readProfile(storage: Storage | undefined = globalThis.localStora
   }
 }
 
-export const loadProfile = (storage: Storage | undefined = globalThis.localStorage): Profile => readProfile(storage).profile;
-
 /** The most recent saved data that couldn't be read, exactly as it was, or null. */
 export function unreadableCopy(storage: Storage | undefined = globalThis.localStorage): string | null {
   try {

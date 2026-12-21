@@ -291,8 +291,6 @@ export function routeAt(r: Route, d: number): RoutePoint {
   return { x: lerp(r.xs), y: r.ys[i] + (yj - r.ys[i]) * t, z: lerp(r.zs), dx, dz, grade: lerp(r.grades) };
 }
 
-export const gradeAt = (r: Route, d: number) => routeAt(r, d).grade;
-
 /** Elevation for the next `spanM` metres from d, in `count` points: the "next 3 km" strip. */
 export function elevationAhead(r: Route, d: number, spanM = 3000, count = 120): { d: number; y: number }[] {
   const out: { d: number; y: number }[] = [];

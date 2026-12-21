@@ -152,7 +152,6 @@ interface GameState {
   hrmConn: 'disconnected' | HrState;
   /** latest heart rate in bpm; null when none has arrived for a few seconds */
   heartRate: number | null;
-  /** road speed in the current virtual gear while free riding (sim mode); null in ERG */
   /** road speed from power and the rider's size (game/physics.ts); null until the trainer sends data */
   virtualKph: number | null;
   /** the trainer is in free-ride simulation, so the virtual gear sets the resistance */

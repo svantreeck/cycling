@@ -38,10 +38,6 @@ export function tierFor(level: number): AvatarTier {
   return t;
 }
 
-export function nextTier(level: number): AvatarTier | undefined {
-  return AVATAR_TIERS.find((t) => t.minLevel > level);
-}
-
 export function unlockedLayers(level: number): Set<CosmeticLayer> {
   const out = new Set<CosmeticLayer>();
   for (const t of AVATAR_TIERS) if (level >= t.minLevel) t.unlocks.forEach((u) => out.add(u));

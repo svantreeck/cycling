@@ -1,6 +1,6 @@
 import { vi } from 'vitest';
 import { hasTrack, saveTrack, TRACKS_KEY } from '../strava/track';
-import { STORAGE_KEY, defaultProfile, importProfile, loadProfile, migrate, readProfile, saveProfile, storageProtected, UNREADABLE_PREFIX, unreadableCopy } from './persistence';
+import { STORAGE_KEY, defaultProfile, importProfile, migrate, readProfile, saveProfile, storageProtected, UNREADABLE_PREFIX, unreadableCopy } from './persistence';
 
 class MemStorage {
   m = new Map<string, string>();
@@ -31,18 +31,18 @@ describe('persistence', () => {
     const p = { ...defaultProfile(), ftp: 275 };
     p.levels.level = 7;
     saveProfile(p, st);
-    expect(loadProfile(st)).toEqual(p);
+    expect(readProfile(st).profile).toEqual(p);
   });
 
   it('fills missing fields from defaults and survives garbage', () => {
     const st = new MemStorage() as unknown as Storage;
     st.setItem(STORAGE_KEY, JSON.stringify({ ftp: 300, levels: { level: 3 } }));
-    const p = loadProfile(st);
+    const p = readProfile(st).profile;
     expect(p.ftp).toBe(300);
     expect(p.levels.level).toBe(3);
     expect(p.levels.totalXp).toBe(0);
     st.setItem(STORAGE_KEY, '{not json');
-    expect(loadProfile(st)).toEqual(defaultProfile());
+    expect(readProfile(st).profile).toEqual(defaultProfile());
   });
 
   it("profiles saved before height and weight get 5'10\", 180 lb and imperial units", () => {
@@ -84,7 +84,7 @@ describe('when saving or reading goes wrong', () => {
     for (const id of ['a', 'b']) saveTrack(track(id), st);
     st.setItem('other', 'x'.repeat(50));
     expect(saveProfile(defaultProfile(), st)).toBe(true);
-    expect(loadProfile(st)).toEqual(defaultProfile());
+    expect(readProfile(st).profile).toEqual(defaultProfile());
     expect(hasTrack('a', st)).toBe(false);
     expect(hasTrack('b', st)).toBe(true);
   });

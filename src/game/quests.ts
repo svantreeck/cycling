@@ -48,7 +48,6 @@ export interface SegmentRecord {
   /** local date (YYYY-MM-DD) of the last completed attempt, for the once-a-day XP */
   lastDoneOn?: string;
 }
-export type ClimbRecord = SegmentRecord;
 
 /** The rider's records, by segment id. */
 export interface SegmentRecords {

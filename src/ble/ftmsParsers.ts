@@ -12,7 +12,6 @@ export const uuid16 = (n: number) => `0000${n.toString(16).padStart(4, '0')}-000
 export const FTMS_SERVICE = uuid16(0x1826);
 export const INDOOR_BIKE_DATA = uuid16(0x2ad2);
 export const FTMS_CONTROL_POINT = uuid16(0x2ad9);
-export const FTMS_FEATURE = uuid16(0x2acc);
 export const CPS_SERVICE = uuid16(0x1818);
 export const CPS_MEASUREMENT = uuid16(0x2a63);
 
@@ -94,7 +93,6 @@ export function parseIndoorBikeData(dv: DataView): IndoorBikeData {
 // ---- Control point -------------------------------------------------------
 
 export const OP_REQUEST_CONTROL = 0x00;
-export const OP_RESET = 0x01;
 export const OP_SET_TARGET_POWER = 0x05;
 export const OP_START = 0x07;
 export const OP_SET_SIMULATION = 0x11;
@@ -102,7 +100,6 @@ export const OP_RESPONSE = 0x80;
 
 export const encodeRequestControl = () => new Uint8Array([OP_REQUEST_CONTROL]);
 export const encodeStart = () => new Uint8Array([OP_START]);
-export const encodeReset = () => new Uint8Array([OP_RESET]);
 
 export function encodeSetTargetPower(watts: number): Uint8Array {
   const buf = new DataView(new ArrayBuffer(3));
