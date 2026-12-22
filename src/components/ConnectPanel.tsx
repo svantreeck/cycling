@@ -7,6 +7,7 @@ import { ZwiftClickController } from '../ble/zwiftClick';
 import { challengeById } from '../game/challenges';
 import { AUTO_RECONNECT_FLAG, isChromeWithFlagOption } from '../ble/remembered';
 import { useGame } from '../store/gameStore';
+import { ClickHint, useClickSides } from './ClickHint';
 
 /** iPhone/iPad, including iPads that report a Mac user agent. */
 const isIOS = () =>
@@ -465,6 +466,7 @@ export function DevicesModal() {
   const waiting = useGame((s) => s.rideWaiting);
   const conn = useGame((s) => s.conn);
   const riding = useGame((s) => !!s.ride);
+  const sides = useClickSides();
   if (!open) return null;
   // came here from a ride's button: once the trainer's connected, the way out is that ride
   const ride = waiting && (waiting.workoutId ? `Start ${challengeById(waiting.workoutId)?.name ?? 'workout'}` : riding ? 'Back to ride' : 'Start free ride');
@@ -476,6 +478,7 @@ export function DevicesModal() {
         <ConnectPanel />
         <div className="modal-foot">
           <button className="btn primary" disabled={connecting} onClick={finish}>
+            {!connecting && <ClickHint action="select" sides={sides} />}
             {connecting ? 'Connecting…' : ride && conn === 'connected' ? ride : 'Done'}
           </button>
           {ride && conn === 'connected' && (

@@ -59,6 +59,8 @@ export const useGame = create<GameState>((set, get) => {
     setDevicesOpen: (devicesOpen, waiting) => set({ devicesOpen, rideWaiting: (devicesOpen && waiting) || null }),
     finishDevices: () => {
       const { rideWaiting, conn } = get();
+      // the trainer's nearly there: wait for it, rather than forget the ride
+      if (rideWaiting && conn === 'connecting') return;
       get().setDevicesOpen(false);
       if (!rideWaiting || conn !== 'connected') return;
       if (rideWaiting.workoutId) return get().startChallenge(rideWaiting.workoutId);

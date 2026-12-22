@@ -106,10 +106,11 @@ export function createControlSlice(set: SetState, get: GetState, { link, steer, 
     toast(on ? 'Paused' : 'Resumed');
   };
 
-  /** A, in order: close a card, undo a skip, open the workout map, start today's workout. */
+  /** A, in order: close a card, press the Devices window's button, undo a skip, open the workout map, start today's workout. */
   const select = () => {
-    const { run, conn, profile, celebrations, outcome, todayPick, ride, lastRide } = get();
+    const { run, conn, profile, celebrations, devicesOpen, outcome, todayPick, ride, lastRide } = get();
     if (celebrations.length) return get().dismissCelebration();
+    if (devicesOpen) return get().finishDevices();
     // after the ride the result sits inside the summary, so A closes both at once
     if (!ride && lastRide) return get().dismissSummary();
     if (outcome) {
@@ -128,8 +129,8 @@ export function createControlSlice(set: SetState, get: GetState, { link, steer, 
 
   /** A held down pauses a workout, or carries on with it. With no workout to pause, it's a slow press. */
   const hold = () => {
-    const { run, celebrations, outcome } = get();
-    if (run && !celebrations.length && !outcome) return pause(!run.snapshot().manualPause);
+    const { run, celebrations, devicesOpen, outcome } = get();
+    if (run && !celebrations.length && !devicesOpen && !outcome) return pause(!run.snapshot().manualPause);
     select();
   };
 
@@ -179,8 +180,9 @@ export function createControlSlice(set: SetState, get: GetState, { link, steer, 
     workoutMap: null,
 
     controllerAction: (a) => {
-      const { workoutMap } = get();
-      if (workoutMap) steerMap(a, workoutMap.pick);
+      const { workoutMap, devicesOpen } = get();
+      // the Devices window opens over the map
+      if (workoutMap && !devicesOpen) steerMap(a, workoutMap.pick);
       else actions[a]();
     },
     openWorkoutMap: (pick = null) => {

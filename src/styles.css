@@ -408,6 +408,7 @@ input[type='range'] { padding: 0; }
 
 /* Zwift Click button pictures beside on-screen controls (only for buttons a connected side has). */
 .click-hint { display: inline-flex; align-items: center; justify-content: center; flex: none; min-width: 20px; height: 20px; padding: 0 4px; border-radius: 10px; background: var(--text); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.5); color: var(--ink); font-size: 0.7rem; font-weight: 800; line-height: 1; vertical-align: middle; }
+.modal-foot .click-hint { margin-right: 7px; }
 .click-hint.shift { min-width: 28px; font-size: 0.95rem; }
 .btn.primary .click-hint { background: var(--ink); color: var(--gold); }
 .click-hint-hold { margin-right: 3px; font-size: 0.62rem; }
