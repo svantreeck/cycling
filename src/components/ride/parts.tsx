@@ -6,7 +6,7 @@ import { lakeFor } from '../../ride3d/lake/land';
 import { railFor, trainNow } from '../../ride3d/rail';
 import { riverFor } from '../../ride3d/river';
 import { gradeColor } from '../../ride3d/guide';
-import { clock, convertDistance, distanceLabel, fmtClimb, type SpeedUnit } from '../../units';
+import { M_PER_MILE, clock, convertDistance, distanceLabel, fmtClimb, type SpeedUnit } from '../../units';
 
 const PATHS = {
   pause: 'M7 5h3v14H7zM14 5h3v14h-3z',
@@ -154,8 +154,12 @@ export function MiniMap({ route, d, kitColor, size = 160 }: { route: Route; d: n
   );
 }
 
-/** The road's height over the next few kilometres, coloured by gradient, with climb arches marked. */
-export function ElevationStrip({ route, d, unit, spanM = 3000, height = 46 }: { route: Route; d: number; unit: SpeedUnit; spanM?: number; height?: number }) {
+/** how far ahead the profile shows (m): a round number in the rider's units, 2 miles or 3 km */
+const profileSpan = (unit: SpeedUnit) => (unit === 'mph' ? 2 * M_PER_MILE : 3000);
+
+/** The road's height over the next 2 miles or 3 km, coloured by gradient, with climb arches marked. */
+export function ElevationStrip({ route, d, unit, height = 46 }: { route: Route; d: number; unit: SpeedUnit; height?: number }) {
+  const spanM = profileSpan(unit);
   // redraw every 10 m: enough for a strip this size
   const from = Math.floor(d / 10) * 10;
   const { pts, lo, hi } = useMemo(() => {

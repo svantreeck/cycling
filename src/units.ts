@@ -8,6 +8,7 @@ const CM_PER_INCH = 2.54;
 const KG_PER_LB = 0.45359237;
 
 const KM_PER_MILE = 1.609344;
+export const M_PER_MILE = KM_PER_MILE * 1000;
 
 export const speedLabel = (u: SpeedUnit) => (u === 'mph' ? 'mph' : 'km/h');
 
