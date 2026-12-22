@@ -163,7 +163,7 @@ export const SCENERY: Record<RouteId, RouteScenery> = {
     flocks: 3,
   },
   // chalk downs: sheep, standing stones, a ruined castle and abbey, vineyards, wind turbines on the ridges and an
-  // observatory near the top of Thornback Hill
+  // observatory at the top of Stargazer Hill and of Thornback Rise
   rolling: {
     points: [
       { kind: 'cafe', d: 300, side: -1, off: 26 },
@@ -184,7 +184,7 @@ export const SCENERY: Record<RouteId, RouteScenery> = {
       { kind: 'stones', d: 7200, side: -1, off: 30 },
       { kind: 'cows', d: 7600, side: 1, off: 42 },
       { kind: 'pond', d: 8000, side: 1, off: 95, size: 42 },
-      { kind: 'observatory', d: 8500, side: -1, off: 28 },
+      { kind: 'stones', d: 8500, side: -1, off: 30 },
       ...turbines([9000, 9120, 9240, 9360], 1, 190),
       { kind: 'flowers', d: 9400, side: -1, off: 40 },
       { kind: 'sheep', d: 9800, side: -1, off: 44 },
@@ -193,7 +193,7 @@ export const SCENERY: Record<RouteId, RouteScenery> = {
       { kind: 'farm', d: 11_000, side: 1, off: 42 },
       { kind: 'vineyard', d: 11_450, side: -1, off: 42 },
       { kind: 'sheep', d: 12_100, side: 1, off: 44 },
-      { kind: 'observatory', d: 12_450, side: -1, off: 28 },
+      { kind: 'observatory', d: 12_800, side: -1, off: 28 },
       { kind: 'abbey', d: 13_000, side: 1, off: 34 },
       { kind: 'windmill', d: 13_600, side: -1, off: 24 },
       { kind: 'orchard', d: 14_000, side: 1, off: 40 },
@@ -221,7 +221,7 @@ export const SCENERY: Record<RouteId, RouteScenery> = {
       { kind: 'horses', d: 7780, side: -1, off: 38 },
       { kind: 'sheep', d: 8200, side: -1, off: 44 },
       { kind: 'orchard', d: 8650, side: 1, off: 40 },
-      { kind: 'stones', d: 8830, side: -1, off: 30 },
+      { kind: 'observatory', d: 8830, side: -1, off: 28 },
       { kind: 'cows', d: 9080, side: -1, off: 42 },
       { kind: 'campsite', d: 9750, side: 1, off: 32 },
       { kind: 'windmill', d: 10_120, side: -1, off: 24 },

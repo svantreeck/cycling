@@ -400,7 +400,7 @@ function BestTimes() {
   return (
     <div className="card best-times">
       <h3>Best times</h3>
-      <p className="muted small">Climbs count from the start arch to the summit, sprints from the green banner to the line, and laps from the start line round to it again, stops included. Beat a best for bonus XP. Your three fastest times are kept.</p>
+      <p className="muted small">Climbs and hills count from the start arch to the top, sprints from the green banner to the line, and laps from the start line round to it again, stops included. Beat a best for bonus XP. Your three fastest times are kept.</p>
       {ROUTE_IDS.map((id) => {
         const route = getRoute(id);
         return (

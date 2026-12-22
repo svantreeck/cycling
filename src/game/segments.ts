@@ -1,5 +1,5 @@
 /**
- * Timed stretches of road: climbs, sprints and the whole lap.
+ * Timed stretches of road: climbs, short hills, sprints and the whole lap.
  *
  * Every kind works the same way: an attempt starts at the start arch and ends at the finish, your three fastest times
  * are kept with their splits, and the first finish of the day and a new best earn XP. What differs between the kinds
@@ -8,7 +8,7 @@
  * A lap is timed alongside the climbs and sprints in it, and stopping doesn't cancel it: its clock runs on (quests.ts).
  */
 
-export type SegmentKind = 'climb' | 'sprint' | 'lap';
+export type SegmentKind = 'climb' | 'hill' | 'sprint' | 'lap';
 
 /** an attempt notes its time at this many evenly spaced points along the segment (plus the start) */
 export const SPLITS = 20;
@@ -35,6 +35,8 @@ export interface SegmentKindInfo {
   /** timed to a tenth of a second, rather than whole seconds */
   tenths: boolean;
   splits: number;
+  /** ridden to a top, so the height left is what counts rather than the distance */
+  uphill: boolean;
   /** an all-out effort: its peak power and speed are worth showing */
   allOut: boolean;
   /** crowds line the road from this far before the finish to this far past it (m) */
@@ -59,9 +61,24 @@ export const SEGMENT_KINDS: Record<SegmentKind, SegmentKindInfo> = {
     bestXp: 50,
     tenths: false,
     splits: SPLITS,
+    uphill: true,
     allOut: false,
     crowd: { beforeM: 140, afterM: 15 },
     say: { start: (name) => `${name}: the climb begins`, firstTry: 'Ride to the summit arch for the time', finished: 'conquered', stopped: 'on a climb' },
+  },
+  // a minute or so, and several to a lap: together they're worth about one climb
+  hill: {
+    label: 'Hill',
+    icon: '⛰',
+    color: '#ff7043',
+    xp: 35,
+    bestXp: 50,
+    tenths: true,
+    splits: SPLITS,
+    uphill: true,
+    allOut: true,
+    crowd: { beforeM: 60, afterM: 12 },
+    say: { start: (name) => `GO! ${name}`, firstTry: 'Hard to the arch at the top', finished: 'conquered', stopped: 'on a hill' },
   },
   sprint: {
     label: 'Sprint',
@@ -71,6 +88,7 @@ export const SEGMENT_KINDS: Record<SegmentKind, SegmentKindInfo> = {
     bestXp: 50,
     tenths: true,
     splits: SPLITS,
+    uphill: false,
     allOut: true,
     crowd: { beforeM: 60, afterM: 12 },
     say: { start: (name) => `GO! ${name}`, firstTry: 'Flat out to the finish line', finished: 'done', stopped: 'in a sprint' },
@@ -84,6 +102,7 @@ export const SEGMENT_KINDS: Record<SegmentKind, SegmentKindInfo> = {
     bestXp: 50,
     tenths: false,
     splits: LAP_SPLITS,
+    uphill: false,
     allOut: false,
     // the start line has its own
     crowd: { beforeM: 0, afterM: 0 },

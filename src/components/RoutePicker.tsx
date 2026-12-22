@@ -3,10 +3,10 @@ import { useGame } from '../store/gameStore';
 import { fmtClimb } from '../units';
 import { dist } from './ride/parts';
 
-/** One line of route facts: loop length, climbing, and the main climb. */
+/** One line of route facts: loop length, climbing, and the main climb or hardest hill. */
 function facts(id: RouteId, unit: 'kmh' | 'mph') {
   const r = getRoute(id);
-  const [climb] = segmentsOf(r, 'climb');
+  const climb = segmentsOf(r, 'climb')[0] ?? segmentsOf(r, 'hill').at(-1);
   const cs = climb ? climbStats(r, climb) : null;
   return `${dist(r.lengthM, unit)} loop · ↑ ${fmtClimb(r.ascentM, unit)}${cs && climb ? ` · ${climb.name} ${dist(cs.lengthM, unit)} at ${cs.avgGrade.toFixed(1)}%` : ''}`;
 }

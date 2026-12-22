@@ -174,7 +174,7 @@ export function ElevationStrip({ route, d, unit, height = 46 }: { route: Route; 
   const x = (m: number) => ((m - from) / spanM) * W;
   const y = (v: number) => height - ((v - lo) / (hi - lo)) * height;
   const laps = (m: number) => [m, m + route.lengthM, m + 2 * route.lengthM].filter((x) => x >= from && x <= from + spanM);
-  const marks = segmentsOf(route, 'climb').flatMap((c) => [c.startM, c.endM].flatMap(laps));
+  const marks = route.segments.filter((s) => SEGMENT_KINDS[s.kind].uphill).flatMap((c) => [c.startM, c.endM].flatMap(laps));
   // sprints: a green band from banner to line
   const sprints = segmentsOf(route, 'sprint').flatMap((s) => [0, route.lengthM, 2 * route.lengthM].map((k) => [s.startM + k, s.endM + k])).filter(([a, b]) => b >= from && a <= from + spanM);
   const label = unit === 'mph' ? `Next ${convertDistance(spanM, unit).toFixed(1)} mi` : `Next ${spanM / 1000} km`;

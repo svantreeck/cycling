@@ -667,11 +667,11 @@ export class World {
     const r = this.route;
     this.arch(0, [r.name.toUpperCase(), r.region], '#1b1430', '#ffd54f');
     for (const s of r.segments) {
-      if (s.kind === 'climb') {
+      if (SEGMENT_KINDS[s.kind].uphill) {
         const { lengthM, avgGrade } = climbStats(r, s);
         this.arch(s.startM, [s.name.toUpperCase(), `${(lengthM / 1000).toFixed(1)} km · ${avgGrade.toFixed(1)}% avg`], '#1b2140', '#ffd54f');
-        this.arch(s.endM, ['SUMMIT', s.name], '#c0392b', '#ffffff');
-        this.beacon(s.endM, SEGMENT_KINDS.climb.color, 60);
+        this.arch(s.endM, [s.kind === 'climb' ? 'SUMMIT' : 'TOP', s.name], '#c0392b', '#ffffff');
+        this.beacon(s.endM, SEGMENT_KINDS[s.kind].color, 60);
       } else {
         this.arch(s.startM, ['SPRINT', s.name], '#17603a', '#ffffff');
         this.arch(s.endM, ['FINISH', s.name], '#111111', '#ffffff', true);

@@ -14,7 +14,7 @@ const kindName = (s: Segment) => `${SEGMENT_KINDS[s.kind].icon} ${SEGMENT_KINDS[
 
 /**
  * Climbs and sprints, under the power readout: a heads-up as one comes near, a 3-2-1 to its start banner, then the
- * clock and how far ahead of or behind your best you are. Sprints count in tenths of a second, climbs in seconds.
+ * clock and how far ahead of or behind your best you are. Sprints and hills count in tenths of a second, climbs in seconds.
  * `compact` (during a workout or ramp test, whose readout comes first): only the clock and gap, on one line, while
  * you're on the segment; the quest log already says when one is coming.
  */
@@ -50,7 +50,7 @@ export function SegmentCue({ route, compact }: { route: Route; compact: boolean 
     const at = lapPos(route, ride.routeD);
     const climb = climbLeft(route, seg, at);
     // on a climb it's the height that counts
-    const left = seg.kind === 'climb' ? `${fmtClimb(climb.gainM, unit)} left at ${gradeLabel(climb.avgGrade)}` : `${dist(seg.endM - at, unit)} to go`;
+    const left = SEGMENT_KINDS[seg.kind].uphill ? `${fmtClimb(climb.gainM, unit)} left at ${gradeLabel(climb.avgGrade)}` : `${dist(seg.endM - at, unit)} to go`;
     if (compact)
       return (
         <div className={`rv-seg compact ${seg.kind}`} role="timer" aria-label={`${seg.name} time`}>
@@ -94,13 +94,15 @@ export function SegmentCue({ route, compact }: { route: Route; compact: boolean 
         </div>
       </div>
     );
+  const { uphill } = SEGMENT_KINDS[s.kind];
+  const climb = climbLeft(route, s, s.startM);
   return (
     <div className={`rv-seg ahead-of ${s.kind}`}>
       <div className="rv-seg-name">
         {kindName(s)} in {dist(ns.toStartM, unit)}: <strong>{s.name}</strong>
       </div>
       <div className="rv-seg-sub">
-        {dist(s.endM - s.startM, unit)} long
+        {dist(s.endM - s.startM, unit)} {uphill ? `at ${gradeLabel(climb.avgGrade)}` : 'long'}
         {rec?.bestSec != null ? ` · best ${segClock(rec.bestSec, s.kind)}` : ' · no time yet'}
       </div>
     </div>

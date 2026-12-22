@@ -31,7 +31,7 @@ function Quest({ done, repeat = false, title, detail, progress, xp }: { done: bo
   );
 }
 
-/** What a climb or sprint is worth now: the day's first finish, then only beating your best. */
+/** What a climb, hill or sprint is worth now: the day's first finish, then only beating your best. */
 function xpOnOffer(kind: SegmentKind, rec: SegmentRecord | undefined, today: string): string {
   const { xp, bestXp } = SEGMENT_KINDS[kind];
   return rec?.lastDoneOn === today && rec.bestSec != null ? `best +${bestXp}` : `${xp} XP`;
@@ -138,7 +138,8 @@ export function QuestLog({ route }: { route: Route }) {
               />
             );
           })}
-          <SprintQuest route={route} />
+          <SeveralQuest route={route} kind="hill" />
+          <SeveralQuest route={route} kind="sprint" />
           <LapQuest route={route} />
           <Quest
             done={false}
@@ -195,12 +196,12 @@ function LapQuest({ route }: { route: Route }) {
   );
 }
 
-/** One quest row for all the route's sprints: the one you're in, or the next, and how many you've done today. */
-function SprintQuest({ route }: { route: Route }) {
+/** One quest row for all the route's sprints, or its hills: the one you're in, or the next, and how many you've done today. */
+function SeveralQuest({ route, kind }: { route: Route; kind: 'sprint' | 'hill' }) {
   const ride = useGame((s) => s.ride)!;
   const records = useGame((s) => s.profile.segments);
   const unit = useGame((s) => s.profile.settings.speedUnit);
-  const ns = nextSegment(route, ride.routeD, 'sprint');
+  const ns = nextSegment(route, ride.routeD, kind);
   if (!ns) return null;
   const s = ns.seg;
   const today = localDate();
@@ -208,34 +209,39 @@ function SprintQuest({ route }: { route: Route }) {
   const at = lapPos(route, ride.routeD);
   const a = ride.quests.attempt;
   const on = ns.on && a?.id === s.id;
-  const sprints = segmentsOf(route, 'sprint');
-  const doneToday = sprints.filter((x) => records[x.id]?.lastDoneOn === today).length;
-  const best = rec?.bestSec != null && <b> · best {segClock(rec.bestSec, 'sprint')}</b>;
+  const all = segmentsOf(route, kind);
+  const doneToday = all.filter((x) => records[x.id]?.lastDoneOn === today).length;
+  const best = rec?.bestSec != null && <b> · best {segClock(rec.bestSec, kind)}</b>;
+  const { label, uphill } = SEGMENT_KINDS[kind];
+  const left = climbLeft(route, s, at);
   return (
     <Quest
-      done={doneToday === sprints.length && !on}
+      done={doneToday === all.length && !on}
       repeat={doneToday > 0}
-      title={`Sprint: ${s.name}`}
+      title={`${label}: ${s.name}`}
       detail={
         <>
           {on ? (
             <>
-              {dist(s.endM - at, unit)} to the line · {segClock(ride.elapsedSec - a!.startSec, 'sprint')}
+              {uphill ? `${fmtClimb(left.gainM, unit)} left at ${gradeLabel(left.avgGrade)}` : `${dist(s.endM - at, unit)} to the line`} · {segClock(ride.elapsedSec - a!.startSec, kind)}
             </>
           ) : ns.on ? (
-            <>Untimed: the clock starts at the banner</>
+            <>Untimed: the clock starts at the {uphill ? 'arch' : 'banner'}</>
           ) : (
             <>Starts in {dist(ns.toStartM, unit)}</>
           )}
           {best}
-          <b>
-            {' '}
-            · {doneToday}/{sprints.length} today
-          </b>
+          {/* the height left takes the room */}
+          {!(on && uphill) && (
+            <b>
+              {' '}
+              · {doneToday}/{all.length} today
+            </b>
+          )}
         </>
       }
       progress={ns.on ? ns.progress : 0}
-      xp={xpOnOffer('sprint', rec, today)}
+      xp={xpOnOffer(kind, rec, today)}
     />
   );
 }

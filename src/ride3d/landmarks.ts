@@ -1129,7 +1129,7 @@ export class Landmarks {
     this.group.add(crown, trunk);
   }
 
-  /** lanterns up the climbs; crowds and bunting at the start line and summits */
+  /** lanterns up the climbs; crowds and bunting at the start line, tops and finishes */
   private buildRoadside() {
     const r = this.o.route;
     const k = new Kit();

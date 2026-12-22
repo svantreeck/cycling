@@ -98,6 +98,12 @@ describe('route quests', () => {
 });
 
 describe('sprints', () => {
+  it("the rollers' three timed hills are together worth about one climb a day", () => {
+    const hills = segmentsOf(getRoute('rolling'), 'hill');
+    expect(hills).toHaveLength(3);
+    expect(Math.abs(hills.length * SEGMENT_KINDS.hill.xp - climb.xp)).toBeLessThanOrEqual(10);
+  });
+
   it('every route has its sprints: 3 on the flat valley, 2 on the rollers, 1 by the big climb', () => {
     expect(segmentsOf(valley, 'sprint')).toHaveLength(3);
     expect(segmentsOf(getRoute('rolling'), 'sprint')).toHaveLength(2);

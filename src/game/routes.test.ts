@@ -79,8 +79,37 @@ describe('routes', () => {
     expect(peak.lengthM).toBeGreaterThan(3000);
     expect(peak.avgGrade).toBeGreaterThan(5);
     expect(peak.avgGrade).toBeLessThan(8);
+    // the rollers: no long climb, but eight short hills steep enough to work on, with easy road after each
+    expect(segmentsOf(rolling, 'climb')).toHaveLength(0);
+    const hills: [number, number][] = [];
+    for (let d = 0, from = -1; d < rolling.lengthM; d += 5) {
+      const up = routeAt(rolling, d).grade > 3;
+      if (up && from < 0) from = d;
+      if (!up && from >= 0) (hills.push([from, d]), (from = -1));
+    }
+    expect(hills).toHaveLength(8);
+    hills.forEach(([a, b], i) => {
+      expect(b - a).toBeGreaterThan(150);
+      expect(b - a).toBeLessThan(400);
+      if (i) expect(a - hills[i - 1][1]).toBeGreaterThan(1000);
+    });
+    // timed: three of them, the last the hardest, and all well short of the lake's climb
+    const gains = segmentsOf(rolling, 'hill').map((h) => climbStats(rolling, h).gainM);
+    expect(gains).toHaveLength(3);
+    expect(Math.max(...gains)).toBe(gains[2]);
+    const [cascade] = segmentsOf(getRoute('lake'), 'climb').map((c) => climbStats(getRoute('lake'), c));
+    expect(gains[2]).toBeLessThan(cascade.gainM * 0.6);
+    expect(cascade.gainM).toBeLessThan(peak.gainM * 0.6);
     expect(ember.ascentM).toBeGreaterThan(rolling.ascentM * 0.8);
     expect(rolling.ascentM).toBeGreaterThan(valley.ascentM * 2);
+  });
+
+  it('keeps every time ever saved under its id, but starts the rollers afresh on their new hills', () => {
+    const ids = (id: 'valley' | 'rolling' | 'emberwood' | 'lake') => [...getRoute(id).segments, getRoute(id).lap].map((s) => s.id);
+    expect(ids('valley')).toEqual(['valley:sprint:millrace-straight', 'valley:sprint:ferry-lane', 'valley:sprint:reedbank-sprint', 'valley:lap']);
+    expect(ids('emberwood')).toEqual(['emberwood:emberpeak', 'emberwood:sprint:cinder-straight', 'emberwood:lap']);
+    expect(ids('lake')).toEqual(['lake:cascade-climb', 'lake:sprint:beach-parade', 'lake:sprint:harbour-street', 'lake:lap']);
+    for (const id of ids('rolling')) expect(id).toMatch(/^rolling-2:/);
   });
 
   it('counts laps and wraps the position', () => {
@@ -111,13 +140,13 @@ describe('routes', () => {
 });
 
 describe('sprints', () => {
-  it.each(ROUTE_IDS)('%s: sprints are short and flat, apart from the climbs and the start line', (id) => {
+  it.each(ROUTE_IDS)('%s: sprints are short and flat, apart from the climbs, the hills and the start line', (id) => {
     const r = getRoute(id);
     for (const s of segmentsOf(r, 'sprint')) {
       expect(s.endM - s.startM).toBeGreaterThanOrEqual(200);
       expect(s.endM - s.startM).toBeLessThanOrEqual(400);
       for (let d = s.startM; d <= s.endM; d += 10) expect(Math.abs(routeAt(r, d).grade)).toBeLessThan(2.5);
-      for (const c of segmentsOf(r, 'climb')) expect(s.endM < c.startM - 200 || s.startM > c.endM + 200).toBe(true);
+      for (const c of [...segmentsOf(r, 'climb'), ...segmentsOf(r, 'hill')]) expect(s.endM < c.startM - 200 || s.startM > c.endM + 200).toBe(true);
       expect(s.startM).toBeGreaterThan(300);
       // far enough for its result to have been read before the lap's comes up
       expect(s.endM).toBeLessThan(r.lengthM - 150);

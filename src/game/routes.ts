@@ -35,8 +35,10 @@ export interface RouteDef {
   path: [number, number, number][] | RoadLine;
   /** how far apart its points are (m) */
   stepM?: number;
-  /** climbs, from the start arch to the summit, and flat stretches to sprint, from the banner to the line */
+  /** climbs and hills, from the start arch to the top, and flat stretches to sprint, from the banner to the line */
   segments: Omit<Segment, 'id'>[];
+  /** goes up when the road changes so much that times from before would be unfair to race: they're then filed apart */
+  edition?: number;
   /** altitude at the start line (m) */
   baseAltM: number;
   /** how big the region's far hills are (1 = normal); its colours are in ride3d/looks.ts and its trees in ride3d/trees.ts */
@@ -67,6 +69,33 @@ export interface Route {
   ascentM: number;
 }
 
+/**
+ * Hollowbrook's hills: hard efforts of 40 to 90 seconds, with two or three easier minutes after each, and all of them
+ * well short of Silvermere's climb. Each goes up by `gainM` from its foot to its top, then down by `fallM` to the dip:
+ * every other one only part of the way, so the next starts higher.
+ * The railway's bridges are in three of the dips and its tunnel is under Thornback Rise (ride3d/rail.ts), and the
+ * sprints are on the level.
+ */
+const ROLLERS = [
+  { foot: 550, top: 820, dip: 1480, gainM: 16, fallM: 10 },
+  { foot: 2150, top: 2480, dip: 3250, gainM: 19, fallM: 25 },
+  { foot: 3720, top: 3960, dip: 4900, gainM: 17, fallM: 9 },
+  { foot: 5150, top: 5500, dip: 6560, gainM: 21, fallM: 29 },
+  // with a sprint along the top
+  { foot: 6950, top: 7210, dip: 8420, gainM: 15, fallM: 8, downFrom: 7760 },
+  { foot: 8500, top: 8850, dip: 9920, gainM: 21, fallM: 28 },
+  { foot: 10_430, top: 10_660, dip: 11_900, gainM: 16, fallM: 8 },
+  { foot: 12_400, top: 12_760, dip: 14_600, gainM: 25, fallM: 33 },
+];
+
+/** the gradient (%) at d that climbs `gainM` between a and b, easing in and out */
+function slope(d: number, a: number, b: number, gainM: number) {
+  const ease = Math.min(120, (b - a) / 4);
+  return ((100 * gainM) / (b - a - ease)) * plateau(d, a, b, ease);
+}
+const rollerGrade = ({ foot, top, dip, gainM, fallM, downFrom = top + 80 }: (typeof ROLLERS)[number], d: number) =>
+  slope(d, foot, top, gainM) - slope(d, downFrom, dip, fallM);
+
 export const ROUTE_DEFS: Record<RouteId, RouteDef> = {
   valley: {
     id: 'valley',
@@ -92,14 +121,9 @@ export const ROUTE_DEFS: Record<RouteId, RouteDef> = {
     id: 'rolling',
     name: 'Hollowbrook Rollers',
     region: 'The Hollowbrook Downs',
-    blurb: 'Short, punchy hills one after another, with Thornback Hill near the end of each lap.',
+    blurb: 'Eight short, steep hills a lap, about a minute each, with time to recover in between. Thornback Rise is the last and the hardest.',
     lengthM: 15_000,
-    grade: (d) =>
-      2.6 * Math.sin((d / 15_000) * Math.PI * 2 * 9) +
-      1.2 * Math.sin((d / 15_000) * Math.PI * 2 * 4 + 0.7) +
-      // Thornback Hill: ~1.3 km at ~5%
-      4.2 * plateau(d, 11_400, 12_700, 200) -
-      4.2 * plateau(d, 12_900, 14_200, 200),
+    grade: (d) => 0.35 * Math.sin((d / 15_000) * Math.PI * 2 * 21) + ROLLERS.reduce((sum, h) => sum + rollerGrade(h, d), 0),
     path: [
       [2, 0.12, 2.2],
       [3, 0.09, 0.3],
@@ -109,8 +133,13 @@ export const ROUTE_DEFS: Record<RouteId, RouteDef> = {
     segments: [
       { kind: 'sprint', name: 'Chalk Lane', startM: 1550, endM: 1850 },
       { kind: 'sprint', name: 'Downs Dash', startM: 7450, endM: 7700 },
-      { kind: 'climb', name: 'Thornback Hill', startM: 11_450, endM: 12_750 },
+      // a short, steep one, a longer one, and the hardest
+      { kind: 'hill', name: 'Chapel Bank', startM: 3720, endM: 3960 },
+      { kind: 'hill', name: 'Stargazer Hill', startM: 8500, endM: 8850 },
+      { kind: 'hill', name: 'Thornback Rise', startM: 12_400, endM: 12_760 },
     ],
+    // since its hills became eight short ones, instead of gentle ones and a long climb
+    edition: 2,
     baseAltM: 110,
     scenery: { hills: 1 },
   },
@@ -182,7 +211,9 @@ export function getRoute(id: RouteId): Route {
 }
 
 /** Saved times are filed under these ids, so they can't change. (Climbs came first, and have no kind in theirs.) */
-function segmentId(route: RouteId, { kind, name }: Omit<Segment, 'id'>) {
+const timesUnder = ({ id, edition }: RouteDef) => (edition ? `${id}-${edition}` : id);
+function segmentId(def: RouteDef, { kind, name }: Omit<Segment, 'id'>) {
+  const route = timesUnder(def);
   const slug = name.toLowerCase().replace(/\s+/g, '-');
   return kind === 'climb' ? `${route}:${slug}` : `${route}:${kind}:${slug}`;
 }
@@ -257,8 +288,8 @@ export function buildRoute(def: RouteDef): Route {
     region: def.region,
     lengthM,
     stepM,
-    segments: def.segments.map((s) => ({ ...s, id: segmentId(def.id, s) })).sort((a, b) => a.startM - b.startM),
-    lap: { kind: 'lap', id: `${def.id}:lap`, name: 'Full lap', startM: 0, endM: lengthM },
+    segments: def.segments.map((s) => ({ ...s, id: segmentId(def, s) })).sort((a, b) => a.startM - b.startM),
+    lap: { kind: 'lap', id: `${timesUnder(def)}:lap`, name: 'Full lap', startM: 0, endM: lengthM },
     waystones,
     xs,
     zs,
