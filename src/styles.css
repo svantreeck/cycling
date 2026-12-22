@@ -459,12 +459,17 @@ input[type='range'] { padding: 0; }
 /* centre readout: no backing, just a dark edge round the letters to hold them against a bright sky */
 .rv-progress { position: absolute; left: 0; right: 0; top: 0; height: 4px; background: rgba(255, 255, 255, 0.1); }
 .rv-progress div { height: 100%; background: linear-gradient(90deg, #ffb36b, #ff7aa8); }
-.rv-centre { position: absolute; top: 3%; left: 50%; transform: translateX(-50%); text-align: center; text-shadow: 0 0 2px rgba(14, 9, 26, 0.8), 0 1px 4px rgba(14, 9, 26, 0.55), 0 2px 16px rgba(14, 9, 26, 0.45); display: flex; flex-direction: column; align-items: center; width: min(460px, 46vw); }
+/* words straight on the scene: a tight dark edge and a soft shadow, rather than anything behind them */
+.rv-hud {
+  --rv-edge: 0 0 2px rgba(14, 9, 26, 0.8), 0 1px 4px rgba(14, 9, 26, 0.55), 0 2px 16px rgba(14, 9, 26, 0.45);
+  --rv-edge-big: 0 0 3px rgba(14, 9, 26, 0.75), 0 2px 8px rgba(14, 9, 26, 0.5), 0 2px 26px rgba(14, 9, 26, 0.4);
+}
+.rv-centre { position: absolute; top: 3%; left: 50%; transform: translateX(-50%); text-align: center; text-shadow: var(--rv-edge); display: flex; flex-direction: column; align-items: center; width: min(460px, 46vw); }
 .rv-lock { position: relative; width: 120px; height: 120px; display: grid; place-items: center; border-radius: 50%; transition: box-shadow 0.4s; }
 .rv-lock.on { box-shadow: 0 0 40px rgba(255, 255, 255, 0.35); }
 .rv-ring { position: absolute; inset: 0; }
 .rv-time { font-size: 1.6rem; font-weight: 800; }
-.rv-watts { font-size: 6rem; font-weight: 900; line-height: 1; letter-spacing: -3px; margin-top: 6px; text-shadow: 0 0 3px rgba(14, 9, 26, 0.75), 0 2px 8px rgba(14, 9, 26, 0.5), 0 2px 26px rgba(14, 9, 26, 0.4); }
+.rv-watts { font-size: 6rem; font-weight: 900; line-height: 1; letter-spacing: -3px; margin-top: 6px; text-shadow: var(--rv-edge-big); }
 .rv-watts span { font-size: 1.4rem; letter-spacing: 0; margin-left: 4px; color: var(--text); }
 .rv-target { font-size: 1.05rem; font-weight: 600; letter-spacing: 1px; }
 .rv-step { margin-top: 6px; font-size: 0.85rem; text-transform: uppercase; letter-spacing: 3px; font-weight: 600; }
@@ -553,10 +558,7 @@ input[type='range'] { padding: 0; }
 .rv-menu hr { border: 0; border-top: 1px solid var(--edge); margin: 6px 4px; width: auto; }
 
 /* toasts, banners, overlays */
-.rv-toast { position: absolute; top: 38%; left: 50%; transform: translateX(-50%); color: #fff; padding: 8px 16px; text-align: center; animation: rv-pop 0.35s ease-out; white-space: nowrap; text-shadow: 0 1px 3px rgba(14, 9, 26, 0.85), 0 2px 14px rgba(14, 9, 26, 0.6); }
-/* no box: a soft shade that fades out behind the words */
-/* only behind the big ones, which have a lot to read */
-.rv-toast.big::before { content: ''; position: absolute; inset: -45% -22%; z-index: -1; background: radial-gradient(ellipse closest-side, rgba(14, 9, 26, 0.62) 0%, rgba(14, 9, 26, 0.36) 50%, transparent 100%); }
+.rv-toast { position: absolute; top: 38%; left: 50%; transform: translateX(-50%); color: #fff; padding: 8px 16px; text-align: center; animation: rv-pop 0.35s ease-out; white-space: nowrap; text-shadow: var(--rv-edge); }
 .rv-toast.big { padding: 12px 22px; }
 /* step tips (First Spin, ramp test warm-up): bottom centre, between the character sheet and the minimap */
 .rv-tip { position: absolute; bottom: 16px; left: 452px; right: 212px; max-width: 520px; margin: 0 auto; display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; animation: rv-in 0.3s ease-out; }
@@ -565,8 +567,9 @@ input[type='range'] { padding: 0; }
 .rv-tip-close { margin-left: auto; flex: none; background: none; border: 0; color: var(--muted); cursor: pointer; width: 36px; height: 36px; margin: -8px -8px -8px 0; display: grid; place-items: center; }
 @media (orientation: portrait), (max-width: 1000px) { .rv-tip { bottom: 170px; left: 16px; right: 16px; } }
 .rv-toast-title { font-weight: 800; letter-spacing: 0.5px; }
-.rv-toast.big .rv-toast-title { font-size: 1.7rem; color: var(--gold); }
-.rv-toast-sub { font-size: 0.95rem; font-weight: 600; margin-top: 2px; }
+.rv-toast.big .rv-toast-title { font-size: 1.7rem; color: var(--gold); text-shadow: var(--rv-edge-big); }
+/* small words over the horizon, sometimes snow: the edge twice over */
+.rv-toast-sub { font-size: 0.95rem; font-weight: 700; margin-top: 2px; text-shadow: 0 0 2px rgba(14, 9, 26, 0.8), var(--rv-edge); }
 @keyframes rv-pop { from { transform: translateX(-50%) scale(0.85); opacity: 0; } }
 .rv-banner { position: absolute; top: 16px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; background: #3a1822; border: 1px solid #7a2e3e; color: #ffd0d0; padding: 8px 8px 8px 16px; border-radius: 12px; font-weight: 700; z-index: 2; }
 .rv-overlay { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(10, 6, 20, 0.45); padding: 16px; overflow: auto; z-index: 3; }
