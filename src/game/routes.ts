@@ -353,3 +353,10 @@ export function climbStats(r: Route, c: Segment) {
   const gainM = routeAt(r, c.endM).y - routeAt(r, c.startM).y;
   return { lengthM, gainM, avgGrade: (gainM / lengthM) * 100 };
 }
+
+/** What's left of a climb from `pos` in the lap, or all of it from before the start: height (m) and average gradient (%). */
+export function climbLeft(r: Route, c: Segment, pos: number) {
+  const from = Math.min(c.endM, Math.max(c.startM, pos));
+  const gainM = Math.max(0, routeAt(r, c.endM).y - routeAt(r, from).y);
+  return { gainM, avgGrade: c.endM > from ? (gainM / (c.endM - from)) * 100 : 0 };
+}

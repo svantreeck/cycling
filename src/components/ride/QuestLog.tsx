@@ -2,11 +2,11 @@ import { useState, type ReactNode } from 'react';
 import { localDate } from '../../dates';
 import { challengeById, isTest } from '../../game/challenges';
 import { LAP_XP, WAYSTONE_XP } from '../../game/quests';
-import { lapPos, lapsDone, nextSegment, segmentsOf, type Route } from '../../game/routes';
+import { climbLeft, lapPos, lapsDone, nextSegment, segmentsOf, type Route } from '../../game/routes';
 import { gapToBest, SEGMENT_KINDS, type SegmentKind, type SegmentRecord } from '../../game/segments';
 import { useGame } from '../../store/gameStore';
-import { clock } from '../../units';
-import { dist, Icon, segClock, segGap } from './parts';
+import { clock, fmtClimb } from '../../units';
+import { dist, gradeLabel, Icon, segClock, segGap } from './parts';
 import { useRunPosition } from './useRunPosition';
 
 /**
@@ -106,6 +106,7 @@ export function QuestLog({ route }: { route: Route }) {
             const onClimb = nc?.seg.id === c.id && nc.on;
             const on = onClimb && ride.quests.attempt?.id === c.id;
             const elapsed = on ? ride.elapsedSec - ride.quests.attempt!.startSec : 0;
+            const left = climbLeft(route, c, onClimb ? at : c.startM);
             const toStart = c.startM > at ? c.startM - at : c.startM + route.lengthM - at;
             return (
               <Quest
@@ -115,7 +116,7 @@ export function QuestLog({ route }: { route: Route }) {
                 detail={
                   on ? (
                     <>
-                      {dist(c.endM - at, unit)} to the summit · {clock(elapsed)}
+                      {fmtClimb(left.gainM, unit)} left at {gradeLabel(left.avgGrade)} · {clock(elapsed)}
                       {rec?.bestSec != null && <b> · best {clock(rec.bestSec)}</b>}
                     </>
                   ) : onClimb ? (
@@ -127,7 +128,7 @@ export function QuestLog({ route }: { route: Route }) {
                     </>
                   ) : (
                     <>
-                      Climb starts in {dist(toStart, unit)}
+                      In {dist(toStart, unit)} · {fmtClimb(left.gainM, unit)} at {gradeLabel(left.avgGrade)}
                       {rec?.bestSec != null && <b> · best {clock(rec.bestSec)}</b>}
                     </>
                   )

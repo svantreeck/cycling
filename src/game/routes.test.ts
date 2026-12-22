@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { climbStats, elevationAhead, facingAt, getRoute, lapPos, lapsDone, nextSegment, ROUTE_IDS, routeAt, segmentsOf } from './routes';
+import { climbLeft, climbStats, elevationAhead, facingAt, getRoute, lapPos, lapsDone, nextSegment, ROUTE_IDS, routeAt, segmentsOf } from './routes';
 import { LAKE_AT, lakeD, SQUARE } from './lakeLoop';
 
 describe('routes', () => {
@@ -14,6 +14,25 @@ describe('routes', () => {
     const b = routeAt(r, 1234 + r.lengthM * 3);
     expect(b.x).toBeCloseTo(a.x, 3);
     expect(b.y).toBeCloseTo(a.y, 3);
+  });
+
+  it('says how much of a climb is left, and how steep it is from here', () => {
+    const r = getRoute('lake');
+    const [c] = segmentsOf(r, 'climb');
+    const whole = climbStats(r, c);
+    for (const pos of [0, c.startM]) {
+      expect(climbLeft(r, c, pos).gainM).toBeCloseTo(whole.gainM, 5);
+      expect(climbLeft(r, c, pos).avgGrade).toBeCloseTo(whole.avgGrade, 5);
+    }
+    let last = whole.gainM;
+    for (let d = c.startM + 20; d < c.endM; d += 20) {
+      const { gainM } = climbLeft(r, c, d);
+      expect(gainM).toBeLessThan(last);
+      last = gainM;
+    }
+    // it finishes steeper than it starts
+    expect(climbLeft(r, c, c.endM - 200).avgGrade).toBeGreaterThan(whole.avgGrade + 1);
+    expect(climbLeft(r, c, c.endM)).toEqual({ gainM: 0, avgGrade: 0 });
   });
 
   it.each(ROUTE_IDS)('a rider on %s turns smoothly, the way the road goes', (id) => {
