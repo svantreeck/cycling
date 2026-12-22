@@ -40,6 +40,8 @@ export const CYL12 = cyl(12);
 export const CONE4 = new THREE.ConeGeometry(0.5 * Math.SQRT2, 1, 4).rotateY(Math.PI / 4).translate(0, 0.5, 0);
 export const CONE8 = new THREE.ConeGeometry(0.5, 1, 8).translate(0, 0.5, 0);
 export const BLOB = new THREE.IcosahedronGeometry(0.5, 1);
+/** a round treetop, smoother than a BLOB */
+export const LEAFY = new THREE.IcosahedronGeometry(0.5, 2);
 export const ROCK = new THREE.IcosahedronGeometry(0.5, 0);
 /** a bike wheel, upright in the x–y plane */
 export const WHEEL = new THREE.TorusGeometry(0.34, 0.035, 4, 14);
@@ -89,7 +91,12 @@ export class Kit {
     this.c.set(color);
     const n = g.getAttribute('position').count;
     const col = new Float32Array(n * 3);
-    for (let i = 0; i < n; i++) col.set([this.c.r, this.c.g, this.c.b], i * 3);
+    const { r, g: gr, b } = this.c;
+    for (let i = 0; i < n * 3; i += 3) {
+      col[i] = r;
+      col[i + 1] = gr;
+      col[i + 2] = b;
+    }
     g.setAttribute('color', new THREE.BufferAttribute(col, 3));
     this.geos.push(g);
   }

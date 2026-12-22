@@ -1,0 +1,72 @@
+import * as THREE from 'three';
+import { GTAOShader } from 'three/addons/shaders/GTAOShader.js';
+import { CloudShadow } from './cloudShadow';
+import { shadeShader, small, tagSmall } from './effects';
+import { LOOK } from './looks';
+import { Reflections } from './reflections';
+import { extend, type Shader } from './shaders';
+import { waterMaterial } from './water';
+import { Wind } from './wind';
+
+/** a material's shader, as three.js would hand it over and get it back */
+function shaderOf(mat: THREE.Material, lib: { vertexShader: string; fragmentShader: string }) {
+  const sh = { uniforms: {}, vertexShader: lib.vertexShader, fragmentShader: lib.fragmentShader } as Shader;
+  mat.onBeforeCompile(sh, null as unknown as THREE.WebGLRenderer);
+  return sh;
+}
+
+it('changes a shader on top of earlier changes, and can leave one out again', () => {
+  const live = { on: true };
+  const mat = new THREE.MeshLambertMaterial();
+  const plain = mat.customProgramCacheKey();
+  extend(mat, 'one', (sh) => (sh.vertexShader += ' one'));
+  extend(mat, 'two', (sh) => (sh.vertexShader += ' two'), live);
+  const both = mat.customProgramCacheKey();
+  expect(shaderOf(mat, { vertexShader: 'v', fragmentShader: 'f' }).vertexShader).toBe('v one two');
+  live.on = false;
+  expect(shaderOf(mat, { vertexShader: 'v', fragmentShader: 'f' }).vertexShader).toBe('v one');
+  // three.js would mix up the shaders of materials with the same key
+  expect(new Set([plain, both, mat.customProgramCacheKey()]).size).toBe(3);
+});
+
+// these are written into three.js's own shaders, whose text may change when it's updated
+describe('what we add to the shaders of three.js', () => {
+  it('has a place for the shadows of the clouds', () => {
+    const shadow = new CloudShadow({ glsl: '', uniforms: {}, base: 700, thick: 600 }, new THREE.Vector3(0, 0.5, 0.86));
+    const mesh = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshLambertMaterial());
+    shadow.fallOn(mesh);
+    // once is enough
+    const key = mesh.material.customProgramCacheKey();
+    shadow.fallOn(mesh);
+    expect(mesh.material.customProgramCacheKey()).toBe(key);
+    expect(shaderOf(mesh.material, THREE.ShaderLib.lambert).fragmentShader).toMatch(/float sunThrough[^]*directLight\.color \*= sunThrough/);
+  });
+
+  it('has a place for the wind, in the shadows of the trees too', () => {
+    const wind = new Wind();
+    expect(shaderOf(wind.tree(new THREE.MeshLambertMaterial()), THREE.ShaderLib.lambert).vertexShader).toMatch(/vec2 breeze[^]*breeze\( instanceMatrix/);
+    expect(shaderOf(wind.tree(new THREE.MeshDepthMaterial()), THREE.ShaderLib.depth).vertexShader).toMatch(/vec2 breeze[^]*breeze\( instanceMatrix/);
+  });
+
+  it('has a place for reflections in water, but none on low graphics', () => {
+    const water = { speed: 1, dusk: false, clock: { value: 0 } };
+    const shining = shaderOf(waterMaterial({ ...water, reflections: new Reflections(LOOK.lake.day, false) }), THREE.ShaderLib.phong);
+    expect(shining.vertexShader).toMatch(/vAt = /);
+    expect(shining.fragmentShader).toMatch(/vec3 reflected\([^]*outgoingLight = mix\([^]*reflected\( ?vAt/);
+    expect(shaderOf(waterMaterial(water), THREE.ShaderLib.phong).fragmentShader).not.toMatch(/reflected\( ?vAt/);
+  });
+
+  it('has a place for small things to shade only what they nearly touch, on either side', () => {
+    expect(shadeShader(GTAOShader.fragmentShader).match(/(?<=cosHorizons\.)[xy](?=\) sampleCosHorizon = mix\()/g)).toEqual(['x', 'y']);
+    // and to look another way each frame, for the average
+    expect(shadeShader(GTAOShader.fragmentShader)).toMatch(/uniform float uTurn;[^]*tangent = normalize\(vec3\(mat2\(cos\(uTurn/);
+    const live = { on: true };
+    const [person, tree] = [small(new THREE.MeshLambertMaterial()), new THREE.MeshLambertMaterial()];
+    for (const m of [person, tree]) tagSmall(new THREE.Mesh(new THREE.BufferGeometry(), m), live);
+    const seeThrough = (m: THREE.Material) => /gl_FragColor\.a = 0\.0/.test(shaderOf(m, THREE.ShaderLib.lambert).fragmentShader);
+    expect([person, tree].map(seeThrough)).toEqual([true, false]);
+    // with the effects off nothing puts it back, and the page would show through
+    live.on = false;
+    expect(seeThrough(person)).toBe(false);
+  });
+});

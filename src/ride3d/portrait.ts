@@ -83,7 +83,7 @@ export class Portrait {
   ) {
     studio ??= new Studio();
     this.to = canvas.getContext('2d')!;
-    this.rider = new RiderModel(kitColor, level, false);
+    this.rider = new RiderModel(kitColor, level);
     this.rider.nod(NOD[mood]);
     this.rider.update(1, (STILL_CRANK / (Math.PI * 2)) * 60, 0);
   }

@@ -7,7 +7,7 @@
  *
  * The 3D scene (and three.js) loads lazily. Without WebGL the ride runs over the flat dusk backdrop instead.
  */
-import { lazy, Suspense, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { useGame } from '../../store/gameStore';
 import { hasWebGL } from '../../webgl';
 import { ClickHint, useClickSides } from '../ClickHint';
@@ -17,8 +17,25 @@ import { TodayCard } from '../TodayCard';
 import { OutcomeCard } from '../OutcomeCard';
 import { RideSummaryCard } from '../RideSummary';
 import { RideHud } from './RideHud';
+import { WorldLoading } from './WorldLoading';
 
-const RideScene = lazy(() => import('../../ride3d/RideScene'));
+const loadScene = () => import('../../ride3d/RideScene');
+const RideScene = lazy(loadScene);
+
+/** Fetch the 3D view once the page has nothing better to do, so the Ride tab needn't wait for it. */
+export function useSceneSoon() {
+  useEffect(() => {
+    // if it fails, opening the tab tries again
+    const get = () => void (hasWebGL() && loadScene().catch(() => {}));
+    // Safari has no idle callback
+    if (!window.requestIdleCallback) {
+      const t = setTimeout(get, 1500);
+      return () => clearTimeout(t);
+    }
+    const id = requestIdleCallback(get, { timeout: 4000 });
+    return () => cancelIdleCallback(id);
+  }, []);
+}
 
 export function RideView({ hidden }: { hidden: boolean }) {
   const ride = useGame((s) => s.ride);
@@ -31,7 +48,7 @@ export function RideView({ hidden }: { hidden: boolean }) {
   return (
     <div className={`rideview ${ride ? 'riding' : ''}`} hidden={hidden}>
       {webgl && !failed ? (
-        <Suspense fallback={<div className="rv-loading">Building the world…</div>}>
+        <Suspense fallback={<WorldLoading routeId={shown} share={0} doing="" done={false} />}>
           <RideScene routeId={shown} active={!hidden} onFail={() => setFailed(true)} />
         </Suspense>
       ) : (

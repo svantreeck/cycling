@@ -1,5 +1,7 @@
 /** Water: the river, its lakes and Silvermere. */
 import * as THREE from 'three';
+import { REFLECT, type Reflections } from './reflections';
+import { extend } from './shaders';
 
 /** the time in seconds, shared with the shaders; keep `value` up to date and the water moves */
 export interface Clock {
@@ -8,9 +10,9 @@ export interface Clock {
 
 /**
  * Water with streaks of light and shade drifting along it at `speed` m/s. Each point carries `flow`: metres along the
- * stream and across it, and 0 in the middle to 1 at the edge.
+ * stream and across it, and 0 in the middle to 1 at the edge. With `reflections` it also mirrors what's around it.
  */
-export function waterMaterial({ speed, dusk, clock, color = dusk ? '#5c7690' : '#4a94bd' }: { speed: number; dusk: boolean; clock: Clock; color?: string }) {
+export function waterMaterial({ speed, dusk, clock, color = dusk ? '#5c7690' : '#4a94bd', reflections }: { speed: number; dusk: boolean; clock: Clock; color?: string; reflections?: Reflections }) {
   const mat = new THREE.MeshPhongMaterial({ color, specular: dusk ? '#ff9f68' : '#8fb4c4', shininess: 60 });
   const shallow = new THREE.Color(dusk ? '#8c9a9c' : '#74b7bb');
   mat.onBeforeCompile = (sh) => {
@@ -50,8 +52,41 @@ float resolved(vec2 p) { return 1.0 - smoothstep(0.25, 0.8, max(length(dFdx(p)),
   };
   // each speed is a shader of its own
   mat.customProgramCacheKey = () => `water ${speed}`;
+  mat.userData.water = true;
+  if (reflections) extend(mat, 'reflecting', (sh) => {
+    reflections.addTo(sh);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vAt;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvAt = (modelMatrix * vec4(position, 1.0)).xyz;');
+    sh.fragmentShader = sh.fragmentShader
+      // after the functions above
+      .replace('uniform vec3 uShallow;', `uniform vec3 uShallow;\nvarying vec3 vAt;\n${REFLECT}`)
+      .replace('#include <envmap_fragment>', shining(speed));
+  }, reflections.live);
   return mat;
 }
+
+/** Each triangle of the surface rocks to and fro, so what's in it breaks up, and flashes when it catches the sun. */
+const shining = (speed: number) => /* glsl */ `
+{
+  vec3 look = normalize(vAt - cameraPosition);
+  vec2 pa = vFlow.xy / vec2(5.0, 1.5) - vec2(uTime * ${(speed / 5).toFixed(3)}, 0.0);
+  float turn = facet(pa) * 6.283;
+  vec2 tilt = 0.028 * resolved(pa) * vec2(sin(turn + uTime * 0.9), cos(turn * 3.0 + uTime * 0.7));
+  float facing = clamp(dot(-look, normalize(vec3(tilt.x, 1.0, tilt.y))), 0.0, 1.0);
+  // the flatter you look along it the more it mirrors, but less over the shallows, where the bed shows
+  float mirrors = (0.06 + 0.76 * pow(1.0 - facing, 4.0)) * (1.0 - 0.4 * smoothstep(0.55, 1.0, vFlow.z));
+  outgoingLight = mix(outgoingLight - reflectedLight.directSpecular, reflected(vAt, look, tilt), mirrors);
+
+  // how steeply a ripple here has to lean to show you the sun, and so how many do
+  vec3 between = normalize(uSunDir - look);
+  float share = exp(-dot(between.xz, between.xz) / (between.y * between.y) * 26.0);
+  vec2 pg = vFlow.xy / vec2(1.5, 0.6);
+  float flash = fract(facet(pg) + uTime * 0.23);
+  float glint = mix(share * 0.3, step(1.0 - share * 0.42, flash), resolved(pg));
+  // none in the shade, of a cloud or anything else
+  float sunlit = reflectedLight.directDiffuse.g * PI / max(0.0001, diffuseColor.g * sunLights[0].color.g * uSunDir.y);
+  glint *= smoothstep(0.35, 0.95, sunlit);
+  outgoingLight = mix(outgoingLight, uSun * 1.08, 0.85 * glint);
+}`;
 
 /** A level surface of it. `pos` and `flow` have three numbers for each point, `idx` three points for each triangle. */
 export function waterSurface(pos: number[], flow: number[], idx: number[], mat: THREE.Material, shadows: boolean) {

@@ -7,8 +7,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { getRoute, type RouteId } from '../game/routes';
 import { zoneFor } from '../game/zones';
+import { WorldLoading } from '../components/ride/WorldLoading';
+import type { GraphicsQuality } from '../settings';
 import { useGame } from '../store/gameStore';
 import { Ghost } from './ghost';
+import { cheaper, slowFrameSec, type Quality } from './quality';
 import { TRAIL_FADE_M, World } from './world';
 import { GuideEaser, guideAhead, type TrailPt, type GuideSeg } from './guide';
 
@@ -18,9 +21,11 @@ const lastDrawn = new Map<RouteId, number>();
 const TRAIL_STEP_M = 2;
 /** predict at most this far past the last sample (s), in case they stop coming */
 const PREDICT_MAX_S = 1.5;
-/** Auto graphics: drop to low when frames average slower than this (s) */
-const SLOW_FRAME_S = 1 / 28;
+/** Auto graphics: wait this long before judging the frames, while shaders compile */
 const SETTLE_MS = 4000;
+/** the lighting effects were too slow on this device: scenes built later, for another route or sky, go without */
+let effectsTooSlow = false;
+const startAt = (g: GraphicsQuality): Quality => (g !== 'auto' ? g : effectsTooSlow ? 'high' : 'ultra');
 /** with no ride on, or paused, draw about 30 times a second: less heat and battery (just under 1/30 s, as frames never land exactly) */
 const IDLE_FRAME_MS = 30;
 /** while riding, every other frame on a 120 Hz screen (8.3 ms apart), and every frame on a 60 Hz one */
@@ -39,6 +44,7 @@ interface Props {
 export default function RideScene({ routeId, active, onFail }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [world, setWorld] = useState<World | null>(null);
+  const [loading, setLoading] = useState({ share: 0, doing: '', done: false });
   const sky = useGame((s) => s.profile.settings.sky);
   const graphics = useGame((s) => s.profile.settings.graphics);
   const camera = useGame((s) => s.profile.settings.camera);
@@ -47,10 +53,17 @@ export default function RideScene({ routeId, active, onFail }: Props) {
   const failRef = useRef(onFail);
   failRef.current = onFail;
 
-  // the world is rebuilt only for a new route or sky; everything else changes on the live one
+  // the world is rebuilt only for a new route, sky or level of detail; everything else changes on the live one
   useEffect(() => {
     const canvas = canvasRef.current!;
     const { settings, cosmetics, levels } = useGame.getState().profile;
+    let gone = false;
+    const fail = (e: unknown) => {
+      if (gone) return;
+      console.warn('3D view unavailable', e);
+      failRef.current();
+    };
+    setLoading({ share: 0, doing: '', done: false });
     let w: World;
     try {
       w = new World(canvas, getRoute(routeId), {
@@ -58,12 +71,10 @@ export default function RideScene({ routeId, active, onFail }: Props) {
         camera: settings.camera,
         kitColor: cosmetics.kitColor,
         level: levels.level,
-        quality: settings.graphics === 'low' ? 'low' : 'high',
+        quality: startAt(settings.graphics),
       });
     } catch (e) {
-      console.warn('3D view unavailable', e);
-      failRef.current();
-      return;
+      return fail(e);
     }
     const resize = () => w.resize(canvas.clientWidth, canvas.clientHeight);
     resize();
@@ -74,20 +85,18 @@ export default function RideScene({ routeId, active, onFail }: Props) {
       failRef.current();
     };
     canvas.addEventListener('webglcontextlost', lost);
-    setWorld(w);
+    w.load((share, doing) => !gone && setLoading({ share, doing, done: false }), () => gone).then((ready) => ready && setWorld(w), fail);
     return () => {
+      gone = true;
       ro.disconnect();
       canvas.removeEventListener('webglcontextlost', lost);
       setWorld(null);
       w.dispose();
     };
-  }, [routeId, sky]);
+  }, [routeId, sky, graphics]);
 
   useEffect(() => world?.setCamera(camera), [world, camera]);
   useEffect(() => world?.setRider(kitColor, level), [world, kitColor, level]);
-  useEffect(() => {
-    if (world && graphics === 'low') world.setQuality('low');
-  }, [world, graphics]);
 
   // the frame loop, only while the ride tab is showing
   useEffect(() => {
@@ -195,20 +204,37 @@ export default function RideScene({ routeId, active, onFail }: Props) {
         ghost: ride ? ghost.step({ dt, route, d, v, sec, attempt: ride.quests.attempt, lap: ride.quests.lap, records: s.profile.segments, on: s.profile.settings.ghost }) : null,
       });
 
+      if (first) {
+        first = false;
+        setLoading((l) => ({ ...l, share: 1, done: true }));
+      }
+
       // judge 240 frames at a time, skipping the first few seconds while shaders compile, and idle ones, slow on purpose
-      if (!idle && s.profile.settings.graphics === 'auto' && world.quality === 'high' && now - startedAt > SETTLE_MS) {
+      if (!idle && s.profile.settings.graphics === 'auto' && now - settleFrom > SETTLE_MS) {
         slowSum += dt;
         if (++slowN === 240) {
-          if (slowSum / slowN > SLOW_FRAME_S) world.setQuality('low');
+          const { quality } = world.detail;
+          const next = slowSum / slowN > slowFrameSec(quality) ? cheaper(world.detail, window.devicePixelRatio) : null;
+          if (next) {
+            if (quality === 'ultra') effectsTooSlow = true;
+            world.setDetail(next);
+            settleFrom = now;
+          }
           slowSum = 0;
           slowN = 0;
         }
       }
     };
-    const startedAt = performance.now();
+    let settleFrom = performance.now();
+    let first = true;
     raf = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(raf);
   }, [world, active, routeId]);
 
-  return <canvas ref={canvasRef} className="rv-canvas" />;
+  return (
+    <>
+      <canvas ref={canvasRef} className="rv-canvas" />
+      <WorldLoading routeId={routeId} {...loading} />
+    </>
+  );
 }

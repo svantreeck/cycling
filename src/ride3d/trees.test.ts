@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { ROUTE_IDS } from '../game/routes';
-import { Forest, FULL_LOW_M, FULL_M, pickWood, TREE_KINDS, WOODS, type TreeSpec } from './trees';
+import { Forest, FULL_LOW_M, FULL_M, pickWood, Thicket, TREE_KINDS, WOODS, type TreeSpec } from './trees';
 
 /** a tree every 5 m along x, of each kind in turn */
 const row = (n: number): TreeSpec[] =>
@@ -51,7 +51,21 @@ it('keeps the simple versions cheap: there are thousands of them', () => {
   const tris = (full: boolean) =>
     (f.group.children as THREE.InstancedMesh[]).filter((m) => m.castShadow === full).map((m) => m.geometry.getAttribute('position').count / 3);
   expect(Math.max(...tris(false))).toBeLessThanOrEqual(80);
-  expect(Math.max(...tris(true))).toBeLessThanOrEqual(400);
+  expect(Math.max(...tris(true))).toBeLessThanOrEqual(560);
+});
+
+it('keeps round tops and evergreens out of each other, but lets a wood of one sort grow together', () => {
+  const t = new Thicket();
+  t.add(0, 0, 5, false);
+  // plenty of room, a squeeze, and none; on every side, whichever square it falls in
+  for (const [x, z] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+    expect(t.fit(x * 12, z * 12, 4, true)).toBe(1);
+    const tight = t.fit(x * 8.4, z * 8.4, 4, true);
+    expect(tight).toBeCloseTo(0.75);
+    expect(5 + tight * 4).toBeLessThan(8.4);
+    expect(t.fit(x * 6, z * 6, 4, true)).toBe(0);
+    expect(t.fit(x * 2, z * 2, 4, false)).toBe(1);
+  }
 });
 
 describe.each(ROUTE_IDS)('%s woods', (id) => {

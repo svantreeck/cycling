@@ -451,7 +451,26 @@ input[type='range'] { padding: 0; }
 .rideview[hidden] { display: none; }
 .rideview.riding { z-index: 20; }
 .rv-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-.rv-loading { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); letter-spacing: 2px; text-transform: uppercase; font-size: 0.8rem; }
+/* while a route's world is built: there at once, and fading away over the finished scene */
+.rv-loading { position: absolute; inset: 0; display: grid; place-items: center; padding: 76px 16px 16px; pointer-events: none; background: linear-gradient(180deg, #14153a 0%, #241a46 38%, #4a2a58 70%, #7a4060 100%); }
+.rv-loading.done { opacity: 0; visibility: hidden; transition: opacity 0.6s ease-out, visibility 0s 0.6s; }
+.rv-loading-card { width: min(420px, 100%); text-align: center; }
+.rv-loading-name { font-size: 1.7rem; font-weight: 800; letter-spacing: -0.3px; margin: 4px 0 14px; }
+.rv-loading-road { position: relative; overflow: hidden; height: 84px; border-bottom: 2px solid rgba(255, 213, 79, 0.35); }
+.rv-loading-road svg { display: block; width: 100%; height: 84px; fill: rgba(246, 236, 214, 0.16); }
+.rv-loading-fill { position: absolute; inset: 0; overflow: hidden; }
+.rv-loading-fill, .rv-loading-fill > div { transition: transform 0.45s linear; will-change: transform; }
+.rv-loading-fill svg { fill: var(--gold); }
+.rv-loading-doing { margin-top: 12px; color: var(--muted); font-size: 0.9rem; }
+/* clear of the start and finish panels, which take the left side, or on a phone nearly all of it */
+@media (min-width: 900px) { .rideview:not(.riding) .rv-loading { padding-left: 492px; } }
+@media (max-width: 899px) {
+  .rideview:not(.riding) .rv-loading { place-items: end center; z-index: 1; background: none; }
+  .rideview:not(.riding) .rv-loading-card { padding: 10px 14px; background: #1b1329; border: 1px solid var(--edge); border-radius: var(--radius); }
+  .rideview:not(.riding) .rv-loading-name { font-size: 1.1rem; margin: 0 0 6px; }
+  .rideview:not(.riding) .rv-loading-road, .rideview:not(.riding) .rv-loading-road svg { height: 40px; }
+  .rideview:not(.riding) .rv-loading-doing { margin-top: 6px; }
+}
 .rv-flat { position: absolute; inset: 0; display: grid; place-items: center; padding-top: 10vh; }
 .rv-hud { position: absolute; inset: 0; pointer-events: none; font-variant-numeric: tabular-nums; }
 .rv-hud > * { pointer-events: auto; }
@@ -673,6 +692,7 @@ input[type='range'] { padding: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
   .rv-quest-flash { animation: none; opacity: 0.6; }
+  .rv-loading.done { transition: none; }
   .rv-toast, .rv-sheet, .rv-crack, .rv-done.end, .rv-tip, .rv-seg-count { animation: none; }
 }
 .rv-finish > .btn.big { position: sticky; bottom: 0; box-shadow: 0 -8px 24px rgba(10, 6, 20, 0.6), 0 2px 0 #b27d12; }

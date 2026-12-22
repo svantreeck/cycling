@@ -7,6 +7,7 @@
  */
 import * as THREE from 'three';
 import { unlockedLayers } from '../game/avatarTiers';
+import { asLight } from './lights';
 import { Batch, limb, loft, placeLimb, v, type Ring } from './riderParts';
 
 const X = v(1, 0, 0);
@@ -111,7 +112,7 @@ export class RiderModel {
   private hipY: number;
 
   /** `plain` leaves out the glow, wings and sparkles (for the ghost) */
-  constructor(kitColor: string, level: number, shadows: boolean, plain = false) {
+  constructor(kitColor: string, level: number, plain = false) {
     const has = new Set(unlockedLayers(level));
     if (plain) for (const l of ['aura', 'wings', 'sparkle'] as const) has.delete(l);
     const tt = has.has('ttBike');
@@ -141,11 +142,11 @@ export class RiderModel {
     const hips = v(0, this.hipY, -0.2);
     const shoulder = tt ? v(0, 1.2, 0.32) : v(0, 1.33, 0.2);
 
-    this.buildWheels({ tt, deep, rim: goldTrim ? gold : kitDark, disc: kitDark, frame, black, metal, white, trim: goldTrim ? white : trim }, shadows);
-    this.buildBike({ tt, frame, black, metal, white, light, kit, ring: goldTrim ? gold : black }, shadows);
+    this.buildWheels({ tt, deep, rim: goldTrim ? gold : kitDark, disc: kitDark, frame, black, metal, white, trim: goldTrim ? white : trim });
+    this.buildBike({ tt, frame, black, metal, white, light, kit, ring: goldTrim ? gold : black });
     this.group.add(this.torso);
-    this.buildBody(hips, shoulder, { tt, jersey, kit, seam, shorts, skin, black, trim, polka }, shadows);
-    this.buildHead(shoulder.clone().add(v(0, 0.145, 0.115)), { has, kit, skin, hair, black, white, shell: goldTrim ? gold : kit, trim: goldTrim ? white : trim }, shadows);
+    this.buildBody(hips, shoulder, { tt, jersey, kit, seam, shorts, skin, black, trim, polka });
+    this.buildHead(shoulder.clone().add(v(0, 0.145, 0.115)), { has, kit, skin, hair, black, white, shell: goldTrim ? gold : kit, trim: goldTrim ? white : trim });
 
     for (const side of [-1, 1]) {
       const thigh = new THREE.Group();
@@ -156,13 +157,13 @@ export class RiderModel {
         .add(shorts, limb([[-0.06, 0.05], [0, 0.074], [0.2, 0.079, 0.006], [0.5, 0.071, 0.006], [0.74, 0.06]], 10))
         .add(polka ? trim : kit, limb([[0.69, 0.0635], [0.74, 0.0615]], 10))
         .add(skin, limb([[0.72, 0.056], [0.9, 0.05], [1, 0.05, -0.004], [1.07, 0.034]], 10))
-        .build(thigh, shadows);
+        .build(thigh);
       new Batch()
         .add(skin, limb([[-0.04, 0.036], [0.04, 0.047], [0.2, 0.053, 0.012], [0.34, 0.053, 0.016], [0.52, 0.043, 0.01], [0.74, 0.032, 0.002]], 10))
         .add(white, limb([[0.66, 0.0375, 0.004], [0.8, 0.034, 0.001], [1, 0.034]], 10))
         .add(trim === white ? kit : trim, limb([[0.69, 0.0385, 0.004], [0.73, 0.037, 0.003]], 10))
-        .build(shin, shadows);
-      this.buildShoe(foot, { side, white, black, metal, trim: trim === white ? kit : trim }, shadows);
+        .build(shin);
+      this.buildShoe(foot, { side, white, black, metal, trim: trim === white ? kit : trim });
       this.group.add(thigh, shin, foot);
       this.legs.push({ thigh, shin, foot, side });
     }
@@ -190,14 +191,13 @@ export class RiderModel {
         wing.rotation.x = tt ? -0.9 : -0.55;
         pivot.add(wing);
         pivot.userData.side = side;
-        wing.castShadow = shadows;
         this.torso.add(pivot);
         this.wings.push(pivot);
       }
     }
     if (has.has('sparkle')) {
       this.sparkles = new THREE.Group();
-      const sparkMat = new THREE.MeshBasicMaterial({ color: '#fffde7', fog: false });
+      const sparkMat = asLight(new THREE.MeshBasicMaterial({ color: '#fffde7', fog: false }));
       const geo = new THREE.OctahedronGeometry(0.035);
       for (let i = 0; i < 18; i++) {
         const m = new THREE.Mesh(geo, sparkMat);
@@ -210,7 +210,7 @@ export class RiderModel {
     this.update(0, 0, 0);
   }
 
-  private buildWheels(m: { tt: boolean; deep: boolean } & Record<'rim' | 'disc' | 'frame' | 'black' | 'metal' | 'white' | 'trim', THREE.Material>, shadows: boolean) {
+  private buildWheels(m: { tt: boolean; deep: boolean } & Record<'rim' | 'disc' | 'frame' | 'black' | 'metal' | 'white' | 'trim', THREE.Material>) {
     for (const at of [REAR, FRONT]) {
       const rear = at === REAR;
       const b = new Batch();
@@ -246,14 +246,14 @@ export class RiderModel {
       // the sprockets, on the right
       if (rear) for (let i = 0; i < 4; i++) b.tube(m.metal, v(-0.036 - i * 0.005, 0, 0), v(-0.039 - i * 0.005, 0, 0), 0.052 - i * 0.008, { seg: 14 });
       const w = new THREE.Group();
-      b.build(w, shadows);
+      b.build(w);
       w.position.copy(at);
       this.group.add(w);
       this.wheels.push(w);
     }
   }
 
-  private buildBike(m: { tt: boolean } & Record<'frame' | 'black' | 'metal' | 'white' | 'light' | 'kit' | 'ring', THREE.Material>, shadows: boolean) {
+  private buildBike(m: { tt: boolean } & Record<'frame' | 'black' | 'metal' | 'white' | 'light' | 'kit' | 'ring', THREE.Material>) {
     const { tt, frame, black, metal } = m;
     const b = new Batch();
     const seat = v(0, 0.8, -0.2);
@@ -334,7 +334,7 @@ export class RiderModel {
     b.tube(metal, mechUp, mechLow, 0.009, { seg: 5 });
     b.tube(metal, v(-0.062, REAR.y, REAR.z), mechUp, 0.01, { seg: 5 });
     for (const p of [mechUp, mechLow]) b.tube(black, p.clone().add(v(-0.006, 0, 0)), p.clone().add(v(0.006, 0, 0)), 0.018, { seg: 10 });
-    b.build(this.group, shadows);
+    b.build(this.group);
 
     // the crankset turns: rings on the right, an arm each side
     const c = new Batch();
@@ -350,13 +350,13 @@ export class RiderModel {
       c.tube(black, v(side * 0.075, 0, 0), v(side * 0.09, y, 0), 0.016, { end: 0.012, seg: 6 });
       c.tube(metal, v(side * 0.085, y, 0), v(side * 0.125, y, 0), 0.007, { seg: 6 });
     }
-    c.build(this.crankset, shadows);
+    c.build(this.crankset);
     this.crankset.position.copy(BB);
     this.group.add(this.crankset);
   }
 
   /** a stiff-soled shoe round the pedal axle (its origin), toes forwards */
-  private buildShoe(foot: THREE.Group, m: { side: number } & Record<'white' | 'black' | 'metal' | 'trim', THREE.Material>, shadows: boolean) {
+  private buildShoe(foot: THREE.Group, m: { side: number } & Record<'white' | 'black' | 'metal' | 'trim', THREE.Material>) {
     const ring = (z: number, y: number, w: number, h: number, under = 1): Ring => ({ c: v(0, y, z), a: v(w, 0, 0), b: v(0, h, 0), under });
     new Batch()
       .add(m.white, loft([ring(-0.165, 0.05, 0.016, 0.018), ring(-0.155, 0.05, 0.03, 0.035, 0.8), ring(-0.11, 0.05, 0.034, 0.045, 0.6), ring(-0.06, 0.045, 0.033, 0.036, 0.6), ring(0.0, 0.036, 0.041, 0.026, 0.6), ring(0.06, 0.033, 0.036, 0.018, 0.6), ring(0.098, 0.031, 0.014, 0.008)], { seg: 10 }))
@@ -366,11 +366,11 @@ export class RiderModel {
       .box(m.trim, v(0, 0.066, -0.034), 0.056, 0.022, 0.016, 0.35)
       .box(m.trim, v(0, 0.062, -0.161), 0.022, 0.036, 0.012)
       .box(m.metal, v(0, 0.003, 0), 0.062, 0.018, 0.06)
-      .build(foot, shadows);
+      .build(foot);
   }
 
   /** from the shorts up to the collar, and the arms down to the bars */
-  private buildBody(hips: THREE.Vector3, shoulder: THREE.Vector3, m: { tt: boolean; polka: boolean } & Record<'jersey' | 'kit' | 'seam' | 'shorts' | 'skin' | 'black' | 'trim', THREE.Material>, shadows: boolean) {
+  private buildBody(hips: THREE.Vector3, shoulder: THREE.Vector3, m: { tt: boolean; polka: boolean } & Record<'jersey' | 'kit' | 'seam' | 'shorts' | 'skin' | 'black' | 'trim', THREE.Material>) {
     const spine = new THREE.Vector3().subVectors(shoulder, hips);
     const len = spine.length();
     const u = spine.clone().normalize();
@@ -435,10 +435,10 @@ export class RiderModel {
       }
       b.tube(m.skin, hand.clone().add(v(-side * 0.026, 0, 0)), grip.clone().add(v(-side * 0.028, 0.008, 0.01)), 0.01, { seg: 6 });
     }
-    b.build(this.torso, shadows);
+    b.build(this.torso);
   }
 
-  private buildHead(at: THREE.Vector3, m: { has: Set<string> } & Record<'kit' | 'skin' | 'hair' | 'black' | 'white' | 'shell' | 'trim', THREE.Material>, shadows: boolean) {
+  private buildHead(at: THREE.Vector3, m: { has: Set<string> } & Record<'kit' | 'skin' | 'hair' | 'black' | 'white' | 'shell' | 'trim', THREE.Material>) {
     const b = new Batch();
     const p = (x: number, y: number, z: number) => at.clone().add(v(x, y, z));
     const ring = (z: number, y: number, w: number, h: number, under = 1): Ring => ({ c: p(0, y, z), a: v(w, 0, 0), b: v(0, h, 0), under });
@@ -490,7 +490,7 @@ export class RiderModel {
     const neck = p(0, -0.08, -0.05);
     const parts = new THREE.Group();
     parts.position.copy(neck).negate();
-    b.build(parts, shadows);
+    b.build(parts);
     this.head.position.copy(neck);
     this.head.add(parts);
     this.torso.add(this.head);

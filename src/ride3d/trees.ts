@@ -7,6 +7,7 @@
  */
 import * as THREE from 'three';
 import type { RouteId } from '../game/routes';
+import type { Wind } from './wind';
 
 export const TREE_KINDS = ['pine', 'spruce', 'broadleaf', 'birch'] as const;
 export type TreeKind = (typeof TREE_KINDS)[number];
@@ -80,6 +81,42 @@ export interface TreeSpec {
 
 /** how far a tree's branches reach (m) */
 export const canopy = (kind: TreeKind, h: number, girth: number) => SIZE[kind].r * h * girth * 1.08;
+
+/** pines and spruces, rather than leafy trees with round tops */
+export const isEvergreen = (kind: TreeKind) => kind === 'pine' || kind === 'spruce';
+
+/** a tree is shrunk to this much of its size at the most, to make room for another beside it */
+const SHRINK_TO = 0.55;
+/** the gap left between them (m) */
+const APART_M = 0.4;
+/** more than two trees' branches reach together, so any that could touch are in neighbouring squares (m) */
+const SQUARE_M = 16;
+
+/**
+ * Where trees stand, to keep round tops and evergreens out of each other: a cone growing out of a round crown looks
+ * wrong. Trees with the same sort of top may grow together, as they do in a wood.
+ */
+export class Thicket {
+  private squares = new Map<string, { x: number; z: number; reach: number; evergreen: boolean }[]>();
+
+  /** `reach` is how far its branches do (canopy) */
+  add(x: number, z: number, reach: number, evergreen: boolean) {
+    const key = `${Math.floor(x / SQUARE_M)},${Math.floor(z / SQUARE_M)}`;
+    const here = this.squares.get(key);
+    if (here) here.push({ x, z, reach, evergreen });
+    else this.squares.set(key, [{ x, z, reach, evergreen }]);
+  }
+
+  /** What size to grow a tree there, out of 1, to keep clear of the other sort; 0 if there's no room for it. */
+  fit(x: number, z: number, reach: number, evergreen: boolean) {
+    let room = reach;
+    const [i, j] = [Math.floor(x / SQUARE_M), Math.floor(z / SQUARE_M)];
+    for (let a = i - 1; a <= i + 1; a++)
+      for (let b = j - 1; b <= j + 1; b++)
+        for (const t of this.squares.get(`${a},${b}`) ?? []) if (t.evergreen !== evergreen) room = Math.min(room, Math.hypot(t.x - x, t.z - z) - t.reach - APART_M);
+    return room < reach * SHRINK_TO ? 0 : room / reach;
+  }
+}
 
 // ------------------------------------------------------------------ shapes
 
@@ -158,27 +195,62 @@ function conifer(seed: number, tiers: number, sides: number, ragged: boolean) {
 /** x, y, z, radius and how tall for its width */
 type Blob = [number, number, number, number, number];
 
+/** how light a crown is at p, where it faces up by `up` (-1…1): darker below */
+const shadeAt = (p: Vec, up: number) => 0.62 + 0.42 * Math.max(0, Math.min(1, p[1])) + 0.16 * up;
+
 /** A crown of lumpy blobs, darker below. Fits radius 1, height 0…1. */
-function leafy(seed: number, blobs: Blob[], full: boolean) {
+function leafy(seed: number, blobs: Blob[]) {
   const s = new Shape();
+  /** is p well inside a blob other than `own`, where nobody would see it? */
+  const hidden = (p: Vec, own: number) => blobs.some(([x, y, z, r, tall], b) => b !== own && Math.hypot(p[0] - x, (p[1] - y) / tall, p[2] - z) < r * 0.88);
   blobs.forEach(([x, y, z, r, tall], b) => {
-    const ball = new THREE.IcosahedronGeometry(1, full ? 1 : 0);
+    const ball = new THREE.IcosahedronGeometry(1, 2);
     const pos = ball.getAttribute('position');
     const k = noise(seed + b) * 100;
     const at = (i: number): [Vec, number] => {
       const [px, py, pz] = [pos.getX(i), pos.getY(i), pos.getZ(i)];
       const lump = Math.sin(px * 5.1 + k) * Math.sin(py * 4.7 + k * 1.3) * Math.sin(pz * 5.3 + k * 0.7) + 0.5 * Math.sin(px * 9 + pz * 8 + k);
-      // a coarse ball is smaller than the round one it stands for
-      const rr = r * (full ? 1 + 0.11 * lump : 1.1);
+      const rr = r * (1 + 0.09 * lump);
       const p: Vec = [x + px * rr, y + py * rr * tall, z + pz * rr];
-      return [p, 0.62 + 0.42 * Math.max(0, Math.min(1, p[1])) + 0.16 * py];
+      return [p, shadeAt(p, py)];
     };
     for (let i = 0; i < pos.count; i += 3) {
       const [[a, sa], [bb, sb], [c, sc]] = [at(i), at(i + 1), at(i + 2)];
-      s.tri(a, bb, c, sa, sb, sc);
+      if (![a, bb, c].every((p) => hidden(p, b))) s.tri(a, bb, c, sa, sb, sc);
     }
     ball.dispose();
   });
+  return s.geometry();
+}
+
+/**
+ * The same crown from far off: a single skin stretched over all its blobs, so the outline is as round for far fewer triangles.
+ * It's stretched from a line up the middle, reaching `spine` each way: longer for a tall crown, or its top comes to a point.
+ */
+function leafySkin(blobs: Blob[], spine: number) {
+  const s = new Shape();
+  const ball = new THREE.IcosahedronGeometry(1, 1);
+  const pos = ball.getAttribute('position');
+  const at = (i: number): [Vec, number] => {
+    const [px, py, pz] = [pos.getX(i), pos.getY(i) * 0.6, pos.getZ(i)];
+    const mid = 0.45 + pos.getY(i) * spine;
+    // from the middle, how far out this way the last blob ends
+    let out = 0;
+    for (const [x, y, z, r, tall] of blobs) {
+      const [ox, oy, oz, dy] = [-x, (mid - y) / tall, -z, py / tall];
+      const a = px * px + dy * dy + pz * pz;
+      const b = ox * px + oy * dy + oz * pz;
+      const root = b * b - a * (ox * ox + oy * oy + oz * oz - r * r);
+      if (root > 0) out = Math.max(out, (Math.sqrt(root) - b) / a);
+    }
+    const p: Vec = [px * out, mid + py * out, pz * out];
+    return [p, shadeAt(p, pos.getY(i))];
+  };
+  for (let i = 0; i < pos.count; i += 3) {
+    const [[a, sa], [b, sb], [c, sc]] = [at(i), at(i + 1), at(i + 2)];
+    s.tri(a, b, c, sa, sb, sc);
+  }
+  ball.dispose();
   return s.geometry();
 }
 
@@ -220,8 +292,8 @@ const SLIM: Blob[] = [[0, 0.3, 0, 0.62, 0.42], [0.16, 0.56, 0.1, 0.56, 0.42], [-
 const SHAPES: Record<TreeKind, (full: boolean) => { crowns: THREE.BufferGeometry[]; trunk: THREE.BufferGeometry }> = {
   pine: (full) => ({ crowns: [3, 8].map((seed) => conifer(seed, full ? 4 : 3, full ? 6 : 7, full)), trunk: trunk(full, 0) }),
   spruce: (full) => ({ crowns: [conifer(5, full ? 5 : 3, 5, full)], trunk: trunk(full, 0) }),
-  broadleaf: (full) => ({ crowns: BROAD.map((blobs, i) => leafy(11 + i, blobs, full)), trunk: trunk(full, 3) }),
-  birch: (full) => ({ crowns: [leafy(21, SLIM, full)], trunk: birchTrunk(full) }),
+  broadleaf: (full) => ({ crowns: BROAD.map((blobs, i) => (full ? leafy(11 + i, blobs) : leafySkin(blobs, 0.05))), trunk: trunk(full, 3) }),
+  birch: (full) => ({ crowns: [full ? leafy(21, SLIM) : leafySkin(SLIM, 0.32)], trunk: birchTrunk(full) }),
 };
 
 // ------------------------------------------------------------------ the forest
@@ -251,8 +323,8 @@ class Stand {
   readonly crowns: THREE.InstancedMesh;
   readonly trunks: THREE.InstancedMesh;
 
-  constructor(crown: THREE.BufferGeometry, trunkShape: THREE.BufferGeometry, mat: THREE.Material, room: number) {
-    this.crowns = new THREE.InstancedMesh(crown, mat, room);
+  constructor(crown: THREE.BufferGeometry, trunkShape: THREE.BufferGeometry, mat: THREE.Material, room: number, crownMat = mat) {
+    this.crowns = new THREE.InstancedMesh(crown, crownMat, room);
     this.trunks = new THREE.InstancedMesh(trunkShape, mat, room);
     this.crowns.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(room * 3), 3);
     for (const m of [this.crowns, this.trunks]) {
@@ -293,10 +365,15 @@ export class Forest {
   private trees: Tree[] = [];
   private seenFrom: { x: number; z: number } | null = null;
   private fullM: number;
+  private shade?: THREE.Material;
 
-  constructor(specs: TreeSpec[], low: boolean) {
+  /** the full trees sway in the wind, if there is any */
+  constructor(specs: TreeSpec[], low: boolean, wind?: Wind) {
     this.fullM = low ? FULL_LOW_M : FULL_M;
     const mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+    const swaying = wind?.tree(mat.clone()) ?? mat;
+    // their shadows sway with them, or the crowns would come out from under their own
+    this.shade = wind?.tree(new THREE.MeshDepthMaterial());
     const up = new THREE.Vector3(0, 1, 0);
     const q = new THREE.Quaternion();
     for (const kind of TREE_KINDS) {
@@ -306,7 +383,8 @@ export class Forest {
       const n = full.crowns.length;
       const shapes = full.crowns.map((crown, i) => {
         const room = Math.ceil((mine.length - i) / n);
-        const shape = { full: new Stand(crown, full.trunk, mat, room), simple: new Stand(simple.crowns[i], simple.trunk, mat, room) };
+        const shape = { full: new Stand(crown, full.trunk, mat, room, swaying), simple: new Stand(simple.crowns[i], simple.trunk, mat, room) };
+        if (this.shade) shape.full.crowns.customDepthMaterial = this.shade;
         shape.full.crowns.castShadow = shape.full.trunks.castShadow = !low;
         for (const s of [shape.full, shape.simple]) this.group.add(s.crowns, s.trunks);
         return shape;
@@ -349,5 +427,10 @@ export class Forest {
   setLow() {
     this.fullM = FULL_LOW_M;
     this.seenFrom = null;
+  }
+
+  /** the meshes' own materials go with the world's scene */
+  dispose() {
+    this.shade?.dispose();
   }
 }

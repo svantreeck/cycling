@@ -1,6 +1,8 @@
 /** What the parts of the lake route's scenery (town, beach, falls, boats) are built with, and put into. */
 import * as THREE from 'three';
 import { routeAt, type Route } from '../../game/routes';
+import { asLight, WINDOW } from '../lights';
+import type { Reflections } from '../reflections';
 import type { Terrain } from '../terrain';
 import type { Clock } from '../water';
 import { Folk, type Person } from './folk';
@@ -13,6 +15,7 @@ export interface StageOpts {
   lake: LakeLand;
   dusk: boolean;
   low: boolean;
+  reflections?: Reflections;
   /** height of the ground as drawn */
   ground: (x: number, z: number) => number;
 }
@@ -28,7 +31,8 @@ export class Stage {
   readonly solid = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide });
   /** for closed shapes */
   readonly closed = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
-  readonly glow = new THREE.MeshBasicMaterial({ vertexColors: true });
+  readonly glow = asLight(new THREE.MeshBasicMaterial({ vertexColors: true }));
+  private windows = asLight(new THREE.MeshBasicMaterial({ vertexColors: true }), WINDOW);
   /** shadows are cast from a little further back than the faces, or those would speckle themselves */
   private shade = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 4, polygonOffsetUnits: 24 });
   private folk: Folk[] = [];
@@ -65,7 +69,7 @@ export class Stage {
   /** `x`, `z` is the middle of them */
   putHouses(h: Houses, x: number, z: number) {
     this.put(h.solid.build(this.closed));
-    this.putLights(h.lit.build(this.glow));
+    this.putLights(h.lit.build(this.windows));
     const mesh = h.fine.build(this.closed);
     if (!mesh) return;
     this.put(mesh, { casts: false });

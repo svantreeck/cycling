@@ -2,8 +2,10 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { RouteId } from '../game/routes';
+import { small } from './effects';
 import { rng } from './kit';
 import { bareness, flowerShare, grassHeight, grassShare, snowiness } from './looks';
+import type { Wind } from './wind';
 
 /**
  * Give each triangle one flat colour, from its last corner, instead of blending its three corners' colours: the same
@@ -121,6 +123,8 @@ export interface MeadowOpts {
   ground: (d: number, l: number) => THREE.Vector3 | null;
   /** on an alpine route, how far up a height is (looks.ts): the grass thins out and pales on the way to the snow */
   climbed?: (y: number) => number;
+  /** what bends it, if anything */
+  wind?: Wind;
 }
 
 /** Tufts of grass with flowers among them, thickest near the road and thinning out by 30 m. */
@@ -128,14 +132,15 @@ export class Meadow {
   readonly group = new THREE.Group();
   private pieces: { group: THREE.Group; x: number; z: number }[] = [];
 
-  constructor({ id, lengthM, ground, climbed }: MeadowOpts) {
+  constructor({ id, lengthM, ground, climbed, wind }: MeadowOpts) {
     const rand = rng(77);
     const flora = FLORA[id];
     const tones = flora.grass.map((h) => new THREE.Color(h));
     const blooms = flora.flowers.map((h) => new THREE.Color(h));
     const [tuft, flower] = [tuftShape(), flowerShape()];
-    const grassMat = new THREE.MeshLambertMaterial();
-    const flowerMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+    const sway = (mat: THREE.Material) => small(wind?.grass(mat) ?? mat);
+    const grassMat = sway(new THREE.MeshLambertMaterial());
+    const flowerMat = sway(new THREE.MeshLambertMaterial({ vertexColors: true }));
     const m = new THREE.Matrix4();
     const q = new THREE.Quaternion();
     const up = new THREE.Vector3(0, 1, 0);

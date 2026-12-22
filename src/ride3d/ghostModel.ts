@@ -16,7 +16,7 @@ export class GhostModel {
   private warm = false;
 
   constructor(kitColor: string, level: number) {
-    this.rider = new RiderModel(kitColor, level, false, true);
+    this.rider = new RiderModel(kitColor, level, true);
     const meshes: THREE.Mesh[] = [];
     this.group.traverse((o) => {
       if ((o as THREE.Mesh).isMesh) meshes.push(o as THREE.Mesh);

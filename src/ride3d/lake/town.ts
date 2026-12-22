@@ -5,7 +5,7 @@
  * It's laid out square to the map: the harbour street runs along x into the square, the promenade along z out of it.
  */
 import { SQUARE } from '../../game/lakeLoop';
-import { BLOB, BOX, CONE4, CONE8, CYL12, CYL8, Kit, pick, PRISM, rng } from '../kit';
+import { BOX, CONE4, CONE8, CYL12, CYL8, Kit, LEAFY, pick, PRISM, rng } from '../kit';
 import type { Person } from './folk';
 import { hillHouse, house, Houses, TOWN_WALLS } from './houses';
 import { HARBOUR, PROMENADE } from './land';
@@ -31,7 +31,7 @@ export function slab(k: Kit, y: number, [x0, x1]: [number, number], [z0, z1]: [n
 /** a tree on the pavement, or in a planter */
 export function streetTree(k: Kit, rand: () => number, x: number, y: number, z: number, size = 4.4) {
   k.add(CYL8, '#6b4f3a', { x, y, z, sx: 0.4, sy: 2.6, sz: 0.4 });
-  k.add(BLOB, pick(rand, LEAVES), { x, y: y + 4.1, z, sx: size, sy: size * 0.87, sz: size });
+  k.add(LEAFY, pick(rand, LEAVES), { x, y: y + 4.1, z, sx: size, sy: size * 0.87, sz: size });
 }
 
 export function buildTown(stage: Stage) {

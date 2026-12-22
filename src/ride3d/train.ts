@@ -1,6 +1,7 @@
 /** Hollowbrook's steam train: a green engine and its tender, and four carriages in crimson and cream. */
 import * as THREE from 'three';
 import { BOX, CYL12, CYL8, Kit } from './kit';
+import { asLight } from './lights';
 import type { Rail } from './rail';
 import { HIDE_M, TRAIN_M, type TrainAt } from './trainRun';
 
@@ -40,7 +41,7 @@ interface Car {
 export class Train {
   readonly group = new THREE.Group();
   private solid = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
-  private glow = new THREE.MeshBasicMaterial({ vertexColors: true });
+  private glow = asLight(new THREE.MeshBasicMaterial({ vertexColors: true }));
   private cars: Car[] = [];
   private axles: THREE.Object3D[] = [];
   private rods!: THREE.Object3D;

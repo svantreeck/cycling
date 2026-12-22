@@ -9,6 +9,7 @@ import { routeAt, type Route } from '../game/routes';
 import { FALLS_HALF_M, lakeFor, type LakeLand } from './lake/land';
 import { railFor, type Rail } from './rail';
 import { riverFor, type River, type Water } from './river';
+import { finish, type Steps } from './steps';
 
 /** spatial hash cell for the exact nearest-road search (m) */
 const CELL = 40;
@@ -17,6 +18,8 @@ const COARSE = 40;
 /** the coarse field looks at the road this often for distances, and this often for the blend of its heights (m) */
 const COARSE_ROAD_M = 10;
 const COARSE_BLEND_M = 50;
+/** the coarse distance is right to within a cell's diagonal and the gap between the points it looks at (m) */
+const SLACK_M = COARSE * Math.SQRT2 + COARSE_ROAD_M;
 /** beyond this distance from the road (m), the nearest-road distance blends into the coarse field */
 const FAR_FROM = 80;
 /** the ground's base height moves from the road's own height to the blend of nearby road heights over this band (m) */
@@ -93,6 +96,10 @@ export class Terrain {
   /** height of the plain beyond the modelled area */
   readonly plainY: number;
   private hash = new Map<number, number[]>();
+  /** the road's points in a cell and the three around it each way, worked out when first asked for */
+  private around = new Map<number, number[]>();
+  /** the last answer of nearest(): the ground asks about the same spot several times over */
+  private last = { x: NaN, z: NaN, near: { dist: 0, roadY: 0 } as Nearest };
   private cw: number;
   private ch: number;
   private coarseDist: Float32Array;
@@ -142,19 +149,23 @@ export class Terrain {
       for (let i = 0; i < this.cw; i++) {
         const x = this.minX + i * COARSE;
         const z = this.minZ + j * COARSE;
-        let best = Infinity;
+        // a step along the grid can't change it by more than the step's length
+        let best = i ? this.coarseDist[j * this.cw + i - 1] + COARSE + 0.01 : Infinity;
+        for (let k = 0; k < xs.length; ) {
+          const d = Math.sqrt((xs[k] - x) ** 2 + (zs[k] - z) ** 2);
+          if (d < best) best = d;
+          // the road can't come nearer than `best` before it has covered the difference: skip that far along it
+          k += every * Math.max(1, Math.floor((d - best) / (every * route.stepM * 1.02)));
+        }
         let wSum = 0;
         let ySum = 0;
-        for (let k = 0; k < xs.length; k += every) {
-          const d2 = (xs[k] - x) ** 2 + (zs[k] - z) ** 2;
-          if (d2 < best) best = d2;
-          if (k % blendEvery === 0) {
-            const w = 1 / (d2 + 2500) ** 1.5;
-            wSum += w;
-            ySum += w * ys[k];
-          }
+        for (let k = 0; k < xs.length; k += blendEvery) {
+          const d2 = (xs[k] - x) ** 2 + (zs[k] - z) ** 2 + 2500;
+          const w = 1 / (d2 * Math.sqrt(d2));
+          wSum += w;
+          ySum += w * ys[k];
         }
-        this.coarseDist[j * this.cw + i] = Math.sqrt(best);
+        this.coarseDist[j * this.cw + i] = best;
         this.coarseBase[j * this.cw + i] = ySum / wSum;
       }
     }
@@ -189,6 +200,18 @@ export class Terrain {
     return (cx + 5000) * 10007 + (cz + 5000);
   }
 
+  private pointsAround(x: number, z: number) {
+    const [cx, cz] = [Math.floor(x / CELL), Math.floor(z / CELL)];
+    const key = this.key(cx, cz);
+    let list = this.around.get(key);
+    if (!list) {
+      list = [];
+      for (let dz = -3; dz <= 3; dz++) for (let dx = -3; dx <= 3; dx++) for (const k of this.hash.get(this.key(cx + dx, cz + dz)) ?? []) list.push(k);
+      this.around.set(key, list);
+    }
+    return list;
+  }
+
   private coarse(field: Float32Array, x: number, z: number) {
     const fx = Math.min(this.cw - 1.001, Math.max(0, (x - this.minX) / COARSE));
     const fz = Math.min(this.ch - 1.001, Math.max(0, (z - this.minZ) / COARSE));
@@ -205,24 +228,29 @@ export class Terrain {
 
   /** The nearest point of the road, exact within ~120 m, from the coarse field further out. */
   nearest(x: number, z: number): Nearest {
+    const { last } = this;
+    if (last.x !== x || last.z !== z) {
+      last.near = this.findNearest(x, z);
+      last.x = x;
+      last.z = z;
+    }
+    return last.near;
+  }
+
+  private findNearest(x: number, z: number): Nearest {
     const { xs, zs, ys } = this.route;
-    const cx = Math.floor(x / CELL);
-    const cz = Math.floor(z / CELL);
     let best = Infinity;
     let bi = -1;
-    for (let dz = -3; dz <= 3; dz++)
-      for (let dx = -3; dx <= 3; dx++) {
-        const list = this.hash.get(this.key(cx + dx, cz + dz));
-        if (!list) continue;
-        for (const k of list) {
-          const d2 = (xs[k] - x) ** 2 + (zs[k] - z) ** 2;
-          if (d2 < best) {
-            best = d2;
-            bi = k;
-          }
-        }
-      }
     const far = { dist: this.coarse(this.coarseDist, x, z), roadY: this.coarse(this.coarseBase, x, z) };
+    // the coarse distance is out by less than this: too far off to find any road
+    if (far.dist > CELL * 3 + SLACK_M && x > this.minX && x < this.maxX && z > this.minZ && z < this.maxZ) return far;
+    for (const k of this.pointsAround(x, z)) {
+      const d2 = (xs[k] - x) ** 2 + (zs[k] - z) ** 2;
+      if (d2 < best) {
+        best = d2;
+        bi = k;
+      }
+    }
     if (bi < 0 || best > (CELL * 3) ** 2) return far;
     // refine between the nearest sample and its neighbours, so the distance is to the road line, not its samples
     const n = xs.length;
@@ -259,15 +287,12 @@ export class Terrain {
     const near = this.nearest(x, z);
     if (near.dist > BASE_TO) return near;
     const { xs, zs, ys } = this.route;
-    const [cx, cz] = [Math.floor(x / CELL), Math.floor(z / CELL)];
     let [weights, sum] = [0, 0];
-    for (let dz = -3; dz <= 3; dz++)
-      for (let dx = -3; dx <= 3; dx++)
-        for (const k of this.hash.get(this.key(cx + dx, cz + dz)) ?? []) {
-          const w = 1 / ((xs[k] - x) ** 2 + (zs[k] - z) ** 2 + 0.5) ** 2;
-          weights += w;
-          sum += w * ys[k];
-        }
+    for (const k of this.pointsAround(x, z)) {
+      const w = 1 / ((xs[k] - x) ** 2 + (zs[k] - z) ** 2 + 0.5) ** 2;
+      weights += w;
+      sum += w * ys[k];
+    }
     return { dist: near.dist, roadY: weights ? sum / weights : near.roadY };
   }
 
@@ -417,23 +442,32 @@ export interface TerrainGrid {
 /** how many smaller cells a side a fine cell is split into */
 export const FINE = 4;
 
-export function terrainGrid(t: Terrain, step: number): TerrainGrid {
+export const terrainGrid = (t: Terrain, step: number) => finish(gridInSteps(t, step));
+
+/** terrainGrid, a row at a time (steps.ts) */
+export function* gridInSteps(t: Terrain, step: number): Steps<TerrainGrid> {
   const cols = Math.ceil((t.maxX - t.minX) / step) + 1;
   const rows = Math.ceil((t.maxZ - t.minZ) / step) + 1;
   const heights = new Float32Array(cols * rows);
   const dists = new Float32Array(cols * rows);
-  for (let j = 0; j < rows; j++)
+  for (let j = 0; j < rows; j++) {
+    yield;
     for (let i = 0; i < cols; i++) {
       const x = t.minX + i * step;
       const z = t.minZ + j * step;
       heights[j * cols + i] = t.heightAt(x, z);
       dists[j * cols + i] = t.nearest(x, z).dist;
     }
+  }
   const grid: TerrainGrid = { minX: t.minX, minZ: t.minZ, step, cols, rows, heights, dists, fine: new Map() };
   if (!t.river && !t.lake) return grid;
   const isFine = new Set<number>();
-  for (let j = 0; j < rows - 1; j++) for (let i = 0; i < cols - 1; i++) if (t.fineAt(t.minX + (i + 0.5) * step, t.minZ + (j + 0.5) * step, step * 0.7)) isFine.add(j * cols + i);
+  for (let j = 0; j < rows - 1; j++) {
+    yield;
+    for (let i = 0; i < cols - 1; i++) if (t.fineAt(t.minX + (i + 0.5) * step, t.minZ + (j + 0.5) * step, step * 0.7)) isFine.add(j * cols + i);
+  }
   for (const cell of isFine) {
+    yield;
     const [i, j] = [cell % cols, Math.floor(cell / cols)];
     const hs = new Float32Array((FINE + 1) ** 2);
     for (let b = 0; b <= FINE; b++)

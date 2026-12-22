@@ -2,13 +2,14 @@
  * Dev-only route inspector (route-check.html, not part of the build): builds one route's world and puts the rider
  * anywhere on it, so a script can screenshot whole loops looking for visual problems.
  *
- *   /route-check.html?route=emberwood&d=4200&cam=flow&sky=dusk&quality=high
+ *   /route-check.html?route=emberwood&d=4200&cam=flow&sky=dusk&quality=ultra
  *
  * window.show(d, cam) moves the rider without rebuilding the world; window.ready is true once it's built.
  */
 import { getRoute, isRouteId, routeAt } from '../game/routes';
 import { CAMERA_MODES, type CameraMode } from '../settings';
 import { guideAhead, type TrailPt } from './guide';
+import { finish } from './steps';
 import { World } from './world';
 
 const q = new URLSearchParams(location.search);
@@ -21,8 +22,9 @@ const world = new World(canvas, route, {
   camera: 'flow',
   kitColor: q.get('kit') ?? '#e0573b',
   level: +(q.get('level') ?? 14),
-  quality: q.get('quality') === 'low' ? 'low' : 'high',
+  quality: q.get('quality') === 'low' ? 'low' : q.get('quality') === 'ultra' ? 'ultra' : 'high',
 });
+finish(world.build());
 const buildMs = Math.round(performance.now() - t0);
 world.resize(innerWidth, innerHeight);
 
