@@ -1,4 +1,4 @@
-import { BUTTON_GLYPH, buttonSide, clickButtonFor, controllerSides, type ClickSides } from '../ble/clickButtons';
+import { BUTTON_GLYPH, buttonSide, clickButtonFor, controllerSides, mustHold, type ClickSides } from '../ble/clickButtons';
 import type { ControllerAction } from '../ble/controller';
 import { useGame } from '../store/gameStore';
 
@@ -17,13 +17,15 @@ export function ClickHint({ action, sides }: { action: ControllerAction | 'undo'
   if (!button) return null;
   const side = buttonSide(button);
   const glyph = BUTTON_GLYPH[button] ?? '?';
+  const hold = mustHold(action, button);
   const shift = button === 'shiftUpRight' || button === 'shiftUpLeft';
   return (
     <span
-      className={`click-hint side-${side} ${shift ? 'shift' : ''}`}
-      title={`Zwift Click: ${glyph} ${shift ? 'shift ' : ''}button on the ${side} side`}
-      aria-label={`Click ${side} ${glyph}`}
+      className={`click-hint side-${side} ${shift ? 'shift' : ''} ${hold ? 'hold' : ''}`}
+      title={`Zwift Click: ${hold ? 'hold the ' : ''}${glyph} ${shift ? 'shift ' : ''}button on the ${side} side`}
+      aria-label={`Click ${side} ${hold ? 'hold ' : ''}${glyph}`}
     >
+      {hold && <span className="click-hint-hold">hold</span>}
       <span className="click-hint-glyph">{glyph}</span>
     </span>
   );

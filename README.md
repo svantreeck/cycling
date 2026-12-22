@@ -64,9 +64,10 @@ Cadence Quest needs **Web Bluetooth**:
 3. Optional, for Zwift Clicks: if they are paired to your trainer (for example through the KICKR CORE's Zwift bridge),
    unpair them there first. Press a button on the right (+) side to wake it, click **Connect Zwift Click**, then
    **Add other side**.
-   - The right side always works: **+** shifts up and **B** shifts down.
-   - The left side may need to be unlocked by the Zwift app every so often. Without that it stops after about a minute,
-     and Cadence Quest reconnects it automatically.
+   - The right side always works, and does everything: **+** shifts up, **B** shifts down, **Y** / **Z** make it harder
+     or easier, and in a workout **A** picks a step to jump to and holding **A** pauses.
+   - The left side needs the Zwift app to unlock it about once a day. Without that it stops after about a minute, and the
+     on-screen hints show the right side's buttons instead.
 4. Optional: connect a heart-rate monitor. Wear it first so it wakes up.
 5. Next time, the app remembers your devices, and the Today card on Home offers one-tap **Reconnect** buttons. Chrome can also reconnect them
    automatically if you enable `chrome://flags/#enable-web-bluetooth-new-permissions-backend`.

@@ -126,6 +126,13 @@ export function createControlSlice(set: SetState, get: GetState, { link, steer, 
     toast(`Starting ${challengeById(id)?.name ?? 'ride'}`);
   };
 
+  /** A held down pauses a workout, or carries on with it. With no workout to pause, it's a slow press. */
+  const hold = () => {
+    const { run, celebrations, outcome } = get();
+    if (run && !celebrations.length && !outcome) return pause(!run.snapshot().manualPause);
+    select();
+  };
+
   const actions: Record<ControllerAction, () => void> = {
     shiftUp: () => shift(1),
     shiftDown: () => shift(-1),
@@ -137,6 +144,7 @@ export function createControlSlice(set: SetState, get: GetState, { link, steer, 
     pause: () => pause(!get().run?.snapshot().manualPause),
     resume: () => pause(false),
     select,
+    hold,
   };
 
   /**
@@ -156,6 +164,7 @@ export function createControlSlice(set: SetState, get: GetState, { link, steer, 
       case 'skip':
         return get().pickStep(Math.min(last, (pick ?? at) + 1));
       case 'select':
+      case 'hold':
         if (pick == null) return get().pickStep(Math.min(last, at + 1));
         get().closeWorkoutMap();
         return get().jumpToStep(pick);

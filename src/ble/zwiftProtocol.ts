@@ -3,8 +3,8 @@
  * reverse-engineering. Pure functions only, so they can be unit tested; the Web Bluetooth glue is in zwiftClick.ts.
  *
  * Flow: subscribe to ASYNC (notify) and SYNC_TX (indicate), write "RideOn" + 2 bytes to SYNC_RX.
- * An unlocked controller answers on SYNC_TX starting with 'R' (0x52); a locked Click v2 left side answers with a
- * 0xFF challenge and stops sending buttons after about a minute. Button frames arrive on ASYNC.
+ * A controller answers on SYNC_TX starting with 'R' (0x52); a locked Click v2 left side also sends a 0xFF challenge, and
+ * stops sending buttons after about a minute. Button frames arrive on ASYNC.
  */
 
 export const ZWIFT_RIDE_SERVICE = '0000fc82-0000-1000-8000-00805f9b34fb';
@@ -139,11 +139,28 @@ export function parseZwiftFrame(bytes: Uint8Array): ZwiftFrame {
   return { kind: 'other', type };
 }
 
-/** SYNC_TX reply to the handshake: 'R…' = unlocked, 0xFF… = locked challenge. */
-export function handshakeReply(bytes: Uint8Array): 'unlocked' | 'locked' | 'unknown' {
-  if (bytes[0] === 0x52) return 'unlocked';
-  if (bytes[0] === 0xff) return 'locked';
-  return 'unknown';
+/**
+ * What a message says about Zwift's lock on the left side:
+ * - `rideOn`: the answer to our handshake, and to every keepalive after it. All an unlocked side ever says.
+ * - `challenge`: it wants an answer from Zwift, and will lock without one.
+ * - `locked` / `unlocked`: whether it's sending buttons just now (ff 05 00, then a message whose field 2 is 1 or 0).
+ */
+export type LockReport = 'rideOn' | 'challenge' | 'locked' | 'unlocked';
+
+const LOCK_STATE = [0xff, 0x05, 0x00, 0xea, 0x05];
+
+export function lockReport(bytes: Uint8Array): LockReport | null {
+  if (bytes[0] === 0x52) return 'rideOn';
+  if (bytes[0] !== 0xff) return null;
+  if (bytes[1] !== 0x05) return 'challenge';
+  if (!LOCK_STATE.every((b, i) => bytes[i] === b)) return null;
+  try {
+    const from = LOCK_STATE.length + 1;
+    const state = protobufVarints(bytes.subarray(from, from + bytes[from - 1])).get(2);
+    return state == null ? null : state ? 'locked' : 'unlocked';
+  } catch {
+    return null;
+  }
 }
 
 /** Bits that went from released to pressed. */

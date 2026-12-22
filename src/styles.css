@@ -410,6 +410,7 @@ input[type='range'] { padding: 0; }
 .click-hint { display: inline-flex; align-items: center; justify-content: center; flex: none; min-width: 20px; height: 20px; padding: 0 4px; border-radius: 10px; background: var(--text); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.5); color: var(--ink); font-size: 0.7rem; font-weight: 800; line-height: 1; vertical-align: middle; }
 .click-hint.shift { min-width: 28px; font-size: 0.95rem; }
 .btn.primary .click-hint { background: var(--ink); color: var(--gold); }
+.click-hint-hold { margin-right: 3px; font-size: 0.62rem; }
 .click-hint.side-left .click-hint-glyph { font-size: 0.62rem; }
 .keep-riding { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
 .keep-riding { margin: 0 auto; }
@@ -522,6 +523,8 @@ input[type='range'] { padding: 0; }
 .rv-square { position: relative; width: 52px; height: 52px; border-radius: 12px; border: 1px solid rgba(255, 213, 79, 0.35); background: rgba(20, 16, 10, 0.72); color: var(--gold-soft); display: grid; place-items: center; cursor: pointer; font-weight: 800; font-size: 1.15rem; }
 .rv-square:hover { border-color: var(--edge-strong); filter: brightness(1.15); }
 .rv-square .click-hint { position: absolute; right: -7px; bottom: -7px; }
+/* a wider badge, so it hangs lower to keep clear of the caption */
+.rv-square .click-hint.hold { bottom: -14px; height: 18px; }
 .rv-square.label { cursor: default; background: rgba(20, 16, 10, 0.62); border-style: dashed; display: flex; flex-direction: column; justify-content: center; line-height: 1; gap: 2px; }
 .rv-square.captioned { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; line-height: 1; }
 .rv-square.captioned small { font-size: 0.6rem; font-weight: 700; letter-spacing: 0.5px; opacity: 0.8; white-space: nowrap; }

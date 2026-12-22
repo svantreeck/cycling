@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { isWebBluetoothAvailable } from '../ble/ftms';
 import { MockTrainer } from '../ble/mockTrainer';
 import { MockController, type ControllerAction } from '../ble/controller';
-import { clickSides } from '../ble/clickButtons';
+import { clickSides, leftLocked } from '../ble/clickButtons';
 import { ZwiftClickController } from '../ble/zwiftClick';
 import { AUTO_RECONNECT_FLAG, isChromeWithFlagOption } from '../ble/remembered';
 import { useGame } from '../store/gameStore';
@@ -358,8 +358,8 @@ function ShifterSlot() {
                 <strong>Add other side</strong> for the left (−) side.
               </li>
               <li>
-                The right side always works: <strong>+</strong> shifts up, <strong>B</strong> shifts down. The left side needs the Zwift app to unlock it about once a
-                day. Without that it may stop after about a minute (the app reconnects it automatically).
+                The right side always works, and does everything: <strong>+</strong> shifts up, <strong>B</strong> shifts down, and holding <strong>A</strong> pauses a
+                workout. The left side needs the Zwift app to unlock it about once a day. Without that it stops after about a minute.
               </li>
             </ol>
           </div>
@@ -384,6 +384,7 @@ function ZwiftClickPanel({ click }: { click: ZwiftClickController }) {
   const { connectZwiftClick, disconnectController } = useGame();
   const pods = click.podInfo;
   const sides = clickSides(pods);
+  const locked = pods.some((p) => p.state !== 'lost' && leftLocked(p));
 
   return (
     <div className="zwift">
@@ -403,14 +404,25 @@ function ZwiftClickPanel({ click }: { click: ZwiftClickController }) {
             <strong>{p.name}</strong>
             <span className="muted small">
               {p.side !== 'unknown' ? `${p.side} side` : 'press a button to identify'} · {p.state}
-              {p.lock === 'locked' && ' · 🔒 locked (needs Zwift unlock)'}
+              {leftLocked(p) && ' · 🔒 locked by Zwift'}
               {p.battery != null && ` · 🔋${p.battery}%`}
             </span>
           </div>
         ))}
       </div>
-      {sides.right && !sides.left && <div className="muted small">Right side only: + shifts up, B shifts down. Add the left side to skip (▶) and pause (◀).</div>}
-      {sides.left && !sides.right && <div className="muted small">Left side only: − shifts down, ▲ ▼ harder / easier. Add the right side to shift up.</div>}
+      {sides.right && !sides.left && (
+        <div className="muted small">
+          {locked ? 'Zwift has locked the left side, so it stops after about a minute. The right side does everything:' : 'The right side does everything:'}{' '}
+          <strong>+</strong> shifts up, <strong>B</strong> shifts down, <strong>Y</strong> / <strong>Z</strong> make it harder / easier. In a workout, <strong>A</strong> picks
+          a step to jump to, and holding <strong>A</strong> pauses.
+          {locked && ' To unlock the left side for about a day, connect it in the Zwift app.'}
+        </div>
+      )}
+      {sides.left && !sides.right && (
+        <div className="muted small">
+          Left side only: − shifts down, ▲ ▼ harder / easier. {locked ? 'Zwift has locked it, so it stops after about a minute. Add the right side, which always works.' : 'Add the right side to shift up.'}
+        </div>
+      )}
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import { BUTTON_ACTIONS, DEBOUNCE_MS, ZwiftClickController } from './zwiftClick';
-import { buttonsIn, handshake, handshakeReply, newlyPressed, parseZwiftFrame, protobufVarints, readVarint, ZWIFT_BTN } from './zwiftProtocol';
+import { buttonsIn, handshake, lockReport, newlyPressed, parseZwiftFrame, protobufVarints, readVarint, ZWIFT_BTN } from './zwiftProtocol';
 
 /** Encode a varint the way protobuf does. */
 const varint = (n: number) => {
@@ -57,10 +57,19 @@ describe('Zwift controller protocol', () => {
     expect(parseZwiftFrame(new Uint8Array([0x23, 0xff]))).toEqual({ kind: 'other', type: 0x23 });
   });
 
-  it('handshake bytes and replies', () => {
+  it('handshake bytes', () => {
     expect([...handshake(true)]).toEqual([0x52, 0x69, 0x64, 0x65, 0x4f, 0x6e, 0x02, 0x03]);
-    expect(handshakeReply(new Uint8Array([0x52, 0x69]))).toBe('unlocked');
-    expect(handshakeReply(new Uint8Array([0xff, 0x05, 0x00, 0xea, 0x05]))).toBe('locked');
+  });
+
+  it('tells a lock report from a challenge and from the plain answer', () => {
+    const read = (...b: number[]) => lockReport(new Uint8Array(b));
+    expect(read(0x52, 0x69)).toBe('rideOn');
+    expect(read(0xff, 0x03, 0x00, 0x01, 0x02)).toBe('challenge');
+    // field 1 = a serial number, field 2 = locked or not
+    expect(read(0xff, 0x05, 0x00, 0xea, 0x05, 5, 0x0a, 0x01, 0x41, 0x10, 0x01)).toBe('locked');
+    expect(read(0xff, 0x05, 0x00, 0xea, 0x05, 5, 0x0a, 0x01, 0x41, 0x10, 0x00)).toBe('unlocked');
+    expect(read(0xff, 0x05, 0x00, 0xea, 0x05)).toBeNull(); // cut short
+    expect(read(0x23, 0x08)).toBeNull();
   });
 
   it('fires only on new presses', () => {

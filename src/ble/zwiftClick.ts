@@ -5,7 +5,7 @@ import {
   BUTTON_LABEL,
   buttonsIn,
   handshake,
-  handshakeReply,
+  lockReport,
   newlyPressed,
   parseZwiftFrame,
   toHex,
@@ -24,7 +24,8 @@ import {
  * A Click v2 is two devices (left "−" pod, right "+" pod); each is added with its own Bluetooth prompt.
  *
  * The right side never needs Zwift's unlock. The left side locks (stops sending after about a minute) unless the
- * Zwift app unlocked it within roughly 24 h, so the right side alone covers both directions: + shifts up, B shifts down.
+ * Zwift app unlocked it within roughly 24 h, so the right side alone does everything: + shifts up, B shifts down, and
+ * holding A pauses.
  */
 
 /** What each button does. Right side (+ and the face buttons) shifts up; left side (−) shifts down. */
@@ -34,7 +35,7 @@ export const BUTTON_ACTIONS: Partial<Record<ZwiftButton, ControllerAction>> = {
   shiftUpLeft: 'shiftDown',
   shiftDownLeft: 'shiftDown',
   b: 'shiftDown', // so the right side alone can shift both ways
-  a: 'select',
+  a: 'select', // on letting go: held down, it's `hold`
   y: 'harder',
   z: 'easier',
   up: 'harder',
@@ -66,6 +67,10 @@ export interface LogLine {
 const KEEPALIVE_MS = 3000;
 /** Same action twice within this window is treated as one press. Fast deliberate taps are ~150 ms+ apart. */
 export const DEBOUNCE_MS = 100;
+/** A held down this long is a `hold` rather than a press. */
+export const HOLD_MS = 600;
+/** A locked left side goes quiet about a minute after connecting, so one still sending after this isn't locked. */
+export const LOCKS_WITHIN_MS = 90_000;
 const RECONNECT_DELAYS_MS = [500, 1000, 2000, 4000, 8000];
 const LOG_MAX = 300;
 
@@ -78,6 +83,9 @@ class Pod {
   private pressed = 0;
   private intentional = false;
   private reconnectAttempt = 0;
+  private holdTimer: ReturnType<typeof setTimeout> | null = null;
+  /** what this connection has shown about the lock so far */
+  private lock = { since: 0, answered: false, challenged: false, disproved: false };
   // Stable handler references: adding the same listener twice is a no-op, so reconnecting (or picking an
   // already-connected side again) can't stack listeners and fire every press twice.
   private readonly handleAsync = (e: Event) => this.onAsync(bytesOf(e));
@@ -117,6 +125,7 @@ class Pod {
     const txChar = await service.getCharacteristic(ZWIFT_SYNC_TX);
     this.rx = await service.getCharacteristic(ZWIFT_SYNC_RX);
 
+    this.lock = { since: Date.now(), answered: false, challenged: false, disproved: false };
     asyncChar.addEventListener('characteristicvaluechanged', this.handleAsync);
     txChar.addEventListener('characteristicvaluechanged', this.handleSyncTx);
     await asyncChar.startNotifications();
@@ -137,6 +146,7 @@ class Pod {
   async disconnect() {
     this.intentional = true;
     this.stopKeepalive();
+    this.cancelHold();
     this.device.gatt?.disconnect();
     this.set({ state: 'lost' });
   }
@@ -157,20 +167,45 @@ class Pod {
   }
 
   private onSyncTx(bytes: Uint8Array) {
-    const reply = handshakeReply(bytes);
-    if (reply !== 'unknown' && reply !== this.info.lock) {
-      // Only the left side ever locks, so a locked reply also tells us which side this is.
-      this.set(reply === 'locked' && this.info.side === 'unknown' ? { lock: reply, side: 'left' } : { lock: reply });
-      this.log('info', reply === 'locked' ? 'LOCKED (Zwift unlock needed for this side; it may stop after ~1 min)' : 'unlocked');
-    }
+    this.readLock(bytes);
     this.log('in', `sync: ${toHex(bytes)}`);
   }
 
+  private readLock(bytes: Uint8Array) {
+    const report = lockReport(bytes);
+    if (!report) return;
+    const first = !this.lock.answered;
+    this.lock.answered = true;
+    if (report === 'locked') {
+      this.lock.disproved = false;
+      this.setLock('locked');
+    } else if (report === 'challenge') {
+      this.lock.challenged = true;
+      // it still works for now, but it's about to stop
+      if (!this.lock.disproved) this.setLock('locked');
+    } else if (report === 'unlocked') {
+      if (!this.lock.challenged) this.setLock('unlocked');
+    } else if (first) {
+      // only the first: every keepalive gets the same answer, locked or not
+      this.setLock('unlocked');
+    }
+  }
+
+  private setLock(lock: 'locked' | 'unlocked') {
+    if (lock === this.info.lock) return;
+    // Only the left side ever locks, so this also tells us which side it is.
+    this.set(lock === 'locked' && this.info.side === 'unknown' ? { lock, side: 'left' } : { lock });
+    this.log('info', lock === 'locked' ? 'LOCKED (Zwift unlock needed for this side; it stops after ~1 min)' : 'unlocked');
+  }
+
   private onAsync(bytes: Uint8Array) {
+    if (bytes[0] === 0xff) this.readLock(bytes);
     const frame = parseZwiftFrame(bytes);
     if (frame.kind === 'buttons') {
       const fresh = newlyPressed(this.pressed, frame.pressed);
+      const released = newlyPressed(frame.pressed, this.pressed);
       this.pressed = frame.pressed;
+      if (released & ZWIFT_BTN.a && this.cancelHold()) this.owner.emitAction(BUTTON_ACTIONS.a!);
       if (frame.pressed) {
         this.log('in', `${toHex(bytes)} → held: ${buttonsIn(frame.pressed).map((b) => BUTTON_LABEL[b]).join(', ')}`);
       }
@@ -178,12 +213,17 @@ class Pod {
         // Learn which side this pod is from the buttons it sends.
         if (this.info.side === 'unknown') this.set({ side: fresh & LEFT_BITS ? 'left' : 'right' });
         this.set({ lastButtonAt: Date.now() });
+        if (this.info.lock === 'locked' && Date.now() - this.lock.since > LOCKS_WITHIN_MS) {
+          this.lock.disproved = true;
+          this.setLock('unlocked');
+        }
         // One action per frame, even if a press sets two bits that map to the same action.
         const actions = new Set<ControllerAction>();
         for (const b of buttonsIn(fresh)) {
           const action = BUTTON_ACTIONS[b];
           this.owner.emitButton(b, action);
-          if (action) actions.add(action);
+          if (b === 'a') this.startHold();
+          else if (action) actions.add(action);
         }
         for (const a of actions) this.owner.emitAction(a);
       }
@@ -196,8 +236,26 @@ class Pod {
     if (frame.type !== 0x15) this.log('in', `type 0x${frame.type.toString(16)}: ${toHex(bytes)}`);
   }
 
+  /** A does nothing until it's let go, or has been held for long enough. */
+  private startHold() {
+    this.cancelHold();
+    this.holdTimer = setTimeout(() => {
+      this.holdTimer = null;
+      this.owner.emitAction('hold');
+    }, HOLD_MS);
+  }
+
+  /** True if A was down and hadn't been held long enough yet. */
+  private cancelHold() {
+    if (this.holdTimer == null) return false;
+    clearTimeout(this.holdTimer);
+    this.holdTimer = null;
+    return true;
+  }
+
   private onDisconnected() {
     this.stopKeepalive();
+    this.cancelHold();
     this.pressed = 0;
     if (this.intentional) return;
     this.log('info', 'disconnected; reconnecting');

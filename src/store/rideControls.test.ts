@@ -86,10 +86,26 @@ describe('the A button and the workout map', () => {
     expect(useGame.getState().workoutMap).toBeNull();
   });
 
+  it('A held down pauses and resumes, and with the map open is just a slow press', () => {
+    const g = useGame.getState;
+    g().controllerAction('hold');
+    expect(g().runSnap!.manualPause).toBe(true);
+    g().controllerAction('hold');
+    expect(g().runSnap!.manualPause).toBe(false);
+    expect(g().workoutMap).toBeNull();
+    A();
+    g().controllerAction('hold');
+    expect(g().workoutMap).toBeNull();
+    expect(g().runSnap!.manualPause).toBe(false);
+    pedal(1);
+    A(); // undo that jump
+    expect(step()).toBe(0);
+  });
+
   it('closes a card first: the workout outcome, then the finish panel', () => {
     useGame.getState().abortChallenge();
     expect(useGame.getState().outcome).not.toBeNull();
-    A();
+    useGame.getState().controllerAction('hold');
     expect(useGame.getState().outcome).toBeNull();
     pedal(60);
     useGame.getState().endRide();

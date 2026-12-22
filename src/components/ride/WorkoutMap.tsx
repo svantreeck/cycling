@@ -99,7 +99,8 @@ export function WorkoutMap() {
         {(sides.left || sides.right) && (
           <div className="rv-keys" aria-label="Zwift Click controls">
             <span>
-              <ClickHint action="pause" sides={sides} />
+              {/* ◀, which pauses outside the map */}
+              {sides.left && <ClickHint action="pause" sides={sides} />}
               <ClickHint action="shiftDown" sides={sides} /> previous step
             </span>
             <span>
