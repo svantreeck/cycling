@@ -7,6 +7,7 @@
  */
 import * as THREE from 'three';
 import type { RouteId } from '../game/routes';
+import type { Wind } from './wind';
 
 export const TREE_KINDS = ['pine', 'spruce', 'broadleaf', 'birch'] as const;
 export type TreeKind = (typeof TREE_KINDS)[number];
@@ -322,8 +323,8 @@ class Stand {
   readonly crowns: THREE.InstancedMesh;
   readonly trunks: THREE.InstancedMesh;
 
-  constructor(crown: THREE.BufferGeometry, trunkShape: THREE.BufferGeometry, mat: THREE.Material, room: number) {
-    this.crowns = new THREE.InstancedMesh(crown, mat, room);
+  constructor(crown: THREE.BufferGeometry, trunkShape: THREE.BufferGeometry, mat: THREE.Material, room: number, crownMat = mat) {
+    this.crowns = new THREE.InstancedMesh(crown, crownMat, room);
     this.trunks = new THREE.InstancedMesh(trunkShape, mat, room);
     this.crowns.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(room * 3), 3);
     for (const m of [this.crowns, this.trunks]) {
@@ -364,10 +365,15 @@ export class Forest {
   private trees: Tree[] = [];
   private seenFrom: { x: number; z: number } | null = null;
   private fullM: number;
+  private shade?: THREE.Material;
 
-  constructor(specs: TreeSpec[], low: boolean) {
+  /** the full trees sway in the wind, if there is any */
+  constructor(specs: TreeSpec[], low: boolean, wind?: Wind) {
     this.fullM = low ? FULL_LOW_M : FULL_M;
     const mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+    const swaying = wind?.tree(mat.clone()) ?? mat;
+    // their shadows sway with them, or the crowns would come out from under their own
+    this.shade = wind?.tree(new THREE.MeshDepthMaterial());
     const up = new THREE.Vector3(0, 1, 0);
     const q = new THREE.Quaternion();
     for (const kind of TREE_KINDS) {
@@ -377,7 +383,8 @@ export class Forest {
       const n = full.crowns.length;
       const shapes = full.crowns.map((crown, i) => {
         const room = Math.ceil((mine.length - i) / n);
-        const shape = { full: new Stand(crown, full.trunk, mat, room), simple: new Stand(simple.crowns[i], simple.trunk, mat, room) };
+        const shape = { full: new Stand(crown, full.trunk, mat, room, swaying), simple: new Stand(simple.crowns[i], simple.trunk, mat, room) };
+        if (this.shade) shape.full.crowns.customDepthMaterial = this.shade;
         shape.full.crowns.castShadow = shape.full.trunks.castShadow = !low;
         for (const s of [shape.full, shape.simple]) this.group.add(s.crowns, s.trunks);
         return shape;
@@ -420,5 +427,10 @@ export class Forest {
   setLow() {
     this.fullM = FULL_LOW_M;
     this.seenFrom = null;
+  }
+
+  /** the meshes' own materials go with the world's scene */
+  dispose() {
+    this.shade?.dispose();
   }
 }

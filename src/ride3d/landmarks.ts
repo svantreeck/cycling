@@ -12,10 +12,13 @@ import * as THREE from 'three';
 import { lapPos, routeAt, segmentsOf, type Route, type RouteId } from '../game/routes';
 import { BLOB, BOX, CONE4, CONE8, cyl, CYL12, CYL8, DOME, Kit, LEAFY, pick, PRISM, rng, ROCK, WHEEL, Y, type Col, type Xf } from './kit';
 import { crowdZones, SCENERY, type Placed, avenueSpots, POPLAR_R } from './landmarkPlan';
+import { small } from './effects';
 import { wallSide } from './lake/wall';
 import { gatesFor, POST_CLEAR_M, POST_M, TIMBER } from './signs';
 import { asLight } from './lights';
 import { DIP_FULL_M, POND_SHORE_M, type Terrain } from './terrain';
+import type { Reflections } from './reflections';
+import { waterMaterial, waterSurface } from './water';
 import { TALL_M, Weebles, WIDE } from './weeble';
 
 interface Look {
@@ -82,11 +85,16 @@ export interface LandmarkOpts {
   plan: Placed[];
   dusk: boolean;
   low: boolean;
+  reflections?: Reflections;
 }
 
 export class Landmarks {
   readonly group = new THREE.Group();
+  /** for the ponds */
+  private clock = { value: 0 };
   private solid = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+  /** for thin things on the move: flags in hands, sails, rotors */
+  private moving = small(this.solid.clone());
   private glowMat = asLight(new THREE.MeshBasicMaterial({ vertexColors: true }));
   private window: string;
   private look: Look;
@@ -320,7 +328,7 @@ export class Landmarks {
       for (let j = 0; j < 4; j++) rotor.add(BOX, '#5a4636', { ...at(-0.95, 2 + j * 2), rz, sx: 1.8, sy: 0.1, sz: 0.12 });
       rotor.pop();
     }
-    const m = rotor.build(this.solid)!;
+    const m = rotor.build(this.moving)!;
     m.castShadow = !this.o.low;
     m.position.set(0, y + 1 + H + 0.6, 3.1);
     m.rotation.z = rand() * 3;
@@ -383,12 +391,12 @@ export class Landmarks {
     const r = p.size!;
     const level = p.level! - p.y;
     // the water reaches just under the bank all round, so the shoreline is wherever the ground meets it
-    const water = new THREE.Mesh(
-      new THREE.CircleGeometry(r + POND_SHORE_M * 0.4, 40).rotateX(-Math.PI / 2),
-      new THREE.MeshPhongMaterial({ color: this.o.dusk ? '#4b4f8c' : '#4f8fc4', specular: this.o.dusk ? '#ffb27a' : '#ffffff', shininess: 70 }),
-    );
+    const disc = new THREE.CircleGeometry(r + POND_SHORE_M * 0.4, 40).rotateX(-Math.PI / 2);
+    const pos = [...disc.getAttribute('position').array];
+    const flow = pos.map((v, i) => (i % 3 === 0 ? v : i % 3 === 1 ? pos[i + 1] : i === 2 ? 0 : 1));
+    const water = waterSurface(pos, flow, [...disc.index!.array], waterMaterial({ speed: 0.15, dusk: this.o.dusk, clock: this.clock, color: this.o.dusk ? '#4b4f8c' : '#4f8fc4', reflections: this.o.reflections }), !this.o.low);
+    disc.dispose();
     water.position.y = level;
-    water.receiveShadow = !this.o.low;
     grp.add(water);
     // reeds in clumps round the edge, lily pads on the water
     for (let i = 0; i < 14; i++) {
@@ -425,7 +433,7 @@ export class Landmarks {
       const rz = (i * Math.PI * 2) / 3;
       rotor.add(new THREE.CylinderGeometry(0.18, 0.55, 1, 4).translate(0, 0.5, 0), '#f4f6f8', { z: 0.3, rz, sx: 1.3, sy: 28, sz: 0.4 });
     }
-    const m = rotor.build(this.solid)!;
+    const m = rotor.build(this.moving)!;
     m.position.set(0, y + H + 0.6, 2.4);
     m.rotation.z = rand() * 3;
     grp.add(m);
@@ -1217,7 +1225,7 @@ export class Landmarks {
     fk.add(BOX, '#3a3a3a', { x: hand, y: 0.5, sx: 0.04, sy: 1.75, sz: 0.04 });
     fk.add(BOX, '#ffffff', { x: hand + 0.4, y: 1.75, sx: 0.8, sy: 0.5, sz: 0.03 });
     const fg = fk.build(this.solid)!.geometry;
-    const flags = holders.length ? new THREE.InstancedMesh(fg, this.solid, holders.length) : undefined;
+    const flags = holders.length ? new THREE.InstancedMesh(fg, this.moving, holders.length) : undefined;
     holders.forEach((_, i) => flags!.setColorAt(i, new THREE.Color(pick(rand, PENNANTS))));
     const crowd = { d, weebles, flags, people, cheering: false };
     this.placeCrowd(crowd, 0);
@@ -1357,6 +1365,7 @@ export class Landmarks {
   // ------------------------------------------------------------ per frame
 
   update(dt: number, time: number, riderD: number) {
+    this.clock.value = time;
     for (const s of this.spinners) s.obj.rotation[s.y ? 'y' : 'z'] += dt * s.speed;
     for (const f of this.flames) {
       const t = time * 9 + f.phase;

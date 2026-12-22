@@ -4,6 +4,7 @@
  */
 import * as THREE from 'three';
 import { Clouds } from './clouds';
+import { CloudShadow } from './cloudShadow';
 import type { SceneLook } from './looks';
 import type { Quality } from './quality';
 
@@ -15,27 +16,50 @@ export const skyDir = (az: number, el: number) => new THREE.Vector3(Math.sin(az 
 /** the sun from its middle to its edge (degrees): several times life size, as painters do */
 export const SUN_R = 1.5;
 
+/** the sky without its clouds or the sun itself, for any shader: the colours from the horizon up, and the glow round the sun */
+export const SKY_AT = /* glsl */ `
+uniform vec3 uTop, uMid, uHorizon, uSunDir, uSun;
+uniform float uSunGlow;
+vec3 skyAt( vec3 dir ) {
+  float up = degrees( asin( clamp( dir.y, -1.0, 1.0 ) ) );
+  vec3 sky = mix( uHorizon, uMid, smoothstep( -2.0, 17.0, up ) );
+  sky = sRGBTransferEOTF( vec4( mix( sky, uTop, smoothstep( 10.0, 42.0, up ) ), 1.0 ) ).rgb;
+  float off = degrees( acos( clamp( dot( dir, uSunDir ), -1.0, 1.0 ) ) );
+  float halo = uSunGlow * ( 0.55 * exp( -off / 5.0 ) + 0.4 * exp( -off / 20.0 ) );
+  return mix( sky, uSun, min( halo, 0.9 ) );
+}`;
+
+/** what SKY_AT needs */
+export function skyUniforms(look: SceneLook) {
+  /** as painted, for blending the way a paint program does */
+  const painted = (hex: string) => new THREE.Color().setStyle(hex, THREE.LinearSRGBColorSpace);
+  return {
+    uTop: { value: painted(look.skyTop) },
+    uMid: { value: painted(look.skyMid) },
+    uHorizon: { value: painted(look.horizon) },
+    uSunDir: { value: skyDir(look.sunAz, look.sunEl) },
+    uSun: { value: new THREE.Color(look.sun) },
+    uSunGlow: { value: look.sunGlow },
+  };
+}
+
 export class Sky {
   readonly mesh: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
+  /** the clouds' shadows; none on low graphics */
+  readonly shadow?: CloudShadow;
   private clouds: Clouds;
 
   /** `lowestY` is the height of the lowest point of the road */
   constructor(look: SceneLook, lowestY: number, quality: Quality) {
     const sunDir = skyDir(look.sunAz, look.sunEl);
     this.clouds = new Clouds(look.cloudCover, sunDir, lowestY, quality);
-    /** as painted, for blending the way a paint program does */
-    const painted = (hex: string) => new THREE.Color().setStyle(hex, THREE.LinearSRGBColorSpace);
+    if (quality !== 'low') this.shadow = new CloudShadow(this.clouds.source, sunDir);
     const mat = new THREE.ShaderMaterial({
       uniforms: {
-        uTop: { value: painted(look.skyTop) },
-        uMid: { value: painted(look.skyMid) },
-        uHorizon: { value: painted(look.horizon) },
-        uSunDir: { value: sunDir },
-        uSun: { value: new THREE.Color(look.sun) },
-        uSunGlow: { value: look.sunGlow },
+        ...skyUniforms(look),
         uLit: { value: new THREE.Color(look.cloud) },
         uShade: { value: new THREE.Color(look.cloudShade) },
-        uClouds: { value: this.clouds.picture.texture },
+        uClouds: { value: null },
         uTexel: { value: new THREE.Vector2() },
       },
       vertexShader: /* glsl */ `
@@ -48,8 +72,8 @@ void main() {
   vAt = gl_Position;
 }`,
       fragmentShader: /* glsl */ `
-uniform vec3 uTop, uMid, uHorizon, uSunDir, uSun, uLit, uShade;
-uniform float uSunGlow;
+${SKY_AT}
+uniform vec3 uLit, uShade;
 uniform sampler2D uClouds;
 uniform vec2 uTexel;
 varying vec3 vDir;
@@ -57,14 +81,8 @@ varying vec4 vAt;
 
 void main() {
   vec3 dir = normalize( vDir );
-  float up = degrees( asin( clamp( dir.y, -1.0, 1.0 ) ) );
-  vec3 sky = mix( uHorizon, uMid, smoothstep( -2.0, 17.0, up ) );
-  sky = sRGBTransferEOTF( vec4( mix( sky, uTop, smoothstep( 10.0, 42.0, up ) ), 1.0 ) ).rgb;
-
   float off = degrees( acos( clamp( dot( dir, uSunDir ), -1.0, 1.0 ) ) );
-  float halo = uSunGlow * ( 0.55 * exp( -off / 5.0 ) + 0.4 * exp( -off / 20.0 ) );
-  sky = mix( sky, uSun, min( halo, 0.9 ) );
-  vec3 clear = sky;
+  vec3 clear = skyAt( dir ), sky = clear;
   float edge = max( fwidth( off ), 0.02 );
   sky = mix( sky, uSun * 1.6 + 0.9, 1.0 - smoothstep( ${SUN_R.toFixed(2)} - edge, ${SUN_R.toFixed(2)} + edge, off ) );
 
@@ -96,14 +114,20 @@ void main() {
     this.clouds.setQuality(q);
   }
 
-  /** Get the clouds ready for this camera, `time` seconds into the ride: call it before drawing the scene. */
-  draw(renderer: THREE.WebGLRenderer, camera: THREE.PerspectiveCamera, time: number) {
-    this.clouds.draw(renderer, camera, time);
-    this.mesh.material.uniforms.uTexel.value.set(1 / this.clouds.picture.width, 1 / this.clouds.picture.height);
+  /**
+   * Get the clouds ready for this camera, `time` seconds into the ride: call it before drawing the scene. `mirrored`: for
+   * the reflection in the water.
+   */
+  draw(renderer: THREE.WebGLRenderer, camera: THREE.PerspectiveCamera, time: number, mirrored = false) {
+    const picture = this.clouds.draw(renderer, camera, time, mirrored);
+    const { uClouds, uTexel } = this.mesh.material.uniforms;
+    uClouds.value = picture.texture;
+    uTexel.value.set(1 / picture.width, 1 / picture.height);
   }
 
   /** the mesh goes with the world's scene */
   dispose() {
     this.clouds.dispose();
+    this.shadow?.dispose();
   }
 }

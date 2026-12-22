@@ -11,7 +11,7 @@ import { facingAt, lapPos, routeAt, segmentsOf, type Route } from '../game/route
 import { SEGMENT_KINDS } from '../game/segments';
 import type { CameraMode, SkyTheme } from '../settings';
 import { shotFor } from './chase';
-import { canDrawEffects, Effects } from './effects';
+import { canDrawEffects, Effects, small, tagSmall } from './effects';
 import { avenueSpots, blocked, crowdZones, hidesLandmark, planLandmarks, POND_BANK_M, POPLAR_R, type Placed } from './landmarkPlan';
 import { Landmarks } from './landmarks';
 import { buildHorizon } from './horizon';
@@ -25,6 +25,7 @@ import { asLight, setLights, shine } from './lights';
 import { detailFor, type Detail, type Quality } from './quality';
 import { RAIL_OFF_M } from './rail';
 import { Railway } from './railway';
+import { Reflections } from './reflections';
 import { RiderModel } from './rider';
 import { disposeTree } from './riderParts';
 import { RiverScene } from './riverScene';
@@ -33,6 +34,7 @@ import { Sky, skyDir } from './sky';
 import { mountainside, SNOW } from './snowline';
 import { DIP_FULL_M, FINE, gridHeightAt, Terrain, terrainGrid, type TerrainGrid } from './terrain';
 import { canopy, Forest, isEvergreen, pickWood, Thicket, WOODS, type TreeSpec } from './trees';
+import { Wind } from './wind';
 import { guideHeight, guideLine, type GuidePiece, type GuideSeg, type TrailPt } from './guide';
 
 /**
@@ -118,6 +120,12 @@ export class World {
   private alpine: boolean;
   private time = 0;
   private effects?: Effects;
+  /** are small things marked for the effects? */
+  private tags = { on: false };
+  private wind = new Wind();
+  private reflections?: Reflections;
+  /** too small to matter in the water's reflection */
+  private unreflected: (THREE.Object3D | undefined)[] = [];
   detail: Detail;
 
   constructor(
@@ -144,6 +152,8 @@ export class World {
     this.scene.background = new THREE.Color(t.horizon);
     this.sky = new Sky(t, route.minY, this.detail.quality);
     this.scene.add(this.sky.mesh);
+    if (!low) this.reflections = new Reflections(t, this.detail.quality === 'ultra');
+    const { reflections } = this;
     this.scene.fog = new THREE.Fog(t.fog, t.fogNear, t.fogFar);
     this.scene.add(new THREE.HemisphereLight(t.hemiSky, t.hemiGround, t.hemiI));
     // two shadow maps fitted to the view, a sharp one up close and a wide one beyond it, fading out at SHADOW_FAR_M
@@ -161,7 +171,7 @@ export class World {
     const { horizon } = CHARACTER[route.id];
     this.scene.add(buildHorizon(horizon, this.terrain, route.def.scenery.hills, t.far, rng(99)));
     this.buildMarkers();
-    this.landmarks = new Landmarks({ route, terrain: this.terrain, plan: this.plan, dusk: opts.theme === 'dusk', low });
+    this.landmarks = new Landmarks({ route, terrain: this.terrain, plan: this.plan, dusk: opts.theme === 'dusk', low, reflections });
     this.scene.add(this.landmarks.group);
     const { rail } = this.terrain;
     if (rail) {
@@ -172,11 +182,11 @@ export class World {
     const { river, lake } = this.terrain;
     const ground = (x: number, z: number) => gridHeightAt(this.grid, x, z);
     if (river) {
-      this.riverScene = new RiverScene({ route, terrain: this.terrain, river, plan: this.plan, dusk: opts.theme === 'dusk', low, ground });
+      this.riverScene = new RiverScene({ route, terrain: this.terrain, river, plan: this.plan, dusk: opts.theme === 'dusk', low, reflections, ground });
       this.scene.add(this.riverScene.group);
     }
     if (lake) {
-      this.lakeScene = new LakeScene({ route, terrain: this.terrain, lake, dusk: opts.theme === 'dusk', low, ground });
+      this.lakeScene = new LakeScene({ route, terrain: this.terrain, lake, dusk: opts.theme === 'dusk', low, reflections, ground });
       this.scene.add(this.lakeScene.group);
     }
 
@@ -205,8 +215,15 @@ export class World {
     this.marker = new THREE.Mesh(cone, new THREE.MeshBasicMaterial({ color: '#ffd54f', fog: false }));
     this.scene.add(this.marker);
 
+    this.sky.shadow?.fallOn(this.scene);
+    this.reflections?.find(this.scene);
+    this.unreflected = [this.meadow?.group, this.guideMesh, this.trailMesh, ...this.orbs, this.marker];
+
     if (withEffects) {
       this.effects = new Effects(this.renderer, this.scene, this.camera, effects);
+      this.tags.on = true;
+      this.tagRider();
+      tagSmall(this.scene, this.tags);
       setLights(this.scene, true);
     }
   }
@@ -445,7 +462,7 @@ export class World {
       p.y = out < 1 && !this.onBridge(d, 5) ? Math.max(y, p.y + (tr.heightAt(edge.x, edge.z) - 0.25 - p.y) * out) : y;
       return p;
     };
-    this.meadow = new Meadow({ id: this.route.id, lengthM: this.route.lengthM, ground, climbed: this.alpine ? (y) => this.climbed(y) : undefined });
+    this.meadow = new Meadow({ id: this.route.id, lengthM: this.route.lengthM, ground, climbed: this.alpine ? (y) => this.climbed(y) : undefined, wind: this.wind });
     this.scene.add(this.meadow.group);
   }
 
@@ -546,7 +563,7 @@ export class World {
         plant(d + Math.cos(a) * out, side * Math.max(9, Math.abs(l + Math.sin(a) * out)), rand() < 0.65 ? main : undefined);
       }
     }
-    this.forest = new Forest(trees, this.opts.quality === 'low');
+    this.forest = new Forest(trees, this.opts.quality === 'low', this.opts.quality === 'low' ? undefined : this.wind);
     this.scene.add(this.forest.group);
 
     const m = new THREE.Matrix4();
@@ -652,7 +669,18 @@ export class World {
       disposeTree(g);
     }
     this.scene.add(this.rider.group, this.ghost.group);
-    if (this.effects) setLights(this.rider.group, true);
+    for (const g of [this.rider.group, this.ghost.group]) this.sky.shadow?.fallOn(g);
+    if (!this.effects) return;
+    setLights(this.rider.group, true);
+    this.tagRider();
+  }
+
+  private tagRider() {
+    this.rider.group.traverse((o) => {
+      const m = (o as THREE.Mesh).material as THREE.Material | undefined;
+      if (m) small(m);
+    });
+    tagSmall(this.rider.group, this.tags);
   }
 
   setCamera(mode: CameraMode) {
@@ -668,14 +696,17 @@ export class World {
     if (q !== 'ultra' && this.effects) {
       this.effects.stop();
       this.effects = undefined;
+      this.tags.on = false;
       setLights(this.scene, false);
     }
+    if (q !== 'ultra') this.reflections?.stopMirror();
     if (detail.maxRatio !== was.maxRatio) this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, detail.maxRatio));
     if (q === was.quality) return;
     this.sky.setQuality(q);
     this.renderer.shadowMap.enabled = q !== 'low';
     this.sun.castShadow = q !== 'low';
     if (q === 'low') {
+      for (const x of [this.wind, this.reflections, this.sky.shadow]) if (x) x.live.on = false;
       this.forest.setLow();
       this.lakeScene?.setLow();
     }
@@ -773,6 +804,11 @@ export class World {
       this.camera.updateProjectionMatrix();
     }
     this.ghostUpdate(dt, s);
+    this.wind.update(this.time);
+    this.sky.shadow?.draw(this.renderer, this.camera, this.time);
+    // the river falls along its course, so its mirror lies as high as the water by the rider
+    const level = this.terrain.lake?.level ?? this.terrain.water(p.x, p.z)?.level ?? null;
+    this.reflections?.draw(this.renderer, this.scene, this.camera, { sky: this.sky, time: this.time, level, hide: this.unreflected });
     this.sky.draw(this.renderer, this.camera, this.time);
     this.renderer.render(this.scene, this.camera);
   }
@@ -798,6 +834,8 @@ export class World {
   dispose() {
     this.effects?.stop();
     this.sky.dispose();
+    this.reflections?.dispose();
+    this.forest.dispose();
     this.signs.dispose();
     this.railway?.dispose();
     this.riverScene?.dispose();

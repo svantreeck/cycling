@@ -3,6 +3,7 @@
  * have no legs: they rock. A group of them is four draw calls, however many there are.
  */
 import * as THREE from 'three';
+import { small } from './effects';
 import { Kit, pick, rng, ROCK } from './kit';
 
 /** a grown-up's height (m), and how far out everyone's widest part reaches, of their height: no wider than the rider's bars */
@@ -101,7 +102,7 @@ export class Weebles {
   /** one for each shirt; place() each of them, then settle() */
   constructor(shirts: THREE.ColorRepresentation[], seed: number, shadows: boolean) {
     const rand = rng(seed);
-    const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
+    const mat = small(new THREE.MeshLambertMaterial({ vertexColors: true }));
     // each world throws its shapes away with everything else in it, so it gets copies
     made ??= shapes();
     const part = (g: THREE.BufferGeometry) => {

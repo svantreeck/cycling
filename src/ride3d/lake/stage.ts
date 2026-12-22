@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { routeAt, type Route } from '../../game/routes';
 import { asLight, WINDOW } from '../lights';
+import type { Reflections } from '../reflections';
 import type { Terrain } from '../terrain';
 import type { Clock } from '../water';
 import { Folk, type Person } from './folk';
@@ -14,6 +15,7 @@ export interface StageOpts {
   lake: LakeLand;
   dusk: boolean;
   low: boolean;
+  reflections?: Reflections;
   /** height of the ground as drawn */
   ground: (x: number, z: number) => number;
 }

@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { extend } from './shaders';
 
 /** what a look (looks.ts) sets for its effects */
 export interface EffectsLook {
@@ -42,6 +43,53 @@ THREE.ShaderChunk.tonemapping_pars_fragment = THREE.ShaderChunk.tonemapping_pars
 }`,
 );
 
+/**
+ * People, flags, sails, grass and the rider are small or thin, and always moving. Shade reaching metres from them would pulse on the
+ * ground all round, so they only cast any on what's within the second of these distances, fading out from the first (m).
+ */
+const SMALL_M = [0.35, 1];
+
+/** Mark a material as one of those. */
+export function small<M extends THREE.Material>(mat: M) {
+  mat.userData.small = true;
+  return mat;
+}
+
+const tagged = new WeakSet<THREE.Material>();
+
+/**
+ * Have everything marked as small in `o` say so where it's drawn, by leaving the alpha of its pixels at 0. The shade
+ * reads that, and puts it back to 1. Only while `live.on`: without the effects, the page would show through.
+ */
+export function tagSmall(o: THREE.Object3D, live: { on: boolean }) {
+  o.traverse((x) => {
+    const mats = (x as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
+    for (const m of Array.isArray(mats) ? mats : mats ? [mats] : []) {
+      if (!m.userData.small || m.transparent || tagged.has(m)) continue;
+      tagged.add(m);
+      extend(m, 'small', (sh) => (sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.a = 0.0;')), live);
+    }
+  });
+}
+
+/** where three.js's shader looks how high something in the way stands, once to each side */
+const HORIZON = 'float sampleCosHorizon = dot(viewDir, normalize(viewDelta));';
+
+/** its shader, but for small things, which count for nothing (-1) beyond their reach; only what would add shade is looked up */
+export const shadeShader = (glsl: string) =>
+  ['x', 'y']
+    .reduce((s, side) => s.replace(HORIZON, `float sampleCosHorizon  = dot(viewDir, normalize(viewDelta));
+            if (sampleCosHorizon > cosHorizons.${side}) sampleCosHorizon = mix(-1.0, sampleCosHorizon, counts(sampleSceneUvDepth.xy, length(viewDelta)));`), glsl)
+    .replace(
+      'void main() {',
+      `uniform sampler2D tScene;
+float counts(const in vec2 uv, const in float away) {
+  if (away < ${SMALL_M[0]}) return 1.0;
+  return textureLod(tScene, uv, 0.0).a > 0.6 ? 1.0 : 1.0 - smoothstep(${SMALL_M.map((m) => m.toFixed(2)).join(', ')}, away);
+}
+void main() {`,
+    );
+
 /** Ambient occlusion from the depth of the scene as drawn, so nothing is drawn twice. */
 class ShadePass extends GTAOPass {
   /** asks three.js for the scene's depth */
@@ -65,6 +113,9 @@ void main() {
   float lit = smoothstep( 0.98, 1.03, max( c.r, max( c.g, c.b ) ) );
   gl_FragColor = vec4( mix( vec3( 1.0 ), texture2D( tDiffuse, vUv ).rgb, intensity * ( 1.0 - lit ) ), 1.0 );
 }`;
+    this.gtaoMaterial.uniforms.tScene = { value: null };
+    this.gtaoMaterial.fragmentShader = shadeShader(this.gtaoMaterial.fragmentShader);
+    this.copyMaterial.fragmentShader = 'uniform sampler2D tDiffuse;\nvarying vec2 vUv;\nvoid main() { gl_FragColor = vec4( texture2D( tDiffuse, vUv ).rgb, 1.0 ); }';
     this.gtaoMaterial.defines.FRAGMENT_OUTPUT = `vec4(vec3(mix(ao, 1.0, smoothstep(${SHADE_FADE_M.map((m) => m.toFixed(1)).join(', ')}, -viewPos.z))), 1.0)`;
   }
 
@@ -73,7 +124,7 @@ void main() {
   }
 
   override render(...args: Parameters<GTAOPass['render']>) {
-    this.blendMaterial.uniforms.tScene.value = args[2].texture;
+    for (const m of [this.blendMaterial, this.gtaoMaterial]) m.uniforms.tScene.value = args[2].texture;
     super.render(...args);
   }
 

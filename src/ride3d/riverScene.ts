@@ -7,6 +7,7 @@ import { routeAt, type Route } from '../game/routes';
 import { BLOB, BOX, CONE4, CYL8, Kit, LEAFY, pick, rng, ROCK } from './kit';
 import { blocked, type Placed } from './landmarkPlan';
 import type { Lake, River } from './river';
+import type { Reflections } from './reflections';
 import { RoadBridges } from './roadBridges';
 import type { Terrain } from './terrain';
 import { waterMaterial, waterSurface } from './water';
@@ -26,6 +27,7 @@ export interface RiverSceneOpts {
   plan: Placed[];
   dusk: boolean;
   low: boolean;
+  reflections?: Reflections;
   /** height of the ground as drawn */
   ground: (x: number, z: number) => number;
 }
@@ -51,9 +53,9 @@ export class RiverScene {
   // ------------------------------------------------------------ water
 
   private buildWater() {
-    const { river, low, dusk } = this.o;
+    const { river, low, dusk, reflections } = this.o;
     const add = (pos: number[], flow: number[], idx: number[], mat: THREE.Material) => this.group.add(waterSurface(pos, flow, idx, mat, !low));
-    const stream = waterMaterial({ speed: 1.5, dusk, clock: this.clock });
+    const stream = waterMaterial({ speed: 1.5, dusk, clock: this.clock, reflections });
     const STEP = 6;
     // from a little way into one lake to a little way into the other
     const [from, to] = [river.lakes[0].r * 0.8, river.lengthM - river.lakes[1].r * 0.8];
@@ -79,7 +81,7 @@ export class RiverScene {
       }
       add(pos, flow, idx, stream);
     }
-    const still = waterMaterial({ speed: 0.25, dusk, clock: this.clock });
+    const still = waterMaterial({ speed: 0.25, dusk, clock: this.clock, reflections });
     for (const l of river.lakes) {
       const [pos, flow, idx]: number[][] = [[l.x, l.level, l.z], [l.x, l.z, 0], []];
       const N = 48;

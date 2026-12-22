@@ -27,9 +27,9 @@ const FALLING = 0.42;
 const ROCKS = ['#8b8377', '#7b746a', '#9a9184', '#6d675f'];
 
 export function buildWater(stage: Stage, bridges: RoadBridges) {
-  const { lake, route, terrain, dusk, low } = stage.o;
+  const { lake, route, terrain, dusk, low, reflections } = stage.o;
   const { clock } = stage;
-  const still = waterMaterial({ speed: 0.25, dusk, clock, color: dusk ? undefined : '#2c93b4' });
+  const still = waterMaterial({ speed: 0.25, dusk, clock, color: dusk ? undefined : '#2c93b4', reflections });
   const shore = lake.shoreline;
   const n = shore.length;
   // the lake, and a ring round it reaching a little way under the bank
@@ -77,7 +77,7 @@ export function buildWater(stage: Stage, bridges: RoadBridges) {
       ri.push(a - 4, a - 3, a, a - 3, a + 1, a);
     }
   }
-  stage.group.add(waterSurface(rp, rf, ri, waterMaterial({ speed: 1.5, dusk, clock }), !low));
+  stage.group.add(waterSurface(rp, rf, ri, waterMaterial({ speed: 1.5, dusk, clock, reflections }), !low));
   stage.group.add(bridges.build({ span: terrain.bridges[0], over: lake.fallsD, kind: 'stone', waterY: lake.riverY }));
 }
 

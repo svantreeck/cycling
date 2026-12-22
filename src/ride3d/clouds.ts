@@ -8,6 +8,7 @@
  */
 import * as THREE from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
+import type { CloudSource } from './cloudShadow';
 import { rng } from './kit';
 import type { Quality } from './quality';
 
@@ -23,6 +24,42 @@ const DETAIL: Record<Quality, { px: number; steps: number; finest: boolean }> = 
   high: { px: 450, steps: 28, finest: false },
   low: { px: 270, steps: 16, finest: false },
 };
+
+/** how thick the clouds are at a place, for the shaders that need to know */
+const CLOUD_AT = /* glsl */ `
+precision highp sampler3D;
+uniform sampler3D uNoise;
+uniform float uCover, uBase, uTime;
+uniform bool uFinest;
+/** how far out of the creases the last fine point was, 0…1 */
+float lump = 0.5;
+/** how thick the cloud is at p, 0…1; fine: with the small billows too */
+float cloudAt( vec3 p, float cover, bool fine ) {
+  float h = ( p.y - uBase ) / ${THICK_M.toFixed(1)};
+  if ( h < 0.0 || h > 1.0 ) return 0.0;
+  vec3 q = p + vec3( 11.0, 0.0, 4.0 ) * uTime;
+  // where there are clouds at all: heaps a kilometre or two across, the biggest also the tallest
+  float heap = texture( uNoise, vec3( q.x, q.z, 0.0 ) / 9000.0 + vec3( 0.0, 0.0, 0.37 ) ).r;
+  heap = smoothstep( 0.86 - cover, 1.22 - cover, heap );
+  if ( heap <= 0.0 ) return 0.0;
+  float top = 0.3 + 0.7 * heap;
+  // flat underneath, and rounded off on top
+  float shape = heap * smoothstep( 0.0, 0.07, h ) * ( 1.0 - smoothstep( 0.35 * top, top, h ) );
+  // the billows rise slowly through it, so it never keeps its shape
+  float n = texture( uNoise, ( q - vec3( 0.0, 3.0, 0.0 ) * uTime ) / 2300.0 ).r;
+  float d = n - 1.0 + 1.15 * shape;
+  if ( fine && d > -0.12 ) {
+    float small = texture( uNoise, ( q - vec3( 5.0, 7.0, 0.0 ) * uTime ) / 740.0 ).r;
+    lump = 0.45 * n + 0.55 * small;
+    d -= ( 1.0 - small ) * 0.34 * ( 1.0 - 0.45 * shape );
+    if ( uFinest && d > -0.05 ) {
+      float finest = texture( uNoise, ( q.zyx - vec3( 0.0, 9.0, 4.0 ) * uTime ) / 270.0 ).r;
+      lump = 0.72 * lump + 0.28 * finest;
+      d -= ( 1.0 - finest ) * 0.13;
+    }
+  }
+  return clamp( d * 4.5, 0.0, 1.0 );
+}`;
 
 const N = 64;
 let billows: Uint8Array<ArrayBuffer> | undefined;
@@ -74,10 +111,24 @@ export function cloudNoise() {
   return (billows = Uint8Array.from(sum, (v) => ((v - lo) / (hi - lo)) * 255));
 }
 
-export class Clouds {
+/** the picture the water reflects is this simple */
+const MIRRORED = { px: 180, steps: 16 };
+
+/** The clouds as one camera sees them. */
+class CloudView {
   /** how lit the cloud is, how far off (0…1 = FAR_M), and how much of the sky behind it it hides; the first two × the last. It's half a pixel up and to the right of where it should be, each way */
   readonly picture = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false });
-  private raw = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false });
+  readonly raw = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false });
+
+  dispose() {
+    this.picture.dispose();
+    this.raw.dispose();
+  }
+}
+
+export class Clouds {
+  private view = new CloudView();
+  private mirrored?: CloudView;
   private noise = new THREE.Data3DTexture(cloudNoise(), N, N, N);
   private detail = DETAIL.high;
   private quad: FullScreenQuad;
@@ -112,43 +163,10 @@ void main() {
   gl_Position = vec4( position.xy, 0.0, 1.0 );
 }`,
       fragmentShader: /* glsl */ `
-precision highp sampler3D;
-uniform sampler3D uNoise;
+${CLOUD_AT}
 uniform vec3 uSunDir, uEye;
-uniform float uCover, uBase, uTime;
 uniform int uSteps;
-uniform bool uFinest;
 varying vec3 vDir;
-
-/** how far out of the creases the last fine point was, 0…1 */
-float lump = 0.5;
-/** how thick the cloud is at p, 0…1; fine: with the small billows too */
-float cloudAt( vec3 p, float cover, bool fine ) {
-  float h = ( p.y - uBase ) / ${THICK_M.toFixed(1)};
-  if ( h < 0.0 || h > 1.0 ) return 0.0;
-  vec3 q = p + vec3( 11.0, 0.0, 4.0 ) * uTime;
-  // where there are clouds at all: heaps a kilometre or two across, the biggest also the tallest
-  float heap = texture( uNoise, vec3( q.x, q.z, 0.0 ) / 9000.0 + vec3( 0.0, 0.0, 0.37 ) ).r;
-  heap = smoothstep( 0.86 - cover, 1.22 - cover, heap );
-  if ( heap <= 0.0 ) return 0.0;
-  float top = 0.3 + 0.7 * heap;
-  // flat underneath, and rounded off on top
-  float shape = heap * smoothstep( 0.0, 0.07, h ) * ( 1.0 - smoothstep( 0.35 * top, top, h ) );
-  // the billows rise slowly through it, so it never keeps its shape
-  float n = texture( uNoise, ( q - vec3( 0.0, 3.0, 0.0 ) * uTime ) / 2300.0 ).r;
-  float d = n - 1.0 + 1.15 * shape;
-  if ( fine && d > -0.12 ) {
-    float small = texture( uNoise, ( q - vec3( 5.0, 7.0, 0.0 ) * uTime ) / 740.0 ).r;
-    lump = 0.45 * n + 0.55 * small;
-    d -= ( 1.0 - small ) * 0.34 * ( 1.0 - 0.45 * shape );
-    if ( uFinest && d > -0.05 ) {
-      float finest = texture( uNoise, ( q.zyx - vec3( 0.0, 9.0, 4.0 ) * uTime ) / 270.0 ).r;
-      lump = 0.72 * lump + 0.28 * finest;
-      d -= ( 1.0 - finest ) * 0.13;
-    }
-  }
-  return clamp( d * 4.5, 0.0, 1.0 );
-}
 
 void main() {
   gl_FragColor = vec4( 0.0 );
@@ -196,7 +214,7 @@ void main() {
     this.quad = new FullScreenQuad(this.mat);
     this.smooth = new FullScreenQuad(
       new THREE.ShaderMaterial({
-        uniforms: { uRaw: { value: this.raw.texture } },
+        uniforms: { uRaw: { value: null } },
         vertexShader: 'void main() { gl_Position = vec4( position.xy, 0.0, 1.0 ); }',
         // the mean of exactly four by four pixels: four reads, each from the corner where four meet
         fragmentShader: /* glsl */ `
@@ -215,34 +233,47 @@ void main() {
 
   setQuality(q: Quality) {
     this.detail = DETAIL[q];
-    this.mat.uniforms.uSteps.value = this.detail.steps;
     this.mat.uniforms.uFinest.value = this.detail.finest;
   }
 
-  /** Draw the clouds as this camera sees them; before the scene, which shows the picture. */
-  draw(renderer: THREE.WebGLRenderer, camera: THREE.PerspectiveCamera, time: number) {
+  /** for drawing their shadows (cloudShadow.ts) */
+  get source(): CloudSource {
+    const { uNoise, uCover, uBase, uTime } = this.mat.uniforms;
+    return { glsl: CLOUD_AT, uniforms: { uNoise, uCover, uBase, uTime, uFinest: { value: false } }, base: uBase.value, thick: THICK_M };
+  }
+
+  /**
+   * Draw the clouds as this camera sees them, and get the picture; before the scene, which shows it. `mirrored`: for the
+   * reflection in the water, which has a picture of its own.
+   */
+  draw(renderer: THREE.WebGLRenderer, camera: THREE.PerspectiveCamera, time: number, mirrored = false) {
+    const { raw, picture } = mirrored ? (this.mirrored ??= new CloudView()) : this.view;
+    const { px, steps } = mirrored ? MIRRORED : this.detail;
     const { x, y } = renderer.getDrawingBufferSize(this.size);
-    const h = Math.max(1, Math.min(this.detail.px, Math.round(y / 2)));
+    const h = Math.max(1, Math.min(px, Math.round(y / 2)));
     const w = Math.max(1, Math.round((h * x) / Math.max(1, y)));
-    this.raw.setSize(w, h);
-    this.picture.setSize(w, h);
+    raw.setSize(w, h);
+    picture.setSize(w, h);
     camera.updateMatrixWorld();
-    const { uEye, uUnproject, uTurn, uTime } = this.mat.uniforms;
+    const { uEye, uUnproject, uTurn, uTime, uSteps } = this.mat.uniforms;
+    uSteps.value = steps;
+    (this.smooth.material as THREE.ShaderMaterial).uniforms.uRaw.value = raw.texture;
     uEye.value.setFromMatrixPosition(camera.matrixWorld);
     uUnproject.value.copy(camera.projectionMatrixInverse);
     uTurn.value.copy(camera.matrixWorld);
     uTime.value = time;
     const was = renderer.getRenderTarget();
-    renderer.setRenderTarget(this.raw);
+    renderer.setRenderTarget(raw);
     this.quad.render(renderer);
-    renderer.setRenderTarget(this.picture);
+    renderer.setRenderTarget(picture);
     this.smooth.render(renderer);
     renderer.setRenderTarget(was);
+    return picture;
   }
 
   dispose() {
-    this.picture.dispose();
-    this.raw.dispose();
+    this.view.dispose();
+    this.mirrored?.dispose();
     this.noise.dispose();
     this.mat.dispose();
     this.quad.dispose();
