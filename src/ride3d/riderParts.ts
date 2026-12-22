@@ -150,3 +150,15 @@ export class Batch {
     return parent;
   }
 }
+
+/** Free the shapes, materials and pictures of a thing that's no longer drawn. */
+export function disposeTree(root: THREE.Object3D) {
+  root.traverse((o) => {
+    const m = o as THREE.Mesh;
+    m.geometry?.dispose();
+    for (const x of ([] as THREE.Material[]).concat(m.material ?? [])) {
+      (x as THREE.SpriteMaterial).map?.dispose();
+      x.dispose();
+    }
+  });
+}

@@ -23,6 +23,7 @@ import { crisp, Meadow, shoreline } from './meadow';
 import { RAIL_OFF_M } from './rail';
 import { Railway } from './railway';
 import { RiderModel } from './rider';
+import { disposeTree } from './riderParts';
 import { RiverScene } from './riverScene';
 import { DIP_FULL_M, FINE, gridHeightAt, Terrain, terrainGrid, type TerrainGrid } from './terrain';
 import { canopy, Forest, pickWood, WOODS, type TreeSpec } from './trees';
@@ -732,15 +733,7 @@ export class World {
     this.ghost = new GhostModel(kitColor, level);
     for (const g of [old, oldGhost]) {
       this.scene.remove(g);
-      g.traverse((o) => {
-        const m = o as THREE.Mesh;
-        m.geometry?.dispose();
-        const mats = ([] as THREE.Material[]).concat((m.material as THREE.Material | THREE.Material[] | undefined) ?? []);
-        for (const x of mats) {
-          (x as THREE.SpriteMaterial).map?.dispose();
-          x.dispose();
-        }
-      });
+      disposeTree(g);
     }
     this.scene.add(this.rider.group, this.ghost.group);
   }

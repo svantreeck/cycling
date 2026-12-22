@@ -101,6 +101,8 @@ export class RiderModel {
   private wheels: THREE.Group[] = [];
   private crankset = new THREE.Group();
   private torso = new THREE.Group();
+  /** turns at the neck */
+  private head = new THREE.Group();
   private glow: THREE.Sprite | null = null;
   private wings: THREE.Group[] = [];
   private sparkles: THREE.Group | null = null;
@@ -484,7 +486,19 @@ export class RiderModel {
       b.add(m.kit, loft([-0.1, -0.075, -0.03, 0.02, 0.07, 0.096].map((z) => ring(z, 0.02, 0.02, Math.sqrt(Math.max(0.0001, 0.11 ** 2 - z * z)), 0)), { seg: 8 }));
       b.add(m.kit, loft([ring(0.07, 0.036, 0.07, 0.007), ring(0.12, 0.034, 0.058, 0.006), ring(0.15, 0.028, 0.03, 0.004)], { seg: 10 }));
     }
-    b.build(this.torso, shadows);
+    // the parts are placed from the ground up, so shift them to hang from the neck
+    const neck = p(0, -0.08, -0.05);
+    const parts = new THREE.Group();
+    parts.position.copy(neck).negate();
+    b.build(parts, shadows);
+    this.head.position.copy(neck);
+    this.head.add(parts);
+    this.torso.add(this.head);
+  }
+
+  /** Let the head hang forward by this much (radians), or lift it if negative. */
+  nod(angle: number) {
+    this.head.rotation.x = angle;
   }
 
   update(dt: number, cadence: number, speed: number) {

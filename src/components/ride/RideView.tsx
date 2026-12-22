@@ -9,8 +9,9 @@
  */
 import { lazy, Suspense, useState } from 'react';
 import { useGame } from '../../store/gameStore';
-import { Avatar } from '../Avatar';
+import { hasWebGL } from '../../webgl';
 import { ClickHint, useClickSides } from '../ClickHint';
+import { FlatAvatar } from '../FlatAvatar';
 import { SimControls } from '../ConnectPanel';
 import { TodayCard } from '../TodayCard';
 import { OutcomeCard } from '../OutcomeCard';
@@ -18,15 +19,6 @@ import { RideSummaryCard } from '../RideSummary';
 import { RideHud } from './RideHud';
 
 const RideScene = lazy(() => import('../../ride3d/RideScene'));
-
-function hasWebGL() {
-  try {
-    const c = document.createElement('canvas');
-    return !!(c.getContext('webgl2') ?? c.getContext('webgl'));
-  } catch {
-    return false;
-  }
-}
 
 export function RideView({ hidden }: { hidden: boolean }) {
   const ride = useGame((s) => s.ride);
@@ -57,7 +49,7 @@ function FlatStage() {
   const kph = useGame((s) => s.virtualKph ?? 0);
   return (
     <div className="rv-flat">
-      <Avatar level={profile.levels.level} kitColor={profile.cosmetics.kitColor} cadence={cadence} speedKph={kph} width={380} />
+      <FlatAvatar level={profile.levels.level} kitColor={profile.cosmetics.kitColor} cadence={cadence} speedKph={kph} width={380} />
     </div>
   );
 }

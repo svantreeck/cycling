@@ -44,4 +44,16 @@ describe('rider', () => {
       }
     }
   });
+
+  it('hangs its head forward from the neck when it nods', () => {
+    const rider = new RiderModel('#c0392b', 12, false);
+    const head = (rider as unknown as { head: THREE.Group }).head;
+    const crown = () => (rider.group.updateMatrixWorld(true), head.localToWorld(v(0, 0.2, 0)));
+    const neck = () => (rider.group.updateMatrixWorld(true), head.getWorldPosition(v(0, 0, 0)));
+    const [up, neckUp] = [crown(), neck()];
+    rider.nod(0.4);
+    expect(crown().z).toBeGreaterThan(up.z + 0.05);
+    expect(crown().y).toBeLessThan(up.y);
+    expect(neck().distanceTo(neckUp)).toBeCloseTo(0, 6);
+  });
 });

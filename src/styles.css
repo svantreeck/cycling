@@ -159,7 +159,7 @@ input[type='range'] { padding: 0; }
 /* profile */
 .tier-gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 10px; }
 .tier-card { background: rgba(255, 231, 166, 0.04); border: 1px solid rgba(255, 213, 79, 0.16); border-radius: 12px; padding: 8px; text-align: center; }
-.tier-card.locked svg { filter: grayscale(1) brightness(0.5); }
+.tier-card.locked svg, .tier-card.locked .avatar { filter: grayscale(1) brightness(0.5); }
 .tier-title { font-weight: 800; font-size: 1.05rem; }
 .swatches { display: flex; gap: 8px; align-items: center; margin-top: 6px; flex-wrap: wrap; }
 .swatch { width: 28px; height: 28px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.2); display: inline-block; cursor: pointer; padding: 0; }
@@ -190,6 +190,7 @@ input[type='range'] { padding: 0; }
 .modal-foot { position: sticky; bottom: -24px; margin: 14px -24px -24px; padding: 12px 24px 16px; background: #1c1430; border-top: 1px solid var(--edge); display: flex; gap: 10px; flex-wrap: wrap; z-index: 1; }
 @keyframes modal-up { from { transform: translateY(16px); opacity: 0; } }
 .modal.levelup { text-align: center; border-color: var(--gold); box-shadow: 0 0 60px rgba(255, 213, 79, 0.25); }
+.modal.levelup .avatar { margin-bottom: 14px; }
 .levelup-burst { font-size: 1rem; font-weight: 900; letter-spacing: 6px; color: var(--gold); }
 .levelup-num { font-size: 5rem; font-weight: 800; line-height: 1; background: linear-gradient(180deg, #fff59d, #ff8f00); -webkit-background-clip: text; background-clip: text; color: transparent; animation: pop 0.6s ease-out; }
 .tier-unlock { background: rgba(255, 231, 166, 0.05); border: 1px solid rgba(255, 213, 79, 0.2); border-radius: 12px; padding: 10px; margin: 10px 0; }
@@ -288,6 +289,9 @@ input[type='range'] { padding: 0; }
 .bw.now { background: var(--accent); box-shadow: 0 0 6px var(--accent); }
 .bw.rec.now, .bw.rec.past { background: var(--ok); }
 
+/* the 3D rider's picture, faded in once it's drawn */
+.avatar { display: block; max-width: 100%; height: auto; margin: 0 auto; opacity: 0; transition: opacity 0.35s; }
+.avatar.ready { opacity: 1; }
 /* avatar mood */
 .av-sweat { animation: sweat 1.8s ease-in infinite; }
 .av-energy { animation: pulse 1.2s ease-in-out infinite; }
