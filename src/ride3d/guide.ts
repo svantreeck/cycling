@@ -1,61 +1,55 @@
 /**
- * The line along both sides of the road that shows what's coming.
+ * What's coming, which roadPaint.ts paints on the road.
  *
- * - In a workout: the steps ahead, laid out along the road at your current speed, each as high as its target.
- * - Free ride in ERG: the wattage the trainer is holding.
- * - Free ride in Sim: the gradient ahead, coloured from blue (downhill) to red (steep).
- *
- * Behind you, another line trails off: the power you rode at.
+ * - Always: the gradient ahead, coloured from blue (downhill) to red (steep).
+ * - In a workout: the steps ahead, laid out along the road at your current speed.
  */
 import { stepColor, type Step } from '../game/challenges';
 import { routeAt, type Route } from '../game/routes';
-import { zoneFor } from '../game/zones';
 
-export interface GuideSeg {
+/** a stretch of the road, by distance along it (m) */
+export interface Stretch {
   fromM: number;
   toM: number;
   color: string;
-  /** height as a fraction of FTP */
-  frac: number;
+}
+
+export interface GradeSeg extends Stretch {
+  /** the gradient, in % */
+  grade: number;
+}
+
+export interface GuideSeg extends Stretch {
+  /** what to ride at, as a fraction of FTP; null when it's up to you */
+  frac: number | null;
   /** the workout step it shows, so its end can be eased from one update to the next */
   step?: number;
 }
 
-/**
- * How high the line (or your power orb) is above the road, in metres, for a fraction of FTP. Measured against the rider on the
- * road bike: 50% FTP (recovery, grey) at the ankle, ~83% (tempo, green) at the hip, threshold at the chest and only
- * the hardest efforts up past the head. Low enough that the scenery beside the road stays in view over them.
- */
-export const ANKLE_M = 0.3;
-export const HIP_M = 0.93;
-const PER_FTP_M = (HIP_M - ANKLE_M) / 0.33;
-export const guideHeight = (frac: number) => Math.max(0.15, ANKLE_M + (frac - 0.5) * PER_FTP_M);
-
-/** One sample of what was ridden, every couple of metres. */
-export interface TrailPt {
-  d: number;
-  /** your power as a fraction of FTP */
-  frac: number;
-  color: string;
-}
-
-/** How far ahead the line reaches, in seconds of riding (workouts) or metres (free ride). */
+/** How far ahead the gradient (m) and a workout's steps (seconds of riding) are laid out. */
+export const AHEAD_M = 420;
 export const AHEAD_SEC = 150;
-export const FREE_AHEAD_M = 900;
-/** Sim: the gradient is shown in steps this long, fixed to the road so they don't shift as you ride */
+/** the gradient is shown in steps this long, fixed to the road so they don't shift as you ride */
 const GRADE_STEP_M = 40;
 /** below this speed, lay workout steps out as if riding at it, so a slow start still shows what's coming */
 const MIN_LAYOUT_MS = 5;
 
+/** flat, near enough: up or down by less than this (%) */
+const FLAT = 2;
+export const isFlat = (g: number) => g >= -FLAT && g < FLAT;
+
+/** The same steps up as down either side of flat, but for the steepest climbs. */
 export function gradeColor(g: number) {
-  if (g < -2) return '#4fc3f7';
-  if (g < 2) return '#9ccc65';
+  if (g < -8) return '#2a62c9';
+  if (g < -5) return '#2f93e0';
+  if (g < -FLAT) return '#4fc3f7';
+  if (g < FLAT) return '#9ccc65';
   if (g < 5) return '#ffd54f';
   if (g < 8) return '#ff9800';
   return '#e53935';
 }
 
-/** A workout step's target as a fraction of FTP, including the rider's adjustment; sprints show tall. */
+/** A workout step's target as a fraction of FTP, including the rider's adjustment; sprints are all-out. */
 export function stepFrac(s: Step, ftp: number, offsetW = 0): number {
   if (s.kind === 'effort' && s.targetPctFtp == null) return 1.5;
   return Math.max(0.05, ((s.targetPctFtp ?? 60) / 100) * ftp + (s.mode === 'erg' ? offsetW : 0)) / ftp;
@@ -74,47 +68,44 @@ export interface WorkoutPos {
   offsetW: number;
 }
 
-/**
- * The line ahead of a rider at `d` metres going `v` m/s. In a workout, `d` and the step clock should come from the
- * same moment (the last trainer sample), and `v` should be steady (smoothed), or the step changes wobble about.
- */
-export function guideAhead(opts: { route: Route; d: number; v: number; ftp: number; workout?: WorkoutPos | null; ergWatts?: number | null }): GuideSeg[] {
-  const { route, d, v, ftp, workout, ergWatts } = opts;
-  if (workout) {
-    const out: GuideSeg[] = [];
-    const speed = Math.max(MIN_LAYOUT_MS, v);
-    let from = d;
-    let t = 0;
-    for (let i = workout.stepIndex; i < workout.steps.length && t < AHEAD_SEC; i++) {
-      const st = workout.steps[i];
-      const left = Math.max(0, st.durationSec - (i === workout.stepIndex ? workout.stepElapsedSec : 0));
-      const len = Math.min(left, AHEAD_SEC - t) * speed;
-      out.push({ fromM: from, toM: from + len, color: stepGuideColor(st, ftp, workout.offsetW), frac: stepFrac(st, ftp, workout.offsetW), step: i });
-      from += len;
-      t += left;
-    }
-    return out.filter((s) => s.toM > s.fromM);
-  }
-  if (ergWatts != null) {
-    return [{ fromM: d, toM: d + FREE_AHEAD_M, color: zoneFor(ergWatts, ftp).color, frac: ergWatts / ftp }];
-  }
-  const out: GuideSeg[] = [];
-  const start = Math.floor(d / GRADE_STEP_M) * GRADE_STEP_M;
-  const end = start + FREE_AHEAD_M;
-  for (let m = start; m < end; m += GRADE_STEP_M) {
-    const g = routeAt(route, m + GRADE_STEP_M / 2).grade;
-    out.push({ fromM: m, toM: Math.min(end, m + GRADE_STEP_M), color: gradeColor(g), frac: Math.max(0.08, g / 10) });
+/** The gradient ahead of a rider at `d` metres. */
+export function gradeAhead(route: Route, d: number): GradeSeg[] {
+  const out: GradeSeg[] = [];
+  for (let m = Math.floor(d / GRADE_STEP_M) * GRADE_STEP_M; m < d + AHEAD_M; m += GRADE_STEP_M) {
+    const { grade } = routeAt(route, m + GRADE_STEP_M / 2);
+    out.push({ fromM: m, toM: m + GRADE_STEP_M, color: gradeColor(grade), grade });
   }
   return out;
 }
 
+/**
+ * The targets ahead of a rider at `d` metres going `v` m/s. In a workout, `d` and the step clock should come from the
+ * same moment (the last trainer sample), and `v` should be steady (smoothed), or the step changes wobble about.
+ */
+export function guideAhead(opts: { d: number; v: number; ftp: number; workout: WorkoutPos }): GuideSeg[] {
+  const { d, v, ftp, workout } = opts;
+  const out: GuideSeg[] = [];
+  const speed = Math.max(MIN_LAYOUT_MS, v);
+  let from = d;
+  let t = 0;
+  for (let i = workout.stepIndex; i < workout.steps.length && t < AHEAD_SEC; i++) {
+    const st = workout.steps[i];
+    const left = Math.max(0, st.durationSec - (i === workout.stepIndex ? workout.stepElapsedSec : 0));
+    const len = Math.min(left, AHEAD_SEC - t) * speed;
+    out.push({ fromM: from, toM: from + len, color: stepGuideColor(st, ftp, workout.offsetW), frac: st.kind !== 'effort' && st.targetPctFtp == null ? null : stepFrac(st, ftp, workout.offsetW), step: i });
+    from += len;
+    t += left;
+  }
+  return out.filter((s) => s.toM > s.fromM);
+}
+
 /** how quickly a step change's position settles onto a new estimate (s) */
 const EASE_SEC = 1.5;
-/** a jump this big (a skip, or a jump on the workout map) moves the line at once */
+/** a jump this big (a skip, or a jump on the workout map) moves the paint at once */
 const SNAP_M = 150;
 
 /**
- * Eases where each workout step change sits on the road, so the line glides to a new estimate (speed changes, the
+ * Eases where each workout step change sits on the road, so the paint glides to a new estimate (speed changes, the
  * step clock ticking) instead of jumping. Give it the raw steps every frame.
  */
 export class GuideEaser {
@@ -141,38 +132,4 @@ export class GuideEaser {
     this.ends = next;
     return out;
   }
-}
-
-/** one step's height leads into the next over this distance, so the line never breaks (m) */
-const JOIN_M = 5;
-/** the pieces follow the road round a bend (m) */
-const PIECE_M = 4;
-
-/** A straight piece of the line, from distance d0 to d1 along the road, h0 and h1 above it. */
-export interface GuidePiece {
-  d0: number;
-  d1: number;
-  h0: number;
-  h1: number;
-  color: string;
-}
-
-/** The line to draw from the rider on: one unbroken run of pieces, sloping from each step to the next. */
-export function guideLine(segs: GuideSeg[], riderD: number): GuidePiece[] {
-  const ahead = segs.filter((s) => s.toM > riderD);
-  const out: GuidePiece[] = [];
-  ahead.forEach((s, i) => {
-    // the first is pulled back to the rider, the rest start where the one before ended
-    const [from, to] = [i ? ahead[i - 1].toM : riderD, s.toM];
-    if (to - from < 0.01) return;
-    const h = guideHeight(s.frac);
-    const join = Math.min(JOIN_M, to - from) / 2;
-    const half = (other?: GuideSeg) => (other ? (h + guideHeight(other.frac)) / 2 : h);
-    const [start, end] = [half(ahead[i - 1]), half(ahead[i + 1])];
-    const add = (d0: number, d1: number, h0: number, h1: number) => d1 - d0 > 0.001 && out.push({ d0, d1, h0, h1, color: s.color });
-    add(from, from + join, start, h);
-    for (let d = from + join; d < to - join - 0.001; d += PIECE_M) add(d, Math.min(to - join, d + PIECE_M), h, h);
-    add(to - join, to, h, end);
-  });
-  return out;
 }

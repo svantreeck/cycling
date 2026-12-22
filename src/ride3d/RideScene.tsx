@@ -6,19 +6,16 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { getRoute, type RouteId } from '../game/routes';
-import { zoneFor } from '../game/zones';
 import { WorldLoading } from '../components/ride/WorldLoading';
 import type { GraphicsQuality } from '../settings';
 import { useGame } from '../store/gameStore';
 import { Ghost } from './ghost';
 import { cheaper, slowFrameSec, type Quality } from './quality';
-import { TRAIL_FADE_M, World } from './world';
-import { GuideEaser, guideAhead, type TrailPt, type GuideSeg } from './guide';
+import { World } from './world';
+import { gradeAhead, GuideEaser, guideAhead } from './guide';
 
 /** where the rider was last drawn on each route, so the finish panel shows the scene where the ride ended */
 const lastDrawn = new Map<RouteId, number>();
-/** a sample of the trail every this many metres */
-const TRAIL_STEP_M = 2;
 /** predict at most this far past the last sample (s), in case they stop coming */
 const PREDICT_MAX_S = 1.5;
 /** Auto graphics: wait this long before judging the frames, while shaders compile */
@@ -113,8 +110,6 @@ export default function RideScene({ routeId, active, onFail }: Props) {
     let seenAt = last;
     const ghost = new Ghost();
     let rideId = start?.startedAt ?? null;
-    let trail: TrailPt[] = [];
-    let guide: GuideSeg[] = [];
     const easer = new GuideEaser();
     // a steady speed for laying out the workout ahead: a second's wobble shouldn't move a step change 150 s away
     let layoutV = (useGame.getState().virtualKph ?? 0) / 3.6;
@@ -135,11 +130,10 @@ export default function RideScene({ routeId, active, onFail }: Props) {
 
       if (ride) {
         if (ride.startedAt !== rideId) {
-          // a new ride: start from where it starts, with no trail
+          // a new ride: start from where it starts
           rideId = ride.startedAt;
           d = ride.routeD;
           sec = ride.elapsedSec;
-          trail = [];
           seenD = null;
           ghost.reset();
         }
@@ -164,7 +158,6 @@ export default function RideScene({ routeId, active, onFail }: Props) {
       } else if (!s.lastRide && d !== 0) {
         // the finish panel is closed: back to the start line for the next ride
         d = 0;
-        trail = [];
         lastDrawn.set(routeId, 0);
       }
 
@@ -176,31 +169,17 @@ export default function RideScene({ routeId, active, onFail }: Props) {
           : null;
       // a workout is laid out from the last sample (where the step clock was read), not the drawn position, which
       // runs ahead of it between samples; then each step change eases onto its new place
-      const raw = guideAhead({
-        route,
-        d: workout && ride ? ride.routeD : d,
-        v: workout ? layoutV : v,
-        ftp,
-        workout,
-        ergWatts: !s.run && s.freeErg.on ? s.freeErg.watts : null,
-      });
-      guide = easer.ease(raw, dt, d);
-
-      const power = ride ? s.sample?.power ?? 0 : 0;
-      const zone = zoneFor(power, ftp);
-      if (ride && (!trail.length || d - trail.at(-1)!.d >= TRAIL_STEP_M)) {
-        trail.push({ d, frac: power / ftp, color: zone.color });
-        while (trail.length && trail[0].d < d - TRAIL_FADE_M - 10) trail.shift();
-      }
+      const raw = workout ? guideAhead({ d: ride ? ride.routeD : d, v: layoutV, ftp, workout }) : [];
+      const guide = easer.ease(raw, dt, d);
 
       world.frame(dt, {
         d,
         v,
         cadence: ride ? s.sample?.cadence ?? 0 : 0,
-        powerFrac: power / ftp,
-        powerColor: zone.color,
+        powerFrac: ride ? (s.sample?.power ?? 0) / ftp : null,
+        target: workout ? guide[0]?.frac ?? null : ride && s.freeErg.on ? s.freeErg.watts / ftp : null,
+        grades: gradeAhead(route, d),
         guide,
-        trail,
         ghost: ride ? ghost.step({ dt, route, d, v, sec, attempt: ride.quests.attempt, lap: ride.quests.lap, records: s.profile.segments, on: s.profile.settings.ghost }) : null,
       });
 

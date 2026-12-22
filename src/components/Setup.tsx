@@ -156,7 +156,7 @@ function FirstRide({ onBack }: { onBack: () => void }) {
       {first.id === FIRST_SPIN.id ? (
         <>
           <p>
-            <strong>First Spin</strong> · {fmtDur(totalDurationSec(FIRST_SPIN))}, easy. Tips on screen show you the ride view as you go: the line beside the road,
+            <strong>First Spin</strong> · {fmtDur(totalDurationSec(FIRST_SPIN))}, easy. Tips on screen show you the ride view as you go: the colours on the road,
             the quest log, adjusting the targets and the workout map.
           </p>
           <p className="muted">

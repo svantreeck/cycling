@@ -6,12 +6,13 @@ import { useGame } from '../../store/gameStore';
 import { clock } from '../../units';
 import { gradeLabel } from './parts';
 import { SegmentCue } from './SegmentCue';
+import { HeartRate } from './HeartRate';
 import { useRunPosition } from './useRunPosition';
 
 const RING_R = 46;
 const RING_C = 2 * Math.PI * RING_R;
 
-/** Big power in the centre; in a workout, the step's clock in a ring above it and how you're doing against the target. */
+/** Big power in the centre, with your heart rate beside it; in a workout, the step's clock in a ring above it and how you're doing against the target. */
 export function PowerCentre() {
   const iv = useRunPosition();
   const power = useGame((s) => s.sample?.power ?? 0);
@@ -42,12 +43,15 @@ export function PowerCentre() {
           <div className="rv-time">{clock(Math.ceil(iv.left))}</div>
         </div>
       )}
-      <div className="rv-watts" style={{ color: zone.color }}>
-        {power}
-        <span>W</span>
+      <div className="rv-now">
+        <div className="rv-watts" style={{ color: zone.color }}>
+          {power}
+          <span>W</span>
+        </div>
+        <HeartRate />
       </div>
       <div className="rv-target">{line}</div>
-      <div className="rv-step">{iv ? iv.snap.step.label : freeErg.on ? 'the line shows your ERG target' : 'the line shows the gradient ahead'}</div>
+      <div className="rv-step">{iv ? iv.snap.step.label : 'hills show in colour'}</div>
       {iv && !iv.workout && (
         <div className="rv-rule">
           <div className="rv-rule-label">{iv.snap.ruleLabel}</div>

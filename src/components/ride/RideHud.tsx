@@ -36,8 +36,10 @@ export function RideHud() {
           <div style={{ width: `${iv.cursorPct}%` }} />
         </div>
       )}
-      <PowerCentre />
-      <QuestLog route={route} />
+      <div className="rv-top">
+        <QuestLog route={route} />
+        <PowerCentre />
+      </div>
       <CharacterSheet route={route} />
       <div className="rv-panel rv-map">
         <MiniMap route={route} d={ride.routeD} kitColor={kitColor} />

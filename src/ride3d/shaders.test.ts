@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GTAOShader } from 'three/addons/shaders/GTAOShader.js';
 import { CloudShadow } from './cloudShadow';
-import { shadeShader, small, tagSmall } from './effects';
+import { lively, shadeShader, small, tagSmall } from './effects';
 import { LOOK } from './looks';
 import { Reflections } from './reflections';
 import { extend, type Shader } from './shaders';
@@ -61,12 +61,12 @@ describe('what we add to the shaders of three.js', () => {
     // and to look another way each frame, for the average
     expect(shadeShader(GTAOShader.fragmentShader)).toMatch(/uniform float uTurn;[^]*tangent = normalize\(vec3\(mat2\(cos\(uTurn/);
     const live = { on: true };
-    const [person, tree] = [small(new THREE.MeshLambertMaterial()), new THREE.MeshLambertMaterial()];
-    for (const m of [person, tree]) tagSmall(new THREE.Mesh(new THREE.BufferGeometry(), m), live);
-    const seeThrough = (m: THREE.Material) => /gl_FragColor\.a = 0\.0/.test(shaderOf(m, THREE.ShaderLib.lambert).fragmentShader);
-    expect([person, tree].map(seeThrough)).toEqual([true, false]);
+    const [grass, person, tree] = [small(new THREE.MeshLambertMaterial()), lively(new THREE.MeshLambertMaterial()), new THREE.MeshLambertMaterial()];
+    for (const m of [grass, person, tree]) tagSmall(new THREE.Mesh(new THREE.BufferGeometry(), m), live);
+    const alpha = (m: THREE.Material) => shaderOf(m, THREE.ShaderLib.lambert).fragmentShader.match(/gl_FragColor\.a = ([-\d.]+)/)?.[1];
+    expect([grass, person, tree].map(alpha)).toEqual(['0.0', '-7.0', undefined]);
     // with the effects off nothing puts it back, and the page would show through
     live.on = false;
-    expect(seeThrough(person)).toBe(false);
+    expect([grass, person].map(alpha)).toEqual([undefined, undefined]);
   });
 });

@@ -51,8 +51,8 @@ THREE.ShaderChunk.tonemapping_pars_fragment = THREE.ShaderChunk.tonemapping_pars
 );
 
 /**
- * People, flags, sails, grass and the rider are small or thin, and always moving. Shade reaching metres from them would pulse on the
- * ground all round, so they only cast any on what's within the second of these distances, fading out from the first (m).
+ * Grass and the rider are small or thin, and always moving. Shade reaching metres from them would pulse on the ground
+ * all round, so they only cast any on what's within the second of these distances, fading out from the first (m).
  */
 const SMALL_M = [0.35, 1];
 
@@ -62,19 +62,33 @@ export function small<M extends THREE.Material>(mat: M) {
   return mat;
 }
 
+/**
+ * Mark a material as one for things that hop, rock, wave or turn: people, flags, sails. The shade is an average over time
+ * for every spot (STEADY), which speckles and smears on what won't keep still, so they neither take any nor cast any.
+ */
+export function lively<M extends THREE.Material>(mat: M) {
+  mat.userData.lively = true;
+  return mat;
+}
+
+/** the alpha of something lively: so low that even a pixel that's only partly it, at its edge, is below 0 */
+const LIVELY = -7;
+
 const tagged = new WeakSet<THREE.Material>();
 
 /**
- * Have everything marked as small in `o` say so where it's drawn, by leaving the alpha of its pixels at 0. The shade
- * reads that, and puts it back to 1. Only while `live.on`: without the effects, the page would show through.
+ * Have everything marked as small or lively in `o` say so where it's drawn, by leaving the alpha of its pixels at 0 or
+ * LIVELY. The shade reads that, and puts it back to 1. Only while `live.on`: without the effects, the page would show through.
  */
 export function tagSmall(o: THREE.Object3D, live: { on: boolean }) {
   o.traverse((x) => {
     const mats = (x as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
     for (const m of Array.isArray(mats) ? mats : mats ? [mats] : []) {
-      if (!m.userData.small || m.transparent || tagged.has(m)) continue;
+      const { small, lively } = m.userData;
+      if (!(small || lively) || m.transparent || tagged.has(m)) continue;
       tagged.add(m);
-      extend(m, 'small', (sh) => (sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.a = 0.0;')), live);
+      const a = (lively ? LIVELY : 0).toFixed(1);
+      extend(m, lively ? 'lively' : 'small', (sh) => (sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `#include <opaque_fragment>\ngl_FragColor.a = ${a};`)), live);
     }
   });
 }
@@ -82,7 +96,7 @@ export function tagSmall(o: THREE.Object3D, live: { on: boolean }) {
 /** where three.js's shader looks how high something in the way stands, once to each side */
 const HORIZON = 'float sampleCosHorizon = dot(viewDir, normalize(viewDelta));';
 
-/** its shader, but for small things, which count for nothing (-1) beyond their reach; only what would add shade is looked up */
+/** its shader, but for small things, which count for nothing (-1) beyond their reach, and lively ones, which never do; only what would add shade is looked up */
 export const shadeShader = (glsl: string) =>
   ['x', 'y']
     .reduce((s, side) => s.replace(HORIZON, `float sampleCosHorizon  = dot(viewDir, normalize(viewDelta));
@@ -94,10 +108,15 @@ uniform vec3 uRider;
 float counts(const in vec2 uv, const in vec3 at, const in float away) {
   // the rider shades nothing but themselves: on the road it would trail behind them, and they have a shadow (riderShadow.ts)
   if (distance(at, uRider) < ${REACH_M.toFixed(2)} && textureLod(tScene, vUv, 0.0).a > 0.6) return 0.0;
-  if (away < ${SMALL_M[0]}) return 1.0;
-  return textureLod(tScene, uv, 0.0).a > 0.6 ? 1.0 : 1.0 - smoothstep(${SMALL_M.map((m) => m.toFixed(2)).join(', ')}, away);
+  float a = textureLod(tScene, uv, 0.0).a;
+  if (a < -0.4) return 0.0;
+  return a > 0.6 ? 1.0 : 1.0 - smoothstep(${SMALL_M.map((m) => m.toFixed(2)).join(', ')}, away);
 }
-void main() {`,
+void main() {
+  if (textureLod(tScene, vUv, 0.0).a < -0.4) {
+    gl_FragColor = vec4(1.0);
+    return;
+  }`,
     )
     // look in other directions each frame, for the average of them (STEADY)
     .replace('uniform float radius;', 'uniform float radius;\nuniform float uTurn;')
@@ -106,7 +125,7 @@ void main() {`,
 /**
  * Each frame's shade is a rough guess that depends on where things fall on the screen: on its own it shimmers as you ride.
  * So this keeps an average for every spot, found again by where it was on the screen a frame ago. It holds the shade,
- * how far off the spot is and whether it's the rider, to tell when something else was there. The rider takes theirs along.
+ * how far off the spot is and what kind of thing it is (1 the rider, 2 something lively), to tell when something else was there. The rider takes theirs along.
  */
 const STEADY = {
   vertexShader: 'varying vec2 vUv;\nvoid main() { vUv = uv; gl_Position = vec4( position.xy, 0.0, 1.0 ); }',
@@ -129,7 +148,9 @@ void main() {
   float away = - perspectiveDepthToViewZ( depth, uReach.x, uReach.y );
   vec4 clip = vec4( vec3( vUv, depth ) * 2.0 - 1.0, 1.0 );
   vec4 view = uInverse * clip;
-  bool rider = distance( view.xyz / view.w, uRider ) < ${REACH_M.toFixed(2)} && textureLod( tScene, vUv, 0.0 ).a < 0.6;
+  float a = textureLod( tScene, vUv, 0.0 ).a;
+  bool rider = distance( view.xyz / view.w, uRider ) < ${REACH_M.toFixed(2)} && a < 0.6;
+  float kind = a < -0.4 ? 2.0 : rider ? 1.0 : 0.0;
   vec4 was = ( rider ? uRiderWas : uWas ) * clip;
   float wasAway = was.w * away;
   ivec2 size = textureSize( tPast, 0 );
@@ -142,12 +163,12 @@ void main() {
     ivec2 p = ivec2( floor( at ) ) + step;
     if ( min( p.x, p.y ) < 0 || p.x >= size.x || p.y >= size.y ) continue;
     vec3 past = texelFetch( tPast, p, 0 ).rgb;
-    if ( abs( past.g - wasAway ) > 0.08 * wasAway || ( past.b > 0.5 ) != rider ) continue;
+    if ( abs( past.g - wasAway ) > 0.08 * wasAway || abs( past.b - kind ) > 0.5 ) continue;
     vec2 near = mix( 1.0 - part, part, vec2( step ) );
     sum += near.x * near.y * past.r;
     weight += near.x * near.y;
   }
-  gl_FragColor = vec4( weight > 0.01 ? mix( sum / weight, now, uShare ) : now, away, rider ? 1.0 : 0.0, 1.0 );
+  gl_FragColor = vec4( weight > 0.01 ? mix( sum / weight, now, uShare ) : now, away, kind, 1.0 );
 }`,
 };
 
@@ -200,9 +221,11 @@ uniform sampler2D tDiffuse;
 uniform sampler2D tScene;
 varying vec2 vUv;
 void main() {
-  vec3 c = texture2D( tScene, vUv ).rgb;
+  vec4 seen = texture2D( tScene, vUv );
+  vec3 c = seen.rgb;
   float lit = smoothstep( 0.98, 1.03, max( c.r, max( c.g, c.b ) ) );
-  gl_FragColor = vec4( c * mix( 1.0, texture2D( tDiffuse, vUv ).r, intensity * ( 1.0 - lit ) ), 1.0 );
+  // nor do lively things, right up to their edges
+  gl_FragColor = vec4( c * mix( 1.0, texture2D( tDiffuse, vUv ).r, intensity * ( 1.0 - lit ) * ( 1.0 - clamp( - seen.a, 0.0, 1.0 ) ) ), 1.0 );
 }`;
     this.gtaoMaterial.uniforms.tScene = { value: null };
     this.gtaoMaterial.fragmentShader = shadeShader(this.gtaoMaterial.fragmentShader);

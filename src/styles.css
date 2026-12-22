@@ -474,7 +474,10 @@ input[type='range'] { padding: 0; }
 .rv-flat { position: absolute; inset: 0; display: grid; place-items: center; padding-top: 10vh; }
 .rv-hud { position: absolute; inset: 0; pointer-events: none; font-variant-numeric: tabular-nums; }
 .rv-hud > * { pointer-events: auto; }
-.rv-hud > .rv-centre, .rv-hud > .rv-progress, .rv-hud > .rv-toast { pointer-events: none; }
+.rv-hud > .rv-top, .rv-hud > .rv-progress, .rv-hud > .rv-toast { pointer-events: none; }
+/* the quest log and the readout each have a corner of their own, but for phones, where one sits under the other */
+.rv-top { display: contents; }
+.rv-top > .rv-quests { pointer-events: auto; }
 .rv-panel { background: rgba(22, 16, 34, 0.8); border: 1px solid var(--edge); border-radius: var(--radius); box-shadow: 0 10px 30px rgba(6, 3, 14, 0.35); }
 
 /* centre readout: no backing, just a dark edge round the letters to hold them against a bright sky */
@@ -492,6 +495,13 @@ input[type='range'] { padding: 0; }
 .rv-time { font-size: 1.6rem; font-weight: 800; }
 .rv-watts { font-size: 6rem; font-weight: 900; line-height: 1; letter-spacing: -3px; margin-top: 6px; text-shadow: var(--rv-edge-big); }
 .rv-watts span { font-size: 1.4rem; letter-spacing: 0; margin-left: 4px; color: var(--text); }
+/* beside the watts, which stay in the middle */
+.rv-now { position: relative; }
+.rv-heart { position: absolute; left: calc(100% + 26px); top: 50%; transform: translateY(-50%); display: flex; align-items: center; gap: 10px; font-size: 3.2rem; font-weight: 900; line-height: 1; letter-spacing: -1px; text-shadow: var(--rv-edge-big); }
+.rv-heart svg { width: 0.8em; fill: #ff3d6e; filter: drop-shadow(0 0 2px rgba(14, 9, 26, 0.75)) drop-shadow(0 2px 6px rgba(14, 9, 26, 0.5)); }
+.rv-heart svg:not(.beating) { opacity: 0.5; }
+.rv-heart .beating { animation: rv-beat 1s linear infinite; }
+@keyframes rv-beat { 0%, 100% { transform: scale(1); } 12% { transform: scale(1.22); } 45% { transform: scale(1); } }
 .rv-target { font-size: 1.05rem; font-weight: 600; letter-spacing: 1px; }
 .rv-step { margin-top: 6px; font-size: 0.85rem; text-transform: uppercase; letter-spacing: 3px; font-weight: 600; }
 .rv-rule { width: 100%; margin-top: 10px; }
@@ -680,20 +690,35 @@ input[type='range'] { padding: 0; }
   .rv-quests { width: 250px; }
   .rv-char { width: 360px; }
   .rv-watts { font-size: 4.6rem; }
+  .rv-heart { font-size: 2.2rem; left: calc(100% + 14px); gap: 7px; }
   .rv-map svg { width: 120px; height: 120px; }
 }
 @media (max-width: 720px) {
-  .rv-quests { width: calc(100% - 100px); }
+  .rv-top { position: absolute; top: 16px; left: 16px; right: 16px; display: flex; flex-direction: column; gap: 10px; }
+  .rv-quests { position: static; width: calc(100% - 68px); }
   .rv-quests:not(.closed) .rv-quest:not(:first-of-type) { display: none; }
   .rv-region .rv-quest-flash { display: block; }
-  .rv-centre { top: auto; bottom: 230px; }
+  /* up in the sky, clear of the rider, and of the buttons on the right */
+  .rv-centre { position: static; transform: none; width: auto; margin: 0 56px; }
+  .rv-lock { width: 92px; height: 92px; }
+  .rv-lock svg { width: 100%; height: 100%; }
+  .rv-time { font-size: 1.3rem; }
+  /* side by side in the middle, clear of the buttons */
+  .rv-now { display: flex; align-items: center; gap: 14px; }
+  .rv-heart { position: static; transform: none; }
   .rv-char { right: 16px; width: auto; }
   .rv-map { display: none; }
+}
+/* held sideways there's no room underneath, so they go side by side */
+@media (max-width: 720px) and (orientation: landscape) {
+  .rv-top { flex-direction: row; align-items: flex-start; }
+  .rv-quests { width: 250px; }
+  .rv-centre { flex: 1; margin: 0 60px 0 0; }
 }
 @media (prefers-reduced-motion: reduce) {
   .rv-quest-flash { animation: none; opacity: 0.6; }
   .rv-loading.done { transition: none; }
-  .rv-toast, .rv-sheet, .rv-crack, .rv-done.end, .rv-tip, .rv-seg-count { animation: none; }
+  .rv-toast, .rv-sheet, .rv-crack, .rv-done.end, .rv-tip, .rv-seg-count, .rv-heart .beating { animation: none; }
 }
 .rv-finish > .btn.big { position: sticky; bottom: 0; box-shadow: 0 -8px 24px rgba(10, 6, 20, 0.6), 0 2px 0 #b27d12; }
 

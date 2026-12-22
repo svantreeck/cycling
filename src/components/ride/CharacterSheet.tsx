@@ -15,8 +15,6 @@ export function CharacterSheet({ route }: { route: Route }) {
   const unit = useGame((s) => s.profile.settings.speedUnit);
   const cadence = useGame((s) => s.sample?.cadence ?? 0);
   const kph = useGame((s) => s.virtualKph ?? 0);
-  const heartRate = useGame((s) => s.heartRate);
-  const hrm = useGame((s) => s.hrm);
   const openWorkoutMap = useGame((s) => s.openWorkoutMap);
   const sides = useClickSides();
   const iv = useRunPosition();
@@ -33,11 +31,6 @@ export function CharacterSheet({ route }: { route: Route }) {
         <div style={{ width: `${Math.min(100, (levels.xp / need) * 100)}%` }} />
       </div>
       <div className="rv-stats">
-        {hrm && (
-          <span>
-            <b>{heartRate ?? '–'}</b> bpm
-          </span>
-        )}
         <span>
           <b>{Math.round(cadence)}</b> rpm
         </span>

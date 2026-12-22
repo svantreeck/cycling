@@ -12,7 +12,7 @@ import * as THREE from 'three';
 import { lapPos, routeAt, segmentsOf, type Route, type RouteId } from '../game/routes';
 import { BLOB, BOX, CONE4, CONE8, cyl, CYL12, CYL8, DOME, Kit, LEAFY, pick, PRISM, rng, ROCK, WHEEL, Y, type Col, type Xf } from './kit';
 import { crowdZones, SCENERY, type Placed, avenueSpots, POPLAR_R } from './landmarkPlan';
-import { small } from './effects';
+import { lively } from './effects';
 import type { Steps } from './steps';
 import { fineShadow } from './sunShadow';
 import { wallSide } from './lake/wall';
@@ -96,7 +96,7 @@ export class Landmarks {
   private clock = { value: 0 };
   private solid = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
   /** for thin things on the move: flags in hands, sails, rotors */
-  private moving = small(this.solid.clone());
+  private moving = lively(this.solid.clone());
   private glowMat = asLight(new THREE.MeshBasicMaterial({ vertexColors: true }));
   private window: string;
   private look: Look;

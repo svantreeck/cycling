@@ -11,7 +11,7 @@ import { facingAt, lapPos, routeAt, segmentsOf, type Route } from '../game/route
 import { SEGMENT_KINDS } from '../game/segments';
 import type { CameraMode, SkyTheme } from '../settings';
 import { shotFor } from './chase';
-import { canDrawEffects, Effects, small, tagSmall } from './effects';
+import { canDrawEffects, Effects, lively, small, tagSmall } from './effects';
 import { avenueSpots, blocked, crowdZones, hidesLandmark, planLandmarks, POND_BANK_M, POPLAR_R, type Placed } from './landmarkPlan';
 import { Landmarks } from './landmarks';
 import { buildHorizon } from './horizon';
@@ -21,7 +21,7 @@ import { ghostCadence, type GhostState } from './ghost';
 import { GhostModel } from './ghostModel';
 import { pick, rng } from './kit';
 import { crisp, Meadow, shoreline } from './meadow';
-import { asLight, setLights, shine } from './lights';
+import { asLight, setLights } from './lights';
 import { detailFor, type Detail, type Quality } from './quality';
 import { RAIL_OFF_M } from './rail';
 import { Railway } from './railway';
@@ -31,6 +31,7 @@ import { RiderShadow } from './riderShadow';
 import { disposeTree } from './riderParts';
 import { RiverScene } from './riverScene';
 import { Signs } from './signs';
+import { RoadPaint } from './roadPaint';
 import { SunShadow, tellSharp } from './sunShadow';
 import { Sky, skyDir } from './sky';
 import { mountainside, SNOW } from './snowline';
@@ -39,7 +40,7 @@ import { breathe, inSlices, type Steps } from './steps';
 import { DIP_FULL_M, FINE, gridHeightAt, gridInSteps, Terrain, type TerrainGrid } from './terrain';
 import { canopy, Forest, isEvergreen, pickWood, Thicket, WOODS, type TreeSpec } from './trees';
 import { Wind } from './wind';
-import { guideHeight, guideLine, type GuidePiece, type GuideSeg, type TrailPt } from './guide';
+import type { GradeSeg, GuideSeg } from './guide';
 
 /**
  * Nothing closer to the camera than this is drawn. The smaller it is, the worse far-off heights can be told apart: at 0.1
@@ -66,23 +67,19 @@ export interface FrameState {
   /** m/s */
   v: number;
   cadence: number;
-  /** power as a fraction of FTP */
-  powerFrac: number;
-  powerColor: string;
-  /** what's coming, shown by the line ahead */
+  /** power as a fraction of FTP; null when there's no ride on */
+  powerFrac: number | null;
+  /** the power to ride at, likewise, if there is one */
+  target: number | null;
+  /** what's coming, painted on the road: its gradient, and a workout's steps */
+  grades: GradeSeg[];
   guide: GuideSeg[];
-  trail: TrailPt[];
   /** the rider setting the pace of your best time, when there is one */
   ghost?: GhostState | null;
 }
 
 /** the ghost rides this far to your right (m) */
 const GHOST_L = 1.1;
-/** the lines run this far either side of the middle of the road, and are this thick, halved (m) */
-const LINE_L = 3.3;
-const LINE_HALF_M = 0.07;
-/** how far behind the rider the power trail fades out */
-export const TRAIL_FADE_M = 80;
 const ROAD_HALF = 3.5;
 /** the finer ground by water: rock where it's this steep (the up part of its normal), and sand on the beach */
 const STEEP = 0.72;
@@ -116,6 +113,12 @@ function* groundOf(route: Route, step: number): Steps<Ground> {
   return ground;
 }
 
+/** the parts of three.js's shader programs that its types leave out */
+interface Program {
+  isReady(): boolean;
+  destroy(): void;
+}
+
 /** how far along loading is, 0…1, and what it's doing */
 export type Progress = (share: number, doing: string) => void;
 
@@ -133,10 +136,7 @@ export class World {
   private sun!: SunLight;
   private shadow = new SunShadow();
   private riderShadow!: RiderShadow;
-  private guideMesh!: THREE.Mesh;
-  private trailMesh!: THREE.Mesh;
-  private orbs: THREE.Mesh[] = [];
-  private linesAt = -1;
+  private paint!: RoadPaint;
   private camPos = new THREE.Vector3();
   private camLook = new THREE.Vector3();
   private camInit = false;
@@ -201,10 +201,13 @@ export class World {
    * (and dispose of it) on the way.
    */
   async load(progress: Progress, stopped: () => boolean): Promise<boolean> {
+    // it may not be wanted after all: React makes everything twice while developing, and throws the first away at once
+    await breathe();
+    if (stopped()) return false;
     await inSlices(this.build(progress), stopped);
     // the browser compiles them in the background; drawing with one that isn't ready would make everything wait for it
-    const { programs } = this.renderer.info;
-    while (!stopped() && !programs!.every((p) => (p as unknown as { isReady(): boolean }).isReady())) await breathe(8);
+    const { programs } = this;
+    while (!stopped() && !programs.every((p) => p.isReady())) await breathe(8);
     return !stopped();
   }
 
@@ -291,31 +294,16 @@ export class World {
     this.smallRider();
     this.show(this.rider.group, this.ghost.group);
 
-    const basic = (extra: THREE.MeshBasicMaterialParameters) =>
-      new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, side: THREE.DoubleSide, fog: false, ...extra });
-    this.guideMesh = new THREE.Mesh(new THREE.BufferGeometry(), basic({}));
-    this.trailMesh = new THREE.Mesh(new THREE.BufferGeometry(), basic({ depthWrite: false }));
-    for (const m of [this.guideMesh, this.trailMesh]) {
-      // as linesUpdate makes them, for the right shader
-      m.geometry.setAttribute('position', new THREE.Float32BufferAttribute([], 3)).setAttribute('color', new THREE.Float32BufferAttribute([], 4));
-      m.frustumCulled = false;
-      this.show(m);
-    }
-    // your power: an orb on each side of the road, leaving the trail behind it
-    for (let i = 0; i < 2; i++) {
-      const orb = new THREE.Mesh(new THREE.SphereGeometry(0.16, 16, 12), small(new THREE.MeshBasicMaterial({ color: '#ffffff', fog: false })));
-      orb.add(new THREE.Mesh(new THREE.SphereGeometry(0.34, 16, 12), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.25, depthWrite: false, fog: false })));
-      this.show(orb);
-      this.orbs.push(orb);
-    }
+    this.paint = new RoadPaint(route, t.road);
+    this.show(this.paint.mesh);
     // "this is you", for the helicopter camera
     const cone = new THREE.ConeGeometry(0.9, 1.6, 4);
     cone.rotateX(Math.PI);
-    this.marker = new THREE.Mesh(cone, small(new THREE.MeshBasicMaterial({ color: '#ffd54f', fog: false })));
+    this.marker = new THREE.Mesh(cone, lively(new THREE.MeshBasicMaterial({ color: '#ffd54f', fog: false })));
     this.show(this.marker);
 
     this.reflections?.find(this.scene);
-    this.unreflected = [this.meadow?.group, this.guideMesh, this.trailMesh, ...this.orbs, this.marker];
+    this.unreflected = [this.meadow?.group, this.paint.mesh, this.marker];
   }
 
   /** Put things in the scene, with all their materials need, and start on their shaders. */
@@ -850,41 +838,6 @@ export class World {
     });
   }
 
-  /** Rebuild the line ahead of the rider, and the one trailing off behind them at the height of their power. */
-  private linesUpdate(segs: GuideSeg[], trail: TrailPt[], riderD: number, powerFrac: number, powerColor: string) {
-    // anything within a few metres of the camera fades out, so lines passing beside it never smear across the view
-    const camFade = (p: THREE.Vector3) => Math.min(1, Math.max(0, (p.distanceTo(this.camPos) - 4) / 7));
-    const c = new THREE.Color();
-    const draw = (mesh: THREE.Mesh, l: number, pieces: (GuidePiece & { a0: number; a1: number })[]) => {
-      const pos: number[] = [];
-      const col: number[] = [];
-      for (const { d0, d1, h0, h1, color, a0, a1 } of pieces) {
-        c.set(color);
-        for (const side of [-l, l]) {
-          const [a, b, up, vp] = [this.side(d0, side, h0 - LINE_HALF_M), this.side(d1, side, h1 - LINE_HALF_M), this.side(d0, side, h0 + LINE_HALF_M), this.side(d1, side, h1 + LINE_HALF_M)];
-          const [fa, fb] = [a0 * camFade(a), a1 * camFade(b)];
-          for (const [p, f] of [[a, fa], [b, fb], [up, fa], [b, fb], [vp, fb], [up, fa]] as const) {
-            pos.push(p.x, p.y, p.z);
-            col.push(c.r, c.g, c.b, f);
-          }
-        }
-      }
-      mesh.geometry.dispose();
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-      g.setAttribute('color', new THREE.Float32BufferAttribute(col, 4));
-      mesh.geometry = g;
-    };
-
-    draw(this.guideMesh, LINE_L, guideLine(segs, riderD).map((p) => ({ ...p, a0: 1, a1: 1 })));
-
-    const pts = trail.filter((t) => t.d > riderD - TRAIL_FADE_M && t.d <= riderD);
-    if (pts.length) pts.push({ d: riderD, frac: powerFrac, color: powerColor });
-    const fade = (d: number) => Math.max(0, 1 - (riderD - d) / TRAIL_FADE_M);
-    const behind = pts.slice(1).map((b, i) => ({ d0: pts[i].d, d1: b.d, h0: guideHeight(pts[i].frac), h1: guideHeight(b.frac), color: b.color, a0: fade(pts[i].d), a1: fade(b.d) }));
-    draw(this.trailMesh, LINE_L, behind.filter((p) => p.d1 - p.d0 > 0.01));
-  }
-
   frame(dt: number, s: FrameState) {
     this.time += dt;
     const p = routeAt(this.route, s.d);
@@ -892,20 +845,7 @@ export class World {
     this.face(this.rider.group, s.d);
     this.rider.update(dt, s.cadence, s.v);
 
-    // ~20 rebuilds a second keeps the lines glued to the rider
-    if (this.time - this.linesAt > 0.05) {
-      this.linesAt = this.time;
-      this.linesUpdate(s.guide, s.trail, s.d, s.powerFrac, s.powerColor);
-    }
-    // the orbs show your power: none when you're not pedalling (they'd sit on the road as dark blobs)
-    this.orbs.forEach((orb, i) => {
-      orb.visible = s.powerFrac > 0.03;
-      orb.position.copy(this.side(s.d, i ? LINE_L : -LINE_L, guideHeight(s.powerFrac)));
-      const { color } = orb.material as THREE.MeshBasicMaterial;
-      color.set(s.powerColor);
-      if (this.effects) shine(color);
-      ((orb.children[0] as THREE.Mesh).material as THREE.MeshBasicMaterial).color.set(s.powerColor);
-    });
+    this.paint.update(dt, { ...s, camera: this.opts.camera }, !!this.effects);
     for (const b of this.beacons) b.rotation.y += dt * 1.2;
     this.marker.visible = this.opts.camera === 'heli';
     this.marker.position.set(p.x, p.y + 4.2 + Math.sin(this.time * 3) * 0.3, p.z);
@@ -966,8 +906,26 @@ export class World {
     this.ghost.setOpacity((g?.opacity ?? 0) * near);
   }
 
+  private get programs() {
+    return this.renderer.info.programs as unknown as Program[];
+  }
+
+  /** Shaders deleted while the browser is still compiling them make it complain, so those go once they're done. */
+  private finishCompiling() {
+    const late = this.programs.filter((p) => !p.isReady());
+    if (!late.length) return;
+    const done = (async () => {
+      while (!late.every((p) => p.isReady())) await breathe(50);
+    })();
+    for (const p of late) {
+      const destroy = p.destroy.bind(p);
+      p.destroy = () => void done.then(destroy);
+    }
+  }
+
   /** It may be only half built. */
   dispose() {
+    this.finishCompiling();
     this.effects?.stop();
     this.sky?.dispose();
     this.reflections?.dispose();
