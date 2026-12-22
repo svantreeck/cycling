@@ -44,3 +44,36 @@ export function extend<M extends THREE.Material>(mat: M, key: string, edit: (sh:
   mat.customProgramCacheKey = () => (live.on ? `${key} ${baseKey.call(mat)}` : baseKey.call(mat));
   return mat;
 }
+
+/** The materials in `o` that the sun lights, but for those `done` already. */
+export function litIn(o: THREE.Object3D, done: WeakSet<THREE.Material>) {
+  const found: THREE.Material[] = [];
+  o.traverse((x) => {
+    for (const m of [(x as THREE.Mesh).material ?? []].flat()) {
+      const lit = (m as THREE.MeshLambertMaterial).isMeshLambertMaterial || (m as THREE.MeshPhongMaterial).isMeshPhongMaterial;
+      if (!lit || done.has(m)) continue;
+      done.add(m);
+      found.push(m);
+    }
+  });
+  return found;
+}
+
+const SUN = 'getSunLightInfo( sunLight, directLight );';
+
+/** Dim the sun on a material: `by` is a function in `glsl` that says how much of it gets to a place in the world, 0…1. */
+export function dimSun(mat: THREE.Material, key: string, { glsl, uniforms, by }: { glsl: string; uniforms: Record<string, THREE.IUniform>; by: string }, live?: { on: boolean }) {
+  return extend(
+    mat,
+    key,
+    (sh) => {
+      Object.assign(sh.uniforms, uniforms);
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', `#include <common>\n${glsl}`)
+        // written out already, if something else dims it too
+        .replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin)
+        .replace(SUN, `${SUN}\n\t\tdirectLight.color *= ${by}( ( ( vec4( geometryPosition, 1.0 ) - viewMatrix[ 3 ] ) * viewMatrix ).xyz );`);
+    },
+    live,
+  );
+}

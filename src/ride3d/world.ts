@@ -27,9 +27,11 @@ import { RAIL_OFF_M } from './rail';
 import { Railway } from './railway';
 import { Reflections } from './reflections';
 import { RiderModel } from './rider';
+import { RiderShadow } from './riderShadow';
 import { disposeTree } from './riderParts';
 import { RiverScene } from './riverScene';
 import { Signs } from './signs';
+import { SunShadow, tellSharp } from './sunShadow';
 import { Sky, skyDir } from './sky';
 import { mountainside, SNOW } from './snowline';
 import { depthMaterials, shadowsOf } from './shaders';
@@ -48,6 +50,8 @@ const NEAR_M = 0.6;
 const SHADOW_FAR_M = 200;
 /** each of the two shadow maps is this many pixels square */
 const SHADOW_MAP_PX = 2048;
+/** on ultra a third covers only this far from each camera, sharp enough for the shadows by your wheels: past the rider, and little more */
+const SHARP_M: Record<CameraMode, number> = { flow: 18, low: 15, heli: 46 };
 
 export interface WorldOpts {
   theme: SkyTheme;
@@ -127,6 +131,8 @@ export class World {
   private rider!: RiderModel;
   private ghost!: GhostModel;
   private sun!: SunLight;
+  private shadow = new SunShadow();
+  private riderShadow!: RiderShadow;
   private guideMesh!: THREE.Mesh;
   private trailMesh!: THREE.Mesh;
   private orbs: THREE.Mesh[] = [];
@@ -224,11 +230,17 @@ export class World {
     this.scene.add(new THREE.HemisphereLight(t.hemiSky, t.hemiGround, t.hemiI));
     // two shadow maps fitted to the view, a sharp one up close and a wide one beyond it, fading out at SHADOW_FAR_M
     this.sun = new SunLight(t.sun, t.sunI);
-    this.sun.position.copy(skyDir(t.sunAz, t.sunEl));
+    const sunDir = skyDir(t.sunAz, t.sunEl);
+    this.sun.position.copy(sunDir);
     this.sun.castShadow = !low;
-    this.sun.shadow.mapSize.set(SHADOW_MAP_PX, SHADOW_MAP_PX);
-    this.sun.shadow.camera.far = SHADOW_FAR_M;
+    this.sun.shadow = this.shadow;
+    this.shadow.mapSize.set(SHADOW_MAP_PX, SHADOW_MAP_PX);
+    this.shadow.camera.far = SHADOW_FAR_M;
+    this.shadow.sharpM = SHARP_M[opts.camera];
+    this.shadow.sharp = this.detail.quality === 'ultra';
     this.scene.add(this.sun);
+    this.riderShadow = new RiderShadow(sunDir);
+    this.compile([new THREE.Mesh(new THREE.PlaneGeometry(), this.riderShadow.material)], true, null);
     // from here on the lights are all there, as the shaders depend on how many there are
     this.show(this.sky.mesh);
     this.compile(this.sky.passes, true, null);
@@ -273,8 +285,9 @@ export class World {
     }
     progress(0.9, 'Getting the light right');
 
-    this.rider = new RiderModel(opts.kitColor, opts.level, !low);
+    this.rider = new RiderModel(opts.kitColor, opts.level);
     this.ghost = new GhostModel(opts.kitColor, opts.level);
+    this.riderShadow.cast(this.rider.group);
     this.smallRider();
     this.show(this.rider.group, this.ghost.group);
 
@@ -290,7 +303,7 @@ export class World {
     }
     // your power: an orb on each side of the road, leaving the trail behind it
     for (let i = 0; i < 2; i++) {
-      const orb = new THREE.Mesh(new THREE.SphereGeometry(0.16, 16, 12), new THREE.MeshBasicMaterial({ color: '#ffffff', fog: false }));
+      const orb = new THREE.Mesh(new THREE.SphereGeometry(0.16, 16, 12), small(new THREE.MeshBasicMaterial({ color: '#ffffff', fog: false })));
       orb.add(new THREE.Mesh(new THREE.SphereGeometry(0.34, 16, 12), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.25, depthWrite: false, fog: false })));
       this.show(orb);
       this.orbs.push(orb);
@@ -298,7 +311,7 @@ export class World {
     // "this is you", for the helicopter camera
     const cone = new THREE.ConeGeometry(0.9, 1.6, 4);
     cone.rotateX(Math.PI);
-    this.marker = new THREE.Mesh(cone, new THREE.MeshBasicMaterial({ color: '#ffd54f', fog: false }));
+    this.marker = new THREE.Mesh(cone, small(new THREE.MeshBasicMaterial({ color: '#ffd54f', fog: false })));
     this.show(this.marker);
 
     this.reflections?.find(this.scene);
@@ -310,6 +323,8 @@ export class World {
     for (const o of things) {
       this.scene.add(o);
       this.sky.shadow?.fallOn(o);
+      if (o !== this.rider?.group && o !== this.ghost?.group) this.riderShadow.fallOn(o);
+      if (this.shadow.sharp) tellSharp(o, true);
       if (this.effects) {
         tagSmall(o, this.tags);
         setLights(o, true);
@@ -775,7 +790,7 @@ export class World {
     if (kitColor === this.opts.kitColor && level === this.opts.level) return;
     this.opts = { ...this.opts, kitColor, level };
     const old = this.rider.group;
-    this.rider = new RiderModel(kitColor, level, this.detail.quality !== 'low');
+    this.rider = new RiderModel(kitColor, level);
     this.rider.group.position.copy(old.position);
     this.rider.group.quaternion.copy(old.quaternion);
     const oldGhost = this.ghost.group;
@@ -784,6 +799,7 @@ export class World {
       this.scene.remove(g);
       disposeTree(g);
     }
+    this.riderShadow.cast(this.rider.group);
     this.smallRider();
     this.show(this.rider.group, this.ghost.group);
   }
@@ -797,6 +813,7 @@ export class World {
 
   setCamera(mode: CameraMode) {
     this.opts.camera = mode;
+    this.shadow.sharpM = SHARP_M[mode];
     this.camInit = false;
   }
 
@@ -814,6 +831,10 @@ export class World {
     if (q !== 'ultra') this.reflections?.stopMirror();
     if (detail.maxRatio !== was.maxRatio) this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, detail.maxRatio));
     if (q === was.quality) return;
+    if (this.shadow.sharp && q !== 'ultra') {
+      this.shadow.sharp = false;
+      tellSharp(this.scene, false);
+    }
     this.sky.setQuality(q);
     this.renderer.shadowMap.enabled = q !== 'low';
     this.sun.castShadow = q !== 'low';
@@ -918,10 +939,12 @@ export class World {
     this.ghostUpdate(dt, s);
     this.wind.update(this.time);
     this.sky.shadow?.draw(this.renderer, this.camera, this.time);
+    this.riderShadow.draw(this.renderer);
     // the river falls along its course, so its mirror lies as high as the water by the rider
     const level = this.terrain.lake?.level ?? this.terrain.water(p.x, p.z)?.level ?? null;
     this.reflections?.draw(this.renderer, this.scene, this.camera, { sky: this.sky, time: this.time, level, hide: this.unreflected });
     this.sky.draw(this.renderer, this.camera, this.time);
+    this.effects?.step(dt, riderPos);
     this.renderer.render(this.scene, this.camera);
   }
 
@@ -951,6 +974,8 @@ export class World {
     this.forest?.dispose();
     this.signs?.dispose();
     for (const m of this.depths) m.dispose();
+    this.sun?.dispose();
+    this.riderShadow?.dispose();
     this.railway?.dispose();
     this.riverScene?.dispose();
     this.lakeScene?.dispose();

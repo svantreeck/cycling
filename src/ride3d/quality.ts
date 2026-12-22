@@ -1,6 +1,6 @@
 /** How much detail the 3D scene draws, and how Auto graphics steps it down on a device that can't keep up. */
 
-/** ultra adds the lighting effects (effects.ts) where the look has them; low drops shadows and grass, and halves the trees */
+/** ultra adds the lighting effects (effects.ts) where the look has them; low drops shadows (but the rider's) and grass, and halves the trees */
 export type Quality = 'ultra' | 'high' | 'low';
 
 export interface Detail {

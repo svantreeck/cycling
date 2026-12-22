@@ -58,6 +58,8 @@ describe('what we add to the shaders of three.js', () => {
 
   it('has a place for small things to shade only what they nearly touch, on either side', () => {
     expect(shadeShader(GTAOShader.fragmentShader).match(/(?<=cosHorizons\.)[xy](?=\) sampleCosHorizon = mix\()/g)).toEqual(['x', 'y']);
+    // and to look another way each frame, for the average
+    expect(shadeShader(GTAOShader.fragmentShader)).toMatch(/uniform float uTurn;[^]*tangent = normalize\(vec3\(mat2\(cos\(uTurn/);
     const live = { on: true };
     const [person, tree] = [small(new THREE.MeshLambertMaterial()), new THREE.MeshLambertMaterial()];
     for (const m of [person, tree]) tagSmall(new THREE.Mesh(new THREE.BufferGeometry(), m), live);

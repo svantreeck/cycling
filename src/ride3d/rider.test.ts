@@ -33,7 +33,7 @@ describe('rider parts', () => {
 describe('rider', () => {
   it('reaches the pedals all the way round without stretching a leg', () => {
     for (const level of [1, 12, 22]) {
-      const rider = new RiderModel('#c0392b', level, false);
+      const rider = new RiderModel('#c0392b', level);
       const limbs = (rider as unknown as { legs: { thigh: THREE.Object3D; shin: THREE.Object3D }[] }).legs;
       for (let i = 0; i < 40; i++) {
         rider.update(1 / 40, 60, 8);
@@ -46,7 +46,7 @@ describe('rider', () => {
   });
 
   it('hangs its head forward from the neck when it nods', () => {
-    const rider = new RiderModel('#c0392b', 12, false);
+    const rider = new RiderModel('#c0392b', 12);
     const head = (rider as unknown as { head: THREE.Group }).head;
     const crown = () => (rider.group.updateMatrixWorld(true), head.localToWorld(v(0, 0.2, 0)));
     const neck = () => (rider.group.updateMatrixWorld(true), head.getWorldPosition(v(0, 0, 0)));

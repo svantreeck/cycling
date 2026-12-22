@@ -14,6 +14,7 @@ import { BLOB, BOX, CONE4, CONE8, cyl, CYL12, CYL8, DOME, Kit, LEAFY, pick, PRIS
 import { crowdZones, SCENERY, type Placed, avenueSpots, POPLAR_R } from './landmarkPlan';
 import { small } from './effects';
 import type { Steps } from './steps';
+import { fineShadow } from './sunShadow';
 import { wallSide } from './lake/wall';
 import { gatesFor, POST_CLEAR_M, POST_M, TIMBER } from './signs';
 import { asLight } from './lights';
@@ -1243,6 +1244,7 @@ export class Landmarks {
     this.crowds.push(crowd);
     this.group.add(weebles.group);
     if (flags) this.group.add(flags);
+    if (flags && !this.o.low) fineShadow(flags);
   }
 
   /** stand a crowd up; while it's cheering, they hop, rock and wave */

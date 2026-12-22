@@ -4,7 +4,7 @@
  */
 import * as THREE from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
-import { extend } from './shaders';
+import { dimSun, litIn } from './shaders';
 
 /** the picture covers this much of the sky each way (m), with this many pixels */
 const SPAN_M = 6000;
@@ -39,12 +39,6 @@ float sunThrough( vec3 p ) {
   float inside = 1.0 - smoothstep( 0.4, 0.5, max( abs( q.x ), abs( q.y ) ) );
   return 1.0 - ${DARK.toFixed(2)} * inside * texture2D( uCloudPicture, q + 0.5 ).r;
 }`;
-
-const LIGHTS = THREE.ShaderChunk.lights_fragment_begin.replace(
-  'getSunLightInfo( sunLight, directLight );',
-  `getSunLightInfo( sunLight, directLight );
-		directLight.color *= sunThrough( ( ( vec4( geometryPosition, 1.0 ) - viewMatrix[ 3 ] ) * viewMatrix ).xyz );`,
-);
 
 export class CloudShadow {
   /** off on low graphics */
@@ -93,23 +87,7 @@ void main() {
 
   /** Let them fall on everything the sun lights in `o`. */
   fallOn(o: THREE.Object3D) {
-    o.traverse((x) => {
-      const mats = (x as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
-      for (const m of Array.isArray(mats) ? mats : mats ? [mats] : []) {
-        const lit = (m as THREE.MeshLambertMaterial).isMeshLambertMaterial || (m as THREE.MeshPhongMaterial).isMeshPhongMaterial;
-        if (!lit || this.done.has(m)) continue;
-        this.done.add(m);
-        extend(
-          m,
-          'clouded',
-          (sh) => {
-            Object.assign(sh.uniforms, this.uniforms);
-            sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\n${THROUGH}`).replace('#include <lights_fragment_begin>', LIGHTS);
-          },
-          this.live,
-        );
-      }
-    });
+    for (const m of litIn(o, this.done)) dimSun(m, 'clouded', { glsl: THROUGH, uniforms: this.uniforms, by: 'sunThrough' }, this.live);
   }
 
   /** Draw the clouds over the land this camera sees, `time` seconds into the ride; before the scene. */

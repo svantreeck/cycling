@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { small } from './effects';
 import { Kit, pick, rng, ROCK } from './kit';
+import { fineShadow } from './sunShadow';
 
 /** a grown-up's height (m), and how far out everyone's widest part reaches, of their height: no wider than the rider's bars */
 export const TALL_M = 1.3;
@@ -112,6 +113,7 @@ export class Weebles {
     };
     this.parts = { body: part(made.body), head: part(made.head), hair: part(made.hair), hat: part(made.hat) };
     this.parts.body.castShadow = this.parts.head.castShadow = shadows;
+    if (shadows) for (const m of [this.parts.hair, this.parts.hat]) fineShadow(m);
     const c = new THREE.Color();
     this.hatted = shirts.map((shirt, i) => {
       this.parts.body.setColorAt(i, c.set(shirt));

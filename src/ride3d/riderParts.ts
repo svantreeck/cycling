@@ -139,11 +139,10 @@ export class Batch {
     return this.add(mat, limb(steps, seg, repeat), o.matrix);
   }
 
-  build(parent: THREE.Object3D, shadows: boolean) {
+  build(parent: THREE.Object3D) {
     for (const [mat, geos] of this.parts) {
       const mesh = new THREE.Mesh(mergeGeometries(geos), mat);
       geos.forEach((g) => g.dispose());
-      mesh.castShadow = shadows;
       parent.add(mesh);
     }
     this.parts.clear();
