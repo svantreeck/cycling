@@ -7,6 +7,7 @@ import { buildBeach } from './beach';
 import { buildBoats } from './boats';
 import { buildCliffs, buildFalls, buildWater } from './falls';
 import { buildSquare } from './square';
+import type { Steps } from '../steps';
 import { Stage, type StageOpts } from './stage';
 import { buildTown } from './town';
 import { buildZigzag } from './zigzag';
@@ -14,19 +15,21 @@ import { buildZigzag } from './zigzag';
 export class LakeScene {
   private stage: Stage;
   private bridges: RoadBridges;
-  private fall: (time: number) => void;
+  private fall?: (time: number) => void;
 
   constructor(o: StageOpts) {
     this.stage = new Stage(o);
     this.bridges = new RoadBridges(o);
+  }
+
+  /** Everything on the stage, a part at a time. */
+  *build(): Steps {
     buildWater(this.stage, this.bridges);
     this.fall = buildFalls(this.stage);
-    buildCliffs(this.stage);
-    buildZigzag(this.stage);
-    buildTown(this.stage);
-    buildSquare(this.stage);
-    buildBeach(this.stage);
-    buildBoats(this.stage);
+    for (const part of [buildCliffs, buildZigzag, buildTown, buildSquare, buildBeach, buildBoats]) {
+      yield;
+      part(this.stage);
+    }
   }
 
   get group() {
@@ -36,7 +39,7 @@ export class LakeScene {
   /** `x`, `z` is where the rider is */
   update(time: number, x: number, z: number) {
     this.stage.update(time, x, z);
-    this.fall(time);
+    this.fall?.(time);
   }
 
   /** drop to cheaper rendering, mid-ride */

@@ -1,8 +1,9 @@
 /** What the rider can set in Profile, or picks during a ride and finds the same next time. */
 import type { BodyUnit, SpeedUnit } from './units';
 
-/** 3D graphics quality: Auto picks by device speed, Low forces the cheapest scene. */
-export type GraphicsQuality = 'auto' | 'low';
+/** 3D graphics quality: Auto starts with everything and gives up what the device is too slow for; the others stay as picked. */
+export const GRAPHICS = ['auto', 'low', 'high', 'ultra'] as const;
+export type GraphicsQuality = (typeof GRAPHICS)[number];
 /** Sky for the 3D ride scene. */
 export type SkyTheme = 'dusk' | 'day';
 /** 3D ride camera, in the order the camera button cycles through them. */
@@ -45,7 +46,7 @@ export function cleanSettings(saved: Partial<Settings> | undefined): Settings {
   return {
     ...s,
     climbFeel: Number.isFinite(feel) && feel >= 0 && feel <= 1 ? feel : d.climbFeel,
-    graphics: s.graphics === 'low' ? 'low' : 'auto',
+    graphics: GRAPHICS.includes(s.graphics) ? s.graphics : d.graphics,
     sky: s.sky === 'day' ? 'day' : 'dusk',
     camera: (CAMERA_MODES as readonly string[]).includes(s.camera) ? s.camera : d.camera,
     ghost: typeof s.ghost === 'boolean' ? s.ghost : d.ghost,

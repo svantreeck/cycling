@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { extend } from './shaders';
+import { extend, pictureOf } from './shaders';
 
 /** what a look (looks.ts) sets for its effects */
 export interface EffectsLook {
@@ -170,6 +170,13 @@ void main() {
     renderer.toneMapping = THREE.CustomToneMapping;
     renderer.toneMappingExposure = look.exposure;
     renderer.setEffects([this.shade, this.bloom]);
+  }
+
+  /** what the effects are drawn with, to have their shaders ready */
+  get passes() {
+    const { shade, bloom } = this;
+    const mats = [shade.gtaoMaterial, shade.pdMaterial, shade.copyMaterial, shade.blendMaterial, bloom.materialHighPassFilter, ...bloom.separableBlurMaterials, bloom.compositeMaterial, bloom.blendMaterial];
+    return mats.map(pictureOf);
   }
 
   /** Back to drawing straight to the screen. */

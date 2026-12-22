@@ -12,7 +12,7 @@ import { StorageNotices } from './components/StorageNotices';
 import { StatsPanel } from './components/StatsPanel';
 import { TodayCard } from './components/TodayCard';
 import { WeekCard } from './components/WeekCard';
-import { RideView } from './components/ride/RideView';
+import { RideView, useSceneSoon } from './components/ride/RideView';
 import { Setup } from './components/Setup';
 import { XPBar } from './components/XPBar';
 import { tierFor } from './game/avatarTiers';
@@ -68,6 +68,7 @@ function ActionToast() {
 
 export default function App() {
   useControllerKeys();
+  useSceneSoon();
   // Reconnect the trainer and shifters from last time, where the browser allows it without a prompt.
   useEffect(() => {
     void useGame.getState().autoConnect();

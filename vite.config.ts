@@ -6,7 +6,7 @@ export default defineConfig({
   plugins: [react()],
   // Relative asset paths so the build works under GitHub Pages' /cycling/ subpath (or any host).
   base: './',
-  // three.js and the 3D world (~720 kB, 195 kB zipped) are their own chunks, loaded after the page: the rider with the first avatar, the world when the Ride tab opens
+  // three.js and the 3D world (~720 kB, 195 kB zipped) are their own chunks, loaded after the page: the rider with the first avatar, the world once the page is idle or the Ride tab opens
   build: { chunkSizeWarningLimit: 800 },
   test: { globals: true, environment: 'node' },
 });

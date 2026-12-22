@@ -67,6 +67,11 @@ export class LakeLand {
   /** the pieces of the shoreline by the square they start in, and by the bands of z they cross */
   private hash = new Map<number, number[]>();
   private bands = new Map<number, number[]>();
+  /** the pieces near enough to a square to be measured from it, worked out when first asked for */
+  private around = new Map<number, number[]>();
+  /** the last answer of edge(): the ground asks about the same spot several times over */
+  private last = { x: NaN, z: NaN, edge: 0 };
+  private row = { z: NaN, at: [] as number[] };
 
   constructor(route: Route) {
     this.townY = routeAt(route, 0).y;
@@ -122,31 +127,61 @@ export class LakeLand {
   }
 
   private inside(x: number, z: number) {
+    // the ground is worked out in rows of the same z
+    if (this.row.z !== z) this.row = { z, at: this.crossings(z) };
     let within = false;
+    for (const at of this.row.at) if (x < at) within = !within;
+    return within;
+  }
+
+  /** where a line along x at z crosses the shore */
+  private crossings(z: number) {
     const p = this.shoreline;
+    const at: number[] = [];
     for (const i of this.bands.get(Math.floor(z / CELL)) ?? []) {
       const [ax, az] = p[i];
       const [bx, bz] = p[(i + 1) % p.length];
-      if (az > z !== bz > z && x < ((bx - ax) * (z - az)) / (bz - az) + ax) within = !within;
+      if (az > z !== bz > z) at.push(((bx - ax) * (z - az)) / (bz - az) + ax);
     }
-    return within;
+    return at;
   }
 
   /** How far from the lake's edge: negative in the water. Neither goes past FAR_M. */
   edge(x: number, z: number) {
+    const { last } = this;
+    if (last.x !== x || last.z !== z) {
+      last.edge = this.findEdge(x, z);
+      last.x = x;
+      last.z = z;
+    }
+    return last.edge;
+  }
+
+  private piecesAround(x: number, z: number) {
     const [cx, cz] = [Math.floor(x / CELL), Math.floor(z / CELL)];
+    const key = this.key(cx, cz);
+    let list = this.around.get(key);
+    if (!list) {
+      list = [];
+      for (let j = -4; j <= 4; j++) for (let i = -4; i <= 4; i++) list.push(...(this.hash.get(this.key(cx + i, cz + j)) ?? []));
+      this.around.set(key, list);
+    }
+    return list;
+  }
+
+  private findEdge(x: number, z: number) {
     const p = this.shoreline;
-    let best = FAR_M;
-    for (let j = -4; j <= 4; j++)
-      for (let i = -4; i <= 4; i++)
-        for (const k of this.hash.get(this.key(cx + i, cz + j)) ?? []) {
-          const [ax, az] = p[k];
-          const [bx, bz] = p[(k + 1) % p.length];
-          const ex = bx - ax;
-          const ez = bz - az;
-          const t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez || 1)));
-          best = Math.min(best, Math.hypot(x - ax - ex * t, z - az - ez * t));
-        }
+    let best2 = FAR_M ** 2;
+    for (const k of this.piecesAround(x, z)) {
+      const a = p[k];
+      const b = p[(k + 1) % p.length];
+      const ex = b[0] - a[0];
+      const ez = b[1] - a[1];
+      const t = Math.max(0, Math.min(1, ((x - a[0]) * ex + (z - a[1]) * ez) / (ex * ex + ez * ez || 1)));
+      const d2 = (x - a[0] - ex * t) ** 2 + (z - a[1] - ez * t) ** 2;
+      if (d2 < best2) best2 = d2;
+    }
+    const best = Math.sqrt(best2);
     return this.inside(x, z) ? -best : best;
   }
 

@@ -47,7 +47,11 @@ export class SidePath {
   private zs: number[] = [];
   /** the distance along the road beside each point */
   private ds: number[] = [];
-  private hash = new Map<string, number[]>();
+  private hash = new Map<number, number[]>();
+  /** the points in a cell and the ones around it, worked out when first asked for */
+  private around = new Map<number, number[]>();
+  /** the last answer of nearest(): the ground asks about the same spot several times over */
+  private last: { x: number; z: number; near: ReturnType<SidePath['nearest']> } = { x: NaN, z: NaN, near: null };
 
   constructor(route: Route, shape: PathShape) {
     // trace it finely by distance along the road, then lay the points out evenly
@@ -83,7 +87,7 @@ export class SidePath {
   }
 
   private key(i: number, j: number) {
-    return `${i},${j}`;
+    return (i + 5000) * 10007 + j + 5000;
   }
 
   /** The line's own point beside distance d along the road. */
@@ -123,15 +127,38 @@ export class SidePath {
 
   /** The nearest point of the line, if it's within CELL metres. */
   nearest(x: number, z: number): { dist: number; s: number; y: number } | null {
+    const { last } = this;
+    if (last.x !== x || last.z !== z) {
+      last.near = this.findNearest(x, z);
+      last.x = x;
+      last.z = z;
+    }
+    return last.near;
+  }
+
+  private pointsAround(x: number, z: number) {
     const [cx, cz] = [Math.floor(x / CELL), Math.floor(z / CELL)];
-    const far = (k: number) => (this.xs[k] - x) ** 2 + (this.zs[k] - z) ** 2;
+    const key = this.key(cx, cz);
+    let list = this.around.get(key);
+    if (!list) {
+      list = [];
+      for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) list.push(...(this.hash.get(this.key(cx + i, cz + j)) ?? []));
+      this.around.set(key, list);
+    }
+    return list;
+  }
+
+  private findNearest(x: number, z: number) {
     let best = Infinity;
     let bi = -1;
     const look = (k: number) => {
-      const d2 = far(k);
-      if (d2 < best) [best, bi] = [d2, k];
+      const d2 = (this.xs[k] - x) ** 2 + (this.zs[k] - z) ** 2;
+      if (d2 < best) {
+        best = d2;
+        bi = k;
+      }
     };
-    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) this.hash.get(this.key(cx + i, cz + j))?.forEach(look);
+    for (const k of this.pointsAround(x, z)) look(k);
     if (bi < 0) return null;
     for (let k = Math.max(0, bi - COARSE), to = Math.min(this.xs.length - 1, bi + COARSE); k <= to; k++) look(k);
     if (best > CELL * CELL) return null;

@@ -91,7 +91,12 @@ export class Kit {
     this.c.set(color);
     const n = g.getAttribute('position').count;
     const col = new Float32Array(n * 3);
-    for (let i = 0; i < n; i++) col.set([this.c.r, this.c.g, this.c.b], i * 3);
+    const { r, g: gr, b } = this.c;
+    for (let i = 0; i < n * 3; i += 3) {
+      col[i] = r;
+      col[i + 1] = gr;
+      col[i + 2] = b;
+    }
     g.setAttribute('color', new THREE.BufferAttribute(col, 3));
     this.geos.push(g);
   }

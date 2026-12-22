@@ -87,6 +87,10 @@ void main() {
     );
   }
 
+  get material() {
+    return this.quad.material as THREE.Material;
+  }
+
   /** Let them fall on everything the sun lights in `o`. */
   fallOn(o: THREE.Object3D) {
     o.traverse((x) => {

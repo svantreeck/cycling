@@ -13,6 +13,7 @@ import { lapPos, routeAt, segmentsOf, type Route, type RouteId } from '../game/r
 import { BLOB, BOX, CONE4, CONE8, cyl, CYL12, CYL8, DOME, Kit, LEAFY, pick, PRISM, rng, ROCK, WHEEL, Y, type Col, type Xf } from './kit';
 import { crowdZones, SCENERY, type Placed, avenueSpots, POPLAR_R } from './landmarkPlan';
 import { small } from './effects';
+import type { Steps } from './steps';
 import { wallSide } from './lake/wall';
 import { gatesFor, POST_CLEAR_M, POST_M, TIMBER } from './signs';
 import { asLight } from './lights';
@@ -112,6 +113,11 @@ export class Landmarks {
   constructor(private o: LandmarkOpts) {
     this.window = o.dusk ? '#ffcf6b' : '#5d6a7a';
     this.look = LOOKS[o.route.id];
+  }
+
+  /** Everything in the group, a landmark at a time. */
+  *build(): Steps {
+    const { o } = this;
     const builders: Record<Placed['kind'], (k: Kit, g: Kit, p: Placed, rand: () => number, grp: THREE.Group) => void> = {
       farm: (k, g, p, r) => this.farm(k, g, p, r),
       windmill: (k, g, p, r, grp) => this.windmill(k, g, p, r, grp),
@@ -150,10 +156,13 @@ export class Landmarks {
       for (let i = smokeFrom; i < this.emitters.length; i++) grp.localToWorld(this.emitters[i]);
       this.addKits(grp, solid, glow);
       this.group.add(grp);
+      yield;
     }
     this.buildSheep();
     this.buildAvenues();
+    yield;
     this.buildRoadside();
+    yield;
     this.buildBalloons();
     if (!o.low) {
       this.buildBirds();

@@ -7,6 +7,7 @@ import { Clouds } from './clouds';
 import { CloudShadow } from './cloudShadow';
 import type { SceneLook } from './looks';
 import type { Quality } from './quality';
+import { pictureOf } from './shaders';
 
 const RAD = Math.PI / 180;
 
@@ -108,6 +109,11 @@ void main() {
     this.mesh = new THREE.Mesh(new THREE.IcosahedronGeometry(10, 2), mat);
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 1;
+  }
+
+  /** what the clouds and their shadows are drawn with, to have their shaders ready */
+  get passes() {
+    return [...this.clouds.materials, ...(this.shadow ? [this.shadow.material] : [])].map(pictureOf);
   }
 
   setQuality(q: Quality) {

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { AVATAR_TIERS, unlockedKitColors } from '../game/avatarTiers';
 import { saveBackup, saveUnreadable } from '../saveFile';
 import { useGame } from '../store/gameStore';
-import { CLIMB_FEEL_STEPS, type Settings } from '../settings';
+import { CLIMB_FEEL_STEPS, GRAPHICS, type Settings } from '../settings';
 import { unreadableCopy } from '../store/persistence';
 import { clock, cmToFtIn, ftInToCm, kgToLb, lbToKg, speedLabel } from '../units';
 import { roman } from '../game/challenges';
@@ -380,9 +380,9 @@ function RideSettings() {
       </div>
       <div className="setting">
         Graphics
-        <div className="muted small">Auto picks the detail your device can draw smoothly. Low saves battery on older tablets.</div>
+        <div className="muted small">Auto starts on Ultra and eases off if your device can't keep up. The others stay as you set them: Low saves battery on older tablets, High adds shadows, grass and moving clouds, and Ultra adds glowing lights, softer shade and mirrored water.</div>
         <div>
-          <Segmented label="Graphics" value={graphics} options={[{ value: 'auto', label: 'Auto' }, { value: 'low', label: 'Low' }]} onPick={(g) => set({ graphics: g })} />
+          <Segmented label="Graphics" value={graphics} options={GRAPHICS.map((g) => ({ value: g, label: g[0].toUpperCase() + g.slice(1) }))} onPick={(g) => set({ graphics: g })} />
         </div>
       </div>
       <div className="setting">

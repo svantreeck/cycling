@@ -107,7 +107,10 @@ export function cloudNoise() {
     }
   }
   let [lo, hi] = [1, 0];
-  for (const v of sum) [lo, hi] = [Math.min(lo, v), Math.max(hi, v)];
+  for (let i = 0; i < sum.length; i++) {
+    lo = Math.min(lo, sum[i]);
+    hi = Math.max(hi, sum[i]);
+  }
   return (billows = Uint8Array.from(sum, (v) => ((v - lo) / (hi - lo)) * 255));
 }
 
@@ -234,6 +237,10 @@ void main() {
   setQuality(q: Quality) {
     this.detail = DETAIL[q];
     this.mat.uniforms.uFinest.value = this.detail.finest;
+  }
+
+  get materials() {
+    return [this.mat, this.smooth.material as THREE.Material];
   }
 
   /** for drawing their shadows (cloudShadow.ts) */
