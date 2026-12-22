@@ -1,4 +1,4 @@
-/** Quest events as they happen: a small note for a waystone, a banner for a summit, a sprint finish or a lap. */
+/** Quest events as they happen: a banner for a summit, a sprint finish or a lap. A waystone only flashes in the quest log. */
 import { useEffect, useState } from 'react';
 import { SEGMENT_KINDS } from '../../game/segments';
 import { useGame } from '../../store/gameStore';
@@ -10,10 +10,8 @@ import { segClock, segGap } from './parts';
 const SHOW_MS = 4000;
 const FINISH_MS = 6000;
 
-function text(e: QuestNotice, unit: SpeedUnit): { title: string; sub?: string; big: boolean } {
+function text(e: Exclude<QuestNotice, { kind: 'waystone' }>, unit: SpeedUnit): { title: string; sub?: string; big: boolean } {
   switch (e.kind) {
-    case 'waystone':
-      return { title: `Waystone lit · +${e.xp} XP`, big: false };
     case 'lap':
       return {
         title: `Lap ${e.lap} complete${e.time ? ` · ${segClock(e.time.sec, 'lap')}` : ''}`,
@@ -56,7 +54,7 @@ export function QuestToasts() {
   // in a workout or ramp test, the line under its readout already says a climb or sprint has started
   const inRun = useGame((s) => !!s.run);
   const [now, setNow] = useState(Date.now());
-  const latest = feed.at(-1);
+  const latest = feed.filter((e) => e.kind !== 'waystone').at(-1);
   const life = latest?.kind === 'segmentFinish' || latest?.kind === 'lap' ? FINISH_MS : SHOW_MS;
   useEffect(() => {
     if (!latest) return;

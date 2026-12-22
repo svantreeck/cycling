@@ -482,6 +482,15 @@ input[type='range'] { padding: 0; }
 .rv-region-name { font-size: 1.3rem; font-weight: 800; }
 .rv-region-pos { font-size: 0.8rem; color: var(--muted); }
 .rv-quests-title { display: flex; align-items: center; gap: 6px; font-weight: 800; text-transform: uppercase; letter-spacing: 2px; font-size: 0.72rem; color: var(--gold); }
+.rv-quest, .rv-region { position: relative; }
+/* you've just done something for this quest: it lights up and fades */
+.rv-quest-flash { position: absolute; inset: -5px -8px; border-radius: 8px; background: rgba(255, 193, 60, 0.46); box-shadow: 0 0 0 1px rgba(255, 213, 79, 0.75), 0 0 18px rgba(255, 213, 79, 0.45); opacity: 0; pointer-events: none; animation: rv-flash 2.6s ease-out; }
+.rv-region .rv-quest-flash { display: none; }
+.closed .rv-region .rv-quest-flash { display: block; }
+.rv-quest.just.done .rv-quest-title { opacity: 1; }
+/* the words stay clear of the glow */
+.rv-quest > :not(.rv-quest-flash), .rv-region > :not(.rv-quest-flash) { position: relative; z-index: 1; }
+@keyframes rv-flash { 0% { opacity: 0; } 8% { opacity: 1; } 22% { opacity: 0.5; } 36% { opacity: 1; } 60% { opacity: 0.8; } 100% { opacity: 0; } }
 .rv-quest-head { display: flex; align-items: center; gap: 8px; }
 .rv-check { width: 18px; height: 18px; border-radius: 4px; border: 2px solid var(--gold); display: grid; place-items: center; font-size: 12px; color: var(--ink); flex: none; }
 .rv-quest.done .rv-check { background: var(--gold); }
@@ -546,7 +555,8 @@ input[type='range'] { padding: 0; }
 /* toasts, banners, overlays */
 .rv-toast { position: absolute; top: 38%; left: 50%; transform: translateX(-50%); color: #fff; padding: 8px 16px; text-align: center; animation: rv-pop 0.35s ease-out; white-space: nowrap; text-shadow: 0 1px 3px rgba(14, 9, 26, 0.85), 0 2px 14px rgba(14, 9, 26, 0.6); }
 /* no box: a soft shade that fades out behind the words */
-.rv-toast::before { content: ''; position: absolute; inset: -45% -22%; z-index: -1; background: radial-gradient(ellipse closest-side, rgba(14, 9, 26, 0.62) 0%, rgba(14, 9, 26, 0.36) 50%, transparent 100%); }
+/* only behind the big ones, which have a lot to read */
+.rv-toast.big::before { content: ''; position: absolute; inset: -45% -22%; z-index: -1; background: radial-gradient(ellipse closest-side, rgba(14, 9, 26, 0.62) 0%, rgba(14, 9, 26, 0.36) 50%, transparent 100%); }
 .rv-toast.big { padding: 12px 22px; }
 /* step tips (First Spin, ramp test warm-up): bottom centre, between the character sheet and the minimap */
 .rv-tip { position: absolute; bottom: 16px; left: 452px; right: 212px; max-width: 520px; margin: 0 auto; display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; animation: rv-in 0.3s ease-out; }
@@ -651,11 +661,13 @@ input[type='range'] { padding: 0; }
 @media (max-width: 720px) {
   .rv-quests { width: calc(100% - 100px); }
   .rv-quests:not(.closed) .rv-quest:not(:first-of-type) { display: none; }
+  .rv-region .rv-quest-flash { display: block; }
   .rv-centre { top: auto; bottom: 230px; }
   .rv-char { right: 16px; width: auto; }
   .rv-map { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
+  .rv-quest-flash { animation: none; opacity: 0.6; }
   .rv-toast, .rv-sheet, .rv-crack, .rv-done.end, .rv-tip, .rv-seg-count { animation: none; }
 }
 .rv-finish > .btn.big { position: sticky; bottom: 0; box-shadow: 0 -8px 24px rgba(10, 6, 20, 0.6), 0 2px 0 #b27d12; }

@@ -1,27 +1,56 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { localDate } from '../../dates';
 import { challengeById, isTest } from '../../game/challenges';
 import { LAP_XP, WAYSTONE_XP } from '../../game/quests';
 import { climbLeft, lapPos, lapsDone, nextSegment, segmentsOf, type Route } from '../../game/routes';
 import { gapToBest, SEGMENT_KINDS, type SegmentKind, type SegmentRecord } from '../../game/segments';
 import { useGame } from '../../store/gameStore';
+import type { QuestNotice } from '../../store/rideSlice';
 import { clock, fmtClimb } from '../../units';
 import { dist, gradeLabel, Icon, segClock, segGap } from './parts';
 import { useRunPosition } from './useRunPosition';
 
+/** how long a quest you've just done something for stays lit (ms) */
+const FLASH_MS = 2600;
+
+type Done = Exclude<QuestNotice, { kind: 'segmentStart' | 'segmentCancelled' }>;
+type Finish = Extract<QuestNotice, { kind: 'segmentFinish' }>;
+
+/** What was just finished: the latest event `of` picks out, for as long as its quest is lit. */
+function useJustDone<T extends Done>(of: (e: Done) => e is T): T | null {
+  const feed = useGame((s) => s.questFeed);
+  const [, over] = useState(0);
+  const last = feed.filter((e): e is T => e.kind !== 'segmentStart' && e.kind !== 'segmentCancelled' && of(e)).at(-1);
+  const at = last?.at;
+  useEffect(() => {
+    if (at == null) return;
+    const t = setTimeout(() => over((n) => n + 1), Math.max(0, at + FLASH_MS - Date.now()) + 30);
+    return () => clearTimeout(t);
+  }, [at]);
+  return last && Date.now() - last.at < FLASH_MS ? last : null;
+}
+const isAny = (e: Done): e is Done => !!e;
+const isWaystone = (e: Done): e is Extract<Done, { kind: 'waystone' }> => e.kind === 'waystone';
+const isLap = (e: Done): e is Extract<Done, { kind: 'lap' }> => e.kind === 'lap';
+const isClimb = (e: Done): e is Finish => e.kind === 'segmentFinish' && e.segKind === 'climb';
+const isHill = (e: Done): e is Finish => e.kind === 'segmentFinish' && e.segKind === 'hill';
+const isSprint = (e: Done): e is Finish => e.kind === 'segmentFinish' && e.segKind === 'sprint';
+
 /**
- * One quest. `repeat` marks one you can do again and again (waystones, loops): once you've done it, its box shows
+ * One quest. `just` is what's just been done for it: it's ticked and lit up for a moment, with what that earned.
+ * `repeat` marks one you can do again and again (waystones, loops): once you've done it, its box shows
  * a dash rather than a tick, since there's always another.
  */
-function Quest({ done, repeat = false, title, detail, progress, xp }: { done: boolean; repeat?: boolean; title: string; detail: ReactNode; progress: number; xp: string }) {
+function Quest({ done, just, repeat = false, title, detail, progress, xp }: { done: boolean; just?: Done | null; repeat?: boolean; title: string; detail: ReactNode; progress: number; xp: string }) {
   return (
-    <div className={`rv-quest ${done ? 'done' : ''} ${repeat ? 'repeat' : ''}`}>
+    <div className={`rv-quest ${just ? 'done just' : done ? 'done' : repeat ? 'repeat' : ''}`}>
+      {just && <Flash key={just.id} />}
       <div className="rv-quest-head">
         <span className="rv-check" aria-hidden="true">
-          {done ? '✓' : repeat ? '–' : ''}
+          {done || just ? '✓' : repeat ? '–' : ''}
         </span>
         <span className="rv-quest-title">{title}</span>
-        <span className="rv-quest-xp">{xp}</span>
+        <span className="rv-quest-xp">{just && just.xp > 0 ? `+${just.xp} XP` : xp}</span>
       </div>
       <div className="rv-quest-detail">{detail}</div>
       <div className="rv-quest-bar">
@@ -30,6 +59,8 @@ function Quest({ done, repeat = false, title, detail, progress, xp }: { done: bo
     </div>
   );
 }
+
+const Flash = () => <span className="rv-quest-flash" aria-hidden="true" />;
 
 /** What a climb, hill or sprint is worth now: the day's first finish, then only beating your best. */
 function xpOnOffer(kind: SegmentKind, rec: SegmentRecord | undefined, today: string): string {
@@ -50,6 +81,9 @@ export function QuestLog({ route }: { route: Route }) {
   const nextStone = route.waystones.find((w) => w > at) ?? route.waystones[0] + route.lengthM;
   const prevStone = [...route.waystones].reverse().find((w) => w <= at) ?? route.waystones.at(-1)! - route.lengthM;
   const nc = nextSegment(route, d, 'climb');
+  const any = useJustDone(isAny);
+  const waystone = useJustDone(isWaystone);
+  const summit = useJustDone(isClimb);
   // a workout or ramp test finished earlier in this ride stays in the log, ticked
   const lastRun = ride.challenges.at(-1);
   const lastChallenge = lastRun ? challengeById(lastRun.id) : undefined;
@@ -60,6 +94,8 @@ export function QuestLog({ route }: { route: Route }) {
   return (
     <div className={`rv-panel rv-quests ${open ? '' : 'closed'}`}>
       <button className="rv-region" onClick={() => setOpen(!open)} aria-expanded={open} title={open ? 'Fold the quest log' : 'Open the quest log'}>
+        {/* seen only when the quest's own row isn't: folded, or on a phone */}
+        {any && <Flash key={any.id} />}
         <span className="kicker">{route.region}</span>
         <span className="rv-region-name">{route.name}</span>
         <span className="rv-region-pos">
@@ -111,6 +147,7 @@ export function QuestLog({ route }: { route: Route }) {
             return (
               <Quest
                 key={c.id}
+                just={summit?.segId === c.id ? summit : null}
                 done={!!done && !on}
                 title={`Conquer ${c.name}`}
                 detail={
@@ -142,6 +179,7 @@ export function QuestLog({ route }: { route: Route }) {
           <SeveralQuest route={route} kind="sprint" />
           <LapQuest route={route} />
           <Quest
+            just={waystone}
             done={false}
             repeat={ride.quests.waystones > 0}
             title="Light the waystones"
@@ -165,6 +203,7 @@ function LapQuest({ route }: { route: Route }) {
   const ride = useGame((s) => s.ride)!;
   const rec = useGame((s) => s.profile.segments[route.lap.id]);
   const unit = useGame((s) => s.profile.settings.speedUnit);
+  const just = useJustDone(isLap);
   const { laps, lap } = ride.quests;
   const at = lapPos(route, ride.routeD);
   const sec = lap ? ride.elapsedSec - lap.startSec : 0;
@@ -173,6 +212,7 @@ function LapQuest({ route }: { route: Route }) {
   const level = gap != null && Math.abs(gap) < 0.5;
   return (
     <Quest
+      just={just}
       done={false}
       repeat={laps > 0}
       title="Complete the loop"
@@ -201,6 +241,7 @@ function SeveralQuest({ route, kind }: { route: Route; kind: 'sprint' | 'hill' }
   const ride = useGame((s) => s.ride)!;
   const records = useGame((s) => s.profile.segments);
   const unit = useGame((s) => s.profile.settings.speedUnit);
+  const just = useJustDone(kind === 'hill' ? isHill : isSprint);
   const ns = nextSegment(route, ride.routeD, kind);
   if (!ns) return null;
   const s = ns.seg;
@@ -213,6 +254,26 @@ function SeveralQuest({ route, kind }: { route: Route; kind: 'sprint' | 'hill' }
   const doneToday = all.filter((x) => records[x.id]?.lastDoneOn === today).length;
   const best = rec?.bestSec != null && <b> · best {segClock(rec.bestSec, kind)}</b>;
   const { label, uphill } = SEGMENT_KINDS[kind];
+  // the one just finished stays up while it's lit, before the row moves on to the next
+  if (just)
+    return (
+      <Quest
+        just={just}
+        done
+        title={`${label}: ${just.name}`}
+        detail={
+          <>
+            Done in {segClock(just.sec, kind)}
+            <b>
+              {' '}
+              · {doneToday}/{all.length} today
+            </b>
+          </>
+        }
+        progress={1}
+        xp={xpOnOffer(kind, records[just.segId], today)}
+      />
+    );
   const left = climbLeft(route, s, at);
   return (
     <Quest
