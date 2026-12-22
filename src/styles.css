@@ -296,7 +296,8 @@ input[type='range'] { padding: 0; }
 .av-sweat { animation: sweat 1.8s ease-in infinite; }
 .av-energy { animation: pulse 1.2s ease-in-out infinite; }
 @keyframes sweat { 0% { opacity: 0; transform: translateY(-2px); } 20% { opacity: 1; } 100% { opacity: 0; transform: translateY(9px); } }
-.mood-pill { align-self: center; margin-top: -6px; }
+/* a solid badge on the frame's bottom edge: see-through, it and the frame showed through each other */
+.pill.mood-pill { position: relative; align-self: center; margin-top: -11px; background: var(--gold); color: var(--ink); }
 .hero-avatar { display: flex; flex-direction: column; }
 
 /* controller */
