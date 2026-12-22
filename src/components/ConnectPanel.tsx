@@ -4,6 +4,7 @@ import { MockTrainer } from '../ble/mockTrainer';
 import { MockController, type ControllerAction } from '../ble/controller';
 import { clickSides, leftLocked } from '../ble/clickButtons';
 import { ZwiftClickController } from '../ble/zwiftClick';
+import { challengeById } from '../game/challenges';
 import { AUTO_RECONNECT_FLAG, isChromeWithFlagOption } from '../ble/remembered';
 import { useGame } from '../store/gameStore';
 
@@ -460,16 +461,28 @@ export function MockControllerPad() {
 export function DevicesModal() {
   const open = useGame((s) => s.devicesOpen);
   const setOpen = useGame((s) => s.setDevicesOpen);
+  const finish = useGame((s) => s.finishDevices);
+  const waiting = useGame((s) => s.rideWaiting);
+  const conn = useGame((s) => s.conn);
+  const riding = useGame((s) => !!s.ride);
   if (!open) return null;
+  // came here from a ride's button: once the trainer's connected, the way out is that ride
+  const ride = waiting && (waiting.workoutId ? `Start ${challengeById(waiting.workoutId)?.name ?? 'workout'}` : riding ? 'Back to ride' : 'Start free ride');
+  const connecting = !!ride && conn === 'connecting';
   return (
     <div className="modal-backdrop" onClick={() => setOpen(false)}>
       <div className="modal devices-modal" role="dialog" aria-label="Devices" onClick={(e) => e.stopPropagation()}>
         <h2>Devices</h2>
         <ConnectPanel />
         <div className="modal-foot">
-          <button className="btn primary" onClick={() => setOpen(false)}>
-            Done
+          <button className="btn primary" disabled={connecting} onClick={finish}>
+            {connecting ? 'Connecting…' : ride && conn === 'connected' ? ride : 'Done'}
           </button>
+          {ride && conn === 'connected' && (
+            <button className="btn ghost" onClick={() => setOpen(false)}>
+              Not now
+            </button>
+          )}
         </div>
       </div>
     </div>

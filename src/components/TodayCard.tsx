@@ -4,7 +4,7 @@ import { coachNotes, suggestToday, swapsFor, trainingLoad } from '../game/coach'
 import { BONUS_FACTOR } from '../game/rewards';
 import { localDate } from '../dates';
 import { todayBonusClaimed, todayBonusId, todayWorkoutId } from '../game/todayBonus';
-import { useGame } from '../store/gameStore';
+import { useGame, type WaitingRide } from '../store/gameStore';
 import { ClickHint, useClickSides } from './ClickHint';
 import { dayLabel, KIND_LABEL, useForecast } from './ComingUp';
 import { ReadyStrip } from './ReadyStrip';
@@ -157,8 +157,8 @@ function TodayInner({ suggestion, load, note }: { suggestion: ReturnType<typeof 
 /** Today's training is done: what you rode, when the next ride is, and a quiet way to ride anyway. */
 function DoneToday({ recovery, connected }: { recovery: Challenge; connected: boolean }) {
   const { profile, startChallenge, startRide, setScreen, setDevicesOpen, run, ride } = useGame();
-  // without a trainer, riding anyway starts by connecting one
-  const go = (fn: () => void) => () => (connected ? fn() : setDevicesOpen(true));
+  // without a trainer, riding anyway starts by connecting one: the Devices window then starts the ride
+  const go = (fn: () => void, waiting: WaitingRide) => () => (connected ? fn() : setDevicesOpen(true, waiting));
   const today = localDate();
   const rides = profile.rides.filter((r) => localDate(new Date(r.startedAt)) === today);
   // the coach's next likely ride, from the week-ahead preview
@@ -183,7 +183,7 @@ function DoneToday({ recovery, connected }: { recovery: Challenge; connected: bo
       </p>
       <RoutePicker />
       <div className="row">
-        <button className="btn small" disabled={!!run} onClick={go(() => startChallenge(recovery.id))}>
+        <button className="btn small" disabled={!!run} onClick={go(() => startChallenge(recovery.id), { workoutId: recovery.id })}>
           Ride anyway: {recovery.name}
         </button>
         <button
@@ -191,7 +191,7 @@ function DoneToday({ recovery, connected }: { recovery: Challenge; connected: bo
           onClick={go(() => {
             if (!ride) startRide();
             setScreen('ride');
-          })}
+          }, {})}
         >
           {ride ? 'Back to ride' : 'Free ride'}
         </button>

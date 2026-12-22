@@ -15,16 +15,26 @@ import { createTrainerLink } from './trainerLink';
 
 export type Screen = 'home' | 'ride' | 'challenges' | 'profile';
 
+/** A workout, or without one a free ride. */
+export interface WaitingRide {
+  workoutId?: string;
+}
+
 interface ScreenSlice {
   screen: Screen;
   /** something that went wrong, to tell the rider */
   error: string | null;
   /** the Devices window (all device cards), opened from the top-bar chip or Today's device strip */
   devicesOpen: boolean;
+  /** the ride picked before there was a trainer to ride it on, which the Devices window goes on to start */
+  rideWaiting: WaitingRide | null;
 
   setScreen(s: Screen): void;
   clearError(): void;
-  setDevicesOpen(open: boolean): void;
+  /** Open or close the Devices window. `waiting`: the ride to start from there. Closing it forgets that ride. */
+  setDevicesOpen(open: boolean, waiting?: WaitingRide): void;
+  /** Done with the Devices window: close it, and start the ride that was waiting if the trainer is connected. */
+  finishDevices(): void;
 }
 
 export type GameState = ScreenSlice & ProfileSlice & DeviceSlice & RideSlice & ControlSlice;
@@ -43,9 +53,18 @@ export const useGame = create<GameState>((set, get) => {
     screen: 'home',
     error: null,
     devicesOpen: false,
+    rideWaiting: null,
     setScreen: (screen) => set({ screen }),
     clearError: () => set({ error: null }),
-    setDevicesOpen: (devicesOpen) => set({ devicesOpen }),
+    setDevicesOpen: (devicesOpen, waiting) => set({ devicesOpen, rideWaiting: (devicesOpen && waiting) || null }),
+    finishDevices: () => {
+      const { rideWaiting, conn } = get();
+      get().setDevicesOpen(false);
+      if (!rideWaiting || conn !== 'connected') return;
+      if (rideWaiting.workoutId) return get().startChallenge(rideWaiting.workoutId);
+      get().startRide();
+      set({ screen: 'ride' });
+    },
   };
 });
 
