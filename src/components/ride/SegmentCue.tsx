@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { lapPos, nextSegment, type Route } from '../../game/routes';
+import { climbLeft, lapPos, nextSegment, type Route } from '../../game/routes';
 import { gapToBest, SEGMENT_KINDS, type Segment } from '../../game/segments';
 import { useGame } from '../../store/gameStore';
-import { dist, segClock, segGap } from './parts';
+import { fmtClimb } from '../../units';
+import { dist, gradeLabel, segClock, segGap } from './parts';
 
 /** how far ahead a climb or sprint is announced (m) */
 const HEADS_UP_M = 500;
@@ -46,6 +47,10 @@ export function SegmentCue({ route, compact }: { route: Route; compact: boolean 
     // the gap moves only with real readings, so it doesn't drift between them
     const gap = gapToBest(rec, (ride.routeD - a.startD) / len, sampled);
     const ahead = gap != null && gap <= 0;
+    const at = lapPos(route, ride.routeD);
+    const climb = climbLeft(route, seg, at);
+    // on a climb it's the height that counts
+    const left = seg.kind === 'climb' ? `${fmtClimb(climb.gainM, unit)} left at ${gradeLabel(climb.avgGrade)}` : `${dist(seg.endM - at, unit)} to go`;
     if (compact)
       return (
         <div className={`rv-seg compact ${seg.kind}`} role="timer" aria-label={`${seg.name} time`}>
@@ -61,7 +66,7 @@ export function SegmentCue({ route, compact }: { route: Route; compact: boolean 
     return (
       <div className={`rv-seg on ${seg.kind}`} role="timer" aria-label={`${seg.name} time`}>
         <div className="rv-seg-name">
-          {kindName(seg)} · {seg.name} · {dist(seg.endM - lapPos(route, ride.routeD), unit)} to go
+          {kindName(seg)} · {seg.name} · {left}
         </div>
         <div className="rv-seg-time">{segClock(shown, seg.kind)}</div>
         {gap == null ? (
