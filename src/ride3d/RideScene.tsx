@@ -9,6 +9,7 @@ import { getRoute, type RouteId } from '../game/routes';
 import { zoneFor } from '../game/zones';
 import { useGame } from '../store/gameStore';
 import { Ghost } from './ghost';
+import { cheaper, detailFor, slowFrameSec } from './quality';
 import { TRAIL_FADE_M, World } from './world';
 import { GuideEaser, guideAhead, type TrailPt, type GuideSeg } from './guide';
 
@@ -18,9 +19,10 @@ const lastDrawn = new Map<RouteId, number>();
 const TRAIL_STEP_M = 2;
 /** predict at most this far past the last sample (s), in case they stop coming */
 const PREDICT_MAX_S = 1.5;
-/** Auto graphics: drop to low when frames average slower than this (s) */
-const SLOW_FRAME_S = 1 / 28;
+/** Auto graphics: wait this long before judging the frames, while shaders compile */
 const SETTLE_MS = 4000;
+/** the lighting effects were too slow on this device: scenes built later, for another route or sky, go without */
+let effectsTooSlow = false;
 /** with no ride on, or paused, draw about 30 times a second: less heat and battery (just under 1/30 s, as frames never land exactly) */
 const IDLE_FRAME_MS = 30;
 /** while riding, every other frame on a 120 Hz screen (8.3 ms apart), and every frame on a 60 Hz one */
@@ -58,7 +60,7 @@ export default function RideScene({ routeId, active, onFail }: Props) {
         camera: settings.camera,
         kitColor: cosmetics.kitColor,
         level: levels.level,
-        quality: settings.graphics === 'low' ? 'low' : 'high',
+        quality: settings.graphics === 'low' ? 'low' : effectsTooSlow ? 'high' : 'ultra',
       });
     } catch (e) {
       console.warn('3D view unavailable', e);
@@ -86,7 +88,7 @@ export default function RideScene({ routeId, active, onFail }: Props) {
   useEffect(() => world?.setCamera(camera), [world, camera]);
   useEffect(() => world?.setRider(kitColor, level), [world, kitColor, level]);
   useEffect(() => {
-    if (world && graphics === 'low') world.setQuality('low');
+    if (world && graphics === 'low') world.setDetail(detailFor('low'));
   }, [world, graphics]);
 
   // the frame loop, only while the ride tab is showing
@@ -196,16 +198,22 @@ export default function RideScene({ routeId, active, onFail }: Props) {
       });
 
       // judge 240 frames at a time, skipping the first few seconds while shaders compile, and idle ones, slow on purpose
-      if (!idle && s.profile.settings.graphics === 'auto' && world.quality === 'high' && now - startedAt > SETTLE_MS) {
+      if (!idle && s.profile.settings.graphics === 'auto' && now - settleFrom > SETTLE_MS) {
         slowSum += dt;
         if (++slowN === 240) {
-          if (slowSum / slowN > SLOW_FRAME_S) world.setQuality('low');
+          const { quality } = world.detail;
+          const next = slowSum / slowN > slowFrameSec(quality) ? cheaper(world.detail, window.devicePixelRatio) : null;
+          if (next) {
+            if (quality === 'ultra') effectsTooSlow = true;
+            world.setDetail(next);
+            settleFrom = now;
+          }
           slowSum = 0;
           slowN = 0;
         }
       }
     };
-    const startedAt = performance.now();
+    let settleFrom = performance.now();
     raf = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(raf);
   }, [world, active, routeId]);

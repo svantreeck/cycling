@@ -7,6 +7,7 @@
  */
 import * as THREE from 'three';
 import { unlockedLayers } from '../game/avatarTiers';
+import { asLight } from './lights';
 import { Batch, limb, loft, placeLimb, v, type Ring } from './riderParts';
 
 const X = v(1, 0, 0);
@@ -197,7 +198,7 @@ export class RiderModel {
     }
     if (has.has('sparkle')) {
       this.sparkles = new THREE.Group();
-      const sparkMat = new THREE.MeshBasicMaterial({ color: '#fffde7', fog: false });
+      const sparkMat = asLight(new THREE.MeshBasicMaterial({ color: '#fffde7', fog: false }));
       const geo = new THREE.OctahedronGeometry(0.035);
       for (let i = 0; i < 18; i++) {
         const m = new THREE.Mesh(geo, sparkMat);

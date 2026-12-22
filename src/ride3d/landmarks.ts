@@ -10,10 +10,13 @@
  */
 import * as THREE from 'three';
 import { lapPos, routeAt, segmentsOf, type Route, type RouteId } from '../game/routes';
-import { BLOB, BOX, CONE4, CONE8, cyl, CYL12, CYL8, DOME, Kit, pick, PRISM, rng, ROCK, WHEEL, Y, type Col, type Xf } from './kit';
-import { crowdZones, SCENERY, type Placed } from './landmarkPlan';
+import { BLOB, BOX, CONE4, CONE8, cyl, CYL12, CYL8, DOME, Kit, LEAFY, pick, PRISM, rng, ROCK, WHEEL, Y, type Col, type Xf } from './kit';
+import { crowdZones, SCENERY, type Placed, avenueSpots, POPLAR_R } from './landmarkPlan';
 import { wallSide } from './lake/wall';
+import { gatesFor, POST_CLEAR_M, POST_M, TIMBER } from './signs';
+import { asLight } from './lights';
 import { DIP_FULL_M, POND_SHORE_M, type Terrain } from './terrain';
+import { TALL_M, Weebles, WIDE } from './weeble';
 
 interface Look {
   walls: string[];
@@ -84,7 +87,7 @@ export interface LandmarkOpts {
 export class Landmarks {
   readonly group = new THREE.Group();
   private solid = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
-  private glowMat = new THREE.MeshBasicMaterial({ vertexColors: true });
+  private glowMat = asLight(new THREE.MeshBasicMaterial({ vertexColors: true }));
   private window: string;
   private look: Look;
   /** things that turn: about their z axis (sails, rotors) or y (an observatory's dome) */
@@ -94,7 +97,8 @@ export class Landmarks {
   private emitters: THREE.Vector3[] = [];
   private smoke?: THREE.InstancedMesh;
   private birds?: { left: THREE.InstancedMesh; right: THREE.InstancedMesh; flocks: { c: THREE.Vector3; r: number; speed: number; n: number }[] };
-  private crowd?: { bodies: THREE.InstancedMesh; heads: THREE.InstancedMesh; flags: THREE.InstancedMesh; people: { p: THREE.Vector3; ry: number; zone: number; phase: number; flag: number }[]; zones: number[]; jumping: boolean };
+  /** the crowd in each place, and where along the road it is */
+  private crowds: { d: number; weebles: Weebles; flags?: THREE.InstancedMesh; people: Fan[]; cheering: boolean }[] = [];
   private dummy = new THREE.Object3D();
 
   constructor(private o: LandmarkOpts) {
@@ -998,7 +1002,7 @@ export class Landmarks {
         const s = 0.85 + rand() * 0.3;
         k.add(CYL8, '#6b4a33', { x, y: y - 0.3, z, sx: 0.4 * s, sy: 2.2 * s, sz: 0.4 * s });
         const cy = y + 2.9 * s;
-        k.add(BLOB, pick(rand, crowns), { x, y: cy, z, ry: rand() * 3, sx: 3.8 * s, sy: 3 * s, sz: 3.8 * s });
+        k.add(LEAFY, pick(rand, crowns), { x, y: cy, z, ry: rand() * 3, sx: 3.8 * s, sy: 3 * s, sz: 3.8 * s });
         if (fruit)
           for (let j = 0; j < 6; j++) {
             const a = rand() * Math.PI * 2;
@@ -1102,24 +1106,21 @@ export class Landmarks {
 
   /** stretches of road lined with tall poplars */
   private buildAvenues() {
-    const spans = SCENERY[this.o.route.id].avenues;
     const pts: { x: number; y: number; z: number; h: number }[] = [];
     const rand = rng(77);
-    for (const [a, b] of spans)
-      for (let d = a; d <= b; d += 12)
-        for (const l of [-9, 9]) {
-          const v = this.verge(d + (l > 0 ? 6 : 0), l);
-          if (!this.o.terrain.clearOfRoad(v.x, v.z, 3.5 + 2.5)) continue;
-          pts.push({ x: v.x, y: v.y, z: v.z, h: 11 + rand() * 4 });
-        }
+    for (const { d, l } of avenueSpots(this.o.route)) {
+      const v = this.verge(d, l);
+      if (!this.o.terrain.clearOfRoad(v.x, v.z, 3.5 + 2.5)) continue;
+      pts.push({ x: v.x, y: v.y, z: v.z, h: 11 + rand() * 4 });
+    }
     if (!pts.length) return;
-    const crown = new THREE.InstancedMesh(BLOB, new THREE.MeshLambertMaterial({ flatShading: true }), pts.length);
+    const crown = new THREE.InstancedMesh(LEAFY, new THREE.MeshLambertMaterial({ flatShading: true }), pts.length);
     const trunk = new THREE.InstancedMesh(CYL8, new THREE.MeshLambertMaterial({ color: '#5a4030' }), pts.length);
     const m = new THREE.Matrix4();
     const q = new THREE.Quaternion();
     const greens = ['#3d6b35', '#4a7a3a', '#365e30', '#b9a03a'].map((c) => new THREE.Color(c));
     pts.forEach((t, i) => {
-      m.compose(new THREE.Vector3(t.x, t.y + 1.2 + t.h * 0.5, t.z), q, new THREE.Vector3(2.6, t.h, 2.6));
+      m.compose(new THREE.Vector3(t.x, t.y + 1.2 + t.h * 0.5, t.z), q, new THREE.Vector3(POPLAR_R * 2, t.h, POPLAR_R * 2));
       crown.setMatrixAt(i, m);
       crown.setColorAt(i, greens[Math.floor(rand() ** 2 * greens.length)]);
       m.compose(new THREE.Vector3(t.x, t.y - 0.3, t.z), q, new THREE.Vector3(0.4, 3, 0.4));
@@ -1153,19 +1154,18 @@ export class Landmarks {
       }
 
     const rand = rng(31);
-    const people: NonNullable<Landmarks['crowd']>['people'] = [];
-    let flagCount = 0;
-    const zones = crowdZones(r);
-    zones.forEach(([a, b], zi) => {
-      // bunting across the road, clear of the arches
+    const gates = gatesFor(r);
+    crowdZones(r).forEach(([a, b], zi) => {
+      const people: Fan[] = [];
+      // bunting across the road, but not where it would hide a gate from riders coming up to it
       for (let d = a + 6; d < b; d += 14) {
-        if (Math.abs(d) < 10 || r.segments.some((s) => Math.abs(d - s.endM) < 10 || Math.abs(d - s.startM) < 10)) continue;
+        if (gates.some((g) => d > g.d - 32 && d < g.d + 10)) continue;
         const L = this.verge(d, -4.7);
         const R = this.verge(d, 4.7);
         const p = routeAt(r, d);
         for (const v of [L, R]) {
           k.push(v.x, v.y, v.z, v.ry);
-          k.add(BOX, '#2b2e36', { y: -0.3, sx: 0.12, sy: 6.4, sz: 0.12 });
+          k.add(BOX, TIMBER, { y: -0.3, sx: 0.16, sy: 6.4, sz: 0.16 });
           k.pop();
         }
         const N = 12;
@@ -1190,59 +1190,63 @@ export class Landmarks {
           prev = at;
         }
       }
-      // spectators along both sides
+      // spectators along both sides, clear of the gates' posts
       for (let d = a; d < b; d += 1.4)
         for (const sgn of [-1, 1]) {
           if (rand() < 0.3) continue;
           // in front of the wall, where there is one
           const l = sgn * (wallSide(this.o.terrain, d) === sgn ? 4.5 + rand() * 0.6 : 4.8 + rand() * 2.2);
-          const v = this.verge(d + rand(), l);
-          people.push({ p: new THREE.Vector3(v.x, v.y, v.z), ry: v.ry + (sgn > 0 ? -Math.PI / 2 : Math.PI / 2) + (rand() - 0.5), zone: zi, phase: rand() * 10, flag: rand() < 0.25 ? flagCount++ : -1 });
+          const on = d + rand();
+          const v = this.verge(on, l);
+          const inPost = Math.abs(l) < POST_M + POST_CLEAR_M && gates.some((g) => Math.abs(g.d - on) < POST_CLEAR_M);
+          const fan = { p: new THREE.Vector3(v.x, v.y, v.z), ry: towardsRoad(v.ry, sgn) + (rand() - 0.5), phase: rand() * 10, tall: TALL_M * (rand() < 0.25 ? 0.62 + rand() * 0.12 : 0.92 + rand() * 0.16), flag: rand() < 0.25 };
+          if (!inPost) people.push(fan);
         }
+      if (people.length) this.gather(people, (a + b) / 2, rand);
     });
     this.addKits(this.group, k, g);
-    if (!people.length) return;
-    const n = people.length;
-    const bodies = new THREE.InstancedMesh(cyl(6, 0.4), new THREE.MeshLambertMaterial({ flatShading: true }), n);
-    const heads = new THREE.InstancedMesh(BLOB, new THREE.MeshLambertMaterial({ flatShading: true }), n);
-    const fk = new Kit();
-    fk.add(BOX, '#3a3a3a', { x: 0.25, y: 1.2, sx: 0.04, sy: 1.3, sz: 0.04 });
-    fk.add(BOX, '#ffffff', { x: 0.25 + 0.4, y: 2.05, sx: 0.8, sy: 0.5, sz: 0.03 });
-    const fg = fk.build(this.solid)!.geometry;
-    const flags = new THREE.InstancedMesh(fg, this.solid, Math.max(1, flagCount));
-    flags.count = flagCount;
-    const skins = ['#f1c7a5', '#d9a47e', '#a86f4c', '#6b4530'].map((c) => new THREE.Color(c));
-    people.forEach((pp, i) => {
-      bodies.setColorAt(i, new THREE.Color(pick(rand, SHIRTS)));
-      heads.setColorAt(i, pick(rand, skins));
-      if (pp.flag >= 0) flags.setColorAt(pp.flag, new THREE.Color(pick(rand, PENNANTS)));
-    });
-    this.crowd = { bodies, heads, flags, people, zones: zones.map(([a, b]) => (a + b) / 2), jumping: true };
-    this.placeCrowd(0, -1);
-    this.group.add(bodies, heads, flags);
   }
 
-  /** stand the crowd up, the ones near the rider jumping and waving */
-  private placeCrowd(time: number, riderZone: number) {
-    const c = this.crowd!;
+  /** Stand a crowd of people round the road at distance d. */
+  private gather(people: Fan[], d: number, rand: () => number) {
+    const weebles = new Weebles(people.map(() => pick(rand, SHIRTS)), Math.floor(rand() * 1e6), !this.o.low);
+    // a flag in the hand of some
+    const holders = people.filter((p) => p.flag);
+    const fk = new Kit();
+    const hand = WIDE * TALL_M + 0.06;
+    fk.add(BOX, '#3a3a3a', { x: hand, y: 0.5, sx: 0.04, sy: 1.75, sz: 0.04 });
+    fk.add(BOX, '#ffffff', { x: hand + 0.4, y: 1.75, sx: 0.8, sy: 0.5, sz: 0.03 });
+    const fg = fk.build(this.solid)!.geometry;
+    const flags = holders.length ? new THREE.InstancedMesh(fg, this.solid, holders.length) : undefined;
+    holders.forEach((_, i) => flags!.setColorAt(i, new THREE.Color(pick(rand, PENNANTS))));
+    const crowd = { d, weebles, flags, people, cheering: false };
+    this.placeCrowd(crowd, 0);
+    weebles.settle(1);
+    flags?.computeBoundingSphere();
+    this.crowds.push(crowd);
+    this.group.add(weebles.group);
+    if (flags) this.group.add(flags);
+  }
+
+  /** stand a crowd up; while it's cheering, they hop, rock and wave */
+  private placeCrowd({ weebles, flags, people, cheering }: Landmarks['crowds'][number], time: number) {
     const m = new THREE.Matrix4();
     const q = new THREE.Quaternion();
-    c.people.forEach((pp, i) => {
-      const hop = pp.zone === riderZone ? Math.max(0, Math.sin(time * 7 + pp.phase)) * 0.28 : 0;
-      q.setFromAxisAngle(Y, pp.ry);
-      const base = pp.p.clone().setY(pp.p.y + hop - 0.05);
-      m.compose(base, q, new THREE.Vector3(0.55, 1.3, 0.4));
-      c.bodies.setMatrixAt(i, m);
-      m.compose(base.clone().setY(base.y + 1.52), q, new THREE.Vector3(0.36, 0.4, 0.36));
-      c.heads.setMatrixAt(i, m);
-      if (pp.flag >= 0) {
-        const wave = pp.zone === riderZone ? Math.sin(time * 5 + pp.phase) * 0.5 : 0;
-        q.setFromEuler(new THREE.Euler(0, pp.ry, wave, 'YXZ'));
-        m.compose(base, q, new THREE.Vector3(1, 1, 1));
-        c.flags.setMatrixAt(pp.flag, m);
-      }
+    const e = new THREE.Euler();
+    const one = new THREE.Vector3(1, 1, 1);
+    let held = 0;
+    people.forEach((f, i) => {
+      const hop = cheering ? Math.max(0, Math.sin(time * 7 + f.phase)) * 0.28 : 0;
+      // each stands a little askew
+      const roll = cheering ? Math.sin(time * 3.5 + f.phase) * 0.22 : Math.sin(f.phase * 9) * 0.05;
+      const y = f.p.y + hop - 0.05;
+      weebles.place(i, f.p.x, y, f.p.z, { ry: f.ry, tall: f.tall, roll });
+      if (!f.flag || !flags) return;
+      const wave = cheering ? Math.sin(time * 5 + f.phase) * 0.35 : 0;
+      flags.setMatrixAt(held++, m.compose(f.p.clone().setY(y), q.setFromEuler(e.set(0, f.ry, wave, 'YXZ')), one));
     });
-    c.bodies.instanceMatrix.needsUpdate = c.heads.instanceMatrix.needsUpdate = c.flags.instanceMatrix.needsUpdate = true;
+    weebles.moved();
+    if (flags) flags.instanceMatrix.needsUpdate = true;
   }
 
   // ------------------------------------------------------------ sky
@@ -1301,7 +1305,7 @@ export class Landmarks {
       envMesh.scale.setScalar(R);
       obj.add(envMesh);
       this.addKits(obj, kit);
-      const burner = new THREE.Mesh(BLOB, new THREE.MeshBasicMaterial({ color: '#ffb347' }));
+      const burner = new THREE.Mesh(BLOB, asLight(new THREE.MeshBasicMaterial({ color: '#ffb347' })));
       burner.position.y = -R * 1.15 - 1.6;
       burner.scale.set(0.7, 1.2, 0.7);
       obj.add(burner);
@@ -1405,18 +1409,38 @@ export class Landmarks {
       this.smoke.instanceMatrix.needsUpdate = true;
     }
 
-    if (this.crowd) {
-      // the zone the rider is in or close to cheers; nobody else needs moving
-      const lap = lapPos(this.o.route, riderD);
-      const L = this.o.route.lengthM;
-      const near = this.crowd.zones.findIndex((c) => {
-        const diff = Math.abs(lap - ((c + L) % L));
-        return Math.min(diff, L - diff) < 220;
-      });
-      if (near >= 0 || this.crowd.jumping) this.placeCrowd(time, near);
-      this.crowd.jumping = near >= 0;
+    const L = this.o.route.lengthM;
+    const lap = lapPos(this.o.route, riderD);
+    const at = routeAt(this.o.route, riderD);
+    for (const c of this.crowds) {
+      const seen = Math.hypot(c.people[0].p.x - at.x, c.people[0].p.z - at.z) < CROWD_SEEN_M;
+      c.weebles.group.visible = seen;
+      if (c.flags) c.flags.visible = seen;
+      const off = Math.abs(lap - ((c.d + L) % L));
+      const near = Math.min(off, L - off) < CHEER_FROM_M;
+      // those the rider is close to cheer; nobody else needs moving
+      if (!near && !c.cheering) continue;
+      c.cheering = near;
+      this.placeCrowd(c, time);
     }
   }
+}
+
+/** The way to face from beside the road, to look at it. `along` is the way the road goes; `side` is 1 on its right, -1 on its left. */
+export const towardsRoad = (along: number, side: number) => along + (side * Math.PI) / 2;
+
+/** a crowd starts cheering when the rider is this far along the road from the middle of it (m) */
+const CHEER_FROM_M = 220;
+/** and is a few dots beyond this, not worth drawing (m) */
+const CROWD_SEEN_M = 800;
+
+/** one of the crowd */
+interface Fan {
+  p: THREE.Vector3;
+  ry: number;
+  phase: number;
+  tall: number;
+  flag: boolean;
 }
 
 const PUFFS = 6;

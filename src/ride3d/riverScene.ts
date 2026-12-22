@@ -4,7 +4,7 @@
  */
 import * as THREE from 'three';
 import { routeAt, type Route } from '../game/routes';
-import { BLOB, BOX, CONE4, CYL8, Kit, pick, rng, ROCK } from './kit';
+import { BLOB, BOX, CONE4, CYL8, Kit, LEAFY, pick, rng, ROCK } from './kit';
 import { blocked, type Placed } from './landmarkPlan';
 import type { Lake, River } from './river';
 import { RoadBridges } from './roadBridges';
@@ -301,9 +301,9 @@ function willow(low: boolean) {
   k.tube(CYL8, '#6b5240', v(0.3, 3.2, 0.1), v(2, 6.2, 0.6), 0.6);
   k.tube(CYL8, '#6b5240', v(0.3, 3.2, 0.1), v(-1.5, 6.4, -0.8), 0.6);
   const greens = ['#8fae4a', '#9dba55', '#7f9f42', '#a9c261'];
-  k.add(BLOB, greens[0], { y: 7.4, sx: 7, sy: 3.8, sz: 6.6 });
-  k.add(BLOB, greens[1], { x: 1.6, y: 7.9, z: 0.9, sx: 4.6, sy: 3, sz: 4.4 });
-  k.add(BLOB, greens[2], { x: -1.8, y: 7.3, z: -0.9, sx: 4.4, sy: 3.2, sz: 4.4 });
+  k.add(LEAFY, greens[0], { y: 7.4, sx: 7, sy: 3.8, sz: 6.6 });
+  k.add(LEAFY, greens[1], { x: 1.6, y: 7.9, z: 0.9, sx: 4.6, sy: 3, sz: 4.4 });
+  k.add(LEAFY, greens[2], { x: -1.8, y: 7.3, z: -0.9, sx: 4.4, sy: 3.2, sz: 4.4 });
   // the curtains: long thin wedges hanging from round the head, pointing down
   const hang = new THREE.ConeGeometry(0.5, 1, 4).rotateX(Math.PI).translate(0, -0.5, 0);
   const rings: [number, number, number][] = low ? [[3.1, 11, 5]] : [[3.4, 15, 5.2], [2.5, 10, 4.6]];

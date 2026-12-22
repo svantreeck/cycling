@@ -1,0 +1,31 @@
+/** Lamps, lit windows and other things that shine: painted as usual, and brighter than white when the effects (effects.ts) can make them glow. */
+import * as THREE from 'three';
+
+/** With the effects on, the brightest channel of a light's colour is drawn this bright (1 = white): what's past white glows. */
+const LAMP = 1.7;
+/** lit windows and shop fronts, which are so much bigger that they'd drown the street in light at that */
+export const WINDOW = 1.04;
+
+/** Turn a colour up to the brightness of a light. */
+export const shine = (c: THREE.Color, to = LAMP) => c.multiplyScalar(to / Math.max(c.r, c.g, c.b, 0.01));
+
+/** Mark a material as a light, as bright as a lamp unless told otherwise. */
+export function asLight(mat: THREE.MeshBasicMaterial, bright = LAMP) {
+  mat.userData.painted = mat.color.clone();
+  mat.userData.bright = bright;
+  return mat;
+}
+
+/** Make everything marked as a light shine, or put it back as painted. */
+export function setLights(scene: THREE.Object3D, on: boolean) {
+  scene.traverse((o) => {
+    const mats = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
+    for (const m of Array.isArray(mats) ? mats : mats ? [mats] : []) {
+      const painted = m.userData.painted as THREE.Color | undefined;
+      if (!painted) continue;
+      const { color } = m as THREE.MeshBasicMaterial;
+      color.copy(painted);
+      if (on) shine(color, m.userData.bright as number);
+    }
+  });
+}

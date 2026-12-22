@@ -40,6 +40,8 @@ export const CYL12 = cyl(12);
 export const CONE4 = new THREE.ConeGeometry(0.5 * Math.SQRT2, 1, 4).rotateY(Math.PI / 4).translate(0, 0.5, 0);
 export const CONE8 = new THREE.ConeGeometry(0.5, 1, 8).translate(0, 0.5, 0);
 export const BLOB = new THREE.IcosahedronGeometry(0.5, 1);
+/** a round treetop, smoother than a BLOB */
+export const LEAFY = new THREE.IcosahedronGeometry(0.5, 2);
 export const ROCK = new THREE.IcosahedronGeometry(0.5, 0);
 /** a bike wheel, upright in the x–y plane */
 export const WHEEL = new THREE.TorusGeometry(0.34, 0.035, 4, 14);

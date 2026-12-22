@@ -1,12 +1,12 @@
 /**
- * People in one place, like the square or the beach. All of them together are two draw calls, and only those who do
- * something, near enough to see it, are moved.
+ * People (weeble.ts) in one place, like the square or the beach. Only those who do something, near enough to see it, are
+ * moved.
  */
 import * as THREE from 'three';
-import { BLOB, cyl, pick, rng, Y } from '../kit';
+import { pick, rng } from '../kit';
+import { TALL_M, Weebles, WIDE } from '../weeble';
 
 const SHIRTS = ['#e8483f', '#2f7fd0', '#f2b632', '#3f9d5b', '#f6f1e4', '#8a4fb0', '#f08a3c', '#2fb0a8', '#e87aa4', '#39435c'];
-const SKINS = ['#f1c7a5', '#d9a47e', '#a86f4c', '#6b4530'];
 
 /** they move while the rider is within this of the middle of them, and are drawn within the second (m) */
 export const MOVE_M = 360;
@@ -38,19 +38,12 @@ export interface Person {
 const moves = (p: Person) => !!(p.to || p.round || p.does || p.pose === 'swim');
 
 export class Folk {
-  readonly group = new THREE.Group();
   readonly people: Person[];
-  private bodies: THREE.InstancedMesh;
-  private heads: THREE.InstancedMesh;
+  private weebles: Weebles;
   /** those who move, and how far into it each one starts (s) */
   private movers: number[];
   private phase: number[];
   private centre = new THREE.Vector3();
-  private m = new THREE.Matrix4();
-  private q = new THREE.Quaternion();
-  private e = new THREE.Euler();
-  private p = new THREE.Vector3();
-  private s = new THREE.Vector3();
 
   constructor(people: Person[], seed: number, shadows: boolean) {
     const rand = rng(seed);
@@ -59,34 +52,29 @@ export class Folk {
     this.people = [...people.filter((_, i) => i % 2 === 0), ...people.filter((_, i) => i % 2)];
     this.phase = this.people.map(() => rand() * 100);
     this.movers = this.people.flatMap((p, i) => (moves(p) ? [i] : []));
-    this.bodies = new THREE.InstancedMesh(cyl(6, 0.4), new THREE.MeshLambertMaterial({ flatShading: true }), n);
-    this.heads = new THREE.InstancedMesh(BLOB, new THREE.MeshLambertMaterial({ flatShading: true }), n);
-    this.bodies.castShadow = shadows;
-    const c = new THREE.Color();
+    this.weebles = new Weebles(this.people.map((p) => p.shirt ?? pick(rand, SHIRTS)), seed + 1, shadows);
     this.people.forEach((p, i) => {
-      this.bodies.setColorAt(i, c.set(p.shirt ?? pick(rand, SHIRTS)));
-      this.heads.setColorAt(i, c.set(pick(rand, SKINS)));
       this.centre.x += p.x / n;
       this.centre.z += p.z / n;
       this.place(i, this.phase[i], false);
     });
-    for (const m of [this.bodies, this.heads]) {
-      m.computeBoundingSphere();
-      // room for them to walk about in
-      m.boundingSphere!.radius += 90;
-      this.group.add(m);
-    }
+    // room for them to walk about in
+    this.weebles.settle(90);
+  }
+
+  get group() {
+    return this.weebles.group;
   }
 
   /** half of them go home */
   setLow() {
-    this.bodies.count = this.heads.count = Math.ceil(this.people.length / 2);
-    this.movers = this.movers.filter((i) => i < this.bodies.count);
+    this.weebles.count = Math.ceil(this.people.length / 2);
+    this.movers = this.movers.filter((i) => i < this.count);
   }
 
   /** how many are drawn */
   get count() {
-    return this.bodies.count;
+    return this.weebles.count;
   }
 
   /** `x`, `z` is where the rider is. Says how many were moved. */
@@ -98,47 +86,49 @@ export class Folk {
       const p = this.people[i];
       this.place(i, time + this.phase[i], Math.hypot(p.x - x, p.z - z) < CHEER_M);
     }
-    this.bodies.instanceMatrix.needsUpdate = this.heads.instanceMatrix.needsUpdate = true;
+    this.weebles.moved();
     return this.movers.length;
   }
 
-  /** where someone is after `t` seconds, and which way they face */
+  /** where someone is after `t` seconds, which way they face, and how far they've rocked over */
   private spot(p: Person, t: number, near: boolean) {
     const speed = p.speed ?? 1.2;
+    // they walk by rocking from side to side
+    const roll = Math.sin(t * 6) * 0.13;
     const step = Math.abs(Math.sin(t * 6)) * 0.05;
     if (p.to) {
       // there and back, turning at each end
       const u = ((t * speed) / Math.hypot(p.to.x - p.x, p.to.z - p.z)) % 2;
       const f = u < 1 ? u : 2 - u;
       const ry = Math.atan2(p.to.x - p.x, p.to.z - p.z) + (u < 1 ? 0 : Math.PI);
-      return { x: p.x + (p.to.x - p.x) * f, y: p.y + (p.to.y - p.y) * f + step, z: p.z + (p.to.z - p.z) * f, ry };
+      return { x: p.x + (p.to.x - p.x) * f, y: p.y + (p.to.y - p.y) * f + step, z: p.z + (p.to.z - p.z) * f, ry, roll };
     }
     if (p.round) {
       const { x, z, r, dir } = p.round;
       const a = ((t * speed) / r) * dir;
-      return { x: x + Math.cos(a) * r, y: p.y + step, z: z + Math.sin(a) * r, ry: Math.atan2(-Math.sin(a) * dir, Math.cos(a) * dir) };
+      return { x: x + Math.cos(a) * r, y: p.y + step, z: z + Math.sin(a) * r, ry: Math.atan2(-Math.sin(a) * dir, Math.cos(a) * dir), roll };
     }
     let up = 0;
-    if (p.does === 'jump') up = Math.max(0, Math.sin(t * 4)) * 0.5;
-    if (p.does === 'cheer' && near) up = Math.max(0, Math.sin(t * 7)) * 0.28;
+    let sway = 0;
+    if (p.does === 'jump') [up, sway] = [Math.max(0, Math.sin(t * 4)) * 0.5, Math.sin(t * 2) * 0.16];
+    if (p.does === 'cheer' && near) [up, sway] = [Math.max(0, Math.sin(t * 7)) * 0.28, Math.sin(t * 3.5) * 0.22];
     if (p.pose === 'swim') up = Math.sin(t * 1.6) * 0.09 - 0.1;
-    return { x: p.x, y: p.y + up, z: p.z, ry: p.ry };
+    return { x: p.x, y: p.y + up, z: p.z, ry: p.ry, roll: sway };
   }
 
   private place(i: number, t: number, near: boolean) {
     const person = this.people[i];
-    const { x, y, z, ry } = this.spot(person, t, near);
-    const { m, q, s, p } = this;
+    const { x, y, z, ry, roll } = this.spot(person, t, near);
+    const tall = TALL_M * (person.size ?? 1);
     if (person.pose === 'lie') {
-      q.setFromEuler(this.e.set(Math.PI / 2, ry, 0, 'YXZ'));
-      this.bodies.setMatrixAt(i, m.compose(p.set(x, y + 0.17, z), q, s.set(0.52, 1.35, 0.3)));
-      this.heads.setMatrixAt(i, m.compose(p.set(x - Math.sin(ry) * 0.2, y + 0.24, z - Math.cos(ry) * 0.2), q, s.set(0.34, 0.36, 0.34)));
+      // on their back, head at x, z and the rest the way they face
+      const [long, down] = [tall * 0.9, tall * 0.7];
+      this.weebles.place(i, x + Math.sin(ry) * down, y + WIDE * long, z + Math.cos(ry) * down, { ry, tall: long, tip: -Math.PI / 2 });
       return;
     }
-    q.setFromAxisAngle(Y, ry);
-    const k = person.size ?? 1;
-    const tall = person.pose === 'sit' ? 0.8 : person.pose === 'swim' ? 0.3 : 1.3;
-    this.bodies.setMatrixAt(i, m.compose(p.set(x, y - 0.05, z), q, s.set(0.55 * k, tall * k, 0.4 * k)));
-    this.heads.setMatrixAt(i, m.compose(p.set(x, y + (tall + 0.17) * k, z), q, s.set(0.36 * k, 0.4 * k, 0.36 * k)));
+    if (person.pose === 'sit') this.weebles.place(i, x, y - 0.05, z, { ry, tall: tall * 0.75 });
+    // up to the arms in water
+    else if (person.pose === 'swim') this.weebles.place(i, x, y - tall * 0.42, z, { ry, tall });
+    else this.weebles.place(i, x, y - 0.05, z, { ry, tall, roll });
   }
 }
