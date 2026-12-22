@@ -45,7 +45,7 @@ export function shotFor(mode: CameraMode, route: Route, heightAt: (x: number, z:
   };
   switch (mode) {
     case 'flow':
-      // a little higher and further back than 'low', so the trail on the walls stays in view
+      // a little higher and further back than 'low', so the lines beside the road stay in view
       return behind(11, 0, 2.3, 30, 1.4, 64);
     case 'low':
       return behind(5.5, 0.35, 1.35, 45, 1.1, 68);

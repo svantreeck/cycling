@@ -12,7 +12,7 @@ export interface Step {
   tip?: string;
 }
 
-/** A step's colour in the profile and on the walls, matching the power-zone colours in zones.ts. */
+/** A step's colour in the profile and on the line beside the road, matching the power-zone colours in zones.ts. */
 export const stepColor = (s: Step) => {
   if (s.kind === 'effort') return '#9b59b6';
   const p = s.targetPctFtp ?? 50;
@@ -387,9 +387,9 @@ export const FIRST_SPIN: Challenge = workout(
   'endurance',
   'Getting started',
   [],
-  'Twenty easy minutes to learn the ride screen: the walls, the quest log, adjusting the targets and the workout map. The Ramp Test comes next.',
+  'Twenty easy minutes to learn the ride screen: the line beside the road, the quest log, adjusting the targets and the workout map. The Ramp Test comes next.',
   [
-    tipStep('Warm up', 'warmup', 3, 50, 'Welcome! Just pedal: the trainer sets the resistance, so your watts stay on target in any gear. The walls beside the road show the target: knee height is easy, head height is hard.'),
+    tipStep('Warm up', 'warmup', 3, 50, 'Welcome! Just pedal: the trainer sets the resistance, so your watts stay on target in any gear. The line beside the road shows the target: knee height is easy, head height is hard.'),
     tipStep('Warm up', 'warmup', 2, 60, 'The quest log (top left) tracks this workout, the loop and the waystones. Each waystone you pass lights up for XP.'),
     tipStep('Try a block', 'work', 2, 75, 'Too hard or too easy? Tap +5 W or −5 W on the right: it moves every target in the workout.'),
     tipStep('Easy', 'rest', 2, 55, 'Tap the workout strip (bottom left) to see the whole workout and jump to any step. Skip moves on to the next one.'),

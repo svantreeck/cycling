@@ -26,7 +26,7 @@ import { RiderModel } from './rider';
 import { RiverScene } from './riverScene';
 import { DIP_FULL_M, FINE, gridHeightAt, Terrain, terrainGrid, type TerrainGrid } from './terrain';
 import { canopy, Forest, pickWood, WOODS, type TreeSpec } from './trees';
-import { wallHeight, type TrailPt, type WallSeg } from './walls';
+import { guideHeight, guideLine, type GuidePiece, type GuideSeg, type TrailPt } from './guide';
 
 export type Quality = 'high' | 'low';
 
@@ -56,7 +56,8 @@ export interface FrameState {
   /** power as a fraction of FTP */
   powerFrac: number;
   powerColor: string;
-  walls: WallSeg[];
+  /** what's coming, shown by the line ahead */
+  guide: GuideSeg[];
   trail: TrailPt[];
   /** the rider setting the pace of your best time, when there is one */
   ghost?: GhostState | null;
@@ -64,11 +65,11 @@ export interface FrameState {
 
 /** the ghost rides this far to your right (m) */
 const GHOST_L = 1.1;
-const WALL_L = 3.3;
-/** how far behind the rider the target line and power trail fade out */
+/** the lines run this far either side of the middle of the road, and are this thick, halved (m) */
+const LINE_L = 3.3;
+const LINE_HALF_M = 0.07;
+/** how far behind the rider the power trail fades out */
 export const TRAIL_FADE_M = 80;
-/** the solid part of a wall dissolves much sooner, so it never washes over the camera */
-const WALL_FADE_M = 4;
 const ROAD_HALF = 3.5;
 /** high ground on an alpine route: heath and scree, then snow, blue enough to look white in the warm light */
 const BARE = '#8b8680';
@@ -122,11 +123,10 @@ export class World {
   private rider: RiderModel;
   private ghost: GhostModel;
   private sun: SunLight;
-  private wallMesh: THREE.Mesh;
-  private railMesh: THREE.Mesh;
+  private guideMesh: THREE.Mesh;
   private trailMesh: THREE.Mesh;
   private orbs: THREE.Mesh[] = [];
-  private wallsAt = -1;
+  private linesAt = -1;
   private camPos = new THREE.Vector3();
   private camLook = new THREE.Vector3();
   private camInit = false;
@@ -219,14 +219,13 @@ export class World {
 
     const basic = (extra: THREE.MeshBasicMaterialParameters) =>
       new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, side: THREE.DoubleSide, fog: false, ...extra });
-    this.wallMesh = new THREE.Mesh(new THREE.BufferGeometry(), basic({ opacity: 0.42, depthWrite: false, blending: THREE.AdditiveBlending }));
-    this.railMesh = new THREE.Mesh(new THREE.BufferGeometry(), basic({}));
+    this.guideMesh = new THREE.Mesh(new THREE.BufferGeometry(), basic({}));
     this.trailMesh = new THREE.Mesh(new THREE.BufferGeometry(), basic({ depthWrite: false }));
-    for (const m of [this.wallMesh, this.railMesh, this.trailMesh]) {
+    for (const m of [this.guideMesh, this.trailMesh]) {
       m.frustumCulled = false;
       this.scene.add(m);
     }
-    // your power: an orb riding each wall, leaving the trail behind it
+    // your power: an orb on each side of the road, leaving the trail behind it
     for (let i = 0; i < 2; i++) {
       const orb = new THREE.Mesh(new THREE.SphereGeometry(0.16, 16, 12), new THREE.MeshBasicMaterial({ color: '#ffffff', fog: false }));
       orb.add(new THREE.Mesh(new THREE.SphereGeometry(0.34, 16, 12), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.25, depthWrite: false, fog: false })));
@@ -769,76 +768,39 @@ export class World {
     });
   }
 
-  /**
-   * Rebuild the walls: the steps ahead of the rider, plus what was ridden behind them (the target the wall had as you
-   * passed, and a trail at the height of your power), fading out behind.
-   */
-  private wallsUpdate(segs: WallSeg[], trail: TrailPt[], riderD: number, powerFrac: number, powerColor: string) {
-    const pos: number[] = [];
-    const col: number[] = [];
-    const rpos: number[] = [];
-    const rcol: number[] = [];
-    const tpos: number[] = [];
-    const tcol: number[] = [];
-    const c = new THREE.Color();
+  /** Rebuild the line ahead of the rider, and the one trailing off behind them at the height of their power. */
+  private linesUpdate(segs: GuideSeg[], trail: TrailPt[], riderD: number, powerFrac: number, powerColor: string) {
     // anything within a few metres of the camera fades out, so lines passing beside it never smear across the view
-    const cam = this.camPos;
-    const camFade = (p: THREE.Vector3) => Math.min(1, Math.max(0, (p.distanceTo(cam) - 4) / 7));
-    const quad = (out: number[], cols: number[], a: THREE.Vector3, b: THREE.Vector3, cc: THREE.Vector3, dd: THREE.Vector3, ap = 1, aq = 1) => {
-      const verts = [a, b, cc, b, dd, cc];
-      const alphas = [ap, aq, ap, aq, aq, ap];
-      verts.forEach((p, i) => {
-        out.push(p.x, p.y, p.z);
-        cols.push(c.r, c.g, c.b, alphas[i] * camFade(p));
-      });
-    };
-    const fade = (d: number) => Math.max(0, 1 - (riderD - d) / TRAIL_FADE_M);
-    const wallFade = (d: number) => Math.max(0, 1 - (riderD - d) / WALL_FADE_M) ** 2;
-    // a0/a1: the wall's alpha at each end; r0/r1: its top edge's (the target line), which lingers longer
-    const wallPiece = (d0: number, d1: number, frac: number, a0: number, a1: number, r0 = a0, r1 = a1) => {
-      const h = wallHeight(frac);
-      for (const l of [-WALL_L, WALL_L]) {
-        if (a0 > 0 || a1 > 0) quad(pos, col, this.side(d0, l, 0.05), this.side(d1, l, 0.05), this.side(d0, l, h), this.side(d1, l, h), a0, a1);
-        quad(rpos, rcol, this.side(d0, l, h - 0.05), this.side(d1, l, h - 0.05), this.side(d0, l, h + 0.05), this.side(d1, l, h + 0.05), r0, r1);
+    const camFade = (p: THREE.Vector3) => Math.min(1, Math.max(0, (p.distanceTo(this.camPos) - 4) / 7));
+    const c = new THREE.Color();
+    const draw = (mesh: THREE.Mesh, l: number, pieces: (GuidePiece & { a0: number; a1: number })[]) => {
+      const pos: number[] = [];
+      const col: number[] = [];
+      for (const { d0, d1, h0, h1, color, a0, a1 } of pieces) {
+        c.set(color);
+        for (const side of [-l, l]) {
+          const [a, b, up, vp] = [this.side(d0, side, h0 - LINE_HALF_M), this.side(d1, side, h1 - LINE_HALF_M), this.side(d0, side, h0 + LINE_HALF_M), this.side(d1, side, h1 + LINE_HALF_M)];
+          const [fa, fb] = [a0 * camFade(a), a1 * camFade(b)];
+          for (const [p, f] of [[a, fa], [b, fb], [up, fa], [b, fb], [vp, fb], [up, fa]] as const) {
+            pos.push(p.x, p.y, p.z);
+            col.push(c.r, c.g, c.b, f);
+          }
+        }
       }
-    };
-
-    // ahead: each wall starts where the one before ended, and the first is pulled back to the rider: no gaps
-    let prevEnd = riderD;
-    for (const sg of segs) {
-      if (sg.toM <= riderD) continue;
-      c.set(sg.color);
-      for (let d = prevEnd; d < sg.toM - 0.01; d += 4) wallPiece(d, Math.min(sg.toM, d + 4), sg.frac, 1, 1);
-      prevEnd = sg.toM;
-    }
-
-    // behind: what the walls were as you rode past, plus your power trail, fading out
-    const pts = trail.filter((t) => t.d > riderD - TRAIL_FADE_M && t.d <= riderD);
-    if (pts.length) pts.push({ d: riderD, frac: powerFrac, color: powerColor, wallFrac: pts.at(-1)!.wallFrac, wallColor: pts.at(-1)!.wallColor });
-    for (let i = 0; i + 1 < pts.length; i++) {
-      const a = pts[i];
-      const b = pts[i + 1];
-      if (b.d - a.d < 0.01) continue;
-      c.set(a.wallColor);
-      wallPiece(a.d, b.d, a.wallFrac, wallFade(a.d), wallFade(b.d), fade(a.d) * 0.85, fade(b.d) * 0.85);
-      c.set(b.color);
-      const ha = wallHeight(a.frac);
-      const hb = wallHeight(b.frac);
-      for (const l of [-WALL_L * 0.985, WALL_L * 0.985]) {
-        quad(tpos, tcol, this.side(a.d, l, ha - 0.07), this.side(b.d, l, hb - 0.07), this.side(a.d, l, ha + 0.07), this.side(b.d, l, hb + 0.07), fade(a.d), fade(b.d));
-      }
-    }
-
-    const set = (mesh: THREE.Mesh, p: number[], cl: number[]) => {
       mesh.geometry.dispose();
       const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
-      g.setAttribute('color', new THREE.Float32BufferAttribute(cl, 4));
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      g.setAttribute('color', new THREE.Float32BufferAttribute(col, 4));
       mesh.geometry = g;
     };
-    set(this.wallMesh, pos, col);
-    set(this.railMesh, rpos, rcol);
-    set(this.trailMesh, tpos, tcol);
+
+    draw(this.guideMesh, LINE_L, guideLine(segs, riderD).map((p) => ({ ...p, a0: 1, a1: 1 })));
+
+    const pts = trail.filter((t) => t.d > riderD - TRAIL_FADE_M && t.d <= riderD);
+    if (pts.length) pts.push({ d: riderD, frac: powerFrac, color: powerColor });
+    const fade = (d: number) => Math.max(0, 1 - (riderD - d) / TRAIL_FADE_M);
+    const behind = pts.slice(1).map((b, i) => ({ d0: pts[i].d, d1: b.d, h0: guideHeight(pts[i].frac), h1: guideHeight(b.frac), color: b.color, a0: fade(pts[i].d), a1: fade(b.d) }));
+    draw(this.trailMesh, LINE_L, behind.filter((p) => p.d1 - p.d0 > 0.01));
   }
 
   frame(dt: number, s: FrameState) {
@@ -848,15 +810,15 @@ export class World {
     this.face(this.rider.group, s.d);
     this.rider.update(dt, s.cadence, s.v);
 
-    // ~20 rebuilds a second keeps the walls glued to the rider
-    if (this.time - this.wallsAt > 0.05) {
-      this.wallsAt = this.time;
-      this.wallsUpdate(s.walls, s.trail, s.d, s.powerFrac, s.powerColor);
+    // ~20 rebuilds a second keeps the lines glued to the rider
+    if (this.time - this.linesAt > 0.05) {
+      this.linesAt = this.time;
+      this.linesUpdate(s.guide, s.trail, s.d, s.powerFrac, s.powerColor);
     }
     // the orbs show your power: none when you're not pedalling (they'd sit on the road as dark blobs)
     this.orbs.forEach((orb, i) => {
       orb.visible = s.powerFrac > 0.03;
-      orb.position.copy(this.side(s.d, i ? WALL_L : -WALL_L, wallHeight(s.powerFrac)));
+      orb.position.copy(this.side(s.d, i ? LINE_L : -LINE_L, guideHeight(s.powerFrac)));
       (orb.material as THREE.MeshBasicMaterial).color.set(s.powerColor);
       ((orb.children[0] as THREE.Mesh).material as THREE.MeshBasicMaterial).color.set(s.powerColor);
     });

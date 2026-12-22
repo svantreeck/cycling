@@ -5,7 +5,7 @@ import { SEGMENT_KINDS, type SegmentKind } from '../../game/segments';
 import { lakeFor } from '../../ride3d/lake/land';
 import { railFor, trainNow } from '../../ride3d/rail';
 import { riverFor } from '../../ride3d/river';
-import { gradeColor } from '../../ride3d/walls';
+import { gradeColor } from '../../ride3d/guide';
 import { clock, convertDistance, distanceLabel, fmtClimb, type SpeedUnit } from '../../units';
 
 const PATHS = {

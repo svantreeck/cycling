@@ -8,7 +8,7 @@
  */
 import { getRoute, isRouteId, routeAt } from '../game/routes';
 import { CAMERA_MODES, type CameraMode } from '../settings';
-import { wallsAhead, type TrailPt } from './walls';
+import { guideAhead, type TrailPt } from './guide';
 import { World } from './world';
 
 const q = new URLSearchParams(location.search);
@@ -29,15 +29,14 @@ world.resize(innerWidth, innerHeight);
 /** `ghostM` puts the ghost that many metres ahead (+) or behind (−) */
 function show(d: number, cam: CameraMode = 'flow', ghostM?: number) {
   world.setCamera(CAMERA_MODES.includes(cam) ? cam : 'flow');
-  // a believable ride: Sim walls ahead and a trail behind
+  // a believable ride: the gradient ahead and a trail behind
   const trail: TrailPt[] = [];
   for (let x = d - 90; x <= d; x += 2) {
-    const g = routeAt(route, x).grade;
-    trail.push({ d: x, frac: 0.75 + 0.1 * Math.sin(x / 9), color: '#2ecc71', wallFrac: Math.max(0.08, g / 10), wallColor: '#9ccc65' });
+    trail.push({ d: x, frac: 0.75 + 0.1 * Math.sin(x / 9), color: '#2ecc71' });
   }
-  const walls = wallsAhead({ route, d, v: 8, ftp: 240 });
-  // a few frames so the camera settles and the walls are built
-  for (let i = 0; i < 4; i++) world.frame(0.06, { d, v: 8, cadence: 88, powerFrac: 0.8, powerColor: '#2ecc71', walls, trail, ghost: ghostM == null ? null : { d: d + ghostM, v: 9, opacity: 1 } });
+  const guide = guideAhead({ route, d, v: 8, ftp: 240 });
+  // a few frames so the camera settles and the lines are drawn
+  for (let i = 0; i < 4; i++) world.frame(0.06, { d, v: 8, cadence: 88, powerFrac: 0.8, powerColor: '#2ecc71', guide, trail, ghost: ghostM == null ? null : { d: d + ghostM, v: 9, opacity: 1 } });
   const lap = ((d % route.lengthM) + route.lengthM) % route.lengthM;
   info.textContent = `${route.name} · d ${Math.round(d)} m (lap pos ${Math.round(lap)}) · ${cam} · built in ${buildMs} ms`;
 }
@@ -114,7 +113,7 @@ function riderSheet(rows: { level: number; kit: string; label: string }[], w = 3
   const [rx, rz] = [-uz, ux];
   rows.forEach((r, j) => {
     world.setRider(r.kit, r.level);
-    for (let i = 0; i < 8; i++) world.frame(0.05, { d, v: 9, cadence: 90, powerFrac: 0, powerColor: '#000', walls: [], trail: [] });
+    for (let i = 0; i < 8; i++) world.frame(0.05, { d, v: 9, cadence: 90, powerFrac: 0, powerColor: '#000', guide: [], trail: [] });
     angles.forEach(([name, along, side, up], i) => {
       world.camera.position.set(p.x + ux * along + rx * side, p.y + up, p.z + uz * along + rz * side);
       world.camera.fov = 40;

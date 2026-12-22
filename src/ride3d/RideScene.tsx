@@ -10,7 +10,7 @@ import { zoneFor } from '../game/zones';
 import { useGame } from '../store/gameStore';
 import { Ghost } from './ghost';
 import { TRAIL_FADE_M, World } from './world';
-import { wallAt, WallEaser, wallsAhead, type TrailPt, type WallSeg } from './walls';
+import { GuideEaser, guideAhead, type TrailPt, type GuideSeg } from './guide';
 
 /** where the rider was last drawn on each route, so the finish panel shows the scene where the ride ended */
 const lastDrawn = new Map<RouteId, number>();
@@ -105,8 +105,8 @@ export default function RideScene({ routeId, active, onFail }: Props) {
     const ghost = new Ghost();
     let rideId = start?.startedAt ?? null;
     let trail: TrailPt[] = [];
-    let walls: WallSeg[] = [];
-    const easer = new WallEaser();
+    let guide: GuideSeg[] = [];
+    const easer = new GuideEaser();
     // a steady speed for laying out the workout ahead: a second's wobble shouldn't move a step change 150 s away
     let layoutV = (useGame.getState().virtualKph ?? 0) / 3.6;
     // Auto graphics: watch a few seconds of frames once things have settled
@@ -167,7 +167,7 @@ export default function RideScene({ routeId, active, onFail }: Props) {
           : null;
       // a workout is laid out from the last sample (where the step clock was read), not the drawn position, which
       // runs ahead of it between samples; then each step change eases onto its new place
-      const raw = wallsAhead({
+      const raw = guideAhead({
         route,
         d: workout && ride ? ride.routeD : d,
         v: workout ? layoutV : v,
@@ -175,13 +175,12 @@ export default function RideScene({ routeId, active, onFail }: Props) {
         workout,
         ergWatts: !s.run && s.freeErg.on ? s.freeErg.watts : null,
       });
-      walls = easer.ease(raw, dt, d);
+      guide = easer.ease(raw, dt, d);
 
       const power = ride ? s.sample?.power ?? 0 : 0;
       const zone = zoneFor(power, ftp);
       if (ride && (!trail.length || d - trail.at(-1)!.d >= TRAIL_STEP_M)) {
-        const wall = wallAt(walls, d);
-        trail.push({ d, frac: power / ftp, color: zone.color, wallFrac: wall?.frac ?? 0, wallColor: wall?.color ?? zone.color });
+        trail.push({ d, frac: power / ftp, color: zone.color });
         while (trail.length && trail[0].d < d - TRAIL_FADE_M - 10) trail.shift();
       }
 
@@ -191,7 +190,7 @@ export default function RideScene({ routeId, active, onFail }: Props) {
         cadence: ride ? s.sample?.cadence ?? 0 : 0,
         powerFrac: power / ftp,
         powerColor: zone.color,
-        walls,
+        guide,
         trail,
         ghost: ride ? ghost.step({ dt, route, d, v, sec, attempt: ride.quests.attempt, lap: ride.quests.lap, records: s.profile.segments, on: s.profile.settings.ghost }) : null,
       });

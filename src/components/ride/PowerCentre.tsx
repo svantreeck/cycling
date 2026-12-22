@@ -47,7 +47,7 @@ export function PowerCentre() {
         <span>W</span>
       </div>
       <div className="rv-target">{line}</div>
-      <div className="rv-step">{iv ? iv.snap.step.label : freeErg.on ? 'the walls show your ERG target' : 'the walls show the gradient ahead'}</div>
+      <div className="rv-step">{iv ? iv.snap.step.label : freeErg.on ? 'the line shows your ERG target' : 'the line shows the gradient ahead'}</div>
       {iv && !iv.workout && (
         <div className="rv-rule">
           <div className="rv-rule-label">{iv.snap.ruleLabel}</div>
