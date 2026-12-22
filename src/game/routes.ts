@@ -70,7 +70,7 @@ export interface Route {
 export const ROUTE_DEFS: Record<RouteId, RouteDef> = {
   valley: {
     id: 'valley',
-    name: 'Willow Valley Loop',
+    name: 'Willow Valley Flats',
     region: 'Willowmere Vale',
     blurb: 'Flat river roads. Steady and smooth: made for endurance rides and intervals.',
     lengthM: 10_000,
@@ -114,9 +114,29 @@ export const ROUTE_DEFS: Record<RouteId, RouteDef> = {
     baseAltM: 110,
     scenery: { hills: 1 },
   },
+  lake: {
+    id: 'lake',
+    name: 'Silvermere Falls',
+    region: 'The Silver Lakes',
+    blurb: 'Once round the lake: a short, steep zigzag to the top of the falls, a sprint along the beach and another through the harbour town.',
+    lengthM: LAKE_LINE.lengthM,
+    grade: lakeGrade,
+    closing: lakeDescent,
+    path: LAKE_LINE,
+    // hairpins and street corners
+    stepM: 2.5,
+    segments: [
+      { kind: 'climb', name: 'Cascade Climb', startM: Math.round(LAKE_AT.foot + 5), endM: Math.round(LAKE_AT.top) },
+      { kind: 'sprint', name: 'Beach Parade', startM: Math.round(LAKE_AT.beach - 190), endM: Math.round(LAKE_AT.beach + 60) },
+      // into town along the harbour, done before the start line
+      { kind: 'sprint', name: 'Harbour Street', startM: 11_300, endM: 11_600 },
+    ],
+    baseAltM: 200,
+    scenery: { hills: 1.3 },
+  },
   emberwood: {
     id: 'emberwood',
-    name: 'Emberwood Loop',
+    name: 'Emberwood Peaks',
     region: 'The Ember Highlands',
     blurb: 'Forest roads and one big climb: Emberpeak, 3.3 km at about 6%, with a kick near the top.',
     lengthM: 14_000,
@@ -146,28 +166,9 @@ export const ROUTE_DEFS: Record<RouteId, RouteDef> = {
     baseAltM: 220,
     scenery: { hills: 1.6 },
   },
-  lake: {
-    id: 'lake',
-    name: 'Silvermere Loop',
-    region: 'The Silver Lakes',
-    blurb: 'Once round the lake: a short, steep zigzag to the top of the falls, a sprint along the beach and another through the harbour town.',
-    lengthM: LAKE_LINE.lengthM,
-    grade: lakeGrade,
-    closing: lakeDescent,
-    path: LAKE_LINE,
-    // hairpins and street corners
-    stepM: 2.5,
-    segments: [
-      { kind: 'climb', name: 'Cascade Climb', startM: Math.round(LAKE_AT.foot + 5), endM: Math.round(LAKE_AT.top) },
-      { kind: 'sprint', name: 'Beach Parade', startM: Math.round(LAKE_AT.beach - 190), endM: Math.round(LAKE_AT.beach + 60) },
-      // into town along the harbour, done before the start line
-      { kind: 'sprint', name: 'Harbour Street', startM: 11_300, endM: 11_600 },
-    ],
-    baseAltM: 200,
-    scenery: { hills: 1.3 },
-  },
 };
 
+/** in the order they're offered: the easiest first */
 export const ROUTE_IDS = Object.keys(ROUTE_DEFS) as RouteId[];
 export const DEFAULT_ROUTE: RouteId = 'valley';
 export const isRouteId = (x: unknown): x is RouteId => typeof x === 'string' && x in ROUTE_DEFS;
