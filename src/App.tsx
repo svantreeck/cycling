@@ -62,7 +62,7 @@ function RecoveredNotice() {
   // the Ride tab shows the ride itself
   if (!recovered || !lastRide || screen === 'ride') return null;
   return (
-    <div className="storage-notice" role="status">
+    <div className="storage-notice good" role="status">
       <strong>Your last ride was cut short, but it's saved</strong>
       <p>{fmtDur(lastRide.durationSec)} of riding is in your history, with everything it earned.</p>
       <div className="row">

@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { challengeById, fmtDur, riddenName, timeText, type Challenge } from '../game/challenges';
+import { challengeById, fmtDur, isTest, riddenName, timeText, type Challenge } from '../game/challenges';
 import { coachNotes, suggestToday, swapsFor, trainingLoad } from '../game/coach';
 import { BONUS_FACTOR } from '../game/rewards';
 import { localDate } from '../dates';
@@ -108,7 +108,8 @@ function TodayInner({ suggestion, load, note }: { suggestion: ReturnType<typeof 
             <WorkoutProfile steps={workout.steps} small />
             <div className="ch-meta">
               <span>⏱ {timeText(workout)}</span>
-              <span>{tss} TSS</span>
+              {/* a test ends when you do, so it has no set training load */}
+              {!isTest(workout) && <span>{tss} TSS</span>}
               <span className="xp">+{xp} XP</span>
             </div>
           </div>

@@ -173,9 +173,11 @@ describe('devices', () => {
     const t0 = Date.now();
     for (let i = 0; i <= 100; i++) {
       vi.setSystemTime(t0 + i * 1000);
+      if (i % 10 === 0) g().updateProfile({ name: `Rider ${i}` });
       fake.state.sample({ t: t0 + i * 1000, power: 180, cadence: 90, speedKph: 0 });
     }
     const id = `${g().ride!.startedAt}`;
+    // the profile being saved for other reasons doesn't put it off
     const left = fake.store.get('cyclingquest.unfinished')!;
     expect(left).toBeTruthy();
     // the page goes, and comes back with only what was saved

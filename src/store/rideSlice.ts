@@ -21,6 +21,9 @@ export const ERG_MIN_W = 50;
 export const ERG_MAX_W = 1000;
 const clampErg = (w: number) => Math.round(Math.min(ERG_MAX_W, Math.max(ERG_MIN_W, w)));
 
+/** the ride under way is saved this often */
+const KEEP_MS = 30_000;
+
 /** quest events kept for the ride view */
 const QUEST_FEED_MAX = 6;
 
@@ -90,7 +93,7 @@ interface Hooks {
   link: TrainerLink;
   save: (p: Profile) => boolean;
   change: ChangeProfile;
-  autosave: () => boolean;
+  autosave: () => void;
 }
 
 export function createRideSlice(set: SetState, get: GetState, profile: Profile, { link, save, change, autosave }: Hooks) {
@@ -98,11 +101,14 @@ export function createRideSlice(set: SetState, get: GetState, profile: Profile, 
   let track = new TrackRecorder();
   let rolling = standstill();
   let noticeId = 0;
+  /** when the ride under way was last saved */
+  let keptAt = 0;
 
   const ergOff = () => set((s) => ({ freeErg: { ...s.freeErg, on: false } }));
 
   /** In case the browser closes before the ride is over. */
   const keepRide = () => {
+    keptAt = Date.now();
     const { ride } = get();
     if (ride) keepUnfinished({ ride, points: track.points, distance: track.distance });
   };
@@ -163,7 +169,8 @@ export function createRideSlice(set: SetState, get: GetState, profile: Profile, 
     }
     steer((run) => run.update(sample));
     link.followRoad();
-    if (autosave()) keepRide();
+    autosave();
+    if (Date.now() - keptAt > KEEP_MS) keepRide();
   };
 
   const slice: RideSlice = {
