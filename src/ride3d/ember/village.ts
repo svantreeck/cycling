@@ -11,6 +11,7 @@ import { DIP_FULL_M } from '../terrain';
 import type { Person } from '../folk';
 import { block, face, fitted } from '../walls';
 import { facing, plate, putBoards } from './boards';
+import { DECK, lodgeFront } from './lodge';
 import type { EmberStage } from './stage';
 
 const TIMBERS = ['#8a5a3a', '#7a4d32', '#9a6a45', '#6d4630'];
@@ -138,14 +139,13 @@ export function buildVillage(stage: EmberStage) {
   h.solid.add(PRISM, TIMBERS[1], { y: 9.8, z: -8, ry: Math.PI / 2, sx: 16, sy: 6.2, sz: 13.4 });
   h.solid.add(PRISM, EAVES, { y: 9.9, z: -7.4, ry: Math.PI / 2, sx: 19, sy: 7.4, sz: 17 });
   snowRoof(h.solid, [18.8, 7.4, 16.6], { y: 10.5, z: -7.4, ry: Math.PI / 2 });
-  h.solid.add(PRISM, TIMBERS[1], { y: 9.85, z: 1.2, ry: Math.PI / 2, sx: 2, sy: 6.3, sz: 14.2 });
-  for (let i = -2; i <= 2; i++) {
-    const tall = 5.6 + (2 - Math.abs(i)) * 1.9;
-    h.lit.add(BOX, i % 2 ? '#ffd78c' : LIT, { x: i * 2.15, y: 3.9, z: 2.16, sx: 1.85, sy: tall, sz: 0.14 });
+  lodgeFront(h, dusk, TIMBERS[1], FRESH);
+  // glass doors on to the terrace, under the balcony
+  for (const x of [-4.4, -0.85, 0.85, 4.4]) {
+    h.push(x, 1.45, 0, 0);
+    pane(h.fine, dusk ? h.lit : h.fine, Math.abs(x) < 1 ? 1.4 : 2.2, 2.4, { window: dusk ? LIT : PANE, trim: '#d9c39a' });
+    h.pop();
   }
-  h.lit.add(BOX, LIT, { y: 0.1, z: 0.04, sx: 3, sy: 2.7, sz: 0.12 });
-  h.solid.add(BOX, EAVES, { y: 3.2, z: 1.6, sx: 14.5, sy: 0.3, sz: 3.6 });
-  for (const s of [-1, 1]) h.solid.add(BOX, EAVES, { x: s * 6.4, y: -1, z: 3, sx: 0.4, sy: 4.3, sz: 0.4 });
   h.pop();
 
   // its terrace, down to the road
@@ -170,6 +170,11 @@ export function buildVillage(stage: EmberStage) {
           people.push({ x: p.x, y: p.y + 0.42, z: p.z, ry: lodge.ry + (s > 0 ? Math.PI : 0), pose: 'sit' });
         }
     }
+  // and a few up on the balcony
+  for (const [x, size] of [[-5.2, 1], [-4.3, 0.95], [5.6, 1]]) {
+    const p = new THREE.Vector3(x, DECK.y, DECK.out - 0.7).applyMatrix4(k.frame);
+    people.push({ x: p.x, y: p.y, z: p.z, ry: lodge.ry, does: 'cheer', size });
+  }
   // a fire to stand round, in the middle of it
   for (let i = 0; i < 9; i++) k.add(ROCK, pick(rand, STONE), { x: Math.cos(i * 0.7) * 0.9, y: 0.35, z: 13.6 + Math.sin(i * 0.7) * 0.9, sx: 0.6, sy: 0.45, sz: 0.6 });
   glow.push(lodge.x, lodge.y, lodge.z, lodge.ry);
