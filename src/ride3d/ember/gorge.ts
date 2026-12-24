@@ -1,6 +1,7 @@
 /** The gorge on the way up: a stone bridge high over a stream, with a waterfall at the head of it. */
 import * as THREE from 'three';
-import { BLOB, Kit, pick, rng, ROCK } from '../kit';
+import { BLOB, Kit, pick, rng } from '../kit';
+import { boulder } from '../rocks';
 import type { RoadBridges } from '../roadBridges';
 import { Sweep } from '../sweep';
 import { waterMaterial, waterSurface } from '../water';
@@ -81,15 +82,15 @@ export function buildGorge(stage: EmberStage, bridges: RoadBridges): (time: numb
   stage.put(curtain, { casts: false });
 
   const k = new Kit();
-  const boulder = (p: THREE.Vector3, s: number, tall = 1) => k.add(ROCK, pick(rand, ROCKS), { x: p.x, y: p.y, z: p.z, rx: rand() * 3, ry: rand() * 3, sx: s, sy: s * tall, sz: s });
+  const rock = (p: THREE.Vector3, s: number, tall = 1) => boulder(k, pick(rand, ROCKS), { x: p.x, y: p.y, z: p.z, rx: rand() * 3, ry: rand() * 3, sx: s, sy: s * tall, sz: s });
   // the cliff the water comes over
   for (let i = 0; i < 90; i++) {
     const side = rand() < 0.5 ? -1 : 1;
     const down = rand();
     const p = at(FALL_UP_M + 1.5 - down * 2 + rand() * 2, side * (STREAM_HALF_M + 1.2 + rand() * (4 + (1 - down) * 14)), foot + FALL_HIGH_M * (1 - down));
-    boulder(p, 2.4 + rand() * 2.6, 1.3);
+    rock(p, 2.4 + rand() * 2.6, 1.3);
   }
-  for (let i = 0; i < 26; i++) boulder(at(FALL_UP_M + 2.5 + rand() * 2, (rand() - 0.5) * 8, foot + rand() * (FALL_HIGH_M - 3)), 3 + rand() * 1.5, 1.2);
+  for (let i = 0; i < 26; i++) rock(at(FALL_UP_M + 2.5 + rand() * 2, (rand() - 0.5) * 8, foot + rand() * (FALL_HIGH_M - 3)), 3 + rand() * 1.5, 1.2);
   // along the stream, and on the gorge's sides
   for (let i = 0; i < 230; i++) {
     const up = -150 + rand() * 330;
@@ -98,7 +99,7 @@ export function buildGorge(stage: EmberStage, bridges: RoadBridges): (time: numb
     if (terrain.nearest(p.x, p.z).dist < 9) continue;
     const s = 0.7 + rand() ** 2 * 2.6;
     p.y = ground(p.x, p.z) + s * 0.1;
-    boulder(p, s);
+    rock(p, s);
   }
   // foam where it lands
   for (let i = 0; i < 26; i++) {

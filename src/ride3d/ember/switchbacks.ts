@@ -3,7 +3,8 @@ import * as THREE from 'three';
 import { BENDS, fromSwitchbacks, LOWER, SWITCHBACKS_AT, switchbacksUp, UPPER } from '../../game/emberLoop';
 import { routeAt } from '../../game/routes';
 import { downhill } from '../downhill';
-import { BLOB, BOX, CYL8, Kit, pick, rng, ROCK } from '../kit';
+import { BLOB, BOX, CYL8, Kit, pick, rng } from '../kit';
+import { boulder } from '../rocks';
 import { course } from '../walls';
 import type { EmberStage } from './stage';
 
@@ -49,7 +50,7 @@ export function buildSwitchbacks(stage: EmberStage) {
       const [x, z] = fromSwitchbacks(s, -20 + rand() * (s.legM + 40), 10 + rand() * (switchbacksUp(s) - 10));
       if (terrain.nearest(x, z).dist < 8.5) continue;
       const size = 0.5 + rand() ** 2 * 2.2;
-      k.add(ROCK, pick(rand, ROCKS), { x, y: ground(x, z) - size * 0.1, z, rx: rand() * 3, ry: rand() * 3, sx: size * 1.5, sy: size, sz: size });
+      boulder(k, pick(rand, ROCKS), { x, y: ground(x, z) - size * 0.1, z, rx: rand() * 3, ry: rand() * 3, sx: size * 1.5, sy: size, sz: size });
     }
   stage.put(k.build(stage.closed));
 

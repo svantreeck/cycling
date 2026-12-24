@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { extend } from './shaders';
 
-export type Covering = 'clay' | 'slate' | 'asphalt' | 'shake' | 'thatch' | 'metal' | 'stone' | 'brick' | 'plaster' | 'planks' | 'setts' | 'flags' | 'snow' | 'needles' | 'leaves' | 'bark' | 'timber';
+export type Covering = 'clay' | 'slate' | 'asphalt' | 'shake' | 'thatch' | 'metal' | 'stone' | 'brick' | 'plaster' | 'planks' | 'setts' | 'flags' | 'snow' | 'needles' | 'leaves' | 'bark' | 'timber' | 'rock';
 /** a covering in a color */
 export interface Facing {
   of: Covering;
@@ -375,6 +375,51 @@ const DRAW: Record<Covering, (g: Pen, rand: () => number) => void> = {
       });
     }
   },
+  // weathered stone: broad stains, the grain of its crystals, lichen, and cracks with a lit edge
+  rock(g, rand) {
+    g.fillStyle = grey(0.8, 0.01);
+    g.fillRect(0, 0, PX, PX);
+    for (let i = 0; i < 90; i++) {
+      const [x, y, rx, ry, turn] = [rand() * PX, rand() * PX, 14 + rand() * 40, 8 + rand() * 18, rand() * 3];
+      g.fillStyle = rand() < 0.5 ? 'rgba(255,250,240,0.07)' : 'rgba(30,28,34,0.06)';
+      around((ox, oy) => {
+        g.beginPath();
+        g.ellipse(x + ox, y + oy, rx, ry, turn, 0, Math.PI * 2);
+        g.fill();
+      });
+    }
+    for (let i = 0; i < 3800; i++) {
+      g.fillStyle = rand() < 0.5 ? 'rgba(255,255,255,0.17)' : 'rgba(20,18,24,0.16)';
+      const s = 1 + rand() * 1.8;
+      g.fillRect(rand() * PX, rand() * PX, s, s);
+    }
+    for (let i = 0; i < 46; i++) {
+      const [x, y, r, warm] = [rand() * PX, rand() * PX, 2 + rand() * 6, rand()];
+      g.fillStyle = warm < 0.6 ? 'rgba(236,236,214,0.3)' : 'rgba(214,190,110,0.26)';
+      around((ox, oy) => {
+        for (let j = 0; j < 4; j++) {
+          g.beginPath();
+          g.arc(x + ox + Math.cos(j * 1.7) * r * 0.6, y + oy + Math.sin(j * 1.7) * r * 0.6, r * (0.5 + (j % 2) * 0.25), 0, Math.PI * 2);
+          g.fill();
+        }
+      });
+    }
+    for (let i = 0; i < 17; i++) {
+      const way = rand() * Math.PI * 2;
+      let [x, y] = [rand() * PX, rand() * PX];
+      const line: [number, number][] = [[x, y]];
+      for (let j = 0, n = 4 + Math.floor(rand() * 6); j < n; j++) line.push([(x += Math.cos(way + (rand() - 0.5) * 1.5) * 13), (y += Math.sin(way + (rand() - 0.5) * 1.5) * 13)]);
+      around((ox, oy) => {
+        for (const [down, ink, wide] of [[1.4, 'rgba(255,255,255,0.2)', 1.4], [0, 'rgba(18,15,20,0.42)', 1.6]] as const) {
+          g.strokeStyle = ink;
+          g.lineWidth = wide;
+          g.beginPath();
+          line.forEach(([a, b]) => g.lineTo(a + ox + down * 0.5, b + oy + down));
+          g.stroke();
+        }
+      });
+    }
+  },
   // a sawn beam: grain up and down it, a few knots, and cracks where it has dried
   timber(g, rand) {
     g.fillStyle = grey(0.84, 0.01);
@@ -420,7 +465,7 @@ const DRAW: Record<Covering, (g: Pen, rand: () => number) => void> = {
   },
 };
 /** How much lighter to make a color, as the pictures darken it. Trees need it exact: those far off are drawn without a picture. */
-const LIFT: Partial<Record<Covering, number>> = { plaster: 1.04, brick: 1.22, planks: 1.25, flags: 1.12, snow: 1.05, needles: 1.64, leaves: 1.43, bark: 1.67, timber: 1.94 };
+const LIFT: Partial<Record<Covering, number>> = { plaster: 1.04, brick: 1.22, planks: 1.25, flags: 1.12, snow: 1.05, needles: 1.64, rock: 1.58, leaves: 1.43, bark: 1.67, timber: 1.94 };
 export const lit = ({ of, color }: Facing) => new THREE.Color(color).multiplyScalar(LIFT[of] ?? 1.28);
 
 const pictures = new Map<Covering, THREE.Texture>();

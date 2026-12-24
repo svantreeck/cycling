@@ -23,6 +23,7 @@ import { CHARACTER, evergreen, LEAVES_TO, LOOK, snowiness, treeHeight, treeShare
 import { ghostCadence, type GhostState } from './ghost';
 import { GhostModel } from './ghostModel';
 import { pick, rng } from './kit';
+import { scatteredStones } from './rocks';
 import { asphalt, wornPaint } from './asphalt';
 import { groundCover, type GroundKind, SANDY } from './groundCover';
 import { Meadow, shoreline } from './meadow';
@@ -743,7 +744,7 @@ export class World {
     const m = new THREE.Matrix4();
     const q = new THREE.Quaternion();
     const R = 520;
-    const rocks = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), new THREE.MeshLambertMaterial({ flatShading: true }), R);
+    const rocks = scatteredStones(R, this.opts.quality === 'low');
     const [stone, c] = [new THREE.Color('#8d877c'), new THREE.Color()];
     let nr = 0;
     for (let tries = 0; nr < R && tries < R * 3; tries++) {

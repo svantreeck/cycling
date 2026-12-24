@@ -1,7 +1,8 @@
 /** Above the trees: stone huts, cairns, ibex on the rocks, and fences that hold the snow on the slope above the road. */
 import * as THREE from 'three';
 import { fromSwitchbacks, UPPER } from '../../game/emberLoop';
-import { BOX, CYL8, Kit, pick, rng, ROCK } from '../kit';
+import { BOX, CYL8, Kit, pick, rng } from '../kit';
+import { boulder } from '../rocks';
 import { Houses } from '../lake/houses';
 import { HUTS } from './land';
 import type { EmberStage } from './stage';
@@ -41,7 +42,7 @@ export function buildHeights(stage: EmberStage) {
     if (terrain.nearest(p.x, p.z).dist < 7.5) continue;
     let y = p.y - 0.1;
     for (let s = 1.25; s > 0.3; s *= 0.78) {
-      k.add(ROCK, pick(rand, STONES), { x: p.x + (rand() - 0.5) * 0.12, y: y + s * 0.26, z: p.z + (rand() - 0.5) * 0.12, ry: rand() * 3, sx: s, sy: s * 0.62, sz: s * 0.9 });
+      boulder(k, pick(rand, STONES), { x: p.x + (rand() - 0.5) * 0.12, y: y + s * 0.26, z: p.z + (rand() - 0.5) * 0.12, ry: rand() * 3, sx: s, sy: s * 0.62, sz: s * 0.9 });
       y += s * 0.45;
     }
   }

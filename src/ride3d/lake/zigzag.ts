@@ -1,7 +1,8 @@
 /** The climb's hairpins: a pale stone wall along the outer side of the road, so the zigzag reads from across the lake. */
 import { FOOT, TOP } from '../../game/lakeLoop';
 import { routeAt } from '../../game/routes';
-import { BOX, Kit, pick, rng, ROCK } from '../kit';
+import { BOX, Kit, pick, rng } from '../kit';
+import { boulder } from '../rocks';
 import type { Stage } from '../stage';
 import { course } from '../walls';
 import { WALL_FROM, WALL_L, WALL_THICK_M, WALL_TO, wallSide } from './wall';
@@ -34,7 +35,7 @@ export function buildZigzag(stage: Stage) {
     const y = ground(x, z);
     if (ground(x, z + 3) - y < 0.9) continue;
     const s = 1 + rand() * 2.2;
-    k.add(ROCK, pick(rand, ROCKS), { x, y: y - s * 0.3, z, rx: rand() * 3, ry: rand() * 3, sx: s * 1.6, sy: s, sz: s });
+    boulder(k, pick(rand, ROCKS), { x, y: y - s * 0.3, z, rx: rand() * 3, ry: rand() * 3, sx: s * 1.6, sy: s, sz: s });
   }
   stage.put(k.build(stage.closed));
 }

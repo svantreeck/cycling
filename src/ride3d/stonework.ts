@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { BOX, CONE4, CYL12, cyl, Kit, ROCK, shade, SLAB, type Col } from './kit';
 import { rose } from './openings';
 import { spire } from './roofs';
+import { hewn } from './rocks';
 import { block, drum, face, fitted, type Spot } from './walls';
 import type { Ground } from './fields';
 
@@ -73,7 +74,7 @@ function rubble(k: Kit, ground: Ground, rand: () => number, n: number, spot: () 
   for (let i = 0; i < n; i++) {
     const [x, z] = spot();
     const s = 0.5 + rand() * 0.8;
-    k.add(i % 3 ? SLAB : ROCK, shade(rand() < 0.5 ? STONE : DARK, 0.92 + rand() * 0.2), { x, y: ground(x, z) + s * 0.12, z, rx: (rand() - 0.5) * 0.9, ry: rand() * 3, rz: (rand() - 0.5) * 0.9, sx: s * 1.5, sy: s * 0.75, sz: s });
+    hewn(k, i % 3 ? SLAB : ROCK, shade(rand() < 0.5 ? STONE : DARK, 0.92 + rand() * 0.2), { x, y: ground(x, z) + s * 0.12, z, rx: (rand() - 0.5) * 0.9, ry: rand() * 3, rz: (rand() - 0.5) * 0.9, sx: s * 1.5, sy: s * 0.75, sz: s }, i % 4 ? 0 : 0.25);
   }
 }
 

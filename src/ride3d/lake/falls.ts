@@ -1,7 +1,8 @@
 /** The lake's water, the river above it, and the falls between the two with the road's bridge over the top. */
 import * as THREE from 'three';
 import { routeAt } from '../../game/routes';
-import { BLOB, Kit, pick, rng, ROCK } from '../kit';
+import { BLOB, Kit, pick, rng } from '../kit';
+import { boulder } from '../rocks';
 import type { RoadBridges } from '../roadBridges';
 import { Sweep } from '../sweep';
 import { waterMaterial, waterSurface } from '../water';
@@ -168,7 +169,7 @@ export function buildCliffs(stage: Stage) {
     // none on the level ground at the top
     if (edge > 6 && y > lake.level + 10 && !steep) continue;
     n++;
-    k.add(ROCK, pick(rand, ROCKS), { x, y: Math.max(y, lake.level) - s * 0.1, z, rx: rand() * 3, ry: rand() * 3, sx: s, sy: s * (0.9 + rand() * 0.7), sz: s });
+    boulder(k, pick(rand, ROCKS), { x, y: Math.max(y, lake.level) - s * 0.1, z, rx: rand() * 3, ry: rand() * 3, sx: s, sy: s * (0.9 + rand() * 0.7), sz: s });
   }
   stage.put(k.build(stage.closed));
 }

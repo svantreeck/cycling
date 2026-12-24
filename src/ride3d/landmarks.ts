@@ -26,6 +26,7 @@ import { gatesFor } from './signs';
 import { asLight } from './lights';
 import { gridHeightAt, POND_SHORE_M, type Terrain, type TerrainGrid } from './terrain';
 import type { Reflections } from './reflections';
+import { boulder, monolith, hewn } from './rocks';
 import { waterMaterial, waterSurface } from './water';
 import { awning, belfry, BLOOMS, clock, portal, rose } from './openings';
 import { gable, spire, type Roof } from './roofs';
@@ -619,13 +620,12 @@ export class Landmarks {
   }
 
   private boulders(k: Kit, p: Placed, rand: () => number) {
-    // one far bigger than the rest, half sunk in the grass, with lichen on its top and smaller ones round it
+    // one far bigger than the rest, half sunk in the grass, with moss on its top and smaller ones round it
     const granite = ['#a39a94', '#8f8a86', '#b09a90', '#97928d'];
     const rock = (x: number, z: number, size: number) => {
       const y = this.ground(p, x, z);
       const ry = rand() * 6;
-      k.add(ROCK, pick(rand, granite), { x, y: y + size * 0.28, z, rx: rand() * 0.5, ry, sx: size * (1.1 + rand() * 0.4), sy: size * 0.85, sz: size });
-      if (size > 1.4) k.add(ROCK, '#9aa36a', { x: x + size * 0.08, y: y + size * 0.62, z, ry: ry + 1, sx: size * 0.66, sy: size * 0.34, sz: size * 0.6 });
+      boulder(k, pick(rand, granite), { x, y: y + size * 0.3, z, rx: rand() * 0.5, ry, sx: size * (1.15 + rand() * 0.45), sy: size * 0.95, sz: size * 1.05 }, size > 1.2 ? 0.2 : 0);
     };
     rock(0, 0, 3.4 + rand() * 1.4);
     for (let i = 0, n = 3 + Math.floor(rand() * 3); i < n; i++) {
@@ -646,25 +646,31 @@ export class Landmarks {
       const x = Math.cos(a) * R;
       const z = Math.sin(a) * R;
       const y = this.ground(p, x, z);
-      const col = rand() < 0.3 ? '#7d8a6a' : rand() < 0.5 ? '#9a958c' : '#8c877f';
+      const col = rand() < 0.3 ? '#8f9280' : rand() < 0.5 ? '#a8a299' : '#98928a';
       const paired = pairs.includes(i) || pairs.includes(i - 1);
       const h = paired ? 3.8 : 2.4 + rand() * 1.4;
       tops.push(y + h - 0.5);
       if (i === 6) {
         // a fallen one
-        k.add(BOX, col, { x: x * 1.15, y: y - 0.2, z: z * 1.15, ry: -a + 0.4, sx: 3.2, sy: 0.9, sz: 1.4 });
+        monolith(k, col, [3.2, 0.95, 1.4], { x: x * 1.15, y: y - 0.2, z: z * 1.15, ry: -a + 0.4 }, { taper: 0.08, moss: 0.3 });
         continue;
       }
       const lean = paired ? 0 : 0.12;
-      k.add(BOX, col, { x, y: y - 0.5, z, ry: -a + Math.PI / 2, rx: (rand() - 0.5) * lean, rz: (rand() - 0.5) * lean, sx: 1.5, sy: h, sz: 0.9 });
+      monolith(k, col, [1.65, h, 1.05], { x, y: y - 0.5, z, ry: -a + Math.PI / 2, rx: (rand() - 0.5) * lean, rz: (rand() - 0.5) * lean }, { taper: paired ? 0.1 : 0.24 });
     }
     const chord = 2 * R * Math.sin(Math.PI / n);
     for (const i of pairs) {
       const am = ((i + 0.5) / n) * Math.PI * 2;
       const rr = R * Math.cos(Math.PI / n);
-      k.add(BOX, '#8c877f', { x: Math.cos(am) * rr, y: Math.min(tops[i], tops[i + 1]) - 0.05, z: Math.sin(am) * rr, ry: -am + Math.PI / 2, sx: chord + 1.5, sy: 0.8, sz: 1 });
+      monolith(k, '#98928a', [chord + 1.6, 0.85, 1.15], { x: Math.cos(am) * rr, y: Math.min(tops[i], tops[i + 1]) - 0.1, z: Math.sin(am) * rr, ry: -am + Math.PI / 2 }, { taper: 0.05, moss: 0.2 });
     }
-    k.add(BOX, '#8c877f', { y: this.ground(p, 0, 0) - 0.3, sx: 2.6, sy: 0.9, sz: 1.3 });
+    monolith(k, '#98928a', [2.8, 0.95, 1.5], { y: this.ground(p, 0, 0) - 0.3, ry: 0.4 }, { taper: 0.06, moss: 0.25 });
+    // smaller ones half lost in the grass, in a wider ring
+    for (let i = 0; i < 9; i++) {
+      const [a, r] = [(i / 9) * Math.PI * 2 + 0.3, R + 3.2 + ((i * 7) % 5) * 0.3];
+      const [x, z, s] = [Math.cos(a) * r, Math.sin(a) * r, 0.7 + ((i * 3) % 4) * 0.2];
+      boulder(k, '#98928a', { x, y: this.ground(p, x, z) + s * 0.1, z, ry: i, sx: s * 1.3, sy: s, sz: s }, 0.25);
+    }
   }
 
   private lookout(k: Kit, g: Kit, p: Placed) {
@@ -727,7 +733,7 @@ export class Landmarks {
     const fy = this.ground(p, x, z);
     for (let i = 0; i < 8; i++) {
       const a = (i / 8) * Math.PI * 2;
-      k.add(ROCK, '#6f6a64', { x: x + Math.cos(a) * 1.3, y: fy, z: z + Math.sin(a) * 1.3, sx: 0.6, sy: 0.45, sz: 0.6 });
+      boulder(k, '#7f7a74', { x: x + Math.cos(a) * 1.3, y: fy, z: z + Math.sin(a) * 1.3, sx: 0.6, sy: 0.45, sz: 0.6 });
     }
     for (let i = 0; i < 3; i++) k.add(BOX, '#4a3324', { x, y: fy + 0.15, z, ry: i, sx: 1.6, sy: 0.25, sz: 0.25 });
     const flame = new Kit();
@@ -829,10 +835,19 @@ export class Landmarks {
       const gy = this.ground(p, x, z) - 0.3;
       const col = pick(rand, ['#9a958c', '#8c877f', '#a7a196']);
       const t = { ry: (rand() - 0.5) * 0.3, rz: (rand() - 0.5) * 0.2 };
+      const at = (y: number) => ({ x: x - Math.sin(t.rz) * y, y: gy + y, z, ...t });
       if (rand() < 0.3) {
-        k.add(BOX, col, { x, y: gy, z, ...t, sx: 0.18, sy: 1.5, sz: 0.18 });
-        k.add(BOX, col, { x, y: gy + 1.05, z, ...t, sx: 0.7, sy: 0.16, sz: 0.16 });
-      } else k.add(BOX, col, { x, y: gy, z, ...t, sx: 0.75, sy: 1.15 + rand() * 0.3, sz: 0.2 });
+        hewn(k, BOX, col, { ...at(0), sx: 0.18, sy: 1.5, sz: 0.18 });
+        hewn(k, BOX, col, { ...at(1.05), sx: 0.7, sy: 0.16, sz: 0.16 });
+      } else {
+        // some have a round top, the others a square one, and a few a mound of flowers
+        const high = 1.15 + rand() * 0.3;
+        hewn(k, BOX, col, { ...at(0), sx: 0.75, sy: high, sz: 0.2 }, i % 2 ? 0 : 0.2);
+        if (i % 2) hewn(k, ROUND, col, { ...at(high), sx: 0.75, sy: 0.75, sz: 0.2 });
+        k.add(SLAB, shade(col, 0.72), { ...at(high - 0.32), z: z + 0.105, sx: 0.42, sy: 0.05, sz: 0.02 });
+        k.add(SLAB, shade(col, 0.72), { ...at(high - 0.46), z: z + 0.105, sx: 0.32, sy: 0.05, sz: 0.02 });
+        if (i % 3 === 0) for (let j = 0; j < 3; j++) k.add(BLOB, ['#e0584f', '#f4f0e4', '#e98bb0'][j], { x: x - 0.2 + j * 0.2, y: gy + 0.42, z: z + 0.35, sx: 0.2, sy: 0.18, sz: 0.2 });
+      }
     }
     // a yew, and a low wall with a gate along the front
     const yy = this.ground(p, -4.5, -5.5);
@@ -1050,7 +1065,7 @@ export class Landmarks {
       const x = (rand() - 0.5) * 30;
       const z = (rand() - 0.5) * 24;
       const s = 1 + rand() * 1.5;
-      k.add(ROCK, '#7d776e', { x, y: this.ground(p, x, z) - 0.2, z, ry: rand() * 3, sx: s, sy: s * 0.7, sz: s });
+      boulder(k, '#8a847b', { x, y: this.ground(p, x, z) - 0.05, z, ry: rand() * 3, sx: s * 1.2, sy: s * 0.8, sz: s }, 0.2);
     }
     scatter(rand, 7 + Math.floor(rand() * 4), 15, 13, 3.5).forEach(([x, z], i) =>
       this.stand(k, p, deer, x, z, { coat: pick(rand, ['#9a6a40', '#a8713f', '#8a5f3c']), horns: i === 0 || rand() < 0.15, graze: i > 0 && rand() < 0.5 }, rand),
@@ -1445,6 +1460,8 @@ interface Fan {
 }
 
 const PUFFS = 6;
+/** the round top of a gravestone, 1 m across */
+const ROUND = new THREE.CylinderGeometry(0.5, 0.5, 1, 14).rotateX(Math.PI / 2);
 /**
  * Buildings are drawn larger than life, to stand up to the stylized trees (5–14 m) and read from the road. The plan's
  * footprints (landmarkPlan.ts RADIUS) allow for it.
