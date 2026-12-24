@@ -592,8 +592,9 @@ private bike: BikeGeometry;
     b.at(m.skin, new THREE.SphereGeometry(0.1, 12, 9).scale(0.9, 1.08, 1), p(0, -0.005, 0));
     this.buildHair(b, m.hair, m.look.hairStyle, p);
     if (m.look.glasses !== 'none') {
-      // a wraparound lens
-      b.add(LENS[m.look.glasses](), new THREE.CylinderGeometry(0.099, 0.094, 0.046, 12, 1, false, -1.25, 2.5).translate(0, 0.012, 0.008).applyMatrix4(new THREE.Matrix4().setPosition(at)));
+      // a wraparound lens, closer to the face under a beanie so that it goes up behind the brim
+      const [top, low, out] = m.look.head === 'beanie' ? [0.0985, 0.098, 0.0035] : [0.099, 0.094, 0.008];
+      b.add(LENS[m.look.glasses](), new THREE.CylinderGeometry(top, low, 0.046, 12, 1, false, -1.25, 2.5).translate(0, 0.012, out).applyMatrix4(new THREE.Matrix4().setPosition(at)));
       for (const x of [-1, 1]) b.box(m.trim, p(x * 0.091, 0.022, 0.005), 0.008, 0.012, 0.07);
     }
 
