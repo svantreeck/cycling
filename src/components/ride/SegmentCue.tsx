@@ -45,7 +45,7 @@ export function SegmentCue({ route, compact }: { route: Route; compact: boolean 
     const sampled = ride.elapsedSec - a.startSec;
     const shown = sampled + (running ? Math.min(0.5, (performance.now() - last.current.wall) / 1000) : 0);
     // the gap moves only with real readings, so it doesn't drift between them
-    const gap = gapToBest(rec, (ride.routeD - a.startD) / len, sampled);
+    const gap = a.drafted ? null : gapToBest(rec, (ride.routeD - a.startD) / len, sampled);
     const ahead = gap != null && gap <= 0;
     const at = lapPos(route, ride.routeD);
     const climb = climbLeft(route, seg, at);
@@ -69,7 +69,9 @@ export function SegmentCue({ route, compact }: { route: Route; compact: boolean 
           {kindName(seg)} · {seg.name} · {left}
         </div>
         <div className="rv-seg-time">{segClock(shown, seg.kind)}</div>
-        {gap == null ? (
+        {a.drafted ? (
+          <div className="rv-seg-gap">In the draft: this time won't count</div>
+        ) : gap == null ? (
           <div className="rv-seg-gap">First go: you set the time to beat</div>
         ) : (
           <div className={`rv-seg-gap ${ahead ? 'ahead' : 'behind'}`}>

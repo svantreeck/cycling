@@ -182,6 +182,17 @@ export function addTime(rec: SegmentRecord = { count: 0 }, rawSec: number, split
   };
 }
 
+/** Add an attempt ridden in someone's draft: it's another time up the road, but its time isn't one of yours. */
+export function addDrafted(rec: SegmentRecord = { count: 0 }, rawSec: number, today: string) {
+  return {
+    record: { ...rec, count: rec.count + 1, lastDoneOn: today },
+    sec: tenth(rawSec),
+    firstToday: rec.lastDoneOn !== today,
+    best: false,
+    prevBestSec: rec.bestSec,
+  };
+}
+
 /** An attempt's splits, all n + 1 of them (any missed are filled in evenly). */
 function fillSplits(s: number[], n: number): number[] {
   if (s.length === n + 1) return s.map(hundredth);

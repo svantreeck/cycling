@@ -7,6 +7,7 @@ import { clock } from '../../units';
 import { gradeLabel } from './parts';
 import { SegmentCue } from './SegmentCue';
 import { HeartRate } from './HeartRate';
+import { PacerCue } from './PacerCue';
 import { useRunPosition } from './useRunPosition';
 
 const RING_R = 46;
@@ -18,6 +19,7 @@ export function PowerCenter() {
   const power = useGame((s) => s.sample?.power ?? 0);
   const ftp = useGame((s) => s.run?.ftp ?? s.profile.ftp);
   const freeErg = useGame((s) => s.freeErg);
+  const pacing = useGame((s) => s.pace.on) && !iv;
   const gear = useGame((s) => s.gear);
   const ride = useGame((s) => s.ride)!;
   const zone = zoneFor(power, ftp);
@@ -50,8 +52,14 @@ export function PowerCenter() {
         </div>
         <HeartRate />
       </div>
-      <div className="rv-target">{line}</div>
-      <div className="rv-step">{iv ? iv.snap.step.label : 'hills show in color'}</div>
+      {pacing ? (
+        <PacerCue />
+      ) : (
+        <>
+          <div className="rv-target">{line}</div>
+          <div className="rv-step">{iv ? iv.snap.step.label : 'hills show in color'}</div>
+        </>
+      )}
       {iv && !iv.workout && (
         <div className="rv-rule">
           <div className="rv-rule-label">{iv.snap.ruleLabel}</div>

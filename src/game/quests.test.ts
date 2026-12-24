@@ -207,3 +207,28 @@ describe('timed laps', () => {
     expect(l).toEqual({ kind: 'lap', lap: 1, xp: LAP_XP });
   });
 });
+
+describe("in the pacer's draft", () => {
+  const len = dash.endM - dash.startM;
+  /** the sprint in two halves, the first with or without a draft */
+  function dashed(drafted: boolean, records = none()) {
+    const half = dash.startM + len / 2;
+    const a = advanceQuests(valley, emptyQuests(), records, { prevD: dash.startM - 10, nextD: half, prevSec: 0, nextSec: 10, power: 300, drafted }, '2026-12-17');
+    const b = advanceQuests(valley, a.quests, a.records, { prevD: half, nextD: dash.endM + 5, prevSec: 10, nextSec: 20, power: 300 }, '2026-12-17');
+    return { ...b, done: b.events.find(isFinish) };
+  }
+
+  it("a time isn't kept, even if only some of it was drafted, but the day's XP is earned", () => {
+    const { records, quests, done, xp } = dashed(true);
+    expect(records[dash.id]).toEqual({ count: 1, lastDoneOn: '2026-12-17' });
+    expect(quests.segments[0]).toMatchObject({ id: dash.id, drafted: true, best: false });
+    expect(done).toMatchObject({ drafted: true, firstToday: true, xp: sprint.xp });
+    expect(xp).toBe(sprint.xp);
+  });
+
+  it('a faster time leaves your best as it was', () => {
+    const mine = { count: 3, bestSec: 60, lastDoneOn: '2026-12-01' };
+    expect(dashed(true, { [dash.id]: mine }).records[dash.id]).toEqual({ ...mine, count: 4, lastDoneOn: '2026-12-17' });
+    expect(dashed(false, { [dash.id]: mine }).records[dash.id].bestSec).toBeLessThan(60);
+  });
+});

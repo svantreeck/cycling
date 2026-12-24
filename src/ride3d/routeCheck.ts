@@ -28,11 +28,11 @@ finish(world.build());
 const buildMs = Math.round(performance.now() - t0);
 world.resize(innerWidth, innerHeight);
 
-/** `ghostM` puts the ghost that many meters ahead (+) or behind (−); `guide` paints targets along the edges */
-function show(d: number, cam: CameraMode = 'flow', ghostM?: number, guide: GuideSeg[] = []) {
+/** `ghostM` puts the ghost that many meters ahead (+) or behind (−), and `pacerM` the pacer; `guide` paints targets along the edges */
+function show(d: number, cam: CameraMode = 'flow', ghostM?: number, guide: GuideSeg[] = [], pacerM?: number) {
   world.setCamera(CAMERA_MODES.includes(cam) ? cam : 'flow');
   // a few frames so the camera and the power settle
-  for (let i = 0; i < 4; i++) world.frame(i ? 0.06 : 5, { d, v: 8, cadence: 88, powerFrac: 0.85, target: guide[0]?.frac ?? null, grades: gradeAhead(route, d), guide, ghost: ghostM == null ? null : { d: d + ghostM, v: 9, opacity: 1 } });
+  for (let i = 0; i < 4; i++) world.frame(i ? 0.06 : 5, { d, v: 8, cadence: 88, powerFrac: 0.85, target: guide[0]?.frac ?? null, grades: gradeAhead(route, d), guide, ghost: ghostM == null ? null : { d: d + ghostM, v: 9, opacity: 1 }, pacer: pacerM == null ? null : { d: d + pacerM, l: Math.abs(pacerM) < 1.9 ? -1.15 : -0.6, v: 8, there: 1 } });
   const lap = ((d % route.lengthM) + route.lengthM) % route.lengthM;
   info.textContent = `${route.name} · d ${Math.round(d)} m (lap pos ${Math.round(lap)}) · ${cam} · built in ${buildMs} ms`;
 }

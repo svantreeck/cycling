@@ -24,11 +24,20 @@ const clampErg = (w: number) => Math.round(Math.min(ERG_MAX_W, Math.max(ERG_MIN_
 /** the ride under way is saved this often */
 const KEEP_MS = 30_000;
 
+/** the pacer rides at this share of FTP until you say otherwise: in their draft that's an endurance pace for you */
+const PACE_SHARE = 0.7;
+
 /** quest events kept for the ride view */
 const QUEST_FEED_MAX = 6;
 
 /** User-chosen ERG target for free riding (outside workouts). */
 export interface FreeErg {
+  on: boolean;
+  watts: number;
+}
+
+/** The pacer in a free ride (game/pacer.ts), and the power they ride at. */
+export interface Pace {
   on: boolean;
   watts: number;
 }
@@ -49,6 +58,8 @@ export interface RideSlice {
   outcome: RunOutcome | null;
   celebrations: Celebration[];
   freeErg: FreeErg;
+  /** never on together with `freeErg`: a pacer is there to be followed */
+  pace: Pace;
   /** road speed from power and the rider's size (game/physics.ts); null until the trainer sends data */
   virtualKph: number | null;
   /** the trainer is in free-ride simulation, so the virtual gear sets the resistance */
@@ -68,6 +79,8 @@ export interface RideSlice {
   abortChallenge(): void;
   /** Turn free-ride ERG on/off or change its target. Ignored while a workout controls the trainer. */
   setFreeErg(patch: Partial<FreeErg>): void;
+  /** Bring the pacer along or send them off, or change their power. Ignored during a workout. */
+  setPace(patch: Partial<Pace>): void;
   setTodayPick(pick: TodayPick | null): void;
   /** Post-workout check-in: record how the last workout felt (the coach uses it to pick the next rung). */
   rateWorkout(feel: Feel): void;
@@ -104,7 +117,10 @@ export function createRideSlice(set: SetState, get: GetState, profile: Profile, 
   /** when the ride under way was last saved */
   let keptAt = 0;
 
-  const ergOff = () => set((s) => ({ freeErg: { ...s.freeErg, on: false } }));
+  /** Out of ERG, and away from the pacer. */
+  const rideAlone = () => set((s) => ({ freeErg: { ...s.freeErg, on: false }, pace: { ...s.pace, on: false } }));
+  /** an easy share of FTP, to the nearest 5 W */
+  const share = (ftp: number, of: number) => clampErg(Math.round((ftp * of) / 5) * 5);
 
   /** In case the browser closes before the ride is over. */
   const keepRide = () => {
@@ -148,10 +164,10 @@ export function createRideSlice(set: SetState, get: GetState, profile: Profile, 
 
   /** A reading from the trainer: move everything on by it. */
   const onSample = (sample: TrainerSample) => {
-    const { ride, profile, heartRate, questFeed, celebrations, trainer } = get();
+    const { ride, profile, heartRate, questFeed, celebrations, trainer, pace } = get();
     if (ride) {
       const now = Date.now();
-      const a = advanceRide(ride, profile, rolling, { sample, heartRate, simulated: trainer?.kind === 'mock', now, today: localDate() });
+      const a = advanceRide(ride, profile, rolling, { sample, heartRate, simulated: trainer?.kind === 'mock', pace: pace.on ? pace.watts : null, now, today: localDate() });
       rolling = a.rolling;
       track.add({ ...sample, speedKph: a.kph }, a.dtMs, a.moving, heartRate);
       if (a.worthSaving) save(a.profile);
@@ -181,7 +197,8 @@ export function createRideSlice(set: SetState, get: GetState, profile: Profile, 
     runSnap: null,
     outcome: null,
     celebrations: [],
-    freeErg: { on: false, watts: clampErg(Math.round((profile.ftp * 0.6) / 5) * 5) },
+    freeErg: { on: false, watts: share(profile.ftp, 0.6) },
+    pace: { on: false, watts: share(profile.ftp, PACE_SHARE) },
     virtualKph: null,
     shifting: false,
     routeId: profile.lastRoute ?? DEFAULT_ROUTE,
@@ -206,7 +223,7 @@ export function createRideSlice(set: SetState, get: GetState, profile: Profile, 
       const { ride, profile, celebrations } = get();
       if (!ride) return;
       link.send([{ type: 'free' }]);
-      ergOff();
+      rideAlone();
       keepScreenAwake(false);
       const done = finishRide(ride, profile, track);
       if (done.kept && track.points.length) saveTrack({ rideId: done.summary.id, startedAt: ride.startedAt, points: track.points });
@@ -230,8 +247,8 @@ export function createRideSlice(set: SetState, get: GetState, profile: Profile, 
         });
       }
       get().startRide(routeId);
-      // The workout takes over the trainer; free-ride ERG stays off afterward.
-      ergOff();
+      // The workout takes over the trainer; free-ride ERG and the pacer stay off afterward.
+      rideAlone();
       const next = new ChallengeRun(challenge, profile.ftp);
       next.bonusId = todayBonusId(profile, todayPick);
       link.send(next.start());
@@ -247,10 +264,18 @@ export function createRideSlice(set: SetState, get: GetState, profile: Profile, 
         on: (patch.on ?? freeErg.on) && !!trainer?.capabilities.erg,
         watts: clampErg(patch.watts ?? freeErg.watts),
       };
-      set({ freeErg: next });
+      set((s) => ({ freeErg: next, ...(next.on && { pace: { ...s.pace, on: false } }) }));
       if (conn !== 'connected') return;
       if (next.on && (!freeErg.on || next.watts !== freeErg.watts)) link.send([{ type: 'erg', watts: next.watts }]);
       else if (!next.on && freeErg.on) link.send([{ type: 'free' }]);
+    },
+
+    setPace: (patch) => {
+      const { run, ride, pace } = get();
+      if (run || !ride) return;
+      const next: Pace = { on: patch.on ?? pace.on, watts: clampErg(patch.watts ?? pace.watts) };
+      if (next.on) get().setFreeErg({ on: false });
+      set({ pace: next });
     },
 
     setTodayPick: (todayPick) => set({ todayPick }),

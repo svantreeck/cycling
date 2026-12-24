@@ -36,3 +36,19 @@ it("falls on what the sun lights, along with the clouds' shadows", () => {
   mesh.material.onBeforeCompile(sh, null as unknown as THREE.WebGLRenderer);
   expect(sh.fragmentShader).toMatch(/float pastRider[^]*directLight\.color \*= pastRider/);
 });
+
+it('draws one shadow each for the rider and the pacer, side by side, and none for a pacer who is not there', () => {
+  const shadow = new RiderShadow(sun);
+  shadow.cast(new THREE.Group(), new THREE.Group());
+  const slots: number[] = [];
+  let target: THREE.WebGLRenderTarget | null = null;
+  const renderer = {
+    getRenderTarget: () => null,
+    setRenderTarget: (t: THREE.WebGLRenderTarget | null) => void (target = t),
+    render: () => void slots.push(target!.viewport.x / target!.viewport.width),
+  } as unknown as THREE.WebGLRenderer;
+  shadow.draw(renderer, [1, 0]);
+  expect(slots).toEqual([0]);
+  shadow.draw(renderer, [1, 0.5]);
+  expect(slots).toEqual([0, 0, 1]);
+});

@@ -100,3 +100,6 @@ export function steadySpeed(powerW: number, rider: Rider, bike: BikeSetup = REFE
   }
   return (lo + hi) / 2;
 }
+
+/** The power (W) a rider saves at `v` m/s when `saving` (0…1) of their air drag is taken away. */
+export const draftedWatts = (v: number, saving: number, rider: Rider, bike: BikeSetup = REFERENCE_SETUP): number => (saving * 0.5 * RHO * cdaFor(rider, bike) * v ** 3) / bike.eta;

@@ -7,6 +7,7 @@ import { tiersReached, type AvatarTier } from '../game/avatarTiers';
 import type { FitnessSystem } from '../game/challenges';
 import type { Feel } from '../game/coach';
 import { bikeSetupFor } from '../game/equipment';
+import { DRAFT_MIN, draftSaving, inDraft, joinPacer, stepPacer, wheelGap, type Pacer } from '../game/pacer';
 import { stepSpeed } from '../game/physics';
 import { advanceQuests, emptyQuests, pauseQuests, stoppedFor, type QuestEvent, type QuestState } from '../game/quests';
 import { bestPower, rideMetrics } from '../game/rideMetrics';
@@ -53,6 +54,8 @@ export interface LiveRide {
   /** meters ridden along the route (keeps growing lap after lap) */
   routeD: number;
   quests: QuestState;
+  /** the pacer riding with you, while one is */
+  pacer?: Pacer;
 }
 
 export type Celebration =
@@ -103,6 +106,8 @@ export interface Reading {
   heartRate: number | null;
   /** from the simulator, not a trainer */
   simulated?: boolean;
+  /** the pacer's power (W), if you want one along */
+  pace?: number | null;
   /** ms, and the rider's own date */
   now: number;
   today: string;
@@ -128,18 +133,23 @@ const gapMs = (t: number, lastT: number | null) => (lastT == null ? 0 : Math.min
 /**
  * Road speed after a reading. It comes from power, the rider's size (mass and drag) and their bike and kit, not the
  * trainer's flywheel, so it's the same in ERG and in any gear, and builds and fades with momentum. On a route, hills
- * slow you and descents carry you (in ERG too: ERG holds the watts, the hill sets the speed).
+ * slow you and descents carry you (in ERG too: ERG holds the watts, the hill sets the speed). In the pacer's draft
+ * there's less air to push.
  */
 export function roll(rolling: Rolling, sample: TrainerSample, profile: Profile, ride: LiveRide | null): Rolling {
   const grade = ride ? routeAt(getRoute(ride.routeId), ride.routeD).grade : 0;
   const dtSec = gapMs(sample.t, rolling.lastT) / 1000;
-  const mps = ride?.paused ? 0 : stepSpeed(rolling.mps, sample.power, dtSec, profile, bikeSetupFor(profile.levels.level), grade);
+  const bike = inDraft(bikeSetupFor(profile.levels.level), ride?.pacer ? draftSaving(wheelGap(ride.pacer, ride.routeD)) : 0);
+  const mps = ride?.paused ? 0 : stepSpeed(rolling.mps, sample.power, dtSec, profile, bike, grade);
   return { mps, lastT: sample.t };
 }
 
 /** Move the ride on by one reading. */
-export function advanceRide(ride: LiveRide, profile: Profile, before: Rolling, { sample, heartRate, simulated, now, today }: Reading): Advance {
-  const route = getRoute(ride.routeId);
+export function advanceRide(was: LiveRide, profile: Profile, before: Rolling, { sample, heartRate, simulated, pace, now, today }: Reading): Advance {
+  const route = getRoute(was.routeId);
+  const { pacer: along, ...alone } = was;
+  const pacer = pace ? along ?? joinPacer(was.routeD, before.mps) : undefined;
+  const ride: LiveRide = pacer ? { ...alone, pacer } : alone;
   const rolling = roll(before, sample, profile, ride);
   const dtMs = gapMs(sample.t, ride.lastT);
   const dt = dtMs / 1000;
@@ -157,13 +167,13 @@ export function advanceRide(ride: LiveRide, profile: Profile, before: Rolling, {
   if (paused) {
     // stopping mid-segment ends the timed attempt
     const stop = pauseQuests(route, quests);
-    return { ...base, rolling: { ...rolling, mps: 0 }, profile, ride: { ...still, quests: stop.quests }, events: stop.events, celebrations: [], worthSaving: false };
+    return { ...base, rolling: { ...rolling, mps: 0 }, profile, ride: { ...still, quests: stop.quests, ...(pacer && { pacer: { ...pacer, mps: 0 } }) }, events: stop.events, celebrations: [], worthSaving: false };
   }
   if (!moving) return { ...base, profile, ride: still, events: [], celebrations: [], worthSaving: false };
 
   const nextD = ride.routeD + ((before.mps + rolling.mps) / 2) * dt;
   const elapsedSec = ride.elapsedSec + dt;
-  const move = { prevD: ride.routeD, nextD, prevSec: ride.elapsedSec, nextSec: elapsedSec, power: sample.power };
+  const move = { prevD: ride.routeD, nextD, prevSec: ride.elapsedSec, nextSec: elapsedSec, power: sample.power, drafted: !!pacer && draftSaving(wheelGap(pacer, ride.routeD)) >= DRAFT_MIN };
   const step = advanceQuests(route, quests, profile.segments, move, today, now);
 
   const zoneSec = [...ride.zoneSec];
@@ -182,6 +192,7 @@ export function advanceRide(ride: LiveRide, profile: Profile, before: Rolling, {
       ...still,
       routeD: nextD,
       quests: step.quests,
+      ...(pacer && pace && { pacer: stepPacer(pacer, pace, { d: ride.routeD, mps: before.mps }, dt, profile, bikeSetupFor(profile.levels.level), routeAt(route, pacer.d).grade) }),
       xp: ride.xp + step.xp + pedaled,
       elapsedSec,
       joules: ride.joules + sample.power * dt,

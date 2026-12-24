@@ -24,6 +24,9 @@ or a subscription.
   sprints and laps are timed, with a ghost of your best to chase.
 - **Free ride with virtual gears:** 24 virtual gears that behave like a real cassette. Each shift changes how hard
   each pedal stroke is. Shift them with a Zwift Click or the keyboard.
+- **A pacer to follow:** in a free ride, tap PACE and someone your size rides ahead at the watts you pick. Sitting in
+  their draft takes you a little less; come up short and they pull away, then wait for you. It works with any trainer or
+  power meter. Times set in the draft don't count as your bests.
 - **Realistic speed:** your speed comes from your power, height and weight (rolling resistance, air drag, momentum
   and the hills), so it builds and fades like a real bike: climbs slow you down, and you can coast down the other side. Each avatar tier upgrades your bike and kit
   (tires, chain, aero wheels, position, a TT bike…), so the same watts go a few mph faster by the top tier.

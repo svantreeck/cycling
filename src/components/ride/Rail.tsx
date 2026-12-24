@@ -34,11 +34,21 @@ function GearButtons({ gear }: { gear: number }) {
   );
 }
 
+function Mode({ on, name, title, onClick }: { on: boolean; name: string; title: string; onClick: () => void }) {
+  return (
+    <button className={on ? 'on' : ''} aria-pressed={on} onClick={onClick} title={title}>
+      {name}
+    </button>
+  );
+}
+
 /** The buttons down the side: gears or watts, skip and pause, the camera, and finishing. */
 export function Rail() {
   const iv = useRunPosition();
   const freeErg = useGame((s) => s.freeErg);
   const setFreeErg = useGame((s) => s.setFreeErg);
+  const pacing = useGame((s) => s.pace.on);
+  const setPace = useGame((s) => s.setPace);
   const trainer = useGame((s) => s.trainer);
   const gear = useGame((s) => s.gear);
   const abortChallenge = useGame((s) => s.abortChallenge);
@@ -52,14 +62,11 @@ export function Rail() {
   const ergNow = !iv && freeErg.on;
   return (
     <div className="rv-rail">
-      {!iv && ergOk && (
-        <div className="rv-mode" role="group" aria-label="Trainer mode">
-          <button className={!freeErg.on ? 'on' : ''} aria-pressed={!freeErg.on} onClick={() => setFreeErg({ on: false })} title="Sim: shift gears, and feel the hills">
-            SIM
-          </button>
-          <button className={freeErg.on ? 'on' : ''} aria-pressed={freeErg.on} onClick={() => setFreeErg({ on: true })} title="ERG: the trainer holds a wattage">
-            ERG
-          </button>
+      {!iv && (
+        <div className="rv-mode" role="group" aria-label="How to ride">
+          <Mode on={!freeErg.on && !pacing} name="SIM" title="Sim: shift gears, and feel the hills" onClick={() => (pacing ? setPace({ on: false }) : setFreeErg({ on: false }))} />
+          {ergOk && <Mode on={freeErg.on} name="ERG" title="ERG: the trainer holds a wattage" onClick={() => setFreeErg({ on: true })} />}
+          <Mode on={pacing} name="PACE" title="Pacer: follow someone who rides at the watts you pick, in their draft" onClick={() => setPace({ on: true })} />
         </div>
       )}
       {iv ? (

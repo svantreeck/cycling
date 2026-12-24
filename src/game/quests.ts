@@ -5,7 +5,8 @@
  * - Each full loop (rides start at the start line): 10 XP.
  * - Climbs and sprints are timed segments (see segments.ts): an attempt starts when you pass the start arch and ends at
  *   the summit or finish line. A pause (stopping pedaling) cancels it, and starting a ride halfway along doesn't count.
- *   ERG rides count: the time is what it is.
+ *   ERG rides count: the time is what it is. One ridden in the pacer's draft, even part of the way, earns its XP for the
+ *   day but isn't kept as one of your times.
  * - Laps are counted when you cross the start line, and timed from it: the first from a standing start, the rest flying.
  *   Beating your best lap earns extra. A lap is long enough to need a drink, so stopping doesn't cancel it: the clock
  *   runs on while you're stopped.
@@ -15,7 +16,7 @@
  */
 
 import type { Route } from './routes';
-import { addTime, SEGMENT_KINDS, type Segment, type SegmentKind, type SegmentRecords } from './segments';
+import { addDrafted, addTime, SEGMENT_KINDS, type Segment, type SegmentKind, type SegmentRecords } from './segments';
 
 export const WAYSTONE_XP = 5;
 export const LAP_XP = 10;
@@ -33,6 +34,8 @@ export interface Attempt {
   peakW: number;
   /** work done so far (J) */
   joules: number;
+  /** some of it was ridden in the pacer's draft */
+  drafted?: true;
 }
 
 export interface SegmentResult {
@@ -44,6 +47,8 @@ export interface SegmentResult {
   peakW: number;
   /** average power (W), stops and all */
   avgW: number;
+  /** ridden in the pacer's draft, so it isn't one of your times */
+  drafted?: true;
 }
 
 export interface QuestState {
@@ -71,8 +76,8 @@ const about = (s: Segment): About => ({ segId: s.id, segKind: s.kind, name: s.na
 export type QuestEvent =
   | { kind: 'waystone'; xp: number }
   /** its time is there unless the lap wasn't ridden from the start line */
-  | { kind: 'lap'; lap: number; xp: number; time?: { sec: number; best: boolean; prevBestSec?: number; avgW: number } }
-  | ({ kind: 'segmentStart'; bestSec?: number } & About)
+  | { kind: 'lap'; lap: number; xp: number; time?: { sec: number; best: boolean; prevBestSec?: number; avgW: number; drafted?: true } }
+  | ({ kind: 'segmentStart'; bestSec?: number; drafted?: true } & About)
   | ({
       kind: 'segmentFinish';
       sec: number;
@@ -83,6 +88,7 @@ export type QuestEvent =
       peakW: number;
       /** average speed (km/h) */
       kph: number;
+      drafted?: true;
     } & About)
   | ({ kind: 'segmentCanceled' } & About);
 
@@ -103,6 +109,8 @@ export interface Move {
   prevSec: number;
   nextSec: number;
   power?: number;
+  /** in the pacer's draft */
+  drafted?: boolean;
 }
 
 export interface QuestStep {
@@ -123,20 +131,23 @@ export function advanceQuests(route: Route, quests: QuestState, records: Segment
   let xp = 0;
   const timeAt = (d: number) => prevSec + ((nextSec - prevSec) * (d - prevD)) / (nextD - prevD || 1);
   const power = move.power ?? 0;
-  const begin = (seg: Segment, d: number): Attempt => ({ id: seg.id, startSec: timeAt(d), startD: d, splits: [0], peakW: power, joules: 0 });
-  const effort = (a: Attempt | null) => a && { ...a, peakW: Math.max(a.peakW, power), joules: a.joules + power * (nextSec - prevSec) };
+  const draft = move.drafted && { drafted: true as const };
+  const begin = (seg: Segment, d: number): Attempt => ({ id: seg.id, startSec: timeAt(d), startD: d, splits: [0], peakW: power, joules: 0, ...draft });
+  const effort = (a: Attempt | null) => a && { ...a, peakW: Math.max(a.peakW, power), joules: a.joules + power * (nextSec - prevSec), ...draft };
   q = { ...q, attempt: effort(q.attempt), lap: effort(q.lap) };
   /** Put a finished attempt in the records and the ride's results. */
   const finish = (seg: Segment, a: Attempt, d: number) => {
     const worth = SEGMENT_KINDS[seg.kind];
-    const { record, sec, firstToday, best, prevBestSec } = addTime(recs[seg.id], timeAt(d) - a.startSec, a.splits, today, now, worth.splits);
+    const rode = timeAt(d) - a.startSec;
+    const { record, sec, firstToday, best, prevBestSec } = a.drafted ? addDrafted(recs[seg.id], rode, today) : addTime(recs[seg.id], rode, a.splits, today, now, worth.splits);
+    const drafted = a.drafted && { drafted: a.drafted };
     const gained = (firstToday ? worth.xp : 0) + (best ? worth.bestXp : 0);
     const peakW = Math.round(a.peakW);
     const avgW = sec > 0 ? Math.round(a.joules / sec) : 0;
     xp += gained;
     recs = { ...recs, [seg.id]: record };
-    q = { ...q, segments: [...q.segments, { id: seg.id, kind: seg.kind, sec, xp: gained, best, peakW, avgW }] };
-    return { sec, xp: gained, best, prevBestSec, firstToday, peakW, avgW };
+    q = { ...q, segments: [...q.segments, { id: seg.id, kind: seg.kind, sec, xp: gained, best, peakW, avgW, ...drafted }] };
+    return { sec, xp: gained, best, prevBestSec, firstToday, peakW, avgW, ...drafted };
   };
   /** Note the time at each of a segment's splits; only the attempt's next one counts (not one passed before its start). */
   const splits = (seg: Segment, slot: 'attempt' | 'lap') => {
@@ -182,7 +193,7 @@ export function advanceQuests(route: Route, quests: QuestState, records: Segment
           kind: 'lap',
           lap: q.laps,
           xp: LAP_XP + (done?.xp ?? 0),
-          ...(done && { time: { sec: done.sec, best: done.best, prevBestSec: done.prevBestSec, avgW: done.avgW } }),
+          ...(done && { time: { sec: done.sec, best: done.best, prevBestSec: done.prevBestSec, avgW: done.avgW, ...(done.drafted && { drafted: done.drafted }) } }),
         });
       },
     });
@@ -197,7 +208,7 @@ export function advanceQuests(route: Route, quests: QuestState, records: Segment
         order: 1,
         apply: () => {
           q = { ...q, attempt: begin(seg, d) };
-          events.push({ kind: 'segmentStart', ...about(seg), bestSec: recs[seg.id]?.bestSec });
+          events.push({ kind: 'segmentStart', ...about(seg), bestSec: recs[seg.id]?.bestSec, ...draft });
         },
       });
     }

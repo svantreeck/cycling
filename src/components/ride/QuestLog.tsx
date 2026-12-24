@@ -65,7 +65,8 @@ const Flash = () => <span className="rv-quest-flash" aria-hidden="true" />;
 /** What a climb, hill or sprint is worth now: the day's first finish, then only beating your best. */
 function xpOnOffer(kind: SegmentKind, rec: SegmentRecord | undefined, today: string): string {
   const { xp, bestXp } = SEGMENT_KINDS[kind];
-  return rec?.lastDoneOn === today && rec.bestSec != null ? `best +${bestXp}` : `${xp} XP`;
+  if (rec?.lastDoneOn !== today) return `${xp} XP`;
+  return rec.bestSec != null ? `best +${bestXp}` : 'done today';
 }
 
 export function QuestLog({ route }: { route: Route }) {
@@ -162,6 +163,7 @@ export function QuestLog({ route }: { route: Route }) {
                     <>
                       Summit in {clock(done.sec)}
                       {done.best && <b> · new best!</b>}
+                      {done.drafted && ' in the draft'}
                     </>
                   ) : (
                     <>
@@ -207,7 +209,7 @@ function LapQuest({ route }: { route: Route }) {
   const { laps, lap } = ride.quests;
   const at = lapPos(route, ride.routeD);
   const sec = lap ? ride.elapsedSec - lap.startSec : 0;
-  const gap = lap ? gapToBest(rec, (ride.routeD - lap.startD) / route.lengthM, sec) : null;
+  const gap = lap && !lap.drafted ? gapToBest(rec, (ride.routeD - lap.startD) / route.lengthM, sec) : null;
   const ahead = gap != null && gap <= 0;
   const level = gap != null && Math.abs(gap) < 0.5;
   return (
@@ -226,7 +228,7 @@ function LapQuest({ route }: { route: Route }) {
               {level ? '· level' : `${ahead ? '▲' : '▼'} ${segGap(gap, 'lap')} ${ahead ? 'ahead' : 'behind'}`}
             </span>
           ) : (
-            !lap && rec?.bestSec != null && <b> · best {segClock(rec.bestSec, 'lap')}</b>
+            lap?.drafted ? ' in the draft' : !lap && rec?.bestSec != null && <b> · best {segClock(rec.bestSec, 'lap')}</b>
           )}
         </>
       }

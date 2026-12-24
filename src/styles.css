@@ -506,6 +506,14 @@ input[type='range'] { padding: 0; }
 @keyframes rv-beat { 0%, 100% { transform: scale(1); } 12% { transform: scale(1.22); } 45% { transform: scale(1); } }
 .rv-target { font-size: 1.05rem; font-weight: 600; letter-spacing: 1px; }
 .rv-step { margin-top: 6px; font-size: 0.85rem; text-transform: uppercase; letter-spacing: 3px; font-weight: 600; }
+/* the pacer's watts between their two buttons, and how you're doing on the wheel */
+.rv-pacer { display: flex; align-items: center; gap: 12px; margin-top: 6px; }
+.rv-pacer-watts { font-size: 1.05rem; font-weight: 600; letter-spacing: 1px; min-width: 118px; }
+.rv-pacer-watts strong { font-size: 1.2rem; font-weight: 800; }
+.rv-pacer-step { pointer-events: auto; position: relative; width: 44px; height: 44px; border-radius: 12px; border: 1px solid rgba(255, 213, 79, 0.35); background: rgba(20, 16, 10, 0.72); color: var(--gold-soft); display: grid; place-items: center; cursor: pointer; }
+.rv-pacer-step:hover { border-color: var(--edge-strong); filter: brightness(1.15); }
+.rv-pacer-step .click-hint { position: absolute; right: -7px; bottom: -7px; }
+.rv-pacer-say { margin-top: 6px; font-size: 0.95rem; font-weight: 700; }
 .rv-rule { width: 100%; margin-top: 10px; }
 .rv-rule-label { font-size: 0.85rem; margin-bottom: 4px; }
 .rv-rule-track { height: 8px; background: rgba(255, 255, 255, 0.15); border-radius: 999px; overflow: hidden; }
@@ -660,7 +668,7 @@ input[type='range'] { padding: 0; }
 .rv-seg-name strong { font-size: 1rem; color: #fff; }
 .rv-seg-sub { font-size: 0.85rem; font-weight: 600; color: #fff; }
 .rv-seg-time { font-size: 2.4rem; font-weight: 800; line-height: 1.05; color: #fff; font-variant-numeric: tabular-nums; }
-.rv-seg-gap { font-size: 0.95rem; font-weight: 700; color: var(--muted); }
+.rv-seg-gap { font-size: 0.95rem; font-weight: 700; color: #fff; }
 .rv-lap-gap { font-weight: 700; white-space: nowrap; }
 .rv-seg-gap.ahead, .rv-lap-gap.ahead { color: #43d17a; }
 .rv-seg-gap.behind, .rv-lap-gap.behind { color: #ff6b6b; }

@@ -77,6 +77,7 @@ function RouteResults({ route: rr }: { route: NonNullable<RideSummary['route']> 
             {kind.allOut && !!s.peakW && <span className="muted small">peak {s.peakW} W</span>}
             {(s.kind === 'lap' || s.kind === 'climb') && !!s.avgW && <span className="muted small">{s.avgW} W average</span>}
             {s.best && <span className="pill gold-pill">New best</span>}
+            {s.drafted && <span className="muted small">in the pacer's draft</span>}
           </div>
         );
       })}

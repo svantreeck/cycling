@@ -29,6 +29,8 @@ import { RAIL_OFF_M } from './rail';
 import { Railway } from './railway';
 import { Reflections } from './reflections';
 import { RiderModel } from './rider';
+import { PacerModel } from './pacerModel';
+import type { PacerState } from './pacerView';
 import { RiderShadow } from './riderShadow';
 import { disposeTree } from './riderParts';
 import { RiverScene } from './riverScene';
@@ -78,6 +80,8 @@ export interface FrameState {
   guide: GuideSeg[];
   /** the rider setting the pace of your best time, when there is one */
   ghost?: GhostState | null;
+  /** the pacer, while there is one */
+  pacer?: PacerState | null;
 }
 
 /** the ghost rides this far to your right (m) */
@@ -140,6 +144,7 @@ export class World {
   terrain!: Terrain;
   private rider!: RiderModel;
   private ghost!: GhostModel;
+  private pacer!: PacerModel;
   private sun!: SunLight;
   private shadow = new SunShadow();
   private riderShadow!: RiderShadow;
@@ -331,9 +336,10 @@ export class World {
 
     this.rider = new RiderModel(opts.kitColor, opts.level);
     this.ghost = new GhostModel(opts.kitColor, opts.level);
-    this.riderShadow.cast(this.rider.group);
+    this.pacer = new PacerModel(opts.kitColor, opts.level);
+    this.riderShadow.cast(this.rider.group, this.pacer.group);
     this.smallRider();
-    this.show(this.rider.group, this.ghost.group);
+    this.show(this.rider.group, this.ghost.group, this.pacer.group);
 
     this.paint = new RoadPaint(route, t.road);
     this.show(this.paint.mesh);
@@ -352,7 +358,7 @@ export class World {
     for (const o of things) {
       this.scene.add(o);
       this.sky.shadow?.fallOn(o);
-      if (o !== this.rider?.group && o !== this.ghost?.group) this.riderShadow.fallOn(o);
+      if (![this.rider?.group, this.ghost?.group, this.pacer?.group].includes(o as THREE.Group)) this.riderShadow.fallOn(o);
       if (this.shadow.sharp) tellSharp(o, true);
       if (this.effects) {
         tagSmall(o, this.tags);
@@ -841,13 +847,15 @@ export class World {
     this.rider.group.quaternion.copy(old.quaternion);
     const oldGhost = this.ghost.group;
     this.ghost = new GhostModel(kitColor, level);
-    for (const g of [old, oldGhost]) {
+    const oldPacer = this.pacer.group;
+    this.pacer = new PacerModel(kitColor, level);
+    for (const g of [old, oldGhost, oldPacer]) {
       this.scene.remove(g);
       disposeTree(g);
     }
-    this.riderShadow.cast(this.rider.group);
+    this.riderShadow.cast(this.rider.group, this.pacer.group);
     this.smallRider();
-    this.show(this.rider.group, this.ghost.group);
+    this.show(this.rider.group, this.ghost.group, this.pacer.group);
   }
 
   private smallRider() {
@@ -937,9 +945,10 @@ export class World {
       this.camera.updateProjectionMatrix();
     }
     this.ghostUpdate(dt, s);
+    const pacing = this.pacerUpdate(dt, s);
     this.wind.update(this.time);
     this.sky.shadow?.draw(this.renderer, this.camera, this.time);
-    this.riderShadow.draw(this.renderer);
+    this.riderShadow.draw(this.renderer, [1, pacing]);
     // the river falls along its course, so its mirror lies as high as the water by the rider
     const level = this.terrain.lake?.level ?? this.terrain.water(p.x, p.z)?.level ?? null;
     this.reflections?.draw(this.renderer, this.scene, this.camera, { sky: this.sky, time: this.time, level, hide: this.unreflected });
@@ -961,9 +970,23 @@ export class World {
     this.ghost.group.position.copy(at);
     this.face(this.ghost.group, d);
     if (g) this.ghost.update(dt, ghostCadence(g.v), g.v);
-    // once you've dropped it, it thins out before the camera passes through it
-    const near = Math.min(1, Math.max(0, (this.camera.position.distanceTo(at) - 2.5) / 2.5));
-    this.ghost.setOpacity((g?.opacity ?? 0) * near);
+    this.ghost.setOpacity((g?.opacity ?? 0) * this.clearOf(at));
+  }
+
+  /** How much of someone at `at` to show: once you've dropped them, they thin out before the camera passes through them. */
+  private clearOf(at: THREE.Vector3) {
+    return Math.min(1, Math.max(0, (this.camera.position.distanceTo(at) - 2.5) / 2.5));
+  }
+
+  /** Put the pacer where they are now. Returns how much they're there, 0…1. */
+  private pacerUpdate(dt: number, { d, pacer: p }: FrameState) {
+    const at = this.side(p?.d ?? d, p?.l ?? 0, 0.05);
+    this.pacer.group.position.copy(at);
+    this.face(this.pacer.group, p?.d ?? d);
+    if (p) this.pacer.update(dt, ghostCadence(p.v), p.v);
+    const there = p ? p.there * this.clearOf(at) : 0;
+    this.pacer.setThere(there);
+    return there;
   }
 
   private get programs() {

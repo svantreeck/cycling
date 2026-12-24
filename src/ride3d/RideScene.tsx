@@ -5,12 +5,15 @@
  * predicted between them at the current speed and eased onto each new one; nothing jumps.
  */
 import { useEffect, useRef, useState } from 'react';
+import { bikeSetupFor } from '../game/equipment';
+import { wheelWatts } from '../game/pacer';
 import { getRoute, type RouteId } from '../game/routes';
 import { WorldLoading } from '../components/ride/WorldLoading';
 import type { GraphicsQuality } from '../settings';
 import { useGame } from '../store/gameStore';
 import { frameLog } from './frameRate';
 import { Ghost } from './ghost';
+import { PacerView } from './pacerView';
 import { cheaper, slowFrameSec, typicalFrame, type Quality } from './quality';
 import { World } from './world';
 import { gradeAhead, GuideEaser, guideAhead } from './guide';
@@ -111,6 +114,7 @@ export default function RideScene({ routeId, active, onFail }: Props) {
     let seenSec = start?.elapsedSec ?? null;
     let seenAt = last;
     const ghost = new Ghost();
+    const pacer = new PacerView();
     let rideId = start?.startedAt ?? null;
     const easer = new GuideEaser();
     // a steady speed for laying out the workout ahead: a second's wobble shouldn't move a step change 150 s away
@@ -146,6 +150,7 @@ export default function RideScene({ routeId, active, onFail }: Props) {
           sec = ride.elapsedSec;
           seenD = null;
           ghost.reset();
+          pacer.reset();
         }
         if (ride.routeD !== seenD || ride.elapsedSec !== seenSec) {
           seenD = ride.routeD;
@@ -188,10 +193,11 @@ export default function RideScene({ routeId, active, onFail }: Props) {
         // a trainer that can't tell the cadence: legs turn at an easy one while there's power
         cadence: !ride || !s.sample ? 0 : s.sample.noCadence ? (s.sample.power > 0 ? 80 : 0) : s.sample.cadence,
         powerFrac: ride ? (s.sample?.power ?? 0) / ftp : null,
-        target: workout ? guide[0]?.frac ?? null : ride && s.freeErg.on ? s.freeErg.watts / ftp : null,
+        target: workout ? guide[0]?.frac ?? null : ride && s.freeErg.on ? s.freeErg.watts / ftp : ride?.pacer && s.pace.on ? wheelWatts(s.pace.watts, ride.pacer, s.profile, bikeSetupFor(s.profile.levels.level)) / ftp : null,
         grades: gradeAhead(route, d),
         guide,
-        ghost: ride ? ghost.step({ dt, route, d, v, sec, attempt: ride.quests.attempt, lap: ride.quests.lap, records: s.profile.segments, on: s.profile.settings.ghost }) : null,
+        ghost: ride ? ghost.step({ dt, route, d, v, sec, attempt: ride.quests.attempt, lap: ride.quests.lap, records: s.profile.segments, on: s.profile.settings.ghost && !s.pace.on }) : null,
+        pacer: ride ? pacer.step({ dt, d, pacer: ride.pacer ?? null, routeD: ride.routeD, paused: ride.paused }) : null,
       });
 
       if (first) {

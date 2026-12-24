@@ -11,7 +11,7 @@ import { endsRideOnA, type Steer } from './rideSlice';
 import type { GetState, SetState } from './slice';
 import type { TrainerLink } from './trainerLink';
 
-/** harder / easier in ERG (free ride, or every target in a workout) */
+/** harder / easier in ERG (free ride, or every target in a workout), and for the pacer */
 export const ERG_STEP_W = 5;
 const TOAST_MS = 1800;
 
@@ -72,6 +72,11 @@ export function createControlSlice(set: SetState, get: GetState, { link, steer, 
     if (s) toast(targetsText(s));
   };
 
+  const nudgePace = (dir: 1 | -1) => {
+    get().setPace({ watts: get().pace.watts + ERG_STEP_W * dir });
+    toast(`Pacer ${get().pace.watts} W`);
+  };
+
   const shift = (dir: 1 | -1) => {
     const { run, freeErg, conn } = get();
     if (run ? run.ergActive : freeErg.on) return nudge(dir);
@@ -81,7 +86,8 @@ export function createControlSlice(set: SetState, get: GetState, { link, steer, 
     toast(`Gear ${gear}`);
   };
 
-  const harder = (dir: 1 | -1) => (get().run || get().freeErg.on ? nudge(dir) : shift(dir));
+  // with a pacer, the gears stay on the shifters and this is for the pacer
+  const harder = (dir: 1 | -1) => (get().pace.on ? nudgePace(dir) : get().run || get().freeErg.on ? nudge(dir) : shift(dir));
 
   const skip = () => {
     const { run } = get();
