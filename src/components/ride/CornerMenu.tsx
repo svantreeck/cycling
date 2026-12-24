@@ -18,7 +18,7 @@ export function CornerMenu() {
   return (
     <div className="rv-corner">
       <button className="rv-square" onClick={() => setOpen(!open)} aria-expanded={open} aria-label="Menu" title="Home, Train, Profile, end the ride">
-        <Icon name={open ? 'close' : 'home'} />
+        <Icon name={open ? 'close' : 'menu'} />
       </button>
       {open && (
         <div className="rv-menu" role="menu">
