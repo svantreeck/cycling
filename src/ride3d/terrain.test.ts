@@ -30,7 +30,7 @@ describe.each(ROUTE_IDS)('%s terrain', (id) => {
         if (terrain.river && terrain.river.bridgeDist(s.x, s.z) < 75) continue;
         if (terrain.bridges.some(([a, b]) => d > a - 20 && d < b + 20)) continue;
         // and in a zigzag, the next leg is higher or lower
-        if (terrain.lake?.isZigzag(s.x, s.z)) continue;
+        if (terrain.isZigzag(s.x, s.z)) continue;
         const gap = terrain.heightAt(s.x, s.z) - s.y;
         expect(gap).toBeGreaterThan(-ROAD_DIP_M - 0.6);
         expect(gap).toBeLessThan(0);
@@ -66,12 +66,13 @@ describe.each(ROUTE_IDS)('%s terrain', (id) => {
         const line = terrain.rail?.nearest(a.x, a.z);
         if (line && Math.max(terrain.rail!.mouths[0] - line.s, line.s - terrain.rail!.mouths[1]) > -60) continue;
         // so are the cliffs by the falls, and the walls between the legs of a zigzag
-        if (terrain.lake?.isCliff(a.x, a.z) || terrain.lake?.isZigzag(a.x, a.z)) continue;
+        if (terrain.lake?.isCliff(a.x, a.z) || terrain.isZigzag(a.x, a.z) || terrain.ember?.isGorge(a.x, a.z, 10)) continue;
         steepest = Math.max(steepest, Math.abs(terrain.heightAt(b.x, b.z) - terrain.heightAt(a.x, a.z)));
       }
     }
     // 10 m apart: hillsides rise to ~38°; a hand-over between the near and far ground once made 9 m terraces
-    expect(steepest).toBeLessThan(7.8);
+    // and Emberpeak drops away to the valley more steeply than that
+    expect(steepest).toBeLessThan(terrain.ember ? 10.5 : 7.8);
   });
 
   it('lines up across the start line: the end of a lap meets the start of the next', () => {

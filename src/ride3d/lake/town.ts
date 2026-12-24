@@ -6,10 +6,10 @@
  */
 import { SQUARE } from '../../game/lakeLoop';
 import { BOX, CONE4, CONE8, CYL12, CYL8, Kit, LEAFY, pick, PRISM, rng } from '../kit';
-import type { Person } from './folk';
+import type { Person } from '../folk';
 import { hillHouse, house, Houses, TOWN_WALLS } from './houses';
 import { HARBOUR, PROMENADE } from './land';
-import type { Stage } from './stage';
+import type { Stage } from '../stage';
 
 const PAVING = '#b3ab9c';
 const KERB = '#d6cdbb';

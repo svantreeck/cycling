@@ -6,6 +6,7 @@
  * middle of a loop doesn't jump between a summit on one side and a valley on the other).
  */
 import { routeAt, type Route } from '../game/routes';
+import { emberFor, type EmberLand } from './ember/land';
 import { FALLS_HALF_M, lakeFor, type LakeLand } from './lake/land';
 import { railFor, type Rail } from './rail';
 import { riverFor, type River, type Water } from './river';
@@ -113,6 +114,8 @@ export class Terrain {
   readonly river: River | null;
   /** the lake it goes round, if it does */
   readonly lake: LakeLand | null;
+  /** the mountain it goes over, if it's Emberwood's */
+  readonly ember: EmberLand | null;
   /** where the road goes over water on a bridge, by distance along the road */
   readonly bridges: [number, number][] = [];
 
@@ -171,6 +174,7 @@ export class Terrain {
     }
 
     this.lake = lakeFor(route);
+    this.ember = emberFor(route);
     if (this.lake) this.bridges.push([this.lake.fallsD - FALLS_HALF_M - FALLS_BANK_M, this.lake.fallsD + FALLS_HALF_M + FALLS_BANK_M]);
     this.rail = railFor(route);
     for (const c of this.rail?.crossings ?? []) {
@@ -184,7 +188,8 @@ export class Terrain {
       this.viaducts.push([a, b]);
     }
     this.river = riverFor(route);
-    for (const c of this.river?.crossings ?? []) {
+    const over = [...(this.river?.crossings ?? []), ...(this.ember ? [{ d: this.ember.gorgeD }] : [])];
+    for (const c of over) {
       const high = (d: number) => {
         const p = routeAt(route, d);
         return [-3.5, 0, 3.5].some((l) => p.y - this.heightAt(p.x - p.dz * l, p.z + p.dx * l) > BRIDGE_FROM_M);
@@ -298,9 +303,10 @@ export class Terrain {
 
   /** Ground height at a point. */
   heightAt(x: number, z: number): number {
-    const road = this.lake ? this.between(x, z) : this.nearest(x, z);
+    const road = this.lake || this.ember ? this.between(x, z) : this.nearest(x, z);
     let h = this.groundAt(x, z, road);
     if (this.lake) h = this.lake.ground(x, z, h, road);
+    if (this.ember) h = this.ember.ground(x, z, h, road.dist);
     if (this.rail) h = this.railGround(this.rail, x, z, h);
     if (this.river) h = this.riverGround(this.river, x, z, h);
     for (const b of this.basins) {
@@ -387,9 +393,15 @@ export class Terrain {
     return (this.river ?? this.lake)?.water(x, z) ?? null;
   }
 
-  /** Should the ground here be drawn finer than the rest, for the river's banks or the lake's cliffs? */
+  /** on the slope between the legs of a zigzag, where the ground is steep right beside the road */
+  isZigzag(x: number, z: number) {
+    return (this.lake ?? this.ember)?.isZigzag(x, z) ?? false;
+  }
+
+  /** Should the ground here be drawn finer than the rest, for the river's banks, a zigzag, or cliffs? */
   fineAt(x: number, z: number, margin: number) {
-    if (this.lake) return this.lake.isFine(x, z, margin);
+    const own = this.lake ?? this.ember;
+    if (own) return own.isFine(x, z, margin);
     if (!this.river) return false;
     const w = this.water(x, z);
     return !!w && (w.edge < FINE_EDGE_M + margin || this.river.bridgeDist(x, z) < FINE_BRIDGE_M + margin);
@@ -408,7 +420,7 @@ export class Terrain {
     const amp = smooth((from - 10) / 160) * Math.min(300, 18 + from * 0.22);
     // the region's character shows far from the road; near it every route is the same gentle verge
     const scale = 1 + (this.route.def.scenery.hills - 1) * smooth((dist - 300) / 600);
-    const hills = amp * scale * (0.55 + 0.45 * fbm(x, z));
+    const hills = (this.ember?.hills(x, z) ?? 1) * amp * scale * (0.55 + 0.45 * fbm(x, z));
     const h = base + dip + hills;
     // past the loop, settle onto the plain so the modelled area has no edge
     const edge = Math.min(x - this.minX, this.maxX - x, z - this.minZ, this.maxZ - z);
@@ -460,7 +472,7 @@ export function* gridInSteps(t: Terrain, step: number): Steps<TerrainGrid> {
     }
   }
   const grid: TerrainGrid = { minX: t.minX, minZ: t.minZ, step, cols, rows, heights, dists, fine: new Map() };
-  if (!t.river && !t.lake) return grid;
+  if (!t.river && !t.lake && !t.ember) return grid;
   const isFine = new Set<number>();
   for (let j = 0; j < rows - 1; j++) {
     yield;

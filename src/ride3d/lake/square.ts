@@ -2,9 +2,9 @@
 import * as THREE from 'three';
 import { SQUARE } from '../../game/lakeLoop';
 import { BLOB, BOX, CONE8, cyl, CYL12, CYL8, Kit, pick, rng } from '../kit';
-import type { Person } from './folk';
+import type { Person } from '../folk';
 import { AWNINGS } from './houses';
-import type { Stage } from './stage';
+import type { Stage } from '../stage';
 import { slab, streetTree } from './town';
 
 const MID = { x: (SQUARE.x0 + SQUARE.x1) / 2, z: (SQUARE.z0 + SQUARE.z1) / 2 };

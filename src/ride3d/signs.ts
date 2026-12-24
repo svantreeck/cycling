@@ -94,7 +94,7 @@ function face(s: THREE.Shape, x0: number, y0: number, w: number, h: number) {
   return g;
 }
 
-function picture(w: number, h: number, draw: (g: CanvasRenderingContext2D) => void) {
+export function picture(w: number, h: number, draw: (g: CanvasRenderingContext2D) => void) {
   const c = document.createElement('canvas');
   c.width = Math.round(w);
   c.height = Math.round(h);
@@ -107,7 +107,7 @@ function picture(w: number, h: number, draw: (g: CanvasRenderingContext2D) => vo
 }
 
 /** Write a line as big as `px`, or smaller if it wouldn't fit in `w`. */
-function write(g: CanvasRenderingContext2D, text: string, x: number, y: number, px: number, w: number, weight: number, color: string) {
+export function write(g: CanvasRenderingContext2D, text: string, x: number, y: number, px: number, w: number, weight: number, color: string) {
   g.font = `${weight} ${px}px ${FONT}`;
   const wide = g.measureText(text).width;
   if (wide > w) g.font = `${weight} ${(px * w) / wide}px ${FONT}`;

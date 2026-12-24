@@ -2,7 +2,7 @@
 import { FOOT, TOP } from '../../game/lakeLoop';
 import { routeAt } from '../../game/routes';
 import { BOX, Kit, pick, rng, ROCK } from '../kit';
-import type { Stage } from './stage';
+import type { Stage } from '../stage';
 import { WALL_FROM, WALL_L, WALL_THICK_M, WALL_TO, wallSide } from './wall';
 
 const WALL = ['#fff4de', '#f3e6cc', '#fffaf0'];

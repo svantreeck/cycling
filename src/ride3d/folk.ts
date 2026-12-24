@@ -3,8 +3,8 @@
  * moved.
  */
 import * as THREE from 'three';
-import { pick, rng } from '../kit';
-import { TALL_M, Weebles, WIDE } from '../weeble';
+import { pick, rng } from './kit';
+import { TALL_M, Weebles, WIDE } from './weeble';
 
 const SHIRTS = ['#e8483f', '#2f7fd0', '#f2b632', '#3f9d5b', '#f6f1e4', '#8a4fb0', '#f08a3c', '#2fb0a8', '#e87aa4', '#39435c'];
 

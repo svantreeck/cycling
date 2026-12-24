@@ -6,7 +6,7 @@ import type { RoadBridges } from '../roadBridges';
 import { Sweep } from '../sweep';
 import { waterMaterial, waterSurface } from '../water';
 import { FALLS_HALF_M, RIVER_M } from './land';
-import type { Stage } from './stage';
+import type { Stage } from '../stage';
 
 /** the lake's water is drawn this far past its edge, into the bank (m) */
 const UNDER_BANK_M = 6;

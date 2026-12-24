@@ -8,7 +8,7 @@ import { buildBoats } from './boats';
 import { buildCliffs, buildFalls, buildWater } from './falls';
 import { buildSquare } from './square';
 import type { Steps } from '../steps';
-import { Stage, type StageOpts } from './stage';
+import { Stage, type StageOpts } from '../stage';
 import { buildTown } from './town';
 import { buildZigzag } from './zigzag';
 

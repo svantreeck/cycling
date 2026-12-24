@@ -1,30 +1,33 @@
-/** What the parts of the lake route's scenery (town, beach, falls, boats) are built with, and put into. */
+/** What the parts of a route's own scenery (a town, a beach, a ski village) are built with, and put into. */
 import * as THREE from 'three';
-import { routeAt, type Route } from '../../game/routes';
-import { asLight, WINDOW } from '../lights';
-import type { Reflections } from '../reflections';
-import type { Terrain } from '../terrain';
-import type { Clock } from '../water';
+import { routeAt, type Route } from '../game/routes';
+import { asLight, WINDOW } from './lights';
+import type { Kit } from './kit';
+import type { Reflections } from './reflections';
+import type { Terrain } from './terrain';
+import type { Clock } from './water';
 import { Folk, type Person } from './folk';
-import type { Houses } from './houses';
-import type { LakeLand } from './land';
+import type { Houses } from './lake/houses';
+import type { LakeLand } from './lake/land';
 
-export interface StageOpts {
+export interface StageBase {
   route: Route;
   terrain: Terrain;
-  lake: LakeLand;
   dusk: boolean;
   low: boolean;
   reflections?: Reflections;
   /** height of the ground as drawn */
   ground: (x: number, z: number) => number;
 }
+export interface StageOpts extends StageBase {
+  lake: LakeLand;
+}
 
 /** windowsills, doors and shutters are left out beyond this, and on low graphics sooner (m) */
 const FINE_M = 300;
 const FINE_LOW_M = 170;
 
-export class Stage {
+export class Stage<O extends StageBase = StageOpts> {
   readonly group = new THREE.Group();
   readonly clock: Clock = { value: 0 };
   /** both sides of its faces are drawn, for sails, awnings and railings */
@@ -41,7 +44,7 @@ export class Stage {
   private textures: THREE.Texture[] = [];
   private fineM: number;
 
-  constructor(readonly o: StageOpts) {
+  constructor(readonly o: O) {
     this.fineM = o.low ? FINE_LOW_M : FINE_M;
   }
 
@@ -81,6 +84,22 @@ export class Stage {
     if (this.o.low) f.setLow();
     this.folk.push(f);
     this.group.add(f.group);
+  }
+
+  /** The same small thing in many places. */
+  many(kit: Kit, at: THREE.Matrix4[], { casts = true, mat = this.closed }: { casts?: boolean; mat?: THREE.Material } = {}) {
+    const one = kit.build(mat);
+    if (!one || !at.length) return null;
+    const mesh = new THREE.InstancedMesh(one.geometry, mat, at.length);
+    at.forEach((m, i) => mesh.setMatrixAt(i, m));
+    mesh.computeBoundingSphere();
+    this.put(mesh, { casts });
+    return mesh;
+  }
+
+  /** a texture to throw away with the rest */
+  keep(tex: THREE.Texture) {
+    this.textures.push(tex);
   }
 
   /** a picture drawn on a canvas */

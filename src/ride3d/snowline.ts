@@ -66,13 +66,13 @@ if (up > 0.35) {
   float wob = ragged(vWhere.xz, 70.0, away);
   float wob2 = ragged(vWhere.zx + 311.0, 38.0, away);
   // heath creeps into the grass in patches, and thickens
-  diffuseColor.rgb = mix(diffuseColor.rgb, uBare * (0.94 + 0.3 * wob2), 0.86 * smoothstep(0.53, 0.72, up + wob * 0.3));
-  float crag = smoothstep(0.56, 0.68, vSteep + wob2 * 0.7) * smoothstep(0.6, 0.9, up);
+  diffuseColor.rgb = mix(diffuseColor.rgb, uBare * (0.94 + 0.3 * wob2), 0.86 * smoothstep(0.49, 0.68, up + wob * 0.3));
+  float crag = smoothstep(0.56, 0.68, vSteep + wob2 * 0.7) * smoothstep(0.56, 0.84, up);
   diffuseColor.rgb = mix(diffuseColor.rgb, uCrag * (0.95 + 0.4 * wob), crag);
   // crisper close by, where a soft edge would look out of focus
   float soft = mix(0.004, 0.02, smoothstep(20.0, 500.0, away));
   // snow lies in the hollows first, with a clean edge, and only thinly on the crags
-  float lies = smoothstep(0.885 - soft, 0.885 + soft, up + wob * 0.24 + wob2 * 0.08 - 0.3 * max(0.0, vSteep - 0.3) * (1.0 - smoothstep(1.2, 1.8, up)));
+  float lies = smoothstep(0.8 - soft, 0.8 + soft, up + wob * 0.24 + wob2 * 0.08 - 0.3 * max(0.0, vSteep - 0.3) * (1.0 - smoothstep(1.2, 1.8, up)));
   diffuseColor.rgb = mix(diffuseColor.rgb, uSnow, lies * (1.0 - 0.8 * crag * (1.0 - smoothstep(1.15, 1.75, up + wob * 1.6))) * 0.97);
 }`,
     ],

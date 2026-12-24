@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { climbLeft, climbStats, elevationAhead, facingAt, getRoute, lapPos, lapsDone, nextSegment, ROUTE_IDS, routeAt, segmentsOf } from './routes';
+import { BENDS, EMBER_AT, SWITCHBACKS_AT } from './emberLoop';
 import { LAKE_AT, lakeD, SQUARE } from './lakeLoop';
+import type { Route } from './routes';
 
 describe('routes', () => {
   it.each(ROUTE_IDS)('%s is a closed loop: the path and the height both come back to the start', (id) => {
@@ -70,15 +72,15 @@ describe('routes', () => {
     const ember = getRoute('emberwood');
     expect(valley.lengthM).toBe(10_000);
     expect(rolling.lengthM).toBe(15_000);
-    expect(ember.lengthM).toBe(14_000);
+    expect(ember.lengthM).toBeGreaterThan(16_500);
+    expect(ember.lengthM).toBeLessThan(17_500);
     // flat: no climb, gentle gradients
     expect(segmentsOf(valley, 'climb')).toHaveLength(0);
     expect(Math.max(...valley.grades.map(Math.abs))).toBeLessThan(1.5);
-    // Emberpeak: over 3 km at about 6%
+    // Emberpeak: 6 km at 5%
     const peak = climbStats(ember, segmentsOf(ember, 'climb')[0]);
-    expect(peak.lengthM).toBeGreaterThan(3000);
-    expect(peak.avgGrade).toBeGreaterThan(5);
-    expect(peak.avgGrade).toBeLessThan(8);
+    expect(peak.lengthM).toBe(6000);
+    expect(peak.avgGrade).toBeCloseTo(5, 1);
     // the rollers: no long climb, but eight short hills steep enough to work on, with easy road after each
     expect(segmentsOf(rolling, 'climb')).toHaveLength(0);
     const hills: [number, number][] = [];
@@ -104,10 +106,10 @@ describe('routes', () => {
     expect(rolling.ascentM).toBeGreaterThan(valley.ascentM * 2);
   });
 
-  it('keeps every time ever saved under its id, but starts the rollers afresh on their new hills', () => {
+  it('keeps every time ever saved under its id, but starts the rollers and Emberwood afresh on their new hills', () => {
     const ids = (id: 'valley' | 'rolling' | 'emberwood' | 'lake') => [...getRoute(id).segments, getRoute(id).lap].map((s) => s.id);
     expect(ids('valley')).toEqual(['valley:sprint:millrace-straight', 'valley:sprint:ferry-lane', 'valley:sprint:reedbank-sprint', 'valley:lap']);
-    expect(ids('emberwood')).toEqual(['emberwood:emberpeak', 'emberwood:sprint:cinder-straight', 'emberwood:lap']);
+    expect(ids('emberwood')).toEqual(['emberwood-2:emberpeak', 'emberwood-2:sprint:cinder-straight', 'emberwood-2:lap']);
     expect(ids('lake')).toEqual(['lake:cascade-climb', 'lake:sprint:beach-parade', 'lake:sprint:harbour-street', 'lake:lap']);
     for (const id of ids('rolling')) expect(id).toMatch(/^rolling-2:/);
   });
@@ -121,11 +123,12 @@ describe('routes', () => {
 
   it('finds the climb ahead, across the finish line too', () => {
     const r = getRoute('emberwood');
-    expect(nextSegment(r, 1000, 'climb')).toMatchObject({ on: false, toStartM: 2450 });
+    const { foot, top } = EMBER_AT;
+    expect(nextSegment(r, 1000, 'climb')).toMatchObject({ on: false, toStartM: foot - 1000 });
     expect(nextSegment(r, 5000, 'climb')?.on).toBe(true);
-    expect(nextSegment(r, 5000, 'climb')?.progress).toBeCloseTo((5000 - 3450) / 3450, 3);
+    expect(nextSegment(r, 5000, 'climb')?.progress).toBeCloseTo((5000 - foot) / 6000, 3);
     // past the summit: the next one is on the next lap
-    expect(nextSegment(r, 8000, 'climb')?.toStartM).toBe(14_000 - 8000 + 3450);
+    expect(nextSegment(r, top + 100, 'climb')?.toStartM).toBe(r.lengthM - top - 100 + foot);
     expect(nextSegment(getRoute('valley'), 0, 'climb')).toBeNull();
   });
 
@@ -165,17 +168,54 @@ describe('sprints', () => {
   });
 });
 
+/** how far the road turns between two distances, in degrees, right positive */
+function turnOf(r: Route, from: number, to: number) {
+  let sum = 0;
+  for (let d = from; d < to; d += 1) {
+    const [a, b] = [routeAt(r, d), routeAt(r, d + 1)];
+    sum += Math.asin(a.dx * b.dz - a.dz * b.dx);
+  }
+  return (sum * 180) / Math.PI;
+}
+
+describe('Emberpeak', () => {
+  const r = getRoute('emberwood');
+  const { foot, top } = EMBER_AT;
+
+  it('is steady enough to hold one power all the way, and a little steeper in the second half', () => {
+    const over = (a: number, b: number) => ((routeAt(r, b).y - routeAt(r, a).y) / (b - a)) * 100;
+    for (let d = foot + 150; d < top - 250; d += 50) expect(routeAt(r, d).grade, `at ${d} m`).toBeGreaterThan(4);
+    for (let d = foot; d < top; d += 50) expect(routeAt(r, d).grade, `at ${d} m`).toBeLessThan(6);
+    const [first, second] = [over(foot, foot + 3000), over(foot + 3000, top)];
+    expect(second - first).toBeGreaterThan(0.5);
+    expect(second - first).toBeLessThan(1.5);
+  });
+
+  it('has two sets of switchbacks, of four hairpins each', () => {
+    expect(BENDS).toHaveLength(8);
+    BENDS.forEach((d, i) => {
+      expect(Math.abs(turnOf(r, d - 40, d + 40)), `bend ${i + 1}`).toBeGreaterThan(150);
+      const [a, b] = SWITCHBACKS_AT[i < 4 ? 0 : 1];
+      expect(d).toBeGreaterThan(a);
+      expect(d).toBeLessThan(b);
+      expect(d).toBeGreaterThan(foot);
+      expect(d).toBeLessThan(top);
+    });
+    // left and right by turns
+    for (const i of [1, 2, 3, 5, 6, 7]) expect(turnOf(r, BENDS[i] - 40, BENDS[i] + 40) * turnOf(r, BENDS[i - 1] - 40, BENDS[i - 1] + 40)).toBeLessThan(0);
+  });
+
+  it('has 3 km to warm up in first, the village on the level at the top, and a way down that is never too steep', () => {
+    expect(foot).toBeGreaterThan(2800);
+    for (let d = 0; d < foot - 50; d += 50) expect(Math.abs(routeAt(r, d).grade)).toBeLessThan(2);
+    for (let d = top + 20; d < top + 500; d += 20) expect(Math.abs(routeAt(r, d).grade)).toBeLessThan(0.3);
+    expect(Math.min(...r.grades)).toBeGreaterThan(-7);
+  });
+});
+
 describe('the lake', () => {
   const r = getRoute('lake');
-  /** how far the road turns between two distances, in degrees, right positive */
-  const turned = (from: number, to: number) => {
-    let sum = 0;
-    for (let d = from; d < to; d += 1) {
-      const [a, b] = [routeAt(r, d), routeAt(r, d + 1)];
-      sum += Math.asin(a.dx * b.dz - a.dz * b.dx);
-    }
-    return (sum * 180) / Math.PI;
-  };
+  const turned = (from: number, to: number) => turnOf(r, from, to);
 
   it('is a lap of under 12 km', () => {
     expect(r.lengthM).toBeGreaterThan(11_500);

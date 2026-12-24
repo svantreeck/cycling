@@ -70,9 +70,9 @@ export const CHARACTER: Record<RouteId, { horizon: HorizonKind; /** forest at th
 /** 0…1: how far evergreens have taken over from the autumn trees */
 export const evergreen = (up: number) => Math.max(0, Math.min(1, (up - 0.45) / 0.2));
 /** 0…1: how bare the ground is */
-export const bareness = (up: number) => smooth((up - 0.5) / 0.28);
+export const bareness = (up: number) => smooth((up - 0.46) / 0.28);
 /** 0…1: how snowy it is */
-export const snowiness = (up: number) => smooth((up - 0.78) / 0.2);
+export const snowiness = (up: number) => smooth((up - 0.7) / 0.18);
 /** the share of trees that still grow there */
 export const treeShare = (up: number) => 1 - 0.72 * smooth((up - 0.5) / 0.45);
 /** how tall they grow, 1 = full height */

@@ -7,10 +7,10 @@ import { routeAt } from '../../game/routes';
 import { BLOB, BOX, CONE8, CYL8, Kit, pick, PRISM, rng } from '../kit';
 import { Sweep } from '../sweep';
 import { boat, HULLS, sailingBoat } from './boats';
-import type { Person } from './folk';
+import type { Person } from '../folk';
 import { AWNINGS, house, Houses } from './houses';
 import { HOTELS_HALF_M } from './land';
-import type { Stage } from './stage';
+import type { Stage } from '../stage';
 
 const BRIGHT = ['#e8483f', '#2f7fd0', '#f2b632', '#2fb0a8', '#e87aa4', '#f08a3c'];
 const PASTEL = ['#f6d9c0', '#f4e3b4', '#cfe3df', '#f2c9c4', '#dfe6c8', '#fbf3e2'];

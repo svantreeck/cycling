@@ -699,7 +699,7 @@ function plannedZoneSec(steps: Step[]): number[] {
 }
 
 /** about how long the mountain takes, for the days after it (s) */
-const MOUNTAIN_CLIMB_SEC = 25 * 60;
+const MOUNTAIN_CLIMB_SEC = 35 * 60;
 
 export interface ForecastDay {
   /** midday on that day (local time) */

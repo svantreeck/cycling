@@ -10,7 +10,8 @@
  * the distance ridden: it wraps around the loop, so d keeps growing lap after lap.
  */
 
-import { bump, plateau } from './ease';
+import { plateau } from './ease';
+import { EMBER_AT, EMBER_LINE, emberDescent, emberGrade } from './emberLoop';
 import { LAKE_AT, LAKE_LINE, lakeDescent, lakeGrade } from './lakeLoop';
 import { resample, type RoadLine } from './roadLine';
 import type { Segment, SegmentKind } from './segments';
@@ -167,31 +168,20 @@ export const ROUTE_DEFS: Record<RouteId, RouteDef> = {
     id: 'emberwood',
     name: 'Emberwood Peaks',
     region: 'The Ember Highlands',
-    blurb: 'Forest roads and one big climb: Emberpeak, 3.3 km at about 6%, with a kick near the top.',
-    lengthM: 14_000,
-    grade: (d) =>
-      1.4 * Math.sin((d / 14_000) * Math.PI * 2 * 13) +
-      0.9 * Math.sin((d / 14_000) * Math.PI * 2 * 5 + 2) +
-      // Emberpeak
-      6.0 * plateau(d, 3400, 6800, 350) +
-      3.2 * bump(d, 6000, 260) -
-      // the descent
-      7.6 * plateau(d, 7000, 9600, 300) +
-      // two rollers before the line
-      4.5 * bump(d, 11_300, 220) -
-      4.5 * bump(d, 11_900, 220) +
-      3.5 * bump(d, 12_700, 180) -
-      3.5 * bump(d, 13_150, 180),
-    path: [
-      [2, 0.14, 1.1],
-      [3, 0.1, 2.6],
-      [5, 0.03, 0.9],
-    ],
+    blurb: 'One long climb: Emberpeak, 6 km at a steady 5%, through the forest and up two sets of switchbacks to a ski village in the snow.',
+    lengthM: EMBER_LINE.lengthM,
+    grade: emberGrade,
+    closing: emberDescent,
+    path: EMBER_LINE,
+    // hairpins
+    stepM: 2.5,
     segments: [
-      { kind: 'climb', name: 'Emberpeak', startM: 3450, endM: 6900 },
+      { kind: 'climb', name: 'Emberpeak', startM: EMBER_AT.foot, endM: EMBER_AT.top },
       // a run-in towards the line
-      { kind: 'sprint', name: 'Cinder Straight', startM: 13_300, endM: 13_600 },
+      { kind: 'sprint', name: 'Cinder Straight', startM: EMBER_AT.sprint, endM: EMBER_AT.sprint + 300 },
     ],
+    // since its climb became nearly twice as long
+    edition: 2,
     baseAltM: 220,
     scenery: { hills: 1.6 },
   },

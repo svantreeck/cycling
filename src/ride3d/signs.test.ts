@@ -22,6 +22,6 @@ describe.each(ROUTE_IDS)('%s', (id) => {
 it('gives the length and gradient at the foot of a climb, and the height at the top', () => {
   const [foot, top] = gatesFor(getRoute('emberwood')).filter((g) => g.kind === 'climb' || g.kind === 'summit');
   expect(foot).toMatchObject({ title: 'Emberpeak' });
-  expect(foot.sub).toMatch(/^3\.5 km at \d\.\d%$/);
+  expect(foot.sub).toMatch(/^6\.0 km at 5\.0%$/);
   expect(top.sub).toMatch(/^Emberpeak · \d+ m$/);
 });

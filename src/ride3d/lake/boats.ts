@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { FALLS, lakeD, SQUARE } from '../../game/lakeLoop';
 import { routeAt } from '../../game/routes';
 import { BOX, CONE4, CONE8, CYL12, CYL8, Kit, pick, rng } from '../kit';
-import type { Stage } from './stage';
+import type { Stage } from '../stage';
 
 export const HULLS = ['#ffffff', '#2f5f8a', '#b8432f', '#f1e6cc', '#3f7a68', '#7a4a32', '#e8b23a'];
 const SAILS = ['#d9483b', '#e8b23a', '#2f7fb0', '#e07a4a', '#2fb0a8'];

@@ -6,6 +6,7 @@
  * each one outwards or along the road until it fits: clear of every stretch of road (a loop can pass close by on
  * another side) and of the landmarks already placed. No three.js here, so the placement can be tested.
  */
+import { BENDS, EMBER_AT, KM_BOARDS } from '../game/emberLoop';
 import { LAKE_AT, LAKE_LINE } from '../game/lakeLoop';
 import { lapPos, routeAt, segmentsOf, type Route, type RouteId } from '../game/routes';
 import { KIND_ORDER, SEGMENT_KINDS } from '../game/segments';
@@ -89,6 +90,8 @@ export interface RouteScenery {
   avenues: [number, number][];
   /** lanterns up the climbs */
   lanterns: boolean;
+  /** where there are signs beside the climb: no lantern stands in front of one */
+  signs?: number[];
   balloons: number;
   flocks: number;
   /** stretches with sights of their own, where there's no need for a landmark */
@@ -244,73 +247,77 @@ export const SCENERY: Record<RouteId, RouteScenery> = {
     balloons: 5,
     flocks: 3,
   },
-  // forest highlands: cabins, campsites, sawmills, deer, fire lookouts, lakes, a keep near the summit and lanterns up
-  // Emberpeak
+  // forest highlands: cabins, campsites, sawmills, deer and fire lookouts in the woods, a chapel and a keep above them,
+  // and lanterns up Emberpeak. The switchbacks, the gorge and the ski village have scenery of their own (ember/scene.ts)
   emberwood: {
     points: [
-      { kind: 'cafe', d: 350, side: -1, off: 26 },
-      { kind: 'cabins', d: 900, side: 1, off: 32 },
-      { kind: 'deer', d: 1300, side: -1, off: 38 },
-      { kind: 'pond', d: 1700, side: -1, off: 95, size: 42 },
-      { kind: 'sawmill', d: 2150, side: 1, off: 34 },
-      { kind: 'lookout', d: 2600, side: 1, off: 20 },
-      { kind: 'village', d: 3150, side: -1, off: 48 },
-      { kind: 'campsite', d: 3750, side: 1, off: 32 },
-      { kind: 'cabins', d: 4300, side: 1, off: 32 },
-      { kind: 'deer', d: 4900, side: -1, off: 38 },
-      { kind: 'lookout', d: 5500, side: -1, off: 20 },
-      { kind: 'observatory', d: 6150, side: 1, off: 28 },
-      { kind: 'chapel', d: 6550, side: -1, off: 26 },
-      { kind: 'castle', d: 7150, side: 1, off: 60 },
-      { kind: 'sawmill', d: 7700, side: -1, off: 34 },
-      { kind: 'pond', d: 8200, side: -1, off: 105, size: 52 },
-      { kind: 'campsite', d: 8700, side: 1, off: 32 },
-      { kind: 'cabins', d: 9300, side: 1, off: 32 },
-      { kind: 'deer', d: 9800, side: -1, off: 38 },
-      { kind: 'stones', d: 10_300, side: -1, off: 30 },
-      { kind: 'chapel', d: 10_750, side: 1, off: 26 },
-      { kind: 'lookout', d: 11_200, side: 1, off: 20 },
-      { kind: 'campsite', d: 11_650, side: -1, off: 32 },
-      { kind: 'pond', d: 12_000, side: 1, off: 85, size: 34 },
-      { kind: 'deer', d: 12_500, side: -1, off: 38 },
-      { kind: 'cabins', d: 13_000, side: -1, off: 32 },
-      { kind: 'cafe', d: 13_400, side: 1, off: 26 },
-      { kind: 'sawmill', d: 13_850, side: -1, off: 34 },
+      { kind: 'cafe', d: 300, side: -1, off: 26 },
+      { kind: 'cabins', d: 620, side: -1, off: 32 },
+      { kind: 'pond', d: 1000, side: 1, off: 130, size: 62 },
+      { kind: 'sawmill', d: 1350, side: -1, off: 34 },
+      { kind: 'horses', d: 1700, side: 1, off: 38 },
+      { kind: 'village', d: 2150, side: -1, off: 48 },
+      { kind: 'chapel', d: 2650, side: 1, off: 26 },
+      { kind: 'campsite', d: 3120, side: -1, off: 32 },
+      { kind: 'sawmill', d: 3420, side: 1, off: 34 },
+      { kind: 'cabins', d: 3650, side: -1, off: 32 },
+      { kind: 'lookout', d: 5480, side: -1, off: 20 },
+      { kind: 'deer', d: 5760, side: 1, off: 38 },
+      { kind: 'cabins', d: 6380, side: -1, off: 32 },
+      { kind: 'abbey', d: 6560, side: 1, off: 34 },
+      { kind: 'observatory', d: 8180, side: 1, off: 28 },
+      { kind: 'castle', d: 10_050, side: -1, off: 60 },
+      { kind: 'chapel', d: 10_450, side: 1, off: 26 },
+      { kind: 'lookout', d: 10_850, side: -1, off: 20 },
+      { kind: 'stones', d: 11_250, side: 1, off: 30 },
+      { kind: 'deer', d: 11_650, side: -1, off: 38 },
+      { kind: 'cabins', d: 12_050, side: 1, off: 32 },
+      { kind: 'sawmill', d: 12_450, side: -1, off: 34 },
+      { kind: 'campsite', d: 12_850, side: 1, off: 32 },
+      { kind: 'lookout', d: 13_250, side: 1, off: 20 },
+      { kind: 'pond', d: 13_650, side: 1, off: 110, size: 44 },
+      { kind: 'cabins', d: 14_050, side: -1, off: 32 },
+      { kind: 'sheep', d: 14_450, side: 1, off: 44 },
+      { kind: 'village', d: 14_900, side: 1, off: 48 },
+      { kind: 'horses', d: 15_300, side: -1, off: 38 },
+      { kind: 'chapel', d: 15_700, side: 1, off: 26 },
+      { kind: 'campsite', d: 16_100, side: -1, off: 32 },
+      { kind: 'cafe', d: 16_450, side: 1, off: 26 },
+      { kind: 'sawmill', d: 16_800, side: -1, off: 34 },
       // between those, placed after them so they keep their spots
-      { kind: 'sawmill', d: 620, side: -1, off: 34 },
-      { kind: 'deer', d: 1150, side: 1, off: 38 },
-      { kind: 'campsite', d: 1520, side: 1, off: 32 },
-      { kind: 'lookout', d: 1900, side: 1, off: 20 },
-      { kind: 'chapel', d: 2400, side: -1, off: 26 },
-      { kind: 'deer', d: 2880, side: 1, off: 38 },
-      { kind: 'horses', d: 3430, side: 1, off: 38 },
-      { kind: 'cabins', d: 3520, side: -1, off: 32 },
-      { kind: 'sawmill', d: 4050, side: -1, off: 34 },
-      { kind: 'campsite', d: 4600, side: -1, off: 32 },
-      { kind: 'cabins', d: 5150, side: 1, off: 32 },
-      { kind: 'abbey', d: 5250, side: -1, off: 34 },
-      { kind: 'campsite', d: 5820, side: 1, off: 32 },
-      { kind: 'deer', d: 5870, side: -1, off: 38 },
-      { kind: 'sheep', d: 6480, side: 1, off: 44 },
-      { kind: 'cabins', d: 6900, side: -1, off: 32 },
-      { kind: 'lookout', d: 7450, side: 1, off: 20 },
-      { kind: 'chapel', d: 7980, side: 1, off: 26 },
-      { kind: 'stones', d: 8480, side: 1, off: 30 },
-      { kind: 'lookout', d: 9030, side: -1, off: 20 },
-      { kind: 'sawmill', d: 9020, side: 1, off: 34 },
-      { kind: 'campsite', d: 9560, side: -1, off: 32 },
-      { kind: 'sheep', d: 10_050, side: 1, off: 44 },
-      { kind: 'cabins', d: 10_560, side: -1, off: 32 },
-      { kind: 'sawmill', d: 11_000, side: -1, off: 34 },
-      { kind: 'village', d: 11_580, side: 1, off: 48 },
-      { kind: 'lookout', d: 12_350, side: 1, off: 20 },
-      { kind: 'campsite', d: 12_780, side: 1, off: 32 },
-      { kind: 'horses', d: 120, side: 1, off: 38 },
+      { kind: 'deer', d: 830, side: -1, off: 38 },
+      { kind: 'lookout', d: 1550, side: 1, off: 20 },
+      { kind: 'campsite', d: 1900, side: -1, off: 32 },
+      { kind: 'deer', d: 2400, side: 1, off: 38 },
+      { kind: 'sheep', d: 2850, side: -1, off: 44 },
+      { kind: 'stones', d: 10_260, side: 1, off: 30 },
+      { kind: 'cabins', d: 11_100, side: -1, off: 32 },
+      { kind: 'campsite', d: 11_850, side: 1, off: 32 },
+      { kind: 'deer', d: 12_650, side: 1, off: 38 },
+      { kind: 'chapel', d: 13_450, side: -1, off: 26 },
+      { kind: 'sawmill', d: 14_250, side: 1, off: 34 },
+      { kind: 'lookout', d: 15_100, side: -1, off: 20 },
+      { kind: 'cabins', d: 15_500, side: 1, off: 32 },
+      { kind: 'deer', d: 15_900, side: 1, off: 38 },
+      { kind: 'horses', d: 16_640, side: 1, off: 38 },
+      // down in the valley, to look out over from the climb
+      { kind: 'pond', d: 6500, side: 1, off: 760, size: 150 },
+      { kind: 'village', d: 5300, side: 1, off: 560 },
+      { kind: 'farm', d: 7100, side: 1, off: 800 },
+      { kind: 'village', d: 8000, side: 1, off: 900 },
+      { kind: 'farm', d: 8300, side: 1, off: 700 },
     ],
     avenues: [],
     lanterns: true,
-    balloons: 3,
+    signs: [...BENDS, ...KM_BOARDS.map((b) => b.d)],
+    balloons: 4,
     flocks: 4,
+    // the lower switchbacks; the gorge; the upper ones, and on over the snow and through the village
+    sights: [
+      [3800, 5400],
+      [5900, 6250],
+      [6700, EMBER_AT.top + 700],
+    ],
   },
   // farms and vines above the lake; all on the left, so the water stays in view
   lake: {
@@ -403,6 +410,7 @@ export function planLandmarks(route: Route, terrain: Terrain, specs = SCENERY[ro
         if ((terrain.rail?.nearest(x, z)?.dist ?? Infinity) < r + RAIL_CLEAR_M) continue;
         if ((terrain.water(x, z)?.edge ?? Infinity) < r + RIVER_CLEAR_M) continue;
         if (terrain.river && terrain.river.bridgeDist(x, z) < r + BRIDGE_CLEAR_M) continue;
+        if (terrain.ember?.isKept(x, z, r) || terrain.ember?.isZigzag(x, z, r)) continue;
         if (out.some((o) => Math.hypot(o.x - x, o.z - z) < o.r + r + 6)) continue;
         // the lowest ground under it; a pond's water sits at the middle height round its rim, for the least digging
         const ring: number[] = [];

@@ -1153,10 +1153,12 @@ export class Landmarks {
     const r = this.o.route;
     const k = new Kit();
     const g = new Kit();
-    if (SCENERY[r.id].lanterns)
+    const { lanterns, signs = [] } = SCENERY[r.id];
+    if (lanterns)
       for (const c of segmentsOf(r, 'climb')) {
         let i = 0;
         for (let d = c.startM + 40; d < c.endM - 20; d += 55, i++) {
+          if (signs.some((s) => d > s - 34 && d < s + 6)) continue;
           const l = i % 2 ? 5.2 : -5.2;
           const v = this.verge(d, l);
           k.push(v.x, v.y, v.z, v.ry);
