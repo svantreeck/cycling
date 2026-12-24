@@ -1,5 +1,5 @@
 import { RAMP_TEST, WORKOUTS } from '../game/challenges';
-import { getRoute } from '../game/routes';
+import { getRoute, routeAt } from '../game/routes';
 import { SEGMENT_KINDS } from '../game/segments';
 import { finishRun } from './finishRun';
 import { defaultProfile, type Profile } from './persistence';
@@ -40,14 +40,33 @@ describe('riding, one reading at a time', () => {
     expect(before).toEqual(copy);
   });
 
-  it('pauses after 5 s without pedalling: the clock and the bike stop, until the rider starts again', () => {
+  it('coasts when the rider stops pedalling, then pauses until they start again', () => {
     const moving = ride(30, 200);
-    const stopped = ride(10, 0, { cadence: 0, from: moving });
+    const coasting = ride(10, 0, { cadence: 0, from: moving });
+    expect(coasting.ride.paused).toBe(false);
+    expect(coasting.kph).toBeGreaterThan(15);
+    expect(coasting.kph).toBeLessThan(moving.kph);
+    const stopped = ride(120, 0, { cadence: 0, from: coasting });
     expect(stopped.ride.paused).toBe(true);
     expect(stopped.rolling.mps).toBe(0);
-    expect(stopped.ride.elapsedSec).toBe(moving.ride.elapsedSec + 4);
     const again = ride(5, 200, { from: stopped });
     expect(again.ride).toMatchObject({ paused: false, elapsedSec: stopped.ride.elapsedSec + 5 });
+  });
+
+  it('pauses after 5 s when the bike has hardly got going', () => {
+    const crawl = ride(2, 60);
+    const stopped = ride(10, 0, { cadence: 0, from: crawl });
+    expect(stopped.ride.paused).toBe(true);
+    expect(stopped.ride.elapsedSec).toBe(crawl.ride.elapsedSec + 4);
+  });
+
+  it('coasts all the way down a mountain', () => {
+    const route = getRoute('emberwood');
+    const down = Array.from({ length: Math.floor(route.lengthM / 50) }, (_, i) => i * 50).find((d) => [0, 200, 400, 600, 800].every((x) => routeAt(route, d + x).grade < -3))!;
+    let a = { ride: { ...newRide('emberwood', START), routeD: down, lastT: 0 }, profile: defaultProfile(), rolling: { mps: 10, lastT: 0 } } as Advance;
+    a = ride(60, 0, { cadence: 0, from: a });
+    expect(a.ride.paused).toBe(false);
+    expect(a.kph).toBeGreaterThan(35);
   });
 
   it("a stop doesn't cancel the lap: its clock runs on, even if the trainer goes quiet meanwhile", () => {

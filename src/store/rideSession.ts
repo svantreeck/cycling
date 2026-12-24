@@ -18,8 +18,10 @@ import { zoneFor } from '../game/zones';
 import type { TrackPoint } from '../strava/track';
 import type { Profile, RideSummary } from './persistence';
 
-/** stopped pedalling for this long: the ride pauses */
-const IDLE_PAUSE_MS = 5000;
+/** stopped pedalling for this long: the ride pauses, once the bike has all but stopped too */
+export const IDLE_PAUSE_MS = 5000;
+/** faster than this (m/s, about 7 mph), a bike whose rider isn't pedalling is coasting, not stopped */
+const COASTING_MPS = 3;
 /** a longer gap between readings (a Bluetooth hiccup) counts as this much */
 const MAX_DT_MS = 5000;
 /** rides shorter than this aren't kept */
@@ -142,11 +144,12 @@ export function advanceRide(ride: LiveRide, profile: Profile, before: Rolling, {
   const dtMs = gapMs(sample.t, ride.lastT);
   const dt = dtMs / 1000;
   const idleMs = sample.power <= 0 && sample.cadence <= 0 ? ride.idleMs + dtMs : 0;
-  const paused = idleMs >= IDLE_PAUSE_MS;
+  // over a crest and down the other side there's no need to pedal, so it's only a stop once the speed has gone
+  const paused = idleMs >= IDLE_PAUSE_MS && rolling.mps < COASTING_MPS;
   const moving = !paused && dtMs > 0;
   // a stop costs lap time, however long the trainer goes quiet for
   const sinceMs = ride.lastT == null ? 0 : Math.max(0, sample.t - ride.lastT);
-  const stoppedMs = paused ? sinceMs : ride.paused ? sinceMs - dtMs : 0;
+  const stoppedMs = paused ? sinceMs : ride.idleMs >= IDLE_PAUSE_MS ? sinceMs - dtMs : 0;
   const quests = stoppedFor(ride.quests, stoppedMs / 1000);
   const still = { ...ride, lastT: sample.t, idleMs, paused, quests, ...(simulated && { simulated }) };
   const base = { rolling, kph: rolling.mps * 3.6, dtMs, moving };
