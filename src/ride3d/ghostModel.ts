@@ -1,4 +1,4 @@
-/** The ghost's body: your rider and bike, see-through, without the glow, wings and sparkles. */
+/** The ghost's body: your rider and bike, see-through, without the glow, wings, sparkles and trail. */
 import * as THREE from 'three';
 import type { Look } from '../game/look';
 import { RiderModel } from './rider';
@@ -32,7 +32,8 @@ export class GhostModel {
         mat.transparent = true;
         mat.opacity = 0;
         mat.color.lerp(PALE, PALE_SHARE);
-        mat.emissive.copy(GLOW);
+        // wheels of light are lit already
+        mat.emissive?.copy(GLOW);
         this.materials.add(mat);
       }
       m.renderOrder = 2;

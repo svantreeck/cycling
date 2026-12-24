@@ -26,7 +26,7 @@ const SECTIONS: { value: Section; label: string }[] = [
 const PARTS: Partial<Record<Section, Slot[]>> = {
   bike: ['frame', 'front', 'rear', 'paint', 'tape', 'chain'],
   kit: ['head', 'glasses', 'design', 'kit', 'accent', 'sleeves', 'socks', 'shoes'],
-  effects: ['glow', 'wings', 'sparkles'],
+  effects: ['glow', 'wings', 'sparkles', 'trail'],
 };
 
 /** The rider and bike: how they look, what makes the bike fast, and the titles along the way. */

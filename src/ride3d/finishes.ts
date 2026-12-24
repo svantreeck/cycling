@@ -1,6 +1,7 @@
 /** Paints, cloths and tapes that are more than a plain color: painted pictures, and shine from a small made-up sky. */
 import * as THREE from 'three';
 import { flatColor, type Look } from '../game/look';
+import { asLight } from './lights';
 
 type Draw = (g: CanvasRenderingContext2D, w: number, h: number) => void;
 
@@ -74,6 +75,101 @@ export const shiny = (color: string, under: keyof typeof SKIES, reflectivity: nu
   new THREE.MeshLambertMaterial({ color, flatShading: true, envMap: sky(under), combine: THREE.MixOperation, reflectivity });
 export const oilSlick = () => shiny('#2b2350', 'oil', 0.75);
 
+// ---- skies to wear ----
+
+/** northern lights over a dark sky; it runs on where its left and right edges meet */
+const aurora: Draw = (g, w, h) => {
+  const dark = g.createLinearGradient(0, 0, 0, h);
+  dark.addColorStop(0, '#0a1440');
+  dark.addColorStop(1, '#0d3350');
+  g.fillStyle = dark;
+  g.fillRect(0, 0, w, h);
+  for (let x = 0; x < w; x++) {
+    const a = (x / w) * Math.PI * 2;
+    // two curtains of light, green to violet and back
+    for (const [k, at] of [[1, 0.02], [2, 0.42]]) {
+      const top = (at + 0.1 + 0.07 * Math.sin(a * k + k) + 0.03 * Math.sin(a * 5 * k)) * h;
+      const hue = 158 + 56 * (1 + Math.sin(a + k * 1.9));
+      const curtain = g.createLinearGradient(0, top - h * 0.12, 0, top + h * 0.48);
+      for (const [t, alpha] of [[0, 0], [0.3, 0.95], [0.55, 0.6], [1, 0]]) curtain.addColorStop(t, `hsla(${hue}, 90%, ${66 - t * 20}%, ${alpha * (0.75 + 0.25 * Math.sin(a * 9))})`);
+      g.fillStyle = curtain;
+      g.fillRect(x, top - h * 0.12, 1, h * 0.6);
+    }
+  }
+};
+/** a night sky with the Milky Way across it; its left and right edges meet too */
+const night: Draw = (g, w, h) => {
+  g.fillStyle = '#0e1238';
+  g.fillRect(0, 0, w, h);
+  const at = scatter(91);
+  /** drawn over both edges, so none is cut off */
+  const round = (x: number, draw: (x: number) => void) => [x - w, x, x + w].forEach(draw);
+  for (let i = 0; i < 26; i++) {
+    const [u, r] = [i / 26, h * (0.16 + at() * 0.2)];
+    const y = h * (0.5 + 0.26 * Math.sin(u * Math.PI * 2) + (at() - 0.5) * 0.2);
+    const color = ['94, 70, 190', '52, 92, 200', '176, 74, 168'][i % 3];
+    round(u * w, (x) => {
+      const cloud = g.createRadialGradient(x, y, 0, x, y, r);
+      cloud.addColorStop(0, `rgba(${color}, 0.42)`);
+      cloud.addColorStop(1, `rgba(${color}, 0)`);
+      g.fillStyle = cloud;
+      g.fillRect(x - r, y - r, r * 2, r * 2);
+    });
+  }
+  for (let i = 0; i < 230; i++) {
+    const [x0, y, r] = [at() * w, at() * h, 0.7 + at() ** 5 * 3.4];
+    g.fillStyle = ['#ffffff', '#cfe0ff', '#fff1c4'][i % 3];
+    round(x0, (x) => (r > 2.4 ? star(g, x, y, r * 1.7) : (g.beginPath(), g.arc(x, y, r, 0, Math.PI * 2), g.fill())));
+  }
+};
+const SKY_PICTURES = { aurora, night };
+
+/** Lit a little from within, so it shows at dusk. `drift` is how fast it moves along (picture widths a second). */
+export function skyCloth(which: keyof typeof SKY_PICTURES, drift: number) {
+  const map = picture(512, 256, SKY_PICTURES[which]);
+  const m = printed(map, { emissive: '#ffffff', emissiveMap: map, emissiveIntensity: 0.45 });
+  m.userData.drift = drift;
+  return m;
+}
+/** Move a sky along, if this is one. */
+export function drift(m: THREE.Material, dt: number) {
+  const { map } = m as THREE.MeshLambertMaterial;
+  if (map && m.userData.drift) map.offset.x = (map.offset.x + m.userData.drift * dt) % 1;
+}
+
+/** mud thrown up from below: thick at the bottom, thinning to nothing at `top` (0 is the top of the picture) */
+const mud = (seed: number, top: number, spots = 420): Draw => (g, w, h) => {
+  const at = scatter(seed);
+  for (let i = 0; i < spots; i++) {
+    const high = 1 - at() ** 1.9 * (1 - top);
+    g.fillStyle = ['#5f4128', '#7a5534', '#4a3220'][i % 3];
+    g.beginPath();
+    g.ellipse(at() * w, high * h, 1 + at() ** 2 * 5, 1.5 + at() ** 2 * 8, 0, 0, Math.PI * 2);
+    g.fill();
+  }
+};
+
+/** Designs with colors of their own, and what goes with them where the rider's kit color would be (helmet, rims, bottles). */
+export const DRESS: Partial<Record<Look['design'], string>> = { aurora: '#12405a', night: '#262a70', immortal: '#f7f5ee' };
+
+/** Light filling a wheel: bright at the rim, thinning toward the hub. */
+export const lightDisc = () =>
+  asLight(
+    new THREE.MeshBasicMaterial({
+      map: picture(128, 128, (g) => {
+        const beam = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+        for (const [t, a] of [[0, 0.75], [0.18, 0.3], [0.55, 0.32], [0.92, 0.95], [1, 1]]) beam.addColorStop(t, `rgba(255, ${Math.round(246 - 30 * t)}, ${Math.round(214 - 100 * t)}, ${a})`);
+        g.fillStyle = beam;
+        g.fillRect(0, 0, 128, 128);
+      }, false),
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      fog: false,
+    }),
+    1.25,
+  );
+
 // ---- the frame ----
 
 /** Whether a paint is a picture, to be laid on the frame from the side (see projectFrame). */
@@ -143,6 +239,23 @@ export function framePaint(look: Look): THREE.Material {
           g.stroke();
         }
       });
+    case 'aurora':
+      return skyCloth('aurora', 0.05);
+    case 'night':
+      return skyCloth('night', 0.02);
+    case 'mud':
+      return flat((g, w, h) => (fill(kit)(g, w, h), mud(5, 0.1)(g, w, h)));
+    case 'ivory':
+      // gold where the tubes meet, and fine lines between
+      return printed(
+        picture(256, 128, (g, w, h) => {
+          fill('#fbf8f0')(g, w, h);
+          g.fillStyle = '#d9a92f';
+          for (const x of [0.02, 0.4, 0.86]) g.fillRect(x * w, 0, 0.05 * w, h);
+          for (const x of [0.09, 0.37, 0.47, 0.83, 0.93]) g.fillRect(x * w, 0, 3, h);
+        }, false),
+        { envMap: sky('pearl'), combine: THREE.MixOperation, reflectivity: 0.12 },
+      );
     case 'routes':
       // meadow, moraine, lake and ember, from the back wheel to the front
       return flat((g, w, h) => {
@@ -284,6 +397,75 @@ export function jerseyCloth(look: Look, solid: THREE.Material, second: THREE.Mat
         g.fillStyle = '#ffffff';
         for (const x of [0.25, 0.75]) bolt(g, x * w, h * 0.45, 130);
       }, new THREE.MeshLambertMaterial({ color: '#14a44d', flatShading: true }));
+    case 'wool':
+      // knitted: fine ribs, with a broad band round the chest and a narrow one either side
+      return wrap((g, w, h) => {
+        fill(kit)(g, w, h);
+        g.fillStyle = accent;
+        g.fillRect(0, h * 0.3, w, h * 0.2);
+        for (const y of [0.25, 0.53]) g.fillRect(0, h * y, w, h * 0.022);
+        g.fillStyle = 'rgba(0,0,0,0.13)';
+        for (let x = 0; x < w; x += 8) g.fillRect(x, 0, 3, h);
+      }, printed(picture(64, 16, (g, w, h) => {
+        fill(kit)(g, w, h);
+        g.fillStyle = 'rgba(0,0,0,0.13)';
+        for (let x = 0; x < w; x += 8) g.fillRect(x, 0, 3, h);
+      })));
+    case 'mud':
+      return wrap((g, w, h) => {
+        fill(kit)(g, w, h);
+        g.fillStyle = accent;
+        g.fillRect(0, h * 0.34, w, h * 0.11);
+        mud(11, 0.35)(g, w, h);
+        // the back wheel throws a stripe of it right up the back
+        const at = scatter(31);
+        for (let i = 0; i < 170; i++) {
+          g.fillStyle = ['#5f4128', '#7a5534', '#4a3220'][i % 3];
+          g.beginPath();
+          g.ellipse(w * (0.25 + (at() - 0.5) * 0.14), h * at(), 2 + at() * 4, 3 + at() * 8, 0, 0, Math.PI * 2);
+          g.fill();
+        }
+      }, printed(picture(64, 64, (g, w, h) => (fill(kit)(g, w, h), mud(17, 0.3, 26)(g, w, h)))));
+    case 'suit':
+      // one piece, with a sweep of the second color down each side
+      return wrap((g, w, h) => {
+        fill(kit)(g, w, h);
+        g.fillStyle = accent;
+        for (const x of [0, 0.5, 1]) {
+          g.beginPath();
+          for (const [dx, y] of [[-0.02, 0], [0.02, 0], [0.075, 1], [-0.075, 1]]) g.lineTo((x + dx) * w, y * h);
+          g.fill();
+        }
+      }, solid);
+    case 'aurora': {
+      const m = skyCloth('aurora', 0.03);
+      return { torso: m, repeat: [1, 1], sleeves: [m, m], sleeveRepeat: [1, 1] };
+    }
+    case 'night': {
+      const m = skyCloth('night', 0.012);
+      return { torso: m, repeat: [1, 1], sleeves: [m, m], sleeveRepeat: [0.5, 1] };
+    }
+    case 'immortal':
+      // white, with a golden sun rising on the back and the chest
+      return wrap((g, w, h) => {
+        fill('#fbf8f0')(g, w, h);
+        for (const x of [0.25, 0.75]) {
+          const [cx, cy] = [x * w, h * 0.66];
+          g.fillStyle = '#e0b03a';
+          for (let i = 0; i < 13; i++) {
+            const a = Math.PI + (i / 12) * Math.PI;
+            const far = i % 2 ? 92 : 122;
+            g.beginPath();
+            for (const [r, da] of [[40, -0.09], [far, 0], [40, 0.09]]) g.lineTo(cx + Math.cos(a + da) * r, cy + Math.sin(a + da) * r);
+            g.fill();
+          }
+          g.beginPath();
+          g.arc(cx, cy, 33, Math.PI, Math.PI * 2);
+          g.fill();
+          g.fillRect(cx - 120, cy + 3, 240, 5);
+          g.fillRect(cx - 84, cy + 14, 168, 4);
+        }
+      }, new THREE.MeshLambertMaterial({ color: '#fbf8f0', flatShading: true }));
     default:
       return { torso: solid, repeat: [1, 1], sleeves: [solid, solid], sleeveRepeat: [1, 1] };
   }
@@ -293,6 +475,7 @@ export function jerseyCloth(look: Look, solid: THREE.Material, second: THREE.Mat
 
 export function tapeOf(tape: string, solid: (color: string) => THREE.Material, gold: THREE.Material): THREE.Material {
   if (tape === 'gold') return gold;
+  if (tape === 'leather') return solid('#8a5427');
   if (tape === 'candy') {
     const map = picture(32, 32, (g) => {
       fill('#ffffff')(g, 32, 32);

@@ -7,28 +7,29 @@
  */
 import type { AchievementId } from './achievements';
 
-type Wheel = 'box' | 'tan' | 'deep' | 'deepAccent' | 'five' | 'blades' | 'deepGold' | 'bladesGold' | 'oil' | 'bolt';
+type Wheel = 'box' | 'tan' | 'deep' | 'deepAccent' | 'five' | 'blades' | 'deepGold' | 'bladesGold' | 'oil' | 'bolt' | 'cobbles' | 'aurora' | 'galaxy' | 'light';
 
 export interface Gear {
-  frame: 'road' | 'climb' | 'aero' | 'tt';
+  frame: 'road' | 'climb' | 'aero' | 'tt' | 'steel' | 'cobbles' | 'track';
   /** the frame's color or finish */
   paint: string;
-  front: Wheel;
+  front: Wheel | 'disc';
   rear: Wheel | 'disc' | 'discGold';
   tape: string;
   chain: 'black' | 'silver' | 'oil' | 'gold';
-  head: 'cap' | 'helmet' | 'beanie' | 'aero' | 'visor' | 'aeroGold' | 'snow';
+  head: 'cap' | 'helmet' | 'beanie' | 'aero' | 'visor' | 'aeroGold' | 'snow' | 'leather' | 'laurel';
   glasses: 'none' | 'shades' | 'mirror' | 'amber';
-  design: 'plain' | 'band' | 'hoops' | 'split' | 'polka' | 'argyle' | 'fade' | 'checker' | 'stars' | 'summit' | 'sprint';
+  design: 'plain' | 'band' | 'hoops' | 'split' | 'polka' | 'argyle' | 'fade' | 'checker' | 'stars' | 'summit' | 'sprint' | 'wool' | 'mud' | 'suit' | 'aurora' | 'night' | 'immortal';
   kit: string;
   /** the kit's second color: stripes, cuffs, dots */
   accent: string;
   sleeves: 'cuffs' | 'warmers' | 'ranks';
   socks: string;
   shoes: string;
-  glow: 'off' | 'gold' | 'ember' | 'ice' | 'rose' | 'rainbow';
-  wings: 'off' | 'on' | 'raven' | 'gold' | 'ice' | 'phoenix';
+  glow: 'off' | 'gold' | 'ember' | 'ice' | 'rose' | 'aurora' | 'night' | 'rainbow';
+  wings: 'off' | 'on' | 'raven' | 'gold' | 'aurora' | 'ice' | 'phoenix' | 'immortal';
   sparkles: 'off' | 'on' | 'frost' | 'rainbow';
+  trail: 'off' | 'embers' | 'confetti' | 'mud' | 'wind' | 'aurora' | 'stars' | 'light';
 }
 export type Slot = keyof Gear;
 
@@ -93,13 +94,16 @@ export const COLORS: { id: string; name: string }[] = [
 /** Finishes, as a flat color for a drawing */
 const FINISH: Record<string, string> = {
   metallic: '#7f95ad', stripes: '#2980b9', fade: '#2980b9', carbon: '#24262d', gold: '#d9b44a', pearl: '#efe6f5', chrome: '#c9d2dc', oil: '#4b3f7d', splatter: '#e9ecf2', checker: '#e9ecf2', marble: '#dfe1e6',
+  mud: '#8a6a48', aurora: '#2fbf9a', night: '#2b2a66', ivory: '#f7f3e6', leather: '#8a5427',
   routes: '#d97b3f', candy: '#ffffff', streak: '#ff7a2f', hoops: '#ffffff', century: '#ffffff', rainbow: '#ffffff',
 };
 export const flatColor = (c: string) => FINISH[c] ?? c;
-export const GLOWS: Record<Exclude<Gear['glow'], 'off'>, string> = { gold: '#ffd54f', ember: '#ff7043', ice: '#6fd3ff', rose: '#ff7ab8', rainbow: '#b388ff' };
+export const GLOWS: Record<Exclude<Gear['glow'], 'off'>, string> = { gold: '#ffd54f', ember: '#ff7043', ice: '#6fd3ff', rose: '#ff7ab8', aurora: '#5dffb4', night: '#8b7bff', rainbow: '#b388ff' };
 
 const OIL = 'linear-gradient(120deg, #1fd1c1, #4b6bff, #b24bff, #ff7a59)';
 const GOLD = 'linear-gradient(135deg, #fff1b0, #d9a92f)';
+const AURORA = 'linear-gradient(120deg, #0b2a3f, #35e0a1 45%, #7a5cff 80%)';
+const NIGHT = 'radial-gradient(circle at 30% 35%, #fff 0 8%, transparent 9%), radial-gradient(circle at 70% 60%, #fff 0 6%, transparent 7%), linear-gradient(135deg, #151a4a, #4a2a80)';
 const RAINBOW = 'linear-gradient(90deg, #ff5a5a, #ffb84d, #ffe95a, #5ad17a, #4da3ff, #a66bff)';
 
 const WHEELS: Option<Wheel>[] = [
@@ -111,9 +115,16 @@ const WHEELS: Option<Wheel>[] = [
   { id: 'five', name: 'Five-spoke', level: 28 },
   { id: 'deepGold', name: 'Golden deep rims', level: 30 },
   { id: 'bladesGold', name: 'Golden three-spoke', level: 30 },
+  { id: 'cobbles', name: 'Wide cobble tires', level: 60 },
+  { id: 'aurora', name: 'Aurora rims', level: 80 },
   { id: 'oil', name: 'Oil-slick rims', level: 87 },
+  { id: 'galaxy', name: 'Night-sky discs', level: 90 },
+  { id: 'light', name: 'Wheels of light', level: 100 },
   { id: 'bolt', name: 'Lightning wheels', earn: 'stronger' },
 ];
+
+/** by level, with what's earned by achievement last */
+const inOrder = <T extends string>(options: Option<T>[]) => [...options].sort((a, b) => (a.level ?? 999) - (b.level ?? 999));
 
 /** Every choice, in the order it's earned; what's earned by achievement comes last. */
 export const SLOTS: { [S in Slot]: SlotInfo<Gear[S]> } = {
@@ -124,10 +135,13 @@ export const SLOTS: { [S in Slot]: SlotInfo<Gear[S]> } = {
       { id: 'climb', name: 'Climbing bike', level: 8 },
       { id: 'aero', name: 'Aero road bike', level: 14 },
       { id: 'tt', name: 'TT bike', level: 20 },
+      { id: 'steel', name: 'Vintage steel', level: 50 },
+      { id: 'cobbles', name: 'Cobbles bike', level: 60 },
+      { id: 'track', name: 'Track bike', level: 70 },
     ],
   },
-  front: { name: 'Front wheel', options: WHEELS },
-  rear: { name: 'Rear wheel', options: [...WHEELS.slice(0, 4), { id: 'disc', name: 'Disc', level: 20 }, ...WHEELS.slice(4, 8), { id: 'discGold', name: 'Golden disc', level: 55 }, ...WHEELS.slice(8)] },
+  front: { name: 'Front wheel', options: inOrder<Gear['front']>([...WHEELS, { id: 'disc', name: 'Disc', level: 70 }]) },
+  rear: { name: 'Rear wheel', options: inOrder<Gear['rear']>([...WHEELS, { id: 'disc', name: 'Disc', level: 20 }, { id: 'discGold', name: 'Golden disc', level: 55 }]) },
   paint: {
     name: 'Frame paint',
     colors: true,
@@ -140,9 +154,13 @@ export const SLOTS: { [S in Slot]: SlotInfo<Gear[S]> } = {
       { id: 'gold', name: 'Gold', level: 30, swatch: GOLD },
       { id: 'chrome', name: 'Chrome', level: 34, swatch: 'linear-gradient(180deg, #f8fbff, #6d7c8c 50%, #dfe7ef 55%, #9aa8b5)' },
       { id: 'splatter', name: 'Splatter', level: 43, swatch: 'radial-gradient(circle at 30% 35%, #e0559a 0 20%, transparent 21%), radial-gradient(circle at 70% 65%, #2980b9 0 24%, #e9ecf2 25%)' },
+      { id: 'mud', name: 'Mud-splashed', level: 60, swatch: 'linear-gradient(0deg, #6b4a2c 35%, #2980b9 36%)' },
       { id: 'checker', name: 'Checkered', level: 62, swatch: 'repeating-conic-gradient(#15161a 0 25%, #fff 0 50%) 0 0 / 7px 7px' },
       { id: 'oil', name: 'Oil slick', level: 72, swatch: OIL },
+      { id: 'aurora', name: 'Aurora', level: 80, swatch: AURORA },
+      { id: 'night', name: 'Night sky', level: 90, swatch: NIGHT },
       { id: 'marble', name: 'Marble', level: 92, swatch: 'linear-gradient(125deg, #f4f5f7 40%, #8b8f99 45%, #f4f5f7 50%, #f4f5f7 70%, #b9a15a 74%, #f4f5f7 78%)' },
+      { id: 'ivory', name: 'White and gold', level: 100, swatch: 'linear-gradient(115deg, #fff 45%, #d9a92f 46% 58%, #fff 59%)' },
       { id: 'routes', name: 'Four routes', earn: 'explorer', swatch: 'linear-gradient(90deg, #6fae4b 25%, #d9a441 25% 50%, #3b8fc4 50% 75%, #c8482f 75%)' },
     ],
   },
@@ -152,6 +170,7 @@ export const SLOTS: { [S in Slot]: SlotInfo<Gear[S]> } = {
     options: [
       { id: 'candy', name: 'Candy stripe', level: 13, swatch: 'repeating-linear-gradient(115deg, #fff 0 3px, #e74c3c 3px 6px)' },
       { id: 'gold', name: 'Gold', level: 38, swatch: GOLD },
+      { id: 'leather', name: 'Leather', level: 50, swatch: '#8a5427' },
       { id: 'streak', name: 'Hot streak', earn: 'streak', swatch: 'linear-gradient(90deg, #ffe95a, #ff8a1f, #e0301e)' },
     ],
   },
@@ -173,6 +192,8 @@ export const SLOTS: { [S in Slot]: SlotInfo<Gear[S]> } = {
       { id: 'aero', name: 'Aero helmet', level: 10 },
       { id: 'visor', name: 'Visor helmet', level: 26 },
       { id: 'aeroGold', name: 'Golden aero helmet', level: 30 },
+      { id: 'leather', name: 'Leather hairnet', level: 50 },
+      { id: 'laurel', name: 'Laurel helmet', level: 100 },
       { id: 'snow', name: 'Snow-capped helmet', earn: 'everest' },
     ],
   },
@@ -196,7 +217,13 @@ export const SLOTS: { [S in Slot]: SlotInfo<Gear[S]> } = {
       { id: 'argyle', name: 'Argyle', level: 24 },
       { id: 'fade', name: 'Fade', level: 33 },
       { id: 'checker', name: 'Checkered', level: 48 },
+      { id: 'wool', name: 'Wool jersey', level: 50 },
+      { id: 'mud', name: 'Mud-splashed', level: 60 },
+      { id: 'suit', name: 'Speed suit', level: 70 },
       { id: 'stars', name: 'Stars', level: 75 },
+      { id: 'aurora', name: 'Aurora', level: 80 },
+      { id: 'night', name: 'Night sky', level: 90 },
+      { id: 'immortal', name: 'White and gold', level: 100 },
       { id: 'summit', name: 'Summit jersey', earn: 'summits' },
       { id: 'sprint', name: "Green sprinter's jersey", earn: 'sprinter' },
     ],
@@ -229,6 +256,8 @@ export const SLOTS: { [S in Slot]: SlotInfo<Gear[S]> } = {
       { id: 'ember', name: 'Ember glow', level: 40 },
       { id: 'ice', name: 'Ice glow', level: 46 },
       { id: 'rose', name: 'Rose glow', level: 65 },
+      { id: 'aurora', name: 'Aurora glow', level: 80 },
+      { id: 'night', name: 'Starlight glow', level: 90 },
       { id: 'rainbow', name: 'Rainbow glow', level: 97 },
     ],
   },
@@ -239,8 +268,10 @@ export const SLOTS: { [S in Slot]: SlotInfo<Gear[S]> } = {
       { id: 'on', name: 'White wings', level: 40 },
       { id: 'raven', name: 'Raven wings', level: 52 },
       { id: 'gold', name: 'Golden wings', level: 67 },
+      { id: 'aurora', name: 'Aurora wings', level: 80 },
       { id: 'ice', name: 'Ice wings', level: 82 },
       { id: 'phoenix', name: 'Phoenix wings', level: 95 },
+      { id: 'immortal', name: 'White and gold wings', level: 100 },
     ],
   },
   sparkles: {
@@ -250,6 +281,19 @@ export const SLOTS: { [S in Slot]: SlotInfo<Gear[S]> } = {
       { id: 'on', name: 'White sparkles', level: 40 },
       { id: 'frost', name: 'Frost sparkles', level: 57 },
       { id: 'rainbow', name: 'Rainbow sparkles', level: 85 },
+    ],
+  },
+  trail: {
+    name: 'Trail',
+    options: [
+      { id: 'off', name: 'Off', level: 1 },
+      { id: 'embers', name: 'Embers', level: 40 },
+      { id: 'confetti', name: 'Confetti', level: 50 },
+      { id: 'mud', name: 'Flying mud', level: 60 },
+      { id: 'wind', name: 'Slipstream', level: 70 },
+      { id: 'aurora', name: 'Aurora', level: 80 },
+      { id: 'stars', name: 'Stardust', level: 90 },
+      { id: 'light', name: 'Golden light', level: 100 },
     ],
   },
 };
@@ -285,24 +329,26 @@ export function levelGear(level: number, kit: string): Gear {
   const by = <T>(first: T, ...later: [number, T][]) => later.reduce((got, [at, x]) => (level >= at ? x : got), first);
   const polka = level >= 15 && kit.toLowerCase() === WHITE;
   return {
-    frame: by('road', [20, 'tt']),
-    paint: by(GREY, [5, WHITE], [20, 'carbon'], [30, 'gold']),
-    front: by('box', [10, 'deep'], [20, 'blades'], [30, 'bladesGold']),
-    rear: by('box', [10, 'deep'], [20, 'disc']),
-    tape: '#111111',
-    chain: 'black',
-    head: by('cap', [5, 'helmet'], [10, 'aero'], [30, 'aeroGold']),
-    glasses: by('none', [15, 'shades']),
+    frame: by('road', [20, 'tt'], [50, 'steel'], [60, 'cobbles'], [70, 'track'], [80, 'aero'], [90, 'tt'], [100, 'aero']),
+    paint: by(GREY, [5, WHITE], [20, 'carbon'], [30, 'gold'], [50, kit], [60, 'mud'], [70, 'carbon'], [80, 'aurora'], [90, 'night'], [100, 'ivory']),
+    front: by('box', [10, 'deep'], [20, 'blades'], [30, 'bladesGold'], [50, 'tan'], [60, 'cobbles'], [70, 'disc'], [80, 'aurora'], [90, 'galaxy'], [100, 'light']),
+    rear: by('box', [10, 'deep'], [20, 'disc'], [50, 'tan'], [60, 'cobbles'], [70, 'disc'], [80, 'aurora'], [90, 'galaxy'], [100, 'light']),
+    tape: by('#111111', [50, 'leather'], [60, '#111111'], [100, 'gold']),
+    chain: by('black', [50, 'silver']),
+    head: by('cap', [5, 'helmet'], [10, 'aero'], [30, 'aeroGold'], [50, 'leather'], [60, 'helmet'], [70, 'visor'], [80, 'aero'], [100, 'laurel']),
+    glasses: by('none', [15, 'shades'], [50, 'none'], [60, 'amber'], [70, 'none'], [80, 'mirror']),
     // a white kit becomes the climber's jersey
-    design: polka ? 'polka' : 'band',
+    design: by(polka ? 'polka' : 'band', [50, 'wool'], [60, 'mud'], [70, 'suit'], [80, 'aurora'], [90, 'night'], [100, 'immortal']),
     kit,
-    accent: polka ? '#e74c3c' : level >= 30 && kit.toLowerCase() !== '#f1c40f' ? 'gold' : WHITE,
+    // gold trim, unless the kit is much the same color
+    accent: polka && level < 50 ? '#e74c3c' : level >= 30 && kit.toLowerCase() !== '#f1c40f' ? 'gold' : WHITE,
     sleeves: 'cuffs',
     socks: WHITE,
-    shoes: WHITE,
-    glow: by('off', [30, 'gold'], [40, 'ember']),
-    wings: by('off', [40, 'on']),
-    sparkles: by('off', [40, 'on']),
+    shoes: by(WHITE, [50, '#111111'], [70, WHITE], [100, 'gold']),
+    glow: by('off', [30, 'gold'], [40, 'ember'], [50, 'off'], [80, 'aurora'], [90, 'night'], [100, 'gold']),
+    wings: by('off', [40, 'on'], [50, 'off'], [80, 'aurora'], [90, 'off'], [100, 'immortal']),
+    sparkles: by('off', [40, 'on'], [50, 'off'], [90, 'frost'], [100, 'on']),
+    trail: by('off', [40, 'embers'], [50, 'confetti'], [60, 'mud'], [70, 'wind'], [80, 'aurora'], [90, 'stars'], [100, 'light']),
   };
 }
 

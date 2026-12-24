@@ -859,6 +859,7 @@ export class World {
   }
 
   private smallRider() {
+    if (this.detail.quality === 'low') this.rider.calm();
     this.rider.group.traverse((o) => {
       const m = (o as THREE.Mesh).material as THREE.Material | undefined;
       if (m) small(m);
@@ -893,6 +894,7 @@ export class World {
     this.renderer.shadowMap.enabled = q !== 'low';
     this.sun.castShadow = q !== 'low';
     if (q === 'low') {
+      this.rider.calm();
       for (const x of [this.wind, this.reflections, this.sky.shadow]) if (x) x.live.on = false;
       this.forest.setLow();
       this.lakeScene?.setLow();

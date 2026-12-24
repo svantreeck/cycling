@@ -1,4 +1,4 @@
-import { levelProgress, type LevelState } from './xp';
+import { levelProgress, MAX_LEVEL, type LevelState } from './xp';
 
 export interface AvatarTier {
   minLevel: number;
@@ -13,7 +13,7 @@ export const AVATAR_TIERS: AvatarTier[] = [
   { minLevel: 15, title: 'Climber', blurb: 'Shades, and the polka-dot jersey.' },
   { minLevel: 20, title: 'Sprinter', blurb: 'Carbon TT bike with a disc wheel.' },
   { minLevel: 30, title: 'Champion', blurb: 'Gold trim and a glowing aura.' },
-  { minLevel: 40, title: 'Legend', blurb: 'An ember glow, wings and sparkles.' },
+  { minLevel: 40, title: 'Legend', blurb: 'An ember glow, wings, and sparks flying off your wheel.' },
   { minLevel: 50, title: 'Grand Tourer', blurb: 'Three weeks on the road? You could ride it twice.' },
   { minLevel: 60, title: 'Classics Hero', blurb: 'Rain, mud and cobbles only make you smile.' },
   { minLevel: 70, title: 'Hour Record Holder', blurb: 'One hour, flat out, and nobody has gone farther.' },
@@ -28,10 +28,10 @@ export function tierFor(level: number): AvatarTier {
   return t;
 }
 
-/** The rider's title, with the stars earned past the top level: "Immortal ★3". */
+/** The rider's title, with a crown at the top level and the stars earned past it: "👑 Immortal ★3". */
 export function titleFor(levels: LevelState): string {
   const { stars } = levelProgress(levels);
-  return tierFor(levels.level).title + (stars ? ` ★${stars > 1 ? stars : ''}` : '');
+  return (levels.level >= MAX_LEVEL ? '👑 ' : '') + tierFor(levels.level).title + (stars ? ` ★${stars > 1 ? stars : ''}` : '');
 }
 
 /** Tiers newly reached when going from `from` to `to`. */

@@ -40,11 +40,11 @@ describe('addXp', () => {
   it('stops at the top level, where XP earns stars by the title', () => {
     const top = addXp({ level: 99, xp: 0, totalXp: 0 }, xpToNext(99) + 10);
     expect(top).toMatchObject({ state: { level: 100, xp: 10 }, levelsGained: [100] });
-    expect(titleFor(top.state)).toBe('Immortal');
+    expect(titleFor(top.state)).toBe('👑 Immortal');
     const more = addXp(top.state, 2 * STAR_XP);
     expect(more).toMatchObject({ state: { level: 100, xp: 2 * STAR_XP + 10 }, levelsGained: [] });
     expect(levelProgress(more.state)).toEqual({ xp: 10, need: STAR_XP, stars: 2, next: 'star 3' });
-    expect(titleFor(more.state)).toBe('Immortal ★2');
-    expect(titleFor({ ...top.state, xp: STAR_XP })).toBe('Immortal ★');
+    expect(titleFor(more.state)).toBe('👑 Immortal ★2');
+    expect(titleFor({ ...top.state, xp: STAR_XP })).toBe('👑 Immortal ★');
   });
 });

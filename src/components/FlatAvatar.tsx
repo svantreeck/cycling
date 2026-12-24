@@ -41,6 +41,10 @@ const SHIN = 51;
 const UPPER_ARM = 35;
 const FOREARM = 35;
 
+/** wheels with shallow rims, and those that are solid */
+const SPOKED: string[] = ['box', 'tan', 'cobbles'];
+const DISCS: string[] = ['disc', 'discGold', 'galaxy'];
+
 type Pt = { x: number; y: number };
 
 export type Mood = 'fresh' | 'neutral' | 'tired' | 'exhausted';
@@ -142,7 +146,7 @@ function Leg({ theta, far, kitShorts, look }: { theta: number; far: boolean; kit
 export function FlatAvatar({ look, cadence = 0, speedKph = 0, idleSpin = false, width = 320, className, mood = 'neutral' }: AvatarProps) {
   const HEAD = { x: HEAD_BASE.x + HEAD_OFFSET[mood].x, y: HEAD_BASE.y + HEAD_OFFSET[mood].y };
   const { kit, skin } = look;
-  const tt = look.frame === 'tt';
+  const tt = look.frame === 'tt' || look.frame === 'track';
   const effCadence = cadence > 0 ? cadence : idleSpin ? 45 : 0;
   const effSpeed = speedKph > 0 ? speedKph : idleSpin ? 15 : 0;
   const { crank, wheel } = useSpin(effCadence, effSpeed);
@@ -220,8 +224,8 @@ export function FlatAvatar({ look, cadence = 0, speedKph = 0, idleSpin = false, 
       <Leg theta={crank + Math.PI} far kitShorts={shorts} look={look} />
       <line x1={BB.x} y1={BB.y} x2={foot(crank + Math.PI).x} y2={foot(crank + Math.PI).y} stroke="#333" strokeWidth={3} />
 
-      <Wheel c={R} angle={wheel} deep={look.rear !== 'box' && look.rear !== 'tan'} disc={look.rear.startsWith('disc')} gold={look.rear.endsWith('Gold')} u={u} />
-      <Wheel c={F} angle={wheel} deep={look.front !== 'box' && look.front !== 'tan'} disc={false} gold={look.front.endsWith('Gold')} u={u} />
+      <Wheel c={R} angle={wheel} deep={!SPOKED.includes(look.rear)} disc={DISCS.includes(look.rear)} gold={look.rear.endsWith('Gold')} u={u} />
+      <Wheel c={F} angle={wheel} deep={!SPOKED.includes(look.front)} disc={DISCS.includes(look.front)} gold={look.front.endsWith('Gold')} u={u} />
 
       {/* frame */}
       <g stroke={flatColor(look.paint)} strokeWidth={tt ? 6 : 4.5} strokeLinecap="round" fill="none">

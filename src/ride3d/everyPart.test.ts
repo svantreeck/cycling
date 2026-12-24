@@ -23,5 +23,5 @@ it.each(choices)('builds a rider with %s: %s, whose shapes are sound and fit in 
     for (let i = 0; i < at.count; i++) far = Math.max(far, p.fromBufferAttribute(at, i).applyMatrix4(mesh.matrixWorld).distanceTo(mid));
   });
   expect(far).toBeGreaterThan(0.8);
-  expect(far).toBeLessThan(slot === 'sparkles' ? 2 : REACH_M);
+  expect(far).toBeLessThan(slot === 'sparkles' ? 2 : slot === 'trail' ? 3 : REACH_M);
 });

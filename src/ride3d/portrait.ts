@@ -22,6 +22,9 @@ const DISTANCE_M = 7;
 /** where the pedals stand in a still picture: one foot forward, one back */
 const STILL_CRANK = Math.PI * 0.42;
 
+/** the trail streams as if they were riding, however slowly the wheels turn (m/s) */
+const RUSH_MPS = 4;
+
 class Studio {
   readonly renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
   readonly scene = new THREE.Scene();
@@ -94,12 +97,13 @@ export class Portrait {
     this.rider = new RiderModel(look);
     this.room = look.wings === 'off' ? 1 : WINGSPAN;
     this.rider.nod(NOD[mood]);
-    this.rider.update(1, (STILL_CRANK / (Math.PI * 2)) * 60, 0);
+    // long enough for the trail to have built up
+    this.rider.update(2, (STILL_CRANK / (Math.PI * 4)) * 60, 0, RUSH_MPS);
   }
 
   /** `dt` seconds on, at a cadence (rpm) and a speed (km/h) */
   draw(dt: number, cadence: number, kph: number) {
-    this.rider.update(dt, cadence, kph / 3.6);
+    this.rider.update(dt, cadence, kph / 3.6, RUSH_MPS);
     studio!.shoot(this.rider.group, this.turn, this.room, this.to, this.canvas.width, this.canvas.height);
   }
 

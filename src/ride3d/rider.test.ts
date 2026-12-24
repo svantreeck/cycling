@@ -33,8 +33,8 @@ describe('rider parts', () => {
 
 describe('rider', () => {
   it('reaches the pedals all the way round without stretching a leg', () => {
-    for (const level of [1, 12, 22]) {
-      const rider = new RiderModel(lookOf({ ...defaultCosmetics(), kitColor: '#c0392b' }, level));
+    for (const frame of ['road', 'climb', 'aero', 'tt', 'steel', 'cobbles', 'track'] as const) {
+      const rider = new RiderModel({ ...lookOf({ ...defaultCosmetics(), kitColor: '#c0392b' }, 12), frame });
       const limbs = (rider as unknown as { legs: { thigh: THREE.Object3D; shin: THREE.Object3D }[] }).legs;
       for (let i = 0; i < 40; i++) {
         rider.update(1 / 40, 60, 8);

@@ -6,12 +6,15 @@
  */
 import * as THREE from 'three';
 import { GLOWS, type Gear, type Look, type Self } from '../game/look';
-import { framePaint, jerseyCloth, oilSlick, projectFrame, shiny, tapeOf, type Cloth } from './finishes';
+import { DRESS, drift, framePaint, jerseyCloth, lightDisc, oilSlick, projectFrame, shiny, skyCloth, tapeOf, type Cloth } from './finishes';
 import { asLight } from './lights';
 import { Batch, limb, loft, placeLimb, v, type Ring } from './riderParts';
+import { Trail } from './trail';
 
 const X = v(1, 0, 0);
 const BB = v(0, 0.29, -0.03);
+/** the cobbles bike's cranks hang lower, to keep it steady; the saddle comes down with them */
+const COBBLES_DROP = 0.028;
 /** the rear axle, and where the short stays of the aero bikes bring it */
 const REAR = v(0, 0.34, -0.5);
 const REAR_TUCKED = v(0, 0.34, -0.434);
@@ -27,6 +30,9 @@ const THIGH = 0.425;
 const SHIN = 0.405;
 /** the ankle from the pedal axle, with the foot level: the ball of the foot is over the pedal */
 const ANKLE = v(0, 0.085, -0.115);
+
+/** how wide the glow is */
+const GLOW_M = 2.2;
 
 /** A radial glow: bright in the middle, gone at the edge, so the aura has no visible rim. */
 function haloTexture() {
@@ -96,6 +102,8 @@ const WINGS: Record<Exclude<Gear['wings'], 'off'>, { color: string; emissive: st
   on: { color: '#fff6e0', emissive: '#8a6a2a' },
   raven: { color: '#39405a', emissive: '#12172b', tip: '#8f9fe0' },
   gold: { color: '#ffcf4d', emissive: '#7a5200' },
+  aurora: { color: '#7dffc4', emissive: '#2a8a86', tip: '#9a5cff' },
+  immortal: { color: '#fffdf4', emissive: '#b09a5c', tip: '#ffc93d' },
   ice: { color: '#d8f3ff', emissive: '#1f6f9c', tip: '#58b8ee' },
   phoenix: { color: '#ffd95a', emissive: '#a02a00', tip: '#ff3a1a' },
 };
@@ -131,15 +139,23 @@ export class RiderModel {
   private glow: THREE.Sprite | null = null;
   private wings: THREE.Group[] = [];
   private sparkles: THREE.Group | null = null;
-  /** the glow runs through the colors */
-  private rainbow = false;
+  private trail?: Trail;
+  /** pictures that move along (see drift) */
+  private skies: THREE.Material[] = [];
+  /** the glow runs through these hues: the middle, and how far either side */
+  private hues?: [number, number];
   private time = 0;
+  /** the bottom bracket */
+  private bb = BB.clone();
   /** hips sit a touch lower on the TT bike */
   private hipY: number;
 
-  /** `plain` leaves out the glow, wings and sparkles (for the ghost and the pacer) */
-  constructor(look: Look, plain = false) {
-    const tt = look.frame === 'tt';
+  /** `plain` leaves out the glow, wings, sparkles and trail (for the ghost and the pacer) */
+  constructor(chosen: Look, plain = false) {
+    // a design with its own colors has them on the helmet, rims and bottles too
+    const look = { ...chosen, kit: DRESS[chosen.design] ?? chosen.kit };
+    const tt = look.frame === 'tt' || look.frame === 'track';
+    const suit = look.design === 'suit';
     // one material for each color, so parts that share a color are drawn together
     const paints = new Map<string, THREE.MeshLambertMaterial>();
     const paint = (color: string) => {
@@ -158,24 +174,26 @@ export class RiderModel {
     const white = paint('#f5f6f8');
     const light = new THREE.MeshLambertMaterial({ color: '#ff3b30', emissive: '#d01810', flatShading: true });
     const gold = new THREE.MeshLambertMaterial({ color: '#ffd54f', emissive: '#4a3600', flatShading: true });
-    const frame = framePaint(look);
+    const frame = framePaint(chosen);
     const trim = look.accent === 'gold' ? gold : paint(look.accent);
-    const cloth = jerseyCloth(look, kit, trim);
+    const cloth = jerseyCloth(chosen, kit, trim);
     const shoes = look.shoes === 'gold' ? gold : paint(look.shoes);
     const chain = look.chain === 'gold' ? gold : look.chain === 'oil' ? oilSlick() : look.chain === 'silver' ? paint('#c3cad3') : black;
     /** the second color, or the first where it wouldn't show */
     const on = (cloth: string) => (look.accent === cloth ? kit : trim);
 
-    this.hipY = tt ? 0.965 : 0.98;
+    const drop = look.frame === 'cobbles' ? COBBLES_DROP : 0;
+    this.bb.y -= drop;
+    this.hipY = (tt ? 0.965 : 0.98) - drop;
     const hips = v(0, this.hipY, -0.2);
-    const shoulder = tt ? v(0, 1.12, 0.37) : look.frame === 'aero' ? v(0, 1.275, 0.245) : v(0, 1.33, 0.2);
+    const shoulder = tt ? v(0, 1.12, 0.37) : look.frame === 'aero' ? v(0, 1.275, 0.245) : v(0, 1.33 - drop, 0.2);
 
     const rear = tt || look.frame === 'aero' ? REAR_TUCKED : look.frame === 'climb' ? REAR_CLIMB : REAR;
     this.buildWheel(rear, look.rear, { kitDark, gold, black, metal, white, trim });
     this.buildWheel(FRONT, look.front, { kitDark, gold, black, metal, white, trim });
-    this.buildBike({ shape: look.frame, rear, frame, black, metal, white, light, kit, chain, tape: tapeOf(look.tape, paint, gold), ring: look.paint === 'gold' || chain === gold ? gold : black });
+    this.buildBike({ shape: look.frame, rear, frame, black, metal, white, light, kit, chain, tape: tapeOf(look.tape, paint, gold), ring: look.paint === 'gold' || look.paint === 'ivory' || chain === gold ? gold : black });
     this.group.add(this.torso);
-    this.buildBody(hips, shoulder, { tt, cloth, kit, seam, shorts, skin, black, trim, look });
+    this.buildBody(hips, shoulder, { tt, cloth, kit, seam, shorts: suit ? kit : shorts, skin, black, trim, look });
     this.buildHead(shoulder.clone().add(v(0, 0.145, 0.115)), { look, kit, skin, hair: paint(look.hair), black, white, gold, trim });
 
     for (const side of [-1, 1]) {
@@ -184,8 +202,8 @@ export class RiderModel {
       const foot = new THREE.Group();
       // bib shorts to above the knee, with a gripper at the hem
       new Batch()
-        .add(shorts, limb([[-0.06, 0.05], [0, 0.074], [0.2, 0.079, 0.006], [0.5, 0.071, 0.006], [0.74, 0.06]], 10))
-        .add(look.design === 'polka' ? trim : kit, limb([[0.69, 0.0635], [0.74, 0.0615]], 10))
+        .add(suit ? kit : shorts, limb([[-0.06, 0.05], [0, 0.074], [0.2, 0.079, 0.006], [0.5, 0.071, 0.006], [0.74, 0.06]], 10))
+        .add(look.design === 'polka' || suit ? trim : kit, limb([[0.69, 0.0635], [0.74, 0.0615]], 10))
         .add(skin, limb([[0.72, 0.056], [0.9, 0.05], [1, 0.05, -0.004], [1.07, 0.034]], 10))
         .build(thigh);
       const lower = new Batch()
@@ -202,12 +220,13 @@ export class RiderModel {
 
     // a soft halo that fades out at its edge
     if (look.glow !== 'off' && !plain) {
-      this.rainbow = look.glow === 'rainbow';
+      this.hues = ({ rainbow: [0.5, 0.5], aurora: [0.56, 0.18] } as Record<string, [number, number]>)[look.glow];
       this.glow = new THREE.Sprite(
         new THREE.SpriteMaterial({ map: haloTexture(), color: GLOWS[look.glow], transparent: true, opacity: 0.6, depthWrite: false, blending: THREE.AdditiveBlending }),
       );
-      this.glow.scale.setScalar(2.4);
-      this.glow.position.set(0, 0.9, 0);
+      this.glow.scale.setScalar(GLOW_M);
+      // clear of the road, which would cut it off in a straight line
+      this.glow.position.set(0, 1.08, 0);
       this.group.add(this.glow);
     }
 
@@ -242,26 +261,51 @@ export class RiderModel {
       }
       this.group.add(this.sparkles);
     }
+    if (look.trail !== 'off' && !plain) {
+      this.trail = new Trail(look.trail);
+      this.group.add(this.trail.group);
+    }
+    const skies = new Set<THREE.Material>();
+    this.group.traverse((o) => {
+      const m = (o as THREE.Mesh).material as THREE.Material | undefined;
+      if (m?.userData.drift) skies.add(m);
+    });
+    this.skies = [...skies];
     this.update(0, 0, 0);
+  }
+
+  /** Less of the trail, for low graphics. */
+  calm() {
+    this.trail?.calm();
   }
 
   private buildWheel(at: THREE.Vector3, kind: Gear['rear'], m: Record<'kitDark' | 'gold' | 'black' | 'metal' | 'white' | 'trim', THREE.Material>) {
     const golden = kind === 'deepGold' || kind === 'bladesGold' || kind === 'discGold';
     const blades = kind === 'five' ? 5 : kind === 'blades' || kind === 'bladesGold' ? 3 : 0;
-    const deep = kind !== 'box' && kind !== 'tan';
-    const rim = golden ? m.gold : kind === 'deepAccent' ? m.trim : kind === 'oil' ? oilSlick() : kind === 'bolt' ? m.black : m.kitDark;
-    const flash = golden || kind === 'deepAccent' ? m.white : kind === 'bolt' ? m.gold : m.trim;
+    const wide = kind === 'cobbles';
+    const deep = kind !== 'box' && kind !== 'tan' && !wide;
+    const rim = golden ? m.gold : kind === 'deepAccent' ? m.trim : kind === 'oil' ? oilSlick() : kind === 'aurora' ? skyCloth('aurora', 0.06) : kind === 'light' ? m.gold : kind === 'bolt' ? m.black : m.kitDark;
+    const flash = golden || kind === 'light' || kind === 'aurora' || kind === 'deepAccent' ? m.white : kind === 'bolt' ? m.gold : m.trim;
     const b = new Batch();
-    b.add(m.black, new THREE.TorusGeometry(0.335, 0.022, 8, 40).rotateY(Math.PI / 2));
+    // as high on wide tires as on narrow ones
+    b.add(m.black, wide ? new THREE.TorusGeometry(0.325, 0.032, 9, 40).rotateY(Math.PI / 2) : new THREE.TorusGeometry(0.335, 0.022, 8, 40).rotateY(Math.PI / 2));
     b.tube(m.metal, v(-0.055, 0, 0), v(0.055, 0, 0), 0.012);
     if (kind === 'tan') b.add(new THREE.MeshLambertMaterial({ color: '#c79a62', flatShading: true }), hoop([[0.337, 0.0205], [0.315, 0.0185]]));
-    if (kind === 'disc' || kind === 'discGold') {
+    if (wide) b.add(new THREE.MeshLambertMaterial({ color: '#c79a62', flatShading: true }), hoop([[0.342, 0.0298], [0.334, 0.0332], [0.322, 0.0345], [0.31, 0.0315], [0.3, 0.025], [0.293, 0.013]], 0, Math.PI * 2, 40));
+    if (kind === 'light') for (const x of [-0.006, 0.006]) b.add(lightDisc(), new THREE.CircleGeometry(0.25, 36).rotateY(Math.PI / 2).translate(x, 0, 0));
+    if (kind === 'galaxy') {
+      // a disc of night sky, seen from the side
+      const disc = hoop([[0.32, 0.013], [0, 0.024]]);
+      const [at, uv] = [disc.getAttribute('position'), disc.getAttribute('uv')];
+      for (let i = 0; i < at.count; i++) uv.setXY(i, 0.5 + at.getZ(i) * 0.75, 0.5 + at.getY(i) * 1.5);
+      b.add(skyCloth('night', 0), disc);
+    } else if (kind === 'disc' || kind === 'discGold') {
       // a disc, with flashes of trim so you can see it turn
       b.add(rim, hoop([[0.32, 0.013], [0, 0.024]]));
       for (let i = 0; i < 3; i++) b.add(flash, hoop([[0.255, 0.0175], [0.215, 0.0193]], (i * Math.PI * 2) / 3, 0.9));
     } else {
       // box-section rims, or deep ones in the kit color or gold
-      b.add(deep ? rim : m.metal, hoop(deep ? [[0.32, 0.013], [0.272, 0.016], [0.245, 0.004]] : [[0.32, 0.013], [0.298, 0.011]]));
+      b.add(deep ? rim : m.metal, hoop(deep ? [[0.32, 0.013], [0.272, 0.016], [0.245, 0.004]] : wide ? [[0.3, 0.014], [0.276, 0.011]] : [[0.32, 0.013], [0.298, 0.011]]));
       if (deep) for (let i = 0; i < 2; i++) b.add(flash, hoop([[0.303, 0.0155], [0.278, 0.0175]], i * Math.PI, 0.8));
       if (blades) {
         // broad blades
@@ -302,38 +346,42 @@ export class RiderModel {
 
   private buildBike(m: { shape: Gear['frame']; rear: THREE.Vector3 } & Record<'frame' | 'black' | 'metal' | 'white' | 'light' | 'kit' | 'chain' | 'tape' | 'ring', THREE.Material>) {
     const { shape, rear, frame, black, metal, chain } = m;
-    const tt = shape === 'tt';
+    const track = shape === 'track';
+    const steel = shape === 'steel';
+    const tt = shape === 'tt' || track;
     // the climbing bike's top tube slopes down to a short seat tube, with thinner tubes all round
-    const climb = shape === 'climb';
+    const climb = shape === 'climb' || shape === 'cobbles';
     const blade = tt || shape === 'aero';
-    const thin = climb ? 0.84 : 1;
+    const thin = steel ? 0.8 : shape === 'climb' ? 0.84 : shape === 'cobbles' ? 1.16 : 1;
     const b = new Batch();
     // aero bikes' top tubes drop to a low joint too, with a long blade of a seatpost above it
     const seat = climb ? v(0, 0.7, -0.167) : blade ? v(0, 0.715, -0.172) : v(0, 0.8, -0.2);
     const headTop = tt ? v(0, 0.806, 0.3635) : blade ? v(0, 0.82, 0.36) : v(0, 0.86, 0.35);
     const low = shape === 'aero' ? AERO_BARS : v(0, 0, 0);
-    const headLow = v(0, 0.72, 0.385);
+    // the cobbles bike's fork is taller, so the down tube clears its wide front tire
+    const taller = shape === 'cobbles' ? v(0, 0.032, -0.008) : v(0, 0, 0);
+    const headLow = v(0, 0.72, 0.385).add(taller);
     if (blade) {
       // the rear wheel is tucked in so close that the seat tube is cut away round it
       const rings = Array.from({ length: 13 }, (_, i): Ring => {
-        const c = BB.clone().lerp(seat, i / 12);
+        const c = this.bb.clone().lerp(seat, i / 12);
         const wheel = rear.z + Math.sqrt(Math.max(0, CLEAR_R ** 2 - (c.y - rear.y) ** 2));
         const from = Math.max(c.z - 0.04, wheel);
         const to = Math.max(c.z + 0.04, from + 0.036);
         return { c: v(0, c.y, (from + to) / 2), a: v(0.0155, 0, 0), b: v(0, 0, (to - from) / 2) };
       });
       b.add(frame, loft(rings, { seg: 10 }));
-    } else b.tube(frame, BB, seat, 0.021 * thin);
+    } else b.tube(frame, this.bb, seat, 0.021 * thin);
     b.tube(frame, seat.clone().add(v(0, -0.01, 0)), headTop.clone().add(v(0, blade ? -0.028 : -0.02, 0)), 0.018 * thin, { end: 0.021 * thin, aero: blade ? 1.5 : 1 });
-    b.tube(frame, BB, headLow.clone().add(v(0, 0.025, -0.005)), 0.024 * thin, { end: 0.022 * thin, aero: blade ? 1.6 : 1 });
+    b.tube(frame, this.bb, headLow.clone().add(v(0, 0.025, -0.005)), 0.024 * thin, { end: 0.022 * thin, aero: blade ? 1.6 : 1 });
     b.tube(frame, headLow, headTop, 0.029, { end: 0.026, seg: 10, aero: blade ? 1.4 : 1 });
-    b.tube(frame, BB.clone().add(v(-0.045, 0, 0)), BB.clone().add(v(0.045, 0, 0)), 0.03, { seg: 10 });
+    b.tube(frame, this.bb.clone().add(v(-0.045, 0, 0)), this.bb.clone().add(v(0.045, 0, 0)), 0.03, { seg: 10 });
     b.tube(frame, headLow.clone().add(v(-0.045, -0.012, 0.004)), headLow.clone().add(v(0.045, -0.012, 0.004)), 0.017);
     for (const x of [-1, 1]) {
       // the stays and the fork run either side of the wheels
-      b.tube(frame, v(x * 0.032, 0.292, -0.06), v(x * 0.06, rear.y, rear.z), 0.012 * thin, { end: 0.009 * thin, aero: blade ? 1.6 : 1 });
+      b.tube(frame, v(x * 0.032, this.bb.y + 0.002, -0.06), v(x * 0.06, rear.y, rear.z), 0.012 * thin, { end: 0.009 * thin, aero: blade ? 1.6 : 1 });
       b.tube(frame, v(x * 0.02, blade ? 0.63 : climb ? 0.685 : 0.775, blade ? -0.148 : climb ? -0.163 : -0.195), v(x * 0.06, rear.y, rear.z), 0.01 * thin, { end: 0.008 * thin, aero: blade ? 1.6 : 1 });
-      const fork = [v(x * 0.042, 0.712, 0.387), v(x * 0.052, 0.56, 0.43), v(x * 0.056, FRONT.y, FRONT.z)];
+      const fork = [v(x * 0.042, 0.712, 0.387).add(taller), v(x * 0.052, 0.56, 0.43), v(x * 0.056, FRONT.y, FRONT.z)];
       if (blade) {
         // a deep blade, tapering toward the axle
         const steps = [0, 0.15, 0.4, 0.65, 0.85, 1];
@@ -354,15 +402,32 @@ export class RiderModel {
       ),
     );
     b.box(m.light, v(0, 0.835, -0.25), 0.032, 0.046, 0.02, 0.25);
-    // brakes
-    b.box(metal, v(0, 0.71, 0.412), 0.07, 0.034, 0.022, -0.2);
-    b.box(metal, blade ? v(0, 0.635, -0.18) : climb ? v(0, 0.64, -0.204) : v(0, 0.725, -0.232), 0.06, 0.028, 0.022, 0.5);
+    // brakes, which a track bike does without
+    if (!track) b.box(metal, v(0, 0.71, 0.412).add(taller), 0.07, 0.034, 0.022, -0.2);
+    if (!track) b.box(metal, blade ? v(0, 0.635, -0.18) : climb ? v(0, 0.64, -0.204) : v(0, 0.725, -0.232), 0.06, 0.028, 0.022, 0.5);
 
     // the TT bike's bars are lower and farther forward
     const stemEnd = tt ? v(0, 0.838, 0.475) : v(0, 0.9, 0.455).add(low);
     const cap = headTop.clone().add(v(0, 0.035, -0.008));
-    b.tube(black, headTop, cap, 0.021, { seg: 10 });
-    b.tube(black, cap.clone().add(v(0, -0.01, 0)), stemEnd, 0.016);
+    const chrome = steel ? shiny('#dfe6ee', 'metal', 0.92) : black;
+    b.tube(chrome, headTop, cap, steel ? 0.014 : 0.021, { seg: 10 });
+    b.tube(chrome, cap.clone().add(v(0, -0.01, 0)), stemEnd, steel ? 0.012 : 0.016);
+    if (steel) {
+      // chrome lugs where the tubes meet, and chrome ends to the fork and stays
+      const lug = (from: THREE.Vector3, to: THREE.Vector3, len: number, r: number, end = r) => b.tube(chrome, from, from.clone().addScaledVector(to.clone().sub(from).normalize(), len), r, { end });
+      const top = headTop.clone().add(v(0, -0.02, 0));
+      lug(seat, this.bb, 0.065, 0.0215);
+      lug(seat.clone().add(v(0, -0.01, 0)), top, 0.06, 0.018);
+      lug(top, seat, 0.07, 0.0205);
+      lug(headLow.clone().add(v(0, 0.025, -0.005)), this.bb, 0.075, 0.0215);
+      lug(this.bb, headLow, 0.085, 0.0232);
+      lug(this.bb, seat, 0.075, 0.021);
+      for (const [a, z] of [[headLow, headTop], [headTop, headLow]]) lug(a, z, 0.02, 0.032);
+      for (const x of [-1, 1]) {
+        lug(v(x * 0.056, FRONT.y, FRONT.z), v(x * 0.052, 0.56, 0.43), 0.11, 0.0135);
+        lug(v(x * 0.06, rear.y, rear.z), v(x * 0.032, this.bb.y + 0.002, -0.06), 0.1, 0.0105);
+      }
+    }
     if (tt) {
       // a flat base bar with horns, and extensions with pads for the forearms
       b.bend(m.tape, [v(-0.215, 0.823, 0.59), v(-0.205, 0.823, 0.5), v(0, 0.838, 0.47), v(0.205, 0.823, 0.5), v(0.215, 0.823, 0.59)], 0.013, 18);
@@ -389,22 +454,25 @@ export class RiderModel {
       b.limb(black, p, end, [[-0.03, 0.033], [0.06, 0.034]], 10);
       b.limb(black, p, end, [[0.42, 0.036], [0.48, 0.036]], 10);
     };
-    const down = headLow.clone().sub(BB).normalize();
-    bottle(BB.clone().addScaledVector(down, 0.17).add(v(0, 0.037, -0.04)), down);
+    const down = headLow.clone().sub(this.bb).normalize();
+    if (!track) bottle(this.bb.clone().addScaledVector(down, 0.17).add(v(0, 0.037, -0.04)), down);
     if (!tt) {
-      const up = seat.clone().sub(BB).normalize();
-      bottle(BB.clone().addScaledVector(up, 0.14).add(v(0, 0.018, 0.052)), up);
+      const up = seat.clone().sub(this.bb).normalize();
+      bottle(this.bb.clone().addScaledVector(up, 0.14).add(v(0, 0.018, 0.052)), up);
     }
 
-    // the chain, from the big ring to the sprockets and back through the derailleur
+    // the chain, from the big ring to the sprockets and back through the derailleur (a track bike has one gear, and none)
     const cx = -0.052;
-    const [mechUp, mechLow] = [v(cx, 0.262, rear.z + 0.018), v(cx, 0.2, rear.z + 0.045)];
-    b.tube(chain, v(cx, rear.y + 0.046, rear.z), v(cx, BB.y + 0.096, BB.z), 0.0055, { seg: 4 });
-    b.tube(chain, v(cx, BB.y - 0.096, BB.z), mechLow.clone().add(v(0, -0.014, 0)), 0.0055, { seg: 4 });
-    b.tube(chain, mechUp.clone().add(v(0, 0, -0.012)), v(cx, rear.y - 0.02, rear.z + 0.045), 0.0055, { seg: 4 });
-    b.tube(metal, mechUp, mechLow, 0.009, { seg: 5 });
-    b.tube(metal, v(-0.062, rear.y, rear.z), mechUp, 0.01, { seg: 5 });
-    for (const p of [mechUp, mechLow]) b.tube(black, p.clone().add(v(-0.006, 0, 0)), p.clone().add(v(0.006, 0, 0)), 0.018, { seg: 10 });
+    b.tube(chain, v(cx, rear.y + 0.046, rear.z), v(cx, this.bb.y + 0.096, this.bb.z), 0.0055, { seg: 4 });
+    if (track) b.tube(chain, v(cx, this.bb.y - 0.096, this.bb.z), v(cx, rear.y - 0.046, rear.z), 0.0055, { seg: 4 });
+    else {
+      const [mechUp, mechLow] = [v(cx, 0.262, rear.z + 0.018), v(cx, 0.2, rear.z + 0.045)];
+      b.tube(chain, v(cx, this.bb.y - 0.096, this.bb.z), mechLow.clone().add(v(0, -0.014, 0)), 0.0055, { seg: 4 });
+      b.tube(chain, mechUp.clone().add(v(0, 0, -0.012)), v(cx, rear.y - 0.02, rear.z + 0.045), 0.0055, { seg: 4 });
+      b.tube(metal, mechUp, mechLow, 0.009, { seg: 5 });
+      b.tube(metal, v(-0.062, rear.y, rear.z), mechUp, 0.01, { seg: 5 });
+      for (const p of [mechUp, mechLow]) b.tube(black, p.clone().add(v(-0.006, 0, 0)), p.clone().add(v(0.006, 0, 0)), 0.018, { seg: 10 });
+    }
     b.build(this.group);
     for (const o of this.group.children) if ((o as THREE.Mesh).material === frame) projectFrame(o as THREE.Mesh);
 
@@ -423,7 +491,7 @@ export class RiderModel {
       c.tube(metal, v(side * 0.085, y, 0), v(side * 0.125, y, 0), 0.007, { seg: 6 });
     }
     c.build(this.crankset);
-    this.crankset.position.copy(BB);
+    this.crankset.position.copy(this.bb);
     this.group.add(this.crankset);
   }
 
@@ -476,13 +544,15 @@ export class RiderModel {
     const HEM = 0.1;
     b.add(m.shorts, loft([...body.filter((r) => r[0] < 0.2)].map((r) => ring(r)), { seg: 14 }));
     b.add(m.cloth.torso, loft([slice(HEM), ...body.filter((r) => r[0] > HEM)].map((r) => ring(r, 0.005)), { seg: 28, repeat: m.cloth.repeat }));
-    b.add(m.seam, over(HEM - 0.01, HEM + 0.025, 0.009));
+    if (m.look.design !== 'suit') b.add(m.seam, over(HEM - 0.01, HEM + 0.025, 0.009));
     // three pockets across the small of the back (only their tops on a patterned cloth, which runs on over them), a darker panel down each side
-    const patterned = !['plain', 'band', 'polka', 'stars'].includes(m.look.design);
+    const { design } = m.look;
+    const patterned = !['plain', 'band', 'polka', 'stars', 'wool'].includes(design);
+    const suit = design === 'suit';
     const [l, r] = [Math.PI * 0.23, Math.PI * 0.77];
     if (!patterned) b.add(m.seam, over(0.13, 0.33, 0.011, [l, r], 8));
-    b.add(m.trim, over(0.32, 0.342, 0.013, [l, r], 8));
-    for (const at of [0.41, 0.59]) b.add(m.shorts, over(0.13, 0.325, 0.013, [Math.PI * at - 0.02, Math.PI * at + 0.02], 1));
+    if (!suit) b.add(m.trim, over(0.32, 0.342, 0.013, [l, r], 8));
+    if (!suit) for (const at of [0.41, 0.59]) b.add(m.shorts, over(0.13, 0.325, 0.013, [Math.PI * at - 0.02, Math.PI * at + 0.02], 1));
     if (m.look.design === 'band') {
       for (const c of [0, Math.PI]) b.add(m.seam, loft([0.13, 0.26, 0.44, 0.62, 0.78].map((t) => ring(slice(t), 0.008)), { arc: [c - 0.3, c + 0.3], seg: 2 }));
       b.add(m.trim, over(0.56, 0.64, 0.011));
@@ -499,7 +569,8 @@ export class RiderModel {
       b.limb(m.cloth.sleeves[side > 0 ? 0 : 1], sh, el, [[-0.17, 0.03], [-0.1, 0.05], [0.06, 0.059], [0.35, 0.054], [0.7, 0.047]], 10, m.cloth.sleeveRepeat);
       b.limb(m.trim, sh, el, [[0.62, 0.0505], [0.71, 0.0488]], 10);
       if (m.look.sleeves === 'ranks') for (const t of [0.2, 0.32, 0.44]) b.limb(m.trim, sh, el, [[t, 0.0592 - t * 0.012], [t + 0.055, 0.0586 - t * 0.012]], 10);
-      const arm = m.look.sleeves === 'warmers' ? m.trim : m.skin;
+      // a speed suit's sleeves run down to the gloves
+      const arm = suit ? m.kit : m.look.sleeves === 'warmers' ? m.trim : m.skin;
       b.limb(arm, sh, el, [[0.66, 0.041], [0.88, 0.038], [1.02, 0.037], [1.09, 0.024]], 9);
       b.limb(arm, el, hand, [[-0.09, 0.024], [0, 0.037], [0.25, 0.04], [0.6, 0.032], [0.9, 0.025]], 9);
       // gloves, with the fingers curled round the hood or the extension
@@ -528,7 +599,7 @@ export class RiderModel {
     }
 
     const { head } = m.look;
-    if (head === 'aero' || head === 'aeroGold') {
+    if (head === 'aero' || head === 'aeroGold' || head === 'laurel') {
       // a teardrop with a short tail, a stripe down the middle and two slots at the front
       const shell: [number, number, number, number][] = [
         [-0.245, 0.03, 0.012, 0.012],
@@ -541,12 +612,36 @@ export class RiderModel {
         [0.132, 0.044, 0.02, 0.02],
       ];
       const golden = head === 'aeroGold';
-      b.add(golden ? m.gold : m.kit, loft(shell.map(([z, y, w, h]) => ring(z, y, w, h, 0.34)), { seg: 16 }));
-      b.add(golden ? m.white : m.trim, loft(shell.slice(1, -1).map(([z, y, w, h]) => ring(z, y, w * 0.2, h + 0.004, 0)), { seg: 10 }));
+      const laurel = head === 'laurel';
+      b.add(golden ? m.gold : laurel ? m.white : m.kit, loft(shell.map(([z, y, w, h]) => ring(z, y, w, h, 0.34)), { seg: 16 }));
+      b.add(golden ? m.white : laurel ? m.gold : m.trim, loft(shell.slice(1, -1).map(([z, y, w, h]) => ring(z, y, w * 0.2, h + 0.004, 0)), { seg: 10 }));
       for (const x of [-1, 1]) {
+        // a wreath of golden leaves, from the back round to the brow
+        if (laurel)
+          for (let i = 0; i < 9; i++) {
+            const a = -1.15 + i * 0.3;
+            for (const up of [0, 1]) {
+              const leaf = new THREE.OctahedronGeometry(0.026).scale(0.32, 0.5, 1).rotateX(up ? -0.75 : 0.45);
+              b.at(m.gold, leaf, p(x * 0.121 * Math.cos(a), 0.05 + up * 0.024 + i * 0.003, 0.118 * Math.sin(a)), 0, -x * a);
+            }
+          }
         b.box(m.black, p(x * 0.045, 0.098, 0.074), 0.016, 0.014, 0.06, 0.75, 0, -x * 0.42);
         b.box(m.black, p(x * 0.052, 0.082, -0.15), 0.014, 0.012, 0.055, -0.42, x * 0.35, -x * 0.7);
       }
+    } else if (head === 'leather') {
+      // padded leather strips from front to back, tied by a band, over the rider's own hair
+      const leather = new THREE.MeshLambertMaterial({ color: '#7a4a24', flatShading: true });
+      b.at(m.look.hairStyle === 'shaved' ? m.skin : m.hair, new THREE.SphereGeometry(0.104, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2).scale(0.92, 1, 1.02), p(0, 0.02, -0.002), -0.08);
+      for (let i = -2; i <= 2; i++) {
+        const tilt = i * 0.46;
+        const arc = Array.from({ length: 9 }, (_, k) => {
+          const a = (k / 8) * Math.PI;
+          const [up, along] = [Math.sin(a) * 0.115, Math.cos(a) * (0.112 - Math.abs(i) * 0.012)];
+          return p(Math.sin(tilt) * up * 0.95 + i * 0.014, 0.03 + Math.cos(tilt) * up, along - 0.004);
+        });
+        b.bend(leather, arc, 0.0135, 14, 6);
+      }
+      b.add(leather, new THREE.TorusGeometry(0.106, 0.012, 6, 20).rotateX(Math.PI / 2).scale(0.93, 1, 1.03).applyMatrix4(new THREE.Matrix4().setPosition(p(0, 0.032, -0.003))));
     } else if (head === 'beanie') {
       // knitted, with a turned-up brim and a bobble
       const dome = new THREE.SphereGeometry(0.112, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2).scale(0.95, 1.05, 1.02);
@@ -624,7 +719,8 @@ export class RiderModel {
     this.head.rotation.x = angle;
   }
 
-  update(dt: number, cadence: number, speed: number) {
+  /** `rush` is how fast the trail streams, for a picture of a rider who isn't going anywhere. */
+  update(dt: number, cadence: number, speed: number, rush = speed) {
     this.time += dt;
     this.crank += (cadence / 60) * Math.PI * 2 * dt;
     this.wheelSpin += (speed / 0.34) * dt;
@@ -632,8 +728,14 @@ export class RiderModel {
     this.crankset.rotation.x = this.crank;
     // a gentle bob with the pedal stroke
     this.torso.position.y = Math.sin(this.crank * 2) * 0.006 * Math.min(1, cadence / 60);
-    if (this.rainbow) this.glow!.material.color.setHSL((this.time * 0.08) % 1, 0.9, 0.65);
-    if (this.glow) this.glow.scale.setScalar(2.4 * (1 + Math.sin(this.time * 2.5) * 0.05));
+    if (this.hues) {
+      const [mid, reach] = this.hues;
+      const turn = this.time * 0.08;
+      this.glow!.material.color.setHSL(reach === 0.5 ? turn % 1 : mid + Math.sin(turn * 5) * reach, 0.9, 0.65);
+    }
+    for (const m of this.skies) drift(m, dt);
+    this.trail?.update(dt, rush);
+    if (this.glow) this.glow.scale.setScalar(GLOW_M * (1 + Math.sin(this.time * 2.5) * 0.05));
     for (const w of this.wings) w.rotation.z = w.userData.side * (0.12 + Math.sin(this.time * 3) * 0.12);
     if (this.sparkles) {
       for (const m of this.sparkles.children) {
@@ -646,7 +748,7 @@ export class RiderModel {
     }
     for (const leg of this.legs) {
       const a = this.crank + (leg.side > 0 ? Math.PI : 0);
-      const pedal = v(leg.side * 0.118, BB.y + CRANK_R * Math.cos(a), BB.z + CRANK_R * Math.sin(a));
+      const pedal = v(leg.side * 0.118, this.bb.y + CRANK_R * Math.cos(a), this.bb.z + CRANK_R * Math.sin(a));
       const hip = v(leg.side * 0.085, this.hipY + this.torso.position.y, -0.2);
       // toes point down a little, most as the foot comes up behind
       const tip = 0.28 - 0.2 * Math.sin(a);

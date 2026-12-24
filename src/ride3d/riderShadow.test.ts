@@ -5,8 +5,9 @@ import { RiderModel } from './rider';
 import { MIDDLE_M, REACH_M, RiderShadow } from './riderShadow';
 import type { Shader } from './shaders';
 
-// the glow round the best riders is painted on a canvas
-vi.stubGlobal('document', { createElement: () => ({ getContext: () => ({ createRadialGradient: () => ({ addColorStop() {} }), fillRect() {} }) }) });
+// pictures are painted on a canvas: one that takes any call will do here
+const pen: unknown = new Proxy(() => pen, { get: (_, k) => (k === Symbol.toPrimitive ? () => 0 : pen), set: () => true });
+vi.stubGlobal('document', { createElement: () => ({ getContext: () => pen }) });
 
 const sun = new THREE.Vector3(0.8, 0.3, 0.5).normalize();
 
