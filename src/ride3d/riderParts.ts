@@ -155,6 +155,7 @@ export function disposeTree(root: THREE.Object3D) {
   root.traverse((o) => {
     const m = o as THREE.Mesh;
     m.geometry?.dispose();
+    if (o instanceof THREE.InstancedMesh) o.dispose();
     for (const x of ([] as THREE.Material[]).concat(m.material ?? [])) {
       (x as THREE.SpriteMaterial).map?.dispose();
       x.dispose();

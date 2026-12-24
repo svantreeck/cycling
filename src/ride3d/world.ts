@@ -1001,6 +1001,8 @@ export class World {
     this.scene.traverse((o) => {
       const m = o as THREE.Mesh;
       m.geometry?.dispose();
+      // where each copy stands, and its color, aren't part of the shape
+      if (o instanceof THREE.InstancedMesh) o.dispose();
       const mat = m.material as THREE.Material | THREE.Material[] | undefined;
       if (Array.isArray(mat)) mat.forEach((x) => x.dispose());
       else mat?.dispose();
