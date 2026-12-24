@@ -1,8 +1,9 @@
 /** The town square the road goes round: a fountain in the middle, a market, café tables, and people everywhere. */
 import * as THREE from 'three';
 import { SQUARE } from '../../game/lakeLoop';
-import { BLOB, BOX, CONE8, cyl, CYL12, CYL8, Kit, pick, rng } from '../kit';
+import { BLOB, BOX, CONE8, cyl, CYL12, CYL8, Kit, pick, rng, type Paint } from '../kit';
 import type { Person } from '../folk';
+import { drum, block } from '../walls';
 import { AWNINGS } from './houses';
 import type { Stage } from '../stage';
 import { slab, streetTree } from './town';
@@ -17,6 +18,10 @@ const STONE = ['#e6dcc8', '#d3c7af', '#c2b59b'];
 const CYL16 = cyl(16);
 /** a bowl: narrow at the foot */
 const BOWL = new THREE.CylinderGeometry(0.5, 0.21, 1, 16).translate(0, 0.5, 0);
+/** a rounded stone rim, 1 m across */
+const RIM = new THREE.LatheGeometry([[0.45, -0.1], [0.5, -0.12], [0.512, 0.02], [0.5, 0.14], [0.45, 0.14]].map(([x, y]) => new THREE.Vector2(x, y)), 16);
+/** carved in ribs, light and dark by turns */
+const FLUTED: Paint = (x, y, z) => (y > 0.98 ? STONE[0] : Math.floor(((Math.atan2(z, x) + Math.PI) / TURN) * 16) % 2 ? STONE[0] : STONE[2]);
 const CHILD = 0.68;
 const TURN = Math.PI * 2;
 
@@ -70,16 +75,25 @@ const facing = (rand: () => number, x: number, z: number, tx: number, tz: number
 function fountain(k: Kit, rand: () => number, dusk: boolean) {
   const wet = dusk ? '#8d9cc0' : '#5bb8d6';
   const foam = dusk ? ['#f0dce8', '#c9b3d6'] : ['#ffffff', '#dff3fa', '#bfe5f2'];
-  k.add(CYL16, STONE[2], { sx: 24, sy: 0.22, sz: 24 });
-  k.add(CYL16, STONE[1], { y: 0.22, sx: 21.6, sy: 0.22, sz: 21.6 });
-  k.add(CYL16, STONE[0], { y: 0.44, sx: 18.6, sy: 0.95, sz: 18.6 });
+  drum(k, STONE[2], 24, 0.22, {}, 24, 16);
+  drum(k, STONE[1], 21.6, 0.22, { y: 0.22 }, 21.6, 16);
+  // the basin, with pilasters round it and a smooth rim to sit on
+  drum(k, STONE[1], 18.4, 0.95, { y: 0.44 }, 18.4, 16);
+  k.add(RIM, STONE[0], { y: 1.32, sx: 18.8, sy: 1, sz: 18.8 });
+  k.add(RIM, STONE[2], { y: 0.42, sx: 19, sy: 1, sz: 19 });
+  for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * TURN;
+    block(k, STONE[0], 0.8, 0.86, 0.4, { x: Math.sin(a) * 9.16, y: 0.5, z: Math.cos(a) * 9.16, ry: a });
+  }
   k.add(CYL16, wet, { y: 1.3, sx: 17, sy: 0.12, sz: 17 });
-  k.add(CYL16, STONE[1], { y: 1.3, sx: 3.4, sy: 2.4, sz: 3.4 });
-  k.add(BOWL, STONE[0], { y: 3.3, sx: 9.4, sy: 1.3, sz: 9.4 });
+  drum(k, STONE[1], 3.2, 2.2, { y: 1.3 }, 4, 16);
+  k.add(BOWL, FLUTED, { y: 3.3, sx: 9.4, sy: 1.3, sz: 9.4 });
   k.add(CYL16, wet, { y: 4.52, sx: 8.6, sy: 0.12, sz: 8.6 });
-  k.add(CYL12, STONE[1], { y: 4.5, sx: 1.7, sy: 2.2, sz: 1.7 });
-  k.add(BOWL, STONE[0], { y: 6.4, sx: 4.6, sy: 0.9, sz: 4.6 });
+  k.add(RIM, STONE[0], { y: 4.56, sx: 9.6, sy: 0.9, sz: 9.6 });
+  drum(k, STONE[1], 1.5, 2.1, { y: 4.5 }, 2.1, 12);
+  k.add(BOWL, FLUTED, { y: 6.4, sx: 4.6, sy: 0.9, sz: 4.6 });
   k.add(CYL12, wet, { y: 7.22, sx: 4.1, sy: 0.1, sz: 4.1 });
+  k.add(RIM, STONE[0], { y: 7.24, sx: 4.75, sy: 0.7, sz: 4.75 });
   // the jet
   k.add(CONE8, foam[0], { y: 7.2, sx: 0.9, sy: 5.2, sz: 0.9 });
   for (let i = 0; i < 10; i++) {

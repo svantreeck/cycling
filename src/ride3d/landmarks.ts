@@ -12,7 +12,7 @@ import * as THREE from 'three';
 import { lapPos, routeAt, segmentsOf, type Route, type RouteId } from '../game/routes';
 import { cow, deer, horse, type Beast } from './animals';
 import { FRUITS, lavender, orchard, sunflowers, tulips, vines } from './fields';
-import { BLOOMS, house, type HouseSpec } from './houses';
+import { house, type HouseSpec } from './houses';
 import { BLOB, BOX, CONE4, CONE8, cyl, CYL12, CYL8, DOME, Kit, LEAFY, pick, PRISM, rng, ROCK, shade, SLAB, WHEEL, Y, type Col } from './kit';
 import { crowdZones, planBalloons, SCENERY, type Placed, avenueSpots, POPLAR_R } from './landmarkPlan';
 import { lively } from './effects';
@@ -24,8 +24,10 @@ import { asLight } from './lights';
 import { DIP_FULL_M, gridHeightAt, POND_SHORE_M, type Terrain, type TerrainGrid } from './terrain';
 import type { Reflections } from './reflections';
 import { waterMaterial, waterSurface } from './water';
+import { awning, belfry, BLOOMS, clock, portal, rose } from './openings';
 import { gable, spire, type Roof } from './roofs';
-import { abbey, block, castle } from './stonework';
+import { abbey, castle } from './stonework';
+import { block, drum } from './walls';
 import { TALL_M, Weebles, WIDE } from './weeble';
 
 interface Look {
@@ -440,8 +442,9 @@ export class Landmarks {
   private windmill(k: Kit, g: Kit, p: Placed, rand: () => number, grp: THREE.Group) {
     const y = this.ground(p, 0, 0) - 1;
     const H = 11 + rand() * 2;
-    k.add(CYL8, this.look.stone, { y: y - 3, sx: 7.4, sy: 4, sz: 7.4 });
-    k.add(cyl(8, 0.32), this.look.mill, { y: y + 1, sx: 6.6, sy: H, sz: 6.6 });
+    drum(k, this.look.stone, 7.4, 4, { y: y - 3 }, 7.4, 8);
+    // brick on the rolling hills, boards up in Emberwood, plaster elsewhere
+    drum(k, this.look.mill, 4.22, H, { y: y + 1 }, 6.6, 8, ({ rolling: 'brick', emberwood: 'planks' } as const)[this.o.route.id as 'rolling' | 'emberwood'] ?? 'plaster');
     spire(k, { of: 'shake', color: '#5b4a4c' }, { wide: 5.4, h: 3.4, sides: 8, y: y + 1 + H });
     k.add(BOX, '#3b2a22', { y: y + 1, z: 3.1, sx: 1.2, sy: 2.2, sz: 0.4, rx: -0.05 });
     g.add(BOX, this.window, { y: y + 1 + H * 0.45, z: 2.75, sx: 0.7, sy: 0.9, sz: 0.3 });
@@ -476,9 +479,10 @@ export class Landmarks {
     this.house(k, g, p, 0, cz, { w: 14, d: 7.5, h: 6.5, ry: Math.PI / 2, kind: 'church', wall: pale, roof: SLATE, roofH: 4.5, door: false });
     const ty = this.base(p, 0, cz + 8.5, 5, 5);
     for (const kit of [k, g]) kit.push(0, ty, cz + 8.5);
-    k.add(BOX, L.stone, { y: -4, sx: 4.8, sy: 5, sz: 4.8 });
-    k.add(BOX, pale, { y: 0.4, sx: 4.2, sy: 13, sz: 4.2 });
-    for (const a of [-1, 1]) for (const b of [-1, 1]) k.add(BOX, shade(pale, 0.9), { x: a * 2.1, z: b * 2.1, sx: 0.7, sy: 10.4, sz: 0.7 });
+    const stone = shade(pale, 0.9);
+    block(k, L.stone, 4.8, 5, 4.8, { y: -4 });
+    block(k, stone, 4.2, 13, 4.2, { y: 0.4 });
+    for (const a of [-1, 1]) for (const b of [-1, 1]) block(k, stone, 0.7, 10.4, 0.7, { x: a * 2.1, z: b * 2.1 });
     for (const y of [5, 9, 13.2]) k.add(BOX, shade(pale, 0.86), { y, sx: 4.6, sy: 0.24, sz: 4.6 });
     spire(k, SLATE, { wide: 4.9, h: 9.4, sides: 4, y: 13.4 });
     k.add(BOX, '#d4a73a', { y: 22.4, sx: 0.15, sy: 1.6, sz: 0.15 });
@@ -486,20 +490,17 @@ export class Landmarks {
     // louvers where the bell hangs, on all four sides, and a clock on the front
     for (let i = 0; i < 4; i++) {
       k.push(0, 0, 0, (i * Math.PI) / 2);
-      k.add(SLAB, shade(pale, 0.84), { y: 11.2, z: 2.1, sx: 1.7, sy: 2.5, sz: 0.14 });
-      for (let j = 0; j < 6; j++) k.add(SLAB, '#4a4038', { y: 10.3 + j * 0.36, z: 2.16, rx: 0.5, sx: 1.3, sy: 0.24, sz: 0.1 });
+      k.push(0, 10.2, 2.1);
+      belfry(k, 1.3, 1.7, pale);
+      k.pop();
       k.pop();
     }
-    k.add(CYL12, '#3b3f4a', { y: 7.3, z: 2.08, rx: Math.PI / 2, sx: 2, sy: 0.12, sz: 2 });
-    g.add(CYL12, this.o.dusk ? this.window : '#dcd5c0', { y: 7.3, z: 2.14, rx: Math.PI / 2, sx: 1.7, sy: 0.12, sz: 1.7 });
-    k.tube(BOX, '#2b2e36', new THREE.Vector3(0, 7.3, 2.29), new THREE.Vector3(0.12, 7.98, 2.29), 0.09);
-    k.tube(BOX, '#2b2e36', new THREE.Vector3(0, 7.3, 2.29), new THREE.Vector3(0.42, 7.12, 2.29), 0.11);
-    // a pointed doorway with steps up to it
-    k.add(BOX, shade(pale, 0.8), { y: 0.4, z: 2.12, sx: 2.2, sy: 2.7, sz: 0.2 });
-    k.add(CONE4, shade(pale, 0.8), { y: 3.1, z: 2.12, sx: 2.2, sy: 0.9, sz: 0.2 });
-    k.add(BOX, '#4a3024', { y: 0.4, z: 2.2, sx: 1.6, sy: 2.5, sz: 0.12 });
-    k.add(BOX, '#2f1f18', { y: 0.4, z: 2.24, sx: 0.07, sy: 2.5, sz: 0.12 });
-    for (let i = 0; i < 2; i++) k.add(BOX, L.stone, { y: -0.6, z: 2.8 + i * 0.5, sx: 2.6, sy: 0.9 - i * 0.24, sz: 1 });
+    for (const kit of [k, g]) kit.push(0, 7.3, 2.1);
+    clock(k, g, 0.9, this.o.dusk ? this.window : '#dcd5c0');
+    for (const kit of [k, g]) kit.pop();
+    k.push(0, 0.4, 2.12);
+    portal(k, 1.6, 2.5, L.stone);
+    k.pop();
     for (const kit of [k, g]) kit.pop();
     // cottages round a green with a well
     const spots: [number, number, number][] = [
@@ -757,7 +758,9 @@ export class Landmarks {
       ['#e0a32e', '#6b3a2a'],
     ]);
     // the awning over the front, sloping down toward the road
-    for (let i = 0; i < 6; i++) k.add(BOX, i % 2 ? cb : ca, { x: -4.25 + i * 1.7, y: by + 3.4, z: -1, rx: 0.32, sx: 1.7, sy: 0.08, sz: 2.4 });
+    k.push(0, by + 3.72, -0.92);
+    awning(k, 10.2, 2.3, [ca, cb], 0.32);
+    k.pop();
     // tables, chairs and parasols out front
     for (const x of [-3.8, 0, 3.8]) {
       const top = this.ground(p, x, 3.6) - 0.05;
@@ -805,14 +808,12 @@ export class Landmarks {
     // the nave runs back from the road, its gable end and door facing it
     this.house(k, g, p, 0, -2, { w: 9, d: 5, h: 4, ry: Math.PI / 2, kind: 'church', wall, roof, roofH: 3.2, door: false });
     const y = this.base(p, 0, -2, 10, 6, Math.PI / 2);
-    // a pointed doorway and a round window, framed in stone
-    k.add(BOX, shade(stone, 1.15), { y: y + 0.4, z: 2.52, sx: 1.8, sy: 2.4, sz: 0.16 });
-    k.add(CONE4, shade(stone, 1.15), { y: y + 2.8, z: 2.52, sx: 1.8, sy: 0.6, sz: 0.16 });
-    k.add(BOX, '#4a3024', { y: y + 0.4, z: 2.58, sx: 1.3, sy: 2.25, sz: 0.12 });
-    k.add(BOX, '#2f1f18', { y: y + 0.4, z: 2.61, sx: 0.06, sy: 2.25, sz: 0.12 });
-    k.add(BOX, stone, { y: y - 0.5, z: 3, sx: 2.2, sy: 0.9, sz: 0.9 });
-    k.add(CYL12, shade(stone, 1.15), { y: y + 4.6, z: 2.48, rx: Math.PI / 2, sx: 1.5, sy: 0.08, sz: 1.5 });
-    g.add(CYL12, this.window, { y: y + 4.6, z: 2.52, rx: Math.PI / 2, sx: 1.1, sy: 0.08, sz: 1.1 });
+    k.push(0, y + 0.4, 2.52);
+    portal(k, 1.3, 2.2, stone);
+    k.pop();
+    for (const kit of [k, g]) kit.push(0, y + 4.7, 2.54);
+    rose(k, { g, window: this.window }, 0.62, shade(stone, 1.15));
+    for (const kit of [k, g]) kit.pop();
     // the bell-cote on the gable's peak
     const apex = y + 0.4 + 4 + 3.2;
     for (const s of [-1, 1]) k.add(BOX, wall, { x: s * 0.5, y: apex - 0.5, z: 2.2, sx: 0.32, sy: 2.1, sz: 0.55 });
@@ -846,7 +847,7 @@ export class Landmarks {
   private observatory(k: Kit, g: Kit, p: Placed, rand: () => number, grp: THREE.Group) {
     const y = this.base(p, 0, 0, 8, 8);
     const white = '#eceae4';
-    k.add(CYL12, white, { y: y - 3, sx: 8, sy: 8, sz: 8 });
+    drum(k, white, 8, 8, { y: y - 3 }, 8, 12, 'plaster');
     k.add(CYL12, '#9aa3ab', { y: y + 4.9, sx: 8.4, sy: 0.3, sz: 8.4 });
     k.add(BOX, '#3b2a22', { y: y + 0.1, z: 3.85, sx: 1.3, sy: 2.3, sz: 0.3 });
     for (const a of [-0.75, 0.75]) g.add(BOX, this.window, { x: Math.sin(a) * 3.96, y: y + 2.6, z: Math.cos(a) * 3.96, ry: a, sx: 0.7, sy: 0.9, sz: 0.1 });
@@ -923,7 +924,7 @@ export class Landmarks {
     k.add(BOX, '#8f8a80', { y: y - 2, z: -2, sx: 15, sy: 2.25, sz: 9 });
     for (const x of [-7, -2.33, 2.33, 7]) for (const z of [-6, 2]) k.add(BOX, wood, { x, y, z, sx: 0.4, sy: 5, sz: 0.4 });
     gable(k, { of: 'metal', color: '#8a5a48' }, { w: 14.8, d: 8.6, h: 2.4, y: y + 5, z: -2, trim: wood });
-    k.add(BOX, '#7a5236', { y, z: -6.1, sx: 14.4, sy: 5, sz: 0.25 });
+    block(k, '#7a5236', 14.4, 5, 0.25, { y, z: -6.1 }, 'planks');
     g.add(BOX, this.window, { x: -4, y: y + 3.6, z: -5.95, sx: 1.4, sy: 0.6, sz: 0.06 });
     // the saw bench, a log on it and the blade standing up through it
     k.add(BOX, '#5a3d2a', { y: y + 0.25, z: -2, sx: 8, sy: 0.8, sz: 1.2 });

@@ -1,49 +1,14 @@
 /** Old stone: walls of coursed blocks, pointed arches, battlements and ivy, and the castle and abbey built of them. */
 import * as THREE from 'three';
-import { SPAN_M } from './coverings';
 import { BOX, CONE4, CYL12, cyl, Kit, ROCK, shade, SLAB, type Col } from './kit';
+import { rose } from './openings';
 import { spire } from './roofs';
+import { block, drum, face, fitted, type Spot } from './walls';
 import type { Ground } from './fields';
 
 const STONE = '#a2988a';
 const DARK = '#8a8174';
 const IVY = ['#3f6b34', '#4d7c3a', '#5c8a42', '#355a2e'];
-const lit = (c: Col) => shade(c, 1.3);
-
-/** Lays the picture over a shape in meters: each face from the side it looks to most. */
-function coursed(g: THREE.BufferGeometry, y0 = 0) {
-  const flat = g.index ? g.toNonIndexed() : g;
-  flat.computeVertexNormals();
-  const [p, n] = [flat.getAttribute('position'), flat.getAttribute('normal')];
-  const uv = new Float32Array(p.count * 2);
-  for (let i = 0; i < p.count; i++) {
-    const [x, y, z] = [p.getX(i), p.getY(i) + y0, p.getZ(i)];
-    const [a, b, c] = [Math.abs(n.getX(i)), Math.abs(n.getY(i)), Math.abs(n.getZ(i))];
-    uv.set(b > a && b > c ? [x / SPAN_M, z / SPAN_M] : a > c ? [z / SPAN_M, y / SPAN_M] : [x / SPAN_M, y / SPAN_M], i * 2);
-  }
-  flat.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-  return flat;
-}
-
-interface Spot {
-  x?: number;
-  y?: number;
-  z?: number;
-  ry?: number;
-}
-/** a block of wall on y, w × h × d */
-export function block(k: Kit, color: Col, w: number, h: number, d: number, { y = 0, ...at }: Spot = {}) {
-  k.cover('stone', coursed(new THREE.BoxGeometry(w, h, d).translate(0, h / 2, 0), y), lit(color), { y, ...at });
-}
-/** a round tower's wall, `foot` across at the bottom */
-export function drum(k: Kit, color: Col, wide: number, h: number, { y = 0, ...at }: Spot = {}, foot = wide, sides = 18) {
-  const g = new THREE.CylinderGeometry(wide / 2, foot / 2, h, sides, 1).translate(0, h / 2, 0);
-  const uv = g.getAttribute('uv');
-  const round = Math.max(1, Math.round((Math.PI * wide) / SPAN_M));
-  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * round, (uv.getY(i) * h + y) / SPAN_M);
-  k.cover('stone', g, lit(color), { y, ...at });
-}
-
 /** a pointed arch `w` wide, its sides upright to `spring`, from the bottom `y0`: half of it, from the bottom to the point */
 function halfArch(w: number, spring: number): [number, number][] {
   // each side is an arc round the foot of the other
@@ -64,7 +29,7 @@ function archPath(w: number, y0: number, spring: number) {
 function pierced(k: Kit, color: Col, outline: [number, number][], holes: THREE.Vector2[][], t: number, at: Spot = {}) {
   const s = new THREE.Shape(outline.map(([x, y]) => new THREE.Vector2(x, y)));
   s.holes = holes.map((h) => new THREE.Path(h));
-  k.cover('stone', coursed(new THREE.ExtrudeGeometry(s, { depth: t, bevelEnabled: false }).translate(0, 0, -t / 2)), lit(color), at);
+  face(k, { of: 'stone', color }, fitted(new THREE.ExtrudeGeometry(s, { depth: t, bevelEnabled: false }).translate(0, 0, -t / 2)), at);
 }
 
 /** the molding round an arch, on both faces of a wall `t` thick */
@@ -342,18 +307,18 @@ export function abbey({ k, ground, base, rand }: Site) {
   // ---- the west front: a door, a tall window over it and a rose in the gable
   const wy = base(-12, 0, 9);
   k.push(-12, wy, 0, Math.PI / 2);
-  const rose = Array.from({ length: 20 }, (_, i) => new THREE.Vector2(Math.cos((i / 20) * Math.PI * 2) * 1.05, 10.7 + Math.sin((i / 20) * Math.PI * 2) * 1.05));
-  pierced(k, STONE, [[-5.1, -3], [5.1, -3], [5.1, 10], [2.2, 12.3], [1.7, 12.9], [0.9, 13.3], [0, 14.1], [-5.1, 10]], [archPath(2, -0.4, 1.7), archPath(3, 4.1, 6.1), rose], 1.2);
+  const round = Array.from({ length: 20 }, (_, i) => new THREE.Vector2(Math.cos((i / 20) * Math.PI * 2) * 1.05, 10.7 + Math.sin((i / 20) * Math.PI * 2) * 1.05));
+  pierced(k, STONE, [[-5.1, -3], [5.1, -3], [5.1, 10], [2.2, 12.3], [1.7, 12.9], [0.9, 13.3], [0, 14.1], [-5.1, 10]], [archPath(2, -0.4, 1.7), archPath(3, 4.1, 6.1), round], 1.2);
   molding(k, pale, 2, 1.7, 1.2, -0.3);
   molding(k, pale, 3, 6.1, 1.2, 4.1);
   k.add(SLAB, pale, { y: 4.05, sx: 3.6, sy: 0.24, sz: 1.6 });
   for (const x of [-0.5, 0.5]) k.add(BOX, pale, { x, y: 4.1, sx: 0.17, sy: 3.2, sz: 0.24 });
-  k.add(new THREE.TorusGeometry(1.08, 0.15, 5, 20), pale, { y: 10.7, z: 0.6 });
-  k.add(new THREE.TorusGeometry(1.08, 0.15, 5, 20), pale, { y: 10.7, z: -0.6 });
-  k.add(new THREE.TorusGeometry(0.32, 0.08, 4, 10), pale, { y: 10.7 });
-  for (let i = 0; i < 8; i++) {
-    const a = (i / 8) * Math.PI * 2;
-    k.tube(BOX, pale, new THREE.Vector3(Math.cos(a) * 0.32, 10.7 + Math.sin(a) * 0.32, 0), new THREE.Vector3(Math.cos(a) * 1.06, 10.7 + Math.sin(a) * 1.06, 0), 0.12);
+  for (const ry of [0, Math.PI]) {
+    k.push(0, 10.7, 0, ry);
+    k.push(0, 0, 0.6);
+    rose(k, null, 1.08, pale);
+    k.pop();
+    k.pop();
   }
   for (const s of [-1, 1]) {
     block(k, DARK, 1.7, 9, 2.2, { x: s * 5.2, y: -3 });

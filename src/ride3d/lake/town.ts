@@ -5,8 +5,11 @@
  * It's laid out square to the map: the harbor street runs along x into the square, the promenade along z out of it.
  */
 import { SQUARE } from '../../game/lakeLoop';
-import { BOX, CONE8, CYL12, CYL8, Kit, LEAFY, pick, rng } from '../kit';
-import { gable, spire } from '../roofs';
+import { house as building } from '../houses';
+import { BOX, CONE8, CYL8, Kit, LEAFY, pick, rng, shade, SLAB } from '../kit';
+import { belfry, clock, pane, portal, rose } from '../openings';
+import { spire } from '../roofs';
+import { block } from '../walls';
 import type { Person } from '../folk';
 import { hillHouse, house, Houses, TOWN_WALLS } from './houses';
 import { HARBOR, PROMENADE } from './land';
@@ -21,7 +24,7 @@ const PAVING_DEEP_M = 7;
 /** the curb along the quay stands this far out from the paving: with their faces in the same place, the wall flickered (m) */
 const CURB_OUT_M = 0.08;
 /** a row of houses is drawn in lengths of about this (m), so the graphics card can skip those out of view */
-const ROW_M = 110;
+const ROW_M = 150;
 /** a town house is this deep, and those up the hill stand this far behind its front (m) */
 const HOUSE_DEEP_M = 9;
 const UPHILL_M = [17, 33, 50];
@@ -76,7 +79,9 @@ export function buildTown(stage: Stage) {
     for (const x of [2195.4, 2204.6]) lamp(x, z);
     streetTree(solid, rand, 2181, y - 0.1, z + 13);
   }
-  church(solid, y);
+  const hall = new Houses();
+  church(hall, y, dusk);
+  stage.putHouses(hall, 2275, -634);
   stage.put(solid.build(stage.closed));
   stage.putLights(lit.build(stage.glow));
 
@@ -94,6 +99,8 @@ function buildRow(stage: Stage, rand: () => number, [ax, az]: [number, number], 
   const ry = Math.atan2(-uz, ux);
   let houses = new Houses();
   let from = 0;
+  // nothing stands against the first house's near side
+  let open = true;
   const finish = (d: number) => {
     const mid = (from + d) / 2;
     stage.putHouses(houses, ax + ux * mid, az + uz * mid);
@@ -104,7 +111,7 @@ function buildRow(stage: Stage, rand: () => number, [ax, az]: [number, number], 
     const wide = Math.min(6.5 + rand() * 3.5, len - d);
     const [x, z] = [ax + ux * (d + wide / 2), az + uz * (d + wide / 2)];
     houses.push(x, lake.townY, z, ry);
-    house(houses, rand, dusk, { wide, deep: HOUSE_DEEP_M, floors: rand() < tall ? 4 : rand() < 0.6 ? 3 : 2, shop: rand() < 0.55, walls: TOWN_WALLS });
+    const sides = house(houses, rand, dusk, { wide, deep: HOUSE_DEEP_M, floors: rand() < tall ? 4 : rand() < 0.6 ? 3 : 2, shop: rand() < 0.55, walls: TOWN_WALLS });
     houses.pop();
     if (uphill)
       for (const out of UPHILL_M) {
@@ -116,31 +123,67 @@ function buildRow(stage: Stage, rand: () => number, [ax, az]: [number, number], 
         houses.pop();
       }
     // an alley now and then
-    d += wide + (rand() < 0.1 ? 3.5 : 0.12);
+    const alley = rand() < 0.1;
+    sides([...(open ? [-1 as const] : []), ...(alley || d + wide >= len - 5 ? [1 as const] : [])]);
+    open = alley;
+    d += wide + (alley ? 3.5 : 0.12);
     if (d - from > ROW_M) finish(d);
   }
   finish(len);
 }
 
 /** on the far side of the square, its tower over all the roofs */
-function church(k: Kit, y: number) {
-  k.push(2275, y, -634);
-  k.add(BOX, '#efe6d6', { y: -3, z: -6, sx: 11, sy: 12, sz: 24 });
-  k.push(0, 0, -6, Math.PI / 2);
-  gable(k, { of: 'clay', color: '#a14d38' }, { w: 24, d: 11, h: 6, y: 9, over: 0.4, eaves: 0.7, trim: '#cdbfa6', wall: '#efe6d6' });
-  k.pop();
-  k.add(BOX, '#6b4a33', { z: 6.05, sx: 2.4, sy: 3.6, sz: 0.2 });
-  k.add(CYL12, '#5a7a9a', { y: 6.3, z: 6, rx: Math.PI / 2, sx: 2.6, sy: 0.2, sz: 2.6 });
-  // the tower, with a clock, openings for the bells, and a green copper spire
-  k.push(9, 0, 3);
-  k.add(BOX, '#e6dac4', { y: -3, sx: 6, sy: 32, sz: 6 });
-  k.add(BOX, '#cdbfa6', { y: 27, sx: 6.8, sy: 0.8, sz: 6.8 });
-  for (const e of [-3, 3]) {
-    k.add(BOX, '#4a4640', { x: e, y: 21, sx: 0.2, sy: 4, sz: 1.8 });
-    k.add(BOX, '#4a4640', { z: e, y: 21, sx: 1.8, sy: 4, sz: 0.2 });
+function church(h: Houses, y: number, dusk: boolean) {
+  const { solid: k, fine } = h;
+  const glass = { g: dusk ? h.lit : fine, window: dusk ? '#ffcf80' : '#5a7a9a' };
+  const [stone, carved] = ['#d2c6ae', '#e9dfca'];
+  h.push(2275, y, -634, 0);
+  // the nave runs back from the square, like those of the village churches
+  h.push(0, 0, -6, Math.PI / 2);
+  building(k, glass.g, { w: 24, d: 11, h: 9, roofH: 6, kind: 'church', wall: '#efe6d6', roof: { of: 'clay', color: '#a14d38' }, stone, window: glass.window, door: false }, rng(3));
+  h.pop();
+  h.push(0, 0.4, 6.02, 0);
+  portal(k, 2.4, 3.4, stone);
+  h.pop();
+  h.push(0, 8.2, 6.04, 0);
+  rose(k, glass, 1.5, stone);
+  h.pop();
+  for (const s of [-1, 1]) {
+    block(k, stone, 1.1, 11.5, 1.2, { x: s * 5.2, y: -3, z: 5.9 });
+    k.add(SLAB, carved, { x: s * 5.2, y: 8.6, z: 6, rx: 0.5, sx: 1.3, sy: 0.18, sz: 1.5 });
   }
-  k.add(CYL12, '#f6f0df', { y: 16, z: 3.05, rx: Math.PI / 2, sx: 3, sy: 0.15, sz: 3 });
-  spire(k, { of: 'metal', color: '#4f7f74' }, { wide: 6.4, h: 13, sides: 4, y: 27.8 });
-  k.pop();
-  k.pop();
+
+  // the tower: stone, with buttresses, a clock on each side, slats where the bells hang, and a green copper spire
+  h.push(9, 0, 3, 0);
+  block(k, stone, 6, 32, 6, { y: -3 });
+  block(k, shade(stone, 0.88), 7, 5, 7, { y: -3 });
+  for (const [at, wide] of [[2, 7.2], [11.6, 6.4], [19, 6.4]]) k.add(BOX, carved, { y: at, sx: wide, sy: 0.35, sz: wide });
+  for (const a of [-1, 1]) for (const b of [-1, 1]) block(k, stone, 1.3, 21.4, 1.3, { x: a * 2.75, y: -3, z: b * 2.75 });
+  for (let i = 0; i < 4; i++) {
+    h.push(0, 0, 0, (i * Math.PI) / 2);
+    h.push(0, 15.3, 3.02, 0);
+    clock(k, dusk ? h.lit : k, 1.55, dusk ? '#ffe2a0' : '#f6f0df');
+    h.pop();
+    k.push(0, 20.6, 3);
+    belfry(k, 2, 3.4, carved);
+    k.pop();
+    for (let x = -2.6; x <= 2.7; x += 1.04) k.add(SLAB, carved, { x, y: 28.2, z: 3.15, sx: 0.36, sy: 0.7, sz: 0.4 });
+    if (i !== 2) {
+      h.push(0, 7.6, 3.02, 0);
+      pointed(k, glass, carved);
+      h.pop();
+    }
+    h.pop();
+  }
+  k.add(BOX, carved, { y: 28.5, sx: 7.1, sy: 0.7, sz: 7.1 });
+  spire(k, { of: 'metal', color: '#4f7f74' }, { wide: 6.8, h: 13, sides: 4, y: 29.2 });
+  k.add(BOX, '#d4a73a', { y: 42, sx: 0.16, sy: 1.8, sz: 0.16 });
+  k.add(BOX, '#d4a73a', { y: 42.9, sx: 0.95, sy: 0.16, sz: 0.16 });
+  h.pop();
+  h.pop();
+}
+
+/** a narrow window with a round top */
+function pointed(k: Kit, { g, window }: { g: Kit; window: string }, trim: string) {
+  pane(k, g, 0.9, 3, { window, trim, head: 'arch' });
 }

@@ -8,6 +8,8 @@ import { BLOB, BOX, CONE8, CYL8, Kit, pick, PRISM, rng } from '../kit';
 import { Sweep } from '../sweep';
 import { boat, HULLS, sailingBoat } from './boats';
 import type { Person } from '../folk';
+import { pane, quoins, shopFront } from '../openings';
+import { block } from '../walls';
 import { AWNINGS, house, Houses } from './houses';
 import { HOTELS_HALF_M } from './land';
 import type { Stage } from '../stage';
@@ -269,8 +271,9 @@ function hotels(shore: Shore) {
   for (const [along, wide, floors, shop] of HOUSES) {
     const p = paved(along, -15.5, -0.15);
     row.push(p.x, p.y, p.z, lakeward);
-    house(row, rand, dusk, { wide, deep: 10, floors, shop, walls: PASTEL });
+    const sides = house(row, rand, dusk, { wide, deep: 10, floors, shop, walls: PASTEL });
     row.pop();
+    sides([-1, 1]);
   }
   const h = paved(-14, -17, -0.15);
   row.push(h.x, h.y, h.z, lakeward);
@@ -302,10 +305,27 @@ function hotels(shore: Shore) {
 const HOTEL = { wide: 30, floors: 4, floorM: 3.3 };
 
 /** Three floors of balconies over a lobby. The middle of its front is at the frame's origin, and it faces +z. */
-function hotel({ solid, lit, fine }: Houses, rand: () => number, dusk: boolean) {
+function hotel(h: Houses, rand: () => number, dusk: boolean) {
+  const { solid, lit, fine } = h;
   const { wide, floors, floorM } = HOTEL;
   const glass = '#4a6478';
-  solid.add(BOX, '#fbf3e2', { y: -3, z: -6.5, sx: wide, sy: 3 + floors * floorM, sz: 13 });
+  block(solid, '#fbf3e2', wide, 3 + floors * floorM, 13, { y: -3, z: -6.5 }, 'plaster');
+  block(solid, '#c9bda4', wide + 0.1, floorM + 2.8, 13.1, { y: -3, z: -6.5 });
+  // windows up its ends, and stone at the corners
+  for (const e of [-1, 1] as const) {
+    h.push((e * wide) / 2, 0, -6.5, (e * Math.PI) / 2);
+    for (let floor = 1; floor < floors; floor++)
+      for (const x of [-4.2, -1.4, 1.4, 4.2]) {
+        const on = dusk && (floor * 7 + Math.round(x)) % 3 === 0;
+        h.push(x, floor * floorM + 1.5, 0, 0);
+        pane(fine, on ? lit : fine, 1.1, 1.6, { window: on ? '#ffd27a' : glass, trim: WHITE, shutters: '#5f9aa8', head: 'lintel' });
+        h.pop();
+      }
+    h.pop();
+    fine.push((e * wide) / 2, floorM, 0);
+    quoins(fine, (floors - 1) * floorM - 0.1, '#e9dcc0', e);
+    fine.pop();
+  }
   solid.add(BOX, '#e3a08a', { y: floors * floorM, z: -5.8, sx: wide + 0.8, sy: 0.7, sz: 15.6 });
   for (let floor = 1; floor < floors; floor++) {
     const y = floor * floorM;
@@ -314,12 +334,18 @@ function hotel({ solid, lit, fine }: Houses, rand: () => number, dusk: boolean) 
     for (let i = 0; i < 7; i++) {
       const x = -wide / 2 + 2.6 + i * 4.13;
       const on = dusk && rand() < 0.55;
-      (on ? lit : solid).add(BOX, on ? '#ffd27a' : glass, { x, y, z: 0.02, sx: 2, sy: 2.3, sz: 0.1 });
+      h.push(x, y + 1.2, 0, 0);
+      pane(fine, on ? lit : fine, 1.8, 2.2, { window: on ? '#ffd27a' : glass, trim: WHITE });
+      h.pop();
       fine.add(BOX, WHITE, { x: x + 2.06, y, z: 0.8, sx: 0.12, sy: 2.6, sz: 1.6 });
       if (rand() < 0.3) fine.add(BOX, pick(rand, AWNINGS), { x, y: y + 2.45, z: 0.8, rx: 0.3, sx: 2.4, sy: 0.08, sz: 1.5 });
     }
   }
-  for (let i = 0; i < 6; i++) (dusk ? lit : solid).add(BOX, dusk ? '#ffcf80' : glass, { x: -12 + i * 4.8, y: 0.3, z: 0.02, sx: 3.4, sy: 2.3, sz: 0.1 });
+  for (let i = 0; i < 6; i++) {
+    h.push(-12 + i * 4.8, 0.05, 0.05, 0);
+    shopFront(fine, dusk ? lit : fine, 3.7, 2.85, '#3f7f8c', dusk ? '#ffcf80' : glass);
+    h.pop();
+  }
   // a porch over the door
   solid.add(BOX, '#e3a08a', { y: 2.7, z: 1.6, sx: 8, sy: 0.25, sz: 3.4 });
   for (const x of [-3.6, 3.6]) solid.add(CYL8, WHITE, { x, z: 3, sx: 0.3, sy: 2.7, sz: 0.3 });

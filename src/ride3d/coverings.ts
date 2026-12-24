@@ -1,11 +1,16 @@
 /**
- * What roofs are covered with, and old walls built of. Each covering is a small picture that repeats, close to white so
+ * What roofs are covered with, and walls built of. Each covering is a small picture that repeats, close to white so
  * that it takes on the color of what it's on. Tiles and stones are larger than life, like the buildings, to read from
  * the road.
  */
 import * as THREE from 'three';
 
-export type Covering = 'clay' | 'slate' | 'asphalt' | 'shake' | 'thatch' | 'metal' | 'stone';
+export type Covering = 'clay' | 'slate' | 'asphalt' | 'shake' | 'thatch' | 'metal' | 'stone' | 'brick' | 'plaster' | 'planks';
+/** a covering in a color */
+export interface Facing {
+  of: Covering;
+  color: THREE.ColorRepresentation;
+}
 
 /** the side of the square that a picture covers (m), and its size in pixels */
 export const SPAN_M = 4;
@@ -178,7 +183,71 @@ const DRAW: Record<Covering, (g: Pen, rand: () => number) => void> = {
       0.55,
     );
   },
+  brick(g, rand) {
+    g.fillStyle = grey(0.82);
+    g.fillRect(0, 0, PX, PX);
+    tiles(8, 16, rand, (x, y, w, h) => {
+      const k = 0.62 + rand() * 0.34;
+      const warm = (rand() - 0.5) * 0.06;
+      for (const off of [0, -PX]) {
+        g.fillStyle = grey(k, warm);
+        g.fillRect(x + off + 1, y + 1, w - 2, h - 2);
+        g.fillStyle = 'rgba(20,10,5,0.22)';
+        g.fillRect(x + off + 1, y + h - 3.5, w - 2, 2.5);
+      }
+    });
+  },
+  // limewash put on by hand: broad strokes a shade apart, a little grit, and a few hairline cracks
+  plaster(g, rand) {
+    g.fillStyle = grey(0.95);
+    g.fillRect(0, 0, PX, PX);
+    // what crosses an edge is drawn at the other one too
+    const all = (draw: (x: number, y: number) => void) => [0, -PX].forEach((x) => [0, -PX].forEach((y) => draw(x, y)));
+    for (let i = 0; i < 190; i++) {
+      const [x, y, rx, ry, turn] = [rand() * PX, rand() * PX, 14 + rand() * 34, 5 + rand() * 12, (rand() - 0.5) * 1.2];
+      g.fillStyle = rand() < 0.5 ? 'rgba(255,255,255,0.1)' : 'rgba(80,60,40,0.022)';
+      all((ox, oy) => {
+        g.beginPath();
+        g.ellipse(x + ox, y + oy, rx, ry, turn, 0, Math.PI * 2);
+        g.fill();
+      });
+    }
+    for (let i = 0; i < 1500; i++) {
+      g.fillStyle = rand() < 0.5 ? 'rgba(255,255,255,0.22)' : 'rgba(60,45,30,0.08)';
+      g.fillRect(rand() * PX, rand() * PX, 1.5, 1.5);
+    }
+    g.strokeStyle = 'rgba(70,50,35,0.16)';
+    g.lineWidth = 1;
+    for (let i = 0; i < 3; i++) {
+      let [x, y] = [30 + rand() * 190, 30 + rand() * 120];
+      g.beginPath();
+      g.moveTo(x, y);
+      for (let j = 0; j < 7; j++) g.lineTo((x += (rand() - 0.5) * 16), (y += 4 + rand() * 9));
+      g.stroke();
+    }
+  },
+  // boards laid level, each a tone of its own, with the grain running along them
+  planks(g, rand) {
+    const h = PX / 14;
+    for (let j = 0; j < 14; j++) {
+      g.fillStyle = grey(0.7 + rand() * 0.24, (rand() - 0.5) * 0.05);
+      g.fillRect(0, j * h, PX, h);
+      for (let i = 0; i < 5; i++) {
+        g.fillStyle = `rgba(25,12,0,${0.05 + rand() * 0.1})`;
+        g.fillRect(0, j * h + 2 + rand() * (h - 6), PX, 1.2);
+      }
+      const end = rand() * PX;
+      g.fillStyle = 'rgba(20,10,0,0.45)';
+      g.fillRect(end, j * h, 1.6, h);
+      g.fillRect(0, (j + 1) * h - 2.4, PX, 2.4);
+      g.fillStyle = 'rgba(255,255,255,0.16)';
+      g.fillRect(0, j * h, PX, 1.6);
+    }
+  },
 };
+/** how much lighter to make a color, as the pictures darken it */
+const LIFT: Partial<Record<Covering, number>> = { plaster: 1.04, brick: 1.22, planks: 1.25 };
+export const lit = ({ of, color }: Facing) => new THREE.Color(color).multiplyScalar(LIFT[of] ?? 1.28);
 
 const pictures = new Map<Covering, THREE.Texture>();
 /** drawn when first needed, and kept: every route has the same ones */

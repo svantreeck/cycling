@@ -1,15 +1,10 @@
 /** Roofs for the buildings along the road: gables, a barn's bent roof, spires and lean-tos, in any covering. */
 import * as THREE from 'three';
-import { SPAN_M, type Covering } from './coverings';
+import { lit, SPAN_M, type Facing } from './coverings';
 import { cyl, PRISM, shade, SLAB, type Col, type Kit } from './kit';
+import { face, fitted } from './walls';
 
-export interface Roof {
-  of: Covering;
-  color: Col;
-}
-
-/** the pictures are a little darker than the color they're given */
-const lit = (c: Col) => shade(c, 1.28);
+export type Roof = Facing;
 const RIDGE = cyl(6);
 
 /** a flat piece of roof round its own middle, `long` down its slope (+z), with its pattern to scale */
@@ -35,7 +30,7 @@ export interface Gable {
   /** boards along the ends */
   trim?: Col;
   /** what fills the ends, up to the roof */
-  wall?: Col;
+  wall?: Col | Facing;
   /** a barn's: steep, then flatter above */
   bent?: boolean;
 }
@@ -46,7 +41,7 @@ export function gable(k: Kit, roof: Roof, { w, d, h, y, z = 0, over = 0.35, eave
   const thick = roof.of === 'thatch' ? 0.42 : roof.of === 'metal' ? 0.1 : 0.18;
   // from the ridge down to the walls, on one side
   const line: [number, number][] = bent ? [[0, h], [half * 0.58, h * 0.68], [half, 0]] : [[0, h], [half, 0]];
-  const color = lit(roof.color);
+  const color = lit(roof);
   for (const side of [-1, 1])
     for (let i = 1; i < line.length; i++) {
       const [z0, y0] = line[i - 1];
@@ -65,9 +60,9 @@ export function gable(k: Kit, roof: Roof, { w, d, h, y, z = 0, over = 0.35, eave
   const cap = roof.of === 'thatch' ? 0.85 : 0.4;
   k.add(RIDGE, shade(roof.color, roof.of === 'thatch' ? 0.85 : 0.8), { x: -(w / 2 + over + 0.04), y: y + h + thick * 0.75, z, rz: -Math.PI / 2, sx: cap, sy: w + over * 2 + 0.08, sz: cap });
   if (!wall) return;
-  if (!bent) return k.add(PRISM, wall, { y: y - 0.02, z, sx: w - 0.02, sy: h, sz: d - 0.02 });
+  if (!bent) return face(k, wall, fitted(PRISM.clone().scale(w - 0.02, h, d - 0.02), y), { y: y - 0.02, z });
   const end = new THREE.Shape([...line.map(([a, b]) => new THREE.Vector2(a, b)), ...[...line].reverse().map(([a, b]) => new THREE.Vector2(-a, b))]);
-  k.add(new THREE.ExtrudeGeometry(end, { depth: w - 0.02, bevelEnabled: false }).translate(0, 0, -(w - 0.02) / 2).rotateY(Math.PI / 2), wall, { y: y - 0.02, z });
+  face(k, wall, fitted(new THREE.ExtrudeGeometry(end, { depth: w - 0.02, bevelEnabled: false }).translate(0, 0, -(w - 0.02) / 2).rotateY(Math.PI / 2), y), { y: y - 0.02, z });
 }
 
 /** A pointed roof on `sides` sides: 4 for a square tower `wide` across, more for a round one. */
@@ -78,12 +73,12 @@ export function spire(k: Kit, roof: Roof, { wide, h, sides, x = 0, y, z = 0 }: {
   const uv = g.getAttribute('uv');
   const round = Math.max(1, Math.round((sides === 4 ? wide * 4 : Math.PI * wide) / SPAN_M));
   for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * round, (uv.getY(i) * Math.hypot(h, wide / 2)) / SPAN_M);
-  k.cover(roof.of, g, lit(roof.color), { x, y: y + h / 2, z });
+  k.cover(roof.of, g, lit(roof), { x, y: y + h / 2, z });
 }
 
 /** One flat slope, from `y` at its top edge (z) down toward +z, tipped by `tilt`. */
 export function lean(k: Kit, roof: Roof, { w, long, y, z, tilt }: { w: number; long: number; y: number; z: number; tilt: number }) {
   k.push(0, y, z, 0, tilt);
-  k.cover(roof.of, sheet(w, 0.14, long), lit(roof.color), { z: long / 2 });
+  k.cover(roof.of, sheet(w, 0.14, long), lit(roof), { z: long / 2 });
   k.pop();
 }

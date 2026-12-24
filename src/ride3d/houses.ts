@@ -1,12 +1,13 @@
 /** The houses, cabins, barns and churches of the landmarks: each in its own frame, its front to +z, on its footing. */
 import * as THREE from 'three';
-import { BOX, CYL12, CYL8, cyl, ROCK, shade, SLAB, type Col, type Kit } from './kit';
+import type { Facing } from './coverings';
+import { BOX, CYL8, cyl, ROCK, shade, SLAB, type Col, type Kit } from './kit';
+import { BLOOMS, door, onWall, pane, TRIM } from './openings';
 import { gable, lean, type Roof } from './roofs';
+import { block } from './walls';
 
 const LOG = cyl(6);
-const TRIM = '#f1eadb';
 const DOOR = '#3b2a22';
-export const BLOOMS = ['#d9486a', '#e8b23a', '#e86a4a', '#f3f0ea', '#b07ad0'];
 
 export interface HouseSpec {
   /** along its front, and back from it, and up to the roof (m) */
@@ -30,43 +31,6 @@ export interface HouseSpec {
   bare?: boolean;
 }
 
-/** a frame that faces along a wall: `out` from the middle of the house, turned by `ry` */
-const onWall = (k: Kit, g: Kit, x: number, y: number, z: number, ry: number, draw: () => void) => {
-  k.push(x, y, z, ry);
-  g.push(x, y, z, ry);
-  draw();
-  k.pop();
-  g.pop();
-};
-
-/** A window in the current frame: its middle at the origin, on a wall that faces +z. */
-function pane(k: Kit, g: Kit, w: number, h: number, o: { window: Col; trim?: Col; shutters?: Col; box?: Col; arched?: boolean }) {
-  const trim = o.trim ?? TRIM;
-  k.add(SLAB, trim, { sx: w + 0.26, sy: h + 0.26, sz: 0.12 });
-  g.add(SLAB, o.window, { z: 0.05, sx: w, sy: h, sz: 0.06 });
-  if (o.arched) {
-    k.add(CYL12, trim, { y: h / 2, z: -0.06, rx: Math.PI / 2, sx: w + 0.26, sy: 0.12, sz: w + 0.26 });
-    g.add(CYL12, o.window, { y: h / 2, z: 0.02, rx: Math.PI / 2, sx: w, sy: 0.06, sz: w });
-  }
-  // glazing bars
-  k.add(SLAB, trim, { z: 0.09, sx: 0.07, sy: h, sz: 0.04 });
-  k.add(SLAB, trim, { y: h * 0.08, z: 0.09, sx: w, sy: 0.07, sz: 0.04 });
-  k.add(SLAB, trim, { y: -h / 2 - 0.14, z: 0.09, sx: w + 0.44, sy: 0.12, sz: 0.3 });
-  if (o.shutters) for (const e of [-1, 1]) k.add(SLAB, o.shutters, { x: e * (w * 0.75 + 0.16), z: 0.06, sx: w * 0.46, sy: h + 0.16, sz: 0.1 });
-  if (o.box) {
-    k.add(SLAB, '#6b4a33', { y: -h / 2 - 0.2, z: 0.3, sx: w + 0.3, sy: 0.26, sz: 0.34 });
-    for (const x of [-0.3, 0, 0.3]) k.add(ROCK, x ? o.box : '#4f7d3a', { x: x * w * 1.2, y: -h / 2 + 0.02, z: 0.32, sx: 0.42, sy: 0.36, sz: 0.4 });
-  }
-}
-
-/** a door with a frame, on a step, in a wall that faces +z */
-function door(k: Kit, w: number, h: number, color: Col, stone: Col, trim: Col = TRIM) {
-  k.add(BOX, trim, { sx: w + 0.3, sy: h + 0.16, sz: 0.12 });
-  k.add(BOX, color, { z: 0.04, sx: w, sy: h, sz: 0.12 });
-  for (const x of [-0.25, 0.25]) for (const y of [0.12, 0.54]) k.add(BOX, shade(color, 1.35), { x: x * w, y: y * h, z: 0.1, sx: w * 0.34, sy: h * 0.32, sz: 0.04 });
-  k.add(BOX, stone, { y: -0.5, z: 0.45, sx: w + 0.8, sy: 0.55, sz: 0.9 });
-}
-
 /** The house stands on y = 0. Gives back the top of its chimney, if it has one. */
 export function house(k: Kit, g: Kit, o: HouseSpec, rand: () => number): THREE.Vector3 | null {
   const { w, d, h, wall, stone, roofH, kind = 'cottage' } = o;
@@ -75,8 +39,11 @@ export function house(k: Kit, g: Kit, o: HouseSpec, rand: () => number): THREE.V
   /** how far the walls' surface is outside w × d */
   const out = logs ? 0.2 : 0;
   const accent = o.accent ?? DOOR;
-  k.add(BOX, stone, { y: -4, sx: w + 0.3 + out * 2, sy: 4 + F, sz: d + 0.3 + out * 2 });
-  k.add(BOX, logs ? shade(wall, 0.55) : wall, { y: F, sx: w, sy: h, sz: d });
+  // boards on a shed, plaster on the rest; a barn's boards stand upright, below
+  const facing: Col | Facing = kind === 'barn' || logs ? wall : { of: kind === 'shed' ? 'planks' : 'plaster', color: wall };
+  block(k, stone, w + 0.3 + out * 2, 4 + F, d + 0.3 + out * 2, { y: -4 });
+  if (typeof facing === 'object' && 'of' in facing) block(k, wall, w, h, d, { y: F }, facing.of);
+  else k.add(BOX, logs ? shade(wall, 0.55) : wall, { y: F, sx: w, sy: h, sz: d });
 
   if (logs) {
     // round logs, crossing at the corners
@@ -121,14 +88,14 @@ export function house(k: Kit, g: Kit, o: HouseSpec, rand: () => number): THREE.V
   }
 
   const trim = kind === 'cottage' ? TRIM : kind === 'barn' ? '#e9e2d4' : kind === 'church' ? '#d8d0bf' : shade(wall, 0.62);
-  gable(k, o.roof, { w, d, h: roofH, y: F + h, trim: kind === 'church' ? undefined : trim, wall, bent: kind === 'barn', over: kind === 'cabin' ? 0.6 : 0.35, eaves: kind === 'cabin' ? 0.75 : 0.45 });
+  gable(k, o.roof, { w, d, h: roofH, y: F + h, trim: kind === 'church' ? undefined : trim, wall: facing, bent: kind === 'barn', over: kind === 'cabin' ? 0.6 : 0.35, eaves: kind === 'cabin' ? 0.75 : 0.45 });
 
   // windows along the front and back, and one in each end
   const n = Math.max(1, Math.floor(w / 2.6));
   const wy = F + h * 0.56;
   const tall = kind === 'church';
-  const [pw, ph] = tall ? [0.85, h * 0.42] : [0.85, 1];
-  const look = { window: o.window, trim: kind === 'cabin' ? '#d9c39a' : kind === 'church' ? '#cfc6b4' : TRIM, arched: tall };
+  const [pw, ph] = tall ? [Math.max(0.85, h * 0.13), h * 0.42] : [0.85, 1];
+  const look = { window: o.window, trim: kind === 'cabin' ? '#d9c39a' : kind === 'church' ? '#cfc6b4' : TRIM, head: tall ? 'arch' : 'plain' } as const;
   const shutters = kind === 'cottage' ? accent : undefined;
   const bloom = BLOOMS[Math.floor(rand() * BLOOMS.length)];
   for (let i = 0; i < n; i++) {
@@ -157,7 +124,7 @@ export function house(k: Kit, g: Kit, o: HouseSpec, rand: () => number): THREE.V
     for (const s of [-1, 1])
       for (let i = 0; i <= n; i++) {
         const x = -w / 2 + (w / n) * i;
-        k.add(BOX, shade(wall, 0.92), { x, y: -2, z: s * (d / 2 + 0.25), sx: 0.55, sy: 2 + F + h * 0.72, sz: 0.7 });
+        block(k, stone, 0.55, 2 + F + h * 0.72, 0.7, { x, y: -2, z: s * (d / 2 + 0.25) });
         k.add(SLAB, '#6d7280', { x, y: F + h * 0.76, z: s * (d / 2 + 0.28), rx: s * 0.6, sx: 0.66, sy: 0.12, sz: 0.9 });
       }
 
@@ -182,7 +149,7 @@ export function house(k: Kit, g: Kit, o: HouseSpec, rand: () => number): THREE.V
   if (!o.chimney) return null;
   const [cx, cz] = [w * 0.28, -d * 0.12];
   const top = F + h + roofH * 0.9 + 0.7;
-  k.add(BOX, stone, { x: cx, y: F + h, z: cz, sx: 0.8, sy: top - F - h, sz: 0.8 });
+  block(k, logs ? stone : '#a8654f', 0.8, top - F - h, 0.8, { x: cx, y: F + h, z: cz }, logs ? 'stone' : 'brick');
   k.add(BOX, shade(stone, 0.82), { x: cx, y: top - 0.22, z: cz, sx: 1.02, sy: 0.22, sz: 1.02 });
   for (const e of [-0.2, 0.2]) k.add(CYL8, '#a4553a', { x: cx + e, y: top, z: cz, sx: 0.28, sy: 0.4, sz: 0.28 });
   return new THREE.Vector3(cx, top + 0.4, cz);

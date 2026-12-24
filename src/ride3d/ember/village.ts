@@ -3,8 +3,10 @@ import * as THREE from 'three';
 import { EMBER_AT } from '../../game/emberLoop';
 import { Houses } from '../lake/houses';
 import { BLOB, BOX, CONE8, CYL12, CYL8, Kit, pick, PRISM, rng, ROCK, WHEEL } from '../kit';
+import { door, pane } from '../openings';
 import { write } from '../signs';
 import type { Person } from '../folk';
+import { block } from '../walls';
 import { facing, putBoards } from './boards';
 import type { EmberStage } from './stage';
 
@@ -30,8 +32,8 @@ export function chalet(h: Houses, rand: () => number, dusk: boolean, { wide, dee
   const { solid, lit, fine } = h;
   const wood = pick(rand, TIMBERS);
   const high = floors * FLOOR_M;
-  solid.add(BOX, pick(rand, STONE), { y: -3, z: -deep / 2, sx: wide, sy: 3 + FLOOR_M, sz: deep });
-  if (floors > 1) solid.add(BOX, wood, { y: FLOOR_M, z: -deep / 2, sx: wide + 0.3, sy: high - FLOOR_M, sz: deep + 0.3 });
+  block(solid, pick(rand, STONE), wide, 3 + FLOOR_M, deep, { y: -3, z: -deep / 2 });
+  if (floors > 1) block(solid, wood, wide + 0.3, high - FLOOR_M, deep + 0.3, { y: FLOOR_M, z: -deep / 2 }, 'planks');
   const roof = wide * 0.36;
   solid.add(PRISM, wood, { y: high, z: -deep / 2, ry: Math.PI / 2, sx: deep + 0.2, sy: roof, sz: wide + 0.3 });
   solid.add(PRISM, EAVES, { y: high + 0.12, z: -deep / 2 + 0.3, ry: Math.PI / 2, sx: deep + 2.4, sy: roof * 1.16, sz: wide + 3 });
@@ -39,7 +41,7 @@ export function chalet(h: Houses, rand: () => number, dusk: boolean, { wide, dee
   // a hollow in the front of the roof shows the gable: boards over the eaves instead of a solid end
   solid.add(PRISM, wood, { y: high + 0.1, z: 0.32, ry: Math.PI / 2, sx: 2.55, sy: roof * 1.02, sz: wide + 1.2 });
   const [cx, cz] = [wide * 0.24, -deep * 0.68];
-  solid.add(BOX, pick(rand, STONE), { x: cx, y: high + 0.6, z: cz, sx: 1.1, sy: roof + 1.6, sz: 1.1 });
+  block(solid, pick(rand, STONE), 1.1, roof + 1.6, 1.1, { x: cx, y: high + 0.6, z: cz });
   solid.add(BOX, FRESH, { x: cx, y: high + roof + 2.2, z: cz, sx: 1.3, sy: 0.3, sz: 1.3 });
 
   const cols = Math.max(2, Math.round(wide / 3.6));
@@ -51,14 +53,19 @@ export function chalet(h: Houses, rand: () => number, dusk: boolean, { wide, dee
       const y = 1 + floor * FLOOR_M;
       const front = floor ? 0.18 : 0.03;
       const on = rand() < (dusk ? 0.75 : 0.25);
-      (on ? lit : fine).add(BOX, on ? LIT : PANE, { x, y, z: front, sx: 1.15, sy: 1.4, sz: 0.1 });
-      for (const e of [-1, 1]) fine.add(BOX, shutter, { x: x + e * 0.86, y, z: front + 0.03, sx: 0.5, sy: 1.4, sz: 0.1 });
+      h.push(x, y + 0.7, front, 0);
+      pane(fine, on ? lit : fine, 1.1, 1.4, { window: on ? LIT : PANE, trim: '#d9c39a', shutters: shutter });
+      h.pop();
     }
-  (dusk || rand() < 0.4 ? lit : fine).add(BOX, dusk ? LIT : PANE, { y: high + roof * 0.25, z: 1.62, sx: 1.2, sy: 1.1, sz: 0.1 });
-  fine.add(BOX, shutter, { x: -(cols - 1) * (wide / cols) * 0.5, y: 0.05, z: 0.04, sx: 1.15, sy: 2.3, sz: 0.12 });
+  h.push(0, high + roof * 0.25 + 0.55, 1.6, 0);
+  pane(fine, dusk || rand() < 0.4 ? lit : fine, 1.2, 1.1, { window: dusk ? LIT : PANE, trim: '#d9c39a' });
+  h.pop();
+  fine.push(-(cols - 1) * (wide / cols) * 0.5, 0.05, 0);
+  door(fine, 1.1, 2.2, shutter, STONE[1], '#d9c39a');
+  fine.pop();
   if (floors > 1) {
     solid.add(BOX, EAVES, { y: FLOOR_M - 0.1, z: 0.9, sx: wide + 0.2, sy: 0.2, sz: 1.7 });
-    solid.add(BOX, wood, { y: FLOOR_M + 0.1, z: 1.68, sx: wide + 0.2, sy: 0.85, sz: 0.12 });
+    block(solid, wood, wide + 0.2, 0.85, 0.12, { y: FLOOR_M + 0.1, z: 1.68 }, 'planks');
     fine.add(BOX, FRESH, { y: FLOOR_M + 0.95, z: 1.68, sx: wide + 0.2, sy: 0.14, sz: 0.24 });
     for (let x = -wide / 2 + 0.6; x < wide / 2; x += 1.4) fine.add(BLOB, pick(rand, ['#d9483b', '#3f7a44', '#3f7a44']), { x, y: FLOOR_M + 0.7, z: 1.85, sx: 0.7, sy: 0.5, sz: 0.4 });
   }
@@ -109,8 +116,8 @@ export function buildVillage(stage: EmberStage) {
     chalet(h, rand, dusk, { wide: 13, deep: 14, floors: 3 });
     h.pop();
   }
-  h.solid.add(BOX, STONE[0], { y: -3, z: -8, sx: 13.4, sy: 6.4, sz: 16 });
-  h.solid.add(BOX, TIMBERS[1], { y: 3.4, z: -8, sx: 13.4, sy: 6.4, sz: 16 });
+  block(h.solid, STONE[0], 13.4, 6.4, 16, { y: -3, z: -8 });
+  block(h.solid, TIMBERS[1], 13.4, 6.4, 16, { y: 3.4, z: -8 }, 'planks');
   h.solid.add(PRISM, TIMBERS[1], { y: 9.8, z: -8, ry: Math.PI / 2, sx: 16, sy: 6.2, sz: 13.4 });
   h.solid.add(PRISM, EAVES, { y: 9.9, z: -7.4, ry: Math.PI / 2, sx: 19, sy: 7.4, sz: 17 });
   h.solid.add(PRISM, FRESH, { y: 10.5, z: -7.4, ry: Math.PI / 2, sx: 18.8, sy: 7.4, sz: 16.6 });

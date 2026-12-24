@@ -3,6 +3,7 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { cow, deer, horse } from './animals';
 import { FRUITS, lavender, orchard, sunflowers, tulips, vines } from './fields';
 import { house, type HouseSpec } from './houses';
+import { Houses, house as townHouse, TOWN_WALLS } from './lake/houses';
 import { Kit, rng } from './kit';
 import { gable, lean, spire } from './roofs';
 import { abbey, castle } from './stonework';
@@ -46,7 +47,7 @@ describe('what stands beside the road', () => {
   it.each(['cottage', 'cabin', 'barn', 'church', 'shed'] as const)('a %s has a covered roof, and its smoke comes out above it', (kind) => {
     let top: THREE.Vector3 | null = null;
     const { covered } = sound((k, g) => (top = house(k, g, { ...plain, kind, beams: '#4a3527' }, rng(5))));
-    expect(covered).toBe(1);
+    expect(covered).toBeGreaterThan(0);
     expect(top!.y).toBeGreaterThan(4 + 3);
   });
 
@@ -54,7 +55,7 @@ describe('what stands beside the road', () => {
     sound((k, g) => expect(house(k, g, { ...plain, chimney: false }, rng(5))).toBeNull());
   });
 
-  it.each(['clay', 'slate', 'asphalt', 'shake', 'thatch', 'metal'] as const)('%s covers every shape of roof', (of) => {
+  it.each(['clay', 'slate', 'asphalt', 'shake', 'thatch', 'metal', 'stone', 'brick', 'plaster', 'planks'] as const)('%s covers every shape of roof', (of) => {
     const roof = { of, color: '#888888' };
     const { box } = sound((k) => {
       gable(k, roof, { w: 8, d: 6, h: 3, y: 4, wall: '#ffffff', trim: '#ffffff' });
@@ -80,5 +81,32 @@ describe('what stands beside the road', () => {
     const { box, covered } = sound((k, g) => build({ k, g, ground: slope, base: (x, z) => slope(x, z) - 0.5, rand: rng(9), glow: '#ffcf6b' }));
     expect(covered).toBeGreaterThan(0);
     expect(box.max.y).toBeGreaterThan(tall);
+  });
+
+  it('town houses of every size are sound, by day and with their lights on', () => {
+    for (let n = 0; n < 40; n++)
+      for (const dusk of [false, true]) {
+        const h = new Houses();
+        h.push(n * 13, 2, -n * 7, n * 0.3);
+        const sides = townHouse(h, rng(n), dusk, { wide: 6.5 + (n % 5) * 0.8, deep: 9, floors: 2 + (n % 3), shop: n % 2 > 0, walls: TOWN_WALLS });
+        h.pop();
+        const width = () => new THREE.Box3().setFromObject(h.fine.build(new THREE.MeshLambertMaterial())!).getSize(new THREE.Vector3()).length();
+        // what's on its sides goes on its own sides, wherever it stands
+        sides([-1, 1]);
+        expect(width()).toBeLessThan(28);
+        for (const kit of [h.solid, h.lit, h.fine]) expect(kit.frame.equals(new THREE.Matrix4())).toBe(true);
+        expect(h.lit.build(new THREE.MeshBasicMaterial()) !== null).toBe(dusk);
+      }
+  });
+
+  it("the details of a house don't change what the rest of the street looks like", () => {
+    // the same luck left over, wherever it stands
+    const left = [0, 500].map((x) => {
+      const [h, rand] = [new Houses(), rng(8)];
+      h.push(x, 0, 0, 0);
+      townHouse(h, rand, true, { wide: 9, deep: 9, floors: 3, shop: true, walls: TOWN_WALLS });
+      return rand();
+    });
+    expect(left[0]).toBe(left[1]);
   });
 });
