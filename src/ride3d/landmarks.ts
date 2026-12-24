@@ -11,15 +11,17 @@
 import * as THREE from 'three';
 import { lapPos, routeAt, segmentsOf, type Route, type RouteId } from '../game/routes';
 import { cow, deer, horse, type Beast } from './animals';
-import { clad } from './coverings';
+import { camperVan, domeTent, lampLine, parkedBike, picnicTable, ridgeTent, woodpile } from './camp';
+import { clad, lit } from './coverings';
 import { boughs, downhill } from './foliage';
 import { FRUITS, lavender, orchard, sunflowers, tulips, vines } from './fields';
 import { house, type HouseSpec } from './houses';
-import { BLOB, BOX, CONE4, CONE8, cyl, CYL12, CYL8, DOME, Kit, LEAFY, pick, PRISM, rng, ROCK, shade, SLAB, WHEEL, Y, type Col } from './kit';
+import { BLOB, BOX, CONE4, CONE8, cyl, CYL12, CYL8, DOME, Kit, LEAFY, pick, rng, ROCK, shade, SLAB, WHEEL, Y, type Col } from './kit';
 import { crowdZones, planBalloons, SCENERY, type Placed, avenueSpots, POPLAR_R } from './landmarkPlan';
 import { lively } from './effects';
 import type { Steps } from './steps';
 import { fineShadow } from './sunShadow';
+import { rowingBoat } from './lake/boats';
 import { wallSide } from './lake/wall';
 import { POST_CLEAR_M, POST_M, TIMBER } from './gates';
 import { gatesFor } from './signs';
@@ -28,10 +30,10 @@ import { gridHeightAt, POND_SHORE_M, type Terrain, type TerrainGrid } from './te
 import type { Reflections } from './reflections';
 import { boulder, monolith, hewn } from './rocks';
 import { waterMaterial, waterSurface } from './water';
-import { awning, belfry, BLOOMS, clock, portal, rose } from './openings';
+import { awning, belfry, BLOOMS, clock, door, onWall, pane, portal, rose } from './openings';
 import { gable, spire, type Roof } from './roofs';
 import { abbey, castle } from './stonework';
-import { block, drum } from './walls';
+import { block, drum, fitted } from './walls';
 import { TALL_M, Weebles, WIDE } from './weeble';
 
 interface Look {
@@ -566,27 +568,58 @@ export class Landmarks {
     disc.dispose();
     water.position.y = level;
     grp.add(water);
-    // reeds in clumps round the edge, lily pads on the water
-    for (let i = 0; i < 14; i++) {
-      const a = rand() * Math.PI * 2;
-      const rr = r * (0.9 + rand() * 0.12);
-      for (let j = 0; j < 6; j++) {
-        const x = Math.cos(a) * rr + (rand() - 0.5) * 2.2;
-        const z = Math.sin(a) * rr + (rand() - 0.5) * 2.2;
-        k.add(CONE8, rand() < 0.5 ? '#5b7a3a' : '#8a8a4a', { x, y: level - 0.4, z, sx: 0.16, sy: 1.6 + rand(), sz: 0.16 });
-      }
-    }
+    // reeds and bulrushes in clumps round the edge
     for (let i = 0; i < 16; i++) {
       const a = rand() * Math.PI * 2;
-      const rr = r * (0.35 + rand() * 0.5);
-      k.add(CYL8, '#4f7d3a', { x: Math.cos(a) * rr, y: level + 0.02, z: Math.sin(a) * rr, sx: 1.2, sy: 0.05, sz: 1.2 });
+      const rr = r * (0.92 + rand() * 0.1);
+      for (let j = 0; j < 11; j++) {
+        const x = Math.cos(a) * rr + (rand() - 0.5) * 3;
+        const z = Math.sin(a) * rr + (rand() - 0.5) * 3;
+        const tall = 1.5 + rand() * 1.1;
+        k.add(REED, pick(rand, ['#5b7a3a', '#6f8a42', '#8a8a4a']), { x, y: level - 0.4, z, rx: (rand() - 0.5) * 0.3, ry: rand() * 3, rz: (rand() - 0.5) * 0.3, sx: 0.17, sy: tall, sz: 0.09 });
+        if (j % 4) continue;
+        k.add(BOX, '#7a8a4a', { x, y: level - 0.4, z, sx: 0.05, sy: tall + 0.55, sz: 0.05 });
+        k.add(CYL8, '#6a4427', { x, y: level + tall - 0.1, z, sx: 0.15, sy: 0.42, sz: 0.15 });
+      }
+    }
+    // rafts of lily pads, some in flower
+    for (let i = 0; i < 9; i++) {
+      const a = rand() * Math.PI * 2;
+      const rr = r * (0.45 + rand() * 0.42);
+      for (let j = 0; j < 6; j++) {
+        const [turn, out, s] = [rand() * 6.3, 0.5 + rand() * 2.2, 0.7 + rand() * 0.6];
+        const [x, z] = [Math.cos(a) * rr + Math.cos(turn) * out, Math.sin(a) * rr + Math.sin(turn) * out];
+        k.add(LILY, pick(rand, ['#4f7d3a', '#5d8f42', '#6a9a4c']), { x, y: level + 0.05, z, ry: rand() * 6, sx: s, sz: s });
+        if (j % 3) continue;
+        const pink = rand() < 0.5 ? '#f3b3cc' : '#fbf6ee';
+        for (let n = 0; n < 5; n++) k.add(CONE4, pink, { x: x + Math.cos(n * 1.26) * 0.09, y: level + 0.08, z: z + Math.sin(n * 1.26) * 0.09, rz: -Math.cos(n * 1.26) * 0.7, rx: Math.sin(n * 1.26) * 0.7, sx: 0.12, sy: 0.3, sz: 0.12 });
+        k.add(BLOB, '#f2c63e', { x, y: level + 0.16, z, sx: 0.12, sy: 0.12, sz: 0.12 });
+      }
+    }
+    // stones along its edge
+    for (let i = 0; i < 18; i++) {
+      const a = rand() * Math.PI * 2;
+      const [x, z, s] = [Math.cos(a) * r * 1.01, Math.sin(a) * r * 1.01, 0.5 + rand() ** 2 * 1.3];
+      if (Math.abs(x) > 2.4 || z < 0) boulder(k, pick(rand, ['#98928a', '#8a857c', '#a59d90']), { x, y: Math.max(level, this.ground(p, x, z)) + s * 0.08, z, ry: rand() * 6, sx: s * 1.4, sy: s * 0.8, sz: s }, 0.15);
     }
     // a jetty out from the road side, and a rowing boat tied to it
     const z0 = r + 3;
     const z1 = r * 0.62;
-    k.add(BOX, '#7a5c43', { y: level + 0.4, z: (z0 + z1) / 2, sx: 1.8, sy: 0.16, sz: z0 - z1 });
-    for (let z = z1 + 0.5; z < z0; z += 2.5) for (const s of [-1, 1]) k.add(BOX, '#5a3d2a', { x: s * 0.8, y: level - 1.5, z, sx: 0.2, sy: 2.2, sz: 0.2 });
-    k.add(new THREE.CylinderGeometry(0.5, 0.3, 1, 6).translate(0, 0.5, 0), '#8f4a2f', { x: 2.2, y: level - 0.15, z: z1 + 2, rx: Math.PI / 2, sx: 1.3, sy: 3.6, sz: 0.9 });
+    k.cover('planks', fitted(new THREE.BoxGeometry(1.8, 0.12, z0 - z1).translate(0, 0, (z0 + z1) / 2)), lit({ of: 'planks', color: '#a08462' }), { y: level + 0.5 });
+    for (const s of [-1, 1]) {
+      k.add(BOX, '#6b513c', { x: s * 0.7, y: level + 0.26, z: (z0 + z1) / 2, sx: 0.14, sy: 0.18, sz: z0 - z1 });
+      for (let z = z1 + 0.3, i = 0; z < z0; z += 2.5, i++) k.add(CYL8, '#6b513c', { x: s * 0.95, y: level - 1.5, z, sx: 0.22, sy: i % 3 ? 2.1 : 2.9, sz: 0.22 });
+    }
+    rowingBoat(k, { x: 2.1, y: level - 0.02, z: z1 + 2.6, ry: 0.08, long: 4, hull: pick(rand, ['#8f4a2f', '#2f6f8a', '#3f7a52']) });
+    k.tube(BOX, '#d9cdb0', new THREE.Vector3(0.95, level + 1.1, z1 + 0.3), new THREE.Vector3(1.9, level + 0.4, z1 + 0.8), 0.04);
+    // someone's rod and basket at its end
+    k.tube(BOX, '#8a5f3c', new THREE.Vector3(-0.5, level + 0.6, z1 + 0.9), new THREE.Vector3(-0.9, level + 2.1, z1 - 2), 0.04);
+    k.add(cyl(8, 0.42), '#c09a5e', { x: -0.45, y: level + 0.56, z: z1 + 1.5, sx: 0.5, sy: 0.32, sz: 0.4 });
+    // and ducks
+    for (let i = 0; i < 7; i++) {
+      const [a, rr] = [1.1 + i * 0.09 + rand() * 0.1, r * (0.72 - (i % 3) * 0.06)];
+      duck(k, Math.cos(a) * rr, level, Math.sin(a) * rr, 2.6 + rand() * 0.8, i % 2 === 0);
+    }
   }
 
   private turbine(k: Kit, g: Kit, p: Placed, rand: () => number, grp: THREE.Group) {
@@ -864,17 +897,40 @@ export class Landmarks {
     const white = '#eceae4';
     drum(k, white, 8, 8, { y: y - 3 }, 8, 12, 'plaster');
     k.add(CYL12, '#9aa3ab', { y: y + 4.9, sx: 8.4, sy: 0.3, sz: 8.4 });
-    k.add(BOX, '#3b2a22', { y: y + 0.1, z: 3.85, sx: 1.3, sy: 2.3, sz: 0.3 });
-    for (const a of [-0.75, 0.75]) g.add(BOX, this.window, { x: Math.sin(a) * 3.96, y: y + 2.6, z: Math.cos(a) * 3.96, ry: a, sx: 0.7, sy: 0.9, sz: 0.1 });
+    k.add(CYL12, this.look.stone, { y: y - 0.4, sx: 8.5, sy: 0.9, sz: 8.5 });
+    k.push(0, y + 0.3, 3.85);
+    door(k, 1.2, 2.3, '#34567f', this.look.stone);
+    k.pop();
+    for (const a of [-1.75, -0.85, 0.85, 1.75]) {
+      onWall(k, g, Math.sin(a) * 3.94, y + 2.7, Math.cos(a) * 3.94, a, () => pane(k, g, 0.85, 1.15, { window: this.window, head: 'lintel' }));
+    }
+    // a gallery round it to look out from
+    const rail = new THREE.TorusGeometry(0.5, 0.004, 4, 24).rotateX(Math.PI / 2);
+    k.add(cyl(24), '#8f979e', { y: y + 4.72, sx: 9.9, sy: 0.18, sz: 9.9 });
+    for (const h of [0.55, 1.05]) k.add(rail, '#5d656d', { y: y + 4.9 + h, sx: 9.7, sy: 12, sz: 9.7 });
+    for (let i = 0; i < 24; i++) k.add(BOX, '#5d656d', { x: Math.sin((i * Math.PI) / 12) * 4.85, y: y + 4.85, z: Math.cos((i * Math.PI) / 12) * 4.85, sx: 0.06, sy: 1.1, sz: 0.06 });
+    for (let i = 0; i < 12; i++) k.add(SLAB, '#b9bfc4', { x: Math.sin((i * Math.PI) / 6 + 0.26) * 4.2, y: y + 4.45, z: Math.cos((i * Math.PI) / 6 + 0.26) * 4.2, ry: (i * Math.PI) / 6 + 0.26, sx: 0.14, sy: 0.55, sz: 0.9 });
     this.house(k, g, p, 6.5, -2.5, { w: 5, d: 4, h: 3, ry: -0.4, kind: 'shed', wall: white, roof: { of: 'asphalt', color: '#5b5f6e' }, roofH: 2 });
     const dome = new Kit();
-    dome.add(DOME, '#d6dbe0', { sx: 8.4, sy: 8.4, sz: 8.4 });
-    // the shutter, over the top and down one side
-    for (let i = 0; i < 6; i++) {
-      const a = ((i + 0.5) / 6) * (Math.PI / 2) * 0.92;
-      dome.add(BOX, '#2b2e36', { y: Math.cos(a) * 4.12, z: Math.sin(a) * 4.12, rx: a, sx: 1.2, sy: 0.12, sz: 1.15 });
+    // panels, with a seam between each and the next
+    dome.add(new THREE.SphereGeometry(0.5, 24, 8, 0, Math.PI * 2, 0, Math.PI / 2), (x, _y, z) => (Math.floor((Math.atan2(z, x) / Math.PI) * 6 + 12) % 2 ? '#dfe3e7' : '#cfd5da'), { sx: 8.4, sy: 8.4, sz: 8.4 });
+    dome.add(cyl(24), '#8f979e', { y: -0.05, sx: 8.56, sy: 0.34, sz: 8.56 });
+    // the slit, over the top and down one side, between the rails its shutters run on
+    for (let i = 0; i < 9; i++) {
+      const a = ((i + 0.5) / 9) * (Math.PI / 2) * 0.95 - 0.12;
+      const [up, out, long] = [Math.cos(a), Math.sin(a), 0.78];
+      dome.add(SLAB, '#1f2229', { y: up * 4.17, z: out * 4.17, rx: a, sx: 1.7, sy: 0.12, sz: long });
+      for (const s of [-1, 1]) {
+        dome.add(SLAB, '#aab2b9', { x: s * 0.95, y: up * 4.2, z: out * 4.2, rx: a, sx: 0.16, sy: 0.3, sz: long });
+        dome.add(SLAB, '#e4e8eb', { x: s * 1.5, y: up * 4.1, z: out * 4.1, rx: a, rz: 0, sx: 0.95, sy: 0.2, sz: long });
+      }
     }
-    dome.add(CYL8, '#3a3d44', { y: 1, rx: 0.7, sx: 0.9, sy: 4.4, sz: 0.9 });
+    // the telescope: its tube, the ring round its mouth, and its glass
+    dome.push(0, 1.6, 0.9, 0, 0.72);
+    dome.add(CYL12, '#f0efe9', { sx: 1, sy: 3.7, sz: 1 });
+    for (const [h, c, w] of [[1.7, '#34567f', 1.08], [3.45, '#3a3d44', 1.16]] as const) dome.add(CYL12, c, { y: h, sx: w, sy: 0.3, sz: w });
+    dome.add(CYL12, '#8fc0dc', { y: 3.72, sx: 0.86, sy: 0.05, sz: 0.86 });
+    dome.pop();
     const m = dome.build(this.solid)!;
     m.castShadow = !this.o.low;
     m.position.set(0, y + 5, 0);
@@ -898,13 +954,8 @@ export class Landmarks {
       // each tent's door (local +x) faces the fire
       k.push(x, y, z, Math.atan2(z, -x));
       const col = BRIGHT[(i * 3 + Math.floor(rand() * 2)) % BRIGHT.length];
-      if (i % 2) {
-        k.add(DOME, col, { sx: 3.2, sy: 2.6, sz: 3.2 });
-        k.add(BOX, '#2b2e36', { x: 1.45, y: 0.05, sx: 0.12, sy: 0.9, sz: 0.8 });
-      } else {
-        k.add(PRISM, col, { sx: 3.4, sy: 1.7, sz: 2.6 });
-        k.add(PRISM, '#2b2e36', { x: 1.68, y: 0.02, sx: 0.04, sy: 1.1, sz: 1.2 });
-      }
+      if (i % 2) domeTent(k, col);
+      else ridgeTent(k, col);
       k.pop();
     });
     // a camper van, two-tone
@@ -912,23 +963,23 @@ export class Landmarks {
     const paint = pick(rand, ['#e67e22', '#3aa0a0', '#c0392b', '#7fb3d5']);
     k.push(-9, vy, 9, 0.4);
     g.push(-9, vy, 9, 0.4);
-    k.add(BOX, paint, { y: 0.35, sx: 4.6, sy: 1.05, sz: 2 });
-    k.add(BOX, '#f4f1ea', { y: 1.4, sx: 4.6, sy: 1.05, sz: 2 });
-    k.add(BOX, '#f4f1ea', { x: -0.4, y: 2.45, sx: 3.2, sy: 0.25, sz: 1.8 });
-    g.add(BOX, this.window, { x: 2.31, y: 1.5, sx: 0.04, sy: 0.75, sz: 1.7 });
-    for (const s of [-1, 1]) g.add(BOX, this.window, { x: -0.6, y: 1.55, z: s * 1.01, sx: 2.6, sy: 0.6, sz: 0.04 });
-    for (const wx of [-1.5, 1.5]) for (const s of [-1, 1]) k.add(CYL12, '#2b2e36', { x: wx, y: 0.38, z: s > 0 ? 0.95 : -1.2, rx: Math.PI / 2, sx: 0.76, sy: 0.25, sz: 0.76 });
+    camperVan(k, g, paint, this.window);
     k.pop();
     g.pop();
-    // a picnic table
-    const py = this.ground(p, 6, 7);
-    k.push(6, py, 7, 0.2);
-    k.add(BOX, '#8a6a4d', { y: 0.72, sx: 2.4, sy: 0.08, sz: 0.9 });
-    for (const s of [-1, 1]) {
-      k.add(BOX, '#8a6a4d', { y: 0.42, z: s * 0.75, sx: 2.4, sy: 0.06, sz: 0.35 });
-      k.add(BOX, '#6b4a33', { x: s * 0.9, y: -0.3, sx: 0.12, sy: 1.05, sz: 1.7 });
-    }
+    k.push(6, this.ground(p, 6, 7), 7, 0.2);
+    picnicTable(k);
     k.pop();
+    k.push(-3.6, this.ground(p, -3.6, 4.6), 4.6, 0.7);
+    woodpile(k, rng(p.seed + 5));
+    k.pop();
+    // lamps strung over the fire, and bikes by the tents
+    const pole = (x: number, z: number) => new THREE.Vector3(x, this.ground(p, x, z), z);
+    lampLine(k, g, pole(-7.5, -4.5), pole(8, -6.5), 3.4, o_lamp(this.o.dusk));
+    for (const [x, z, ry, c] of [[8.2, 0.4, 0.5, '#d9483b'], [8.6, 1.5, 0.6, '#3d7fb5']] as const) {
+      k.push(x, this.ground(p, x, z), z, ry, 0.1);
+      parkedBike(k, c);
+      k.pop();
+    }
   }
 
   /** an open-sided sawmill: the saw under a roof, stacked logs, planks drying and a smoking sawdust burner */
@@ -1491,4 +1542,20 @@ const SCALE: Record<Placed['kind'], number> = {
   campsite: 1.3,
   sawmill: 1.2,
 };
+/** a blade of reed, flat and pointed, and a lily pad with the notch it has */
+const REED = new THREE.ConeGeometry(0.5, 1, 3).translate(0, 0.5, 0);
+const LILY = new THREE.CircleGeometry(0.5, 9, 0.25, Math.PI * 2 - 0.5).rotateX(-Math.PI / 2);
+
+/** a duck on the water at y; a drake has a green head */
+function duck(k: Kit, x: number, y: number, z: number, ry: number, drake: boolean) {
+  k.push(x, y, z, ry);
+  const coat = drake ? '#b9b2a6' : '#8a6a48';
+  k.add(BLOB, coat, { y: 0.1, sx: 0.42, sy: 0.34, sz: 0.78 });
+  k.add(CONE4, shade(coat, 0.8), { y: 0.16, z: -0.32, rx: -1.1, sx: 0.2, sy: 0.3, sz: 0.1 });
+  k.add(BLOB, drake ? '#2f6b45' : '#7a5c3e', { y: 0.44, z: 0.32, sx: 0.24, sy: 0.27, sz: 0.27 });
+  k.add(CYL8, drake ? '#f1ede2' : coat, { y: 0.2, z: 0.29, sx: 0.17, sy: 0.16, sz: 0.17 });
+  k.add(BOX, '#e0a32e', { y: 0.39, z: 0.48, sx: 0.12, sy: 0.05, sz: 0.17 });
+  k.pop();
+}
+
 const o_lamp = (dusk: boolean) => (dusk ? '#ffc66b' : '#ffe6a8');
