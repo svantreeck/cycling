@@ -9,7 +9,7 @@ export interface Zone {
 }
 
 export const ZONES: Zone[] = [
-  { id: 1, name: 'Recovery', maxPct: 55, color: '#7f8c8d', xpMultiplier: 1.0 },
+  { id: 1, name: 'Recovery', maxPct: 55, color: '#c9d3dc', xpMultiplier: 1.0 },
   { id: 2, name: 'Endurance', maxPct: 76, color: '#3498db', xpMultiplier: 1.2 },
   { id: 3, name: 'Tempo', maxPct: 91, color: '#2ecc71', xpMultiplier: 1.5 },
   { id: 4, name: 'Threshold', maxPct: 106, color: '#f1c40f', xpMultiplier: 2.0 },

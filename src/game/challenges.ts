@@ -21,7 +21,7 @@ export const stepColor = (s: Step) => {
   if (p >= 91) return '#f1c40f';
   if (p >= 76) return '#2ecc71';
   if (p >= 56) return '#3498db';
-  return '#7f8c8d';
+  return '#c9d3dc';
 };
 
 /** What a workout is filed under in the list. */
