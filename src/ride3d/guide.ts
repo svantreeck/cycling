@@ -103,23 +103,35 @@ export function guideAhead(opts: { d: number; v: number; ftp: number; workout: W
 const EASE_SEC = 1.5;
 /** a jump this big (a skip, or a jump on the workout map) moves the paint at once */
 const SNAP_M = 150;
+/** the drawn rider trails the last trainer sample by a little: a step that has just ended is shown until they reach its end, if that's no further than this (m) */
+const TRAIL_M = 25;
 
 /**
  * Eases where each workout step change sits on the road, so the paint glides to a new estimate (speed changes, the
- * step clock ticking) instead of jumping. Give it the raw steps every frame.
+ * step clock ticking) instead of jumping. Give it the raw steps every frame. The paint always starts at the rider as
+ * drawn: the raw steps start at the last trainer sample, which moves on only a few times a second.
  */
 export class GuideEaser {
   private ends = new Map<number, number>();
+  /** the step the rider is in, as last drawn */
+  private now: GuideSeg | null = null;
 
   ease(segs: GuideSeg[], dtSec: number, riderD: number): GuideSeg[] {
     if (!segs.length || segs[0].step == null) {
       this.ends.clear();
+      this.now = null;
       return segs;
     }
     const k = 1 - Math.exp(-Math.max(0, dtSec) / EASE_SEC);
     const next = new Map<number, number>();
     const out: GuideSeg[] = [];
-    let from = segs[0].fromM;
+    let from = riderD;
+    const was = this.now;
+    if (was && was.step === segs[0].step - 1 && was.toM > riderD && was.toM - riderD < TRAIL_M) {
+      out.push({ ...was, fromM: riderD });
+      next.set(was.step, was.toM);
+      from = was.toM;
+    }
     segs.forEach((s, i) => {
       const prev = this.ends.get(s.step!);
       let to = prev == null || Math.abs(s.toM - prev) > SNAP_M ? s.toM : prev + (s.toM - prev) * k;
@@ -130,6 +142,7 @@ export class GuideEaser {
       from = to;
     });
     this.ends = next;
+    this.now = out[0];
     return out;
   }
 }

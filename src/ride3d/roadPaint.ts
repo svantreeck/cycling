@@ -42,6 +42,8 @@ const ramp = (x: number, from: number, to: number) => Math.min(1, Math.max(0, (x
 const build = (ahead: number) => 0.12 + 1.23 * ramp(ahead, 8, 78);
 /** everything starts just in front of the wheel, and ends before the end of what's known */
 const fade = (ahead: number) => ramp(ahead, 2, 8) * ramp(AHEAD_M - ahead, 0, 120);
+/** a workout's stripes come in from beside the rider's front wheel */
+const stripeAt = (ahead: number) => ramp(ahead, 0, 14) * ramp(AHEAD_M - ahead, 0, 120);
 export const tintAt = (ahead: number) => STRENGTH * build(ahead) * fade(ahead);
 const arrowAt = (ahead: number) => (STRENGTH * 1.4 + 0.15) * Math.min(1, build(ahead) + 0.3) * ramp(ahead, 8, 16) * ramp(ARROW.to - ahead, 0, 30);
 
@@ -116,7 +118,7 @@ export class RoadPaint {
       if (g.grade < ARROW.grade) return;
       for (let m = Math.ceil(g.fromM / ARROW.every) * ARROW.every; m < Math.min(g.toM, d + ARROW.to); m += ARROW.every) this.arrow(m, arrowAt(m - d) * lead(m), inLight);
     });
-    for (const g of s.guide) for (const l of [-HALF_M, HALF_M - EDGE_M]) this.strip(d, g.fromM, g.toM, l, l + EDGE_M, g.color, fade, inLight);
+    for (const g of s.guide) for (const l of [-HALF_M, HALF_M - EDGE_M]) this.strip(d, g.fromM, g.toM, l, l + EDGE_M, g.color, stripeAt, inLight, 0);
 
     if (s.powerFrac == null) this.power = 0;
     else {
@@ -152,13 +154,13 @@ export class RoadPaint {
     for (const l of [-half - w, half]) this.quad(from, to, l, l + w, '#ffffff', 1, 1, inLight);
   }
 
-  /** A strip along the road, as strong as `at` says so far ahead of the rider. */
-  private strip(d: number, from: number, to: number, l0: number, l1: number, color: string, at: (ahead: number) => number, inLight: boolean) {
+  /** A strip along the road, as strong as `at` says so far ahead of the rider, from `near` metres in front of them. */
+  private strip(d: number, from: number, to: number, l0: number, l1: number, color: string, at: (ahead: number) => number, inLight: boolean, near = 2) {
     // the pieces' ends stay put on the road as you ride
     const { stepM } = this.route;
     const piece = stepM / Math.ceil(stepM / PIECE_M);
     const end = Math.min(to, d + AHEAD_M);
-    for (let m = Math.max(from, d + 2); m < end - 0.001; ) {
+    for (let m = Math.max(from, d + near); m < end - 0.001; ) {
       const next = Math.min(end, (Math.floor(m / piece + 1e-4) + 1) * piece);
       this.quad(m, next, l0, l1, color, at(m - d), at(next - d), inLight);
       m = next;

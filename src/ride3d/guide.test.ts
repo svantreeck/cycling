@@ -78,6 +78,25 @@ describe('what is coming', () => {
     expect(skipped[0].toM).toBe(1600);
   });
 
+  it('starts at the rider as drawn, not at the last trainer reading, so its near end glides with them', () => {
+    const easer = new GuideEaser();
+    const raw = guideAhead({ d: 1008, v: 10, ftp: 200, workout: { steps, stepIndex: 0, stepElapsedSec: 100, offsetW: 0 } });
+    for (const drawn of [1000, 1000.2, 1000.4]) expect(easer.ease(raw, 0.016, drawn)[0].fromM).toBe(drawn);
+  });
+
+  it('shows a step that has just ended until the drawn rider reaches its end', () => {
+    const easer = new GuideEaser();
+    const at = (stepIndex: number, stepElapsedSec: number, d: number, drawn: number) =>
+      easer.ease(guideAhead({ d, v: 10, ftp: 200, workout: { steps, stepIndex, stepElapsedSec, offsetW: 0 } }), 0.016, drawn);
+    at(0, 119, 1000, 995); // 10 m to go
+    const w = at(1, 0.2, 1012, 1001);
+    expect(w.map((s) => s.step).slice(0, 2)).toEqual([0, 1]);
+    expect(w[0].fromM).toBe(1001);
+    expect(w[1].fromM).toBe(w[0].toM);
+    // past it, only the new step is left
+    expect(at(1, 0.9, 1019, 1012)[0].step).toBe(1);
+  });
+
   it('keeps the gradient fixed to the road as the rider moves', () => {
     const [a, b] = [gradeAhead(route, 4000), gradeAhead(route, 4013)];
     const at = (w: typeof a, m: number) => w.find((s) => s.fromM <= m && s.toM > m)!;
