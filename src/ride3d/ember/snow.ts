@@ -6,7 +6,7 @@ import { smooth } from '../terrain';
 import { CYL8, Kit, rng } from '../kit';
 import { gatesFor, POST_CLEAR_M } from '../signs';
 import { SNOW } from '../snowline';
-import { Sweep } from '../sweep';
+import { Sweep, type Place } from '../sweep';
 import { routeAt } from '../../game/routes';
 import type { EmberStage } from './stage';
 import { byWall } from './switchbacks';
@@ -33,7 +33,7 @@ export function buildSnowbanks(stage: EmberStage) {
   const [white, shade] = [new THREE.Color(SNOW), new THREE.Color('#c9d8f2')];
   const n = Math.floor(route.lengthM / STEP_M);
   for (const side of [-1, 1]) {
-    let last: THREE.Vector3[] | null = null;
+    let last: Place[] | null = null;
     for (let i = 0; i <= n; i++) {
       const d = i * STEP_M;
       const s = byWall(d) ? 0 : share(d);
@@ -42,14 +42,14 @@ export function buildSnowbanks(stage: EmberStage) {
         continue;
       }
       const lump = 0.75 + rand() * 0.5;
-      const row: THREE.Vector3[] = ACROSS.map(([l, h]) => {
-        const p = stage.side(d, side * (l + (rand() - 0.5) * 0.25));
+      const row = ACROSS.map(([l, h]) => {
+        const p = sweep.point(d, side * (l + (rand() - 0.5) * 0.25), routeAt(route, d).y);
         const base = Math.min(p.y, Math.max(p.y - 1.2, ground(p.x, p.z)));
         // both edges go under the ground
         p.y = h < 0 ? base - 0.35 : p.y + h * HIGH_M * s * lump - 0.25 * (1 - s);
         return p;
       });
-      if (last) for (let j = 0; j + 1 < row.length; j++) sweep.face(last[j], row[j], last[j + 1], row[j + 1], white.clone().lerp(shade, rand() * 0.5));
+      if (last) for (let j = 0; j + 1 < row.length; j++) sweep.face(last[j], row[j], last[j + 1], row[j + 1], { of: 'snow', color: white.clone().lerp(shade, rand() * 0.25) });
       last = row;
     }
   }

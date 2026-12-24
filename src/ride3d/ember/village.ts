@@ -2,11 +2,11 @@
 import * as THREE from 'three';
 import { EMBER_AT } from '../../game/emberLoop';
 import { Houses } from '../lake/houses';
-import { BLOB, BOX, CONE8, CYL12, CYL8, Kit, pick, PRISM, rng, ROCK, WHEEL } from '../kit';
+import { BLOB, BOX, CONE8, CYL12, CYL8, Kit, pick, PRISM, rng, ROCK, WHEEL, type Xf } from '../kit';
 import { door, pane } from '../openings';
 import { write } from '../signs';
 import type { Person } from '../folk';
-import { block } from '../walls';
+import { block, face, fitted } from '../walls';
 import { facing, putBoards } from './boards';
 import type { EmberStage } from './stage';
 
@@ -19,6 +19,8 @@ const PANE = '#4a5a70';
 const FLOOR_M = 3.2;
 /** paler than the snow on the ground, as it's fresh */
 const FRESH = '#eef4ff';
+/** a gable roof's snow, so long, high and wide */
+const snowRoof = (k: Kit, size: [number, number, number], xf: Xf) => face(k, { of: 'snow', color: FRESH }, fitted(PRISM.clone().scale(...size)), xf);
 
 export interface Chalet {
   /** along its front, and back from it (m) */
@@ -37,7 +39,7 @@ export function chalet(h: Houses, rand: () => number, dusk: boolean, { wide, dee
   const roof = wide * 0.36;
   solid.add(PRISM, wood, { y: high, z: -deep / 2, ry: Math.PI / 2, sx: deep + 0.2, sy: roof, sz: wide + 0.3 });
   solid.add(PRISM, EAVES, { y: high + 0.12, z: -deep / 2 + 0.3, ry: Math.PI / 2, sx: deep + 2.4, sy: roof * 1.16, sz: wide + 3 });
-  solid.add(PRISM, FRESH, { y: high + 0.62, z: -deep / 2 + 0.3, ry: Math.PI / 2, sx: deep + 2.2, sy: roof * 1.16, sz: wide + 2.7 });
+  snowRoof(solid, [deep + 2.2, roof * 1.16, wide + 2.7], { y: high + 0.62, z: -deep / 2 + 0.3, ry: Math.PI / 2 });
   // a hollow in the front of the roof shows the gable: boards over the eaves instead of a solid end
   solid.add(PRISM, wood, { y: high + 0.1, z: 0.32, ry: Math.PI / 2, sx: 2.55, sy: roof * 1.02, sz: wide + 1.2 });
   const [cx, cz] = [wide * 0.24, -deep * 0.68];
@@ -120,7 +122,7 @@ export function buildVillage(stage: EmberStage) {
   block(h.solid, TIMBERS[1], 13.4, 6.4, 16, { y: 3.4, z: -8 }, 'planks');
   h.solid.add(PRISM, TIMBERS[1], { y: 9.8, z: -8, ry: Math.PI / 2, sx: 16, sy: 6.2, sz: 13.4 });
   h.solid.add(PRISM, EAVES, { y: 9.9, z: -7.4, ry: Math.PI / 2, sx: 19, sy: 7.4, sz: 17 });
-  h.solid.add(PRISM, FRESH, { y: 10.5, z: -7.4, ry: Math.PI / 2, sx: 18.8, sy: 7.4, sz: 16.6 });
+  snowRoof(h.solid, [18.8, 7.4, 16.6], { y: 10.5, z: -7.4, ry: Math.PI / 2 });
   h.solid.add(PRISM, TIMBERS[1], { y: 9.85, z: 1.2, ry: Math.PI / 2, sx: 2, sy: 6.3, sz: 14.2 });
   for (let i = -2; i <= 2; i++) {
     const tall = 5.6 + (2 - Math.abs(i)) * 1.9;
@@ -212,7 +214,7 @@ export function buildVillage(stage: EmberStage) {
     k.push(p.x, p.y, p.z, p.ry);
     k.add(BOX, pick(rand, TIMBERS), { y: -1, z: -2.4, sx: wide, sy: 3.9, sz: 4.8 });
     k.add(PRISM, EAVES, { y: 2.85, z: -2.2, sx: wide + 1.4, sy: 1.7, sz: 7 });
-    k.add(PRISM, FRESH, { y: 3.2, z: -2.2, sx: wide + 1.2, sy: 1.7, sz: 6.7 });
+    snowRoof(k, [wide + 1.2, 1.7, 6.7], { y: 3.2, z: -2.2 });
     k.add(BOX, pick(rand, SHUTTERS), { x: -wide * 0.3, y: 0.05, z: 0.03, sx: 1.1, sy: 2.1, sz: 0.1 });
     k.push(wide * 0.12, 0, 1.6, 0);
     rack(k, rand, 7);

@@ -3,16 +3,18 @@ import * as THREE from 'three';
 import { SQUARE } from '../../game/lakeLoop';
 import { BLOB, BOX, CONE8, cyl, CYL12, CYL8, Kit, pick, rng, type Paint } from '../kit';
 import type { Person } from '../folk';
-import { drum, block } from '../walls';
+import { block, drum, face, fitted } from '../walls';
 import { AWNINGS } from './houses';
 import type { Stage } from '../stage';
-import { slab, streetTree } from './town';
+import { curb, pave, slab, streetTree } from './town';
 
 const MID = { x: (SQUARE.x0 + SQUARE.x1) / 2, z: (SQUARE.z0 + SQUARE.z1) / 2 };
 /** its floor reaches this far from the middle, clear of the road on the inside of the corners, and stands this high (m) */
 const FLOOR_M = (SQUARE.x1 - SQUARE.x0) / 2 - 6.6;
 const FLOOR_UP_M = 0.14;
 const TILE_M = 9.6;
+const BAND = '#a59a86';
+const BAND_M = 0.7;
 
 const STONE = ['#e6dcc8', '#d3c7af', '#c2b59b'];
 const CYL16 = cyl(16);
@@ -29,13 +31,28 @@ export function buildSquare(stage: Stage) {
   const { lake, dusk } = stage.o;
   const rand = rng(337);
   const floor = new Kit();
-  slab(floor, lake.townY, [MID.x - FLOOR_M, MID.x + FLOOR_M], [MID.z - FLOOR_M, MID.z + FLOOR_M], '#d8cfbc', FLOOR_UP_M - 0.02);
+  const y = lake.townY + FLOOR_UP_M;
+  const [xs, zs] = [MID.x, MID.z].map((m): [number, number] => [m - FLOOR_M, m + FLOOR_M]);
+  slab(floor, lake.townY, xs, zs, '#cfc5b0', FLOOR_UP_M - 0.05);
+  // broad flagstones in two shades, with a band of setts between them and a ring of it round the fountain
+  pave(floor, 'flags', '#d8cfbc', y - 0.02, xs, zs);
   for (let i = -4; i <= 4; i++)
     for (let j = -4; j <= 4; j++) {
       if ((i + j) % 2) continue;
       const [x, z] = [MID.x + i * TILE_M, MID.z + j * TILE_M];
-      slab(floor, lake.townY, [x - TILE_M / 2, x + TILE_M / 2], [z - TILE_M / 2, z + TILE_M / 2], '#c9bda6', FLOOR_UP_M);
+      pave(floor, 'flags', '#c4b69b', y, [x - TILE_M / 2, x + TILE_M / 2], [z - TILE_M / 2, z + TILE_M / 2]);
     }
+  for (let i = -4; i < 4; i++) {
+    const [x, z] = [MID.x + (i + 0.5) * TILE_M, MID.z + (i + 0.5) * TILE_M];
+    pave(floor, 'setts', BAND, y + 0.02, [x - BAND_M / 2, x + BAND_M / 2], zs);
+    pave(floor, 'setts', BAND, y + 0.02, xs, [z - BAND_M / 2, z + BAND_M / 2]);
+  }
+  face(floor, { of: 'setts', color: BAND }, fitted(new THREE.RingGeometry(11.5, 14.6, 48).rotateX(-Math.PI / 2)), { x: MID.x, y: y + 0.04, z: MID.z });
+  for (const s of [-1, 1]) {
+    const edge = (m: number): [number, number] => [m + s * FLOOR_M - 0.2, m + s * FLOOR_M + 0.2];
+    curb(floor, lake.townY, edge(MID.x), zs, FLOOR_UP_M + 0.04);
+    curb(floor, lake.townY, xs, edge(MID.z), FLOOR_UP_M + 0.04);
+  }
   stage.put(floor.build(stage.closed), { casts: false });
 
   // everything else is placed from the middle of the floor
@@ -45,8 +62,7 @@ export function buildSquare(stage: Stage) {
   for (const sx of [-1, 1])
     for (const sz of [-1, 1]) {
       for (const [x, z] of [[36, 36], [36, 24], [24, 36]]) {
-        solid.add(BOX, '#a49a86', { x: sx * x, z: sz * z, sx: 3, sy: 0.8, sz: 3 });
-        streetTree(solid, rand, sx * x, 0.7, sz * z, 5);
+        streetTree(solid, rand, sx * x, 0, sz * z, { size: 5, wide: 3, high: 0.7 });
       }
       solid.add(CYL8, '#2e3a40', { x: sx * 17, z: sz * 17, sx: 0.18, sy: 4.4, sz: 0.18 });
       (dusk ? lit : solid).add(BLOB, dusk ? '#ffd98a' : '#f4ecd2', { x: sx * 17, y: 4.6, z: sz * 17, sx: 0.8, sy: 0.8, sz: 0.8 });

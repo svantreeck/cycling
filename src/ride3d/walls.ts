@@ -1,7 +1,7 @@
 /** Walls faced with stone, brick, plaster or boards, with the pattern to the same scale on all of them. */
 import * as THREE from 'three';
 import { lit, SPAN_M, type Covering, type Facing } from './coverings';
-import type { Col, Kit } from './kit';
+import type { Col, Kit, Xf } from './kit';
 
 /** Lays the picture over a shape in meters, each face from the side it looks to most. `y0` is how high it will stand. */
 export function fitted(g: THREE.BufferGeometry, y0 = 0) {
@@ -34,6 +34,15 @@ export function face(k: Kit, with_: Col | Facing, g: THREE.BufferGeometry, at: S
 /** a block of wall on y, w × h × d */
 export function block(k: Kit, color: Col, w: number, h: number, d: number, { y = 0, ...at }: Spot = {}, of: Covering = 'stone') {
   face(k, { of, color }, fitted(new THREE.BoxGeometry(w, h, d).translate(0, h / 2, 0), y), { y, ...at });
+}
+
+/**
+ * A length of wall that follows a road, w × h × d, round the middle of `at`. `along` is how far down the wall that is,
+ * so that the stones run on from one length to the next.
+ */
+export function course(k: Kit, color: Col, [w, h, d]: [number, number, number], along: number, at: Xf, of: Covering = 'stone') {
+  const g = fitted(new THREE.BoxGeometry(w, h, d).translate(along, h / 2, 0)).translate(-along, -h / 2, 0);
+  k.cover(of, g, lit({ of, color }), at);
 }
 
 /** a round wall, `foot` across at the bottom */

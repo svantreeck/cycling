@@ -1,11 +1,11 @@
 /**
- * What roofs are covered with, and walls built of. Each covering is a small picture that repeats, close to white so
+ * What roofs are covered with, walls built of, and streets paved with. Each covering is a small picture that repeats, close to white so
  * that it takes on the color of what it's on. Tiles and stones are larger than life, like the buildings, to read from
  * the road.
  */
 import * as THREE from 'three';
 
-export type Covering = 'clay' | 'slate' | 'asphalt' | 'shake' | 'thatch' | 'metal' | 'stone' | 'brick' | 'plaster' | 'planks';
+export type Covering = 'clay' | 'slate' | 'asphalt' | 'shake' | 'thatch' | 'metal' | 'stone' | 'brick' | 'plaster' | 'planks' | 'setts' | 'flags' | 'snow';
 /** a covering in a color */
 export interface Facing {
   of: Covering;
@@ -23,7 +23,8 @@ const grey = (k: number, warm = 0) => `rgb(${[k + warm, k, k - warm].map((c) => 
 function tiles(cols: number, rows: number, rand: () => number, draw: (x: number, y: number, w: number, h: number) => void, uneven = 0) {
   const [w, h] = [PX / cols, PX / rows];
   for (let j = 0; j < rows; j++) {
-    const shift = j % 2 ? w / 2 : 0;
+    // no row begins left of the edge: the end of its first tile would be missing on the right
+    const shift = (j % 2 ? w / 2 : 0) + (uneven * w) / 2;
     const cuts = Array.from({ length: cols }, (_, i) => i * w + shift + (rand() - 0.5) * uneven * w);
     cuts.forEach((x, i) => {
       const wide = (cuts[i + 1] ?? cuts[0] + PX) - x;
@@ -244,9 +245,78 @@ const DRAW: Record<Covering, (g: Pen, rand: () => number) => void> = {
       g.fillRect(0, j * h, PX, 1.6);
     }
   },
+  // small worn blocks, rounded at the edges, in sand
+  setts(g, rand) {
+    g.fillStyle = grey(0.52, 0.02);
+    g.fillRect(0, 0, PX, PX);
+    tiles(
+      12,
+      16,
+      rand,
+      (x, y, w, h) => {
+        const k = 0.68 + rand() * 0.3;
+        const warm = (rand() - 0.5) * 0.05;
+        for (const off of [0, -PX]) {
+          g.fillStyle = grey(k, warm);
+          g.beginPath();
+          g.roundRect(x + off + 1, y + 1, w - 2, h - 2, 4);
+          g.fill();
+          g.fillStyle = 'rgba(255,255,255,0.16)';
+          g.beginPath();
+          g.ellipse(x + off + w * 0.46, y + h * 0.42, w * 0.3, h * 0.26, 0, 0, Math.PI * 2);
+          g.fill();
+        }
+      },
+      0.3,
+    );
+  },
+  // broad sawn slabs of every length, close together
+  flags(g, rand) {
+    g.fillStyle = grey(0.6);
+    g.fillRect(0, 0, PX, PX);
+    tiles(
+      3,
+      4,
+      rand,
+      (x, y, w, h) => {
+        const k = 0.84 + rand() * 0.16;
+        const warm = (rand() - 0.5) * 0.03;
+        const marks = Array.from({ length: 9 }, () => [rand() * (w - 16), rand() * (h - 10), 3 + rand() * 11, rand()]);
+        for (const off of [0, -PX]) {
+          g.fillStyle = grey(k, warm);
+          g.fillRect(x + off + 1, y + 1, w - 2, h - 2);
+          for (const [a, b, r, light] of marks) {
+            g.fillStyle = light < 0.5 ? 'rgba(255,255,255,0.09)' : 'rgba(40,32,20,0.05)';
+            g.fillRect(x + off + 3 + a, y + 3 + b, r, r * 0.5);
+          }
+        }
+      },
+      0.35,
+    );
+  },
+  // packed by the wind: long soft ripples with a blue shade behind each, and a little grit
+  snow(g, rand) {
+    g.fillStyle = grey(0.95, -0.015);
+    g.fillRect(0, 0, PX, PX);
+    for (let i = 0; i < 150; i++) {
+      const [x, y, rx, ry, turn] = [rand() * PX, rand() * PX, 22 + rand() * 40, 3 + rand() * 7, (rand() - 0.5) * 0.5];
+      for (const ox of [0, -PX])
+        for (const oy of [0, -PX])
+          for (const [down, fill] of [[ry * 0.9, 'rgba(96,130,190,0.07)'], [0, 'rgba(255,255,255,0.2)']] as const) {
+            g.fillStyle = fill;
+            g.beginPath();
+            g.ellipse(x + ox, y + oy + down, rx, ry, turn, 0, Math.PI * 2);
+            g.fill();
+          }
+    }
+    for (let i = 0; i < 900; i++) {
+      g.fillStyle = rand() < 0.6 ? 'rgba(255,255,255,0.5)' : 'rgba(110,135,180,0.12)';
+      g.fillRect(rand() * PX, rand() * PX, 1.4, 1.4);
+    }
+  },
 };
 /** how much lighter to make a color, as the pictures darken it */
-const LIFT: Partial<Record<Covering, number>> = { plaster: 1.04, brick: 1.22, planks: 1.25 };
+const LIFT: Partial<Record<Covering, number>> = { plaster: 1.04, brick: 1.22, planks: 1.25, flags: 1.12, snow: 1.05 };
 export const lit = ({ of, color }: Facing) => new THREE.Color(color).multiplyScalar(LIFT[of] ?? 1.28);
 
 const pictures = new Map<Covering, THREE.Texture>();
@@ -267,4 +337,13 @@ function picture(of: Covering) {
   }
   return t;
 }
-export const coveringMaterial = (of: Covering) => new THREE.MeshLambertMaterial({ map: picture(of), vertexColors: true, flatShading: true });
+
+/** the materials for coverings that go with each plain one, so a world shares its own */
+const covered = new WeakMap<THREE.Material, Map<string, THREE.Material>>();
+export function coveringFor(plain: THREE.Material, of: Covering, side: THREE.Side = THREE.FrontSide) {
+  const own = covered.get(plain) ?? new Map<string, THREE.Material>();
+  covered.set(plain, own);
+  const mat = own.get(`${of} ${side}`) ?? new THREE.MeshLambertMaterial({ map: picture(of), vertexColors: true, flatShading: true, side });
+  own.set(`${of} ${side}`, mat);
+  return mat;
+}

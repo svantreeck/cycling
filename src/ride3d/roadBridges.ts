@@ -1,12 +1,15 @@
 /** Bridges that carry the road over water: low stone arches, or timber on piles. */
 import * as THREE from 'three';
 import { routeAt, type Route } from '../game/routes';
+import type { Facing } from './coverings';
 import type { Col } from './kit';
 import type { BridgeKind } from './river';
 import { Sweep } from './sweep';
 
-const STONE = ['#b7ab92', '#aca087', '#c1b69e'];
-const STONE_DARK = '#7f7664';
+const stone = (color: string): Facing => ({ of: 'stone', color });
+const STONE = stone('#b7ab92');
+const STONE_PIER = stone('#aca087');
+const STONE_DARK = stone('#7f7664');
 const COPING = '#d6ccb4';
 const WOOD = ['#7a5a40', '#86654a', '#6e5039'];
 const WOOD_DARK = '#4d3828';
@@ -35,8 +38,10 @@ export class RoadBridges {
     if (kind === 'stone') this.stoneBridge(t, ends, over, waterY);
     else this.timberBridge(t, ends);
     const m = t.build(this.masonry)!;
-    m.castShadow = m.receiveShadow = !this.o.low;
-    m.customDepthMaterial = this.shade;
+    m.traverse((x) => {
+      x.castShadow = x.receiveShadow = !this.o.low;
+      x.customDepthMaterial = this.shade;
+    });
     return m;
   }
 
@@ -50,7 +55,7 @@ export class RoadBridges {
   }
 
   /** a block standing on the ground under the road, `half` long and `wide` to each side of `l`, up to `hi` below the road */
-  private block(t: Sweep, d: number, l: number, half: number, wide: number, lo: number, hi: number, color: Col) {
+  private block(t: Sweep, d: number, l: number, half: number, wide: number, lo: number, hi: number, color: Col | Facing) {
     const c = [[-half, l - wide], [half, l - wide], [half, l + wide], [-half, l + wide], [-half, l - wide]] as const;
     for (let k = 0; k < 4; k++) t.face(t.point(d + c[k][0], c[k][1], lo), t.point(d + c[k + 1][0], c[k + 1][1], lo), t.point(d + c[k][0], c[k][1], hi), t.point(d + c[k + 1][0], c[k + 1][1], hi), color);
     t.face(t.point(d - half, l - wide, hi), t.point(d + half, l - wide, hi), t.point(d - half, l + wide, hi), t.point(d + half, l + wide, hi), color);
@@ -80,7 +85,7 @@ export class RoadBridges {
       for (let k = 0; k < N; k++) {
         const [[s0, y0], [s1, y1]] = [curve(k), curve(k + 1)];
         for (const g of [-1, 1]) {
-          t.face(t.point(s0, g * W, y0), t.point(s1, g * W, y1), t.point(s0, g * W, this.roadY(s0)), t.point(s1, g * W, this.roadY(s1)), STONE[(k * 5 + i) % 3]);
+          t.face(t.point(s0, g * W, y0), t.point(s1, g * W, y1), t.point(s0, g * W, this.roadY(s0)), t.point(s1, g * W, this.roadY(s1)), STONE);
           // the ring of long stones round the arch
           const [[m0, v0], [m1, v1]] = [curve(k, 0.5), curve(k + 1, 0.5)];
           t.face(t.point(s0, g * (W + 0.08), y0), t.point(s1, g * (W + 0.08), y1), t.point(m0, g * (W + 0.08), v0), t.point(m1, g * (W + 0.08), v1), k % 2 ? COPING : '#c4b99f');
@@ -91,7 +96,7 @@ export class RoadBridges {
     for (let i = 0; i <= n; i++) {
       const d = start + i * len;
       const foot = Math.min(this.groundAt(d, -W), this.groundAt(d, 0), this.groundAt(d, W)) - 1.5;
-      this.block(t, d, 0, PIER / 2, W, foot, this.roadY(d) - 0.05, STONE[i % 3]);
+      this.block(t, d, 0, PIER / 2, W, foot, this.roadY(d) - 0.05, STONE_PIER);
       if (i === 0 || i === n) continue;
       // a pointed cutwater on each side, splitting the stream, with a sloping cap
       const top = Math.max(water + 1.3, this.roadY(d) - 3.1);
@@ -99,7 +104,7 @@ export class RoadBridges {
         const [l0, l1] = [g * W, g * (W + 1.5)];
         const q = (s: number, l: number, y: number) => t.point(d + s, l, y);
         for (const e of [-1, 1]) {
-          t.face(q(e * (PIER / 2 + 0.15), l0, foot), q(0, l1, foot), q(e * (PIER / 2 + 0.15), l0, top), q(0, l1, top), STONE[(i + 1) % 3]);
+          t.face(q(e * (PIER / 2 + 0.15), l0, foot), q(0, l1, foot), q(e * (PIER / 2 + 0.15), l0, top), q(0, l1, top), STONE_PIER);
           t.face(q(e * (PIER / 2 + 0.15), l0, top), q(0, l1, top), q(0, l0, top + 1.1), q(0, l0, top + 1.1), COPING);
         }
       }
@@ -110,12 +115,12 @@ export class RoadBridges {
       const at = (l: number) => g * l;
       t.carry(start, end, [[at(3.4), 0.02], [at(3.72), 0.02]], [STONE_DARK]);
       t.carry(start, end, [[at(W), -0.38], [at(W + 0.14), -0.3], [at(W + 0.14), -0.06], [at(W), 0]], [COPING]);
-      t.carry(start, end, [[at(3.72), 0], [at(3.72), 0.72]], [STONE[1]], 3);
-      t.carry(start, end, [[at(W), 0], [at(W), 0.72]], [STONE[0]], 3);
+      t.carry(start, end, [[at(3.72), 0], [at(3.72), 0.72]], [STONE], 3);
+      t.carry(start, end, [[at(W), 0], [at(W), 0.72]], [STONE], 3);
       t.carry(start, end, [[at(3.66), 0.7], [at(3.66), 0.88], [at(W + 0.08), 0.88], [at(W + 0.08), 0.7]], [COPING]);
       for (const d of [start, end]) {
         const y = this.roadY(d);
-        this.block(t, d, at(3.98), 0.5, 0.42, y - 2.4, y + 1.15, STONE[2]);
+        this.block(t, d, at(3.98), 0.5, 0.42, y - 2.4, y + 1.15, STONE);
         this.block(t, d, at(3.98), 0.6, 0.52, y + 1.15, y + 1.35, COPING);
       }
     }

@@ -4,6 +4,7 @@
  */
 import * as THREE from 'three';
 import type { Route } from '../game/routes';
+import type { Facing } from './coverings';
 import type { Col } from './kit';
 import { trainNow, type Rail } from './rail';
 import { Sweep } from './sweep';
@@ -21,8 +22,11 @@ const PIER_M = 2.2;
 /** half the width of a viaduct (m) */
 const DECK = 2.7;
 
-const BRICK = ['#b87055', '#b0684f', '#c0785c'];
-const BRICK_DARK = '#8d5442';
+const brick = (color: string): Facing => ({ of: 'brick', color });
+const BRICK = brick('#b87055');
+/** the piers, and under the arches */
+const BRICK_PIER = brick('#ae674e');
+const BRICK_DARK = brick('#8d5442');
 const STONE = '#cdbf9f';
 const IRON = '#3f6f66';
 const BALLAST = '#948b7e';
@@ -63,9 +67,11 @@ export class Railway {
   private add(t: Sweep, shadows = true, mat: THREE.Material = this.mat) {
     const m = t.build(mat);
     if (!m) return;
-    m.receiveShadow = !this.o.low;
-    m.castShadow = shadows && !this.o.low;
-    m.customDepthMaterial = this.shade;
+    m.traverse((x) => {
+      x.receiveShadow = !this.o.low;
+      x.castShadow = shadows && !this.o.low;
+      x.customDepthMaterial = this.shade;
+    });
     this.group.add(m);
   }
 
@@ -110,8 +116,8 @@ export class Railway {
       t.carry(from, to, [[-DECK, -0.25], [DECK, -0.25]], [BALLAST]);
       for (const g of [-1, 1]) {
         t.carry(from, to, [[g * DECK, -1.5], [g * (DECK + 0.25), -1.35], [g * (DECK + 0.25), -1], [g * DECK, -1]], [STONE]);
-        t.carry(from, to, [[g * DECK, -1], [g * DECK, 0.75]], [BRICK[0]]);
-        t.carry(from, to, [[g * (DECK - 0.35), -0.25], [g * (DECK - 0.35), 0.75]], [BRICK[1]]);
+        t.carry(from, to, [[g * DECK, -1], [g * DECK, 0.75]], [BRICK]);
+        t.carry(from, to, [[g * (DECK - 0.35), -0.25], [g * (DECK - 0.35), 0.75]], [BRICK]);
         t.carry(from, to, [[g * (DECK + 0.12), 0.72], [g * (DECK + 0.12), 0.95], [g * (DECK - 0.45), 0.95], [g * (DECK - 0.45), 0.72]], [STONE]);
       }
     }
@@ -138,7 +144,7 @@ export class Railway {
       const [s0, s1] = [at(i), at(i + 1)];
       const [y0, y1] = [rail.at(s0).y, rail.at(s1).y];
       for (const g of [-1, 1]) {
-        t.face(t.point(s0, g * DECK, y0 + under(s0)), t.point(s1, g * DECK, y1 + under(s1)), t.point(s0, g * DECK, y0 - 1), t.point(s1, g * DECK, y1 - 1), BRICK[(i >> 2) % 3]);
+        t.face(t.point(s0, g * DECK, y0 + under(s0)), t.point(s1, g * DECK, y1 + under(s1)), t.point(s0, g * DECK, y0 - 1), t.point(s1, g * DECK, y1 - 1), BRICK);
         // a ring of paler stones round the arch
         const ring = (k: number, rr: number) => {
           const an = (k / N) * Math.PI;
@@ -156,7 +162,7 @@ export class Railway {
     const { rail } = this.o;
     const y = rail.at(s).y;
     const foot = Math.min(this.groundAt(s, -DECK), this.groundAt(s, DECK), this.groundAt(s)) - 1.5;
-    const block = (half: number, wide: number, lo: number, hi: number, color: Col) => {
+    const block = (half: number, wide: number, lo: number, hi: number, color: Col | Facing) => {
       if (hi <= lo) return;
       const c = [[-half, -wide], [half, -wide], [half, wide], [-half, wide], [-half, -wide]] as const;
       for (let k = 0; k < 4; k++) t.face(t.point(s + c[k][0], c[k][1], lo), t.point(s + c[k + 1][0], c[k + 1][1], lo), t.point(s + c[k][0], c[k][1], hi), t.point(s + c[k + 1][0], c[k + 1][1], hi), color);
@@ -164,23 +170,23 @@ export class Railway {
     };
     if (stout) {
       // two towers either side of the track, on one broad base
-      block(1.7, DECK + 0.85, foot, y - 1, BRICK[1]);
+      block(1.7, DECK + 0.85, foot, y - 1, BRICK_PIER);
       block(1.85, DECK + 1, y - 1.4, y - 1, STONE);
       for (const g of [-1, 1]) {
         const l = g * (DECK + 0.2);
-        const tower = (half: number, w: number, lo: number, hi: number, color: Col) => {
+        const tower = (half: number, w: number, lo: number, hi: number, color: Col | Facing) => {
           const c = [[-half, l - w], [half, l - w], [half, l + w], [-half, l + w], [-half, l - w]] as const;
           for (let k = 0; k < 4; k++) t.face(t.point(s + c[k][0], c[k][1], lo), t.point(s + c[k + 1][0], c[k + 1][1], lo), t.point(s + c[k][0], c[k][1], hi), t.point(s + c[k + 1][0], c[k + 1][1], hi), color);
           t.face(t.point(s - half, l - w, hi), t.point(s + half, l - w, hi), t.point(s - half, l + w, hi), t.point(s + half, l + w, hi), color);
         };
-        tower(1.5, 0.65, y - 1, y + 1.7, BRICK[0]);
+        tower(1.5, 0.65, y - 1, y + 1.7, BRICK);
         tower(1.7, 0.8, y + 1.7, y + 2.05, STONE);
       }
       return;
     }
     const r = ARCH_M / 2 - PIER_M / 2;
     const spring = y - 1.9 - r;
-    block(PIER_M / 2, DECK, foot, y - 1, BRICK[2]);
+    block(PIER_M / 2, DECK, foot, y - 1, BRICK_PIER);
     // a stone band where the arches spring from
     block(PIER_M / 2 + 0.18, DECK + 0.18, Math.max(foot, spring - 0.35), spring, STONE);
   }
@@ -231,7 +237,7 @@ export class Railway {
     // the front, stepping down either side
     for (let k = 0; k < N; k++) {
       const [[l0, u0], [l1, u1]] = [arch(k), arch(k + 1)];
-      t.face(p(0, l0, u0), p(0, l1, u1), p(0, l0, top), p(0, l1, top), BRICK[(k >> 2) % 3]);
+      t.face(p(0, l0, u0), p(0, l1, u1), p(0, l0, top), p(0, l1, top), BRICK);
       const [[m0, v0], [m1, v1]] = [arch(k, half + 0.7), arch(k + 1, half + 0.7)];
       t.face(p(-0.12, l0, u0), p(-0.12, l1, u1), p(-0.12, m0, v0), p(-0.12, m1, v1), k % 2 ? STONE : '#bfae8c');
       // the tunnel behind it, black with soot
@@ -242,7 +248,7 @@ export class Railway {
       t.face(p(0, g * half, -2), p(14, g * half, -2), p(0, g * half, side), p(14, g * half, side), '#2a2224');
       const steps: [number, number, number][] = [[half, 7.2, top], [7.2, 10.6, 6.9], [10.6, 14.6, 4.7], [14.6, 19, 2.5]];
       for (const [l0, l1, up] of steps) {
-        t.face(p(0, g * l0, -3), p(0, g * l1, -3), p(0, g * l0, up), p(0, g * l1, up), BRICK[2]);
+        t.face(p(0, g * l0, -3), p(0, g * l1, -3), p(0, g * l0, up), p(0, g * l1, up), BRICK);
         coping(g * l0, g * l1, up);
       }
     }

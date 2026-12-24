@@ -55,6 +55,8 @@ describe('groundCover', () => {
 
   it('lies under the snow, not over it', () => {
     const { fragmentShader } = draws(groundCover(mountainside(new THREE.MeshLambertMaterial(), 0, 100), LOOK.emberwood.day, 0));
-    expect(fragmentShader.indexOf('diffuseColor.rgb = land;')).toBeLessThan(fragmentShader.indexOf('uSnow, lies'));
+    expect(fragmentShader.indexOf('diffuseColor.rgb = land;')).toBeLessThan(fragmentShader.indexOf('snow, lies'));
+    // both of them read the picture, and it can only be declared once
+    expect(fragmentShader.split('#ifndef GROUND_COVER').length).toBe(3);
   });
 });

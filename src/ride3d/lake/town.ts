@@ -4,19 +4,30 @@
  *
  * It's laid out square to the map: the harbor street runs along x into the square, the promenade along z out of it.
  */
+import * as THREE from 'three';
 import { SQUARE } from '../../game/lakeLoop';
+import { routeAt } from '../../game/routes';
 import { house as building } from '../houses';
-import { BOX, CONE8, CYL8, Kit, LEAFY, pick, rng, shade, SLAB } from '../kit';
+import { BLOB, BOX, CONE8, CYL8, Kit, LEAFY, pick, rng, shade, SLAB } from '../kit';
 import { belfry, clock, pane, portal, rose } from '../openings';
 import { spire } from '../roofs';
-import { block } from '../walls';
+import { Sweep } from '../sweep';
+import { block, face, fitted } from '../walls';
 import type { Person } from '../folk';
 import { hillHouse, house, Houses, TOWN_WALLS } from './houses';
 import { HARBOR, PROMENADE } from './land';
 import type { Stage } from '../stage';
 
-const PAVING = '#b3ab9c';
-const CURB = '#d6cdbb';
+const PAVING = '#b3a998';
+const QUAY = '#b3ab9c';
+const CURB = '#c3baa8';
+const CURB_TOP = '#d6cdbb';
+/** the curbs beside the road stand this far above it (m) */
+const CURB_UP_M = 0.13;
+const SOIL = '#5b4231';
+const BLOOMS = ['#e0584f', '#f0c04a', '#e98bb0', '#f4f0e4'];
+/** the stone round the top of a planter is this wide (m) */
+const RIM_M = 0.26;
 const LEAVES = ['#4f8f45', '#5f9f4c', '#458648'];
 /** the paving lies this far under the road, and goes this deep, so no ground shows below the quay (m) */
 const PAVING_M = 0.06;
@@ -29,15 +40,45 @@ const ROW_M = 150;
 const HOUSE_DEEP_M = 9;
 const UPHILL_M = [17, 33, 50];
 
-/** Paving from corner to corner, its top `up` above the road. */
-export function slab(k: Kit, y: number, [x0, x1]: [number, number], [z0, z1]: [number, number], color: string, up = -PAVING_M) {
-  k.add(BOX, color, { x: (x0 + x1) / 2, y: y + up - PAVING_DEEP_M, z: (z0 + z1) / 2, sx: x1 - x0, sy: PAVING_DEEP_M, sz: z1 - z0 });
+type Span = [number, number];
+
+/** A level piece of paving from corner to corner, `y` high. */
+export function pave(k: Kit, of: 'setts' | 'flags', color: string, y: number, [x0, x1]: Span, [z0, z1]: Span) {
+  face(k, { of, color }, fitted(new THREE.PlaneGeometry(x1 - x0, z1 - z0).rotateX(-Math.PI / 2).translate((x0 + x1) / 2, 0, (z0 + z1) / 2)), { y });
 }
 
-/** a tree on the pavement, or in a planter */
-export function streetTree(k: Kit, rand: () => number, x: number, y: number, z: number, size = 4.4) {
-  k.add(CYL8, '#6b4f3a', { x, y, z, sx: 0.4, sy: 2.6, sz: 0.4 });
-  k.add(LEAFY, pick(rand, LEAVES), { x, y: y + 4.1, z, sx: size, sy: size * 0.87, sz: size });
+/** The ground under it, a stone wall where its side shows. Its top is `up` above the road. */
+export function slab(k: Kit, y: number, [x0, x1]: Span, [z0, z1]: Span, color: string, up = -PAVING_M) {
+  block(k, color, x1 - x0, PAVING_DEEP_M, z1 - z0, { x: (x0 + x1) / 2, y: y + up - PAVING_DEEP_M, z: (z0 + z1) / 2 });
+}
+
+/** a line of curbstones from corner to corner */
+export function curb(k: Kit, y: number, [x0, x1]: Span, [z0, z1]: Span, up: number) {
+  k.add(BOX, CURB, { x: (x0 + x1) / 2, y: y - 0.5, z: (z0 + z1) / 2, sx: x1 - x0, sy: 0.5 + up, sz: z1 - z0 });
+}
+
+/** A tree in a stone planter, with flowers round it in the earth. It stands on the paving at y. */
+export function streetTree(k: Kit, rand: () => number, x: number, y: number, z: number, { size = 4.4, wide = 2.3, high = 0.5 } = {}) {
+  const inside = wide - 2 * RIM_M;
+  block(k, '#b9ae99', wide - 0.1, high, wide - 0.1, { x, y, z });
+  k.add(BOX, SOIL, { x, y, z, sx: inside + 0.04, sy: high + 0.06, sz: inside + 0.04 });
+  for (const s of [-1, 1]) {
+    k.add(BOX, CURB_TOP, { x, y: y + high - 0.02, z: z + (s * (wide - RIM_M)) / 2, sx: wide, sy: 0.15, sz: RIM_M });
+    k.add(BOX, CURB_TOP, { x: x + (s * (wide - RIM_M)) / 2, y: y + high - 0.02, z, sx: RIM_M, sy: 0.15, sz: inside });
+  }
+  // its own dice, so that what's planted here changes nothing further on
+  const dice = rng(Math.round(Math.abs(x * 7 + z * 13)) + 5);
+  const bloom = pick(dice, BLOOMS);
+  for (let i = 0; i < 7; i++) {
+    const [turn, out] = [((i + dice() * 0.6) / 7) * Math.PI * 2, inside * (0.32 + dice() * 0.1)];
+    const [px, pz] = [x + Math.cos(turn) * out, z + Math.sin(turn) * out];
+    const s = 0.22 + dice() * 0.14;
+    k.add(BLOB, pick(dice, LEAVES), { x: px, y: y + high + 0.1, z: pz, sx: s, sy: s * 0.7, sz: s });
+    if (i % 2) k.add(BLOB, bloom, { x: px, y: y + high + 0.1 + s * 0.62, z: pz, sx: s * 0.5, sy: s * 0.4, sz: s * 0.5 });
+  }
+  const up = y + high;
+  k.add(CYL8, '#6b4f3a', { x, y: up, z, sx: 0.4, sy: 2.6, sz: 0.4 });
+  k.add(LEAFY, pick(rand, LEAVES), { x, y: up + 4.1, z, sx: size, sy: size * 0.87, sz: size });
 }
 
 export function buildTown(stage: Stage) {
@@ -47,13 +88,19 @@ export function buildTown(stage: Stage) {
 
   const paving = new Kit();
   const square = PROMENADE.x1;
-  slab(paving, y, [HARBOR.x0, PROMENADE.x0], [-640, HARBOR.z1], PAVING);
-  slab(paving, y, [PROMENADE.x0, square], [-640, -480], '#b8b0a0');
-  slab(paving, y, [PROMENADE.x0, SQUARE.x0 + 22], [-480, PROMENADE.z1], PAVING);
+  for (const [xs, zs] of [
+    [[HARBOR.x0, PROMENADE.x0], [-640, HARBOR.z1]],
+    [[PROMENADE.x0, square], [-640, -480]],
+    [[PROMENADE.x0, SQUARE.x0 + 22], [-480, PROMENADE.z1]],
+  ] as [Span, Span][]) {
+    slab(paving, y, xs, zs, QUAY, -PAVING_M - 0.03);
+    pave(paving, 'setts', PAVING, y - PAVING_M, xs, zs);
+  }
   // the edge of the quay
-  slab(paving, y, [HARBOR.x0 - CURB_OUT_M, PROMENADE.x0 + 0.4], [HARBOR.z1 - 0.8, HARBOR.z1 + CURB_OUT_M], CURB, 0.45);
-  slab(paving, y, [PROMENADE.x0 - CURB_OUT_M, PROMENADE.x0 + 0.8], [HARBOR.z1 - 0.8, PROMENADE.z1 + CURB_OUT_M], CURB, 0.45);
+  curb(paving, y, [HARBOR.x0 - CURB_OUT_M, PROMENADE.x0 + 0.4], [HARBOR.z1 - 0.8, HARBOR.z1 + CURB_OUT_M], 0.45);
+  curb(paving, y, [PROMENADE.x0 - CURB_OUT_M, PROMENADE.x0 + 0.8], [HARBOR.z1 - 0.8, PROMENADE.z1 + CURB_OUT_M], 0.45);
   stage.put(paving.build(stage.closed), { casts: false });
+  curbs(stage);
 
   // facing the harbor street, round the outside of the square, and facing the promenade
   const row = (from: [number, number], to: [number, number], tall?: number) => buildRow(stage, rand, from, to, { tall });
@@ -73,11 +120,11 @@ export function buildTown(stage: Stage) {
   };
   for (let x = 1580; x < 2180; x += 26) {
     for (const z of [-564.6, -555.4]) lamp(x, z);
-    if (x > 1720) streetTree(solid, rand, x + 13, y - 0.1, -541);
+    if (x > 1720) streetTree(solid, rand, x + 13, y - PAVING_M, -541);
   }
   for (let z = -480; z < -90; z += 26) {
     for (const x of [2195.4, 2204.6]) lamp(x, z);
-    streetTree(solid, rand, 2181, y - 0.1, z + 13);
+    streetTree(solid, rand, 2181, y - PAVING_M, z + 13);
   }
   const hall = new Houses();
   church(hall, y, dusk);
@@ -85,10 +132,23 @@ export function buildTown(stage: Stage) {
   stage.put(solid.build(stage.closed));
   stage.putLights(lit.build(stage.glow));
 
-  // along the shop fronts and the water, and up and down the promenade
+  // along the shop fronts and the water, and up and down the promenade, clear of the trees
   const stroll = (x: number, z: number, dx: number, dz: number): Person => ({ x, y: y - PAVING_M, z, ry: 0, to: { x: x + dx, y: y - PAVING_M, z: z + dz }, speed: 1 + rand() * 0.5 });
-  stage.people(Array.from({ length: 26 }, () => stroll(1620 + rand() * 520, rand() < 0.6 ? -567.5 : -546 + rand() * 6, 40 + rand() * 50, 0)), 72);
-  stage.people(Array.from({ length: 22 }, () => stroll(rand() < 0.5 ? 2208 : 2178 + rand() * 12, -470 + rand() * 300, 0, 40 + rand() * 50)), 73);
+  stage.people(Array.from({ length: 26 }, () => stroll(1620 + rand() * 520, rand() < 0.6 ? -567.5 : -550.5 + rand() * 6, 40 + rand() * 50, 0)), 72);
+  stage.people(Array.from({ length: 22 }, () => stroll(rand() < 0.5 ? 2208 : 2184.5 + rand() * 7, -470 + rand() * 300, 0, 40 + rand() * 50)), 73);
+}
+
+/** Low curbstones along both sides of the road, wherever it's a street. */
+function curbs(stage: Stage) {
+  const { route, lake } = stage.o;
+  const sweep = new Sweep({ at: (d) => routeAt(route, d) });
+  const STEP = 3;
+  for (let d = 0; d < route.lengthM; d += STEP) {
+    const to = Math.min(route.lengthM, d + STEP);
+    if ([d, to].some((at) => lake.town(stage.side(at, 0).x, stage.side(at, 0).z) > 0)) continue;
+    for (const g of [-1, 1]) sweep.carry(d, to, [[g * 3.5, 0.03], [g * 3.53, CURB_UP_M], [g * 3.86, CURB_UP_M], [g * 3.88, -0.1]], [CURB, CURB_TOP, CURB], STEP);
+  }
+  stage.put(sweep.build(stage.solid), { casts: false });
 }
 
 /** A row of houses from one corner to another, facing right as you go: `tall` is the share with four floors. */

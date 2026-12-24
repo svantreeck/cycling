@@ -114,6 +114,27 @@ function picture() {
   return made;
 }
 
+/** Reads the picture: for the ground here, and what lies on it (snowline.ts). A shader may have it from both. */
+export const COVER = /* glsl */ `
+#ifndef GROUND_COVER
+#define GROUND_COVER
+uniform sampler2D uCover;
+/** how light bare rock is at a place in the world: layers one above another, broken by cracks, on whichever side it faces */
+float rockAt( vec3 p ) {
+  vec3 n = abs( cross( dFdx( p ), dFdy( p ) ) );
+  float h = n.x > n.z ? p.z : p.x;
+  float layers = texture2D( uCover, vec2( h * 0.018, p.y * 0.12 ) ).a;
+  float cracks = texture2D( uCover, vec2( h * 0.09, p.y * 0.022 + h * 0.01 ) ).a;
+  return ( 1.0 + 0.85 * ( layers - 0.5 ) ) * mix( 0.62, 1.03, smoothstep( 0.27, 0.36, cracks ) );
+}
+/** which way snow leans at a place, packed into ripples by the wind: up to the light, or away from it */
+float driftAt( vec2 p ) {
+  vec2 q = mat2( 0.94, 0.34, -0.34, 0.94 ) * p / vec2( 17.0, 52.0 );
+  return texture2D( uCover, q ).a - texture2D( uCover, q + vec2( 0.018, 0.003 ) ).a;
+}
+#endif`;
+export const coverUniform = () => ({ uCover: { value: picture() } });
+
 /**
  * What else a piece of ground says about itself, in an attribute of that name: a `verge` is 1 at the road's edge and 0 where it
  * meets the land (`wide` meters out), and `own` is how much of its own color shows, 0…1.
@@ -126,7 +147,7 @@ export function groundCover<M extends THREE.Material>(mat: M, look: SceneLook, l
   const color = (c: string) => ({ value: new THREE.Color(c) });
   return extend(mat, `ground ${kind.of}`, (sh) => {
     Object.assign(sh.uniforms, {
-      uCover: { value: picture() },
+      ...coverUniform(),
       uGrass: color(look.grass),
       uHigh: color(look.high),
       uPatch: color(look.patch),
@@ -141,7 +162,7 @@ export function groundCover<M extends THREE.Material>(mat: M, look: SceneLook, l
       .replace('#include <common>', `#include <common>\nvarying vec3 vSpot;${says ? `\nattribute float ${says};\nvarying float vSays;` : ''}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>\nvSpot = ( modelMatrix * vec4( position, 1.0 ) ).xyz;${says ? `\nvSays = ${says};` : ''}`);
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vSpot;${says ? '\nvarying float vSays;' : ''}\nuniform sampler2D uCover;\nuniform vec3 uGrass, uHigh, uPatch, uShoulder, uGravel, uEarth;\nuniform float uPatchFrom, uLow;`)
+      .replace('#include <common>', `#include <common>\nvarying vec3 vSpot;${says ? '\nvarying float vSays;' : ''}\n${COVER}\nuniform vec3 uGrass, uHigh, uPatch, uShoulder, uGravel, uEarth;\nuniform float uPatchFrom, uLow;`)
       .replace(
         '#include <color_fragment>',
         /* glsl */ `#include <color_fragment>
@@ -167,7 +188,14 @@ export function groundCover<M extends THREE.Material>(mat: M, look: SceneLook, l
   land = mix( land, uGravel * ( 0.45 + 1.1 * near.g ), smoothstep( 0.95, 0.7, out_ ) );`
       : ''
   }
-  ${says === 'own' ? 'land = mix( land, diffuseColor.rgb * ( 1.0 + 0.6 * ( near.b - 0.5 ) + 0.4 * ( wide.b - 0.5 ) ), vSays );' : ''}
+  ${
+    says === 'own'
+      ? /* glsl */ `// rock where it's steep, sand and lush grass where it isn't
+  vec3 faces = normalize( cross( dFdx( vSpot ), dFdy( vSpot ) ) );
+  float rough = mix( rockAt( vSpot ), 1.0 + 0.6 * ( near.b - 0.5 ) + 0.4 * ( wide.b - 0.5 ), smoothstep( 0.72, 0.86, abs( faces.y ) ) );
+  land = mix( land, diffuseColor.rgb * rough, vSays );`
+      : ''
+  }
   diffuseColor.rgb = land;
 }`,
       );

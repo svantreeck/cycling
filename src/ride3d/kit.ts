@@ -1,7 +1,7 @@
 /** What the landmarks and the railway are built from: unit shapes, and a kit that merges colored parts into one mesh. */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { coveringMaterial, type Covering } from './coverings';
+import { coveringFor, type Covering } from './coverings';
 
 export type Col = THREE.ColorRepresentation;
 /** one color, or one for each triangle, by where its middle is on the shape before it's placed */
@@ -128,13 +128,19 @@ export class Kit {
 
   /** One mesh, with what's covered hung from it. */
   build(mat: THREE.Material): THREE.Mesh | null {
-    if (!this.geos.length) return null;
-    const mesh = merged(this.geos, mat);
+    const meshes = this.geos.length ? [merged(this.geos, mat)] : [];
+    for (const [of, geos] of this.covered) meshes.push(merged(geos, coveringFor(mat, of)));
     this.geos = [];
-    for (const [of, geos] of this.covered) mesh.add(merged(geos, coveringFor(mat, of)));
     this.covered.clear();
-    return mesh;
+    return hung(meshes);
   }
+}
+
+/** The first of them, with the others hung from it. */
+export function hung([first, ...others]: THREE.Mesh[]): THREE.Mesh | null {
+  if (!first) return null;
+  for (const m of others) first.add(m);
+  return first;
 }
 
 function merged(geos: THREE.BufferGeometry[], mat: THREE.Material) {
@@ -142,14 +148,4 @@ function merged(geos: THREE.BufferGeometry[], mat: THREE.Material) {
   geos.forEach((x) => x.dispose());
   g.computeBoundingSphere();
   return new THREE.Mesh(g, mat);
-}
-
-/** the roof materials that go with each one for walls, so a world shares its own */
-const coverings = new WeakMap<THREE.Material, Map<Covering, THREE.Material>>();
-function coveringFor(walls: THREE.Material, of: Covering) {
-  const own = coverings.get(walls) ?? new Map<Covering, THREE.Material>();
-  coverings.set(walls, own);
-  const mat = own.get(of) ?? coveringMaterial(of);
-  own.set(of, mat);
-  return mat;
 }

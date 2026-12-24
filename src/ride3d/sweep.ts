@@ -1,33 +1,63 @@
 /** Shapes that follow a line: the railway's track and viaducts, the river's bridges. */
 import * as THREE from 'three';
-import type { Col } from './kit';
+import { coveringFor, lit, SPAN_M, type Covering, type Facing } from './coverings';
+import { hung, type Col } from './kit';
+
+/** a point that knows where it is by the line: how far along it, and how far right */
+export class Place extends THREE.Vector3 {
+  constructor(readonly s: number, readonly l: number, x: number, y: number, z: number) {
+    super(x, y, z);
+  }
+
+  /** three.js makes a copy with x, y and z alone, which would put them in the wrong places here */
+  override clone() {
+    return new Place(this.s, this.l, this.x, this.y, this.z) as this;
+  }
+}
+
+interface Faces {
+  pos: number[];
+  col: number[];
+  uv: number[];
+}
+const none = (): Faces => ({ pos: [], col: [], uv: [] });
 
 /**
  * Colored four-sided faces laid along a line (a railway, a river or the road): every corner is a distance along it, how far right, and a
- * height.
+ * height. Faces between its own points can be covered with stone, brick and so on, which runs on along the line.
  */
 export class Sweep {
-  private pos: number[] = [];
-  private col: number[] = [];
+  private plain = none();
+  private covered = new Map<Covering, Faces>();
   private c = new THREE.Color();
 
   constructor(private line: { at: (s: number) => { x: number; y: number; z: number; dx: number; dz: number } }) {}
 
-  point(s: number, l: number, y: number): THREE.Vector3 {
+  point(s: number, l: number, y: number): Place {
     const p = this.line.at(s);
-    return new THREE.Vector3(p.x - p.dz * l, y, p.z + p.dx * l);
+    return new Place(s, l, p.x - p.dz * l, y, p.z + p.dx * l);
   }
 
-  face(a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, d: THREE.Vector3, color: Col) {
-    this.c.set(color);
+  face(a: Place, b: Place, c: Place, d: Place, color: Col | Facing): void;
+  face(a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, d: THREE.Vector3, color: Col): void;
+  face(a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, d: THREE.Vector3, color: Col | Facing) {
+    const of = typeof color === 'object' && 'of' in color ? color.of : null;
+    let to = this.plain;
+    if (of) {
+      to = this.covered.get(of) ?? none();
+      this.covered.set(of, to);
+    }
+    this.c.set(of ? lit(color as Facing) : (color as Col));
+    const flat = of && layOut([a, b, c, d] as Place[]);
     for (const v of [a, b, c, b, d, c]) {
-      this.pos.push(v.x, v.y, v.z);
-      this.col.push(this.c.r, this.c.g, this.c.b);
+      to.pos.push(v.x, v.y, v.z);
+      to.col.push(this.c.r, this.c.g, this.c.b);
+      if (flat) to.uv.push(...flat(v as Place));
     }
   }
 
   /** the outline `[right, up from the line][]` carried from s0 to s1; `colors` has one for each of its sides */
-  carry(s0: number, s1: number, outline: [number, number][], colors: Col[], step = 4) {
+  carry(s0: number, s1: number, outline: [number, number][], colors: (Col | Facing)[], step = 4) {
     const n = Math.max(1, Math.round((s1 - s0) / step));
     for (let i = 0; i < n; i++) {
       const [a, b] = [s0 + ((s1 - s0) * i) / n, s0 + ((s1 - s0) * (i + 1)) / n];
@@ -50,12 +80,31 @@ export class Sweep {
     for (let k = 0; k < 4; k++) this.face(at(a, ...ring[k]), at(b, ...ring[k]), at(a, ...ring[k + 1]), at(b, ...ring[k + 1]), color);
   }
 
+  /** One mesh, with what's covered hung from it. */
   build(mat: THREE.Material): THREE.Mesh | null {
-    if (!this.pos.length) return null;
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
-    g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
-    g.computeVertexNormals();
-    return new THREE.Mesh(g, mat);
+    const meshes = this.plain.pos.length ? [new THREE.Mesh(shape(this.plain), mat)] : [];
+    // the faces are wound either way round
+    for (const [of, faces] of this.covered) meshes.push(new THREE.Mesh(shape(faces), coveringFor(mat, of, THREE.DoubleSide)));
+    return hung(meshes);
   }
+}
+
+function shape({ pos, col, uv }: Faces) {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  if (uv.length) g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.computeVertexNormals();
+  return g;
+}
+
+/** Where a face's points are on its picture, in the line's own measures: the face is seen from the side it looks to most. */
+function layOut([a, b, c, d]: Place[]) {
+  // a triangle has two of its corners in one place
+  const [p, q] = c.distanceToSquared(a) > 1e-6 ? [b, c] : [b, d];
+  const [ps, pl, py] = [p.s - a.s, p.l - a.l, p.y - a.y];
+  const [qs, ql, qy] = [q.s - a.s, q.l - a.l, q.y - a.y];
+  const [along, right, up] = [Math.abs(pl * qy - py * ql), Math.abs(py * qs - ps * qy), Math.abs(ps * ql - pl * qs)];
+  if (up > along && up > right) return (v: Place) => [v.s / SPAN_M, v.l / SPAN_M];
+  return along > right ? (v: Place) => [v.l / SPAN_M, v.y / SPAN_M] : (v: Place) => [v.s / SPAN_M, v.y / SPAN_M];
 }
