@@ -1,6 +1,6 @@
 /**
  * Where each route's landmarks stand: farms, windmills, villages, ponds, fields of animals and flowers, cafés and the
- * rest (landmarks.ts builds them). Each loop has something new to look at every couple of hundred metres.
+ * rest (landmarks.ts builds them). Each loop has something new to look at every couple of hundred meters.
  *
  * Each route lists its landmarks by distance along the loop, side of the road and distance from it. The plan nudges
  * each one outwards or along the road until it fits: clear of every stretch of road (a loop can pass close by on
@@ -43,14 +43,14 @@ export interface LandmarkSpec {
   d: number;
   /** +1 right of the road, -1 left */
   side: 1 | -1;
-  /** how far from the road centre (m) */
+  /** how far from the road center (m) */
   off: number;
   /** a pond's radius (m) */
   size?: number;
 }
 
 /**
- * How much ground each kind needs around its centre (m): nothing else stands inside it, trees included. Buildings are
+ * How much ground each kind needs around its center (m): nothing else stands inside it, trees included. Buildings are
  * drawn larger than life (landmarks.ts SCALE), which these allow for.
  */
 const RADIUS: Record<LandmarkKind, number> = {
@@ -404,7 +404,7 @@ const BRIDGE_CLEAR_M = 34;
 export const RIVER_CLEAR_M = 7;
 /** trees leave this much of the roadside open before a landmark, so it's seen coming (m) */
 const SIGHT_M = 70;
-/** stay this far inside the modelled ground, before it flattens into the plain (m) */
+/** stay this far inside the modeled ground, before it flattens into the plain (m) */
 const EDGE_M = 700;
 
 const footprint = (s: LandmarkSpec) => (s.kind === 'pond' ? (s.size ?? 30) + POND_BANK_M : RADIUS[s.kind]);
@@ -458,7 +458,7 @@ export function planLandmarks(route: Route, terrain: Terrain, specs = SCENERY[ro
       x,
       z,
       y,
-      // face a little back down the road, towards riders coming up to it
+      // face a little back down the road, toward riders coming up to it
       rot: Math.atan2(face.x - x, face.z - z),
       r,
       d,
@@ -493,7 +493,7 @@ export function blocked(plan: Placed[], x: number, z: number, margin = 0) {
 }
 
 /**
- * Would a tree `l` metres to the side of the road at distance d stand between the road and a landmark, hiding it from
+ * Would a tree `l` meters to the side of the road at distance d stand between the road and a landmark, hiding it from
  * riders coming up to it?
  */
 export function hidesLandmark(route: Route, plan: Placed[], d: number, l: number) {

@@ -18,7 +18,7 @@ export interface SceneLook {
   sun: string;
   sunI: number;
   /**
-   * Where the sun stands, in degrees: round from +z towards +x, and up from the horizon. Low enough to be seen from the
+   * Where the sun stands, in degrees: round from +z toward +x, and up from the horizon. Low enough to be seen from the
    * saddle, but always above the mountain tops, wherever on the route you are (sky.test.ts), as nothing that far off
    * casts a shadow.
    */
@@ -32,7 +32,7 @@ export interface SceneLook {
   /** grass beside the road, and higher up the hillsides */
   grass: string;
   high: string;
-  /** a second colour on this share of the ground (0…1), in patches */
+  /** a second color on this share of the ground (0…1), in patches */
   patch: string;
   patchShare: number;
   /** the flat land out to the horizon */

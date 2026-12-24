@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import type { Col } from './kit';
 
 /**
- * Coloured four-sided faces laid along a line (a railway, a river or the road): every corner is a distance along it, how far right, and a
+ * Colored four-sided faces laid along a line (a railway, a river or the road): every corner is a distance along it, how far right, and a
  * height.
  */
 export class Sweep {

@@ -10,7 +10,7 @@ export interface TrackPoint {
   power: number;
   cadence: number;
   speedKph: number;
-  /** cumulative metres */
+  /** cumulative meters */
   distanceM: number;
   /** beats per minute, when a heart-rate monitor was connected */
   hr?: number;

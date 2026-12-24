@@ -40,7 +40,7 @@ describe('riding, one reading at a time', () => {
     expect(before).toEqual(copy);
   });
 
-  it('coasts when the rider stops pedalling, then pauses until they start again', () => {
+  it('coasts when the rider stops pedaling, then pauses until they start again', () => {
     const moving = ride(30, 200);
     const coasting = ride(10, 0, { cadence: 0, from: moving });
     expect(coasting.ride.paused).toBe(false);

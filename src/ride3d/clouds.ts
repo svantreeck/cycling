@@ -1,5 +1,5 @@
 /**
- * Clouds with depth to them: a layer of air hundreds of metres thick, high over the route, filled with billows. Every
+ * Clouds with depth to them: a layer of air hundreds of meters thick, high over the route, filled with billows. Every
  * pixel of the sky looks through it in steps, adding up how much cloud is in the way and how much sun gets to it. They
  * have undersides, tops and a side in the sun, and slide past each other as you ride under them.
  *
@@ -38,7 +38,7 @@ float cloudAt( vec3 p, float cover, bool fine ) {
   float h = ( p.y - uBase ) / ${THICK_M.toFixed(1)};
   if ( h < 0.0 || h > 1.0 ) return 0.0;
   vec3 q = p + vec3( 11.0, 0.0, 4.0 ) * uTime;
-  // where there are clouds at all: heaps a kilometre or two across, the biggest also the tallest
+  // where there are clouds at all: heaps a kilometer or two across, the biggest also the tallest
   float heap = texture( uNoise, vec3( q.x, q.z, 0.0 ) / 9000.0 + vec3( 0.0, 0.0, 0.37 ) ).r;
   heap = smoothstep( 0.86 - cover, 1.22 - cover, heap );
   if ( heap <= 0.0 ) return 0.0;
@@ -182,7 +182,7 @@ void main() {
   float off = degrees( acos( clamp( dot( dir, uSunDir ), -1.0, 1.0 ) ) );
   float cover = uCover - 0.34 * exp( -off * off / 90.0 );
 
-  // each pixel of a four by four square starts a little further on, and they're smoothed over just that square afterwards
+  // each pixel of a four by four square starts a little further on, and they're smoothed over just that square afterward
   ivec2 at = ivec2( gl_FragCoord.xy ) & 3;
   int order = ( ( ( at.x ^ at.y ) & 1 ) << 3 ) | ( ( at.y & 1 ) << 2 ) | ( ( ( at.x ^ at.y ) & 2 ) ) | ( ( at.y & 2 ) >> 1 );
   float stride = ( to - from ) / float( uSteps );

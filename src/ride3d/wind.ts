@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { extend } from './shaders';
 
-/** how far a treetop leans in a gust, for each metre of its crown's height, and the tip of a tuft of grass (m) */
+/** how far a treetop leans in a gust, for each meter of its crown's height, and the tip of a tuft of grass (m) */
 const TREE_LEAN = 0.05;
 const GRASS_LEAN_M = 0.2;
 /** the height of a tuft of grass, or a flower (m) */
@@ -28,7 +28,7 @@ export class Wind {
     this.time.value = time;
   }
 
-  /** a treetop, modelled 0…1 high: its foot stays where it is */
+  /** a treetop, modeled 0…1 high: its foot stays where it is */
   tree<M extends THREE.Material>(mat: M) {
     return this.bend(mat, 'wind tree', `position.y * position.y * ${TREE_LEAN.toFixed(3)} * length( instanceMatrix[ 1 ].xyz )`);
   }
@@ -37,7 +37,7 @@ export class Wind {
     return this.bend(mat, 'wind grass', `position.y * position.y * ${(GRASS_LEAN_M / GRASS_M ** 2).toFixed(3)}`);
   }
 
-  /** `lean` is how many metres a point of an instanced shape goes when the breeze is 1 */
+  /** `lean` is how many meters a point of an instanced shape goes when the breeze is 1 */
   private bend<M extends THREE.Material>(mat: M, key: string, lean: string) {
     return extend(
       mat,

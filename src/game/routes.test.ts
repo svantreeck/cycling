@@ -279,7 +279,7 @@ describe('the lake', () => {
     expect(hairpins).toBe(4);
   });
 
-  it('is dead level through the town, from the end of the harbour sprint to the promenade', () => {
+  it('is dead level through the town, from the end of the harbor sprint to the promenade', () => {
     for (let d = 11_300; d < r.lengthM + 1200; d += 10) expect(routeAt(r, d).y).toBeCloseTo(r.def.baseAltM, 1);
   });
 

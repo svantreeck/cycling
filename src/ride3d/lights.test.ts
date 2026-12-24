@@ -13,7 +13,7 @@ it('brightens lights only, and puts them back exactly', () => {
   expect(lamp.material.color.equals(new THREE.Color('#ffb347'))).toBe(true);
 });
 
-it('makes every power colour glow alike', () => {
+it('makes every power color glow alike', () => {
   const peak = (hex: string) => {
     const c = shine(new THREE.Color(hex));
     return Math.max(c.r, c.g, c.b);

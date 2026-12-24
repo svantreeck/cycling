@@ -3,7 +3,7 @@ import { timeText } from '../game/challenges';
 import { forecastDays, suggestionName, type ForecastDay, type Suggestion, type SuggestionKind } from '../game/coach';
 import { useGame } from '../store/gameStore';
 
-/** How each kind of suggestion is labelled on Today's ride and in the week ahead. */
+/** How each kind of suggestion is labeled on Today's ride and in the week ahead. */
 export const KIND_LABEL: Record<SuggestionKind, string> = {
   intro: 'First ride',
   test: 'FTP test',

@@ -4,7 +4,7 @@ import { FlatAvatar, type AvatarProps } from './FlatAvatar';
 
 /** height over width, as the flat avatar's */
 const ASPECT = 220 / 320;
-/** pedalling gently in the menus: rpm and km/h */
+/** pedaling gently in the menus: rpm and km/h */
 const IDLE = { cadence: 45, kph: 6 };
 /** about 30 pictures a second is plenty for that (ms) */
 const FRAME_MS = 30;

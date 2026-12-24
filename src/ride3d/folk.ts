@@ -43,7 +43,7 @@ export class Folk {
   /** those who move, and how far into it each one starts (s) */
   private movers: number[];
   private phase: number[];
-  private centre = new THREE.Vector3();
+  private center = new THREE.Vector3();
 
   constructor(people: Person[], seed: number, shadows: boolean) {
     const rand = rng(seed);
@@ -54,8 +54,8 @@ export class Folk {
     this.movers = this.people.flatMap((p, i) => (moves(p) ? [i] : []));
     this.weebles = new Weebles(this.people.map((p) => p.shirt ?? pick(rand, SHIRTS)), seed + 1, shadows);
     this.people.forEach((p, i) => {
-      this.centre.x += p.x / n;
-      this.centre.z += p.z / n;
+      this.center.x += p.x / n;
+      this.center.z += p.z / n;
       this.place(i, this.phase[i], false);
     });
     // room for them to walk about in
@@ -79,7 +79,7 @@ export class Folk {
 
   /** `x`, `z` is where the rider is. Says how many were moved. */
   update(time: number, x: number, z: number) {
-    const far = Math.hypot(x - this.centre.x, z - this.centre.z);
+    const far = Math.hypot(x - this.center.x, z - this.center.z);
     this.group.visible = far < SEE_M;
     if (far > MOVE_M) return 0;
     for (const i of this.movers) {

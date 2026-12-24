@@ -1,5 +1,5 @@
 /**
- * The lake route's road, once round Silvermere: through the harbour town and round its square, along the promenade and
+ * The lake route's road, once round Silvermere: through the harbor town and round its square, along the promenade and
  * the north shore, up a zigzag to the clifftop, over the falls, and down to the beach on the south shore.
  *
  * ride3d/lake/land.ts lays the lake and the land out inside it, from the same places.
@@ -20,7 +20,7 @@ export const TOP = [-1650, 962] as const;
 const HAIRPIN_M = 10.3;
 
 const CORNERS: Corner[] = [
-  // the start line, on the harbour street
+  // the start line, on the harbor street
   [2050, -560, 0],
   // round the square: left, right, right, right, left
   [2200, -560, 12],

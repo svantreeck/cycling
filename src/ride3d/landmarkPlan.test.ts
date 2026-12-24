@@ -40,7 +40,7 @@ describe.each(ROUTE_IDS)('%s landmarks', (id) => {
     SCENERY[id].points.forEach((s, i) => expect(Math.abs(plan[i].d - s.d)).toBeLessThanOrEqual(100));
   });
 
-  it('has something new to look at every couple of hundred metres, and plenty of kinds', () => {
+  it('has something new to look at every couple of hundred meters, and plenty of kinds', () => {
     const L = route.lengthM;
     // over two laps, so the gap across the start line counts too
     const sights = [0, L].flatMap((lap) => [...plan.map((p) => [p.d, p.d]), ...(SCENERY[id].sights ?? [])].map(([a, b]) => [a + lap, b + lap])).sort((a, b) => a[0] - b[0]);

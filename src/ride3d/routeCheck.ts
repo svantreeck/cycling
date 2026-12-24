@@ -28,7 +28,7 @@ finish(world.build());
 const buildMs = Math.round(performance.now() - t0);
 world.resize(innerWidth, innerHeight);
 
-/** `ghostM` puts the ghost that many metres ahead (+) or behind (−); `guide` paints targets along the edges */
+/** `ghostM` puts the ghost that many meters ahead (+) or behind (−); `guide` paints targets along the edges */
 function show(d: number, cam: CameraMode = 'flow', ghostM?: number, guide: GuideSeg[] = []) {
   world.setCamera(CAMERA_MODES.includes(cam) ? cam : 'flow');
   // a few frames so the camera and the power settle
@@ -38,7 +38,7 @@ function show(d: number, cam: CameraMode = 'flow', ghostM?: number, guide: Guide
 }
 
 /**
- * Render many views into one contact sheet (a 2D canvas over the page), `cols` wide, each tile `w`×`h`, labelled.
+ * Render many views into one contact sheet (a 2D canvas over the page), `cols` wide, each tile `w`×`h`, labeled.
  * Each view is copied out right after it's drawn, so the WebGL canvas needn't keep its buffer.
  */
 function sheet(views: [number, CameraMode, number?][], cols = 4, w = 400, h = 260) {
@@ -75,11 +75,11 @@ function sheet(views: [number, CameraMode, number?][], cols = 4, w = 400, h = 26
 
 /**
  * Close-ups of the rider at each level: one row per level, one column per angle (side, behind, three-quarter front),
- * on a flat stretch of road, pedalling.
+ * on a flat stretch of road, pedaling.
  */
 function riderSheet(rows: { level: number; kit: string; label: string }[], w = 360, h = 260) {
   const angles: [string, number, number, number][] = [
-    // name, metres along the road (+ ahead), metres to the side (+ right), height
+    // name, meters along the road (+ ahead), meters to the side (+ right), height
     ['side', 0, 4.2, 1.2],
     ['behind', -4.6, 0.6, 1.7],
     ['front ¾', 3.4, -2.6, 1.5],

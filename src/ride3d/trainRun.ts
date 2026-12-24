@@ -38,7 +38,7 @@ interface Meeting {
   /** where you are, along the lap, and where the engine is, along the line */
   d: number;
   s: number;
-  /** +1: the way you're going; -1: towards you */
+  /** +1: the way you're going; -1: toward you */
   dir: 1 | -1;
 }
 
@@ -64,7 +64,7 @@ export class TrainRun {
   ) {
     this.meetings = [
       { d: LEVEL_AT_M, s: rail.sAt(LEVEL_AT_M), dir: 1 },
-      // from behind you, then towards you, by turns
+      // from behind you, then toward you, by turns
       ...rail.crossings.map((c, i): Meeting => ({ d: c.d - BEFORE_BRIDGE_M, s: c.s, dir: i % 2 ? -1 : 1 })),
     ];
   }

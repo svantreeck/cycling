@@ -1,7 +1,7 @@
 /**
  * The gates over the road and the milestones beside it.
  *
- * Each kind of gate has a colour and a shape of its own, to be told apart from far off: ink and gold on stone pillars
+ * Each kind of gate has a color and a shape of its own, to be told apart from far off: ink and gold on stone pillars
  * for the start line, ember with a mountain on top for climbs and hills, green and striped for sprints. What they say
  * comes from the route (`gatesFor`).
  */
@@ -70,7 +70,7 @@ const STYLE: Record<GateKind, { board: string; trim: string; title: string; sub:
 /** the board: half its width, its foot, and how high its ends and its middle reach (m) */
 const BOARD = { half: 4.15, y0: HEADROOM_M + 0.1, ends: 6.15 };
 const MIDDLE: Record<GateKind, number> = { lap: 6.75, climb: 6.15, summit: 6.55, sprint: 6.15, finish: 6.15 };
-/** texture pixels to the metre */
+/** texture pixels to the meter */
 const PX = 200;
 const FONT = "'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
 
@@ -117,7 +117,7 @@ export function write(g: CanvasRenderingContext2D, text: string, x: number, y: n
   g.fillText(text, x, y);
 }
 
-/** Planks, the words, and what's drawn beside them, on a board `top` metres high. */
+/** Planks, the words, and what's drawn beside them, on a board `top` meters high. */
 function paint(g: CanvasRenderingContext2D, gate: Gate, r: Route, top: number) {
   const st = STYLE[gate.kind];
   const [W, H] = [BOARD.half * 2 * PX, top * PX];
@@ -137,7 +137,7 @@ function paint(g: CanvasRenderingContext2D, gate: Gate, r: Route, top: number) {
   let [mid, room] = [W / 2, W * 0.86];
   const [y, step] = [y0 + h * 0.14, h * 0.72];
   if (gate.profile) {
-    // the climb itself, on parchment, coloured by how steep it is
+    // the climb itself, on parchment, colored by how steep it is
     const [x, w] = [W * 0.66, W * 0.305];
     [mid, room] = [W * 0.34, W * 0.58];
     g.fillStyle = '#f3e6c4';
@@ -164,7 +164,7 @@ function paint(g: CanvasRenderingContext2D, gate: Gate, r: Route, top: number) {
     pts.forEach((_, i) => g.lineTo(...(at(i) as [number, number])));
     g.stroke();
   } else if (gate.kind === 'sprint') {
-    // chevrons pointing in from both ends, brighter towards the middle
+    // chevrons pointing in from both ends, brighter toward the middle
     room = W * 0.46;
     for (const side of [-1, 1])
       for (let i = 0; i < 3; i++) {
@@ -200,7 +200,7 @@ const BOLT = slab(
 /** a pennant flying to the right from its pole */
 const PENNANT = slab(new THREE.Shape([[0, 0], [0, 0.62], [1.15, 0.31]].map(([x, y]) => new THREE.Vector2(x, y))), 0.03);
 
-/** The posts, the frame and what stands on top. x is to the rider's right, and z towards them. */
+/** The posts, the frame and what stands on top. x is to the rider's right, and z toward them. */
 function build(k: Kit, kind: GateKind, snowy: boolean) {
   const st = STYLE[kind];
   const stone = kind === 'lap';
@@ -308,7 +308,7 @@ export class Signs {
     this.group.add(g);
   }
 
-  /** A round-topped stone at every kilometre, all in one mesh, with their numbers side by side in one picture. */
+  /** A round-topped stone at every kilometer, all in one mesh, with their numbers side by side in one picture. */
   private milestones() {
     const { route: r, low } = this.o;
     const n = Math.ceil(r.lengthM / 1000) - 1;

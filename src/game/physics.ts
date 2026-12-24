@@ -8,7 +8,7 @@
  * a bigger rider pushes more air. Speed is integrated over time, so it builds and fades like a real bike, not jumping
  * with every pedal stroke.
  *
- * The bike and kit (equipment.ts, better as the rider levels up) set the drag factor, tyres and drivetrain.
+ * The bike and kit (equipment.ts, better as the rider levels up) set the drag factor, tires and drivetrain.
  *
  * Unlike gears.ts (which models what the trainer should *feel* like, using the trainer's fixed assumptions), this is
  * the speed we show, record and export.
@@ -25,7 +25,7 @@ export const BIKE_KG = 9;
 const G = 9.81;
 /** air density at sea level, 15 °C (kg/m³) */
 const RHO = 1.225;
-/** A decent road bike with good tyres, ridden on the hoods in tight kit (a mid-tier rider's setup). */
+/** A decent road bike with good tires, ridden on the hoods in tight kit (a mid-tier rider's setup). */
 export const REFERENCE_SETUP: BikeSetup = { cdaFactor: 1, crr: 0.004, eta: 0.976 };
 /** wheels' rotational inertia, as extra mass when speeding up */
 const WHEEL_KG = 1;

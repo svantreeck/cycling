@@ -1,4 +1,4 @@
-/** What stands on the horizon beyond the modelled ground: green hills, bare ridges or snowy mountains. */
+/** What stands on the horizon beyond the modeled ground: green hills, bare ridges or snowy mountains. */
 import * as THREE from 'three';
 import type { HorizonKind } from './looks';
 import { snowcapped } from './snowline';

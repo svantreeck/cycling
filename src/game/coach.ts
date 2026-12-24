@@ -324,7 +324,7 @@ export interface WeekProgress {
   days: WeekDay[];
   /** consecutive weeks (ending now) that reached at least STREAK_FRACTION of the target */
   streak: number;
-  /** this week already counts towards the streak */
+  /** this week already counts toward the streak */
   thisWeekDone: boolean;
 }
 
@@ -474,7 +474,7 @@ function freeRide(p: CoachProfile, s: Suggestion, now: number): FreeRide | undef
   return {
     routeId: MOUNTAIN,
     leads: true,
-    text: `You're ${formLabel === 'Fresh' ? 'fresh' : 'rested enough'}, so it's a good day for this week's mountain ride. Ride free on ${route.name} and hold one steady effort all the way up ${climb.name}: start near ${p.ftp} W, and build if it feels good. Afterwards the coach checks whether your FTP has gone up.`,
+    text: `You're ${formLabel === 'Fresh' ? 'fresh' : 'rested enough'}, so it's a good day for this week's mountain ride. Ride free on ${route.name} and hold one steady effort all the way up ${climb.name}: start near ${p.ftp} W, and build if it feels good. Afterward the coach checks whether your FTP has gone up.`,
   };
 }
 

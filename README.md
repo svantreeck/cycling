@@ -20,17 +20,20 @@ or a subscription.
   FTP ramp test. Passing it promotes you to the next rank.
 - **Over 40 structured workouts:** Zone 2, tempo, sweet spot, threshold, VO₂max, anaerobic and sprint sessions, plus
   an FTP ramp test. The trainer holds the target watts (ERG mode). Workouts adapt to how hard you say they felt.
+- **Four 3D routes:** flat river valley, rolling hills, a lake with a short steep climb, and a 6 km mountain. Climbs,
+  sprints and laps are timed, with a ghost of your best to chase.
 - **Free ride with virtual gears:** 24 virtual gears that behave like a real cassette. Each shift changes how hard
   each pedal stroke is. Shift them with a Zwift Click or the keyboard.
-- **Realistic speed:** your speed comes from your power, height and weight (rolling resistance, air drag and
-  momentum on a flat road), so it builds and fades like a real bike. Each avatar tier upgrades your bike and kit
-  (tyres, chain, aero wheels, position, a TT bike…), so the same watts go a few mph faster by the top tier.
+- **Realistic speed:** your speed comes from your power, height and weight (rolling resistance, air drag, momentum
+  and the hills), so it builds and fades like a real bike: climbs slow you down, and you can coast down the other side. Each avatar tier upgrades your bike and kit
+  (tires, chain, aero wheels, position, a TT bike…), so the same watts go a few mph faster by the top tier.
 - **Zwift Click hints:** on-screen controls show the Click button that does the same thing, for whichever sides are
   connected. With no controller, the controls get bigger for tapping on a tablet.
 - **Undo a skip:** for 20 seconds after a skip, tap Undo (or press A or U) to go back to where you were. Tap the
   workout profile to go back or jump to any step.
 - **Heart rate:** pair a Bluetooth heart-rate monitor to see it live during rides. Average and max appear in the ride
   summary, and heart rate is included in exported rides.
+- **Nothing lost:** if the browser closes or crashes mid-ride, the ride so far is saved the next time you open the app.
 - **Export your rides:** each ride is recorded second by second and can be exported as a `.tcx` file. Upload it to
   Strava, intervals.icu, TrainingPeaks or Garmin Connect.
 

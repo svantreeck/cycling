@@ -12,8 +12,8 @@ import { useRunPosition } from './useRunPosition';
 const RING_R = 46;
 const RING_C = 2 * Math.PI * RING_R;
 
-/** Big power in the centre, with your heart rate beside it; in a workout, the step's clock in a ring above it and how you're doing against the target. */
-export function PowerCentre() {
+/** Big power in the center, with your heart rate beside it; in a workout, the step's clock in a ring above it and how you're doing against the target. */
+export function PowerCenter() {
   const iv = useRunPosition();
   const power = useGame((s) => s.sample?.power ?? 0);
   const ftp = useGame((s) => s.run?.ftp ?? s.profile.ftp);
@@ -33,7 +33,7 @@ export function PowerCentre() {
   else line = <>free ride · gear {gear} · {gradeLabel(grade)}</>;
 
   return (
-    <div className="rv-centre">
+    <div className="rv-center">
       {iv && (
         <div className={`rv-lock ${onTarget ? 'on' : ''}`}>
           <svg width={120} height={120} viewBox="0 0 120 120" className="rv-ring" aria-hidden="true">
@@ -51,7 +51,7 @@ export function PowerCentre() {
         <HeartRate />
       </div>
       <div className="rv-target">{line}</div>
-      <div className="rv-step">{iv ? iv.snap.step.label : 'hills show in colour'}</div>
+      <div className="rv-step">{iv ? iv.snap.step.label : 'hills show in color'}</div>
       {iv && !iv.workout && (
         <div className="rv-rule">
           <div className="rv-rule-label">{iv.snap.ruleLabel}</div>
@@ -61,10 +61,10 @@ export function PowerCentre() {
         </div>
       )}
       {snap && snap.crackSec > 0 && snap.status === 'running' && (
-        <div className="rv-crack">Keep pedalling! Cracking in {Math.max(0, CRACK_SEC - snap.crackSec).toFixed(0)}s</div>
+        <div className="rv-crack">Keep pedaling! Cracking in {Math.max(0, CRACK_SEC - snap.crackSec).toFixed(0)}s</div>
       )}
-      {snap?.paused && <div className="rv-paused">{snap.manualPause ? '⏸ Paused' : '⏸ Paused: start pedalling to carry on'}</div>}
-      {!iv && ride.paused && <div className="rv-paused">⏸ Paused: start pedalling to carry on</div>}
+      {snap?.paused && <div className="rv-paused">{snap.manualPause ? '⏸ Paused' : '⏸ Paused: start pedaling to continue'}</div>}
+      {!iv && ride.paused && <div className="rv-paused">⏸ Paused: start pedaling to continue</div>}
       {/* last in the column, so it sits under whatever the readout shows (a workout's is taller) */}
       <SegmentCue route={getRoute(ride.routeId)} compact={!!iv} />
     </div>

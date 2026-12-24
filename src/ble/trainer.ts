@@ -9,7 +9,7 @@ export interface TrainerSample {
 }
 
 /** Is the rider turning the pedals at `rpm` or faster? A trainer that can't say is judged by its power. */
-export const pedallingAt = (s: Pick<TrainerSample, 'power' | 'cadence' | 'noCadence'>, rpm: number, minPower = 10) => (s.noCadence ? s.power >= minPower : s.cadence >= rpm);
+export const pedalingAt = (s: Pick<TrainerSample, 'power' | 'cadence' | 'noCadence'>, rpm: number, minPower = 10) => (s.noCadence ? s.power >= minPower : s.cadence >= rpm);
 
 export interface TrainerCapabilities {
   erg: boolean;

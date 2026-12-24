@@ -1,6 +1,6 @@
 /**
  * The beach on the south shore, and the row of hotels and cafés across the road from it. Everything is placed by how
- * far `along` the road from the middle of the beach it is, and how far `out` right of it, towards the water.
+ * far `along` the road from the middle of the beach it is, and how far `out` right of it, toward the water.
  */
 import * as THREE from 'three';
 import { routeAt } from '../../game/routes';
@@ -38,7 +38,7 @@ interface Spot {
 interface Shore {
   stage: Stage;
   rand: () => number;
-  /** the way the road faces there: towards the water, for a thing's front (local +z) */
+  /** the way the road faces there: toward the water, for a thing's front (local +z) */
   lakeward: number;
   /** a spot on the ground, on the road's level (or `up` from it), and on the water */
   sand: (along: number, out: number) => Spot;
@@ -340,7 +340,7 @@ function hotelSign(stage: Stage, { x, y, z }: Spot, ry: number) {
   stage.group.add(sign);
 }
 
-/** A palm `high` metres tall, leaning a little, with eight fronds. */
+/** A palm `high` meters tall, leaning a little, with eight fronds. */
 function palm(k: Kit, rand: () => number, { x, y, z }: Spot, high: number) {
   const lean = rand() * TURN;
   const trunk = (u: number) => new THREE.Vector3(x + Math.cos(lean) * u * u * 1.3, y + u * high - 0.2, z + Math.sin(lean) * u * u * 1.3);

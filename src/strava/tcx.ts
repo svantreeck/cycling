@@ -12,8 +12,8 @@ export function buildTcx(track: Track, opts: { kj: number; notes?: string }): st
   const totalSec = last ? last.sec : 0;
   const distance = last ? last.distanceM : 0;
   const maxSpeed = pts.reduce((m, p) => Math.max(m, p.speedKph / 3.6), 0);
-  const pedalling = pts.filter((p) => p.cadence > 0);
-  const avgCadence = pedalling.length ? Math.round(pedalling.reduce((a, p) => a + p.cadence, 0) / pedalling.length) : 0;
+  const pedaling = pts.filter((p) => p.cadence > 0);
+  const avgCadence = pedaling.length ? Math.round(pedaling.reduce((a, p) => a + p.cadence, 0) / pedaling.length) : 0;
   // On a bike, burned kcal ≈ mechanical kJ (≈24% efficiency cancels the 4.184 kJ/kcal).
   const calories = Math.round(opts.kj);
   const withHr = pts.filter((p) => p.hr);

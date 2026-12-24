@@ -1,5 +1,5 @@
 /**
- * The low-poly rider and bike, in the rider's kit colour, with the gear their level has unlocked (the same tiers as
+ * The low-poly rider and bike, in the rider's kit color, with the gear their level has unlocked (the same tiers as
  * the 2D avatar): a helmet, then an aero helmet and deep wheels, shades, a TT bike with a disc wheel, gold trim and a
  * glow. Legs pedal with two-bone IK at the rider's cadence; wheels spin with road speed.
  *
@@ -55,12 +55,12 @@ function polkaTexture() {
   return t;
 }
 
-/** One wing, spreading towards +x from its root: a curved leading edge and a scalloped, feathered trailing edge. */
+/** One wing, spreading toward +x from its root: a curved leading edge and a scalloped, feathered trailing edge. */
 function wingGeometry() {
   const s = new THREE.Shape();
   s.moveTo(0, 0);
   s.quadraticCurveTo(0.25, 0.32, 0.72, 0.36);
-  // feather tips along the trailing edge, back towards the root
+  // feather tips along the trailing edge, back toward the root
   const tips = [
     [0.66, 0.16],
     [0.56, 0.2],
@@ -221,7 +221,7 @@ export class RiderModel {
         b.add(m.disc, hoop([[0.32, 0.013], [0, 0.024]]));
         for (let i = 0; i < 3; i++) b.add(m.trim, hoop([[0.255, 0.0175], [0.215, 0.0193]], (i * Math.PI * 2) / 3, 0.9));
       } else {
-        // box-section rims on the first bikes, then deep carbon ones in the kit colour (gold for Champions and Legends)
+        // box-section rims on the first bikes, then deep carbon ones in the kit color (gold for Champions and Legends)
         b.add(m.deep ? m.rim : m.metal, hoop(m.deep ? [[0.32, 0.013], [0.272, 0.016], [0.245, 0.004]] : [[0.32, 0.013], [0.298, 0.011]]));
         if (m.deep) for (let i = 0; i < 2; i++) b.add(m.trim, hoop([[0.303, 0.0155], [0.278, 0.0175]], i * Math.PI, 0.8));
         if (m.tt) {
@@ -361,7 +361,7 @@ export class RiderModel {
     new Batch()
       .add(m.white, loft([ring(-0.165, 0.05, 0.016, 0.018), ring(-0.155, 0.05, 0.03, 0.035, 0.8), ring(-0.11, 0.05, 0.034, 0.045, 0.6), ring(-0.06, 0.045, 0.033, 0.036, 0.6), ring(0.0, 0.036, 0.041, 0.026, 0.6), ring(0.06, 0.033, 0.036, 0.018, 0.6), ring(0.098, 0.031, 0.014, 0.008)], { seg: 10 }))
       .add(m.black, loft([ring(-0.168, 0.024, 0.02, 0.008), ring(-0.11, 0.024, 0.031, 0.009), ring(-0.05, 0.02, 0.028, 0.009), ring(0.01, 0.018, 0.041, 0.009), ring(0.065, 0.019, 0.036, 0.009), ring(0.105, 0.024, 0.014, 0.006)], { seg: 10 }))
-      // straps across the top, a coloured heel, and the pedal it's clipped to
+      // straps across the top, a colored heel, and the pedal it's clipped to
       .box(m.trim, v(0, 0.052, 0.012), 0.066, 0.02, 0.016, 0.3)
       .box(m.trim, v(0, 0.066, -0.034), 0.056, 0.022, 0.016, 0.35)
       .box(m.trim, v(0, 0.062, -0.161), 0.022, 0.036, 0.012)

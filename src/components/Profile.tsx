@@ -80,7 +80,7 @@ export function ProfileScreen() {
             </label>
             <BodyFields />
             <div>
-              Kit colour
+              Kit color
               <div className="swatches">
                 {colors.map((c) => (
                   <button
@@ -88,7 +88,7 @@ export function ProfileScreen() {
                     className={`swatch ${profile.cosmetics.kitColor === c ? 'selected' : ''}`}
                     style={{ background: c }}
                     onClick={() => updateProfile({ cosmetics: { ...profile.cosmetics, kitColor: c } })}
-                    aria-label={`kit colour ${c}`}
+                    aria-label={`kit color ${c}`}
                   />
                 ))}
               </div>
@@ -262,7 +262,7 @@ export function ProfileScreen() {
   );
 }
 
-/** Height and weight, in feet/inches and pounds or centimetres and kilograms. Saved as you type valid values. */
+/** Height and weight, in feet/inches and pounds or centimeters and kilograms. Saved as you type valid values. */
 export function BodyFields() {
   const { profile, updateProfile } = useGame();
   const metric = profile.settings.bodyUnit === 'metric';
@@ -311,7 +311,7 @@ export function BodyFields() {
         <div className="muted small">Sets your speed: heavier riders carry more momentum, bigger riders push more air.</div>
       </div>
       <div className="body-row">
-        {metric ? field('a', 'cm', 120, 230, 'Height in centimetres') : (
+        {metric ? field('a', 'cm', 120, 230, 'Height in centimeters') : (
           <>
             {field('a', 'ft', 4, 7, 'Height, feet')}
             {field('b', 'in', 0, 11, 'Height, inches')}
@@ -375,7 +375,7 @@ function RideSettings() {
       </div>
       <div className="setting">
         Ghost rider
-        <div className="muted small">A see-through rider sets the pace of your best time: on climbs and sprints, and round the lap between them.</div>
+        <div className="muted small">A see-through rider sets the pace of your best time: on climbs and sprints, and around the lap between them.</div>
         <div>
           <Segmented label="Ghost rider" value={ghost ? 'on' : 'off'} options={[{ value: 'on', label: 'On' }, { value: 'off', label: 'Off' }]} onPick={(g) => set({ ghost: g === 'on' })} />
         </div>
@@ -409,7 +409,7 @@ function BestTimes() {
   return (
     <div className="card best-times">
       <h3>Best times</h3>
-      <p className="muted small">Climbs and hills count from the start arch to the top, sprints from the green banner to the line, and laps from the start line round to it again, stops included. Beat a best for bonus XP. Your three fastest times are kept.</p>
+      <p className="muted small">Climbs and hills count from the start arch to the top, sprints from the green banner to the line, and laps from the start line around to it again, stops included. Beat a best for bonus XP. Your three fastest times are kept.</p>
       {ROUTE_IDS.map((id) => {
         const route = getRoute(id);
         return (

@@ -184,7 +184,7 @@ function crowd(k: Kit, rand: () => number, add: Add) {
     const x = -30 + i * 8.5;
     add(x, -40, { to: [x + (rand() - 0.5) * 12, -26], speed: 0.9 + rand() * 0.5 });
   }
-  // along each side of the square, by the kerb: outwards, and which way along it they stand
+  // along each side of the square, by the curb: outwards, and which way along it they stand
   for (const [x, z, ry, dx, dz] of [
     [-42, -20, -Math.PI / 2, 0, 1],
     [-42, 6, -Math.PI / 2, 0, 1],

@@ -3,7 +3,7 @@
  * rides to spot trends. Kept small: the track itself is only stored for the last few rides.
  */
 export interface RideMetrics {
-  /** median cadence (rpm) while pedalling */
+  /** median cadence (rpm) while pedaling */
   cadence?: {
     /** at Zone 1–2 power: the rider's natural cadence */
     easy?: number;
@@ -34,7 +34,7 @@ export interface MetricsPoint {
 const Z2_MIN = 0.55;
 const Z2_MAX = 0.76;
 const Z4_MIN = 0.91;
-/** heart rate takes a while to settle, so the first minutes of a ride don't count towards `aerobic` */
+/** heart rate takes a while to settle, so the first minutes of a ride don't count toward `aerobic` */
 const HR_SETTLE_SEC = 600;
 const SMOOTH_SEC = 30;
 
@@ -48,12 +48,12 @@ const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
 
 export function rideMetrics(points: MetricsPoint[], ftp: number): RideMetrics {
   const out: RideMetrics = {};
-  const pedalling = points.filter((p) => p.power > 0 && p.cadence >= 20);
+  const pedaling = points.filter((p) => p.power > 0 && p.cadence >= 20);
 
   // ---- cadence
-  const easy = pedalling.filter((p) => p.power < Z2_MAX * ftp).map((p) => p.cadence);
-  const hard = pedalling.filter((p) => p.power >= Z4_MIN * ftp).map((p) => p.cadence);
-  const working = pedalling.filter((p) => p.power >= Z2_MIN * ftp).map((p) => p.cadence);
+  const easy = pedaling.filter((p) => p.power < Z2_MAX * ftp).map((p) => p.cadence);
+  const hard = pedaling.filter((p) => p.power >= Z4_MIN * ftp).map((p) => p.cadence);
+  const working = pedaling.filter((p) => p.power >= Z2_MIN * ftp).map((p) => p.cadence);
   const cadence: NonNullable<RideMetrics['cadence']> = {};
   if (easy.length >= 300) cadence.easy = Math.round(median(easy));
   if (hard.length >= 120) cadence.hard = Math.round(median(hard));

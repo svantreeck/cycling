@@ -12,7 +12,7 @@ export interface Step {
   tip?: string;
 }
 
-/** A step's colour in the profile and along the edges of the road, matching the power-zone colours in zones.ts. */
+/** A step's color in the profile and along the edges of the road, matching the power-zone colors in zones.ts. */
 export const stepColor = (s: Step) => {
   if (s.kind === 'effort') return '#9b59b6';
   const p = s.targetPctFtp ?? 50;
@@ -56,7 +56,7 @@ export interface Challenge {
 
 /**
  * Is this an FTP test? Its targets are fixed, it ends when you can't hold them, and it sets your FTP. Any other
- * workout can't be failed: the clock pauses when you stop pedalling, and it pays full XP every time.
+ * workout can't be failed: the clock pauses when you stop pedaling, and it pays full XP every time.
  */
 export const isTest = (c: Challenge) => c.workout.category === 'ftp';
 
@@ -73,7 +73,7 @@ const RAMP_STEPS: Step[] = [
     durationSec: 180,
     mode: 'erg',
     targetPctFtp: 45,
-    tip: "How the ramp works: after this easy spin the target rises every minute. Keep pedalling until you can't hold it, then tap I'm done (it appears once the ramp starts). Your FTP is 75% of your best minute.",
+    tip: "How the ramp works: after this easy spin the target rises every minute. Keep pedaling until you can't hold it, then tap I'm done (it appears once the ramp starts). Your FTP is 75% of your best minute.",
   },
   ...Array.from({ length: RAMP_MAX_STEPS }, (_, i): Step => ({
     label: `Ramp step ${i + 1}`,
@@ -238,7 +238,7 @@ const CATALOG: Challenge[] = [
     'A long Zone 2 ride with three 8-minute tempo blocks at 83%. It builds the muscular endurance you need to ride long and steady.',
     [...wu(8), ...blocks('Endurance', 15, 15, 70), ...sets('Tempo', 3, 480, 83, 300, 65), ...blocks('Endurance', 15, 15, 70), ...cd(6)]),
   endurance('wk-z2-90', 'Endurance 90', 90,
-    'Ninety minutes of Zone 2. Longer rides build more mitochondria and capillaries. Bring a bottle; the clock pauses if you stop pedalling.'),
+    'Ninety minutes of Zone 2. Longer rides build more mitochondria and capillaries. Bring a bottle; the clock pauses if you stop pedaling.'),
   endurance('wk-z2-120', 'Long Ride', 120,
     'Two hours in Zone 2, the indoor version of the weekend long ride. Eat and drink as you go.'),
 
@@ -387,14 +387,14 @@ export const FIRST_SPIN: Challenge = workout(
   'endurance',
   'Getting started',
   [],
-  'Twenty easy minutes to learn the ride screen: the colours on the road, the quest log, adjusting the targets and the workout map. The Ramp Test comes next.',
+  'Twenty easy minutes to learn the ride screen: the colors on the road, the quest log, adjusting the targets and the workout map. The Ramp Test comes next.',
   [
     tipStep('Warm up', 'warmup', 3, 50, 'Welcome! Just pedal: the trainer sets the resistance, so your watts stay on target in any gear. The blocks behind your wheel light up as you push harder: aim for the outlined one. The stripes along the road show the steps to come.'),
     tipStep('Warm up', 'warmup', 2, 60, 'The quest log (top left) tracks this workout, the loop and the waystones. Each waystone you pass lights up for XP.'),
     tipStep('Try a block', 'work', 2, 75, 'Too hard or too easy? Tap +5 W or −5 W on the right: it moves every target in the workout.'),
     tipStep('Easy', 'rest', 2, 55, 'Tap the workout strip (bottom left) to see the whole workout and jump to any step. Skip moves on to the next one.'),
     tipStep('Try a block', 'work', 2, 80, 'View changes the camera. With a Zwift Click, its buttons do all of this from the handlebars.'),
-    tipStep('Easy', 'rest', 2, 55, 'Stop pedalling and the ride pauses by itself. Pause holds the workout clock for you.'),
+    tipStep('Easy', 'rest', 2, 55, 'Stop pedaling and the workout waits for you. Pause does the same while you keep your legs turning.'),
     tipStep('Steady', 'work', 4, 65, "Nearly there. Next time the coach suggests the Ramp Test: it finds your FTP, so every workout's targets fit you."),
     tipStep('Cool down', 'cooldown', 3, 50, "At the end you choose: end the ride or keep riding. Then your summary, with export to Strava."),
   ],

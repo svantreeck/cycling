@@ -4,7 +4,7 @@ import { RiderModel } from './rider';
 
 /** how solid the ghost is at its most visible */
 const GHOST_OPACITY = 0.5;
-/** your kit, paled towards moonlight and faintly lit from within, so it stands out from the dark road */
+/** your kit, paled toward moonlight and faintly lit from within, so it stands out from the dark road */
 const PALE = new THREE.Color('#d8ecff');
 const PALE_SHARE = 0.45;
 const GLOW = new THREE.Color('#5f8fc4');
@@ -21,7 +21,7 @@ export class GhostModel {
     this.group.traverse((o) => {
       if ((o as THREE.Mesh).isMesh) meshes.push(o as THREE.Mesh);
     });
-    // Its nearest surfaces are marked in the depth buffer first, then coloured in: otherwise the far leg, the frame
+    // Its nearest surfaces are marked in the depth buffer first, then colored in: otherwise the far leg, the frame
     // and the inside of the body would all show through each other.
     const depth = new THREE.MeshBasicMaterial({ colorWrite: false, transparent: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
     for (const m of meshes) {

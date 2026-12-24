@@ -1,4 +1,4 @@
-/** What the landmarks and the railway are built from: unit shapes, and a kit that merges coloured parts into one mesh. */
+/** What the landmarks and the railway are built from: unit shapes, and a kit that merges colored parts into one mesh. */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
@@ -49,7 +49,7 @@ export const DOME = new THREE.SphereGeometry(0.5, 16, 6, 0, Math.PI * 2, 0, Math
 export const Y = new THREE.Vector3(0, 1, 0);
 
 /**
- * Collects coloured parts and merges them into one mesh. Parts are placed in the current frame (push/pop), so a
+ * Collects colored parts and merges them into one mesh. Parts are placed in the current frame (push/pop), so a
  * house can be built in its own coordinates and turned as a whole.
  */
 export class Kit {

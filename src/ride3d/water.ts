@@ -9,7 +9,7 @@ export interface Clock {
 }
 
 /**
- * Water with streaks of light and shade drifting along it at `speed` m/s. Each point carries `flow`: metres along the
+ * Water with streaks of light and shade drifting along it at `speed` m/s. Each point carries `flow`: meters along the
  * stream and across it, and 0 in the middle to 1 at the edge. With `reflections` it also mirrors what's around it.
  */
 export function waterMaterial({ speed, dusk, clock, color = dusk ? '#5c7690' : '#4a94bd', reflections }: { speed: number; dusk: boolean; clock: Clock; color?: string; reflections?: Reflections }) {

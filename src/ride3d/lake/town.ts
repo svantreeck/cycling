@@ -1,24 +1,24 @@
 /**
- * The harbour town: paved streets level with the road, rows of houses on their inland side with more up the hill
+ * The harbor town: paved streets level with the road, rows of houses on their inland side with more up the hill
  * behind, a church, lamps and trees, and people out walking. The square is in square.ts.
  *
- * It's laid out square to the map: the harbour street runs along x into the square, the promenade along z out of it.
+ * It's laid out square to the map: the harbor street runs along x into the square, the promenade along z out of it.
  */
 import { SQUARE } from '../../game/lakeLoop';
 import { BOX, CONE4, CONE8, CYL12, CYL8, Kit, LEAFY, pick, PRISM, rng } from '../kit';
 import type { Person } from '../folk';
 import { hillHouse, house, Houses, TOWN_WALLS } from './houses';
-import { HARBOUR, PROMENADE } from './land';
+import { HARBOR, PROMENADE } from './land';
 import type { Stage } from '../stage';
 
 const PAVING = '#b3ab9c';
-const KERB = '#d6cdbb';
+const CURB = '#d6cdbb';
 const LEAVES = ['#4f8f45', '#5f9f4c', '#458648'];
 /** the paving lies this far under the road, and goes this deep, so no ground shows below the quay (m) */
 const PAVING_M = 0.06;
 const PAVING_DEEP_M = 7;
-/** the kerb along the quay stands this far out from the paving: with their faces in the same place, the wall flickered (m) */
-const KERB_OUT_M = 0.08;
+/** the curb along the quay stands this far out from the paving: with their faces in the same place, the wall flickered (m) */
+const CURB_OUT_M = 0.08;
 /** a row of houses is drawn in lengths of about this (m), so the graphics card can skip those out of view */
 const ROW_M = 110;
 /** a town house is this deep, and those up the hill stand this far behind its front (m) */
@@ -43,15 +43,15 @@ export function buildTown(stage: Stage) {
 
   const paving = new Kit();
   const square = PROMENADE.x1;
-  slab(paving, y, [HARBOUR.x0, PROMENADE.x0], [-640, HARBOUR.z1], PAVING);
+  slab(paving, y, [HARBOR.x0, PROMENADE.x0], [-640, HARBOR.z1], PAVING);
   slab(paving, y, [PROMENADE.x0, square], [-640, -480], '#b8b0a0');
   slab(paving, y, [PROMENADE.x0, SQUARE.x0 + 22], [-480, PROMENADE.z1], PAVING);
   // the edge of the quay
-  slab(paving, y, [HARBOUR.x0 - KERB_OUT_M, PROMENADE.x0 + 0.4], [HARBOUR.z1 - 0.8, HARBOUR.z1 + KERB_OUT_M], KERB, 0.45);
-  slab(paving, y, [PROMENADE.x0 - KERB_OUT_M, PROMENADE.x0 + 0.8], [HARBOUR.z1 - 0.8, PROMENADE.z1 + KERB_OUT_M], KERB, 0.45);
+  slab(paving, y, [HARBOR.x0 - CURB_OUT_M, PROMENADE.x0 + 0.4], [HARBOR.z1 - 0.8, HARBOR.z1 + CURB_OUT_M], CURB, 0.45);
+  slab(paving, y, [PROMENADE.x0 - CURB_OUT_M, PROMENADE.x0 + 0.8], [HARBOR.z1 - 0.8, PROMENADE.z1 + CURB_OUT_M], CURB, 0.45);
   stage.put(paving.build(stage.closed), { casts: false });
 
-  // facing the harbour street, round the outside of the square, and facing the promenade
+  // facing the harbor street, round the outside of the square, and facing the promenade
   const row = (from: [number, number], to: [number, number], tall?: number) => buildRow(stage, rand, from, to, { tall });
   row([1560, -570], [2188, -570]);
   row([2188, -621], [2262, -621], 0.6);

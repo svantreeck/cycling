@@ -4,7 +4,7 @@
  * - Waystones (one per km): 5 XP each, every lap.
  * - Each full loop (rides start at the start line): 10 XP.
  * - Climbs and sprints are timed segments (see segments.ts): an attempt starts when you pass the start arch and ends at
- *   the summit or finish line. A pause (stopping pedalling) cancels it, and starting a ride halfway along doesn't count.
+ *   the summit or finish line. A pause (stopping pedaling) cancels it, and starting a ride halfway along doesn't count.
  *   ERG rides count: the time is what it is.
  * - Laps are counted when you cross the start line, and timed from it: the first from a standing start, the rest flying.
  *   Beating your best lap earns extra. A lap is long enough to need a drink, so stopping doesn't cancel it: the clock
@@ -84,7 +84,7 @@ export type QuestEvent =
       /** average speed (km/h) */
       kph: number;
     } & About)
-  | ({ kind: 'segmentCancelled' } & About);
+  | ({ kind: 'segmentCanceled' } & About);
 
 /** Distances where `marker` (a position in the lap) is passed when moving from prev to next, on any lap. */
 function crossings(prev: number, next: number, lengthM: number, marker: number): number[] {
@@ -166,7 +166,7 @@ export function advanceQuests(route: Route, quests: QuestState, records: Segment
       });
     }
   }
-  // a ride starts on the line, so its first metre starts the first lap
+  // a ride starts on the line, so its first meter starts the first lap
   if (prevD === 0 && nextD > 0 && !q.lap) q = { ...q, lap: begin(route.lap, 0) };
   splits(route.lap, 'lap');
   for (const d of crossings(prevD, nextD, route.lengthM, 0)) {
@@ -225,10 +225,10 @@ export function advanceQuests(route: Route, quests: QuestState, records: Segment
 /** Time spent stopped, which the ride's own clock leaves out: the lap's counts it. */
 export const stoppedFor = (quests: QuestState, sec: number): QuestState => (quests.lap && sec > 0 ? { ...quests, lap: { ...quests.lap, startSec: quests.lap.startSec - sec } } : quests);
 
-/** The ride paused (the rider stopped pedalling): a climb or sprint in progress no longer counts. A lap still does. */
+/** The ride paused (the rider stopped pedaling): a climb or sprint in progress no longer counts. A lap still does. */
 export function pauseQuests(route: Route, quests: QuestState): { quests: QuestState; events: QuestEvent[] } {
   const a = quests.attempt;
   if (!a) return { quests, events: [] };
   const seg = route.segments.find((s) => s.id === a.id);
-  return { quests: { ...quests, attempt: null }, events: seg ? [{ kind: 'segmentCancelled', ...about(seg) }] : [] };
+  return { quests: { ...quests, attempt: null }, events: seg ? [{ kind: 'segmentCanceled', ...about(seg) }] : [] };
 }

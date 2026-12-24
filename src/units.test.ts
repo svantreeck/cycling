@@ -13,7 +13,7 @@ describe('speed units', () => {
 });
 
 describe('climbing', () => {
-  it('shows height climbed in feet with miles, metres with kilometres', () => {
+  it('shows height climbed in feet with miles, meters with kilometers', () => {
     expect(fmtClimb(31, 'mph')).toBe('102 ft');
     expect(fmtClimb(31, 'kmh')).toBe('31 m');
     expect(fmtClimb(30.48, 'mph')).toBe('100 ft');

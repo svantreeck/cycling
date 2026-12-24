@@ -1,7 +1,7 @@
 /**
  * What's coming, which roadPaint.ts paints on the road.
  *
- * - Always: the gradient ahead, coloured from blue (downhill) to red (steep).
+ * - Always: the gradient ahead, colored from blue (downhill) to red (steep).
  * - In a workout: the steps ahead, laid out along the road at your current speed.
  */
 import { stepColor, type Step } from '../game/challenges';
@@ -55,7 +55,7 @@ export function stepFrac(s: Step, ftp: number, offsetW = 0): number {
   return Math.max(0.05, ((s.targetPctFtp ?? 60) / 100) * ftp + (s.mode === 'erg' ? offsetW : 0)) / ftp;
 }
 
-/** A step's colour at the target the rider is actually riding (harder/easier can move it into another zone). */
+/** A step's color at the target the rider is actually riding (harder/easier can move it into another zone). */
 export function stepGuideColor(s: Step, ftp: number, offsetW = 0): string {
   if (s.mode !== 'erg' || !offsetW || s.targetPctFtp == null) return stepColor(s);
   return stepColor({ ...s, targetPctFtp: stepFrac(s, ftp, offsetW) * 100 });
@@ -68,7 +68,7 @@ export interface WorkoutPos {
   offsetW: number;
 }
 
-/** The gradient ahead of a rider at `d` metres. */
+/** The gradient ahead of a rider at `d` meters. */
 export function gradeAhead(route: Route, d: number): GradeSeg[] {
   const out: GradeSeg[] = [];
   for (let m = Math.floor(d / GRADE_STEP_M) * GRADE_STEP_M; m < d + AHEAD_M; m += GRADE_STEP_M) {
@@ -79,7 +79,7 @@ export function gradeAhead(route: Route, d: number): GradeSeg[] {
 }
 
 /**
- * The targets ahead of a rider at `d` metres going `v` m/s. In a workout, `d` and the step clock should come from the
+ * The targets ahead of a rider at `d` meters going `v` m/s. In a workout, `d` and the step clock should come from the
  * same moment (the last trainer sample), and `v` should be steady (smoothed), or the step changes wobble about.
  */
 export function guideAhead(opts: { d: number; v: number; ftp: number; workout: WorkoutPos }): GuideSeg[] {

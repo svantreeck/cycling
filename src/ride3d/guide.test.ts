@@ -42,7 +42,7 @@ describe('what is coming', () => {
     expect(w.filter((s) => ['#ffd54f', '#ff9800', '#e53935'].includes(s.color)).length).toBeGreaterThan(w.length * 0.8);
   });
 
-  it('has a colour of its own for flat road, warmer ones for climbs and blues for descents', () => {
+  it('has a color of its own for flat road, warmer ones for climbs and blues for descents', () => {
     const colors = [-9, -6, -3, 0, 3, 6, 9].map(gradeColor);
     expect(new Set(colors).size).toBe(7);
     expect(gradeColor(-1)).toBe(gradeColor(1));
@@ -56,7 +56,7 @@ describe('what is coming', () => {
     expect(w.every((s) => Number.isFinite(s.grade))).toBe(true);
   });
 
-  it('takes the colour of the target the rider is actually holding after harder/easier', () => {
+  it('takes the color of the target the rider is actually holding after harder/easier', () => {
     const tempo = { label: 'Tempo', kind: 'work', durationSec: 600, mode: 'erg', targetPctFtp: 88 } as const;
     expect(stepGuideColor(tempo, 200, 0)).toBe(stepColor(tempo));
     // +10 W on a 200 W FTP lifts 88% to 93%: sweet spot yellow, not tempo green

@@ -121,7 +121,7 @@ describe('ChallengeRun: ramp test', () => {
 describe('workouts', () => {
   const wk = simple;
 
-  it('never cracks: stopping pedalling pauses the clock, and the workout resumes after', () => {
+  it('never cracks: stopping pedaling pauses the clock, and the workout resumes after', () => {
     const run = new ChallengeRun(wk, FTP);
     // stop for 60 s in the middle of the first work step
     ride(run, (sec, r) => ({ ...obedient(sec, r), cadence: sec >= 12 && sec < 72 ? 0 : 90 }));

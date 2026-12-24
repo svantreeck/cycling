@@ -51,7 +51,7 @@ const BALLOONS: [string, string][] = [
   ['#ff6f91', '#ffffff'],
 ];
 
-/** a four-legged animal's proportions (m, before scaling by s) and colours */
+/** a four-legged animal's proportions (m, before scaling by s) and colors */
 interface Beast {
   s: number;
   len: number;
@@ -70,7 +70,7 @@ interface Beast {
   graze?: boolean;
 }
 
-/** up to n spots in a hx × hz box round the centre, at least `gap` apart */
+/** up to n spots in a hx × hz box round the center, at least `gap` apart */
 function scatter(rand: () => number, n: number, hx: number, hz: number, gap: number) {
   const out: [number, number][] = [];
   for (let t = 0; out.length < n && t < n * 30; t++) {
@@ -201,7 +201,7 @@ export class Landmarks {
     return (this.o.terrain.heightAt(p.x + (lx * c + lz * s) * S, p.z + (-lx * s + lz * c) * S) - p.y) / S;
   }
 
-  /** the lowest ground under a w×d footprint centred on (lx, lz), turned by ry */
+  /** the lowest ground under a w×d footprint centered on (lx, lz), turned by ry */
   private base(p: Placed, lx: number, lz: number, w: number, d: number, ry = 0) {
     let y = this.ground(p, lx, lz);
     const c = Math.cos(ry);
@@ -250,7 +250,7 @@ export class Landmarks {
     k.add(BOX, this.look.stone, { y: -4, sx: o.w + 0.3, sy: 4.4, sz: o.d + 0.3 });
     k.add(BOX, o.wall, { y: 0.4, sx: o.w, sy: o.h, sz: o.d });
     k.add(PRISM, o.roof, { y: 0.4 + o.h, sx: o.w + 0.7, sy: roofH, sz: o.d + 0.8 });
-    // gable ends, in the wall colour, so the roof's triangles aren't hollow-looking
+    // gable ends, in the wall color, so the roof's triangles aren't hollow-looking
     k.add(PRISM, o.wall, { y: 0.4 + o.h - 0.01, sx: o.w - 0.02, sy: roofH * 0.97, sz: o.d - 0.02 });
     const wy = 0.4 + o.h * 0.55;
     const n = Math.max(1, Math.floor(o.w / 2.6));
@@ -644,7 +644,7 @@ export class Landmarks {
       ['#2c6fa8', '#f4efe6'],
       ['#e0a32e', '#6b3a2a'],
     ]);
-    // the awning over the front, sloping down towards the road
+    // the awning over the front, sloping down toward the road
     for (let i = 0; i < 6; i++) k.add(BOX, i % 2 ? cb : ca, { x: -4.25 + i * 1.7, y: by + 3.4, z: -1, rx: 0.32, sx: 1.7, sy: 0.08, sz: 2.4 });
     // tables, chairs and parasols out front
     for (const x of [-3.8, 0, 3.8]) {
@@ -887,7 +887,7 @@ export class Landmarks {
       const a = rand() * Math.PI * 2;
       const rr = Math.sqrt(rand()) * (p.r - 8);
       const x = Math.cos(a) * rr;
-      // towards the road side of the field, where riders see them
+      // toward the road side of the field, where riders see them
       const z = Math.sin(a) * rr * 0.8 + 3;
       const c = Math.cos(p.rot);
       const s = Math.sin(p.rot);
@@ -1237,7 +1237,7 @@ export class Landmarks {
           const on = d + rand();
           const v = this.verge(on, l);
           const inPost = Math.abs(l) < POST_M + POST_CLEAR_M && gates.some((g) => Math.abs(g.d - on) < POST_CLEAR_M);
-          const fan = { p: new THREE.Vector3(v.x, v.y, v.z), ry: towardsRoad(v.ry, sgn) + (rand() - 0.5), phase: rand() * 10, tall: TALL_M * (rand() < 0.25 ? 0.62 + rand() * 0.12 : 0.92 + rand() * 0.16), flag: rand() < 0.25 };
+          const fan = { p: new THREE.Vector3(v.x, v.y, v.z), ry: towardRoad(v.ry, sgn) + (rand() - 0.5), phase: rand() * 10, tall: TALL_M * (rand() < 0.25 ? 0.62 + rand() * 0.12 : 0.92 + rand() * 0.16), flag: rand() < 0.25 };
           if (!inPost) people.push(fan);
         }
       if (people.length) this.gather(people, (a + b) / 2, rand);
@@ -1460,7 +1460,7 @@ export class Landmarks {
 }
 
 /** The way to face from beside the road, to look at it. `along` is the way the road goes; `side` is 1 on its right, -1 on its left. */
-export const towardsRoad = (along: number, side: number) => along + (side * Math.PI) / 2;
+export const towardRoad = (along: number, side: number) => along + (side * Math.PI) / 2;
 
 /** a crowd starts cheering when the rider is this far along the road from the middle of it (m) */
 const CHEER_FROM_M = 220;
@@ -1478,7 +1478,7 @@ interface Fan {
 
 const PUFFS = 6;
 /**
- * Buildings are drawn larger than life, to stand up to the stylised trees (5–14 m) and read from the road. The plan's
+ * Buildings are drawn larger than life, to stand up to the stylized trees (5–14 m) and read from the road. The plan's
  * footprints (landmarkPlan.ts RADIUS) allow for it.
  */
 const SCALE: Record<Placed['kind'], number> = {

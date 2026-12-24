@@ -66,7 +66,7 @@ describe('the ghost', () => {
     expect(lost.at(-1)!.g).toBeNull();
   });
 
-  it('fades when the attempt is cancelled', () => {
+  it('fades when the attempt is canceled', () => {
     const f = chase(10, 25, { pauseAtM: 100 });
     expect(f.find((x) => x.d > dash.startM + 90)!.g!.opacity).toBe(1);
     expect(f.find((x) => x.d > dash.startM + 130)!.g).toBeNull();

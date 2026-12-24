@@ -14,7 +14,7 @@ import type { Water } from '../river';
 const QUAY_M = 4.8;
 /** half the width of the falls, and of the river above them (m) */
 export const FALLS_HALF_M = 22;
-/** the river runs this far below the road at the bridge, and rises this much for each metre upstream */
+/** the river runs this far below the road at the bridge, and rises this much for each meter upstream */
 const RIVER_BELOW_M = 4;
 const RIVER_SLOPE = 0.012;
 /** how far upstream there is a river (m) */
@@ -24,8 +24,8 @@ const LIP_M = 9;
 const BANKS_OUT_M = 24;
 /** the cliffs rise from the water this far either way from the falls (m) */
 const CLIFFS_M = 520;
-/** the two arms of the town: the harbour street with the square at its end, and the promenade */
-export const HARBOUR = { x0: 1540, x1: 2330, z0: -650, z1: -534 };
+/** the two arms of the town: the harbor street with the square at its end, and the promenade */
+export const HARBOR = { x0: 1540, x1: 2330, z0: -650, z1: -534 };
 export const PROMENADE = { x0: SQUARE.x0 - 26, x1: 2330, z0: -534, z1: -80 };
 /** the paving stands this far above the ground in the town and across the road from the beach (m) */
 const PAVED_M = 0.25;
@@ -92,7 +92,7 @@ export class LakeLand {
     });
   }
 
-  /** The shore, a few dozen metres right of the road most of the way, with bays in it. */
+  /** The shore, a few dozen meters right of the road most of the way, with bays in it. */
   private trace(route: Route): [number, number][] {
     const pts: [number, number][] = [];
     const right = (d: number, l: number) => {
@@ -113,8 +113,8 @@ export class LakeLand {
       const slope = mix(CLIFFTOP_M, Math.max(off, high), smooth((d - falls - 30) / 330));
       right(d, mix(slope, BEACH_WIDE_M, smooth((310 - Math.abs(d - beach)) / 110)));
     }
-    // the harbour's quay is straight
-    pts.push([HARBOUR.x0, HARBOUR.z1], [PROMENADE.x0, HARBOUR.z1]);
+    // the harbor's quay is straight
+    pts.push([HARBOR.x0, HARBOR.z1], [PROMENADE.x0, HARBOR.z1]);
     return pts.flatMap(([x, z], i) => {
       const [nx, nz] = pts[(i + 1) % pts.length];
       const k = Math.max(1, Math.ceil(Math.hypot(nx - x, nz - z) / SHORE_STEP_M));
@@ -185,7 +185,7 @@ export class LakeLand {
     return this.inside(x, z) ? -best : best;
   }
 
-  /** A spot by the bridge over the falls: `up` metres upstream of it and `along` the road from its middle. */
+  /** A spot by the bridge over the falls: `up` meters upstream of it and `along` the road from its middle. */
   atFalls(x: number, z: number) {
     const { x: fx, z: fz, dx, dz } = this.falls;
     return { up: (x - fx) * dz - (z - fz) * dx, along: (x - fx) * dx + (z - fz) * dz };
@@ -195,7 +195,7 @@ export class LakeLand {
     return Math.hypot(x - this.falls.x, z - this.falls.z);
   }
 
-  /** the middle of the river `up` metres upstream, along the road from the middle of the bridge */
+  /** the middle of the river `up` meters upstream, along the road from the middle of the bridge */
   riverBend(up: number) {
     return 40 * Math.sin(up / 130) * smooth(up / 160);
   }
@@ -204,7 +204,7 @@ export class LakeLand {
     return this.riverY + Math.max(0, up) * RIVER_SLOPE;
   }
 
-  /** A spot by the beach: `along` the road from its middle, `out` metres right of the road. */
+  /** A spot by the beach: `along` the road from its middle, `out` meters right of the road. */
   atBeach(x: number, z: number) {
     const { x: bx, z: bz, dx, dz } = this.beach;
     return { along: (x - bx) * dx + (z - bz) * dz, out: (z - bz) * dx - (x - bx) * dz };
@@ -212,7 +212,7 @@ export class LakeLand {
 
   /** How far outside the town's streets (m): 0 in them. */
   town(x: number, z: number) {
-    return Math.min(...[HARBOUR, PROMENADE].map(({ x0, x1, z0, z1 }) => Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(z0 - z, 0, z - z1))));
+    return Math.min(...[HARBOR, PROMENADE].map(({ x0, x1, z0, z1 }) => Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(z0 - z, 0, z - z1))));
   }
 
   /** up on the cliffs or below them, where there's rock rather than grass at the water's edge */
@@ -226,7 +226,7 @@ export class LakeLand {
     return out > 9.5 && out < 90 && Math.abs(along) < BEACH_HALF_M + 7 * Math.sin(out * 0.9) - Math.max(0, 26 - out) * 1.2;
   }
 
-  /** The beach and the hotels across the road from it, and `margin` metres round them. */
+  /** The beach and the hotels across the road from it, and `margin` meters round them. */
   isResort(x: number, z: number, margin = 0) {
     const { along, out } = this.atBeach(x, z);
     if (out > 0) return out < 100 && Math.abs(along) < BEACH_HALF_M + 12 + margin;

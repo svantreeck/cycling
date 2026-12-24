@@ -1,4 +1,4 @@
-/** The ground up close: crisp colour edges instead of smooth blends, and grass and wildflowers by the road. */
+/** The ground up close: crisp color edges instead of smooth blends, and grass and wildflowers by the road. */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { RouteId } from '../game/routes';
@@ -8,12 +8,12 @@ import { bareness, flowerShare, grassHeight, grassShare, snowiness } from './loo
 import type { Wind } from './wind';
 
 /**
- * Give each triangle one flat colour, from its last corner, instead of blending its three corners' colours: the same
+ * Give each triangle one flat color, from its last corner, instead of blending its three corners' colors: the same
  * faceted look as the trees and buildings, at no cost.
  */
 export function crisp<M extends THREE.Material>(mat: M): M {
   mat.onBeforeCompile = (sh) => {
-    // three.js passes vertex colours along in `vColor`, blended across the triangle unless it's declared flat
+    // three.js passes vertex colors along in `vColor`, blended across the triangle unless it's declared flat
     sh.vertexShader = sh.vertexShader.replace('#include <color_pars_vertex>', 'flat out vec4 vColor;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <color_pars_fragment>', 'flat in vec4 vColor;');
   };
@@ -22,7 +22,7 @@ export function crisp<M extends THREE.Material>(mat: M): M {
 
 /**
  * Ground by water: crisp, with sand along the water's edge and mud under it, their edges following the height of the
- * ground (`above`, metres over the water at each corner) rather than its triangles.
+ * ground (`above`, meters over the water at each corner) rather than its triangles.
  */
 export function shoreline<M extends THREE.Material>(mat: M): M {
   crisp(mat);
@@ -43,7 +43,7 @@ export function shoreline<M extends THREE.Material>(mat: M): M {
 }
 
 interface Flora {
-  /** grass colours; lighter than the ground, or it wouldn't show */
+  /** grass colors; lighter than the ground, or it wouldn't show */
   grass: string[];
   flowers: string[];
 }
@@ -96,7 +96,7 @@ function tuftShape() {
   return g;
 }
 
-/** an open flower on a stalk, looking up and a little to the side; its shades multiply the flower's own colour */
+/** an open flower on a stalk, looking up and a little to the side; its shades multiply the flower's own color */
 function flowerShape() {
   const shade = (geo: THREE.BufferGeometry, r: number, gr: number, b: number) => {
     const g = geo.toNonIndexed();
@@ -119,7 +119,7 @@ function flowerShape() {
 export interface MeadowOpts {
   id: RouteId;
   lengthM: number;
-  /** the ground's own point beside the road, `l` metres to the right at distance d; null where nothing grows */
+  /** the ground's own point beside the road, `l` meters to the right at distance d; null where nothing grows */
   ground: (d: number, l: number) => THREE.Vector3 | null;
   /** on an alpine route, how far up a height is (looks.ts): the grass thins out and pales on the way to the snow */
   climbed?: (y: number) => number;

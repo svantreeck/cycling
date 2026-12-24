@@ -1,6 +1,6 @@
 /**
  * The lighting effects of ultra graphics: soft shade where things meet, a glow around lights, and no harsh cut-off
- * where colours get brighter than white. three.js draws the scene into a buffer that holds colours brighter than white, then runs these.
+ * where colors get brighter than white. three.js draws the scene into a buffer that holds colors brighter than white, then runs these.
  */
 import * as THREE from 'three';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
@@ -30,8 +30,8 @@ const STEADY_S = 0.3;
 const SHADE_FADE_M = [70, 200];
 
 /**
- * Colours up to KNEE come out exactly as painted; brighter ones ease towards white, instead of being cut off there and
- * changing hue. three.js's own curves all shift the darker colours too, which spoils the palettes in looks.ts.
+ * Colors up to KNEE come out exactly as painted; brighter ones ease toward white, instead of being cut off there and
+ * changing hue. three.js's own curves all shift the darker colors too, which spoils the palettes in looks.ts.
  * A little noise, half a shade either way, keeps the glow from showing as bands over dark ground.
  */
 const KNEE = 0.8;
@@ -51,7 +51,7 @@ THREE.ShaderChunk.tonemapping_pars_fragment = THREE.ShaderChunk.tonemapping_pars
 );
 
 /**
- * Grass and the rider are small or thin, and always moving. Shade reaching metres from them would pulse on the ground
+ * Grass and the rider are small or thin, and always moving. Shade reaching meters from them would pulse on the ground
  * all round, so they only cast any on what's within the second of these distances, fading out from the first (m).
  */
 const SMALL_M = [0.35, 1];
@@ -286,7 +286,7 @@ void main() {
   }
 }
 
-/** Can this device draw into a buffer that holds colours brighter than white? */
+/** Can this device draw into a buffer that holds colors brighter than white? */
 export const canDrawEffects = (r: THREE.WebGLRenderer) => r.extensions.has('EXT_color_buffer_float') || r.extensions.has('EXT_color_buffer_half_float');
 
 /** The effects, running on `renderer` (made with a HalfFloatType output buffer) until stopped. */

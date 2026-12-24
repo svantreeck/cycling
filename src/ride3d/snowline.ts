@@ -47,7 +47,7 @@ function patch(mat: THREE.Material, key: string, uniforms: Record<string, THREE.
 
 /**
  * Ground that turns bare, then snowy, between the lowest point of the road and the highest. It needs an attribute
- * `steep`: metres up per metre along, as snow doesn't lie on crags.
+ * `steep`: meters up per meter along, as snow doesn't lie on crags.
  */
 export function mountainside<M extends THREE.Material>(mat: M, minY: number, maxY: number): M {
   crisp(mat);
@@ -80,7 +80,7 @@ if (up > 0.35) {
   return mat;
 }
 
-/** A far mountain, modelled 1 high, whose top `snow` of it is white, with tongues of snow running down from there. */
+/** A far mountain, modeled 1 high, whose top `snow` of it is white, with tongues of snow running down from there. */
 export function snowcapped<M extends THREE.Material>(mat: M, snow: number, white: string): M {
   patch(
     mat,

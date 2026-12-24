@@ -125,7 +125,7 @@ export class RoadBridges {
   private timberBridge(t: Sweep, [from, to]: [number, number]) {
     const n = Math.round((to - from) / 6.5);
     const len = (to - from) / n;
-    // beams under the edges of the road, and a boarded kerb
+    // beams under the edges of the road, and a boarded curb
     for (const g of [-1, 1]) {
       const at = (l: number) => g * l;
       t.carry(from, to, [[at(4.05), -0.12], [at(4.05), -0.78], [at(3.6), -0.78], [at(3.6), -0.12]], [WOOD[0], WOOD_DARK, WOOD_DARK]);

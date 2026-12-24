@@ -1,4 +1,4 @@
-/** Painted boards beside the road up Emberpeak: one at every bend, and one at every kilometre with how far there is to go. */
+/** Painted boards beside the road up Emberpeak: one at every bend, and one at every kilometer with how far there is to go. */
 import * as THREE from 'three';
 import { BENDS, KM_BOARDS } from '../../game/emberLoop';
 import { climbLeft, routeAt, segmentsOf } from '../../game/routes';
@@ -27,7 +27,7 @@ export interface Board {
 const CLEAR_M = 1.9;
 /** and at least this far above the ground, where a bank rises beside the road (m) */
 const OFF_GROUND_M = 1;
-/** pixels to the metre */
+/** pixels to the meter */
 const PX = 170;
 const CREAM = '#f7eed6';
 const EMBER = '#b8452a';
@@ -78,7 +78,7 @@ export function putBoards(stage: EmberStage, boards: Board[]) {
   stage.put(faces, { casts: false });
 }
 
-/** facing riders coming up to it, `l` metres right of the road, and high enough to see over what's beside it */
+/** facing riders coming up to it, `l` meters right of the road, and high enough to see over what's beside it */
 export function facing(stage: EmberStage, d: number, l: number, lookBack = 14): Pick<Board, 'x' | 'y' | 'z' | 'ry' | 'up'> {
   const { x, z } = stage.side(d, l);
   const p = routeAt(stage.o.route, d - lookBack);

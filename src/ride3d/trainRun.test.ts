@@ -18,7 +18,7 @@ function ride(speed: (d: number, t: number) => number, laps: number, look: (d: n
     before = at && { ...at };
   }
 }
-/** metres from the rider to a point of the line */
+/** meters from the rider to a point of the line */
 const away = (d: number, s: number) => {
   const [r, p] = [routeAt(route, d), rail.at(s)];
   return Math.hypot(r.x - p.x, r.z - p.z);

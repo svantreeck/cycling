@@ -26,7 +26,7 @@ export interface RideSummary {
   challenges: { id: string; passed: boolean; xp: number; feel?: Feel }[];
   /** training stress score; missing on rides saved before it was tracked */
   tss?: number;
-  /** metres (trainer-reported speed, or estimated from power); missing on older rides */
+  /** meters (trainer-reported speed, or estimated from power); missing on older rides */
   distanceM?: number;
   /** heart rate (bpm), when a monitor was connected */
   avgHr?: number;

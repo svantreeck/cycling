@@ -44,7 +44,7 @@ const RIVERS: Partial<Record<RouteId, RiverDef>> = {
 
 /** how far the middle of the river keeps from the road (m): close enough to see the water */
 const RIVER_OFF_M = 32;
-/** where the road is high above the water it runs further out, for the bank to have room: this much per metre over DROP_M */
+/** where the road is high above the water it runs further out, for the bank to have room: this much per meter over DROP_M */
 const OUT_PER_M = 4.2;
 const DROP_M = 2.5;
 /** it swings under the road over this distance (m) */
@@ -114,7 +114,7 @@ export class River extends SidePath {
     return sideOf(this.def, d, swingM);
   }
 
-  /** half its width `s` metres along it (m) */
+  /** half its width `s` meters along it (m) */
   half(s: number) {
     return 8.6 + 1.3 * Math.sin(s / 71) + 0.6 * Math.sin(s / 29);
   }

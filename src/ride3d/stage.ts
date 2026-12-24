@@ -48,7 +48,7 @@ export class Stage<O extends StageBase = StageOpts> {
     this.fineM = o.low ? FINE_LOW_M : FINE_M;
   }
 
-  /** the spot `l` metres right of the road at distance d, `up` above it */
+  /** the spot `l` meters right of the road at distance d, `up` above it */
   side(d: number, l: number, up = 0) {
     const p = routeAt(this.o.route, d);
     return new THREE.Vector3(p.x - p.dz * l, p.y + up, p.z + p.dx * l);

@@ -20,7 +20,7 @@ export const FRONT = [
   [15.8, 0.8],
   [16.4, 1.01],
 ];
-/** a strip of it stands out from its neighbours by up to this (m) */
+/** a strip of it stands out from its neighbors by up to this (m) */
 const RAGGED_M = 1.2;
 /** how fast the streaks run down it (of their picture's height, a second) */
 const FALLING = 0.42;

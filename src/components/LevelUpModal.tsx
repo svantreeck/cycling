@@ -85,7 +85,7 @@ export function CelebrationModal() {
             <div className="muted">{t.blurb}</div>
             {t.kitColors.length > 0 && (
               <div className="swatches">
-                New kit colours:
+                New kit colors:
                 {t.kitColors.map((k) => (
                   <span key={k} className="swatch" style={{ background: k }} />
                 ))}

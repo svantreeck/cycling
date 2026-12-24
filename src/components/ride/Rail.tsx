@@ -47,7 +47,7 @@ export function Rail() {
   // "I'm done" only once the ramp itself has begun: stopping in the warm-up can't set an FTP
   const ramp = iv && isTest(iv.run.challenge) && iv.snap.step.kind === 'work';
   const cooldown = iv?.snap.status === 'cooldown';
-  const notPedalling = useGame((s) => !!s.ride && s.ride.idleMs >= IDLE_PAUSE_MS);
+  const notPedaling = useGame((s) => !!s.ride && s.ride.idleMs >= IDLE_PAUSE_MS);
   const endRide = useGame((s) => s.endRide);
   const ergNow = !iv && freeErg.on;
   return (
@@ -98,8 +98,8 @@ export function Rail() {
         <Icon name="camera" />
         <small aria-hidden="true">View</small>
       </button>
-      {/* stopped pedalling in a free ride: the obvious next step is to end it (it's also in the corner menu) */}
-      {!iv && notPedalling && (
+      {/* stopped pedaling in a free ride: the obvious next step is to end it (it's also in the corner menu) */}
+      {!iv && notPedaling && (
         <button className="rv-done end" onClick={endRide} title="End the ride and see your summary">
           End ride
         </button>

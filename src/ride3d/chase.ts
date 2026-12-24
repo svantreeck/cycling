@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { routeAt, type Route } from '../game/routes';
 import type { CameraMode } from '../settings';
 
-/** behind the rider, the view turns towards the road ahead by up to this much, however tight the corner (radians) */
+/** behind the rider, the view turns toward the road ahead by up to this much, however tight the corner (radians) */
 const MAX_LEAD = 0.1;
 /** never closer to the ground than this (m) */
 const CLEAR_M = 1.5;
@@ -17,7 +17,7 @@ export interface Shot {
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
 /**
- * What to look at from `cam`, at the height of `ahead`: past `rider`, turned a little towards `ahead`. On a gentle bend
+ * What to look at from `cam`, at the height of `ahead`: past `rider`, turned a little toward `ahead`. On a gentle bend
  * that's all but `ahead` itself; in a tight one the rider stays in the middle of the view.
  */
 export function follow(cam: THREE.Vector3, rider: THREE.Vector3, ahead: THREE.Vector3) {
@@ -28,14 +28,14 @@ export function follow(cam: THREE.Vector3, rider: THREE.Vector3, ahead: THREE.Ve
 }
 
 export function shotFor(mode: CameraMode, route: Route, heightAt: (x: number, z: number) => number, d: number): Shot {
-  /** the spot `l` metres right of the road at `dd`, `up` above it */
+  /** the spot `l` meters right of the road at `dd`, `up` above it */
   const pt = (dd: number, l: number, up: number) => {
     const p = routeAt(route, dd);
     const [x, z] = [p.x - p.dz * l, p.z + p.dx * l];
     // never inside a hill
     return new THREE.Vector3(x, Math.max(p.y + up, heightAt(x, z) + CLEAR_M), z);
   };
-  /** from behind the rider, looking up to `on` metres ahead: less round a tight corner, where that's off to the side */
+  /** from behind the rider, looking up to `on` meters ahead: less round a tight corner, where that's off to the side */
   const behind = (back: number, l: number, up: number, on: number, lookUp: number, fov: number): Shot => {
     const [a, b] = [routeAt(route, d - back), routeAt(route, d + on)];
     const straight = Math.hypot(a.x - b.x, a.z - b.z) / (back + on);

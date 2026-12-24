@@ -43,7 +43,7 @@ function slice(from: number, to: number, rings: number, grow = 1) {
   return g;
 }
 
-/** Shapes one unit tall, on y = 0 and facing +z. What's white takes each person's own colour; the rest is tinted by it. */
+/** Shapes one unit tall, on y = 0 and facing +z. What's white takes each person's own color; the rest is tinted by it. */
 function shapes() {
   const shape = (paint: (k: Kit) => void) => {
     const k = new Kit();
@@ -146,7 +146,7 @@ export class Weebles {
     for (const m of Object.values(this.parts)) m.instanceMatrix.needsUpdate = true;
   }
 
-  /** after placing all: work out where they are, for skipping them when out of view. They may stray `room` metres from there. */
+  /** after placing all: work out where they are, for skipping them when out of view. They may stray `room` meters from there. */
   settle(room: number) {
     const all = Object.values(this.parts);
     this.parts.body.computeBoundingSphere();

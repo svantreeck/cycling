@@ -18,9 +18,9 @@ import { zoneFor } from '../game/zones';
 import type { TrackPoint } from '../strava/track';
 import type { Profile, RideSummary } from './persistence';
 
-/** stopped pedalling for this long: the ride pauses, once the bike has all but stopped too */
+/** stopped pedaling for this long: the ride pauses, once the bike has all but stopped too */
 export const IDLE_PAUSE_MS = 5000;
-/** faster than this (m/s, about 7 mph), a bike whose rider isn't pedalling is coasting, not stopped */
+/** faster than this (m/s, about 7 mph), a bike whose rider isn't pedaling is coasting, not stopped */
 const COASTING_MPS = 3;
 /** a longer gap between readings (a Bluetooth hiccup) counts as this much */
 const MAX_DT_MS = 5000;
@@ -50,7 +50,7 @@ export interface LiveRide {
   /** some of its power came from the simulator */
   simulated?: boolean;
   routeId: RouteId;
-  /** metres ridden along the route (keeps growing lap after lap) */
+  /** meters ridden along the route (keeps growing lap after lap) */
   routeD: number;
   quests: QuestState;
 }
@@ -88,7 +88,7 @@ export const newRide = (routeId: RouteId, startedAt: number): LiveRide => ({
   quests: emptyQuests(),
 });
 
-/** Give the rider XP. Levelling up is something to celebrate. */
+/** Give the rider XP. Leveling up is something to celebrate. */
 export function gainXp(profile: Profile, xp: number): { profile: Profile; celebrations: Celebration[] } {
   if (xp <= 0) return { profile, celebrations: [] };
   const { state, levelsGained } = addXp(profile.levels, xp);
@@ -168,11 +168,11 @@ export function advanceRide(ride: LiveRide, profile: Profile, before: Rolling, {
 
   const zoneSec = [...ride.zoneSec];
   if (sample.power > 0) zoneSec[zoneFor(sample.power, profile.ftp).id - 1] += dt;
-  const pedalled = rideXp(sample.power, profile.ftp, dt);
+  const pedaled = rideXp(sample.power, profile.ftp, dt);
   const timed = step.records !== profile.segments;
   const recorded = timed ? { ...profile, segments: step.records } : profile;
   const quested = gainXp(recorded, step.xp);
-  const gained = gainXp(quested.profile, pedalled);
+  const gained = gainXp(quested.profile, pedaled);
   const celebrations = [...quested.celebrations, ...gained.celebrations];
 
   return {
@@ -182,7 +182,7 @@ export function advanceRide(ride: LiveRide, profile: Profile, before: Rolling, {
       ...still,
       routeD: nextD,
       quests: step.quests,
-      xp: ride.xp + step.xp + pedalled,
+      xp: ride.xp + step.xp + pedaled,
       elapsedSec,
       joules: ride.joules + sample.power * dt,
       maxPower: Math.max(ride.maxPower, sample.power),

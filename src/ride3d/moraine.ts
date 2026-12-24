@@ -4,7 +4,7 @@
  */
 import type { Route } from '../game/routes';
 
-/** the way the ice went (radians from +x towards +z) */
+/** the way the ice went (radians from +x toward +z) */
 const ICE_WAY = 0.62;
 /** there's room for one drumlin in every so much ground: along the ice's way, and across it (m) */
 const CELL_L = 400;

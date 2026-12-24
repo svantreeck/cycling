@@ -1,8 +1,8 @@
 /**
  * Your ride, painted on the road.
  *
- * - Ahead of you: climbs and descents in the colours of their gradient, with arrows on the climbs. Flat road is left as it
- *   is, so there's only something to see when there's something coming. The road is all but bare by your wheels and the colour builds
+ * - Ahead of you: climbs and descents in the colors of their gradient, with arrows on the climbs. Flat road is left as it
+ *   is, so there's only something to see when there's something coming. The road is all but bare by your wheels and the color builds
  *   up further on, where it tells you something you can't feel yet.
  * - Along both edges: a workout's steps to come.
  * - Behind your wheel: a block for each power zone, which light up as you push harder. The one to aim for is outlined.
@@ -26,7 +26,7 @@ const LEAD_M = 16;
 const EDGE_M = 0.55;
 /** pieces no longer than this follow the road round a bend (m) */
 const PIECE_M = 4;
-/** an arrow every this many metres on climbs of 2% and up, out to where they'd run together; how long, how wide to each side and how thick (m) */
+/** an arrow every this many meters on climbs of 2% and up, out to where they'd run together; how long, how wide to each side and how thick (m) */
 const ARROW = { every: 12, to: 170, grade: 2, long: 4, half: 1.83, thick: 0.17 };
 /** the blocks start this far behind the rider and reach this far to each side (m) */
 const BLOCKS = { back: 1.45, half: 1.25 };
@@ -38,7 +38,7 @@ const MAX_QUADS = 1500;
 
 const ramp = (x: number, from: number, to: number) => Math.min(1, Math.max(0, (x - from) / (to - from)));
 
-/** How strongly the gradient is painted `ahead` metres in front of the rider, before STRENGTH: next to nothing by your wheels. */
+/** How strongly the gradient is painted `ahead` meters in front of the rider, before STRENGTH: next to nothing by your wheels. */
 const build = (ahead: number) => 0.12 + 1.23 * ramp(ahead, 8, 78);
 /** everything starts just in front of the wheel, and ends before the end of what's known */
 const fade = (ahead: number) => ramp(ahead, 2, 8) * ramp(AHEAD_M - ahead, 0, 120);
@@ -105,7 +105,7 @@ export class RoadPaint {
     this.road = new THREE.Color(roadColor);
   }
 
-  /** `inLight`: is it mixed with the road as light (the effects' buffer), rather than as colours on the screen? */
+  /** `inLight`: is it mixed with the road as light (the effects' buffer), rather than as colors on the screen? */
   update(dt: number, s: PaintState, inLight: boolean) {
     this.quads = 0;
     const { d } = s;
@@ -154,7 +154,7 @@ export class RoadPaint {
     for (const l of [-half - w, half]) this.quad(from, to, l, l + w, '#ffffff', 1, 1, inLight);
   }
 
-  /** A strip along the road, as strong as `at` says so far ahead of the rider, from `near` metres in front of them. */
+  /** A strip along the road, as strong as `at` says so far ahead of the rider, from `near` meters in front of them. */
   private strip(d: number, from: number, to: number, l0: number, l1: number, color: string, at: (ahead: number) => number, inLight: boolean, near = 2) {
     // the pieces' ends stay put on the road as you ride
     const { stepM } = this.route;
@@ -206,7 +206,7 @@ export class RoadPaint {
 
 const TABLE = 64;
 
-/** For paint of colour `c` on the road, at each of TABLE + 1 strengths as mixed on the screen: how strong is that as light? */
+/** For paint of color `c` on the road, at each of TABLE + 1 strengths as mixed on the screen: how strong is that as light? */
 function lightTable(road: THREE.Color, c: THREE.Color) {
   const [from, to] = [road.toArray(), c.toArray()];
   const [r, k] = [road.clone().convertLinearToSRGB(), c.clone().convertLinearToSRGB()];

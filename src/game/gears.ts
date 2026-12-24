@@ -39,7 +39,7 @@ export const clampGear = (g: number) => Math.min(GEAR_COUNT, Math.max(1, Math.ro
 export const gearRatio = (g: number) => GEAR_STEP ** (clampGear(g) - DEFAULT_GEAR);
 
 /**
- * Grade (percent, 0.1 resolution) to send the trainer so that pedalling at `trainerKph` costs what `gear` would cost
+ * Grade (percent, 0.1 resolution) to send the trainer so that pedaling at `trainerKph` costs what `gear` would cost
  * on a road of `roadGradePct`. Resistance force on the trainer: m·g·(crr + grade) + cw·v². Power needed in the
  * virtual gear at road speed k·v: (m·g·(crr + road grade) + cw·(k·v)²)·k·v, which the rider delivers at the
  * trainer's speed v.

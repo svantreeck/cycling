@@ -82,12 +82,12 @@ export class MockTrainer implements Trainer {
       ? Math.min(1, this.fatigueLevel + dtS / 20)
       : Math.max(0, this.fatigueLevel - dtS / 10);
 
-    const pedalling = this.ergTarget != null ? this.riderPower > 0 || this.riderCadence > 0 : this.riderPower > 0;
-    let cadence = pedalling ? this.riderCadence * (1 - 0.6 * this.fatigueLevel) : 0;
+    const pedaling = this.ergTarget != null ? this.riderPower > 0 || this.riderCadence > 0 : this.riderPower > 0;
+    let cadence = pedaling ? this.riderCadence * (1 - 0.6 * this.fatigueLevel) : 0;
     // In free ride a steeper (virtual) grade means more watts for the same effort.
     let target = this.ergTarget ?? Math.round(this.riderPower * Math.max(0.4, 1 + 0.07 * this.gradePct));
     if (this.ergTarget != null && cadence < 30) target = 0; // can't turn the pedals
-    if (!pedalling) target = 0;
+    if (!pedaling) target = 0;
 
     // First-order lag so power doesn't jump instantly.
     this.smoothedPower += (target - this.smoothedPower) * Math.min(1, dtS / 1.5);

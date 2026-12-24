@@ -1,4 +1,4 @@
-import { pedallingAt } from '../ble/trainer';
+import { pedalingAt } from '../ble/trainer';
 import { fmtDur, isTest, type Challenge, type Step } from './challenges';
 
 /** One reading from the trainer. */
@@ -39,7 +39,7 @@ export interface RunSnapshot {
   ruleLabel: string;
   /** ramp test only: seconds cadence has been below the crack threshold */
   crackSec: number;
-  /** workouts only: the clock is stopped (rider stopped pedalling, or paused it) */
+  /** workouts only: the clock is stopped (rider stopped pedaling, or paused it) */
   paused: boolean;
   /** workouts only: the rider paused it from a controller or the screen */
   manualPause: boolean;
@@ -260,8 +260,8 @@ export class ChallengeRun {
     this.lastT = sample.t;
     if (dt === 0) return cmds;
 
-    // Workouts can't be failed: stopping pedalling (or pausing) just stops the clock.
-    this.paused = !isTest(this.challenge) && (this.manualPause || !pedallingAt(sample, PAUSE_CADENCE));
+    // Workouts can't be failed: stopping pedaling (or pausing) just stops the clock.
+    this.paused = !isTest(this.challenge) && (this.manualPause || !pedalingAt(sample, PAUSE_CADENCE));
     if (this.paused) return cmds;
 
     const step = this.currentStep;
@@ -356,7 +356,7 @@ export class ChallengeRun {
   private trackRamp(sample: Reading, dt: number) {
     // without a cadence, the power falling well short of the target says the same
     const target = this.targetWatts(this.currentStep.targetPctFtp ?? 0);
-    this.lowCadenceMs = pedallingAt(sample, CRACK_CADENCE, target / 2) ? 0 : this.lowCadenceMs + dt;
+    this.lowCadenceMs = pedalingAt(sample, CRACK_CADENCE, target / 2) ? 0 : this.lowCadenceMs + dt;
     if (this.lowCadenceMs >= CRACK_SEC * 1000) return this.endRamp('You cracked. Nice work.', true);
     this.pts.push({ t: sample.t, power: sample.power, dt });
     const avg = this.rollingAvg(FTP_WINDOW_SEC);
@@ -441,5 +441,5 @@ export class ChallengeRun {
   }
 }
 
-/** Steps that count towards the result (warm-ups and cool-downs don't). */
+/** Steps that count toward the result (warm-ups and cool-downs don't). */
 const isScored = (s: Step) => s.kind === 'work' || s.kind === 'rest' || s.kind === 'effort';

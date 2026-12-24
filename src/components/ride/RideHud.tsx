@@ -1,5 +1,5 @@
 /**
- * Everything drawn over the 3D scene during a ride: the power readout in the centre, the quest log, the character
+ * Everything drawn over the 3D scene during a ride: the power readout in the center, the quest log, the character
  * sheet with the road ahead, the minimap, the control rail and the corner menu.
  */
 import { useEffect } from 'react';
@@ -11,7 +11,7 @@ import { CharacterSheet } from './CharacterSheet';
 import { CornerMenu } from './CornerMenu';
 import { FrameRate } from './FrameRate';
 import { MiniMap } from './parts';
-import { PowerCentre } from './PowerCentre';
+import { PowerCenter } from './PowerCenter';
 import { QuestLog } from './QuestLog';
 import { QuestToasts } from './QuestToasts';
 import { Rail } from './Rail';
@@ -39,7 +39,7 @@ export function RideHud() {
       )}
       <div className="rv-top">
         <QuestLog route={route} />
-        <PowerCentre />
+        <PowerCenter />
       </div>
       <CharacterSheet route={route} />
       <div className="rv-panel rv-map">

@@ -282,7 +282,7 @@ export function createDeviceSlice(set: SetState, get: GetState, { link, toast, o
 
       const trainerTask = async () => {
         if (!remembered.trainer || get().trainer) return;
-        const dev = await find('trainer', remembered.trainer, (n) => `Looking for ${n}… switch it on or start pedalling.`, TRAINER_WAIT_MS);
+        const dev = await find('trainer', remembered.trainer, (n) => `Looking for ${n}… switch it on or start pedaling.`, TRAINER_WAIT_MS);
         status({ trainer: undefined });
         if (dev && !get().trainer) await attachTrainer(new BluetoothTrainer({ device: dev }), true);
       };

@@ -3,7 +3,7 @@ import { useGame } from '../../store/gameStore';
 import { Icon } from './parts';
 import { useRunPosition } from './useRunPosition';
 
-/** The current step's how-to (First Spin, the ramp test's warm-up), bottom centre. Hide closes tips for the ride. */
+/** The current step's how-to (First Spin, the ramp test's warm-up), bottom center. Hide closes tips for the ride. */
 export function StepTip() {
   const iv = useRunPosition();
   const rideId = useGame((s) => s.ride?.startedAt);

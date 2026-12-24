@@ -1,4 +1,4 @@
-/** Boats: sails out on the lake, the harbour with its jetties and lighthouse, and the steamer. */
+/** Boats: sails out on the lake, the harbor with its jetties and lighthouse, and the steamer. */
 import * as THREE from 'three';
 import { FALLS, lakeD, SQUARE } from '../../game/lakeLoop';
 import { routeAt } from '../../game/routes';
@@ -7,7 +7,7 @@ import type { Stage } from '../stage';
 
 export const HULLS = ['#ffffff', '#2f5f8a', '#b8432f', '#f1e6cc', '#3f7a68', '#7a4a32', '#e8b23a'];
 const SAILS = ['#d9483b', '#e8b23a', '#2f7fb0', '#e07a4a', '#2fb0a8'];
-/** a hull narrowing towards its keel */
+/** a hull narrowing toward its keel */
 const HULL = new THREE.CylinderGeometry(0.5, 0.3, 1, 6).translate(0, 0.5, 0);
 /** the wind: which way the boats under sail are heading, give or take */
 const HEADING = 0.6;
@@ -35,7 +35,7 @@ export interface BoatSpec {
   sail?: string;
 }
 
-/** A sailing boat, bow towards +z. */
+/** A sailing boat, bow toward +z. */
 export function boat(k: Kit, { x, y, z, ry, long, hull, sail }: BoatSpec) {
   k.push(x, y, z, ry);
   k.add(HULL, hull, { y: 0.35, z: -long / 2, rx: Math.PI / 2, sx: long * 0.34, sy: long, sz: long * 0.2 });
@@ -59,7 +59,7 @@ export function buildBoats(stage: Stage) {
   const rand = rng(307);
   const y = lake.level;
   const k = new Kit();
-  // all over the lake, more of them towards the shore, but not by the falls or in the harbour
+  // all over the lake, more of them toward the shore, but not by the falls or in the harbor
   for (let i = 0, n = 0; i < 900 && n < 70; i++) {
     const [sx, sz] = pick(rand, lake.shoreline);
     const u = 0.1 + rand() ** 1.4 * 0.85;
@@ -69,7 +69,7 @@ export function buildBoats(stage: Stage) {
     sailingBoat(k, rand, at);
   }
 
-  // jetties along the harbour street, with boats moored to them
+  // jetties along the harbor street, with boats moored to them
   const lakeward = (d: number) => {
     const p = routeAt(route, d);
     return Math.atan2(-p.dz, p.dx);

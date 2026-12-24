@@ -55,7 +55,7 @@ export async function requestDeviceCompat(attempts: RequestDeviceOptions[]): Pro
       return await navigator.bluetooth.requestDevice(opts);
     } catch (e) {
       last = e;
-      // NotFoundError = user cancelled / nothing chosen: don't re-prompt.
+      // NotFoundError = user canceled / nothing chosen: don't re-prompt.
       if (!(e instanceof TypeError)) throw e;
     }
   }

@@ -1,7 +1,7 @@
 /**
  * The trees: pines, slim spruces, round broadleaf trees and white-trunked birches, in a mix that suits each route.
  *
- * There are thousands along a loop, so each shape is modelled twice, full and simple, and drawn instanced. As the
+ * There are thousands along a loop, so each shape is modeled twice, full and simple, and drawn instanced. As the
  * camera moves on, trees swap between the two at FULL_M (Forest.update), beyond the reach of the shadows, so only the
  * full ones need to cast any.
  */
@@ -36,7 +36,7 @@ export const WOODS: Record<RouteId, Wood[]> = {
     { kind: 'pine', share: 28, colors: ['#2f6b3a', '#3c7f43', '#2a5e44'] },
     { kind: 'spruce', share: 20, colors: ['#2a5e44', '#2f6b3a'] },
   ],
-  // the highlands: full autumn colour among dark evergreens
+  // the highlands: full autumn color among dark evergreens
   emberwood: [
     { kind: 'broadleaf', share: 48, colors: ['#c8612f', '#d98c2b', '#a8432c', '#8f2f24', '#e0a03a'] },
     { kind: 'birch', share: 12, colors: ['#e0a03a', '#d98c2b'] },
@@ -89,7 +89,7 @@ export const isEvergreen = (kind: TreeKind) => kind === 'pine' || kind === 'spru
 const SHRINK_TO = 0.55;
 /** the gap left between them (m) */
 const APART_M = 0.4;
-/** more than two trees' branches reach together, so any that could touch are in neighbouring squares (m) */
+/** more than two trees' branches reach together, so any that could touch are in neighboring squares (m) */
 const SQUARE_M = 16;
 
 /**
@@ -121,7 +121,7 @@ export class Thicket {
 // ------------------------------------------------------------------ shapes
 
 type Vec = [number, number, number];
-/** a vertex colour: a grey for crowns (it tints the tree's own colour), or red, green and blue */
+/** a vertex color: a gray for crowns (it tints the tree's own color), or red, green and blue */
 type Shade = number | Vec;
 
 const BARK: Vec = [0.105, 0.05, 0.028];

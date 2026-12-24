@@ -3,7 +3,7 @@
  *
  * The road is one closed strip, so a lap runs straight into the next with nothing to line up. The ground is a
  * heightfield from terrain.ts, cut into tiles so the GPU skips what's off screen. Background mountains stand outside
- * the modelled ground, so they can never rise through the road.
+ * the modeled ground, so they can never rise through the road.
  */
 import * as THREE from 'three';
 import { SunLight } from 'three/addons/lights/SunLight.js';
@@ -49,7 +49,7 @@ import type { GradeSeg, GuideSeg } from './guide';
  * the lake flickered with the ground under it.
  */
 const NEAR_M = 0.6;
-/** how far from the camera shadows reach; they fade in over the last few metres, too far off to notice */
+/** how far from the camera shadows reach; they fade in over the last few meters, too far off to notice */
 const SHADOW_FAR_M = 200;
 /** each of the two shadow maps is this many pixels square */
 const SHADOW_MAP_PX = 2048;
@@ -223,7 +223,7 @@ export class World {
   /**
    * Draw the whole lap once, unseen. The first time anything is drawn, its shape goes to the graphics card and its
    * shaders are fitted to how it's drawn, or in Firefox compiled at all, which would hold up the ride wherever new
-   * things come into view. No time passes, so everything is where it was afterwards.
+   * things come into view. No time passes, so everything is where it was afterward.
    */
   private async lookRound(progress: Progress, stopped: () => boolean) {
     const { lengthM } = this.route;
@@ -380,7 +380,7 @@ export class World {
     renderer.setRenderTarget(was);
   }
 
-  /** world position `l` metres to the right of the road at distance d, `up` above the road surface */
+  /** world position `l` meters to the right of the road at distance d, `up` above the road surface */
   private side(d: number, l: number, up = 0) {
     const p = routeAt(this.route, d);
     return new THREE.Vector3(p.x - p.dz * l, p.y + up, p.z + p.dx * l);
@@ -401,7 +401,7 @@ export class World {
     const mat = this.groundMat(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }));
     /** the ground's height at a point of the grid, or the nearest to it */
     const high = (i: number, j: number) => heights[Math.max(0, Math.min(rows - 1, j)) * cols + Math.max(0, Math.min(cols - 1, i))];
-    // each point's colour, for the finer cells to take theirs from
+    // each point's color, for the finer cells to take theirs from
     const shades = new Float32Array(grid.fine.size ? cols * rows * 3 : 0);
     const TILE = 48;
     const c = new THREE.Color();
@@ -458,9 +458,9 @@ export class World {
   }
 
   /**
-   * The finer ground along a river or a lake, or on a mountain's steep places: each small triangle takes the colour of the big one it's part of, so the
+   * The finer ground along a river or a lake, or on a mountain's steep places: each small triangle takes the color of the big one it's part of, so the
    * fields carry on across it, but for the lush grass beside the water, bare rock on cliffs, and sand. The shore and the
-   * bed are coloured by height (meadow.ts, shoreline).
+   * bed are colored by height (meadow.ts, shoreline).
    */
   private *buildBanks(shades: Float32Array): Steps {
     const g = this.grid;
@@ -488,7 +488,7 @@ export class World {
           for (const tri of [[at(a, b), at(a, b + 1), at(a + 1, b)], [at(a + 1, b), at(a, b + 1), at(a + 1, b + 1)]]) {
             const [x, , z] = [0, 1, 2].map((k) => (tri[0][k] + tri[1][k] + tri[2][k]) / 3);
             const inside = (x - g.minX) / g.step - ci + (z - g.minZ) / g.step - cj > 1;
-            // the big triangle's colour is its last corner's (meadow.ts, crisp)
+            // the big triangle's color is its last corner's (meadow.ts, crisp)
             c.fromArray(shades, (cell + 1 + (inside ? g.cols : 0)) * 3);
             const water = this.terrain.water(x, z);
             if (lake?.isSand(x, z)) c.copy(pick(rand, sand));
@@ -541,7 +541,7 @@ export class World {
     return g;
   }
 
-  /** is the road on a bridge at d, give or take `margin` metres? */
+  /** is the road on a bridge at d, give or take `margin` meters? */
   private onBridge(d: number, margin = 0) {
     return this.terrain.bridges.some(([a, b]) => d > a - margin && d < b + margin);
   }
@@ -582,7 +582,7 @@ export class World {
     this.show(road);
     const lineMat = new THREE.MeshBasicMaterial({ color: t.line, side: THREE.DoubleSide });
     this.show(new THREE.Mesh(this.loopStrip(3.1, 3.25, 0.08), lineMat), new THREE.Mesh(this.loopStrip(-3.25, -3.1, 0.08), lineMat));
-    // centre dashes in one geometry (one draw call)
+    // center dashes in one geometry (one draw call)
     const pos: number[] = [];
     const L = this.route.lengthM;
     for (let d = 0; d < L - 6; d += 12) {
@@ -595,7 +595,7 @@ export class World {
     if (this.alpine) this.buildLeaves();
   }
 
-  /** The shoulders' colours: a little of the grass here and there. */
+  /** The shoulders' colors: a little of the grass here and there. */
   private shoulderColors(pos: THREE.BufferAttribute) {
     const [base, grass, patch] = [this.look.shoulder, this.look.grass, this.look.patch].map((x) => new THREE.Color(x));
     const rand = rng(31);
@@ -770,7 +770,7 @@ export class World {
     this.show(rocks);
   }
 
-  /** A sprint on the road: a green start line, green edge lines through it, and a chequered finish line. */
+  /** A sprint on the road: a green start line, green edge lines through it, and a checkered finish line. */
   private buildSprintPaint() {
     const pos: number[] = [];
     const col: number[] = [];
@@ -831,7 +831,7 @@ export class World {
     this.camera.updateProjectionMatrix();
   }
 
-  /** Swap the rider for a new kit colour or tier (a level-up mid-ride), without rebuilding the world. */
+  /** Swap the rider for a new kit color or tier (a level-up mid-ride), without rebuilding the world. */
   setRider(kitColor: string, level: number) {
     if (kitColor === this.opts.kitColor && level === this.opts.level) return;
     this.opts = { ...this.opts, kitColor, level };

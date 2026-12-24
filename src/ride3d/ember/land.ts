@@ -20,7 +20,7 @@ const GORGE_SIDE = 1.25;
 /** the waterfall at the head of it: how far up from the road, and how high (m) */
 export const FALL_UP_M = 62;
 export const FALL_HIGH_M = 22;
-/** the stream drops this much for each metre along it */
+/** the stream drops this much for each meter along it */
 const STREAM_SLOPE = 0.16;
 /** the gorge ends this far up from the road and down from it (m) */
 const GORGE_UP_M = 330;
@@ -89,7 +89,7 @@ export class EmberLand {
     return { x: x + dx * along + dz * up, z: z + dz * along - dx * up };
   }
 
-  /** the middle of the stream `up` metres from the road, along the road from the middle of the bridge */
+  /** the middle of the stream `up` meters from the road, along the road from the middle of the bridge */
   streamBend(up: number) {
     return 14 * Math.sin(up / 60) * smooth((Math.abs(up) - 15) / 60);
   }
@@ -109,7 +109,7 @@ export class EmberLand {
     return { x: x + dx * along - dz * out, z: z + dz * along + dx * out };
   }
 
-  /** how high the ski slope is, `up` metres from the road */
+  /** how high the ski slope is, `up` meters from the road */
   pisteY(up: number) {
     const over = Math.max(0, up - PISTE.foot);
     // easing out of the flat at the bottom
@@ -128,7 +128,7 @@ export class EmberLand {
     return Math.hypot(Math.max(0, Math.abs(along) - VILLAGE_HALF_M), Math.max(0, Math.abs(out) - VILLAGE_WIDE_M));
   }
 
-  /** the slope a set of switchbacks climbs, and `margin` metres round it */
+  /** the slope a set of switchbacks climbs, and `margin` meters round it */
   isZigzag(x: number, z: number, margin = 0) {
     return [LOWER, UPPER].some((s) => this.inSwitchbacks(s, x, z, margin));
   }

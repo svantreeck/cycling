@@ -1,4 +1,4 @@
-/** The houses of the harbour town, and the guest houses across the road from the beach. */
+/** The houses of the harbor town, and the guest houses across the road from the beach. */
 import { BOX, Kit, pick, PRISM, type Col } from '../kit';
 
 export const TOWN_WALLS = ['#e9c38f', '#dc8f6d', '#efe3cc', '#a9bfc0', '#d3a5a0', '#e6bd5e', '#f1d9b2', '#b9c79a', '#e2a583'];

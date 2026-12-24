@@ -17,14 +17,14 @@ export interface AvatarTier {
   minLevel: number;
   title: string;
   unlocks: CosmeticLayer[];
-  /** kit colours unlocked at this tier */
+  /** kit colors unlocked at this tier */
   kitColors: string[];
   blurb: string;
 }
 
 export const AVATAR_TIERS: AvatarTier[] = [
   { minLevel: 1, title: 'Rookie', unlocks: [], kitColors: ['#95a5a6'], blurb: 'A basic bike and a plain kit. You have to start somewhere.' },
-  { minLevel: 5, title: 'Domestique', unlocks: ['helmet', 'teamKit'], kitColors: ['#2980b9', '#27ae60'], blurb: 'Team colours and a proper helmet.' },
+  { minLevel: 5, title: 'Domestique', unlocks: ['helmet', 'teamKit'], kitColors: ['#2980b9', '#27ae60'], blurb: 'Team colors and a proper helmet.' },
   { minLevel: 10, title: 'Rouleur', unlocks: ['aeroHelmet', 'deepWheels'], kitColors: ['#c0392b', '#16a085'], blurb: 'Aero helmet and deep-section carbon wheels.' },
   { minLevel: 15, title: 'Climber', unlocks: ['polkaDot', 'sunglasses'], kitColors: ['#ffffff'], blurb: 'Polka-dot kit and shades.' },
   { minLevel: 20, title: 'Sprinter', unlocks: ['ttBike', 'speedLines'], kitColors: ['#2ecc71', '#8e44ad'], blurb: 'Carbon TT bike with a disc wheel.' },

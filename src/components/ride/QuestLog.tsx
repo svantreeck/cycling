@@ -13,14 +13,14 @@ import { useRunPosition } from './useRunPosition';
 /** how long a quest you've just done something for stays lit (ms) */
 const FLASH_MS = 2600;
 
-type Done = Exclude<QuestNotice, { kind: 'segmentStart' | 'segmentCancelled' }>;
+type Done = Exclude<QuestNotice, { kind: 'segmentStart' | 'segmentCanceled' }>;
 type Finish = Extract<QuestNotice, { kind: 'segmentFinish' }>;
 
 /** What was just finished: the latest event `of` picks out, for as long as its quest is lit. */
 function useJustDone<T extends Done>(of: (e: Done) => e is T): T | null {
   const feed = useGame((s) => s.questFeed);
   const [, over] = useState(0);
-  const last = feed.filter((e): e is T => e.kind !== 'segmentStart' && e.kind !== 'segmentCancelled' && of(e)).at(-1);
+  const last = feed.filter((e): e is T => e.kind !== 'segmentStart' && e.kind !== 'segmentCanceled' && of(e)).at(-1);
   const at = last?.at;
   useEffect(() => {
     if (at == null) return;

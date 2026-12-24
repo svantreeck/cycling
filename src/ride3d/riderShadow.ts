@@ -10,7 +10,7 @@ export const REACH_M = 1.45;
 export const MIDDLE_M = 1;
 /** 3 mm to a pixel */
 const SIZE_PX = 1024;
-/** the sun isn't a point, so the further a shadow falls the softer it gets: by this much a metre */
+/** the sun isn't a point, so the further a shadow falls the softer it gets: by this much a meter */
 const SOFTER = 0.006;
 /** past here it fades out (m): nothing says what's in between, such as the deck of a bridge */
 const FADE_M = [12, 18];

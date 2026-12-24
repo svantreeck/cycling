@@ -2,7 +2,7 @@
  * The ground around a route: a height for any point on the map.
  *
  * Near the road the ground sits just under it. Further out, hills grow with the distance from the road, rising into
- * mountains a kilometre away. Far from the road, the base height blends the heights of the nearby road (so the
+ * mountains a kilometer away. Far from the road, the base height blends the heights of the nearby road (so the
  * middle of a loop doesn't jump between a summit on one side and a valley on the other).
  */
 import { routeAt, type Route } from '../game/routes';
@@ -31,7 +31,7 @@ const BASE_TO = 110;
 export const ROAD_DIP_M = 1.2;
 export const DIP_FULL_M = 14;
 const DIP_END_M = 34;
-/** how far past the loop the ground is modelled, before it flattens into the plain */
+/** how far past the loop the ground is modeled, before it flattens into the plain */
 export const MARGIN_M = 1300;
 /** a pond's level shore, before its bank eases back into the ground around (wider than the coarsest mesh's cells) */
 export const POND_SHORE_M = 12;
@@ -84,7 +84,7 @@ export interface Basin {
 }
 
 export interface Nearest {
-  /** distance to the road centre line (m) */
+  /** distance to the road center line (m) */
   dist: number;
   /** the road's height there */
   roadY: number;
@@ -95,7 +95,7 @@ export class Terrain {
   readonly maxX: number;
   readonly minZ: number;
   readonly maxZ: number;
-  /** height of the plain beyond the modelled area */
+  /** height of the plain beyond the modeled area */
   readonly plainY: number;
   private hash = new Map<number, number[]>();
   /** the road's points in a cell and the three around it each way, worked out when first asked for */
@@ -261,7 +261,7 @@ export class Terrain {
       }
     }
     if (bi < 0 || best > (CELL * 3) ** 2) return far;
-    // refine between the nearest sample and its neighbours, so the distance is to the road line, not its samples
+    // refine between the nearest sample and its neighbors, so the distance is to the road line, not its samples
     const n = xs.length;
     let dist = Math.sqrt(best);
     let roadY = ys[bi];
@@ -419,21 +419,21 @@ export class Terrain {
   }
 
   private groundAt(x: number, z: number, { dist, roadY } = this.nearest(x, z)): number {
-    // near the road, follow it exactly; further out, drift towards the blend of the road's heights nearby, all the way
+    // near the road, follow it exactly; further out, drift toward the blend of the road's heights nearby, all the way
     // before the exact nearest-road search ends (BASE_TO < 120 m)
     const blend = smooth((dist - BASE_FROM) / (BASE_TO - BASE_FROM));
     const base = blend > 0 ? roadY + (this.coarse(this.coarseBase, x, z) - roadY) * blend : roadY;
     // The ground mesh's triangles are wider than the road, so one can join the verges on both sides across it: the
     // ground dips under and beside the road (the verge strips in world.ts slope down to meet it) so none can poke up.
     const dip = -ROAD_DIP_M * (1 - smooth((dist - DIP_FULL_M) / (DIP_END_M - DIP_FULL_M)));
-    // hills: gentle beside the road, mountains a kilometre out
+    // hills: gentle beside the road, mountains a kilometer out
     const from = dist - this.corridor(x, z, dist);
     const amp = smooth((from - 10) / 160) * Math.min(300, 18 + from * 0.22);
     // the region's character shows far from the road; near it every route is the same gentle verge
     const scale = 1 + (this.route.def.scenery.hills - 1) * smooth((dist - 300) / 600);
     const hills = (this.ember?.hills(x, z) ?? this.moraine?.hills ?? 1) * amp * scale * (0.55 + 0.45 * fbm(x, z));
     const h = base + dip + hills + (this.moraine ? this.moraine.drumlins(x, z) * smooth((from - 60) / 110) : 0);
-    // past the loop, settle onto the plain so the modelled area has no edge
+    // past the loop, settle onto the plain so the modeled area has no edge
     const edge = Math.min(x - this.minX, this.maxX - x, z - this.minZ, this.maxZ - z);
     const keep = smooth(edge / 500);
     return this.plainY + (h - this.plainY) * keep;
@@ -453,7 +453,7 @@ export interface TerrainGrid {
   cols: number;
   rows: number;
   heights: Float32Array;
-  /** distance from each point to the road, for colouring */
+  /** distance from each point to the road, for coloring */
   dists: Float32Array;
   /**
    * Cells drawn finer, by `j * cols + i`: each split into FINE × FINE smaller ones, with the heights of all their
@@ -538,7 +538,7 @@ export interface Peak {
 }
 
 /**
- * Where the far peaks stand: in a ring wholly outside the modelled ground, so none can reach the road (a cone beside
+ * Where the far peaks stand: in a ring wholly outside the modeled ground, so none can reach the road (a cone beside
  * a bend once rose through it in the prototype).
  */
 export function peaksFor(t: Terrain, rand: () => number, count = 40): Peak[] {
@@ -550,7 +550,7 @@ export function peaksFor(t: Terrain, rand: () => number, count = 40): Peak[] {
     const ang = rand() * Math.PI * 2;
     const height = 380 + rand() * 520;
     const radius = height * (0.9 + rand() * 0.6);
-    // the modelled square fits inside a circle of radius half·√2; the cone's base stays outside that
+    // the modeled square fits inside a circle of radius half·√2; the cone's base stays outside that
     const dist = half * Math.SQRT2 + radius + 100 + rand() * 1200;
     out.push({ x: cx + Math.cos(ang) * dist, z: cz + Math.sin(ang) * dist, radius, height });
   }

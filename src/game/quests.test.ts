@@ -11,7 +11,7 @@ const none = (): SegmentRecords => ({});
 const { climb, sprint } = SEGMENT_KINDS;
 const isFinish = (e: QuestEvent) => e.kind === 'segmentFinish';
 
-/** Ride from `from` to `to` metres at a steady `mps`, in 10 m steps, at `power` watts. */
+/** Ride from `from` to `to` meters at a steady `mps`, in 10 m steps, at `power` watts. */
 function ride(from: number, to: number, mps = 5, quests = emptyQuests(), records = none(), today = '2026-12-17', route: Route = ember, power = 250) {
   let q: QuestState = quests;
   let recs = records;
@@ -77,7 +77,7 @@ describe('route quests', () => {
     const up = ride(peak.startM - 50, peak.startM + 1000);
     expect(up.q.attempt?.id).toBe(peak.id);
     const paused = pauseQuests(ember, up.q);
-    expect(paused.events[0]).toMatchObject({ kind: 'segmentCancelled', segKind: 'climb' });
+    expect(paused.events[0]).toMatchObject({ kind: 'segmentCanceled', segKind: 'climb' });
     const rest = ride(peak.startM + 1000, peak.endM + 50, 4, paused.quests);
     expect(rest.events.some(isFinish)).toBe(false);
   });
@@ -150,7 +150,7 @@ describe('sprints', () => {
   it('a pause cancels a sprint', () => {
     const half = ride(dash.startM - 20, dash.startM + 100, 12, emptyQuests(), none(), '2026-12-17', valley);
     expect(half.q.attempt).toMatchObject({ id: dash.id });
-    expect(pauseQuests(valley, half.q).events[0]).toMatchObject({ kind: 'segmentCancelled', segKind: 'sprint', segId: dash.id });
+    expect(pauseQuests(valley, half.q).events[0]).toMatchObject({ kind: 'segmentCanceled', segKind: 'sprint', segId: dash.id });
   });
 });
 

@@ -19,7 +19,7 @@ describe('road speed physics', () => {
     expect(small).toBeGreaterThan(steadySpeed(200, ref));
   });
 
-  it('speed builds towards the steady speed rather than jumping to it', () => {
+  it('speed builds toward the steady speed rather than jumping to it', () => {
     let v = 0;
     v = stepSpeed(v, 200, 1, ref);
     expect(kph(v)).toBeGreaterThan(3);
@@ -42,7 +42,7 @@ describe('road speed physics', () => {
     expect(vh).toBeGreaterThan(vl);
   });
 
-  it('eventually stops when not pedalling', () => {
+  it('eventually stops when not pedaling', () => {
     let v = steadySpeed(200, ref);
     for (let s = 0; s < 600; s++) v = stepSpeed(v, 0, 1, ref);
     expect(v).toBe(0);

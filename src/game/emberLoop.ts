@@ -101,7 +101,7 @@ export const SWITCHBACKS_AT = [LOWER, UPPER].map((s) => [emberD(s.x, s.z), ember
 
 /** by distance along the loop (m) */
 export const EMBER_AT = { foot: FOOT_D, top: FOOT_D + CLIMB_M, sprint: Math.floor(EMBER_LINE.lengthM / 50) * 50 - 600 };
-/** the boards up the climb that count down the kilometres to the top, by how many are left */
+/** the boards up the climb that count down the kilometers to the top, by how many are left */
 export const KM_BOARDS = [5, 4, 3, 2, 1].map((left) => ({ left, d: EMBER_AT.top - left * 1000 }));
 
 /** past the top the road is level through the village for this long, and it's all downhill from there to the valley (m) */

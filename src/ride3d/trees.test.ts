@@ -18,7 +18,7 @@ function drawn(f: Forest) {
       mesh.getMatrixAt(i, m);
       mesh.getColorAt(i, c);
       const x = m.elements[12];
-      // it kept its own colour wherever it was moved to
+      // it kept its own color wherever it was moved to
       expect(c.r).toBeCloseTo(x / 5 / 400, 5);
       out[mesh.castShadow ? 'full' : 'simple'].push(x);
     }

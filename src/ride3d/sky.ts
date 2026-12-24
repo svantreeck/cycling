@@ -1,5 +1,5 @@
 /**
- * The sky: its colours from the horizon up, the sun with its glow, and the clouds (clouds.ts). It's one shape drawn around
+ * The sky: its colors from the horizon up, the sun with its glow, and the clouds (clouds.ts). It's one shape drawn around
  * the camera after everything solid, so only the pixels that show it cost anything.
  */
 import * as THREE from 'three';
@@ -11,13 +11,13 @@ import { pictureOf } from './shaders';
 
 const RAD = Math.PI / 180;
 
-/** The direction of a point in the sky, `az` degrees round from +z towards +x and `el` up from the horizon. */
+/** The direction of a point in the sky, `az` degrees round from +z toward +x and `el` up from the horizon. */
 export const skyDir = (az: number, el: number) => new THREE.Vector3(Math.sin(az * RAD) * Math.cos(el * RAD), Math.sin(el * RAD), Math.cos(az * RAD) * Math.cos(el * RAD));
 
 /** the sun from its middle to its edge (degrees): several times life size, as painters do */
 export const SUN_R = 1.5;
 
-/** the sky without its clouds or the sun itself, for any shader: the colours from the horizon up, and the glow round the sun */
+/** the sky without its clouds or the sun itself, for any shader: the colors from the horizon up, and the glow round the sun */
 export const SKY_AT = /* glsl */ `
 uniform vec3 uTop, uMid, uHorizon, uSunDir, uSun;
 uniform float uSunGlow;

@@ -121,7 +121,7 @@ export class RiverScene {
     }
   }
 
-  /** a random spot by the river, `out` metres from its edge, on the bank further from the road or the nearer one */
+  /** a random spot by the river, `out` meters from its edge, on the bank further from the road or the nearer one */
   private spot(rand: () => number, out: number, far: boolean) {
     const { river, terrain } = this.o;
     const s = rand() * river.lengthM;

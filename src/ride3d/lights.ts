@@ -1,12 +1,12 @@
 /** Lamps, lit windows and other things that shine: painted as usual, and brighter than white when the effects (effects.ts) can make them glow. */
 import * as THREE from 'three';
 
-/** With the effects on, the brightest channel of a light's colour is drawn this bright (1 = white): what's past white glows. */
+/** With the effects on, the brightest channel of a light's color is drawn this bright (1 = white): what's past white glows. */
 const LAMP = 1.7;
 /** lit windows and shop fronts, which are so much bigger that they'd drown the street in light at that */
 export const WINDOW = 1.04;
 
-/** Turn a colour up to the brightness of a light. */
+/** Turn a color up to the brightness of a light. */
 export const shine = (c: THREE.Color, to = LAMP) => c.multiplyScalar(to / Math.max(c.r, c.g, c.b, 0.01));
 
 /** Mark a material as a light, as bright as a lamp unless told otherwise. */

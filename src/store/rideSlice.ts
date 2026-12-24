@@ -223,7 +223,7 @@ export function createRideSlice(set: SetState, get: GetState, profile: Profile, 
         });
       }
       get().startRide(routeId);
-      // The workout takes over the trainer; free-ride ERG stays off afterwards.
+      // The workout takes over the trainer; free-ride ERG stays off afterward.
       ergOff();
       const next = new ChallengeRun(challenge, profile.ftp);
       next.bonusId = todayBonusId(profile, todayPick);

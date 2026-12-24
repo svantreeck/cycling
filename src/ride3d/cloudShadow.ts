@@ -10,7 +10,7 @@ import { dimSun, litIn } from './shaders';
 const SPAN_M = 6000;
 const SIZE_PX = 512;
 /**
- * The clouds are a few kilometres apart, so their true shadows would seldom fall where you can see them. These are this
+ * The clouds are a few kilometers apart, so their true shadows would seldom fall where you can see them. These are this
  * much smaller and closer together, and there are a few more of them. They drift by a little slower for it.
  */
 const SMALLER = 3.6;
@@ -34,7 +34,7 @@ uniform vec3 uCloudMiddle;
 uniform vec2 uCloudLean;
 /** how much of the sun gets to a place in the world, 0…1 */
 float sunThrough( vec3 p ) {
-  // straight towards the sun, up to the clouds
+  // straight toward the sun, up to the clouds
   vec2 q = ( p.xz + uCloudLean * ( uCloudMiddle.y - p.y ) - uCloudMiddle.xz ) / ${SPAN_M.toFixed(1)};
   float inside = 1.0 - smoothstep( 0.4, 0.5, max( abs( q.x ), abs( q.y ) ) );
   return 1.0 - ${DARK.toFixed(2)} * inside * texture2D( uCloudPicture, q + 0.5 ).r;

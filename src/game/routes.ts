@@ -3,7 +3,7 @@
  *
  * A route is a closed path on the ground plus an elevation profile along it. The path is a wobbly circle drawn in
  * polar form (radius = R·(1 + Σ a·cos(kθ + φ))), so it always closes and never crosses itself, or a line drawn from
- * corner to corner (roadLine.ts); it's then resampled every few metres of road. Elevation comes from a hand-shaped
+ * corner to corner (roadLine.ts); it's then resampled every few meters of road. Elevation comes from a hand-shaped
  * gradient profile, nudged so a lap ends at the height it started.
  *
  * Everything else (speed on hills, the trainer's gradient, the 3D scene, quests) asks `routeAt(route, d)`, where d is
@@ -21,6 +21,9 @@ const STEP_M = 5;
 
 export type RouteId = 'valley' | 'rolling' | 'emberwood' | 'lake';
 
+/** `timesAs`: the name its saved times are filed under, for one that has been renamed since */
+type SegmentDef = Omit<Segment, 'id'> & { timesAs?: string };
+
 export interface RouteDef {
   id: RouteId;
   name: string;
@@ -37,12 +40,12 @@ export interface RouteDef {
   /** how far apart its points are (m) */
   stepM?: number;
   /** climbs and hills, from the start arch to the top, and flat stretches to sprint, from the banner to the line */
-  segments: Omit<Segment, 'id'>[];
+  segments: SegmentDef[];
   /** goes up when the road changes so much that times from before would be unfair to race: they're then filed apart */
   edition?: number;
   /** altitude at the start line (m) */
   baseAltM: number;
-  /** how big the region's far hills are (1 = normal); its colours are in ride3d/looks.ts and its trees in ride3d/trees.ts */
+  /** how big the region's far hills are (1 = normal); its colors are in ride3d/looks.ts and its trees in ride3d/trees.ts */
   scenery: { hills: number };
 }
 
@@ -58,7 +61,7 @@ export interface Route {
   segments: Segment[];
   /** the whole loop, from the start line round to it again: timed like they are, and alongside them */
   lap: Segment;
-  /** waystones: one per kilometre, half a kilometre in */
+  /** waystones: one per kilometer, half a kilometer in */
   waystones: number[];
   xs: Float32Array;
   zs: Float32Array;
@@ -120,7 +123,7 @@ export const ROUTE_DEFS: Record<RouteId, RouteDef> = {
     id: 'lake',
     name: 'Silvermere Falls',
     region: 'The Silver Lakes',
-    blurb: 'Once round the lake: a short, steep zigzag to the top of the falls, a sprint along the beach and another through the harbour town.',
+    blurb: 'Once around the lake: a short, steep zigzag to the top of the falls, a sprint along the beach and another through the harbor town.',
     lengthM: LAKE_LINE.lengthM,
     grade: lakeGrade,
     closing: lakeDescent,
@@ -130,8 +133,8 @@ export const ROUTE_DEFS: Record<RouteId, RouteDef> = {
     segments: [
       { kind: 'climb', name: 'Cascade Climb', startM: Math.round(LAKE_AT.foot + 5), endM: Math.round(LAKE_AT.top) },
       { kind: 'sprint', name: 'Beach Parade', startM: Math.round(LAKE_AT.beach - 190), endM: Math.round(LAKE_AT.beach + 60) },
-      // into town along the harbour, done before the start line
-      { kind: 'sprint', name: 'Harbour Street', startM: 11_300, endM: 11_600 },
+      // into town along the harbor, done before the start line
+      { kind: 'sprint', name: 'Harbor Street', timesAs: 'Harbour Street', startM: 11_300, endM: 11_600 },
     ],
     baseAltM: 200,
     scenery: { hills: 1.3 },
@@ -149,7 +152,7 @@ export const ROUTE_DEFS: Record<RouteId, RouteDef> = {
     stepM: 2.5,
     segments: [
       { kind: 'climb', name: 'Emberpeak', startM: EMBER_AT.foot, endM: EMBER_AT.top },
-      // a run-in towards the line
+      // a run-in toward the line
       { kind: 'sprint', name: 'Cinder Straight', startM: EMBER_AT.sprint, endM: EMBER_AT.sprint + 300 },
     ],
     // since its climb became nearly twice as long
@@ -174,9 +177,9 @@ export function getRoute(id: RouteId): Route {
 
 /** Saved times are filed under these ids, so they can't change. (Climbs came first, and have no kind in theirs.) */
 const timesUnder = ({ id, edition }: RouteDef) => (edition ? `${id}-${edition}` : id);
-function segmentId(def: RouteDef, { kind, name }: Omit<Segment, 'id'>) {
+function segmentId(def: RouteDef, { kind, name, timesAs = name }: SegmentDef) {
   const route = timesUnder(def);
-  const slug = name.toLowerCase().replace(/\s+/g, '-');
+  const slug = timesAs.toLowerCase().replace(/\s+/g, '-');
   return kind === 'climb' ? `${route}:${slug}` : `${route}:${kind}:${slug}`;
 }
 
@@ -203,7 +206,7 @@ function polarPath(shape: [number, number, number][], n: number, stepM: number) 
     const target = (i * stepM) / scale;
     while (j < DENSE - 1 && cum[j + 1] < target) j++;
     const t = (target - cum[j]) / (cum[j + 1] - cum[j] || 1);
-    // centre the loop on the start line, so world coordinates near the rider stay small
+    // center the loop on the start line, so world coordinates near the rider stay small
     xs[i] = (px[j] + (px[j + 1] - px[j]) * t - px[0]) * scale;
     zs[i] = (pz[j] + (pz[j + 1] - pz[j]) * t - pz[0]) * scale;
   }
@@ -250,7 +253,7 @@ export function buildRoute(def: RouteDef): Route {
     region: def.region,
     lengthM,
     stepM,
-    segments: def.segments.map((s) => ({ ...s, id: segmentId(def, s) })).sort((a, b) => a.startM - b.startM),
+    segments: def.segments.map(({ timesAs, ...s }) => ({ ...s, id: segmentId(def, { ...s, timesAs }) })).sort((a, b) => a.startM - b.startM),
     lap: { kind: 'lap', id: `${timesUnder(def)}:lap`, name: 'Full lap', startM: 0, endM: lengthM },
     waystones,
     xs,
@@ -265,7 +268,7 @@ export function buildRoute(def: RouteDef): Route {
 
 /** Distance into the current lap. */
 export const lapPos = (r: Route, d: number) => ((d % r.lengthM) + r.lengthM) % r.lengthM;
-/** Laps finished after riding d metres. */
+/** Laps finished after riding d meters. */
 export const lapsDone = (r: Route, d: number) => Math.floor(Math.max(0, d) / r.lengthM);
 
 export interface RoutePoint {
@@ -312,7 +315,7 @@ export function facingAt(r: Route, d: number) {
   return { x: b.x - a.x, y: b.y - a.y, z: b.z - a.z };
 }
 
-/** Elevation for the next `spanM` metres from d, in `count` points: the "next 3 km" strip. */
+/** Elevation for the next `spanM` meters from d, in `count` points: the "next 3 km" strip. */
 export function elevationAhead(r: Route, d: number, spanM = 3000, count = 120): { d: number; y: number }[] {
   const out: { d: number; y: number }[] = [];
   for (let i = 0; i < count; i++) {

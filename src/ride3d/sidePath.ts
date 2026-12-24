@@ -6,7 +6,7 @@
  */
 import { routeAt, type Route } from '../game/routes';
 
-/** a point of the line every this many metres */
+/** a point of the line every this many meters */
 const STEP_M = 4;
 /** spatial hash cell (m): the nearest point is looked for this far away */
 const CELL = 280;
@@ -110,7 +110,7 @@ export class SidePath {
     return this.ds[i] + (this.ds[i + 1] - this.ds[i]) * (f - i);
   }
 
-  /** The point `s` metres along the line. */
+  /** The point `s` meters along the line. */
   at(s: number): PathPoint {
     const last = this.xs.length - 1;
     const f = Math.min(last - 1e-6, Math.max(0, s / STEP_M));
@@ -125,7 +125,7 @@ export class SidePath {
     return { x: lerp(this.xs), y: lerp(this.ys), z: lerp(this.zs), dx: dx / len, dz: dz / len };
   }
 
-  /** The nearest point of the line, if it's within CELL metres. */
+  /** The nearest point of the line, if it's within CELL meters. */
   nearest(x: number, z: number): { dist: number; s: number; y: number } | null {
     const { last } = this;
     if (last.x !== x || last.z !== z) {
@@ -162,7 +162,7 @@ export class SidePath {
     if (bi < 0) return null;
     for (let k = Math.max(0, bi - COARSE), to = Math.min(this.xs.length - 1, bi + COARSE); k <= to; k++) look(k);
     if (best > CELL * CELL) return null;
-    // refine between the nearest point and its neighbours
+    // refine between the nearest point and its neighbors
     let [dist, f] = [Math.sqrt(best), bi];
     for (const nb of [bi - 1, bi + 1]) {
       if (nb < 0 || nb >= this.xs.length) continue;

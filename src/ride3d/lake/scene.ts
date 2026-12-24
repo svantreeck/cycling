@@ -1,6 +1,6 @@
 /**
  * The lake route's own scenery, on the land land.ts lays out: the lake with its boats, the falls and their bridge, the
- * zigzag's walls, the harbour town with its square, and the beach.
+ * zigzag's walls, the harbor town with its square, and the beach.
  */
 import { RoadBridges } from '../roadBridges';
 import { buildBeach } from './beach';

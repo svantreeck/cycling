@@ -159,7 +159,7 @@ export default function RideScene({ routeId, active, onFail }: Props) {
           d = predicted;
           sec = predictedSec;
         } else {
-          // ease towards the prediction, never backwards
+          // ease toward the prediction, never backwards
           const ease = 1 - Math.exp(-dt * 4);
           d = Math.max(d, d + (predicted - d) * ease);
           sec = Math.max(sec, sec + (predictedSec - sec) * ease);

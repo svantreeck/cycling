@@ -43,7 +43,7 @@ function text(e: Exclude<QuestNotice, { kind: 'waystone' }>, unit: SpeedUnit): {
         big: true,
       };
     }
-    case 'segmentCancelled':
+    case 'segmentCanceled':
       return { title: `${e.name}: timing stopped`, sub: `Pausing ${SEGMENT_KINDS[e.segKind].say.stopped} cancels the attempt`, big: false };
   }
 }
