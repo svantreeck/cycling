@@ -9,10 +9,19 @@ import { extend } from './shaders';
 
 /** the picture's side in pixels */
 const PX = 512;
-/** the squares it covers: up close, a wider one turned the other way so that the two never line up, and one for large patches (m) */
+/**
+ * The squares it covers: up close, a wider one, one for large patches, and one as wide as a hill (m). Each is turned its own
+ * way, so that no two ever line up, and the last bends the one before it: from far off you'd see the same patch over and
+ * over in rows.
+ */
 const NEAR_M = 3.7;
 const WIDE_M = 17;
 const FAR_M = 173;
+const HILL_M = 787;
+/** the bend, as a share of the large patches' square */
+const BEND = 0.4;
+/** the wider square's patches are gone by the second of these distances from the camera, before its rows show (m) */
+const WIDE_SEEN_M = [90, 420];
 
 type Pen = CanvasRenderingContext2D;
 type Rand = () => number;
@@ -170,7 +179,10 @@ export function groundCover<M extends THREE.Material>(mat: M, look: SceneLook, l
   vec2 turned = mat2( 0.8, 0.6, -0.6, 0.8 ) * vSpot.xz;
   vec4 near = texture2D( uCover, vSpot.xz / ${NEAR_M.toFixed(1)} );
   vec4 wide = texture2D( uCover, turned / ${WIDE_M.toFixed(1)} );
-  float far = texture2D( uCover, turned.yx / ${FAR_M.toFixed(1)} ).a;
+  float hill = texture2D( uCover, mat2( 0.39, 0.92, -0.92, 0.39 ) * vSpot.xz / ${HILL_M.toFixed(1)} ).a;
+  float far = texture2D( uCover, turned.yx / ${FAR_M.toFixed(1)} + ${BEND} * ( hill - 0.5 ) * vec2( 1.0, -0.6 ) ).a;
+  far = 0.5 + 0.8 * ( far - 0.5 ) + 0.6 * ( hill - 0.5 );
+  wide.a = mix( wide.a, 0.5, smoothstep( ${WIDE_SEEN_M[0].toFixed(1)}, ${WIDE_SEEN_M[1].toFixed(1)}, distance( vSpot, cameraPosition ) ) );
   float tuft = near.r - 0.5;
   // greener in the hollows of the clouds, and a second color where they're thick
   float lies = far * 0.62 + wide.a * 0.38;
