@@ -133,10 +133,10 @@ export function createRideSlice(set: SetState, get: GetState, profile: Profile, 
 
   /** A reading from the trainer: move everything on by it. */
   const onSample = (sample: TrainerSample) => {
-    const { ride, profile, heartRate, questFeed, celebrations } = get();
+    const { ride, profile, heartRate, questFeed, celebrations, trainer } = get();
     if (ride) {
       const now = Date.now();
-      const a = advanceRide(ride, profile, rolling, { sample, heartRate, now, today: localDate() });
+      const a = advanceRide(ride, profile, rolling, { sample, heartRate, simulated: trainer?.kind === 'mock', now, today: localDate() });
       rolling = a.rolling;
       track.add({ ...sample, speedKph: a.kph }, a.dtMs, a.moving, heartRate);
       if (a.worthSaving) save(a.profile);

@@ -98,6 +98,19 @@ describe('finishing a ride', () => {
     expect(f.profile.stats.threshold).toBeGreaterThan(0);
   });
 
+  it('notes the best 20 minutes, and whether it was the simulator', () => {
+    const points = (sec: number) => Array.from({ length: sec }, (_, i) => ({ sec: i, power: 205, cadence: 85, speedKph: 25, distanceM: i * 7 }));
+    const a = ride(121, 205);
+    const f = finishRide(a.ride, a.profile, { points: points(1500), distance: 5000 });
+    expect(f.summary.best20W).toBe(205);
+    expect(f.summary.simulated).toBeUndefined();
+    expect(finishRide(a.ride, a.profile, { points: points(600), distance: 5000 }).summary.best20W).toBeUndefined();
+    // a few seconds of it is enough, even if a trainer took over
+    const sim = advanceRide(a.ride, a.profile, a.rolling, { sample: { t: a.ride.lastT! + 1000, power: 900, cadence: 85, speedKph: 0 }, heartRate: null, simulated: true, now: START, today: '2026-12-17' });
+    const after = ride(60, 205, { from: sim });
+    expect(finishRide(after.ride, after.profile, track).summary.simulated).toBe(true);
+  });
+
   it("doesn't keep a ride under a minute, though its XP stays", () => {
     const a = ride(40, 210);
     const f = finishRide(a.ride, a.profile, track);

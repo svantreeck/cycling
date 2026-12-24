@@ -1,6 +1,8 @@
 import { FIRST_SPIN, RAMP_TEST, WORKOUTS, challengeById, isRetired, isTest, roman, totalDurationSec, type Challenge, type Step, type WorkoutCategory } from './challenges';
 import { coachInsights, isCadenceInsight, type Insight } from './insights';
 import type { RideMetrics } from './rideMetrics';
+import type { RouteId } from './routes';
+import type { SegmentKind } from './segments';
 import { ZONES } from './zones';
 
 /**
@@ -24,6 +26,12 @@ export interface RideLog {
   feel?: Feel;
   /** cadence and heart-rate numbers for spotting trends; missing on older rides */
   metrics?: RideMetrics;
+  /** best average power held for 20 minutes without a pause (W) */
+  best20W?: number;
+  /** ridden on the simulator, at least in part: its power says nothing about the rider */
+  simulated?: boolean;
+  /** where it was, and the climbs and sprints finished on the way */
+  route?: { id: RouteId; segments: { id: string; kind: SegmentKind; sec: number; avgW?: number }[] };
 }
 
 /** What the rider has told the coach about its suggestions. */

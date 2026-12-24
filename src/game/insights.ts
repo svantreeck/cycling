@@ -1,14 +1,18 @@
 import { challengeById, type WorkoutCategory } from './challenges';
 import type { Feel, RideLog } from './coach';
 import { median } from './rideMetrics';
+import { getRoute } from './routes';
 
 /**
- * The coach's opinions: trends across several rides (never a single ride) in cadence, heart rate at a given power
- * and post-ride check-ins. Each one is compared with the rider's own history, so 85 rpm is normal for one rider and
+ * The coach's opinions: trends across several rides in cadence, heart rate at a given power and post-ride check-ins.
+ * One ride is only enough for what it measured outright: power held for long enough, or a climb ridden harder than before.
+ * Each one is compared with the rider's own history, so 85 rpm is normal for one rider and
  * slow for another.
  */
 
 export type InsightId =
+  | 'ftp-power'
+  | 'climb-up'
   | 'feel-hard'
   | 'tired-hr'
   | 'ftp-low'
@@ -24,7 +28,7 @@ export interface Insight {
   text: string;
   /** the same in a few words, to finish "…because ___" */
   brief: string;
-  /** ftp-low: the FTP the coach would raise to without a retest */
+  /** ftp-low and ftp-power: the FTP the coach would raise to without a retest */
   raiseFtpTo?: number;
 }
 
@@ -43,6 +47,15 @@ const DAY = 86_400_000;
 const RECENT_DAYS = 21;
 /** "Not now" on the FTP suggestion hides it for this long */
 export const FTP_NUDGE_SNOOZE_DAYS = 7;
+/** Power held this long says what the FTP is at least: this share of it, as in the usual 20-minute test. */
+export const FTP_EFFORT_SEC = 20 * 60;
+const FTP_EFFORT_SHARE = 0.95;
+/** a smaller rise than this isn't worth a new FTP */
+const FTP_RISE_MIN = 1.02;
+/** a bigger one is a surprise: was it the same rider? */
+const FTP_RISE_BIG = 1.1;
+/** a climb's average power is up by at least this much to be worth a mention (W) */
+const CLIMB_UP_W = 2;
 /** the rider counts as tired below this form; low heart rate then means fatigue, not fitness */
 const TIRED_FORM = -20;
 
@@ -56,10 +69,55 @@ export function rideFeel(r: RideLog): Feel | undefined {
 }
 
 const pct = (x: number) => `${Math.round(x)}%`;
+const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+/** "today", "on Sunday" or, further back, on a date as the rider writes them, to finish a sentence with */
+function onDay(at: number, now: number) {
+  const d = new Date(at);
+  if (d.toDateString() === new Date(now).toDateString()) return 'today';
+  return now - at < 6 * DAY ? `on ${DAYS[d.getDay()]}` : `on ${d.toLocaleDateString(undefined, { day: 'numeric', month: 'long' })}`;
+}
+
+/** Power held for 20 minutes since the FTP was last set, or the rider last said "not now", that puts the FTP higher. */
+function ftpFromPower({ ftp, ftpNudgeDismissedAt = 0 }: InsightInput, real: RideLog[], since: number, now: number): Insight | null {
+  const from = Math.max(since, ftpNudgeDismissedAt, now - RECENT_DAYS * DAY);
+  const efforts = real.filter((r) => r.startedAt > from && r.best20W);
+  if (!efforts.length) return null;
+  const best = efforts.reduce((a, b) => (b.best20W! > a.best20W! ? b : a));
+  const raise = Math.round(best.best20W! * FTP_EFFORT_SHARE);
+  if (raise < ftp * FTP_RISE_MIN) return null;
+  const doubt = raise > ftp * FTP_RISE_BIG ? " That's a big step, so only take it if that was you riding." : '';
+  return {
+    id: 'ftp-power',
+    text: `You held ${best.best20W} W for 20 minutes ${onDay(best.startedAt, now)}. That puts your FTP at about ${raise} W, up from ${ftp} W.${doubt}`,
+    brief: `you held ${best.best20W} W for 20 minutes`,
+    raiseFtpTo: raise,
+  };
+}
+
+/** The last ride went up a climb harder than the time before. */
+function climbUp(real: RideLog[], last: RideLog | undefined, now: number): Insight | null {
+  if (!last?.route || last.simulated) return null;
+  /** the hardest go at each climb of a ride */
+  const climbs = (r: RideLog) => (r.route?.segments ?? []).filter((s) => s.kind === 'climb' && s.avgW).sort((a, b) => b.avgW! - a.avgW!);
+  for (const c of climbs(last)) {
+    const before = real.filter((r) => r.startedAt < last.startedAt && climbs(r).some((s) => s.id === c.id)).at(-1);
+    const was = before && climbs(before).find((s) => s.id === c.id)!;
+    if (!was || c.avgW! < was.avgW! + CLIMB_UP_W) continue;
+    const name = getRoute(last.route.id).segments.find((s) => s.id === c.id)?.name;
+    if (!name) continue;
+    return {
+      id: 'climb-up',
+      text: `You rode ${name} at ${c.avgW} W ${onDay(last.startedAt, now)}, up ${c.avgW! - was.avgW!} W on the time before (${was.avgW} W ${onDay(before.startedAt, now)}).`,
+      brief: `you're climbing ${name} harder`,
+    };
+  }
+  return null;
+}
 
 export function coachInsights(input: InsightInput, now = Date.now()): Insight[] {
   const rides = input.rides.filter((r) => r.startedAt <= now).sort((a, b) => a.startedAt - b.startedAt);
   const recentCutoff = now - RECENT_DAYS * DAY;
+  const real = rides.filter((r) => !r.simulated);
   const out: Insight[] = [];
 
   // ---- check-ins: the last three rides all felt really hard
@@ -79,7 +137,9 @@ export function coachInsights(input: InsightInput, now = Date.now()): Insight[] 
 
   // ---- heart rate at Zone 2 power, since the FTP was last set (Zone 2 watts depend on it)
   const ftpSetAt = input.ftpHistory.length ? input.ftpHistory[input.ftpHistory.length - 1].at : 0;
-  const aerobic = rides.filter((r) => r.startedAt > ftpSetAt && r.metrics?.aerobic);
+  const fromPower = ftpFromPower(input, real, ftpSetAt, now);
+  if (fromPower) out.push(fromPower);
+  const aerobic = real.filter((r) => r.startedAt > ftpSetAt && r.metrics?.aerobic);
   const recentAer = aerobic.filter((r) => r.startedAt >= recentCutoff).slice(-3);
   const baseAer = aerobic.filter((r) => r.startedAt < recentCutoff).slice(0, 5);
   let hrDrop: { watts: number; then: number; now: number; gain: number } | null = null;
@@ -92,7 +152,7 @@ export function coachInsights(input: InsightInput, now = Date.now()): Insight[] 
   }
 
   // ---- interval workouts keep feeling easy, since the FTP was last set
-  const intervals = rides
+  const intervals = real
     .filter((r) => r.startedAt > ftpSetAt)
     .flatMap((r) => r.challenges)
     .filter((c) => {
@@ -110,7 +170,7 @@ export function coachInsights(input: InsightInput, now = Date.now()): Insight[] 
       text: `Your heart rate at ${hrDrop!.watts} W is lower than it was (${hrDrop!.now} bpm, down from ${hrDrop!.then}), but you're also tired. Fatigue can hold your heart rate down, so this may be tiredness rather than new fitness.`,
       brief: "you're tired, and fatigue is holding your heart rate down",
     });
-  } else if ((hrLower || intervalsEasy) && !tired && !snoozed) {
+  } else if ((hrLower || intervalsEasy) && !tired && !snoozed && !fromPower) {
     const both = hrLower && intervalsEasy;
     const raise = Math.round(input.ftp * (both ? 1.03 : 1.02));
     const evidence = [
@@ -130,6 +190,9 @@ export function coachInsights(input: InsightInput, now = Date.now()): Insight[] 
       brief: 'your heart rate is dropping for the same watts',
     });
   }
+
+  const climbing = climbUp(real, rides.at(-1), now);
+  if (climbing) out.push(climbing);
 
   // ---- cadence, against the rider's own normal
   const withCad = rides.filter((r) => r.metrics?.cadence);

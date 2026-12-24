@@ -69,7 +69,7 @@ function RouteResults({ route: rr }: { route: NonNullable<RideSummary['route']> 
           <div key={i} className="route-seg">
             {kind.icon} {s.name} <strong>{segClock(s.sec, s.kind)}</strong>
             {kind.allOut && !!s.peakW && <span className="muted small">peak {s.peakW} W</span>}
-            {s.kind === 'lap' && !!s.avgW && <span className="muted small">{s.avgW} W average</span>}
+            {(s.kind === 'lap' || s.kind === 'climb') && !!s.avgW && <span className="muted small">{s.avgW} W average</span>}
             {s.best && <span className="pill gold-pill">New best</span>}
           </div>
         );

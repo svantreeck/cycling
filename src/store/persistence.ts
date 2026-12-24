@@ -34,6 +34,10 @@ export interface RideSummary {
   feel?: Feel;
   /** cadence and heart-rate numbers the coach compares across rides; missing on older rides */
   metrics?: RideMetrics;
+  /** best average power held for 20 minutes without a pause (W); missing on shorter and older rides */
+  best20W?: number;
+  /** ridden on the simulator, at least in part; older rides don't say */
+  simulated?: boolean;
   /** the route ridden, and what happened on it; missing on rides before routes */
   route?: RideRoute;
 }

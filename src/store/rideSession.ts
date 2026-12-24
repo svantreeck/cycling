@@ -9,7 +9,8 @@ import type { Feel } from '../game/coach';
 import { bikeSetupFor } from '../game/equipment';
 import { stepSpeed } from '../game/physics';
 import { advanceQuests, emptyQuests, pauseQuests, stoppedFor, type QuestEvent, type QuestState } from '../game/quests';
-import { rideMetrics } from '../game/rideMetrics';
+import { bestPower, rideMetrics } from '../game/rideMetrics';
+import { FTP_EFFORT_SEC } from '../game/insights';
 import { getRoute, lapsDone, routeAt, type RouteId } from '../game/routes';
 import { addStats, statGains, statLevel, SYSTEMS } from '../game/stats';
 import { addXp, rideXp } from '../game/xp';
@@ -44,6 +45,8 @@ export interface LiveRide {
   idleMs: number;
   paused: boolean;
   challenges: { id: string; passed: boolean; xp: number; feel?: Feel }[];
+  /** some of its power came from the simulator */
+  simulated?: boolean;
   routeId: RouteId;
   /** metres ridden along the route (keeps growing lap after lap) */
   routeD: number;
@@ -96,6 +99,8 @@ export function gainXp(profile: Profile, xp: number): { profile: Profile; celebr
 export interface Reading {
   sample: TrainerSample;
   heartRate: number | null;
+  /** from the simulator, not a trainer */
+  simulated?: boolean;
   /** ms, and the rider's own date */
   now: number;
   today: string;
@@ -131,7 +136,7 @@ export function roll(rolling: Rolling, sample: TrainerSample, profile: Profile, 
 }
 
 /** Move the ride on by one reading. */
-export function advanceRide(ride: LiveRide, profile: Profile, before: Rolling, { sample, heartRate, now, today }: Reading): Advance {
+export function advanceRide(ride: LiveRide, profile: Profile, before: Rolling, { sample, heartRate, simulated, now, today }: Reading): Advance {
   const route = getRoute(ride.routeId);
   const rolling = roll(before, sample, profile, ride);
   const dtMs = gapMs(sample.t, ride.lastT);
@@ -143,7 +148,7 @@ export function advanceRide(ride: LiveRide, profile: Profile, before: Rolling, {
   const sinceMs = ride.lastT == null ? 0 : Math.max(0, sample.t - ride.lastT);
   const stoppedMs = paused ? sinceMs : ride.paused ? sinceMs - dtMs : 0;
   const quests = stoppedFor(ride.quests, stoppedMs / 1000);
-  const still = { ...ride, lastT: sample.t, idleMs, paused, quests };
+  const still = { ...ride, lastT: sample.t, idleMs, paused, quests, ...(simulated && { simulated }) };
   const base = { rolling, kph: rolling.mps * 3.6, dtMs, moving };
 
   if (paused) {
@@ -191,6 +196,7 @@ export function advanceRide(ride: LiveRide, profile: Profile, before: Rolling, {
 /** The ride is over: its summary, and the rider with it in their history (`kept`, unless it was very short). */
 export function finishRide(ride: LiveRide, profile: Profile, track: { points: TrackPoint[]; distance: number }) {
   const metrics = rideMetrics(track.points, profile.ftp);
+  const best20 = bestPower(track.points, FTP_EFFORT_SEC);
   const summary: RideSummary = {
     id: `${ride.startedAt}`,
     startedAt: ride.startedAt,
@@ -212,6 +218,8 @@ export function finishRide(ride: LiveRide, profile: Profile, track: { points: Tr
       questXp: ride.quests.xp,
     },
     ...(metrics.cadence || metrics.aerobic ? { metrics } : {}),
+    ...(best20 ? { best20W: Math.round(best20) } : {}),
+    ...(ride.simulated && { simulated: true }),
   };
   if (ride.elapsedSec < MIN_RIDE_SEC) return { summary, profile, celebrations: [], kept: false };
 

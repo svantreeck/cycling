@@ -35,7 +35,7 @@ export function RideCheckIn({ ride }: { ride: RideSummary }) {
   );
 }
 
-/** One-tap answers to the coach's "your FTP looks low" note. */
+/** One-tap answers to the coach's notes that the FTP is too low. It only ever changes on a tap: it may not have been you riding. */
 export function FtpNudge({ insight }: { insight: Insight }) {
   const { raiseFtp, dismissFtpNudge, profile } = useGame();
   if (insight.raiseFtpTo == null) return null;
@@ -60,7 +60,7 @@ export function CoachNotesCard() {
     tomorrow.setHours(12, 0, 0, 0);
     return { notes: coachNotes(profile), next: suggestToday(profile, tomorrow.getTime()) };
   }, [profile]);
-  const ftpLow = notes.find((n) => n.id === 'ftp-low');
+  const ftpUp = notes.find((n) => n.raiseFtpTo != null);
   return (
     <div className="coach-notes">
       <h4>Coach's notes</h4>
@@ -73,7 +73,7 @@ export function CoachNotesCard() {
       ) : (
         <p className="muted small">No patterns yet. The coach compares several rides before forming an opinion.</p>
       )}
-      {ftpLow && <FtpNudge insight={ftpLow} />}
+      {ftpUp && <FtpNudge insight={ftpUp} />}
       <p className="coach-next">
         <strong>Next ride:</strong> {next.workout.name} ({fmtDur(totalDurationSec(next.workout))}). {next.reason}
       </p>

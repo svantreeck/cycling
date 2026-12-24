@@ -1,4 +1,4 @@
-import { ftpAt, median, rideMetrics, type MetricsPoint } from './rideMetrics';
+import { bestPower, ftpAt, median, rideMetrics, type MetricsPoint } from './rideMetrics';
 
 const FTP = 200;
 
@@ -58,5 +58,28 @@ describe('ride metrics', () => {
     expect(ftpAt(h, 250, 999)).toBe(220);
     expect(ftpAt(h, 50, 999)).toBe(200);
     expect(ftpAt([], 50, 999)).toBe(999);
+  });
+});
+
+describe('best power', () => {
+  const at = (sec: number, power: number, from = 0) => track(sec, () => ({ power, cadence: 85 }), from);
+
+  it('finds the best stretch of a ride', () => {
+    expect(bestPower([...at(600, 120), ...at(1200, 210, 600), ...at(600, 100, 1800)], 1200)).toBe(210);
+    expect(bestPower([...at(600, 200), ...at(600, 220, 600)], 1200)).toBe(210);
+  });
+
+  it('is nothing on a ride too short for it', () => {
+    expect(bestPower(at(1199, 250), 1200)).toBeNull();
+  });
+
+  it("can't rest in the middle of it, but a dropout is fine", () => {
+    // ten minutes, a pause, and ten more
+    expect(bestPower([...at(600, 250), ...at(600, 250, 900)], 1200)).toBeNull();
+    expect(bestPower([...at(600, 250), ...at(600, 250, 603)], 1200)).toBe(250);
+  });
+
+  it('counts coasting', () => {
+    expect(bestPower([...at(1000, 240), ...at(200, 0, 1000)], 1200)).toBe(200);
   });
 });

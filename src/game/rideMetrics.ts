@@ -90,6 +90,29 @@ export function rideMetrics(points: MetricsPoint[], ftp: number): RideMetrics {
   return out;
 }
 
+/** a longer gap than this between two points is a pause (s); a shorter one is the trainer's signal dropping out */
+const GAP_SEC = 5;
+
+/** The best average power held for `sec` seconds without a pause, or null on a ride with no stretch that long. */
+export function bestPower(points: Pick<MetricsPoint, 'sec' | 'power'>[], sec: number): number | null {
+  let best: number | null = null;
+  // one entry per second since the last pause
+  let run: number[] = [];
+  let sum = 0;
+  points.forEach((p, i) => {
+    const gap = i ? p.sec - points[i - 1].sec : 1;
+    if (gap > GAP_SEC) [run, sum] = [[], 0];
+    // through a dropout, the power it came back with
+    for (let k = gap > GAP_SEC ? 1 : gap; k > 0; k--) {
+      run.push(p.power);
+      sum += p.power;
+      if (run.length > sec) sum -= run[run.length - 1 - sec];
+      if (run.length >= sec) best = Math.max(best ?? 0, sum / sec);
+    }
+  });
+  return best;
+}
+
 /** FTP in effect at time `at`, from the FTP history (falls back to `fallback` before the first entry). */
 export function ftpAt(history: { at: number; ftp: number }[], at: number, fallback: number): number {
   let ftp = fallback;

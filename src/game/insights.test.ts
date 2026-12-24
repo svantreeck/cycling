@@ -1,11 +1,12 @@
 import type { Feel, RideLog } from './coach';
 import { coachInsights, FTP_NUDGE_SNOOZE_DAYS, rideFeel, type InsightInput } from './insights';
 import type { RideMetrics } from './rideMetrics';
+import { getRoute } from './routes';
 
 const NOW = new Date(2026, 10, 18, 12).getTime();
 const DAY = 86_400_000;
 
-function ride(daysBefore: number, opts: { metrics?: RideMetrics; feel?: Feel; id?: string; workoutFeel?: Feel } = {}): RideLog {
+function ride(daysBefore: number, opts: { metrics?: RideMetrics; feel?: Feel; id?: string; workoutFeel?: Feel } & Pick<RideLog, 'best20W' | 'simulated' | 'route'> = {}): RideLog {
   return {
     startedAt: NOW - daysBefore * DAY,
     durationSec: 3600,
@@ -14,6 +15,9 @@ function ride(daysBefore: number, opts: { metrics?: RideMetrics; feel?: Feel; id
     challenges: opts.id ? [{ id: opts.id, passed: true, feel: opts.workoutFeel }] : [],
     feel: opts.feel,
     metrics: opts.metrics,
+    best20W: opts.best20W,
+    simulated: opts.simulated,
+    route: opts.route,
   };
 }
 
@@ -123,5 +127,60 @@ describe('cadence against the rider’s own normal', () => {
   it('stays quiet for a week after a spin-ups workout', () => {
     const rides = [...normal(90), ...[5, 3].map((d) => ride(d, { metrics: cad({ easy: 90, hard: 80 }) })), ride(1, { id: 'wk-z2-cadence' })];
     expect(ids(input(rides))).not.toContain('cadence-grind');
+  });
+});
+
+describe('power held for 20 minutes', () => {
+  const held = (best20W: number, daysBefore = 0, simulated = false) => ride(daysBefore, { best20W, simulated });
+  const power = (rides: RideLog[], extra: Partial<InsightInput> = {}) => coachInsights(input(rides, extra), NOW).find((x) => x.id === 'ftp-power');
+
+  it('puts the FTP at 95% of it', () => {
+    expect(power([held(275)])).toMatchObject({ raiseFtpTo: 261, text: 'You held 275 W for 20 minutes today. That puts your FTP at about 261 W, up from 250 W.' });
+  });
+
+  it('goes by the best effort of the last three weeks', () => {
+    expect(power([held(275, 9), held(240, 2)])?.raiseFtpTo).toBe(261);
+    expect(power([held(275, 25), held(240, 2)])).toBeUndefined();
+  });
+
+  it('an easier effort says nothing: the FTP never goes down', () => {
+    expect(power([held(262)])).toBeUndefined();
+    expect(power([held(150)])).toBeUndefined();
+  });
+
+  it("leaves out the simulator's", () => {
+    expect(power([held(900, 0, true)])).toBeUndefined();
+  });
+
+  it('is settled once the FTP is set, or by "Not now", until a new effort', () => {
+    const set = { ftpHistory: [{ at: NOW - DAY, ftp: 250 }] };
+    expect(power([held(275, 2)], set)).toBeUndefined();
+    expect(power([held(275, 2)], { ftpNudgeDismissedAt: NOW - DAY })).toBeUndefined();
+    expect(power([held(275, 2), held(278)], { ftpNudgeDismissedAt: NOW - DAY })?.raiseFtpTo).toBe(264);
+  });
+
+  it('asks whether it was you after a big jump', () => {
+    expect(power([held(275)])?.text).not.toContain('if that was you');
+    expect(power([held(320)])?.text).toContain('if that was you');
+  });
+
+  it("takes the place of the guess from heart rate, and counts when you're tired", () => {
+    expect(ids(input([...hrTrend(120, 112), held(275)]))).not.toContain('ftp-low');
+    expect(power([held(275)], { form: -25 })?.raiseFtpTo).toBe(261);
+  });
+});
+
+describe('the same climb, week by week', () => {
+  const climb = getRoute('emberwood').segments.find((s) => s.kind === 'climb')!;
+  const up = (daysBefore: number, avgW: number, simulated = false) => ride(daysBefore, { simulated, route: { id: 'emberwood', segments: [{ id: climb.id, kind: 'climb', sec: 1400, avgW }] } });
+
+  it('says how much harder you rode it than the time before', () => {
+    const got = coachInsights(input([up(7, 233), up(0, 242)]), NOW).find((x) => x.id === 'climb-up');
+    const before = new Date(NOW - 7 * DAY).toLocaleDateString(undefined, { day: 'numeric', month: 'long' });
+    expect(got?.text).toBe(`You rode ${climb.name} at 242 W today, up 9 W on the time before (233 W on ${before}).`);
+  });
+
+  it('keeps quiet about an easier one, a first one, and the simulator', () => {
+    for (const rides of [[up(7, 233), up(0, 225)], [up(0, 242)], [up(7, 233), up(0, 900, true)], [up(7, 233), up(0, 242), ride(0)]]) expect(ids(input(rides))).not.toContain('climb-up');
   });
 });
