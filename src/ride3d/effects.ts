@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { GTAOShader } from 'three/addons/shaders/GTAOShader.js';
 import { MIDDLE_M, REACH_M } from './riderShadow';
 import { extend, pictureOf } from './shaders';
 
@@ -93,6 +94,38 @@ export function tagSmall(o: THREE.Object3D, live: { on: boolean }) {
   });
 }
 
+/** The far end of the sky, as facingShader has it (m): as big as a half float goes. */
+const SKY_M = 60000;
+/** Reads what facingShader wrote: which way a spot faces, what kind of thing it is (tagSmall's alpha), and where it is, going by the middle of its pixel. */
+const FACING = `
+vec3 facingOf(const in vec4 f) {
+  return vec3(f.xy, sign(f.w) * sqrt(max(0.0, 1.0 - dot(f.xy, f.xy))));
+}
+vec3 placeOf(const in vec2 uv, const in float away) {
+  vec2 size = vec2(textureSize(tNormal, 0));
+  vec2 at = (floor(uv * size) + 0.5) / size;
+  return vec3((at * 2.0 - 1.0) * vec2(cameraProjectionMatrixInverse[0][0], cameraProjectionMatrixInverse[1][1]), -1.0) * away;
+}
+`;
+
+/**
+ * What the shade needs to know of every spot, in one small picture: which way it faces, as the camera sees it, what kind of thing it is, and how far off.
+ * Telling which way takes nine looks at the depth of the scene, and three.js would do it again for each neighbor of each spot.
+ */
+export const facingShader = (glsl: string) =>
+  `${glsl.slice(0, glsl.indexOf('void main() {'))}
+uniform sampler2D tScene;
+void main() {
+  float depth = getDepth(vUv);
+  if (depth >= 1.0) {
+    gl_FragColor = vec4(0.0, 0.0, 1.0, ${SKY_M.toFixed(1)});
+    return;
+  }
+  vec3 normal = computeNormalFromDepth(vUv);
+  // the third part of it follows from the others, but for its sign, which goes with the distance
+  gl_FragColor = vec4(normal.xy, textureLod(tScene, vUv, 0.0).a, -getViewZ(depth) * (normal.z < 0.0 ? -1.0 : 1.0));
+}`;
+
 /** where three.js's shader looks how high something in the way stands, once to each side */
 const HORIZON = 'float sampleCosHorizon = dot(viewDir, normalize(viewDelta));';
 
@@ -103,23 +136,39 @@ export const shadeShader = (glsl: string) =>
             if (sampleCosHorizon > cosHorizons.${side}) sampleCosHorizon = mix(-1.0, sampleCosHorizon, counts(sampleSceneUvDepth.xy, sampleSceneViewPos, length(viewDelta)));`), glsl)
     .replace(
       'void main() {',
-      `uniform sampler2D tScene;
-uniform vec3 uRider;
+      `uniform vec3 uRider;
+float ownKind;
 float counts(const in vec2 uv, const in vec3 at, const in float away) {
   // the rider shades nothing but themselves: on the road it would trail behind them, and they have a shadow (riderShadow.ts)
-  if (distance(at, uRider) < ${REACH_M.toFixed(2)} && textureLod(tScene, vUv, 0.0).a > 0.6) return 0.0;
-  float a = textureLod(tScene, uv, 0.0).a;
+  if (distance(at, uRider) < ${REACH_M.toFixed(2)} && ownKind > 0.6) return 0.0;
+  float a = textureLod(tNormal, uv, 0.0).b;
   if (a < -0.4) return 0.0;
   return a > 0.6 ? 1.0 : 1.0 - smoothstep(${SMALL_M.map((m) => m.toFixed(2)).join(', ')}, away);
 }
 void main() {
-  if (textureLod(tScene, vUv, 0.0).a < -0.4) {
+  vec4 here = textureLod(tNormal, vUv, 0.0);
+  ownKind = here.b;
+  // lively things take none, and it has faded out far off
+  if (ownKind < -0.4 || abs(here.w) > ${SHADE_FADE_M[1].toFixed(1)}) {
     gl_FragColor = vec4(1.0);
     return;
   }`,
     )
+    .replace('vec3 viewNormal = getViewNormal(vUv);', 'vec3 viewNormal = facingOf(here);')
+    // from the small picture, without a matrix: the camera looks straight ahead
+    .replace(
+      /vec3 getSceneUvAndDepth\(vec3 sampleViewPos\) \{[^}]*\}/,
+      `${FACING}
+vec3 getSceneUvAndDepth(vec3 at) {
+  vec2 uv = at.xy * vec2(cameraProjectionMatrix[0][0], cameraProjectionMatrix[1][1]) / -at.z * 0.5 + 0.5;
+  return vec3(uv, abs(textureLod(tNormal, uv, 0.0).w));
+}`,
+    )
+    .replaceAll('getViewPosition(sampleSceneUvDepth.xy, sampleSceneUvDepth.z)', 'placeOf(sampleSceneUvDepth.xy, sampleSceneUvDepth.z)')
     // look in other directions each frame, for the average of them (STEADY)
-    .replace('uniform float radius;', 'uniform float radius;\nuniform float uTurn;')
+    .replace('uniform float radius;', 'uniform float radius;\nuniform float uTurn;\nuniform float uOut;')
+    // and at other distances, so that a few will do
+    .replace('float(j + 1) / float(STEPS)', '(float(j) + (fract(uOut + noiseTexel.x * 7.0 + float(i) * 0.37) < 0.5 ? 0.5 : 1.0)) / float(STEPS)')
     .replace('normalize(vec3(randomVec.xy, 0.));', 'normalize(vec3(mat2(cos(uTurn), sin(uTurn), -sin(uTurn), cos(uTurn)) * randomVec.xy, 0.));');
 
 /**
@@ -172,6 +221,27 @@ void main() {
 }`,
 };
 
+/** three.js's smoothing, but with all it needs to know about a neighbor from one look at that */
+export const smoothShader = (glsl: string) =>
+  glsl
+    .replace('void denoiseSample(', `${FACING}void denoiseSample(`)
+    .replace(
+      /float sampleDepth = getDepth\(sampleUv\);\s*vec3 sampleNormal = getViewNormal\(sampleUv\);/,
+      `vec4 facing = textureLod(tNormal, sampleUv, 0.0);
+if (abs(facing.w) >= ${(SKY_M / 2).toFixed(1)}) return;
+vec3 sampleNormal = facingOf(facing);`,
+    )
+    .replace('getViewPosition(sampleUv, sampleDepth)', 'placeOf(sampleUv, abs(facing.w))')
+    .replace(
+      /float depth = getDepth\(vUv\.xy\);\s*vec3 viewNormal = getViewNormal\(vUv\);\s*if \(depth == 1\. \|\| dot\(viewNormal, viewNormal\) == 0\.\) \{\s*discard;/,
+      `vec4 here = textureLod(tNormal, vUv, 0.0);
+vec3 viewNormal = facingOf(here);
+// white already: the sky, and what's too far off to have any shade
+if (abs(here.w) > ${SHADE_FADE_M[1].toFixed(1)}) {
+  gl_FragColor = vec4(1.0);`,
+    )
+    .replace('getViewPosition(vUv, depth)', 'placeOf(vUv, abs(here.w))');
+
 /** Ambient occlusion from the depth of the scene as drawn, so nothing is drawn twice. */
 class ShadePass extends GTAOPass {
   /** asks three.js for the scene's depth */
@@ -196,6 +266,9 @@ class ShadePass extends GTAOPass {
   /** from the world to the screen, a frame ago */
   private was = new THREE.Matrix4();
   private quad = new FullScreenQuad();
+  /** what facingShader draws */
+  private facing = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
+  readonly facingMaterial: THREE.ShaderMaterial;
   /** how long since the last frame (s), and where the rider is, and was */
   dt = 0;
   riderAt = new THREE.Vector3();
@@ -203,12 +276,13 @@ class ShadePass extends GTAOPass {
 
   constructor(scene: THREE.Scene, camera: THREE.Camera, strength: number) {
     super(scene, camera, 1, 1);
-    this.updateGtaoMaterial({ radius: SHADE_M, thickness: SHADE_M * 1.5, distanceExponent: 2, distanceFallOff: 0.2, scale: 1.2, samples: 16 });
+    this.updateGtaoMaterial({ radius: SHADE_M, thickness: SHADE_M * 1.5, distanceExponent: 2, distanceFallOff: 0.2, scale: 1.27, samples: 9 });
     // the raw shade is grainy in a pattern five pixels across: smooth over a little more than that
     this.updatePdMaterial({ samples: 16, rings: 3, radius: 8, radiusExponent: 1, depthPhi: 4, normalPhi: 0.5 });
     // three.js does it as far as the smoothing, and render() below the rest
     this.output = GTAOPass.OUTPUT.Off;
     this.gtaoMaterial.uniforms.uTurn = { value: 0 };
+    this.gtaoMaterial.uniforms.uOut = { value: 0 };
     this.gtaoMaterial.uniforms.uRider = this.rider;
     // lamps and lit windows, brighter than white, take no shade
     this.blendMaterial.uniforms.tScene = { value: null };
@@ -229,11 +303,23 @@ void main() {
 }`;
     this.gtaoMaterial.uniforms.tScene = { value: null };
     this.gtaoMaterial.fragmentShader = shadeShader(this.gtaoMaterial.fragmentShader);
+    this.pdMaterial.fragmentShader = smoothShader(this.pdMaterial.fragmentShader);
+    this.facingMaterial = new THREE.ShaderMaterial({
+      defines: { ...GTAOShader.defines, NORMAL_VECTOR_TYPE: 0 },
+      uniforms: Object.fromEntries(['tDepth', 'tScene', 'cameraNear', 'cameraFar', 'cameraProjectionMatrixInverse'].map((u) => [u, this.gtaoMaterial.uniforms[u]])),
+      vertexShader: STEADY.vertexShader,
+      fragmentShader: facingShader(GTAOShader.fragmentShader),
+      blending: THREE.NoBlending,
+      depthTest: false,
+      depthWrite: false,
+    });
     this.gtaoMaterial.defines.FRAGMENT_OUTPUT = `vec4(vec3(mix(ao, 1.0, smoothstep(${SHADE_FADE_M.map((m) => m.toFixed(1)).join(', ')}, -viewPos.z))), 1.0)`;
   }
 
   setDepthTexture(depth: THREE.DepthTexture) {
-    this.setGBuffer(depth);
+    this.setGBuffer(depth, this.facing.texture);
+    // as it is, not packed into a color
+    for (const m of [this.gtaoMaterial, this.pdMaterial]) m.defines.NORMAL_VECTOR_TYPE = 2;
   }
 
   override render(...args: Parameters<GTAOPass['render']>) {
@@ -244,6 +330,11 @@ void main() {
     for (const m of [blendMaterial, gtaoMaterial, steadyMaterial]) m.uniforms.tScene.value = scene.texture;
     // turns that never repeat, and leave no gaps
     gtaoMaterial.uniforms.uTurn.value = (gtaoMaterial.uniforms.uTurn.value + Math.PI * 0.618034) % (Math.PI * 2);
+    gtaoMaterial.uniforms.uOut.value = (gtaoMaterial.uniforms.uOut.value + 0.754878) % 1;
+    gtaoMaterial.uniforms.cameraNear.value = near;
+    gtaoMaterial.uniforms.cameraFar.value = far;
+    gtaoMaterial.uniforms.cameraProjectionMatrixInverse.value.copy(projectionMatrixInverse);
+    this.draw(renderer, this.facingMaterial, this.facing);
     super.render(...args);
 
     past.reverse();
@@ -261,18 +352,21 @@ void main() {
     u.uShare.value = 1 - Math.exp(-this.dt / STEADY_S);
     was.multiplyMatrices(projectionMatrix, matrixWorldInverse);
     blendMaterial.uniforms.tDiffuse.value = past[0].texture;
-    for (const [mat, target] of [[steadyMaterial, past[0]], [blendMaterial, to]] as const) {
-      this.quad.material = mat;
-      renderer.setRenderTarget(target);
-      this.quad.render(renderer);
-    }
+    this.draw(renderer, steadyMaterial, past[0]);
+    this.draw(renderer, blendMaterial, to);
+  }
+
+  private draw(renderer: THREE.WebGLRenderer, mat: THREE.Material, to: THREE.WebGLRenderTarget) {
+    this.quad.material = mat;
+    renderer.setRenderTarget(to);
+    this.quad.render(renderer);
   }
 
   /** at half size each way: it's soft anyway, and costs a quarter as much */
   override setSize(w: number, h: number) {
     const [a, b] = [w, h].map((x) => Math.max(1, Math.round(x / 2)));
     super.setSize(a, b);
-    for (const p of this.past) p.setSize(a, b);
+    for (const p of [this.facing, ...this.past]) p.setSize(a, b);
   }
 
   override dispose() {
@@ -281,8 +375,9 @@ void main() {
     this.gtaoMaterial.dispose();
     this.blendMaterial.dispose();
     this.steadyMaterial.dispose();
+    this.facingMaterial.dispose();
     this.quad.dispose();
-    for (const p of this.past) p.dispose();
+    for (const p of [this.facing, ...this.past]) p.dispose();
   }
 }
 
@@ -320,7 +415,7 @@ void main() {
   /** what the effects are drawn with, to have their shaders ready */
   get passes() {
     const { shade, bloom } = this;
-    const mats = [shade.gtaoMaterial, shade.pdMaterial, shade.steadyMaterial, shade.blendMaterial, bloom.materialHighPassFilter, ...bloom.separableBlurMaterials, bloom.compositeMaterial, bloom.blendMaterial];
+    const mats = [shade.facingMaterial, shade.gtaoMaterial, shade.pdMaterial, shade.steadyMaterial, shade.blendMaterial, bloom.materialHighPassFilter, ...bloom.separableBlurMaterials, bloom.compositeMaterial, bloom.blendMaterial];
     return mats.map(pictureOf);
   }
 
