@@ -9,7 +9,7 @@ import { SQUARE } from '../../game/lakeLoop';
 import { routeAt } from '../../game/routes';
 import { treetop } from '../foliage';
 import { house as building } from '../houses';
-import { BLOB, BOX, CONE8, CYL8, Kit, pick, rng, shade, SLAB } from '../kit';
+import { BLOB, BOX, CYL8, Kit, pick, rng, shade, SLAB } from '../kit';
 import { belfry, clock, pane, portal, rose } from '../openings';
 import { spire } from '../roofs';
 import { Sweep } from '../sweep';
@@ -17,6 +17,7 @@ import { block, face, fitted } from '../walls';
 import type { Person } from '../folk';
 import { hillHouse, house, Houses, TOWN_WALLS } from './houses';
 import { HARBOR, PROMENADE } from './land';
+import { streetLamp } from './harbor';
 import type { Stage } from '../stage';
 
 const PAVING = '#b3a998';
@@ -119,10 +120,7 @@ export function buildTown(stage: Stage) {
   buildRow(stage, rand, [1700, -549.8], [1560, -549.8], { tall: 0.1, uphill: false });
 
   const [solid, lit] = [new Kit(), new Kit()];
-  const lamp = (x: number, z: number) => {
-    solid.add(CYL8, '#2e3a40', { x, y: y - 0.1, z, sx: 0.14, sy: 4, sz: 0.14 });
-    (dusk ? lit : solid).add(CONE8, dusk ? '#ffd98a' : '#f4ecd2', { x, y: y + 3.9, z, sx: 0.55, sy: 0.6, sz: 0.55 });
-  };
+  const lamp = (x: number, z: number) => streetLamp(solid, dusk ? lit : solid, x, y - PAVING_M, z, dusk);
   for (let x = 1580; x < 2180; x += 26) {
     for (const z of [-564.6, -555.4]) lamp(x, z);
     if (x > 1720) streetTree(solid, rand, x + 13, y - PAVING_M, -541);

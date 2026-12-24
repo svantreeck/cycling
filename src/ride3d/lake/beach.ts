@@ -396,7 +396,7 @@ function pier({ stage, kit, lights, afloat, rand, lakeward, list }: Shore) {
   for (let i = 0; i < 8; i++) list.push({ ...afloat(PIER - 1 + rand() * 2, 56 + rand() * 10, UP), ry: 0, to: afloat(PIER - 1 + rand() * 2, 90 + rand() * 28, UP), speed: 0.9 + rand() * 0.4 });
   for (let i = 0; i < 5; i++) list.push({ ...afloat(PIER - 5 + rand() * 10, 131, UP), ry: lakeward, pose: 'sit' });
   for (let out = 66; out < 120; out += 8)
-    for (const side of [-1, 1]) if (rand() < 0.75) boat(kit, { ...afloat(PIER + side * 4.6, out), ry: lakeward + (Math.PI / 2) * side, long: 5.5 + rand() * 1.5, hull: pick(rand, HULLS) });
+    for (const side of [-1, 1]) if (rand() < 0.75) boat(kit, { ...afloat(PIER + side * 4.6, out), ry: lakeward + (Math.PI / 2) * side, long: 5.5 + rand() * 1.5, hull: pick(rand, HULLS), near: true });
 }
 
 /** Eight sides of white boards with windows, a door toward the beach, and a blue roof with a flag on it. */

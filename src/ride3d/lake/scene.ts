@@ -6,6 +6,7 @@ import { RoadBridges } from '../roadBridges';
 import { buildBeach } from './beach';
 import { buildBoats } from './boats';
 import { buildCliffs, buildFalls, buildWater } from './falls';
+import { buildHarbor } from './harbor';
 import { buildSquare } from './square';
 import type { Steps } from '../steps';
 import { Stage, type StageOpts } from '../stage';
@@ -26,7 +27,7 @@ export class LakeScene {
   *build(): Steps {
     buildWater(this.stage, this.bridges);
     this.fall = buildFalls(this.stage);
-    for (const part of [buildCliffs, buildZigzag, buildTown, buildSquare, buildBeach, buildBoats]) {
+    for (const part of [buildCliffs, buildZigzag, buildTown, buildSquare, buildBeach, buildHarbor, buildBoats]) {
       yield;
       part(this.stage);
     }
