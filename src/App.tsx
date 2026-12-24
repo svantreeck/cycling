@@ -177,7 +177,10 @@ function Home() {
               <div className="hero-name">{profile.name}</div>
               <div className="hero-title">{tier.title}</div>
               <div className="hero-stats">
-                <span>FTP <strong>{profile.ftp} W</strong></span>
+                <span title={profile.ftpHistory.length ? undefined : 'Estimated from your weight until the Ramp Test finds it'}>
+                  FTP <strong>{profile.ftp} W</strong>
+                  {!profile.ftpHistory.length && ' (estimate)'}
+                </span>
                 {profile.promotions.length > 0 && (
                   <span title={`${profile.promotions.length} training blocks completed`}>
                     Rank <strong>{roman(profile.promotions.length)}</strong>

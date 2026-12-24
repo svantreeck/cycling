@@ -435,6 +435,9 @@ export function fmtDur(sec: number): string {
   return s === 0 ? `${m} min` : `${m}:${String(s).padStart(2, '0')}`;
 }
 
+/** How long it takes, to show. A test ends when you do: at your FTP's true level that's about 20 minutes, not every step there is. */
+export const timeText = (c: Challenge) => (isTest(c) ? 'about 20 min' : fmtDur(totalDurationSec(c)));
+
 /** Roman numerals for ranks and block numbers. */
 export function roman(n: number): string {
   const map: [number, string][] = [

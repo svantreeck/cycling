@@ -1,6 +1,6 @@
 import { vi } from 'vitest';
 import { hasTrack, saveTrack, TRACKS_KEY } from '../strava/track';
-import { STORAGE_KEY, defaultProfile, importProfile, migrate, readProfile, saveProfile, storageProtected, UNREADABLE_PREFIX, unreadableCopy } from './persistence';
+import { STORAGE_KEY, defaultProfile, newProfile, importProfile, migrate, readProfile, saveProfile, storageProtected, UNREADABLE_PREFIX, unreadableCopy } from './persistence';
 
 class MemStorage {
   m = new Map<string, string>();
@@ -42,7 +42,7 @@ describe('persistence', () => {
     expect(p.levels.level).toBe(3);
     expect(p.levels.totalXp).toBe(0);
     st.setItem(STORAGE_KEY, '{not json');
-    expect(readProfile(st).profile).toEqual(defaultProfile());
+    expect(readProfile(st).profile).toEqual(newProfile());
   });
 
   it("profiles saved before height and weight get 5'10\", 180 lb and imperial units", () => {
@@ -160,7 +160,7 @@ describe('when saving or reading goes wrong', () => {
       st.setItem(STORAGE_KEY, raw);
       const { profile, unreadable } = readProfile(st);
       expect(unreadable).toBe(true);
-      expect(profile).toEqual(defaultProfile());
+      expect(profile).toEqual(newProfile());
       saveProfile(profile, st);
       expect(unreadableCopy(st)).toBe(raw);
       // and only complains the once
@@ -178,7 +178,7 @@ describe('when saving or reading goes wrong', () => {
 
   it('a first visit is not a problem', () => {
     const st = store();
-    expect(readProfile(st)).toEqual({ profile: defaultProfile(), unreadable: false });
+    expect(readProfile(st)).toEqual({ profile: newProfile(), unreadable: false });
     expect(unreadableCopy(st)).toBeNull();
     expect(st.length).toBe(0);
     expect(UNREADABLE_PREFIX.startsWith(STORAGE_KEY)).toBe(true);

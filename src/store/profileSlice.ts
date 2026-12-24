@@ -1,8 +1,9 @@
 /** The part of the store that holds the rider's profile, and keeps it saved. */
 import { ftpAt, rideMetrics } from '../game/rideMetrics';
+import { guessedFtp } from '../game/zones';
 import { deleteTime } from '../game/segments';
 import { loadTrack } from '../strava/track';
-import { defaultProfile, exportProfile, importProfile, readProfile, saveProfile, storageProtected, type Profile } from './persistence';
+import { exportProfile, importProfile, newProfile, readProfile, saveProfile, storageProtected, type Profile } from './persistence';
 import { errorMessage, type GetState, type SetState } from './slice';
 import type { GameState } from './gameStore';
 
@@ -18,6 +19,8 @@ export interface ProfileSlice {
   storageSafe: boolean;
 
   updateProfile(patch: Partial<Pick<Profile, 'name' | 'ftp' | 'cosmetics' | 'settings' | 'plan' | 'heightCm' | 'weightKg'>>): void;
+  /** For a rider who doesn't know their FTP: something to set the first rides by until the ramp test, going by their weight. */
+  guessFtp(): void;
   /** Accept the coach's suggestion to raise FTP without a retest. */
   raiseFtp(ftp: number): void;
   /** "Not now" to the coach's FTP suggestion. */
@@ -94,6 +97,11 @@ export function createProfileSlice(set: SetState, get: GetState) {
       }
       change(next);
     },
+    guessFtp: () => {
+      const { profile } = get();
+      // not in the history: the coach still wants it tested
+      if (!profile.ftpHistory.length) change({ ...profile, ftp: guessedFtp(profile.weightKg) });
+    },
     raiseFtp: (ftp) => get().updateProfile({ ftp }),
     dismissFtpNudge: () => {
       const { profile } = get();
@@ -113,7 +121,7 @@ export function createProfileSlice(set: SetState, get: GetState) {
       }
     },
     exportJson: () => exportProfile(get().profile),
-    resetProfile: () => void change(defaultProfile(), { celebrations: [] }),
+    resetProfile: () => void change(newProfile(), { celebrations: [] }),
 
     dismissStorageNotice: () => set((s) => (s.saveFailed ? { saveFailed: false } : { unreadable: false })),
     protectStorage: async () => set({ storageSafe: await storageProtected(get().profile.rides.length > 0) }),

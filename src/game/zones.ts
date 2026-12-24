@@ -22,3 +22,6 @@ export function zoneFor(power: number, ftp: number): Zone {
   const pct = (power / Math.max(1, ftp)) * 100;
   return ZONES.find((z) => pct < z.maxPct) ?? ZONES[ZONES.length - 1];
 }
+
+/** What a rider who has never been tested might hold for an hour: 2.2 W/kg, usual for someone who rides now and then. */
+export const guessedFtp = (weightKg: number) => Math.min(230, Math.max(90, Math.round((weightKg * 2.2) / 5) * 5));

@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { fmtDur, totalDurationSec } from '../game/challenges';
+import { timeText } from '../game/challenges';
 import { forecastDays, suggestionName, type ForecastDay, type Suggestion, type SuggestionKind } from '../game/coach';
 import { useGame } from '../store/gameStore';
 
@@ -14,7 +14,7 @@ export const KIND_LABEL: Record<SuggestionKind, string> = {
 };
 
 /** The day's ride in a few words, with how long it takes: a free ride takes as long as you like. */
-export const suggestionLine = (s: Suggestion) => (s.free?.leads ? suggestionName(s) : `${s.workout.name} (${fmtDur(totalDurationSec(s.workout))})`);
+export const suggestionLine = (s: Suggestion) => (s.free?.leads ? suggestionName(s) : `${s.workout.name} (${timeText(s.workout)})`);
 
 const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
@@ -52,7 +52,7 @@ export function ComingUp() {
               <span className="ahead-dow">{dayLabel(at)}</span>
               <span className="ahead-kind">{KIND_LABEL[s.kind]}</span>
               <span className="ahead-name">{rest ? '' : suggestionName(s)}</span>
-              <span className="ahead-min muted">{rest || s.free?.leads ? '' : fmtDur(totalDurationSec(s.workout))}</span>
+              <span className="ahead-min muted">{rest || s.free?.leads ? '' : timeText(s.workout)}</span>
             </li>
           );
         })}

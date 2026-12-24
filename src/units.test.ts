@@ -1,4 +1,4 @@
-import { clock, cmToFtIn, convertSpeed, fmtClimb, ftInToCm, kgToLb, lbToKg, speedLabel } from './units';
+import { clock, cmToFtIn, convertSpeed, fmtClimb, ftInToCm, kgToLb, lbToKg, speedLabel, unitsFor } from './units';
 
 describe('speed units', () => {
   it('converts km/h to mph', () => {
@@ -34,4 +34,14 @@ describe('body units', () => {
 
 it('writes times with minutes and seconds, and hours when there are any', () => {
   expect([0, 42.9, 724, 3909, -3].map(clock)).toEqual(['0:00', '0:42', '12:04', '1:05:09', '0:00']);
+});
+
+describe('the units a new rider starts with', () => {
+  it('are the ones used where they are', () => {
+    expect(unitsFor('en-US')).toEqual({ speedUnit: 'mph', bodyUnit: 'imperial' });
+    expect(unitsFor('en-GB')).toEqual({ speedUnit: 'mph', bodyUnit: 'metric' });
+    expect(unitsFor('de-DE')).toEqual({ speedUnit: 'kmh', bodyUnit: 'metric' });
+    expect(unitsFor('fr')).toEqual({ speedUnit: 'kmh', bodyUnit: 'metric' });
+    expect(unitsFor('not a language')).toEqual({ speedUnit: 'mph', bodyUnit: 'imperial' });
+  });
 });

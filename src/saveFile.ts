@@ -1,3 +1,5 @@
+import { localDate } from './dates';
+
 /**
  * Hand the rider a file. On touch devices (iPad) the share sheet is used where available, since a plain download link
  * may do nothing there; "Save to Files" then keeps it.
@@ -22,10 +24,8 @@ export async function saveFile(file: File, title: string) {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
-const today = () => new Date().toISOString().slice(0, 10);
-
 /** Save a backup of the whole profile (Profile → Import backup reads it). */
-export const saveBackup = (json: string) => saveFile(new File([json], `cadence-quest-${today()}.json`, { type: 'application/json' }), 'Cadence Quest backup');
+export const saveBackup = (json: string) => saveFile(new File([json], `cadence-quest-${localDate()}.json`, { type: 'application/json' }), 'Cadence Quest backup');
 
 /** Save data that couldn't be read, exactly as it was, so it can be looked into or repaired. */
-export const saveUnreadable = (raw: string) => saveFile(new File([raw], `cadence-quest-unreadable-${today()}.txt`, { type: 'text/plain' }), 'Cadence Quest unreadable data');
+export const saveUnreadable = (raw: string) => saveFile(new File([raw], `cadence-quest-unreadable-${localDate()}.txt`, { type: 'text/plain' }), 'Cadence Quest unreadable data');

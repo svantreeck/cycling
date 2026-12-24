@@ -36,6 +36,8 @@ export function ProfileScreen() {
     setTab(t);
   };
   const [ftpInput, setFtpInput] = useState(String(profile.ftp));
+  // it changes elsewhere too: a backup imported, or progress reset
+  useEffect(() => setFtpInput(String(profile.ftp)), [profile.ftp]);
   const fileRef = useRef<HTMLInputElement>(null);
   const [editingPlan, setEditingPlan] = useState(false);
   const level = profile.levels.level;

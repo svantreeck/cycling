@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { totalDurationSec, fmtDur, isTest, LIBRARY, type FitnessSystem, type WorkoutCategory } from '../game/challenges';
+import { totalDurationSec, isTest, timeText, LIBRARY, type FitnessSystem, type WorkoutCategory } from '../game/challenges';
 import { REPEAT_FACTOR, BONUS_FACTOR } from '../game/rewards';
 import { todayBonusId } from '../game/todayBonus';
 import { useGame } from '../store/gameStore';
@@ -112,7 +112,7 @@ export function ChallengeBoard() {
                 <div className="muted small">Builds: {c.workout.trains.map((t) => SYSTEM_LABEL[t]).join(' + ')}</div>
               )}
               <div className="ch-meta">
-                <span>⏱ {test ? 'up to ' : ''}{fmtDur(totalDurationSec(c))}</span>
+                <span>⏱ {timeText(c)}</span>
                 <span className="xp">
                   +{xp} XP{repeat ? ' (repeat)' : ''}
                 </span>

@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { challengeById, fmtDur, riddenName, totalDurationSec, type Challenge } from '../game/challenges';
+import { challengeById, fmtDur, riddenName, timeText, type Challenge } from '../game/challenges';
 import { coachNotes, suggestToday, swapsFor, trainingLoad } from '../game/coach';
 import { BONUS_FACTOR } from '../game/rewards';
 import { localDate } from '../dates';
@@ -53,7 +53,7 @@ function TodayInner({ suggestion, load, note }: { suggestion: ReturnType<typeof 
 
   const sides = useClickSides();
   const swapBtn = (label: string, target: Challenge | null) => (
-    <button className="chip small" disabled={!target} title={target ? `${target.name} · ${fmtDur(totalDurationSec(target))}` : undefined} onClick={() => target && setChosenId(target.id)}>
+    <button className="chip small" disabled={!target} title={target ? `${target.name} · ${timeText(target)}` : undefined} onClick={() => target && setChosenId(target.id)}>
       {label}
     </button>
   );
@@ -107,7 +107,7 @@ function TodayInner({ suggestion, load, note }: { suggestion: ReturnType<typeof 
             </div>
             <WorkoutProfile steps={workout.steps} small />
             <div className="ch-meta">
-              <span>⏱ {fmtDur(totalDurationSec(workout))}</span>
+              <span>⏱ {timeText(workout)}</span>
               <span>{tss} TSS</span>
               <span className="xp">+{xp} XP</span>
             </div>

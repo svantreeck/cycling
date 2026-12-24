@@ -3,7 +3,7 @@
  * first can be skipped; Home's Today card picks up whatever was left (connect the trainer, set a plan).
  */
 import { useMemo, useState } from 'react';
-import { challengeById, FIRST_SPIN, fmtDur, totalDurationSec } from '../game/challenges';
+import { FIRST_SPIN, RAMP_TEST, timeText } from '../game/challenges';
 import { suggestToday } from '../game/coach';
 import { useGame } from '../store/gameStore';
 import { speedLabel } from '../units';
@@ -38,7 +38,7 @@ export function Setup() {
 }
 
 function AboutYou({ onNext }: { onNext: () => void }) {
-  const { profile, updateProfile } = useGame();
+  const { profile, updateProfile, guessFtp } = useGame();
   const [name, setName] = useState(profile.name === 'Rider' ? '' : profile.name);
   const [knows, setKnows] = useState(profile.ftpHistory.length > 0);
   const [ftp, setFtp] = useState(profile.ftpHistory.length > 0 ? String(profile.ftp) : '');
@@ -75,13 +75,15 @@ function AboutYou({ onNext }: { onNext: () => void }) {
             <span>watts</span>
           </label>
         ) : (
-          <div className="muted small">No problem: your first ride is an easy 20 minutes, and the Ramp Test after it finds your FTP.</div>
+          <div className="muted small">No problem: your first ride is an easy 20 minutes, set by your weight, and the Ramp Test after it finds your FTP.</div>
         )}
       </div>
 
       <div className="setting">
         Speed units
-        <Segmented label="Speed units" value={profile.settings.speedUnit} options={(['kmh', 'mph'] as const).map((u) => ({ value: u, label: speedLabel(u) }))} onPick={(u) => set({ speedUnit: u })} />
+        <div>
+          <Segmented label="Speed units" value={profile.settings.speedUnit} options={(['kmh', 'mph'] as const).map((u) => ({ value: u, label: speedLabel(u) }))} onPick={(u) => set({ speedUnit: u })} />
+        </div>
       </div>
       <BodyFields />
 
@@ -92,6 +94,7 @@ function AboutYou({ onNext }: { onNext: () => void }) {
           onClick={() => {
             // a known FTP goes into the FTP history, so the coach treats it as tested and goes straight to training
             updateProfile({ name: name.trim() || 'Rider', ...(knows ? { ftp: ftpNum } : {}) });
+            if (!knows) guessFtp();
             onNext();
           }}
         >
@@ -156,17 +159,17 @@ function FirstRide({ onBack }: { onBack: () => void }) {
       {first.id === FIRST_SPIN.id ? (
         <>
           <p>
-            <strong>First Spin</strong> · {fmtDur(totalDurationSec(FIRST_SPIN))}, easy. Tips on screen show you the ride view as you go: the colours on the road,
+            <strong>First Spin</strong> · {timeText(FIRST_SPIN)}, easy. Tips on screen show you the ride view as you go: the colours on the road,
             the quest log, adjusting the targets and the workout map.
           </p>
           <p className="muted">
-            Next time, the coach suggests the <strong>Ramp Test</strong> ({fmtDur(totalDurationSec(challengeById('ramp-test')!))}): the target rises every
+            Next time, the coach suggests the <strong>Ramp Test</strong> ({timeText(RAMP_TEST)}): the target rises every
             minute until you can't hold it, and your best minute sets your FTP.
           </p>
         </>
       ) : (
         <p>
-          The coach has today's ride ready: <strong>{first.name}</strong> ({fmtDur(totalDurationSec(first))}). {suggestion.reason}
+          The coach has today's ride ready: <strong>{first.name}</strong> ({timeText(first)}). {suggestion.reason}
         </p>
       )}
       {!connected && <p className="muted small">Connect your trainer from the Today card on Home when you're ready to ride.</p>}

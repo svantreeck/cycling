@@ -5,6 +5,7 @@ import type { RideMetrics } from '../game/rideMetrics';
 import { emptyStats, type Stats } from '../game/stats';
 import { initialLevelState, type LevelState } from '../game/xp';
 import { cleanSettings, DEFAULT_SETTINGS, type Settings } from '../settings';
+import { unitsFor } from '../units';
 import { dropOldestTrack, TRACKS_KEY } from '../strava/track';
 
 export const STORAGE_KEY = 'cyclingquest.profile';
@@ -108,6 +109,12 @@ export const defaultProfile = (): Profile => ({
   weightKg: DEFAULT_WEIGHT_KG,
 });
 
+/** Someone opening the app for the first time, with the units of where they are. */
+export const newProfile = (): Profile => {
+  const p = defaultProfile();
+  return { ...p, settings: { ...p.settings, ...unitsFor() } };
+};
+
 type OldResult = Omit<RideRoute['segments'][number], 'kind'>;
 /** Schema 1 kept climbs and sprints apart. */
 interface OldProfile extends Partial<Profile> {
@@ -193,7 +200,7 @@ export function readProfile(storage: Storage | undefined = globalThis.localStora
   } catch (e) {
     console.warn('Storage is not available', e);
   }
-  if (!raw || !storage) return { profile: defaultProfile(), unreadable: false };
+  if (!raw || !storage) return { profile: newProfile(), unreadable: false };
   try {
     const parsed: unknown = JSON.parse(raw);
     if (!looksLikeProfile(parsed)) throw new Error('Not a profile');
@@ -203,7 +210,7 @@ export function readProfile(storage: Storage | undefined = globalThis.localStora
     // out of its old place first, so there is always room for it in the new one
     storage.removeItem(STORAGE_KEY);
     if (!storeWithRoom(storage, `${UNREADABLE_PREFIX}${Date.now()}`, raw)) storeWithRoom(storage, STORAGE_KEY, raw);
-    return { profile: defaultProfile(), unreadable: true };
+    return { profile: newProfile(), unreadable: true };
   }
 }
 

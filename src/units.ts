@@ -4,6 +4,20 @@ export type SpeedUnit = 'kmh' | 'mph';
 /** How height and weight are shown and entered (stored as cm and kg either way). */
 export type BodyUnit = 'imperial' | 'metric';
 
+/** The units people use where the browser's language comes from ("en-US"), for a new rider to start with. */
+export function unitsFor(language = globalThis.navigator?.language): { speedUnit: SpeedUnit; bodyUnit: BodyUnit } {
+  let region: string | undefined;
+  try {
+    region = new Intl.Locale(language!).maximize().region;
+  } catch {
+    // no language, or not one the browser knows
+  }
+  return {
+    speedUnit: ['US', 'GB', 'LR', 'MM'].includes(region ?? 'US') ? 'mph' : 'kmh',
+    bodyUnit: ['US', 'LR', 'MM'].includes(region ?? 'US') ? 'imperial' : 'metric',
+  };
+}
+
 const CM_PER_INCH = 2.54;
 const KG_PER_LB = 0.45359237;
 
