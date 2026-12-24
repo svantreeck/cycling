@@ -212,7 +212,8 @@ export default function RideScene({ routeId, active, onFail }: Props) {
 
   return (
     <>
-      <canvas ref={canvasRef} className="rv-canvas" />
+      {/* loading draws the whole lap, which shouldn't show behind its card */}
+      <canvas ref={canvasRef} className="rv-canvas" style={{ visibility: loading.done ? undefined : 'hidden' }} />
       <WorldLoading routeId={routeId} {...loading} />
     </>
   );
