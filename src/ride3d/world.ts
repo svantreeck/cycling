@@ -23,6 +23,7 @@ import { CHARACTER, evergreen, LEAVES_TO, LOOK, snowiness, treeHeight, treeShare
 import { ghostCadence, type GhostState } from './ghost';
 import { GhostModel } from './ghostModel';
 import { pick, rng } from './kit';
+import { asphalt, wornPaint } from './asphalt';
 import { groundCover, type GroundKind, SANDY } from './groundCover';
 import { Meadow, shoreline } from './meadow';
 import { asLight, setLights } from './lights';
@@ -515,22 +516,27 @@ export class World {
     }
   }
 
-  /** A strip along the whole loop between two lateral offsets, `lift` above the road; closed, so it has no seam. */
+  /** A strip along the whole loop between two lateral offsets, `lift` above the road; closed, so it has no seam. `lay` is where
+   * each point is across the road and along it. */
   private loopStrip(l0: number, l1: number, lift: number, skip?: (d: number) => boolean) {
     const { lengthM, stepM: step } = this.route;
     const n = Math.round(lengthM / step);
-    const pos = new Float32Array(n * 2 * 3);
+    const pos = new Float32Array((n + 1) * 2 * 3);
+    const lay = new Float32Array((n + 1) * 2 * 2);
     const idx: number[] = [];
-    for (let i = 0; i < n; i++) {
-      const a = this.side(i * step, l0, lift);
-      const b = this.side(i * step, l1, lift);
+    // the last points are in the same places as the first
+    for (let i = 0; i <= n; i++) {
+      const a = this.side((i % n) * step, l0, lift);
+      const b = this.side((i % n) * step, l1, lift);
       pos.set([a.x, a.y, a.z, b.x, b.y, b.z], i * 6);
-      if (skip?.(i * step) || skip?.((i + 1) * step)) continue;
-      const j = (i + 1) % n; // the last quad joins back to the first
+      lay.set([l0, i * step, l1, i * step], i * 4);
+      if (i === n || skip?.(i * step) || skip?.((i + 1) * step)) continue;
+      const j = i + 1;
       idx.push(i * 2, i * 2 + 1, j * 2, i * 2 + 1, j * 2 + 1, j * 2);
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    g.setAttribute('lay', new THREE.BufferAttribute(lay, 2));
     g.setIndex(idx);
     g.computeVertexNormals();
     return g;
@@ -582,10 +588,10 @@ export class World {
       verge.receiveShadow = this.opts.quality !== 'low';
       this.show(verge);
     }
-    const road = new THREE.Mesh(this.loopStrip(-ROAD_HALF, ROAD_HALF, 0.05), new THREE.MeshLambertMaterial({ color: t.road, side: THREE.DoubleSide }));
+    const road = new THREE.Mesh(this.loopStrip(-ROAD_HALF, ROAD_HALF, 0.05), asphalt(new THREE.MeshLambertMaterial({ color: t.road, side: THREE.DoubleSide }), ROAD_HALF, t.gravel));
     road.receiveShadow = this.opts.quality !== 'low';
     this.show(road);
-    const lineMat = new THREE.MeshBasicMaterial({ color: t.line, side: THREE.DoubleSide });
+    const lineMat = wornPaint(new THREE.MeshBasicMaterial({ color: t.line, side: THREE.DoubleSide }));
     this.show(new THREE.Mesh(this.loopStrip(3.1, 3.25, 0.08), lineMat), new THREE.Mesh(this.loopStrip(-3.25, -3.1, 0.08), lineMat));
     // center dashes in one geometry (one draw call)
     const pos: number[] = [];

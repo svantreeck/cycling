@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GTAOShader } from 'three/addons/shaders/GTAOShader.js';
 import { PoissonDenoiseShader } from 'three/addons/shaders/PoissonDenoiseShader.js';
+import { asphalt, wornPaint } from './asphalt';
 import { CloudShadow } from './cloudShadow';
 import { clad } from './coverings';
 import { facingShader, lively, shadeShader, small, smoothShader, tagSmall } from './effects';
@@ -55,6 +56,18 @@ describe('what we add to the shaders of three.js', () => {
     const drawn = (of: 'leaves' | 'needles') => shaderOf(clad(of), THREE.ShaderLib.lambert).fragmentShader;
     expect(drawn('leaves')).toMatch(/sampledDiffuseColor\.rgb = mix\([^]*vViewPosition[^]*diffuseColor \*= sampledDiffuseColor/);
     expect(drawn('needles')).toBe(THREE.ShaderLib.lambert.fragmentShader);
+    vi.unstubAllGlobals();
+  });
+
+  it('has a place for the surface of the road, and for wear on its paint', () => {
+    const image = (_x: number, _y: number, w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) });
+    vi.stubGlobal('document', { createElement: () => ({ getContext: () => new Proxy({}, { get: (_, k) => (k === 'getImageData' ? image : () => {}), set: () => true }) }) });
+    const road = shaderOf(asphalt(new THREE.MeshLambertMaterial(), 3.5, '#998877'), THREE.ShaderLib.lambert);
+    expect(road.vertexShader).toMatch(/attribute vec2 lay;[^]*vLay = lay;/);
+    expect(road.fragmentShader).toMatch(/uniform sampler2D uCover;[^]*diffuseColor\.rgb \*= light;/);
+    const paint = shaderOf(wornPaint(new THREE.MeshBasicMaterial()), THREE.ShaderLib.basic);
+    expect(paint.vertexShader).toMatch(/vRoad = \(/);
+    expect(paint.fragmentShader).toMatch(/diffuseColor\.rgb \*= 1\.0 - 0\.5/);
     vi.unstubAllGlobals();
   });
 
