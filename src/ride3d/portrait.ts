@@ -9,6 +9,7 @@ import type { Look, Slot } from '../game/look';
 import type { Mood } from '../components/FlatAvatar';
 import { RiderModel } from './rider';
 import { disposeTree } from './riderParts';
+import { workshop } from './workshop';
 
 /** how far the head hangs, by how fresh the rider is (radians) */
 const NOD: Record<Mood, number> = { fresh: -0.08, neutral: 0, tired: 0.24, exhausted: 0.42 };
@@ -29,6 +30,8 @@ class Studio {
   readonly renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
   readonly scene = new THREE.Scene();
   private floor = contactShadow();
+  /** made when it's first needed */
+  private room?: THREE.Group;
   readonly camera = new THREE.PerspectiveCamera(THREE.MathUtils.radToDeg(2 * Math.atan(HALF_VIEW_M / DISTANCE_M)), 1, 1, 20);
 
   constructor() {
@@ -43,8 +46,8 @@ class Studio {
     this.scene.add(new THREE.HemisphereLight('#e6e9ff', '#6b5a78', 1.3), key, rim, this.floor);
   }
 
-  /** Draw one rider, `w` × `h` pixels, onto a canvas of that size: `half` the height in view (m), round `at`. */
-  shoot(rider: THREE.Object3D, turn: number, half: number, to: CanvasRenderingContext2D, w: number, h: number, at = LOOK_AT) {
+  /** Draw one rider, `w` × `h` pixels, onto a canvas of that size: `half` the height in view (m), round `at`. `inRoom` puts them in the workshop. */
+  shoot(rider: THREE.Object3D, turn: number, half: number, to: CanvasRenderingContext2D, w: number, h: number, { at = LOOK_AT, inRoom = false } = {}) {
     const size = this.renderer.getSize(new THREE.Vector2());
     // only ever grown: two portraits of different sizes can be on screen, and resizing is slow
     if (w > size.x || h > size.y) this.renderer.setSize(Math.max(w, size.x), Math.max(h, size.y), false);
@@ -55,8 +58,14 @@ class Studio {
     this.camera.updateProjectionMatrix();
     this.floor.rotation.y = rider.rotation.y = turn;
     this.scene.add(rider);
+    if (inRoom && !this.room) {
+      this.room = workshop();
+      this.room.rotation.y = Math.atan2(FROM.x, FROM.z);
+    }
+    if (inRoom) this.scene.add(this.room!);
     this.renderer.render(this.scene, this.camera);
     this.scene.remove(rider);
+    if (inRoom) this.scene.remove(this.room!);
     to.clearRect(0, 0, w, h);
     // the viewport starts at the bottom left
     to.drawImage(this.renderer.domElement, 0, this.renderer.domElement.height - h, w, h, 0, 0, w, h);
@@ -94,11 +103,14 @@ interface Closeup {
   at?: [number, number, number];
 }
 const SIDE_ON = 0.4;
+const WHOLE_BIKE: Closeup = { bike: true, at: [0, 0.5, 0.05], half: 0.67, turn: SIDE_ON };
 const CLOSEUPS: Record<Slot, Closeup> = {
-  frame: { bike: true, at: [0, 0.5, 0.05], half: 0.67, turn: SIDE_ON },
+  frame: WHOLE_BIKE,
   paint: { bike: true, at: [0, 0.56, 0.02], half: 0.4, turn: SIDE_ON },
-  front: { bike: true, spot: 'front', half: 0.41, turn: SIDE_ON },
-  rear: { bike: true, spot: 'rear', half: 0.41, turn: SIDE_ON },
+  wheels: WHOLE_BIKE,
+  tanWalls: WHOLE_BIKE,
+  rearDisc: WHOLE_BIKE,
+  frontDisc: WHOLE_BIKE,
   tape: { bike: true, at: [0, 0.84, 0.52], half: 0.2 },
   chain: { bike: true, at: [-0.05, 0.31, -0.22], half: 0.26, turn: SIDE_ON },
   head: { spot: 'head', half: 0.21 },
@@ -123,7 +135,7 @@ export function drawPart(canvas: HTMLCanvasElement, look: Look, slot: Slot) {
   rider.update(2, (STILL_CRANK / (Math.PI * 4)) * 60, 0, RUSH_MPS);
   if (bike) rider.dismount();
   const to = spot ? rider.spot(spot) : at ? new THREE.Vector3(...at) : LOOK_AT.clone();
-  studio.shoot(rider.group, turn, half, canvas.getContext('2d')!, canvas.width, canvas.height, spot || at ? to.applyAxisAngle(new THREE.Vector3(0, 1, 0), turn) : to);
+  studio.shoot(rider.group, turn, half, canvas.getContext('2d')!, canvas.width, canvas.height, { at: spot || at ? to.applyAxisAngle(new THREE.Vector3(0, 1, 0), turn) : to });
   disposeTree(rider.group);
 }
 
@@ -131,18 +143,20 @@ export class Portrait {
   private rider: RiderModel;
   private to: CanvasRenderingContext2D;
   private half: number;
+  private inRoom: boolean;
   /** how far the rider is turned from the usual view (radians) */
   turn = 0;
 
   /** Throws if there's no WebGL after all. */
   constructor(
     private canvas: HTMLCanvasElement,
-    { look, mood }: { look: Look; mood: Mood },
+    { look, mood, inRoom = false }: { look: Look; mood: Mood; inRoom?: boolean },
   ) {
     studio ??= new Studio();
     this.to = canvas.getContext('2d')!;
     this.rider = new RiderModel(look);
     this.half = halfFor(look);
+    this.inRoom = inRoom;
     this.rider.nod(NOD[mood]);
     // long enough for the trail to have built up
     this.rider.update(2, (STILL_CRANK / (Math.PI * 4)) * 60, 0, RUSH_MPS);
@@ -151,7 +165,7 @@ export class Portrait {
   /** `dt` seconds on, at a cadence (rpm) and a speed (km/h) */
   draw(dt: number, cadence: number, kph: number) {
     this.rider.update(dt, cadence, kph / 3.6, RUSH_MPS);
-    studio!.shoot(this.rider.group, this.turn, this.half, this.to, this.canvas.width, this.canvas.height);
+    studio!.shoot(this.rider.group, this.turn, this.half, this.to, this.canvas.width, this.canvas.height, { inRoom: this.inRoom });
   }
 
   dispose() {

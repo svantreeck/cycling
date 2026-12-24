@@ -9,6 +9,8 @@ export interface AvatarProps {
   idleSpin?: boolean;
   /** can be turned around by dragging (only in 3D) */
   turnable?: boolean;
+  /** in the workshop (only in 3D) */
+  inRoom?: boolean;
   /** how fresh the rider is, from their training form; changes posture and face */
   mood?: Mood;
   width?: number;
@@ -41,9 +43,6 @@ const SHIN = 51;
 const UPPER_ARM = 35;
 const FOREARM = 35;
 
-/** wheels with shallow rims, and those that are solid */
-const SPOKED: string[] = ['box', 'tan', 'cobbles'];
-const DISCS: string[] = ['disc', 'discGold', 'galaxy'];
 
 type Pt = { x: number; y: number };
 
@@ -98,14 +97,14 @@ function useSpin(cadence: number, speedKph: number) {
   return angles;
 }
 
-function Wheel({ c, angle, deep, disc, gold, u }: { c: Pt; angle: number; deep: boolean; disc: boolean; gold: boolean; u: string }) {
+function Wheel({ c, angle, deep, disc, gold, tan, u }: { c: Pt; angle: number; deep: boolean; disc: boolean; gold: boolean; tan: boolean; u: string }) {
   const spokes = deep ? 6 : 12;
   return (
     <g>
       <circle cx={c.x} cy={c.y} r={WHEEL_R} fill="none" stroke="#1b1b1b" strokeWidth={5} />
       {disc ? (
         <>
-          <circle cx={c.x} cy={c.y} r={WHEEL_R - 3} fill={`url(#${u}discGrad)`} />
+          <circle cx={c.x} cy={c.y} r={WHEEL_R - 3} fill={gold ? '#d4a017' : `url(#${u}discGrad)`} />
           <g transform={`rotate(${(angle * 180) / Math.PI} ${c.x} ${c.y})`}>
             <path d={`M ${c.x - 20} ${c.y - 6} A 22 22 0 0 1 ${c.x + 12} ${c.y - 18}`} stroke="rgba(255,255,255,0.25)" strokeWidth={3} fill="none" />
           </g>
@@ -124,6 +123,7 @@ function Wheel({ c, angle, deep, disc, gold, u }: { c: Pt; angle: number; deep: 
           </g>
         </>
       )}
+      {tan && <circle cx={c.x} cy={c.y} r={WHEEL_R - 1.5} fill="none" stroke="#c79a62" strokeWidth={2} />}
       <circle cx={c.x} cy={c.y} r={3} fill="#555" />
     </g>
   );
@@ -224,8 +224,8 @@ export function FlatAvatar({ look, cadence = 0, speedKph = 0, idleSpin = false, 
       <Leg theta={crank + Math.PI} far kitShorts={shorts} look={look} />
       <line x1={BB.x} y1={BB.y} x2={foot(crank + Math.PI).x} y2={foot(crank + Math.PI).y} stroke="#333" strokeWidth={3} />
 
-      <Wheel c={R} angle={wheel} deep={!SPOKED.includes(look.rear)} disc={DISCS.includes(look.rear)} gold={look.rear.endsWith('Gold')} u={u} />
-      <Wheel c={F} angle={wheel} deep={!SPOKED.includes(look.front)} disc={DISCS.includes(look.front)} gold={look.front.endsWith('Gold')} u={u} />
+      <Wheel c={R} angle={wheel} deep={look.wheels !== 'box'} tan={look.tanWalls === 'on'} disc={look.rearDisc === 'on'} gold={look.wheels.endsWith('Gold') || look.wheels === 'light'} u={u} />
+      <Wheel c={F} angle={wheel} deep={look.wheels !== 'box'} tan={look.tanWalls === 'on'} disc={look.frontDisc === 'on'} gold={look.wheels.endsWith('Gold') || look.wheels === 'light'} u={u} />
 
       {/* frame */}
       <g stroke={flatColor(look.paint)} strokeWidth={tt ? 6 : 4.5} strokeLinecap="round" fill="none">

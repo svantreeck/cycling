@@ -7,14 +7,17 @@
  */
 import type { AchievementId } from './achievements';
 
-type Wheel = 'box' | 'tan' | 'deep' | 'deepAccent' | 'five' | 'blades' | 'deepGold' | 'bladesGold' | 'oil' | 'bolt' | 'cobbles' | 'aurora' | 'galaxy' | 'light';
+type Wheel = 'box' | 'deep' | 'deepAccent' | 'five' | 'blades' | 'deepGold' | 'bladesGold' | 'oil' | 'bolt' | 'aurora' | 'galaxy' | 'light';
 
 export interface Gear {
   frame: 'road' | 'climb' | 'aero' | 'tt' | 'steel' | 'cobbles' | 'track';
   /** the frame's color or finish */
   paint: string;
-  front: Wheel | 'disc';
-  rear: Wheel | 'disc' | 'discGold';
+  /** the style of both wheels; a disc comes in its finish */
+  wheels: Wheel;
+  tanWalls: 'off' | 'on';
+  rearDisc: 'off' | 'on';
+  frontDisc: 'off' | 'on';
   tape: string;
   chain: 'black' | 'silver' | 'oil' | 'gold';
   head: 'cap' | 'helmet' | 'beanie' | 'aero' | 'visor' | 'aeroGold' | 'snow' | 'leather' | 'laurel';
@@ -106,26 +109,6 @@ const AURORA = 'linear-gradient(120deg, #0b2a3f, #35e0a1 45%, #7a5cff 80%)';
 const NIGHT = 'radial-gradient(circle at 30% 35%, #fff 0 8%, transparent 9%), radial-gradient(circle at 70% 60%, #fff 0 6%, transparent 7%), linear-gradient(135deg, #151a4a, #4a2a80)';
 const RAINBOW = 'linear-gradient(90deg, #ff5a5a, #ffb84d, #ffe95a, #5ad17a, #4da3ff, #a66bff)';
 
-const WHEELS: Option<Wheel>[] = [
-  { id: 'box', name: 'Classic spokes', level: 1 },
-  { id: 'deep', name: 'Deep rims', level: 10 },
-  { id: 'tan', name: 'Tan-wall tires', level: 16 },
-  { id: 'blades', name: 'Three-spoke', level: 20 },
-  { id: 'deepAccent', name: 'Second-color rims', level: 23 },
-  { id: 'five', name: 'Five-spoke', level: 28 },
-  { id: 'deepGold', name: 'Golden deep rims', level: 30 },
-  { id: 'bladesGold', name: 'Golden three-spoke', level: 30 },
-  { id: 'cobbles', name: 'Wide cobble tires', level: 60 },
-  { id: 'aurora', name: 'Aurora rims', level: 80 },
-  { id: 'oil', name: 'Oil-slick rims', level: 87 },
-  { id: 'galaxy', name: 'Night-sky discs', level: 90 },
-  { id: 'light', name: 'Wheels of light', level: 100 },
-  { id: 'bolt', name: 'Lightning wheels', earn: 'stronger' },
-];
-
-/** by level, with what's earned by achievement last */
-const inOrder = <T extends string>(options: Option<T>[]) => [...options].sort((a, b) => (a.level ?? 999) - (b.level ?? 999));
-
 /** Every choice, in the order it's earned; what's earned by achievement comes last. */
 export const SLOTS: { [S in Slot]: SlotInfo<Gear[S]> } = {
   frame: {
@@ -140,8 +123,44 @@ export const SLOTS: { [S in Slot]: SlotInfo<Gear[S]> } = {
       { id: 'track', name: 'Track bike', level: 70 },
     ],
   },
-  front: { name: 'Front wheel', options: inOrder<Gear['front']>([...WHEELS, { id: 'disc', name: 'Disc', level: 70 }]) },
-  rear: { name: 'Rear wheel', options: inOrder<Gear['rear']>([...WHEELS, { id: 'disc', name: 'Disc', level: 20 }, { id: 'discGold', name: 'Golden disc', level: 55 }]) },
+  wheels: {
+    name: 'Wheels',
+    options: [
+      { id: 'box', name: 'Classic spokes', level: 1 },
+      { id: 'deep', name: 'Deep rims', level: 10 },
+      { id: 'blades', name: 'Three-spoke', level: 20 },
+      { id: 'deepAccent', name: 'Second-color rims', level: 23 },
+      { id: 'five', name: 'Five-spoke', level: 28 },
+      { id: 'deepGold', name: 'Golden deep rims', level: 30 },
+      { id: 'bladesGold', name: 'Golden three-spoke', level: 30 },
+      { id: 'aurora', name: 'Aurora rims', level: 80 },
+      { id: 'oil', name: 'Oil-slick rims', level: 87 },
+      { id: 'galaxy', name: 'Night-sky rims', level: 90 },
+      { id: 'light', name: 'Wheels of light', level: 100 },
+      { id: 'bolt', name: 'Lightning wheels', earn: 'stronger' },
+    ],
+  },
+  tanWalls: {
+    name: 'Tan walls',
+    options: [
+      { id: 'off', name: 'Off', level: 1 },
+      { id: 'on', name: 'Tan-wall tires', level: 16 },
+    ],
+  },
+  rearDisc: {
+    name: 'Rear disc',
+    options: [
+      { id: 'off', name: 'Off', level: 1 },
+      { id: 'on', name: 'Rear disc', level: 20 },
+    ],
+  },
+  frontDisc: {
+    name: 'Front disc',
+    options: [
+      { id: 'off', name: 'Off', level: 1 },
+      { id: 'on', name: 'Front disc', level: 70 },
+    ],
+  },
   paint: {
     name: 'Frame paint',
     colors: true,
@@ -331,8 +350,10 @@ export function levelGear(level: number, kit: string): Gear {
   return {
     frame: by('road', [20, 'tt'], [50, 'steel'], [60, 'cobbles'], [70, 'track'], [80, 'aero'], [90, 'tt'], [100, 'aero']),
     paint: by(GREY, [5, WHITE], [20, 'carbon'], [30, 'gold'], [50, kit], [60, 'mud'], [70, 'carbon'], [80, 'aurora'], [90, 'night'], [100, 'ivory']),
-    front: by('box', [10, 'deep'], [20, 'blades'], [30, 'bladesGold'], [50, 'tan'], [60, 'cobbles'], [70, 'disc'], [80, 'aurora'], [90, 'galaxy'], [100, 'light']),
-    rear: by('box', [10, 'deep'], [20, 'disc'], [50, 'tan'], [60, 'cobbles'], [70, 'disc'], [80, 'aurora'], [90, 'galaxy'], [100, 'light']),
+    wheels: by('box', [10, 'deep'], [20, 'blades'], [30, 'bladesGold'], [50, 'box'], [70, 'deep'], [80, 'aurora'], [90, 'galaxy'], [100, 'light']),
+    tanWalls: by('off', [50, 'on'], [70, 'off']),
+    rearDisc: by('off', [20, 'on'], [50, 'off'], [70, 'on'], [80, 'off'], [90, 'on'], [100, 'off']),
+    frontDisc: by('off', [70, 'on'], [80, 'off'], [90, 'on'], [100, 'off']),
     tape: by('#111111', [50, 'leather'], [60, '#111111'], [100, 'gold']),
     chain: by('black', [50, 'silver']),
     head: by('cap', [5, 'helmet'], [10, 'aero'], [30, 'aeroGold'], [50, 'leather'], [60, 'helmet'], [70, 'visor'], [80, 'aero'], [100, 'laurel']),
@@ -421,9 +442,21 @@ export function wearOutfit(c: Cosmetics, i: number): Cosmetics {
 const isColor = (x: unknown): x is string => typeof x === 'string' && /^#[0-9a-f]{6}$/i.test(x);
 const asRecord = (x: unknown): Record<string, unknown> => (x && typeof x === 'object' ? (x as Record<string, unknown>) : {});
 
+/** Wheels saved when the front and rear were chosen apart, and discs and tan-wall tires were wheels of their own. */
+function wheelsOf(g: Record<string, unknown>): Record<string, unknown> {
+  const disc = (x: unknown) => (x === 'disc' || x === 'discGold' || x === 'galaxy' ? 'on' : 'off');
+  const apart = !g.wheels && !!g.front;
+  const wheels = !apart ? g.wheels : g.front !== 'disc' ? g.front : g.rear === 'discGold' ? 'deepGold' : 'deep';
+  return {
+    ...(apart ? { rearDisc: disc(g.rear), frontDisc: disc(g.front) } : {}),
+    ...(wheels === 'tan' || wheels === 'cobbles' ? { wheels: 'box', tanWalls: 'on' } : { wheels }),
+  };
+}
+
 /** Saved gear, with anything missing or unknown (a hand-edited file, a part since removed) back to a plain part. */
 function cleanGear(raw: unknown): Gear {
-  const g = asRecord(raw);
+  const saved = asRecord(raw);
+  const g = { ...saved, ...wheelsOf(saved) };
   const plain = levelGear(1, isColor(g.kit) ? g.kit : GREY);
   const known = (s: Slot) => (SLOTS[s].options as Option[]).some((o) => o.id === g[s]) || (!!SLOTS[s].colors && isColor(g[s]));
   return { ...plain, ...Object.fromEntries(SLOT_IDS.filter(known).map((s) => [s, g[s]])) };

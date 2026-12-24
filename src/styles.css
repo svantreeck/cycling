@@ -180,6 +180,7 @@ input[type='range'] { padding: 0; }
   .garage-stage { position: sticky; top: 72px; }
   .garage-parts { min-height: 520px; }
 }
+.garage-stage .avatar.ready { padding: 0; margin-bottom: 8px; }
 .garage-status { display: flex; align-items: center; justify-content: center; gap: 8px 12px; flex-wrap: wrap; min-height: 44px; text-align: center; font-size: 0.9rem; }
 .avatar.turnable { cursor: grab; touch-action: pan-y; }
 .avatar.turnable:active { cursor: grabbing; }
@@ -192,9 +193,12 @@ input[type='range'] { padding: 0; }
 /* all the colors on one row; fingers get bigger ones, on two */
 @media (pointer: fine) { .garage-options .swatch { width: 26px; height: 26px; } .garage-options:has(.swatch) { gap: 7px; } }
 /* which part, with what's on it now */
-.part-tabs { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 6px; margin-top: 12px; }
-.part-tab { display: flex; flex-direction: column; gap: 1px; min-width: 0; padding: 6px 10px; text-align: left; color: var(--text); background: rgba(20, 15, 10, 0.5); border: 1px solid rgba(255, 213, 79, 0.16); border-radius: 10px; cursor: pointer; }
-.part-tab strong { font-size: 0.85rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.part-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 12px; }
+/* four in a row, rather than one left over */
+.part-tabs.four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (max-width: 480px) { .part-tabs.four { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.part-tab { display: flex; flex-direction: column; gap: 1px; min-width: 0; padding: 6px 9px; text-align: left; color: var(--text); background: rgba(20, 15, 10, 0.5); border: 1px solid rgba(255, 213, 79, 0.16); border-radius: 10px; cursor: pointer; }
+.part-tab strong { font-size: 0.82rem; line-height: 1.2; }
 .part-tab:hover { border-color: var(--edge-strong); }
 .part-tab.active { border-color: var(--gold); background: rgba(255, 213, 79, 0.12); }
 /* its choices */
@@ -209,9 +213,11 @@ input[type='range'] { padding: 0; }
 .part-picture { display: block; width: 100%; aspect-ratio: 112 / 78; opacity: 0; transition: opacity 0.2s; }
 .part-picture.drawn { opacity: 1; }
 .part-gap { height: 24px; }
-.part-note { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
-.part-note .toggle { display: flex; flex-direction: row; flex: none; align-items: center; gap: 7px; margin: 0; min-height: 32px; font-size: inherit; color: var(--text); cursor: pointer; }
-.part-note .toggle input { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--gold); }
+.part-note { display: flex; align-items: baseline; gap: 4px 10px; flex-wrap: wrap; margin-bottom: 8px; }
+.part-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
+.part-bar .chip.trying { border: 1px dashed var(--gold); background: rgba(255, 213, 79, 0.14); }
+.part-bar .toggle { display: flex; flex-direction: row; flex: none; align-items: center; gap: 7px; margin: 0 0 0 auto; min-height: 32px; cursor: pointer; }
+.part-bar .toggle input { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--gold); }
 .part-card.locked .part-picture.drawn { opacity: 0.6; }
 .part-card.locked .part-name { color: var(--muted); }
 .part-card .lock { position: absolute; top: 5px; right: 5px; padding: 2px 6px; font-size: 0.7rem; background: rgba(15, 10, 25, 0.8); border-radius: 999px; }

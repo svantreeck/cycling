@@ -19,8 +19,8 @@ describe('gear that follows the level', () => {
     expect(lookOf(blue, 3)).toMatchObject({ kit: '#2980b9', head: 'cap' });
     expect(lookOf(blue, 12)).toMatchObject({ kit: '#2980b9', head: 'aero' });
     const own = pick(blue, 12, 'head', 'helmet');
-    expect(lookOf(own, 12)).toMatchObject({ kit: '#2980b9', head: 'helmet', front: 'deep' });
-    expect(lookOf(own, 40)).toMatchObject({ head: 'helmet', front: 'deep', frame: 'road' });
+    expect(lookOf(own, 12)).toMatchObject({ kit: '#2980b9', head: 'helmet', wheels: 'deep' });
+    expect(lookOf(own, 40)).toMatchObject({ head: 'helmet', wheels: 'deep', frame: 'road' });
     expect(lookOf(followLevel(own), 40)).toMatchObject({ kit: '#2980b9', head: 'aeroGold', frame: 'tt' });
   });
 });
@@ -30,7 +30,7 @@ describe('leveling up in a look of your own', () => {
     const own = pick(pick(defaultCosmetics(), 19, 'socks', '#e74c3c'), 19, 'glasses', 'none');
     expect(lookOf(own, 20).frame).toBe('road');
     const on = lookOf(withNewGear(own, 19, 20), 20);
-    expect(on).toMatchObject({ frame: 'tt', rear: 'disc', paint: 'carbon', socks: '#e74c3c', glasses: 'none' });
+    expect(on).toMatchObject({ frame: 'tt', wheels: 'blades', rearDisc: 'on', paint: 'carbon', socks: '#e74c3c', glasses: 'none' });
   });
 
   it('lists what each level brings', () => {
@@ -89,5 +89,17 @@ describe('saved looks', () => {
       outfits: [null, { name: '' }, null],
     });
     expect(cleanCosmetics(undefined)).toEqual(defaultCosmetics());
+  });
+
+  it.each([
+    ['blades', 'disc', { wheels: 'blades', rearDisc: 'on', frontDisc: 'off' }],
+    ['disc', 'discGold', { wheels: 'deepGold', rearDisc: 'on', frontDisc: 'on' }],
+    ['tan', 'deep', { wheels: 'box', tanWalls: 'on', rearDisc: 'off', frontDisc: 'off' }],
+    ['cobbles', 'disc', { wheels: 'box', tanWalls: 'on', rearDisc: 'on', frontDisc: 'off' }],
+    ['galaxy', 'galaxy', { wheels: 'galaxy', rearDisc: 'on', frontDisc: 'on' }],
+  ])('keep wheels from when front and rear were chosen apart: %s and %s', (front, rear, now) => {
+    const { gear } = cleanCosmetics({ gear: { front, rear } });
+    expect(gear).toMatchObject(now);
+    expect(gear).not.toHaveProperty('front');
   });
 });

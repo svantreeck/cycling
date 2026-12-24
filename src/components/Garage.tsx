@@ -24,10 +24,21 @@ const SECTIONS: { value: Section; label: string }[] = [
   { value: 'effects', label: 'Effects' },
   { value: 'outfits', label: 'Outfits' },
 ];
-const PARTS: Partial<Record<Section, Slot[]>> = {
-  bike: ['frame', 'front', 'rear', 'paint', 'tape', 'chain'],
-  kit: ['head', 'glasses', 'design', 'kit', 'accent', 'sleeves', 'socks', 'shoes'],
-  effects: ['glow', 'wings', 'sparkles', 'trail'],
+/** What's chosen together: one tab, with a row of choices for each of its slots, and what's only on or off. */
+interface Part {
+  name: string;
+  slots: Slot[];
+  switches?: Slot[];
+}
+const one = (slot: Slot): Part => ({ name: SLOTS[slot].name, slots: [slot] });
+const PARTS: Partial<Record<Section, Part[]>> = {
+  bike: [{ name: 'Frame', slots: ['frame', 'paint'] }, { ...one('wheels'), switches: ['tanWalls', 'rearDisc', 'frontDisc'] }, one('tape'), one('chain')],
+  kit: [
+    { name: 'Jersey', slots: ['kit', 'accent', 'design', 'sleeves'] },
+    { name: 'Headwear', slots: ['head', 'glasses'] },
+    { name: 'Footwear', slots: ['shoes', 'socks'] },
+  ],
+  effects: (['glow', 'wings', 'sparkles', 'trail'] as const).map(one),
 };
 
 /** The rider and bike: how they look, what makes the bike fast, and the titles along the way. */
@@ -51,43 +62,53 @@ function LookPicker() {
   const updateProfile = useGame((s) => s.updateProfile);
   const [section, setSection] = useState<Section>('bike');
   /** the part last looked at in each section */
-  const [open, setOpen] = useState<Partial<Record<Section, Slot>>>({});
+  const [open, setOpen] = useState<Partial<Record<Section, Part>>>({});
   const { hideLocked } = profile.settings;
-  const [trying, setTrying] = useState<{ slot: Slot; id: string } | null>(null);
+  /** what's on just to see it, over what the rider wears */
+  const [trying, setTrying] = useState<Partial<Record<Slot, string>>>({});
 
   const change = (next: Cosmetics) => {
-    setTrying(null);
+    setTrying({});
     updateProfile({ cosmetics: next });
   };
-  const choose = (slot: Slot, id: string) => (lockedOption(slot, id, feats) ? setTrying({ slot, id }) : change(pick(cosmetics, level, slot, id)));
+  /** Put a choice on, or try it on if it's still to be earned. */
+  const choose = (slot: Slot, id: string, locked: boolean) => {
+    const { [slot]: was, ...rest } = trying;
+    // tapping what's being tried on takes it off again
+    if (locked) return setTrying(was === id ? rest : { ...rest, [slot]: id });
+    setTrying(rest);
+    updateProfile({ cosmetics: pick(cosmetics, level, slot, id) });
+  };
   const setSelf = (patch: Partial<Self>) => change({ ...cosmetics, self: { ...cosmetics.self, ...patch } });
 
   const parts = PARTS[section];
-  const slot = open[section] ?? parts?.[0];
+  const part = open[section] ?? parts?.[0];
   const gear = gearOf(cosmetics, level);
-  const look = { ...lookOf(cosmetics, level), ...(trying ? { [trying.slot]: trying.id } : {}) };
-  const tried = trying && lockedOption(trying.slot, trying.id, feats);
-  const toEarn = tried?.earn && achievement(tried.earn);
+  const look = { ...lookOf(cosmetics, level), ...trying } as Look;
+  const tried = [...new Set((Object.keys(trying) as Slot[]).map((s) => lockedOption(s, trying[s]!, feats)).filter((o) => o !== null))];
+  const toEarn = tried.length === 1 && tried[0].earn && achievement(tried[0].earn);
 
   return (
     <div className="garage">
       <section className="card garage-stage" aria-label="Your rider">
-        <Avatar look={look} idleSpin turnable width={520} />
+        <Avatar look={look} idleSpin turnable inRoom width={520} />
         <div className="garage-status" role="status">
-          {tried ? (
+          {tried.length ? (
             <>
               <span>
-                🔒 <strong>{tried.name}</strong>{' '}
-                {toEarn ? (
+                🔒 <strong>{tried.length > 1 ? 'Trying on:' : tried[0].name}</strong>{' '}
+                {tried.length > 1 ? (
+                  tried.map((o) => `${o.name} (${o.earn ? achievement(o.earn).name : `level ${o.level}`})`).join(', ')
+                ) : toEarn ? (
                   <>
                     · {toEarn.how} {toEarn.need > 1 && <span className="muted">({progressText(toEarn, toEarn.have(profile, Date.now()), profile.settings.speedUnit)})</span>}
                   </>
                 ) : (
-                  `comes at level ${tried.level}`
+                  `· level ${tried[0].level}`
                 )}
               </span>
-              <button className="btn small" onClick={() => setTrying(null)}>
-                Take it off
+              <button className="btn small" onClick={() => setTrying({})}>
+                Take {tried.length > 1 ? 'them' : 'it'} off
               </button>
             </>
           ) : cosmetics.gear ? (
@@ -104,18 +125,38 @@ function LookPicker() {
       </section>
 
       <section className="card garage-parts">
-        <Segmented label="Garage section" value={section} options={SECTIONS} onPick={(s) => (setTrying(null), setSection(s))} />
-        {parts && slot && (
+        <Segmented label="Garage section" value={section} options={SECTIONS} onPick={setSection} />
+        {parts && part && (
           <>
-            <div className="part-tabs" role="radiogroup" aria-label="Part">
+            <div className={`part-tabs ${parts.length % 3 ? 'four' : ''}`} role="radiogroup" aria-label="Part">
               {parts.map((p) => (
-                <button key={p} role="radio" aria-checked={p === slot} className={`part-tab ${p === slot ? 'active' : ''}`} onClick={() => (setTrying(null), setOpen({ ...open, [section]: p }))}>
-                  <span className="muted small">{SLOTS[p].name}</span>
-                  <strong>{choiceName(p, gear[p])}</strong>
+                <button key={p.name} role="radio" aria-checked={p.name === part.name} className={`part-tab ${p.name === part.name ? 'active' : ''}`} onClick={() => setOpen({ ...open, [section]: p })}>
+                  <span className="muted small">{p.name}</span>
+                  {summary(p, look).map((n) => (
+                    <strong key={n}>{n}</strong>
+                  ))}
                 </button>
               ))}
             </div>
-            <SlotPicker key={slot} slot={slot} look={lookOf(cosmetics, level)} trying={trying?.slot === slot ? trying.id : null} feats={feats} hideLocked={hideLocked} onPick={(id) => choose(slot, id)} onHide={(hide) => (setTrying(null), updateProfile({ settings: { ...profile.settings, hideLocked: hide } }))} />
+            <div className="part-bar">
+              {part.switches?.map((s) => {
+                const locked = lockedOption(s, 'on', feats);
+                const on = look[s] === 'on';
+                if (locked && hideLocked) return null;
+                return (
+                  <button key={s} className={`chip ${on ? (locked ? 'trying' : 'active') : ''}`} aria-pressed={on} onClick={() => choose(s, on && !locked ? 'off' : 'on', !!locked)}>
+                    {SLOTS[s].name} {locked && <span className="small">🔒 Lv {locked.level}</span>}
+                  </button>
+                );
+              })}
+              <label className="toggle small">
+                <input type="checkbox" checked={hideLocked} onChange={(e) => (setTrying({}), updateProfile({ settings: { ...profile.settings, hideLocked: e.target.checked } }))} />
+                Hide locked
+              </label>
+            </div>
+            {part.slots.map((s) => (
+              <SlotPicker key={s} slot={s} title={part.slots.length > 1} look={look} worn={gear} feats={feats} hideLocked={hideLocked} onPick={(id, locked) => choose(s, id, locked)} />
+            ))}
           </>
         )}
         {section === 'bike' && <p className="muted small">Looks never change your speed. That comes from your bike upgrades, whatever you ride here.</p>}
@@ -164,8 +205,21 @@ function Swatch({ color, label, on, onPick }: { color: string; label: string; on
 /** What a part is set to, in words. */
 const choiceName = (slot: Slot, id: string) => (SLOTS[slot].options as Option[]).find((o) => o.id === id)?.name ?? COLORS.find((c) => c.id === id)?.name ?? '';
 
-/** Every choice for one part: plain colors, then a picture of each of the others on the rider's own bike or kit. */
-function SlotPicker({ slot, look, trying, feats, hideLocked, onPick, onHide }: { slot: Slot; look: Look; trying: string | null; feats: Feats; hideLocked: boolean; onPick: (id: string) => void; onHide: (hide: boolean) => void }) {
+/** What a part is set to, in a line or two. */
+function summary({ slots }: Part, look: Look): string[] {
+  const names = slots
+    .slice(0, 2)
+    .filter((s) => look[s] !== 'none')
+    .map((s) => {
+      const name = choiceName(s, look[s]);
+      // "White" alone could be either
+      return (s === 'shoes' || s === 'socks') && !name.endsWith(s) ? `${name} ${s}` : name;
+    });
+  return [...new Set(names)];
+}
+
+/** Every choice for a slot: plain colors, then a picture of each of the others on the rider's own bike or kit. */
+function SlotPicker({ slot, title, look, worn, feats, hideLocked, onPick }: { slot: Slot; title: boolean; look: Look; worn: Gear; feats: Feats; hideLocked: boolean; onPick: (id: string, locked: boolean) => void }) {
   const { name, colors } = SLOTS[slot];
   const options = SLOTS[slot].options as Option[];
   const locked = options.filter((o) => isLocked(o, feats));
@@ -180,17 +234,20 @@ function SlotPicker({ slot, look, trying, feats, hideLocked, onPick, onHide }: {
   }, []);
   return (
     <div className="part-choices" role="group" aria-label={name}>
-      <div className="part-note small muted">
-        <span>{locked.length > 0 && `${locked.length} still to earn${next ? `. Next: ${next.name}, level ${next.level}` : ''}`}</span>
-        <label className="toggle">
-          <input type="checkbox" checked={hideLocked} onChange={(e) => onHide(e.target.checked)} />
-          Hide locked
-        </label>
-      </div>
+      {(title || locked.length > 0) && (
+        <div className="part-note">
+          {title && <strong>{name}</strong>}
+          {locked.length > 0 && (
+            <span className="small muted">
+              {locked.length} still to earn{next && `. Next: ${next.name}, level ${next.level}`}
+            </span>
+          )}
+        </div>
+      )}
       {colors && (
         <div className="garage-options">
           {COLORS.map((c) => (
-            <Swatch key={c.id} color={c.id} label={c.name} on={look[slot] === c.id} onPick={() => onPick(c.id)} />
+            <Swatch key={c.id} color={c.id} label={c.name} on={look[slot] === c.id} onPick={() => onPick(c.id, false)} />
           ))}
         </div>
       )}
@@ -199,8 +256,8 @@ function SlotPicker({ slot, look, trying, feats, hideLocked, onPick, onHide }: {
           {shown.map((o) => {
             const no = locked.includes(o);
             return (
-              <button key={o.id} className={`part-card ${look[slot] === o.id ? 'active' : ''} ${no ? 'locked' : ''} ${trying === o.id ? 'trying' : ''}`} aria-pressed={look[slot] === o.id} onClick={() => onPick(o.id)}>
-                <PartPicture look={{ ...look, [slot]: o.id }} slot={slot} swatch={o.swatch} />
+              <button key={o.id} className={`part-card ${worn[slot] === o.id ? 'active' : ''} ${no ? 'locked' : ''} ${no && look[slot] === o.id ? 'trying' : ''}`} aria-pressed={look[slot] === o.id} onClick={() => onPick(o.id, no)}>
+                <PartPicture look={{ ...look, [slot]: o.id } as Look} slot={slot} swatch={o.swatch} />
                 <span className="part-name">{o.name}</span>
                 {no && <span className="lock">{o.earn ? achievement(o.earn).icon : `🔒 Lv ${o.level}`}</span>}
               </button>

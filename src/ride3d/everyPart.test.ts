@@ -7,10 +7,16 @@ import { MIDDLE_M, REACH_M } from './riderShadow';
 const pen: unknown = new Proxy(() => pen, { get: (_, k) => (k === Symbol.toPrimitive ? () => 0 : pen), set: () => true });
 vi.stubGlobal('document', { createElement: () => ({ getContext: () => pen }) });
 
-const choices = (Object.keys(SLOTS) as Slot[]).flatMap((slot) => (SLOTS[slot].options as Option[]).map((o) => [slot, o.id] as const));
+const choices = (Object.keys(SLOTS) as Slot[]).flatMap((slot) => (SLOTS[slot].options as Option[]).map((o): [Slot, string] => [slot, o.id]));
 
-it.each(choices)('builds a rider with %s: %s, whose shapes are sound and fit in the shadow', (slot, id) => {
-  const rider = new RiderModel({ ...lookOf(defaultCosmetics(), 12), [slot]: id });
+// every wheel as a disc too, and in the cobbles bike's wide tires
+const wheels = SLOTS.wheels.options.flatMap((o): [Slot, string, object][] => [
+  ['wheels', o.id, { rearDisc: 'on', frontDisc: 'on', tanWalls: 'on' }],
+  ['wheels', o.id, { frame: 'cobbles', rearDisc: 'on', tanWalls: 'on' }],
+]);
+
+it.each<[Slot, string, object?]>([...choices, ...wheels])('builds a rider with %s: %s, whose shapes are sound and fit in the shadow', (slot, id, more: object = {}) => {
+  const rider = new RiderModel({ ...lookOf(defaultCosmetics(), 12), ...more, [slot]: id });
   rider.update(0.1, 80, 8);
   rider.group.updateMatrixWorld(true);
   const mid = new THREE.Vector3(0, MIDDLE_M, 0);

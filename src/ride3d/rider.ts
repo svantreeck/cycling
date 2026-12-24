@@ -80,6 +80,13 @@ function hoop(profile: [number, number][], from = 0, arc = Math.PI * 2, seg = 36
   return new THREE.LatheGeometry([...back, ...side], Math.max(2, Math.round((seg * arc) / (Math.PI * 2))), from, arc).rotateZ(-Math.PI / 2);
 }
 
+/** Lay one picture over a whole wheel, as seen from the side. */
+function fromSide(wheel: THREE.BufferGeometry) {
+  const [at, uv] = [wheel.getAttribute('position'), wheel.getAttribute('uv')];
+  for (let i = 0; i < at.count; i++) uv.setXY(i, 0.5 + at.getZ(i) * 0.75, 0.5 + at.getY(i) * 1.5);
+  return wheel;
+}
+
 const LENS: Record<Exclude<Gear['glasses'], 'none'>, () => THREE.Material> = {
   shades: () => new THREE.MeshLambertMaterial({ color: '#15161a', flatShading: true }),
   mirror: () => shiny('#27304a', 'oil', 0.7),
@@ -171,8 +178,8 @@ private bike: BikeGeometry;
     this.bike = bikeGeometry(look.frame);
     const { hips, shoulder } = this.bike;
 
-    this.buildWheel('rear', look.rear, { kitDark, gold, black, metal, white, trim });
-    this.buildWheel('front', look.front, { kitDark, gold, black, metal, white, trim });
+    this.buildWheel('rear', look, look.rearDisc === 'on', { kitDark, gold, black, metal, white, trim });
+    this.buildWheel('front', look, look.frontDisc === 'on', { kitDark, gold, black, metal, white, trim });
     this.buildBike({ shape: look.frame, frame, black, metal, white, light, kit, chain, tape: tapeOf(look.tape, paint, gold), ring: look.paint === 'gold' || look.paint === 'ivory' || chain === gold ? gold : black });
     this.group.add(this.torso);
     this.buildBody(hips, shoulder, { tt, cloth, kit, seam, shorts: suit ? kit : shorts, skin, black, trim, look });
@@ -261,34 +268,49 @@ private bike: BikeGeometry;
     this.trail?.calm();
   }
 
-  private buildWheel(end: 'front' | 'rear', kind: Gear['rear'], m: Record<'kitDark' | 'gold' | 'black' | 'metal' | 'white' | 'trim', THREE.Material>) {
-    const golden = kind === 'deepGold' || kind === 'bladesGold' || kind === 'discGold';
+  private buildWheel(end: 'front' | 'rear', { wheels: kind, tanWalls, frame }: Gear, disc: boolean, m: Record<'kitDark' | 'gold' | 'black' | 'metal' | 'white' | 'trim', THREE.Material>) {
+    const golden = kind === 'deepGold' || kind === 'bladesGold';
     const blades = kind === 'five' ? 5 : kind === 'blades' || kind === 'bladesGold' ? 3 : 0;
-    const wide = kind === 'cobbles';
-    const deep = kind !== 'box' && kind !== 'tan' && !wide;
-    const rim = golden ? m.gold : kind === 'deepAccent' ? m.trim : kind === 'oil' ? oilSlick() : kind === 'aurora' ? skyCloth('aurora', 0.06) : kind === 'light' ? m.gold : kind === 'bolt' ? m.black : m.kitDark;
-    const flash = golden || kind === 'light' || kind === 'aurora' || kind === 'deepAccent' ? m.white : kind === 'bolt' ? m.gold : m.trim;
+    // the cobbles bike rolls on wide tires, whatever its wheels: they reach further in, so the rims are smaller
+    const wide = frame === 'cobbles';
+    const lip = wide ? 0.3 : 0.32;
+    const deep = kind !== 'box';
+    const rim = golden ? m.gold : kind === 'deepAccent' ? m.trim : kind === 'oil' ? oilSlick() : kind === 'aurora' ? skyCloth('aurora', disc ? 0 : 0.06) : kind === 'galaxy' ? skyCloth('night', 0) : kind === 'light' ? m.gold : kind === 'bolt' ? m.black : disc && kind === 'box' ? m.metal : m.kitDark;
+    const flash = golden || kind === 'light' || kind === 'aurora' || kind === 'galaxy' ? m.white : kind === 'deepAccent' ? m.kitDark : kind === 'bolt' ? m.gold : m.trim;
     const b = new Batch();
     // as high on wide tires as on narrow ones
     b.add(m.black, wide ? new THREE.TorusGeometry(0.325, 0.032, 9, 40).rotateY(Math.PI / 2) : new THREE.TorusGeometry(0.335, 0.022, 8, 40).rotateY(Math.PI / 2));
     b.tube(m.metal, v(-0.055, 0, 0), v(0.055, 0, 0), 0.012);
-    if (kind === 'tan') b.add(new THREE.MeshLambertMaterial({ color: '#c79a62', flatShading: true }), hoop([[0.337, 0.0205], [0.315, 0.0185]]));
-    if (wide) b.add(new THREE.MeshLambertMaterial({ color: '#c79a62', flatShading: true }), hoop([[0.342, 0.0298], [0.334, 0.0332], [0.322, 0.0345], [0.31, 0.0315], [0.3, 0.025], [0.293, 0.013]], 0, Math.PI * 2, 40));
-    if (kind === 'light') for (const x of [-0.006, 0.006]) b.add(lightDisc(), new THREE.CircleGeometry(0.25, 36).rotateY(Math.PI / 2).translate(x, 0, 0));
-    if (kind === 'galaxy') {
-      // a disc of night sky, seen from the side
-      const disc = hoop([[0.32, 0.013], [0, 0.024]]);
-      const [at, uv] = [disc.getAttribute('position'), disc.getAttribute('uv')];
-      for (let i = 0; i < at.count; i++) uv.setXY(i, 0.5 + at.getZ(i) * 0.75, 0.5 + at.getY(i) * 1.5);
-      b.add(skyCloth('night', 0), disc);
-    } else if (kind === 'disc' || kind === 'discGold') {
-      // a disc, with flashes of trim so you can see it turn
-      b.add(rim, hoop([[0.32, 0.013], [0, 0.024]]));
-      for (let i = 0; i < 3; i++) b.add(flash, hoop([[0.255, 0.0175], [0.215, 0.0193]], (i * Math.PI * 2) / 3, 0.9));
+    if (tanWalls === 'on') {
+      const wall: [number, number][] = wide ? [[0.342, 0.0298], [0.334, 0.0332], [0.322, 0.0345], [0.31, 0.0315], [0.3, 0.025], [0.293, 0.013]] : [[0.337, 0.0205], [0.315, 0.0185]];
+      b.add(new THREE.MeshLambertMaterial({ color: '#c79a62', flatShading: true }), hoop(wall, 0, Math.PI * 2, 40));
+    }
+    if (kind === 'light') for (const x of disc ? [-0.026, 0.026] : [-0.006, 0.006]) b.add(lightDisc(), new THREE.CircleGeometry(0.25, 36).rotateY(Math.PI / 2).translate(x, 0, 0));
+    // six zigzag bolts of lightning, from the hub to the rim: `x` is how far off the middle they are at a radius
+    const bolts = (x: (r: number) => number) => {
+      for (let i = 0; i < 6; i++) {
+        const a = (i * Math.PI) / 3;
+        const at = (r: number, off: number) => v(x(r), Math.cos(a) * r - Math.sin(a) * off, Math.sin(a) * r + Math.cos(a) * off);
+        const zig = [at(0.02, 0), at(0.12, 0.028), at(0.13, -0.024), at(0.255, 0)];
+        for (let k = 0; k < 3; k++) b.tube(m.gold, zig[k], zig[k + 1], 0.0085, { end: 0.0085, seg: 5 });
+      }
+    };
+    if (disc) {
+      const side = hoop([[lip, 0.013], [0, 0.024]]);
+      const sky = kind === 'galaxy' || kind === 'aurora';
+      b.add(rim, sky ? fromSide(side) : side);
+      if (kind === 'bolt') {
+        for (const x of [-1, 1]) bolts((r) => x * (0.027 - r * 0.034));
+      } else if (!sky) {
+        // flashes of trim, so you can see it turn: as many as the wheel has blades
+        const n = blades || 2;
+        for (let i = 0; i < n; i++) b.add(flash, hoop([[0.255, 0.0175], [0.215, 0.0193]], (i * Math.PI * 2) / n, 2.7 / n));
+      }
     } else {
       // box-section rims, or deep ones in the kit color or gold
-      b.add(deep ? rim : m.metal, hoop(deep ? [[0.32, 0.013], [0.272, 0.016], [0.245, 0.004]] : wide ? [[0.3, 0.014], [0.276, 0.011]] : [[0.32, 0.013], [0.298, 0.011]]));
-      if (deep) for (let i = 0; i < 2; i++) b.add(flash, hoop([[0.303, 0.0155], [0.278, 0.0175]], i * Math.PI, 0.8));
+      const edge = hoop(deep ? [[lip, 0.013], [lip - 0.048, 0.016], [lip - 0.075, 0.004]] : [[lip, 0.013], [lip - 0.023, 0.011]]);
+      b.add(deep ? rim : m.metal, kind === 'galaxy' ? fromSide(edge) : edge);
+      if (deep) for (let i = 0; i < 2; i++) b.add(flash, hoop([[lip - 0.017, 0.0155], [lip - 0.042, 0.0175]], i * Math.PI, 0.8));
       if (blades) {
         // broad blades
         const slim = blades > 3 ? 0.62 : 1;
@@ -299,13 +321,7 @@ private bike: BikeGeometry;
           b.add(m.white, loft([[0.01, 0.04], [0.1, 0.026], [0.2, 0.022], [0.262, 0.04]].map(([r, w]): Ring => ({ c: dir.clone().multiplyScalar(r), a: v(0.012, 0, 0), b: across.clone().multiplyScalar(w * slim) })), { seg: 6 }));
         }
       } else if (kind === 'bolt') {
-        // six zigzag bolts of lightning, from the hub to the rim
-        for (let i = 0; i < 6; i++) {
-          const a = (i * Math.PI) / 3;
-          const at = (r: number, off: number) => v(0, Math.cos(a) * r - Math.sin(a) * off, Math.sin(a) * r + Math.cos(a) * off);
-          const zig = [at(0.02, 0), at(0.12, 0.028), at(0.13, -0.024), at(0.255, 0)];
-          for (let k = 0; k < 3; k++) b.tube(m.gold, zig[k], zig[k + 1], 0.0085, { end: 0.0085, seg: 5 });
-        }
+        bolts(() => 0);
       } else {
         const n = deep ? 12 : 18;
         for (let i = 0; i < n; i++) {
@@ -704,11 +720,8 @@ private bike: BikeGeometry;
   }
 
   /** Where a part of the rider or bike is, for a closer look at it. */
-  spot(part: 'head' | 'chest' | 'arm' | 'ankle' | 'front' | 'rear'): THREE.Vector3 {
-    const [rear, front] = this.wheels;
+  spot(part: 'head' | 'chest' | 'arm' | 'ankle'): THREE.Vector3 {
     const near = this.legs.find((l) => l.side < 0)!;
-    if (part === 'front') return front.position.clone();
-    if (part === 'rear') return rear.position.clone();
     if (part === 'ankle') return near.foot.position.clone().add(v(0, 0.12, -0.03));
     const head = this.head.position.clone();
     return part === 'head' ? head.add(v(0, 0.1, 0.06)) : part === 'arm' ? head.add(v(-0.15, -0.2, -0.04)) : head.add(v(0, -0.24, -0.2));
