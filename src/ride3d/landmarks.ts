@@ -10,13 +10,13 @@
  */
 import * as THREE from 'three';
 import { lapPos, routeAt, segmentsOf, type Route, type RouteId } from '../game/routes';
-import { cow, deer, horse, type Beast } from './animals';
-import { camperVan, domeTent, lampLine, parkedBike, picnicTable, ridgeTent, woodpile } from './camp';
+import { cow, deer, horse, sheep, type Beast, type SheepPose } from './animals';
+import { cafeTable, camperVan, chalkboard, domeTent, lampLine, picnicTable, ridgeTent, woodpile } from './camp';
 import { clad, lit } from './coverings';
 import { boughs, downhill } from './foliage';
 import { FRUITS, lavender, orchard, sunflowers, tulips, vines } from './fields';
 import { house, type HouseSpec } from './houses';
-import { BLOB, BOX, CONE4, CONE8, cyl, CYL12, CYL8, DOME, Kit, LEAFY, pick, rng, ROCK, shade, SLAB, WHEEL, Y, type Col } from './kit';
+import { BLOB, BOX, CONE4, CONE8, cyl, CYL12, CYL8, DOME, Kit, LEAFY, pick, rng, ROCK, shade, SLAB, WHEEL, type Col } from './kit';
 import { crowdZones, planBalloons, SCENERY, type Placed, avenueSpots, POPLAR_R } from './landmarkPlan';
 import { lively } from './effects';
 import type { Steps } from './steps';
@@ -33,7 +33,7 @@ import { waterMaterial, waterSurface } from './water';
 import { awning, belfry, BLOOMS, clock, door, onWall, pane, portal, rose } from './openings';
 import { gable, spire, type Roof } from './roofs';
 import { abbey, castle } from './stonework';
-import { block, drum, fitted } from './walls';
+import { block, drum, face, fitted } from './walls';
 import { TALL_M, Weebles, WIDE } from './weeble';
 
 interface Look {
@@ -211,7 +211,6 @@ export class Landmarks {
       this.group.add(grp);
       yield;
     }
-    this.buildSheep();
     this.buildAvenues();
     yield;
     this.buildRoadside();
@@ -278,10 +277,10 @@ export class Landmarks {
   }
 
   // ------------------------------------------------------------ buildings
-  /** A house on the lowest ground under it, facing ry (houses.ts builds it), with smoke from its chimney if it has a fire lit. */
-  private house(k: Kit, g: Kit, p: Placed, lx: number, lz: number, o: Omit<HouseSpec, 'stone' | 'window' | 'roofH'> & { ry?: number; roofH?: number; smoke?: boolean }) {
+  /** A house on the lowest ground under it, or at `y`, facing ry (houses.ts builds it), with smoke from its chimney if it has a fire lit. */
+  private house(k: Kit, g: Kit, p: Placed, lx: number, lz: number, o: Omit<HouseSpec, 'stone' | 'window' | 'roofH'> & { ry?: number; roofH?: number; smoke?: boolean; y?: number }) {
     const ry = o.ry ?? 0;
-    const y0 = this.base(p, lx, lz, o.w + 1, o.d + 1, ry);
+    const y0 = o.y ?? this.base(p, lx, lz, o.w + 1, o.d + 1, ry);
     for (const kit of [k, g]) kit.push(lx, y0, lz, ry);
     // its own luck, so that its details don't move what's placed after it
     const top = house(k, g, { ...o, roofH: o.roofH ?? o.d * 0.55, stone: this.look.stone, window: this.window }, rng(Math.round(p.seed + lx * 31 + lz * 17)));
@@ -625,15 +624,24 @@ export class Landmarks {
   private turbine(k: Kit, g: Kit, p: Placed, rand: () => number, grp: THREE.Group) {
     const y = this.ground(p, 0, 0) - 1;
     const H = 62 + rand() * 8;
-    k.add(cyl(10, 0.55), '#eef0f2', { y, sx: 3.2, sy: H, sz: 3.2 });
-    k.add(BOX, '#e3e6ea', { y: y + H - 0.6, z: -0.8, sx: 2.2, sy: 2.4, sz: 6 });
+    // on a round concrete foot, with a door at the top of its steps
+    k.add(cyl(20), '#b5b0a6', { y: y + 0.4, sx: 6.4, sy: 1, sz: 6.4 });
+    k.add(cyl(16, 0.28), '#eef0f2', { y, sx: 3.9, sy: H, sz: 3.9 });
+    for (const u of [0.33, 0.67]) k.add(cyl(16), '#d5dade', { y: y + H * u, sx: 3.92 * (1 - 0.44 * u), sy: 0.18, sz: 3.92 * (1 - 0.44 * u) });
+    k.add(BOX, '#5d6a74', { y: y + 2.1, z: 1.78, sx: 1, sy: 2.1, sz: 0.4 });
+    for (let i = 0; i < 4; i++) k.add(BOX, '#8f979d', { y: y + 1.2 + i * 0.22, z: 3.1 - i * 0.32, sx: 1.2, sy: 0.12, sz: 0.34 });
+    // the housing: rounded, with vents and a mast for the wind
+    k.push(0, y + H + 0.6, -1);
+    k.add(new THREE.CylinderGeometry(0.5, 0.42, 1, 10).rotateX(Math.PI / 2), '#e9ecef', { sx: 2.7, sy: 2.6, sz: 6.4 });
+    k.add(new THREE.SphereGeometry(0.5, 10, 4, 0, Math.PI * 2, 0, Math.PI / 2).rotateX(-Math.PI / 2), '#dfe3e7', { z: -3.15, sx: 2.3, sy: 2.2, sz: 1.6 });
+    for (const s of [-1, 1]) for (let i = 0; i < 3; i++) k.add(SLAB, '#9aa3ab', { x: s * 1.27, y: 0.15, z: -1 - i * 0.5, sx: 0.08, sy: 0.7, sz: 0.22 });
+    k.add(BOX, '#8f979d', { y: 1.1, z: -2.2, sx: 0.09, sy: 1.3, sz: 0.09 });
+    k.add(BOX, '#8f979d', { y: 2.3, z: -2.2, sx: 1.1, sy: 0.07, sz: 0.07 });
+    k.pop();
     g.add(BOX, '#ff3b30', { y: y + H + 1.8, z: -2.5, sx: 0.4, sy: 0.4, sz: 0.4 });
     const rotor = new Kit();
-    rotor.add(CONE8, '#eef0f2', { rx: Math.PI / 2, sx: 1.6, sy: 1.8, sz: 1.6 });
-    for (let i = 0; i < 3; i++) {
-      const rz = (i * Math.PI * 2) / 3;
-      rotor.add(new THREE.CylinderGeometry(0.18, 0.55, 1, 4).translate(0, 0.5, 0), '#f4f6f8', { z: 0.3, rz, sx: 1.3, sy: 28, sz: 0.4 });
-    }
+    rotor.add(new THREE.SphereGeometry(0.5, 12, 5, 0, Math.PI * 2, 0, Math.PI / 2).rotateX(Math.PI / 2), '#e3e7ea', { z: 0.2, sx: 2, sy: 2, sz: 3 });
+    for (let i = 0; i < 3; i++) rotor.add(BLADE, (_x, up) => (up > 0.84 && up < 0.93 ? '#d23a30' : '#f4f6f8'), { z: 0.5, rz: (i * Math.PI * 2) / 3, sx: 1, sy: 28.5, sz: 1 });
     const m = rotor.build(this.moving)!;
     m.position.set(0, y + H + 0.6, 2.4);
     m.rotation.z = rand() * 3;
@@ -723,12 +731,38 @@ export class Landmarks {
         k.tube(BOX, wood, b0.clone().lerp(b1, t), a0.clone().lerp(a1, u), 0.14);
       }
     }
-    k.tube(BOX, '#4a3324', new THREE.Vector3(0, y - 0.3, 4.5), new THREE.Vector3(0, y + H, 2.1), 0.5);
-    k.add(BOX, wood, { y: y + H, sx: 5.4, sy: 0.3, sz: 5.4 });
-    k.add(BOX, '#6b4a33', { y: y + H + 0.3, sx: 4.2, sy: 0.9, sz: 4.2 });
-    k.add(BOX, '#6b4a33', { y: y + H + 2.3, sx: 4.2, sy: 0.4, sz: 4.2 });
-    for (const [a, b] of feet) k.add(BOX, wood, { x: a * 1.95, y: y + H + 0.3, z: b * 1.95, sx: 0.25, sy: 2.4, sz: 0.25 });
-    g.add(BOX, this.window, { y: y + H + 1.2, sx: 3.9, sy: 1.1, sz: 3.9 });
+    // flights of steps up through it, turning at a landing on each
+    const flights = 4;
+    for (let i = 0; i < flights; i++) {
+      const [lo, hi] = [y + (H * i) / flights, y + (H * (i + 1)) / flights];
+      const s = i % 2 ? -1 : 1;
+      const [a, b] = [new THREE.Vector3(-s * 1.3, lo, s * 0.45), new THREE.Vector3(s * 1.2, hi, s * 0.45)];
+      for (const e of [-0.42, 0.42]) {
+        const side = new THREE.Vector3(0, 0, e);
+        k.tube(BOX, '#5a3d2a', a.clone().add(side), b.clone().add(side), 0.12);
+        k.tube(BOX, '#6b4a33', a.clone().add(side).setY(lo + 0.95), b.clone().add(side).setY(hi + 0.95), 0.07);
+      }
+      for (let j = 1; j < 11; j++) k.add(BOX, '#8a6a4a', { x: a.x + ((b.x - a.x) * j) / 11, y: lo + ((hi - lo) * j) / 11, z: s * 0.45, sx: 0.28, sy: 0.06, sz: 0.86 });
+      if (i < flights - 1) k.add(BOX, '#8a6a4a', { x: s * 1.55, y: hi - 0.08, sx: 0.8, sy: 0.1, sz: 2 });
+    }
+    // the cabin, windows all round it, and a walk round that with a railing
+    const up = y + H;
+    face(k, { of: 'planks', color: '#8a6a4a' }, fitted(new THREE.BoxGeometry(6.4, 0.24, 6.4)), { y: up + 0.12 });
+    block(k, '#7a5236', 4.2, 1.05, 4.2, { y: up + 0.24 }, 'planks');
+    k.add(BOX, wood, { y: up + 2.35, sx: 4.3, sy: 0.38, sz: 4.3 });
+    g.add(BOX, this.window, { y: up + 1.25, sx: 3.95, sy: 1.12, sz: 3.95 });
+    for (let i = 0; i < 4; i++) {
+      k.push(0, up + 0.24, 0, (i * Math.PI) / 2);
+      for (const x of [-2.02, -1, 0, 1, 2.02]) k.add(BOX, Math.abs(x) > 2 ? wood : '#d9cba8', { x, y: 1, z: 2.02, sx: Math.abs(x) > 2 ? 0.24 : 0.09, sy: 1.2, sz: Math.abs(x) > 2 ? 0.24 : 0.09 });
+      for (const h of [1.05, 1.62]) k.add(SLAB, '#d9cba8', { y: h, z: 2.05, sx: 4, sy: 0.07, sz: 0.09 });
+      for (const h of [0.5, 0.95]) k.add(SLAB, wood, { y: h, z: 3.1, sx: 6.3, sy: 0.08, sz: 0.08 });
+      for (let j = 0; j < 5; j++) k.add(BOX, wood, { x: -3.1 + j * 1.55, z: 3.1, sx: 0.1, sy: 1, sz: 0.1 });
+      // struts out to the walk's edge
+      for (const x of [-1.6, 1.6]) k.tube(BOX, wood, new THREE.Vector3(x, -1.5, 1.9), new THREE.Vector3(x, -0.2, 3), 0.14);
+      k.pop();
+    }
+    k.add(BOX, '#8b939b', { x: 1.6, y: up + 3.3, z: 1.6, sx: 0.07, sy: 3.2, sz: 0.07 });
+    k.add(SLAB, '#d9483b', { x: 2.1, y: up + 6.2, z: 1.6, sx: 0.95, sy: 0.55, sz: 0.04 });
     spire(k, { of: 'shake', color: '#5f5048' }, { wide: 5.8, h: 2, sides: 4, y: y + H + 2.7 });
   }
 
@@ -788,8 +822,10 @@ export class Landmarks {
   /** a cyclists' café: a cottage with a striped awning, tables and parasols on a terrace, and bikes in the rack */
   private cafe(k: Kit, g: Kit, p: Placed, rand: () => number) {
     const L = this.look;
-    this.house(k, g, p, 0, -4, { w: 10, d: 6, h: 3.6, wall: pick(rand, L.walls), roof: pick(rand, L.roofs), accent: L.accents[1], bare: true, chimney: true, smoke: true });
-    const by = this.base(p, 0, -4, 11, 7);
+    // on the level of its terrace, which is as high as the ground gets there
+    const deck = Math.max(...[-6, 0, 6].flatMap((x) => [1.2, 6].map((z) => this.ground(p, x, z)))) + 0.06;
+    const by = deck - 0.3;
+    this.house(k, g, p, 0, -4, { y: by, w: 10, d: 6, h: 3.6, wall: pick(rand, L.walls), roof: pick(rand, L.roofs), accent: L.accents[1], bare: true, chimney: true, smoke: true });
     const [ca, cb] = this.variant('cafe', [
       ['#c0392b', '#f4efe6'],
       ['#2e7d4f', '#f4efe6'],
@@ -800,14 +836,24 @@ export class Landmarks {
     k.push(0, by + 3.72, -0.92);
     awning(k, 10.2, 2.3, [ca, cb], 0.32);
     k.pop();
-    // tables, chairs and parasols out front
+    // tables and parasols on a paved terrace, tubs of flowers at its corners, and lamps strung over it
+    block(k, L.stone, 12.4, 2, 5.2, { y: deck - 2.03, z: 3.5 });
+    k.cover('flags', fitted(new THREE.PlaneGeometry(12.4, 5.2).rotateX(-Math.PI / 2)), lit({ of: 'flags', color: '#c4b9a5' }), { y: deck, z: 3.5 });
+    // steps up to it
+    for (let i = 1; i < 14 && deck - i * 0.2 > this.ground(p, 1.6, 6 + i * 0.32) - 0.1; i++) block(k, L.stone, 2.4, 1.2, 0.34, { x: 1.6, y: deck - i * 0.2 - 1.2, z: 5.93 + i * 0.32 });
     for (const x of [-3.8, 0, 3.8]) {
-      const top = this.ground(p, x, 3.6) - 0.05;
-      k.add(BOX, '#2b2e36', { x, y: top, z: 3.6, sx: 0.08, sy: 2.2, sz: 0.08 });
-      k.add(CYL8, '#e9e4da', { x, y: top + 0.72, z: 3.6, sx: 1, sy: 0.05, sz: 1 });
-      k.add(CONE8, ca, { x, y: top + 1.85, z: 3.6, sx: 2.8, sy: 0.7, sz: 2.8 });
-      for (const s of [-1, 1]) k.add(BOX, '#6b4a33', { x: x + s * 0.85, y: top, z: 3.6, sx: 0.45, sy: 0.45, sz: 0.45 });
+      k.push(x, deck, 3.7, (rand() - 0.5) * 0.8);
+      cafeTable(k, rand, [ca, cb]);
+      k.pop();
     }
+    for (const [x, z] of [[-5.7, 5.6], [5.7, 5.6], [-5.7, 1.5], [5.7, 1.5]]) {
+      k.add(cyl(8, 0.62), '#8a5f3c', { x, y: deck, z, sx: 0.62, sy: 0.55, sz: 0.62 });
+      for (let i = 0; i < 9; i++) k.add(BLOB, i % 2 ? '#4f9440' : pick(rand, BLOOMS), { x: x + Math.cos(i * 0.7) * 0.24, y: deck + 0.62 + (i % 3) * 0.08, z: z + Math.sin(i * 0.7) * 0.24, sx: 0.28, sy: 0.27, sz: 0.28 });
+    }
+    k.push(-2, deck, 5.7, 0.2);
+    chalkboard(k);
+    k.pop();
+    lampLine(k, g, new THREE.Vector3(-6, deck, 6), new THREE.Vector3(6, deck, 6), 3.1, o_lamp(this.o.dusk));
     // bikes in a rack beside it, pointing at the road
     const ry = this.ground(p, 7.9, 3.4);
     k.add(BOX, '#9aa3ab', { x: 7.9, y: ry + 0.65, z: 3.4, sx: 3.6, sy: 0.06, sz: 0.06 });
@@ -976,9 +1022,7 @@ export class Landmarks {
     const pole = (x: number, z: number) => new THREE.Vector3(x, this.ground(p, x, z), z);
     lampLine(k, g, pole(-7.5, -4.5), pole(8, -6.5), 3.4, o_lamp(this.o.dusk));
     for (const [x, z, ry, c] of [[8.2, 0.4, 0.5, '#d9483b'], [8.6, 1.5, 0.6, '#3d7fb5']] as const) {
-      k.push(x, this.ground(p, x, z), z, ry, 0.1);
-      parkedBike(k, c);
-      k.pop();
+      this.bike(k, x, this.ground(p, x, z), z, ry, c);
     }
   }
 
@@ -992,16 +1036,40 @@ export class Landmarks {
     gable(k, { of: 'metal', color: '#8a5a48' }, { w: 14.8, d: 8.6, h: 2.4, y: y + 5, z: -2, trim: wood });
     block(k, '#7a5236', 14.4, 5, 0.25, { y, z: -6.1 }, 'planks');
     g.add(BOX, this.window, { x: -4, y: y + 3.6, z: -5.95, sx: 1.4, sy: 0.6, sz: 0.06 });
-    // the saw bench, a log on it and the blade standing up through it
-    k.add(BOX, '#5a3d2a', { y: y + 0.25, z: -2, sx: 8, sy: 0.8, sz: 1.2 });
+    // the saw bench on its rails, a log on the carriage and the blade standing up through it
+    for (const z of [-2.45, -1.55]) k.add(BOX, '#6d757c', { y: y + 0.25, z, sx: 13.6, sy: 0.12, sz: 0.1 });
+    face(k, { of: 'planks', color: '#8a6a4a' }, fitted(new THREE.BoxGeometry(8, 0.16, 1.3)), { y: y + 0.98, z: -2 });
+    for (const x of [-3.6, -1.2, 1.2, 3.6]) for (const s of [-1, 1]) k.add(BOX, '#5a3d2a', { x, y: y + 0.25, z: -2 + s * 0.5, sx: 0.22, sy: 0.72, sz: 0.22 });
     k.add(CYL8, bark, { x: 4, y: y + 1.4, z: -2, rz: Math.PI / 2, sx: 0.7, sy: 5, sz: 0.7 });
-    k.add(CYL12, '#c4ccd2', { x: -2, y: y + 1.3, z: -2.03, rx: Math.PI / 2, sx: 1.8, sy: 0.06, sz: 1.8 });
-    // logs stacked in pyramids
+    for (const x of [-1.04, 4.01]) k.add(CYL8, '#d9b98a', { x, y: y + 1.4, z: -2, rz: Math.PI / 2, sx: 0.6, sy: 0.03, sz: 0.6 });
+    const teeth = new THREE.CylinderGeometry(0.5, 0.5, 1, 28);
+    const rim = teeth.getAttribute('position');
+    for (let i = 0; i < rim.count; i++) if (Math.hypot(rim.getX(i), rim.getZ(i)) > 0.4 && Math.round((Math.atan2(rim.getZ(i), rim.getX(i)) / Math.PI) * 14) % 2) rim.setXYZ(i, rim.getX(i) * 0.9, rim.getY(i), rim.getZ(i) * 0.9);
+    k.add(teeth, '#c4ccd2', { x: -2, y: y + 1.3, z: -2, rx: Math.PI / 2, sx: 1.9, sy: 0.06, sz: 1.9 });
+    k.add(CYL8, '#5d656c', { x: -2, y: y + 1.3, z: -2.1, rx: Math.PI / 2, sx: 0.35, sy: 0.2, sz: 0.35 });
+    // the engine that drives it, its belt, and the sawdust
+    k.add(BOX, '#3f6b52', { x: -5.2, y: y + 0.25, z: -4.4, sx: 1.7, sy: 1.1, sz: 1.1 });
+    k.add(CYL8, IRON, { x: -5.6, y: y + 1.35, z: -4.4, sx: 0.18, sy: 1.3, sz: 0.18 });
+    k.add(CYL12, IRON, { x: -4.3, y: y + 0.9, z: -3.8, rx: Math.PI / 2, sx: 1, sy: 0.16, sz: 1 });
+    for (const up of [0.42, -0.42]) k.tube(BOX, '#4a3a30', new THREE.Vector3(-4.3, y + 0.9 + up, -3.7), new THREE.Vector3(-2, y + 1.3 + up * 0.4, -2.2), 0.07);
+    for (const [x, z, s] of [[-2.9, -0.6, 1.7], [-2.1, -0.2, 1.2], [-3.6, -0.1, 1]]) k.add(CONE8, '#dcb980', { x, y: y + 0.22, z, sx: s * 1.4, sy: s * 0.55, sz: s * 1.3 });
+    // tools along the back wall
+    for (const [x, tall] of [[1, 1.6], [1.5, 1.4], [2, 1.7]]) k.add(BOX, '#b98f5c', { x, y: y + 1.6, z: -5.85, sx: 0.07, sy: tall, sz: 0.07 });
+    k.add(SLAB, '#aab2b8', { x: 5, y: y + 2.8, z: -5.86, rz: 0.1, sx: 2.2, sy: 0.3, sz: 0.04 });
+    // logs stacked in pyramids, their ends pale, held by stakes
     for (const cx of [-10, 0]) {
       const gy = this.base(p, cx, 6.5, 6, 3.2);
       for (let r = 0; r < 4; r++)
-        for (let j = 0; j < 4 - r; j++)
-          k.add(CYL8, rand() < 0.5 ? bark : '#6b4a33', { x: cx + 3, y: gy + 0.4 + r * 0.68, z: 6.5 + (j - (3 - r) / 2) * 0.8, rz: Math.PI / 2, sx: 0.8, sy: 6, sz: 0.8 });
+        for (let j = 0; j < 4 - r; j++) {
+          const at = { y: gy + 0.4 + r * 0.68, z: 6.5 + (j - (3 - r) / 2) * 0.8, rz: Math.PI / 2 };
+          const wide = 0.7 + rand() * 0.1;
+          k.add(CYL8, rand() < 0.5 ? bark : '#6b4a33', { ...at, x: cx + 3, sx: wide, sy: 6, sz: wide });
+          for (const e of [-3.02, 3.04]) {
+            k.add(CYL8, '#d9b98a', { ...at, x: cx + e, sx: wide * 0.88, sy: 0.05, sz: wide * 0.88 });
+            k.add(CYL8, '#b98f5c', { ...at, x: cx + e + Math.sign(e) * 0.02, sx: wide * 0.4, sy: 0.05, sz: wide * 0.4 });
+          }
+        }
+      for (const x of [-2, 2]) for (const s of [-1, 1]) k.add(BOX, '#5a3d2a', { x: cx + x, y: gy - 0.4, z: 6.5 + s * 1.85, sx: 0.16, sy: 1.7, sz: 0.16 });
     }
     // planks drying in stacks, with spacers between the layers
     const py = this.base(p, 11, 4, 4, 2);
@@ -1018,10 +1086,10 @@ export class Landmarks {
 
   // ------------------------------------------------------------ fields and roadside
 
-  private sheepAt: { p: THREE.Vector3; ry: number; s: number }[] = [];
-
   private sheepField(k: Kit, p: Placed, rand: () => number) {
     const n = 16 + Math.floor(rand() * 10);
+    const flock: THREE.Matrix4[] = [];
+    const at = new THREE.Object3D();
     for (let i = 0; i < n; i++) {
       const a = rand() * Math.PI * 2;
       const rr = Math.sqrt(rand()) * (p.r - 8);
@@ -1032,12 +1100,27 @@ export class Landmarks {
       const s = Math.sin(p.rot);
       const wx = p.x + x * c + z * s;
       const wz = p.z - x * s + z * c;
-      this.sheepAt.push({ p: new THREE.Vector3(wx, gridHeightAt(this.o.grid, wx, wz), wz), ry: rand() * Math.PI * 2, s: 1.3 + rand() * 0.4 });
+      at.position.set(wx, gridHeightAt(this.o.grid, wx, wz), wz);
+      at.rotation.y = rand() * Math.PI * 2;
+      at.scale.setScalar(1.3 + rand() * 0.4);
+      at.updateMatrixWorld();
+      flock.push(at.matrixWorld.clone());
+      // now and then a lamb beside her
+      if (i % 5) continue;
+      at.translateX(1.1).translateZ(0.3);
+      at.position.y = gridHeightAt(this.o.grid, at.position.x, at.position.z);
+      at.rotation.y += 0.6;
+      at.scale.setScalar(0.85);
+      at.updateMatrixWorld();
+      flock.push(at.matrixWorld.clone());
     }
+    this.flock(flock);
     // a dry-stone wall along the front of the field
     for (let x = -p.r; x < p.r; x += 4) {
       const y = Math.min(this.ground(p, x, p.r - 4), this.ground(p, x + 4, p.r - 4));
-      k.add(BOX, rand() < 0.5 ? '#a29a8a' : '#968e7f', { x: x + 2, y: y - 0.5, z: p.r - 4, sx: 4.05, sy: 1.5, sz: 0.8 });
+      const color = rand() < 0.5 ? '#a29a8a' : '#968e7f';
+      block(k, color, 4.05, 1.4, 0.7, { x: x + 2, y: y - 0.5, z: p.r - 4 });
+      for (let i = 0; i < 5; i++) k.add(SLAB, shade(color, 0.92 + ((i * 7) % 5) * 0.05), { x: x + 0.4 + i * 0.8, y: y + 0.98, z: p.r - 4, rz: ((i * 3) % 4) * 0.08 - 0.12, sx: 0.72, sy: 0.32, sz: 0.76 });
     }
   }
 
@@ -1150,28 +1233,21 @@ export class Landmarks {
     }
   }
 
-  private buildSheep() {
-    const n = this.sheepAt.length;
-    if (!n) return;
-    const body = new THREE.InstancedMesh(BLOB, new THREE.MeshLambertMaterial({ color: '#f1ede4', flatShading: true }), n);
-    const head = new THREE.InstancedMesh(BOX, new THREE.MeshLambertMaterial({ color: '#2a2526', flatShading: true }), n);
-    const legs = new Kit();
-    for (const x of [-0.24, 0.24]) for (const z of [-0.4, 0.4]) legs.add(BOX, '#2a2526', { x, y: -0.12, z, sx: 0.13, sy: 0.62, sz: 0.13 });
-    const leg = new THREE.InstancedMesh(legs.build(this.solid)!.geometry, this.solid, n);
-    const m = new THREE.Matrix4();
-    const q = new THREE.Quaternion();
-    this.sheepAt.forEach((sh, i) => {
-      q.setFromAxisAngle(Y, sh.ry);
-      m.compose(sh.p.clone().setY(sh.p.y + 0.7 * sh.s), q, new THREE.Vector3(1.0, 0.75, 1.45).multiplyScalar(sh.s));
-      body.setMatrixAt(i, m);
-      leg.setMatrixAt(i, m.compose(sh.p, q, new THREE.Vector3().setScalar(sh.s)));
-      const fwd = new THREE.Vector3(Math.sin(sh.ry), 0, Math.cos(sh.ry)).multiplyScalar(0.8 * sh.s);
-      // heads down, grazing
-      m.compose(sh.p.clone().add(fwd).setY(sh.p.y + 0.35 * sh.s), q, new THREE.Vector3(0.38, 0.42, 0.5).multiplyScalar(sh.s));
-      head.setMatrixAt(i, m);
-    });
-    body.castShadow = leg.castShadow = !this.o.low;
-    this.group.add(body, head, leg);
+  /** a field's sheep: most of them grazing, some looking up or lying down */
+  private flock(at: THREE.Matrix4[]) {
+    const white = this.o.route.id === 'lake';
+    const poses: SheepPose[] = ['graze', 'graze', 'up', 'graze', 'lie'];
+    for (const pose of new Set(poses)) {
+      const mine = at.filter((_, i) => poses[i % poses.length] === pose);
+      const k = new Kit();
+      sheep(k, pose, white ? '#e3d6c2' : '#2a2526');
+      const one = k.build(this.solid)!;
+      const mesh = new THREE.InstancedMesh(one.geometry, this.solid, mine.length);
+      mine.forEach((m, i) => mesh.setMatrixAt(i, m));
+      mesh.computeBoundingSphere();
+      mesh.castShadow = !this.o.low;
+      this.group.add(mesh);
+    }
   }
 
   /** stretches of road lined with tall poplars */
@@ -1542,6 +1618,20 @@ const SCALE: Record<Placed['kind'], number> = {
   campsite: 1.3,
   sawmill: 1.2,
 };
+/** a wind turbine's blade, 1 m long up y: round at its root, widest a fifth of the way out, turning flatter to the tip */
+const BLADE = (() => {
+  const g = new THREE.CylinderGeometry(0.5, 0.5, 1, 6, 12).translate(0, 0.5, 0);
+  const p = g.getAttribute('position');
+  for (let i = 0; i < p.count; i++) {
+    const [x, u, z] = [p.getX(i), p.getY(i), p.getZ(i)];
+    const wide = u < 0.2 ? 0.9 + 6 * u : 2.1 * (1 - ((u - 0.2) / 0.8) ** 1.1 * 0.86);
+    const thick = u < 0.05 ? 0.9 : 0.62 * (1 - u * 0.8);
+    const turn = 0.5 * (1 - u) ** 2;
+    const [a, b] = [(x - (u > 0.05 ? 0.2 : 0)) * wide, z * thick];
+    p.setXYZ(i, a * Math.cos(turn) - b * Math.sin(turn), u, a * Math.sin(turn) + b * Math.cos(turn));
+  }
+  return g;
+})();
 /** a blade of reed, flat and pointed, and a lily pad with the notch it has */
 const REED = new THREE.ConeGeometry(0.5, 1, 3).translate(0, 0.5, 0);
 const LILY = new THREE.CircleGeometry(0.5, 9, 0.25, Math.PI * 2 - 0.5).rotateX(-Math.PI / 2);
@@ -1558,4 +1648,5 @@ function duck(k: Kit, x: number, y: number, z: number, ry: number, drake: boolea
   k.pop();
 }
 
+const IRON = '#2b2e36';
 const o_lamp = (dusk: boolean) => (dusk ? '#ffc66b' : '#ffe6a8');

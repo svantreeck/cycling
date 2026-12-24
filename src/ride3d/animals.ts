@@ -167,6 +167,45 @@ export function horse(k: Kit, o: Beast, rand: () => number) {
   k.add(along(crest, 5), dark, { sx: o.s, sy: o.s, sz: o.s });
 }
 
+/** a fleece about 1 m long round its own middle, in locks */
+const FLEECE = (() => {
+  const g = new THREE.IcosahedronGeometry(0.5, 2);
+  const p = g.getAttribute('position');
+  for (let i = 0; i < p.count; i++) {
+    const [x, y, z] = [p.getX(i), p.getY(i), p.getZ(i)];
+    const lock = 1 + 0.075 * Math.sin(x * 17 + y * 5) * Math.sin(y * 16 + 1) + 0.075 * Math.sin(z * 15 + x * 6);
+    // flat below, and a little narrower toward the front
+    p.setXYZ(i, x * lock * (1 - z * 0.18), Math.max(-0.4, y * lock), z * lock);
+  }
+  g.computeVertexNormals();
+  return g;
+})();
+export type SheepPose = 'graze' | 'up' | 'lie';
+/** A sheep 1 m high, which stands on y = 0 facing +z. */
+export function sheep(k: Kit, pose: SheepPose, face: Col, wool: Col = '#f1ede4') {
+  const down = pose === 'lie' ? 0.42 : 0;
+  k.add(FLEECE, (_x, y) => (y < -0.2 ? shade(wool, 0.86) : wool), { y: 0.72 - down, sx: 0.78, sy: 0.74, sz: 1.2 });
+  k.add(CONE8, wool, { y: 0.86 - down, z: -0.52, rx: -2.5, sx: 0.17, sy: 0.34, sz: 0.14 });
+  if (pose === 'lie') for (const s of [-1, 1]) k.add(BLOB, face, { x: s * 0.2, y: 0.06, z: 0.5, sx: 0.12, sy: 0.12, sz: 0.36 });
+  else
+    for (const x of [-0.19, 0.19])
+      for (const z of [-0.36, 0.34]) {
+        k.add(TUBE, face, { x, y: -0.06, z, sx: 0.13, sy: 0.55, sz: 0.13 });
+        k.add(BLOB, HOOF, { x, y: 0.01, z: z + 0.02, sx: 0.13, sy: 0.12, sz: 0.16 });
+      }
+  // the neck and head, up or down to the grass
+  const [y, z, tip] = pose === 'graze' ? [0.36, 0.76, 1.15] : [0.98 - down, 0.68, 0.45];
+  k.add(BLOB, wool, { y: pose === 'graze' ? 0.62 : 0.86 - down, z: 0.54, rx: pose === 'graze' ? 0.8 : -0.5, sx: 0.4, sy: 0.4, sz: 0.52 });
+  k.push(0, y, z, 0, tip);
+  k.add(loft([[-0.1, 0.09, 0.1], [0.02, 0.115, 0.12], [0.17, 0.08, 0.09], [0.28, 0.06, 0.055], [0.31, 0.02, 0.02]].map(([at, w, h]) => ({ c: v(0, 0, at), a: v(w, 0, 0), b: v(0, h, 0) })), { seg: 7 }), face);
+  k.add(BLOB, wool, { y: 0.09, z: -0.05, sx: 0.24, sy: 0.16, sz: 0.22 });
+  for (const s of [-1, 1]) {
+    k.add(BLOB, face, { x: s * 0.17, y: 0.02, z: -0.02, rz: s * -0.35, sx: 0.2, sy: 0.06, sz: 0.1 });
+    k.add(BLOB, '#b09a62', { x: s * 0.093, y: 0.045, z: 0.08, sx: 0.018, sy: 0.03, sz: 0.035 });
+  }
+  k.pop();
+}
+
 export function deer(k: Kit, o: Beast, rand: () => number) {
   const pale = '#e9dcc4';
   const body: Paint = (_x, y, z) => (z < -0.53 ? pale : y < 0.9 ? shade(o.coat, 1.35) : o.coat);

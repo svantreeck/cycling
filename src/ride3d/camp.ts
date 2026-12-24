@@ -1,6 +1,6 @@
 /** What stands round a campfire: tents, a camper van and a picnic table. Each is drawn in the kit's current frame, on y = 0. */
 import * as THREE from 'three';
-import { BLOB, BOX, CYL12, CYL8, cyl, DOME, shade, SLAB, WHEEL, type Col, type Kit } from './kit';
+import { BLOB, BOX, CYL12, CYL8, cyl, DOME, pick, shade, SLAB, type Col, type Kit } from './kit';
 import { face, fitted } from './walls';
 
 const DARK = '#23262d';
@@ -159,11 +159,46 @@ export function lampLine(k: Kit, g: Kit, from: THREE.Vector3, to: THREE.Vector3,
   }
 }
 
-/** a bike leaning on its stand, in the x–y plane */
-export function parkedBike(k: Kit, color: Col) {
-  const [back, front, seat, head, crank] = [[-0.5, 0.34], [0.5, 0.34], [-0.17, 0.86], [0.36, 0.84], [-0.05, 0.3]].map(([x, y]) => new THREE.Vector3(x, y, 0));
-  for (const w of [back, front]) k.add(WHEEL, DARK, { x: w.x, y: w.y });
-  for (const [a, b] of [[back, seat], [back, crank], [crank, seat], [crank, head], [seat, head], [head, front]]) k.tube(LINE, color, a, b, 0.045);
-  k.add(SLAB, DARK, { x: -0.2, y: 0.92, sx: 0.26, sy: 0.05, sz: 0.12 });
-  k.add(SLAB, DARK, { x: 0.38, y: 0.95, sx: 0.06, sy: 0.05, sz: 0.44 });
+/** A round café table with two chairs under a striped parasol, a coffee and a slice of cake on it. */
+export function cafeTable(k: Kit, rand: () => number, [a, b]: readonly [Col, Col]) {
+  const iron = '#2b2e36';
+  k.add(CYL12, iron, { y: -0.02, sx: 0.6, sy: 0.06, sz: 0.6 });
+  k.add(CYL8, '#e8e2d4', { y: 0, sx: 0.07, sy: 2.75, sz: 0.07 });
+  k.add(CYL12, '#efe9dc', { y: 0.72, sx: 1.05, sy: 0.05, sz: 1.05 });
+  k.add(CYL12, iron, { y: 0.69, sx: 1.08, sy: 0.04, sz: 1.08 });
+  // eight panels by turns, the hem hanging down from each
+  const n = 8;
+  const panel = (i: number) => (i % 2 ? b : a);
+  k.add(new THREE.ConeGeometry(0.5, 1, n, 1, true).translate(0, 0.5, 0), (x, _y, z) => panel(Math.floor((Math.atan2(x, z) / (2 * Math.PI) + 1) * n + 0.001) % n), { y: 2.12, sx: 2.9, sy: 0.62, sz: 2.9 });
+  for (let i = 0; i < n; i++) {
+    const turn = ((i + 0.5) / n) * Math.PI * 2;
+    const out = 1.45 * Math.cos(Math.PI / n);
+    k.add(SLAB, panel(i), { x: Math.sin(turn) * out, y: 2.04, z: Math.cos(turn) * out, ry: turn, sx: 2 * 1.45 * Math.sin(Math.PI / n), sy: 0.18, sz: 0.03 });
+  }
+  k.add(BLOB, '#e8e2d4', { y: 2.78, sx: 0.12, sy: 0.14, sz: 0.12 });
+  for (const s of [-1, 1]) {
+    k.push(s * 0.92, 0, (rand() - 0.5) * 0.3, s * -1.57 + (rand() - 0.5) * 0.5);
+    k.add(CYL12, '#b98f5c', { y: 0.45, sx: 0.46, sy: 0.05, sz: 0.46 });
+    for (const x of [-0.17, 0.17]) for (const z of [-0.16, 0.16]) k.add(BOX, iron, { x, z, y: -0.05, sx: 0.035, sy: 0.52, sz: 0.035 });
+    k.add(new THREE.TorusGeometry(0.2, 0.02, 4, 10, Math.PI), iron, { y: 0.78, z: -0.2 });
+    for (const x of [-0.2, 0, 0.2]) k.add(BOX, iron, { x, y: 0.48, z: -0.2, sx: 0.035, sy: x ? 0.32 : 0.5, sz: 0.035 });
+    k.pop();
+    // each with a cup
+    k.add(CYL12, '#ffffff', { x: s * 0.26, y: 0.77, z: 0.12 * s, sx: 0.2, sy: 0.015, sz: 0.2 });
+    k.add(cyl(8, 0.62), '#ffffff', { x: s * 0.26, y: 0.78, z: 0.12 * s, sx: 0.1, sy: 0.09, sz: 0.1 });
+    k.add(CYL8, '#5a3524', { x: s * 0.26, y: 0.862, z: 0.12 * s, sx: 0.1, sy: 0.012, sz: 0.1 });
+  }
+  k.add(CYL12, '#cfe0e6', { x: 0.05, y: 0.77, z: -0.22, sx: 0.28, sy: 0.015, sz: 0.28 });
+  k.add(BOX, pick(rand, ['#e8a24a', '#7a4530', '#d9687a']), { x: 0.05, y: 0.785, z: -0.22, ry: 0.5, sx: 0.12, sy: 0.09, sz: 0.17 });
+}
+
+/** A folding board with today's specials chalked on it. */
+export function chalkboard(k: Kit) {
+  for (const s of [-1, 1]) {
+    k.push(0, 0.5, s * 0.17, 0, -s * 0.28);
+    k.add(SLAB, '#8a5f3c', { sx: 0.72, sy: 1.1, sz: 0.05 });
+    k.add(SLAB, '#2c3a35', { y: 0.03, z: s * 0.012, sx: 0.6, sy: 0.86, sz: 0.05 });
+    for (const [y, w, c] of [[0.32, 0.4, '#f2d27a'], [0.16, 0.46, '#f4f1e8'], [0.03, 0.36, '#f4f1e8'], [-0.1, 0.42, '#f4f1e8'], [-0.25, 0.24, '#e98bb0']] as const) k.add(SLAB, c, { y, z: s * 0.022, sx: w, sy: 0.05, sz: 0.05 });
+    k.pop();
+  }
 }
