@@ -20,6 +20,7 @@ export type LandmarkKind =
   | 'turbine'
   | 'castle'
   | 'stones'
+  | 'boulders'
   | 'lookout'
   | 'cabins'
   | 'sheep'
@@ -60,6 +61,7 @@ const RADIUS: Record<LandmarkKind, number> = {
   turbine: 12,
   castle: 24,
   stones: 13,
+  boulders: 7,
   lookout: 7,
   cabins: 24,
   sheep: 32,
@@ -83,6 +85,9 @@ export const POND_BANK_M = 30;
  * no triangle reaching over the road can have a corner on it.
  */
 const POND_ROAD_CLEAR_M = 30;
+
+/** ponds left by a glacier lie at least this far below the road beside them (m) */
+const KETTLE_M = 2;
 
 export interface RouteScenery {
   points: LandmarkSpec[];
@@ -166,83 +171,97 @@ export const SCENERY: Record<RouteId, RouteScenery> = {
     balloons: [{ d: 4300, l: -260, up: 170 }, { d: 9300, l: -260, up: 185 }],
     flocks: 3,
   },
-  // chalk downs: sheep, standing stones, a ruined castle and abbey, vineyards, wind turbines on the ridges and an
-  // observatory at the top of Stargazer Hill and of Thornback Rise
+  // a glacier's leavings: ponds in the hollows where its ice melted, and boulders it carried here from far off. Sheep,
+  // standing stones, a ruined castle and abbey, wind turbines on the ridges, and an observatory at the top of Stargazer
+  // Hill and of Thornback Rise. The ponds are across the road from the railway
   rolling: {
     points: [
       { kind: 'cafe', d: 300, side: -1, off: 26 },
+      { kind: 'pond', d: 620, side: -1, off: 92, size: 28 },
       { kind: 'village', d: 900, side: 1, off: 48 },
-      { kind: 'vineyard', d: 1300, side: -1, off: 42 },
+      { kind: 'vineyard', d: 1250, side: -1, off: 42 },
+      { kind: 'boulders', d: 1420, side: -1, off: 18 },
       { kind: 'sheep', d: 1700, side: -1, off: 44 },
       { kind: 'cows', d: 2050, side: 1, off: 42 },
-      ...turbines([2400, 2520, 2640], -1, 170),
+      { kind: 'pond', d: 2060, side: -1, off: 84, size: 22 },
+      ...turbines([2400, 2520, 2640], -1, 190),
+      { kind: 'pond', d: 2710, side: -1, off: 80, size: 18 },
       { kind: 'orchard', d: 2900, side: 1, off: 40 },
-      { kind: 'farm', d: 3300, side: 1, off: 42 },
-      { kind: 'chapel', d: 3700, side: -1, off: 26 },
-      { kind: 'sheep', d: 4100, side: 1, off: 44 },
+      { kind: 'chapel', d: 4260, side: 1, off: 26 },
+      { kind: 'pond', d: 3930, side: 1, off: 86, size: 24 },
+      { kind: 'boulders', d: 3830, side: 1, off: 18 },
       { kind: 'abbey', d: 4600, side: -1, off: 34 },
-      { kind: 'castle', d: 5200, side: -1, off: 120 },
+      { kind: 'castle', d: 5000, side: -1, off: 120 },
+      { kind: 'pond', d: 5300, side: 1, off: 92, size: 30 },
       { kind: 'flowers', d: 5700, side: 1, off: 40 },
       { kind: 'windmill', d: 6300, side: 1, off: 24 },
-      { kind: 'vineyard', d: 6750, side: -1, off: 42 },
-      { kind: 'stones', d: 7200, side: -1, off: 30 },
+      { kind: 'vineyard', d: 6850, side: -1, off: 42 },
+      { kind: 'stones', d: 7120, side: -1, off: 30 },
+      { kind: 'pond', d: 7380, side: -1, off: 84, size: 22 },
       { kind: 'cows', d: 7600, side: 1, off: 42 },
-      { kind: 'pond', d: 8000, side: 1, off: 95, size: 42 },
-      { kind: 'stones', d: 8500, side: -1, off: 30 },
+      { kind: 'pond', d: 8050, side: -1, off: 90, size: 28 },
+      { kind: 'boulders', d: 7960, side: -1, off: 18 },
+      { kind: 'stones', d: 8400, side: -1, off: 30 },
       ...turbines([9000, 9120, 9240, 9360], 1, 190),
-      { kind: 'flowers', d: 9400, side: -1, off: 40 },
+      { kind: 'observatory', d: 9110, side: -1, off: 28 },
+      { kind: 'pond', d: 9490, side: -1, off: 80, size: 18 },
       { kind: 'sheep', d: 9800, side: -1, off: 44 },
-      { kind: 'chapel', d: 10_150, side: 1, off: 26 },
-      { kind: 'village', d: 10_500, side: -1, off: 48 },
+      { kind: 'village', d: 10_450, side: -1, off: 48 },
+      { kind: 'pond', d: 10_420, side: 1, off: 90, size: 28 },
       { kind: 'farm', d: 11_000, side: 1, off: 42 },
-      { kind: 'vineyard', d: 11_450, side: -1, off: 42 },
-      { kind: 'sheep', d: 12_100, side: 1, off: 44 },
-      { kind: 'observatory', d: 12_800, side: -1, off: 28 },
-      { kind: 'abbey', d: 13_000, side: 1, off: 34 },
-      { kind: 'windmill', d: 13_600, side: -1, off: 24 },
-      { kind: 'orchard', d: 14_000, side: 1, off: 40 },
+      { kind: 'boulders', d: 11_260, side: 1, off: 18 },
+      { kind: 'pond', d: 11_540, side: -1, off: 84, size: 22 },
+      ...turbines([11_820, 11_940], -1, 190),
+      { kind: 'sheep', d: 12_050, side: 1, off: 44 },
+      { kind: 'pond', d: 12_210, side: -1, off: 90, size: 28 },
+      { kind: 'abbey', d: 12_500, side: 1, off: 34 },
+      { kind: 'pond', d: 12_820, side: 1, off: 84, size: 22 },
+      { kind: 'boulders', d: 12_930, side: 1, off: 18 },
+      { kind: 'pond', d: 13_540, side: -1, off: 84, size: 24 },
+      { kind: 'observatory', d: 14_000, side: -1, off: 28 },
       { kind: 'cows', d: 14_650, side: -1, off: 42 },
       // between those, placed after them so they keep their spots
       { kind: 'orchard', d: 600, side: 1, off: 40 },
-      { kind: 'cows', d: 700, side: -1, off: 42 },
       { kind: 'windmill', d: 1500, side: 1, off: 24 },
       { kind: 'flowers', d: 1830, side: 1, off: 40 },
-      { kind: 'chapel', d: 2180, side: -1, off: 26 },
       { kind: 'horses', d: 2420, side: 1, off: 38 },
-      { kind: 'vineyard', d: 3100, side: -1, off: 42 },
-      { kind: 'sheep', d: 3480, side: -1, off: 44 },
-      { kind: 'flowers', d: 3780, side: 1, off: 40 },
-      { kind: 'windmill', d: 4380, side: 1, off: 24 },
+      { kind: 'boulders', d: 2560, side: -1, off: 18 },
+      { kind: 'vineyard', d: 3080, side: -1, off: 42 },
+      { kind: 'farm', d: 3300, side: 1, off: 42 },
+      { kind: 'sheep', d: 3560, side: -1, off: 44 },
       { kind: 'horses', d: 4330, side: -1, off: 38 },
-      { kind: 'village', d: 4900, side: 1, off: 48 },
-      { kind: 'sheep', d: 5420, side: 1, off: 44 },
+      { kind: 'windmill', d: 4480, side: 1, off: 24 },
+      { kind: 'village', d: 4850, side: 1, off: 48 },
       { kind: 'farm', d: 5520, side: -1, off: 42 },
+      { kind: 'boulders', d: 5480, side: 1, off: 18 },
       { kind: 'chapel', d: 6020, side: 1, off: 26 },
       { kind: 'orchard', d: 6200, side: -1, off: 40 },
-      { kind: 'cows', d: 6620, side: 1, off: 42 },
-      { kind: 'vineyard', d: 7050, side: 1, off: 42 },
-      { kind: 'cafe', d: 7420, side: -1, off: 26 },
-      { kind: 'horses', d: 7780, side: -1, off: 38 },
-      { kind: 'sheep', d: 8200, side: -1, off: 44 },
+      { kind: 'cows', d: 6600, side: 1, off: 42 },
+      { kind: 'cafe', d: 7550, side: -1, off: 26 },
+      { kind: 'horses', d: 7750, side: -1, off: 38 },
       { kind: 'orchard', d: 8650, side: 1, off: 40 },
-      { kind: 'observatory', d: 8830, side: -1, off: 28 },
-      { kind: 'cows', d: 9080, side: -1, off: 42 },
+      { kind: 'boulders', d: 8770, side: -1, off: 18 },
+      { kind: 'cows', d: 9280, side: -1, off: 42 },
       { kind: 'campsite', d: 9750, side: 1, off: 32 },
       { kind: 'windmill', d: 10_120, side: -1, off: 24 },
       { kind: 'flowers', d: 10_700, side: 1, off: 40 },
       { kind: 'abbey', d: 10_900, side: -1, off: 34 },
       { kind: 'chapel', d: 11_500, side: 1, off: 26 },
-      ...turbines([11_850, 11_970], -1, 170),
-      { kind: 'stones', d: 12_350, side: 1, off: 30 },
-      { kind: 'farm', d: 12_700, side: 1, off: 42 },
-      { kind: 'flowers', d: 13_280, side: -1, off: 40 },
-      { kind: 'vineyard', d: 13_420, side: 1, off: 42 },
+      { kind: 'stones', d: 11_800, side: 1, off: 30 },
+      { kind: 'farm', d: 12_480, side: -1, off: 42 },
+      { kind: 'horses', d: 12_750, side: -1, off: 38 },
+      { kind: 'flowers', d: 13_200, side: -1, off: 40 },
+      { kind: 'vineyard', d: 13_350, side: 1, off: 42 },
+      { kind: 'boulders', d: 13_800, side: 1, off: 18 },
+      { kind: 'orchard', d: 14_150, side: 1, off: 40 },
       { kind: 'sheep', d: 14_320, side: -1, off: 44 },
-      { kind: 'horses', d: 14_900, side: 1, off: 38 },
+      { kind: 'boulders', d: 14_560, side: 1, off: 18 },
+      { kind: 'horses', d: 14_800, side: 1, off: 38 },
+      { kind: 'farm', d: 14_940, side: -1, off: 42 },
     ],
     avenues: [
       [5600, 5900],
-      [14_200, 14_500],
+      [14_470, 14_770],
     ],
     lanterns: false,
     balloons: [{ d: 3000, l: -260, up: 180 }, { d: 11_200, l: 260, up: 170 }],
@@ -422,9 +441,12 @@ export function planLandmarks(route: Route, terrain: Terrain, specs = SCENERY[ro
             ring.push(terrain.heightAt(x + Math.cos((a / 16) * Math.PI * 2) * rr, z + Math.sin((a / 16) * Math.PI * 2) * rr));
           }
         ring.sort((a, b) => a - b);
-        const y = pond ? ring[ring.length >> 1] : Math.min(terrain.heightAt(x, z), ring[0]);
-        // the first spot that fits will do, but a pond looks for the flattest ground nearby, so its banks stay gentle
-        const cost = pond ? ring[ring.length - 1] - ring[0] + (Math.abs(shift) + extra) * 0.02 : 0;
+        let y = pond ? ring[ring.length >> 1] : Math.min(terrain.heightAt(x, z), ring[0]);
+        // where a glacier's ice melted they lie in hollows, below the road, so you look down on to the water
+        if (pond && terrain.moraine) y = Math.min(y, routeAt(route, d).y - KETTLE_M);
+        // the first spot that fits will do, but a pond looks for the flattest ground nearby, so its banks stay gentle; a
+        // glacier's has its own hollow, and stays near enough to the road to be seen from it
+        const cost = pond ? ring[ring.length - 1] - ring[0] + Math.abs(shift) * 0.02 + extra * (terrain.moraine ? 1 : 0.02) : 0;
         if (!best || cost < best.cost) best = { x, z, d, y, cost };
         if (!pond) break search;
       }

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { climbLeft, climbStats, elevationAhead, facingAt, getRoute, lapPos, lapsDone, nextSegment, ROUTE_IDS, routeAt, segmentsOf } from './routes';
 import { BENDS, EMBER_AT, SWITCHBACKS_AT } from './emberLoop';
+import { steadySpeed, stepSpeed } from './physics';
+import { ROLLERS } from './rollers';
 import { LAKE_AT, lakeD, SQUARE } from './lakeLoop';
 import type { Route } from './routes';
 
@@ -81,20 +83,8 @@ describe('routes', () => {
     const peak = climbStats(ember, segmentsOf(ember, 'climb')[0]);
     expect(peak.lengthM).toBe(6000);
     expect(peak.avgGrade).toBeCloseTo(5, 1);
-    // the rollers: no long climb, but eight short hills steep enough to work on, with easy road after each
+    // the rollers: no long climb
     expect(segmentsOf(rolling, 'climb')).toHaveLength(0);
-    const hills: [number, number][] = [];
-    for (let d = 0, from = -1; d < rolling.lengthM; d += 5) {
-      const up = routeAt(rolling, d).grade > 3;
-      if (up && from < 0) from = d;
-      if (!up && from >= 0) (hills.push([from, d]), (from = -1));
-    }
-    expect(hills).toHaveLength(8);
-    hills.forEach(([a, b], i) => {
-      expect(b - a).toBeGreaterThan(150);
-      expect(b - a).toBeLessThan(400);
-      if (i) expect(a - hills[i - 1][1]).toBeGreaterThan(1000);
-    });
     // timed: three of them, the last the hardest, and all well short of the lake's climb
     const gains = segmentsOf(rolling, 'hill').map((h) => climbStats(rolling, h).gainM);
     expect(gains).toHaveLength(3);
@@ -102,7 +92,7 @@ describe('routes', () => {
     const [cascade] = segmentsOf(getRoute('lake'), 'climb').map((c) => climbStats(getRoute('lake'), c));
     expect(gains[2]).toBeLessThan(cascade.gainM * 0.6);
     expect(cascade.gainM).toBeLessThan(peak.gainM * 0.6);
-    expect(ember.ascentM).toBeGreaterThan(rolling.ascentM * 0.8);
+    expect(ember.ascentM).toBeGreaterThan(rolling.ascentM * 2);
     expect(rolling.ascentM).toBeGreaterThan(valley.ascentM * 2);
   });
 
@@ -111,7 +101,7 @@ describe('routes', () => {
     expect(ids('valley')).toEqual(['valley:sprint:millrace-straight', 'valley:sprint:ferry-lane', 'valley:sprint:reedbank-sprint', 'valley:lap']);
     expect(ids('emberwood')).toEqual(['emberwood-2:emberpeak', 'emberwood-2:sprint:cinder-straight', 'emberwood-2:lap']);
     expect(ids('lake')).toEqual(['lake:cascade-climb', 'lake:sprint:beach-parade', 'lake:sprint:harbour-street', 'lake:lap']);
-    for (const id of ids('rolling')) expect(id).toMatch(/^rolling-2:/);
+    for (const id of ids('rolling')) expect(id).toMatch(/^rolling-3:/);
   });
 
   it('counts laps and wraps the position', () => {
@@ -177,6 +167,52 @@ function turnOf(r: Route, from: number, to: number) {
   }
   return (sum * 180) / Math.PI;
 }
+
+describe('Hollowbrook', () => {
+  const r = getRoute('rolling');
+  const thornback = ROLLERS[ROLLERS.length - 1];
+
+  it('has fifteen rollers, none of them steep, and one of them bigger than the rest', () => {
+    expect(ROLLERS).toHaveLength(15);
+    for (const h of ROLLERS) {
+      const most = h === thornback ? 5.2 : 4.4;
+      for (let d = h.foot; d < h.dip; d += 5) expect(Math.abs(routeAt(r, d).grade), `at ${d} m`).toBeLessThan(most);
+      // 20 to 40 feet
+      const gain = routeAt(r, h.top).y - routeAt(r, h.foot).y;
+      expect(gain).toBeGreaterThan(h === thornback ? 14 : 5.5);
+      expect(gain).toBeLessThan(h === thornback ? 17 : 12.5);
+    }
+    // about as hilly as a hilly week across Iowa: 35 to 50 feet to the mile
+    const feetPerMile = (r.ascentM * 3.281) / (r.lengthM / 1609);
+    expect(feetPerMile).toBeGreaterThan(35);
+    expect(feetPerMile).toBeLessThan(50);
+  });
+
+  it.each([
+    ['a big rider', { heightCm: 198, weightKg: 113 }, 185],
+    ['a big rider, harder', { heightCm: 198, weightKg: 113 }, 230],
+    ['a lighter rider', { heightCm: 175, weightKg: 77 }, 185],
+  ])('%s runs out of momentum about halfway up', (_name, rider, watts) => {
+    let v = steadySpeed(watts, rider);
+    const speeds: [number, number][] = [];
+    for (let d = 0; d < r.lengthM; d += v * 0.2) {
+      v = stepSpeed(v, watts, 0.2, rider, undefined, routeAt(r, d).grade);
+      speeds.push([d, v]);
+    }
+    const spent = ROLLERS.map((h) => {
+      const climb = speeds.filter(([d]) => d >= h.foot && d <= h.top);
+      // the speed it would settle at: spent once three quarters of what's over that has gone
+      const settles = steadySpeed(watts, rider, undefined, h.up);
+      const [d] = climb.find(([, u]) => u - settles < (climb[0][1] - settles) / 4)!;
+      return (d - h.foot) / (h.top - h.foot);
+    });
+    spent.forEach((share, i) => {
+      expect(share, `hill ${i + 1}`).toBeGreaterThan(0.33);
+      expect(share, `hill ${i + 1}`).toBeLessThan(0.72);
+    });
+    expect(spent.reduce((a, b) => a + b, 0) / spent.length).toBeCloseTo(0.55, 0);
+  });
+});
 
 describe('Emberpeak', () => {
   const r = getRoute('emberwood');

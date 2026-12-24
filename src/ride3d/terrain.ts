@@ -8,6 +8,7 @@
 import { routeAt, type Route } from '../game/routes';
 import { emberFor, type EmberLand } from './ember/land';
 import { FALLS_HALF_M, lakeFor, type LakeLand } from './lake/land';
+import { moraineFor, type Moraine } from './moraine';
 import { railFor, type Rail } from './rail';
 import { riverFor, type River, type Water } from './river';
 import { finish, type Steps } from './steps';
@@ -116,6 +117,8 @@ export class Terrain {
   readonly lake: LakeLand | null;
   /** the mountain it goes over, if it's Emberwood's */
   readonly ember: EmberLand | null;
+  /** the hills a glacier left round it, if it's Hollowbrook */
+  readonly moraine: Moraine | null;
   /** where the road goes over water on a bridge, by distance along the road */
   readonly bridges: [number, number][] = [];
 
@@ -175,6 +178,7 @@ export class Terrain {
 
     this.lake = lakeFor(route);
     this.ember = emberFor(route);
+    this.moraine = moraineFor(route);
     if (this.lake) this.bridges.push([this.lake.fallsD - FALLS_HALF_M - FALLS_BANK_M, this.lake.fallsD + FALLS_HALF_M + FALLS_BANK_M]);
     this.rail = railFor(route);
     for (const c of this.rail?.crossings ?? []) {
@@ -311,6 +315,13 @@ export class Terrain {
     if (this.river) h = this.riverGround(this.river, x, z, h);
     for (const b of this.basins) {
       const dist = Math.hypot(x - b.x, z - b.z);
+      const gap = road.dist + dist - b.r;
+      // between the road and a glacier's pond, no higher than a straight slope from one to the other: the water stays in view
+      if (this.moraine && dist > b.r && road.dist > DIP_FULL_M && gap < VIEW_M) {
+        const t = Math.min(1, (road.dist - DIP_FULL_M) / Math.max(1, gap - DIP_FULL_M - POND_SHORE_M));
+        const slope = road.roadY - ROAD_DIP_M + (b.level + 0.5 - road.roadY + ROAD_DIP_M) * t;
+        if (h > slope) h += (slope - h) * smooth((VIEW_M - gap) / 40);
+      }
       if (dist >= b.r + b.bank) continue;
       // a shallow bowl under the water, then a level bank just above it, easing back into the ground around (which
       // may be higher or lower: a pond on a slope sits on a terrace rather than in a cutting)
@@ -420,8 +431,8 @@ export class Terrain {
     const amp = smooth((from - 10) / 160) * Math.min(300, 18 + from * 0.22);
     // the region's character shows far from the road; near it every route is the same gentle verge
     const scale = 1 + (this.route.def.scenery.hills - 1) * smooth((dist - 300) / 600);
-    const hills = (this.ember?.hills(x, z) ?? 1) * amp * scale * (0.55 + 0.45 * fbm(x, z));
-    const h = base + dip + hills;
+    const hills = (this.ember?.hills(x, z) ?? this.moraine?.hills ?? 1) * amp * scale * (0.55 + 0.45 * fbm(x, z));
+    const h = base + dip + hills + (this.moraine ? this.moraine.drumlins(x, z) * smooth((from - 60) / 110) : 0);
     // past the loop, settle onto the plain so the modelled area has no edge
     const edge = Math.min(x - this.minX, this.maxX - x, z - this.minZ, this.maxZ - z);
     const keep = smooth(edge / 500);

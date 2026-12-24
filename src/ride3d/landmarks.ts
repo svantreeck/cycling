@@ -127,6 +127,7 @@ export class Landmarks {
       turbine: (k, g, p, r, grp) => this.turbine(k, g, p, r, grp),
       castle: (k, g, p, r) => this.castle(k, g, p, r),
       stones: (k, _g, p, r) => this.stones(k, p, r),
+      boulders: (k, _g, p, r) => this.boulders(k, p, r),
       lookout: (k, g, p) => this.lookout(k, g, p),
       cabins: (k, g, p, r, grp) => this.cabins(k, g, p, r, grp),
       sheep: (k, _g, p, r) => this.sheepField(k, p, r),
@@ -513,6 +514,23 @@ export class Landmarks {
       const z = 6 + rand() * 4;
       const s = 0.6 + rand() * 1.1;
       k.add(ROCK, dark, { x, y: this.ground(p, x, z), z, rx: rand() * 3, ry: rand() * 3, sx: s, sy: s * 0.7, sz: s });
+    }
+  }
+
+  private boulders(k: Kit, p: Placed, rand: () => number) {
+    // one far bigger than the rest, half sunk in the grass, with lichen on its top and smaller ones round it
+    const granite = ['#a39a94', '#8f8a86', '#b09a90', '#97928d'];
+    const rock = (x: number, z: number, size: number) => {
+      const y = this.ground(p, x, z);
+      const ry = rand() * 6;
+      k.add(ROCK, pick(rand, granite), { x, y: y + size * 0.28, z, rx: rand() * 0.5, ry, sx: size * (1.1 + rand() * 0.4), sy: size * 0.85, sz: size });
+      if (size > 1.4) k.add(ROCK, '#9aa36a', { x: x + size * 0.08, y: y + size * 0.62, z, ry: ry + 1, sx: size * 0.66, sy: size * 0.34, sz: size * 0.6 });
+    };
+    rock(0, 0, 3.4 + rand() * 1.4);
+    for (let i = 0, n = 3 + Math.floor(rand() * 3); i < n; i++) {
+      const a = (i / n) * Math.PI * 2 + rand();
+      const r = 3.6 + rand() * 2.6;
+      rock(Math.cos(a) * r, Math.sin(a) * r, 0.6 + rand() ** 2 * 1.8);
     }
   }
 
@@ -1471,6 +1489,7 @@ const SCALE: Record<Placed['kind'], number> = {
   turbine: 1,
   castle: 1.4,
   stones: 1.3,
+  boulders: 1,
   lookout: 1.3,
   cabins: 1.3,
   sheep: 1,

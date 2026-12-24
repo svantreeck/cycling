@@ -1,6 +1,6 @@
 /**
  * Hollowbrook's railway: where the line runs. It keeps beside the road for most of the lap, crossing over it on a
- * bridge in three of the dips, and goes through Thornback Hill in a tunnel, coming out again just before the start line.
+ * bridge in two of the dips and at the foot of a hill, and goes under the last run of hills in a tunnel, coming out again just before the start line.
  *
  * No three.js here: the map on the ride screen draws the line too, and the placement can be tested. railway.ts builds
  * it, trainRun.ts runs the train.
@@ -19,7 +19,7 @@ interface RailDef {
 }
 
 const RAILS: Partial<Record<RouteId, RailDef>> = {
-  rolling: { fromD: -380, toD: 11_080, crossings: [3340, 6690, 10_060], side: 1 },
+  rolling: { fromD: -380, toD: 11_080, crossings: [3330, 6720, 10_130], side: 1 },
 };
 
 /** how far the line keeps from the road (m): behind the small landmarks and in front of the big ones */

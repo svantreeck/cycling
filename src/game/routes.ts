@@ -10,8 +10,8 @@
  * the distance ridden: it wraps around the loop, so d keeps growing lap after lap.
  */
 
-import { plateau } from './ease';
 import { EMBER_AT, EMBER_LINE, emberDescent, emberGrade } from './emberLoop';
+import { BIGGEST, rollerGrade } from './rollers';
 import { LAKE_AT, LAKE_LINE, lakeDescent, lakeGrade } from './lakeLoop';
 import { resample, type RoadLine } from './roadLine';
 import type { Segment, SegmentKind } from './segments';
@@ -70,33 +70,6 @@ export interface Route {
   ascentM: number;
 }
 
-/**
- * Hollowbrook's hills: hard efforts of 40 to 90 seconds, with two or three easier minutes after each, and all of them
- * well short of Silvermere's climb. Each goes up by `gainM` from its foot to its top, then down by `fallM` to the dip:
- * every other one only part of the way, so the next starts higher.
- * The railway's bridges are in three of the dips and its tunnel is under Thornback Rise (ride3d/rail.ts), and the
- * sprints are on the level.
- */
-const ROLLERS = [
-  { foot: 550, top: 820, dip: 1480, gainM: 16, fallM: 10 },
-  { foot: 2150, top: 2480, dip: 3250, gainM: 19, fallM: 25 },
-  { foot: 3720, top: 3960, dip: 4900, gainM: 17, fallM: 9 },
-  { foot: 5150, top: 5500, dip: 6560, gainM: 21, fallM: 29 },
-  // with a sprint along the top
-  { foot: 6950, top: 7210, dip: 8420, gainM: 15, fallM: 8, downFrom: 7760 },
-  { foot: 8500, top: 8850, dip: 9920, gainM: 21, fallM: 28 },
-  { foot: 10_430, top: 10_660, dip: 11_900, gainM: 16, fallM: 8 },
-  { foot: 12_400, top: 12_760, dip: 14_600, gainM: 25, fallM: 33 },
-];
-
-/** the gradient (%) at d that climbs `gainM` between a and b, easing in and out */
-function slope(d: number, a: number, b: number, gainM: number) {
-  const ease = Math.min(120, (b - a) / 4);
-  return ((100 * gainM) / (b - a - ease)) * plateau(d, a, b, ease);
-}
-const rollerGrade = ({ foot, top, dip, gainM, fallM, downFrom = top + 80 }: (typeof ROLLERS)[number], d: number) =>
-  slope(d, foot, top, gainM) - slope(d, downFrom, dip, fallM);
-
 export const ROUTE_DEFS: Record<RouteId, RouteDef> = {
   valley: {
     id: 'valley',
@@ -121,10 +94,10 @@ export const ROUTE_DEFS: Record<RouteId, RouteDef> = {
   rolling: {
     id: 'rolling',
     name: 'Hollowbrook Rollers',
-    region: 'The Hollowbrook Downs',
-    blurb: 'Eight short, steep hills a lap, about a minute each, with time to recover in between. Thornback Rise is the last and the hardest.',
+    region: 'The Hollowbrook Moraine',
+    blurb: 'Fifteen rollers left by a glacier, in three runs: carry your speed down one and partway up the next. Thornback Rise, the last, is the big one.',
     lengthM: 15_000,
-    grade: (d) => 0.35 * Math.sin((d / 15_000) * Math.PI * 2 * 21) + ROLLERS.reduce((sum, h) => sum + rollerGrade(h, d), 0),
+    grade: rollerGrade,
     path: [
       [2, 0.12, 2.2],
       [3, 0.09, 0.3],
@@ -132,15 +105,14 @@ export const ROUTE_DEFS: Record<RouteId, RouteDef> = {
       [7, 0.015, 0],
     ],
     segments: [
-      { kind: 'sprint', name: 'Chalk Lane', startM: 1550, endM: 1850 },
-      { kind: 'sprint', name: 'Downs Dash', startM: 7450, endM: 7700 },
-      // a short, steep one, a longer one, and the hardest
-      { kind: 'hill', name: 'Chapel Bank', startM: 3720, endM: 3960 },
-      { kind: 'hill', name: 'Stargazer Hill', startM: 8500, endM: 8850 },
-      { kind: 'hill', name: 'Thornback Rise', startM: 12_400, endM: 12_760 },
+      // on the level, between the runs of hills
+      { kind: 'sprint', name: 'Kettle Lane', startM: 1500, endM: 1800 },
+      { kind: 'sprint', name: 'Esker Dash', startM: 5950, endM: 6200 },
+      // the biggest of each run
+      ...['Chapel Bank', 'Stargazer Hill', 'Thornback Rise'].map((name, i) => ({ kind: 'hill' as const, name, startM: BIGGEST[i].foot, endM: BIGGEST[i].top })),
     ],
-    // since its hills became eight short ones, instead of gentle ones and a long climb
-    edition: 2,
+    // since its hills became rollers, instead of eight short, steep ones
+    edition: 3,
     baseAltM: 110,
     scenery: { hills: 1 },
   },
