@@ -14,9 +14,10 @@ import {
   parseControlPointResponse,
   parseCyclingPowerMeasurement,
   parseIndoorBikeData,
+  type IndoorBikeData,
 } from './ftmsParsers';
 
-import { writeWithResponse } from './gatt';
+import { connectGatt, writeWithResponse } from './gatt';
 
 export const isWebBluetoothAvailable = () =>
   typeof navigator !== 'undefined' && 'bluetooth' in navigator;
@@ -44,6 +45,9 @@ export class BluetoothTrainer implements Trainer {
   private ergTarget: number | null = null;
   private lastErgWrite = 0;
   private ergTimer: ReturnType<typeof setTimeout> | null = null;
+
+  /** the latest value of each thing the trainer sends: some split a reading over two packets */
+  private bike: IndoorBikeData = {};
 
   // CPS cadence derivation
   private lastCrank: { revs: number; time: number; at: number } | null = null;
@@ -78,7 +82,8 @@ export class BluetoothTrainer implements Trainer {
       this.device.addEventListener('gattserverdisconnected', this.handleDisconnect);
     }
     this.intentionalDisconnect = false;
-    const server = await this.device.gatt!.connect();
+    this.bike = {};
+    const server = await connectGatt(this.device);
 
     let ftms: BluetoothRemoteGATTService | null = null;
     try {
@@ -205,12 +210,11 @@ export class BluetoothTrainer implements Trainer {
   private handleBikeData = (ev: Event) => {
     const dv = (ev.target as BluetoothRemoteGATTCharacteristic).value!;
     const d = parseIndoorBikeData(dv);
-    this.samples.emit({
-      t: Date.now(),
-      power: Math.max(0, d.power ?? 0),
-      cadence: d.cadence ?? 0,
-      speedKph: d.speedKph ?? 0,
-    });
+    Object.assign(this.bike, d);
+    // a packet without the power is part of a reading: the one with it completes it
+    if (d.power == null && this.bike.power != null) return;
+    const { power, cadence, speedKph } = this.bike;
+    this.samples.emit({ t: Date.now(), power: Math.max(0, power ?? 0), cadence: cadence ?? 0, speedKph: speedKph ?? 0, ...(cadence == null && { noCadence: true }) });
   };
 
   private handleCpsData = (ev: Event) => {
@@ -228,7 +232,7 @@ export class BluetoothTrainer implements Trainer {
       }
       if (now - this.lastCrank.at > 3000) this.lastCadence = 0;
     }
-    this.samples.emit({ t: now, power: Math.max(0, m.power), cadence: this.lastCadence, speedKph: 0 });
+    this.samples.emit({ t: now, power: Math.max(0, m.power), cadence: this.lastCadence, speedKph: 0, ...(!this.lastCrank && { noCadence: true }) });
   };
 
   private handleDisconnect = () => {

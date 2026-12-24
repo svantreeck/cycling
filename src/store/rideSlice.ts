@@ -208,7 +208,7 @@ export function createRideSlice(set: SetState, get: GetState, profile: Profile, 
       if (challenge.steps.some((s) => s.mode === 'erg') && !trainer.capabilities.erg) {
         return set({
           error:
-            "This trainer doesn't accept ERG control (FTMS). Update the KICKR firmware in the Wahoo app, and close any other app that is connected to it.",
+            "This trainer isn't letting the app set its resistance (ERG), which workouts need. Close any other app connected to it, update its firmware in the maker's app, then connect again. Free rides work without it.",
         });
       }
       get().startRide(routeId);

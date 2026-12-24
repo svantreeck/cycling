@@ -13,7 +13,7 @@ export function CharacterSheet({ route }: { route: Route }) {
   const ride = useGame((s) => s.ride)!;
   const levels = useGame((s) => s.profile.levels);
   const unit = useGame((s) => s.profile.settings.speedUnit);
-  const cadence = useGame((s) => s.sample?.cadence ?? 0);
+  const cadence = useGame((s) => (s.sample?.noCadence ? null : s.sample?.cadence ?? 0));
   const kph = useGame((s) => s.virtualKph ?? 0);
   const openWorkoutMap = useGame((s) => s.openWorkoutMap);
   const sides = useClickSides();
@@ -32,7 +32,7 @@ export function CharacterSheet({ route }: { route: Route }) {
       </div>
       <div className="rv-stats">
         <span>
-          <b>{Math.round(cadence)}</b> rpm
+          <b>{cadence == null ? '–' : Math.round(cadence)}</b> rpm
         </span>
         <span>
           <b>{convertSpeed(kph, unit).toFixed(1)}</b> {speedLabel(unit)}

@@ -9,6 +9,25 @@ type Char = BluetoothRemoteGATTCharacteristic & {
   writeValue?: (v: BufferSource) => Promise<void>;
 };
 
+/** give up connecting to a device after this long: the browser itself may wait forever for one that's switched off */
+const CONNECT_TIMEOUT_MS = 20_000;
+
+/** Connect to a device, or say it can't be reached. */
+export async function connectGatt(device: BluetoothDevice): Promise<BluetoothRemoteGATTServer> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      device.gatt?.disconnect(); // stops the attempt
+      reject(new Error(`Couldn't reach ${device.name ?? 'the device'}. Check that it's switched on, close by, and not connected to another app.`));
+    }, CONNECT_TIMEOUT_MS);
+  });
+  try {
+    return await Promise.race([device.gatt!.connect(), late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /** Write with response if possible; falls back to the older writeValue(). */
 export async function writeWithResponse(c: BluetoothRemoteGATTCharacteristic, bytes: BufferSource): Promise<void> {
   const ch = c as Char;

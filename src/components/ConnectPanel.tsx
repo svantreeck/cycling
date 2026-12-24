@@ -144,6 +144,7 @@ function SlotConnect(props: {
 function TrainerSlot() {
   const { conn, trainer, connectBluetooth, connectMock, disconnect, reconnect, remembered, autoStatus, forgetDevices } = useGame();
   const bt = isWebBluetoothAvailable();
+  const riding = useGame((s) => !!s.ride);
   const connected = conn === 'connected' && trainer;
   const last = remembered.trainer;
   return (
@@ -169,14 +170,14 @@ function TrainerSlot() {
       ) : conn === 'lost' ? (
         <>
           <div className="small">
-            <strong>{trainer?.name ?? 'Trainer'} disconnected.</strong> Your ride is paused.
+            <strong>{trainer?.name ?? 'Trainer'} disconnected.</strong>{riding && ' Your ride is waiting for it.'}
           </div>
           <div className="row">
             <button className="btn primary" onClick={() => void reconnect()}>
               Reconnect
             </button>
             <button className="btn ghost" onClick={() => void disconnect()}>
-              Give up
+              {riding ? 'End ride' : 'Disconnect'}
             </button>
           </div>
         </>

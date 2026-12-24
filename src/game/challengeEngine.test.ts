@@ -332,3 +332,22 @@ describe('retired challenges', () => {
     expect(riddenName('no-such-ride')).toBeUndefined();
   });
 });
+
+describe("a trainer that doesn't measure cadence", () => {
+  const blind = (_: number, run: ChallengeRun) => ({ power: run.snapshot().targetWatts ?? 0, cadence: 0, noCadence: true as const });
+
+  it('rides a workout by its power, and still pauses when that stops', () => {
+    const run = new ChallengeRun(simple, FTP);
+    ride(run, (sec, r) => (sec >= 5 && sec < 10 ? { power: 0, cadence: 0, noCadence: true } : blind(sec, r)), 12);
+    expect(run.snapshot().totalElapsedSec).toBe(7);
+    expect(run.snapshot().paused).toBe(false);
+    ride(run, blind);
+    expect(run.snapshot().result?.passed).toBe(true);
+  });
+
+  it('ends a ramp test when the rider stops, not as it starts', () => {
+    const run = new ChallengeRun(RAMP_TEST, FTP);
+    ride(run, (sec, r) => (sec < 600 ? blind(sec, r) : { power: 20, cadence: 0, noCadence: true }), 620);
+    expect(run.snapshot()).toMatchObject({ status: 'cooldown', result: { passed: true } });
+  });
+});

@@ -1,3 +1,4 @@
+import { pedallingAt } from '../ble/trainer';
 import { fmtDur, isTest, type Challenge, type Step } from './challenges';
 
 /** One reading from the trainer. */
@@ -6,6 +7,8 @@ export interface Reading {
   t: number;
   power: number;
   cadence: number;
+  /** the trainer doesn't measure cadence */
+  noCadence?: true;
 }
 
 export type TrainerCommand = { type: 'erg'; watts: number } | { type: 'free' };
@@ -258,7 +261,7 @@ export class ChallengeRun {
     if (dt === 0) return cmds;
 
     // Workouts can't be failed: stopping pedalling (or pausing) just stops the clock.
-    this.paused = !isTest(this.challenge) && (this.manualPause || sample.cadence < PAUSE_CADENCE);
+    this.paused = !isTest(this.challenge) && (this.manualPause || !pedallingAt(sample, PAUSE_CADENCE));
     if (this.paused) return cmds;
 
     const step = this.currentStep;
@@ -351,7 +354,9 @@ export class ChallengeRun {
 
   /** During the ramp: has the rider cracked, and what's their best minute so far? */
   private trackRamp(sample: Reading, dt: number) {
-    this.lowCadenceMs = sample.cadence < CRACK_CADENCE ? this.lowCadenceMs + dt : 0;
+    // without a cadence, the power falling well short of the target says the same
+    const target = this.targetWatts(this.currentStep.targetPctFtp ?? 0);
+    this.lowCadenceMs = pedallingAt(sample, CRACK_CADENCE, target / 2) ? 0 : this.lowCadenceMs + dt;
     if (this.lowCadenceMs >= CRACK_SEC * 1000) return this.endRamp('You cracked. Nice work.', true);
     this.pts.push({ t: sample.t, power: sample.power, dt });
     const avg = this.rollingAvg(FTP_WINDOW_SEC);

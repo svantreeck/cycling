@@ -78,6 +78,9 @@ interface Hooks {
   onNewTrainer: () => void;
 }
 
+/** a trainer that drops out of a ride is tried again by itself after these waits (ms); after that, it's up to the rider */
+const TRAINER_RETRY_MS = [1000, 3000, 8000];
+
 /** What we're listening to on a device, dropped all together. */
 function listeners() {
   let offs: Unsubscribe[] = [];
@@ -102,6 +105,34 @@ export function createDeviceSlice(set: SetState, get: GetState, { link, toast, o
   /** `quiet`: an automatic reconnect that fails keeps it to itself. */
   const failure = (e: unknown, quiet: boolean) => (quiet ? get().error : errorMessage(e));
 
+  /** Connect the trainer that was lost again, and carry on where the ride was. */
+  const rejoin = async (quiet = false) => {
+    const { trainer } = get();
+    if (!trainer) return;
+    set({ conn: 'connecting', error: null });
+    try {
+      await trainer.connect();
+      const { ride, run, freeErg, trainer: still } = get();
+      // disconnected by the rider meanwhile
+      if (still !== trainer) return void trainer.disconnect().catch(() => undefined);
+      set({ conn: 'connected', ride: ride ? { ...ride, lastT: null } : ride });
+      if (run) link.send(run.resume());
+      else if (freeErg.on) link.send([{ type: 'erg', watts: freeErg.watts }]);
+    } catch (e) {
+      if (get().trainer === trainer) set({ conn: 'lost', error: failure(e, quiet) });
+    }
+  };
+
+  /** Mid-ride, the rider's hands are on the bars: try a trainer that dropped out again, unless they beat us to it. */
+  const comeBack = async (trainer: Trainer) => {
+    if (trainer.kind === 'mock') return;
+    for (const wait of TRAINER_RETRY_MS) {
+      await new Promise((r) => setTimeout(r, wait));
+      if (get().trainer !== trainer || get().conn !== 'lost' || !get().ride) return;
+      await rejoin(true);
+    }
+  };
+
   const attachTrainer = async (trainer: Trainer, quiet = false) => {
     onTrainer.drop();
     onNewTrainer();
@@ -111,7 +142,10 @@ export function createDeviceSlice(set: SetState, get: GetState, { link, toast, o
         onSample(s);
         if (get().heartRate != null && Date.now() - lastHrAt > HR_STALE_MS) set({ heartRate: null });
       }),
-      trainer.onDisconnect(() => set({ conn: 'lost' })),
+      trainer.onDisconnect(() => {
+        set({ conn: 'lost' });
+        void comeBack(trainer);
+      }),
     );
     try {
       await trainer.connect();
@@ -122,6 +156,8 @@ export function createDeviceSlice(set: SetState, get: GetState, { link, toast, o
       }
     } catch (e) {
       onTrainer.drop();
+      // it may have got part of the way: let go, so it can be connected again, here or in another app
+      void trainer.disconnect().catch(() => undefined);
       set({ trainer: null, conn: 'disconnected', error: failure(e, quiet) });
     }
   };
@@ -144,6 +180,7 @@ export function createDeviceSlice(set: SetState, get: GetState, { link, toast, o
       }
     } catch (e) {
       onHeart.drop();
+      void m.disconnect().catch(() => undefined);
       set({ hrm: null, hrmConn: 'disconnected', error: failure(e, quiet) });
     }
   };
@@ -193,19 +230,7 @@ export function createDeviceSlice(set: SetState, get: GetState, { link, toast, o
 
     connectBluetooth: (name) => attachTrainer(new BluetoothTrainer(name ? { name } : {})),
     connectMock: () => attachTrainer(new MockTrainer()),
-    reconnect: async () => {
-      const { trainer, run, ride, freeErg } = get();
-      if (!trainer) return;
-      set({ conn: 'connecting', error: null });
-      try {
-        await trainer.connect();
-        set({ conn: 'connected', ride: ride ? { ...ride, lastT: null } : ride });
-        if (run) link.send(run.resume());
-        else if (freeErg.on) link.send([{ type: 'erg', watts: freeErg.watts }]);
-      } catch (e) {
-        set({ conn: 'lost', error: errorMessage(e) });
-      }
-    },
+    reconnect: () => rejoin(),
     disconnect: async () => {
       const { trainer } = get();
       get().endRide();

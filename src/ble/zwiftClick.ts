@@ -1,5 +1,5 @@
 import type { ControllerAction, Controller } from './controller';
-import { requestDeviceCompat, writeWithoutResponse, writeWithResponse } from './gatt';
+import { connectGatt, requestDeviceCompat, writeWithoutResponse, writeWithResponse } from './gatt';
 import { Emitter } from './trainer';
 import {
   BUTTON_LABEL,
@@ -110,7 +110,7 @@ class Pod {
   async connect() {
     this.intentional = false;
     this.set({ state: this.info.state === 'connected' ? 'connected' : this.reconnectAttempt ? 'reconnecting' : 'connecting' });
-    const server = await this.device.gatt!.connect();
+    const server = await connectGatt(this.device);
     let service: BluetoothRemoteGATTService;
     let v2 = true;
     try {
@@ -347,6 +347,8 @@ export class ZwiftClickController implements Controller {
       for (const p of this.pods) this.sideLearned(p);
       this.changed();
     } catch (e) {
+      // let go of it altogether, or it would carry on reconnecting by itself
+      void pod.disconnect();
       this.pods = this.pods.filter((p) => p !== pod);
       this.changed();
       throw e;

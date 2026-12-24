@@ -1,4 +1,5 @@
 import { uuid16 } from './ftmsParsers';
+import { connectGatt } from './gatt';
 import { Emitter, type Unsubscribe } from './trainer';
 
 /** Standard Bluetooth Heart Rate service: chest straps, arm bands and watches in broadcast mode. */
@@ -71,7 +72,7 @@ export class HeartRateMonitor implements HeartRateSource {
       this.device.addEventListener('gattserverdisconnected', this.handleDisconnect);
     }
     this.intentional = false;
-    const server = await this.device.gatt!.connect();
+    const server = await connectGatt(this.device);
     const service = await server.getPrimaryService(HR_SERVICE);
     const ch = await service.getCharacteristic(HR_MEASUREMENT);
     ch.addEventListener('characteristicvaluechanged', this.handleValue);

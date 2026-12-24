@@ -185,7 +185,8 @@ export default function RideScene({ routeId, active, onFail }: Props) {
       world.frame(dt, {
         d,
         v,
-        cadence: ride ? s.sample?.cadence ?? 0 : 0,
+        // a trainer that can't tell the cadence: legs turn at an easy one while there's power
+        cadence: !ride || !s.sample ? 0 : s.sample.noCadence ? (s.sample.power > 0 ? 80 : 0) : s.sample.cadence,
         powerFrac: ride ? (s.sample?.power ?? 0) / ftp : null,
         target: workout ? guide[0]?.frac ?? null : ride && s.freeErg.on ? s.freeErg.watts / ftp : null,
         grades: gradeAhead(route, d),
