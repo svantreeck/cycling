@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { AVATAR_TIERS } from '../game/avatarTiers';
+import { defaultCosmetics, lookOf } from '../game/look';
 import { RiderModel } from './rider';
 import { MIDDLE_M, REACH_M, RiderShadow } from './riderShadow';
 import type { Shader } from './shaders';
@@ -10,7 +11,7 @@ vi.stubGlobal('document', { createElement: () => ({ getContext: () => ({ createR
 const sun = new THREE.Vector3(0.8, 0.3, 0.5).normalize();
 
 it.each(AVATAR_TIERS.map((t) => t.minLevel))('has room for the whole rider at level %i, wings and all', (level) => {
-  const rider = new RiderModel('#c0392b', level);
+  const rider = new RiderModel(lookOf({ ...defaultCosmetics(), kitColor: '#c0392b' }, level));
   const shadow = new RiderShadow(sun);
   shadow.cast(rider.group);
   const mid = new THREE.Vector3(0, MIDDLE_M, 0);

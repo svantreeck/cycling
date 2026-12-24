@@ -1,13 +1,14 @@
 import { useEffect, useMemo } from 'react';
 import type { ControllerAction } from './ble/controller';
-import { ChallengeBoard } from './components/ChallengeBoard';
+import { GarageScreen } from './components/Garage';
+import { TrainScreen } from './components/Train';
 import { ComingUp } from './components/ComingUp';
 import { Avatar } from './components/Avatar';
 import { trainingLoad, type TrainingLoad } from './game/coach';
 import { ConnectionChip, DevicesModal, MockControllerPad, SimControls } from './components/ConnectPanel';
 import type { Mood } from './components/FlatAvatar';
 import { CelebrationModal } from './components/LevelUpModal';
-import { ProfileScreen } from './components/Profile';
+import { SettingsScreen } from './components/Settings';
 import { StorageNotices } from './components/StorageNotices';
 import { StatsPanel } from './components/StatsPanel';
 import { TodayCard } from './components/TodayCard';
@@ -18,12 +19,14 @@ import { XPBar } from './components/XPBar';
 import { titleFor } from './game/avatarTiers';
 import { fmtDur, roman } from './game/challenges';
 import { useGame, type Screen } from './store/gameStore';
+import { useLook } from './store/useLook';
 
 const TABS: { id: Screen; label: string }[] = [
   { id: 'home', label: 'Home' },
   { id: 'ride', label: 'Ride' },
   { id: 'challenges', label: 'Train' },
-  { id: 'profile', label: 'Profile' },
+  { id: 'garage', label: 'Garage' },
+  { id: 'settings', label: 'Settings' },
 ];
 
 /** Keyboard shortcuts mirror the controller buttons. */
@@ -130,8 +133,9 @@ export default function App() {
         <main>
           {screen === 'home' && <Home />}
           {(screen === 'ride' || ride) && <RideView hidden={screen !== 'ride'} />}
-          {screen === 'challenges' && <ChallengeBoard />}
-          {screen === 'profile' && <ProfileScreen />}
+          {screen === 'challenges' && <TrainScreen />}
+          {screen === 'garage' && <GarageScreen />}
+          {screen === 'settings' && <SettingsScreen />}
         </main>
 
         <DevicesModal />
@@ -152,7 +156,8 @@ const MOOD: Record<TrainingLoad['formLabel'], { mood: Mood; label: string }> = {
 };
 
 function Home() {
-  const { profile } = useGame();
+  const { profile, setScreen } = useGame();
+  const look = useLook();
   const load = useMemo(() => trainingLoad(profile.rides), [profile.rides]);
 
   // Two columns on wide screens (iPad landscape, laptops): today's ride on the left, you and your week on the right.
@@ -167,7 +172,13 @@ function Home() {
         <div className="home-col">
           <section className="hero card">
             <div className="hero-avatar">
-              <Avatar level={profile.levels.level} kitColor={profile.cosmetics.kitColor} idleSpin width={210} mood={MOOD[load.formLabel].mood} />
+              <button
+                className="hero-rider"
+                aria-label="Change your look in the garage"
+                onClick={() => setScreen('garage')}
+              >
+                <Avatar look={look} idleSpin width={210} mood={MOOD[load.formLabel].mood} />
+              </button>
               <span className="pill mood-pill" title={`Form ${load.form}: fitness minus fatigue from your recent rides.`}>
                 {MOOD[load.formLabel].label}
               </span>

@@ -1,5 +1,6 @@
 /** The ghost's body: your rider and bike, see-through, without the glow, wings and sparkles. */
 import * as THREE from 'three';
+import type { Look } from '../game/look';
 import { RiderModel } from './rider';
 
 /** how solid the ghost is at its most visible */
@@ -15,8 +16,8 @@ export class GhostModel {
   /** the first frame draws it fully clear, so its shaders are ready before it's needed */
   private warm = false;
 
-  constructor(kitColor: string, level: number) {
-    this.rider = new RiderModel(kitColor, level, true);
+  constructor(look: Look) {
+    this.rider = new RiderModel(look, true);
     const meshes: THREE.Mesh[] = [];
     this.group.traverse((o) => {
       if ((o as THREE.Mesh).isMesh) meshes.push(o as THREE.Mesh);

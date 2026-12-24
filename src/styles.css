@@ -157,10 +157,49 @@ input[type='range'] { padding: 0; }
 .pill.rungs { letter-spacing: -1px; color: var(--accent); }
 .pill.rungs .dim { color: rgba(255, 255, 255, 0.18); }
 
-/* profile */
+/* garage */
 .tier-gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 10px; }
 .tier-card { background: rgba(255, 231, 166, 0.04); border: 1px solid rgba(255, 213, 79, 0.16); border-radius: 12px; padding: 8px; text-align: center; }
 .tier-card.locked svg, .tier-card.locked .avatar { filter: grayscale(1) brightness(0.5); }
+.garage { display: grid; gap: 12px; margin-top: 12px; }
+.garage > .card { margin: 0; min-width: 0; }
+@media (max-width: 899px) and (min-height: 600px) {
+  /* one column: a smaller rider stays at the top while the parts scroll under */
+  .garage-stage { position: sticky; top: 68px; z-index: 2; padding: 10px; background: #1f1630; }
+  .garage-stage .avatar { max-width: min(400px, 60vw); }
+}
+@media (max-width: 720px) and (min-height: 600px) {
+  .garage-stage { top: 87px; }
+  .garage-status { font-size: 0.82rem; }
+  .garage-parts .segmented { display: flex; justify-content: space-between; }
+  .garage-parts .segmented button { padding: 6px 8px; }
+}
+@media (min-width: 900px) {
+  .garage { grid-template-columns: minmax(0, 11fr) minmax(0, 10fr); align-items: start; }
+  /* the rider stays in view while you scroll through the parts */
+  .garage-stage { position: sticky; top: 72px; }
+  .garage-parts { min-height: 520px; }
+}
+.garage-status { display: flex; align-items: center; justify-content: center; gap: 8px 12px; flex-wrap: wrap; min-height: 44px; text-align: center; font-size: 0.9rem; }
+.avatar.turnable { cursor: grab; touch-action: pan-y; }
+.avatar.turnable:active { cursor: grabbing; }
+.garage-parts .segmented { margin: 0; }
+.garage-row { margin-top: 14px; }
+.garage-row-name { font-weight: 700; margin-bottom: 6px; }
+.garage-options { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+/* the header is taller with buttons sized for fingers */
+@media (max-width: 720px) and (min-height: 600px) and (pointer: coarse) { .garage-stage { top: 110px; } }
+/* all the colors on one row; fingers get bigger ones, on two */
+@media (pointer: fine) { .garage-options .swatch { width: 26px; height: 26px; } .garage-options:has(.swatch) { gap: 7px; } }
+.garage-options .chip .lock { font-size: 0.75rem; }
+.garage-options .chip.locked { color: var(--muted); border-style: dashed; }
+.garage-options .chip.trying { border: 1px solid var(--gold); color: var(--text); }
+.finish { width: 14px; height: 14px; border-radius: 50%; border: 1px solid rgba(255, 255, 255, 0.35); }
+.outfit { display: flex; gap: 14px; align-items: center; padding: 10px 0; }
+.outfit + .outfit { border-top: 1px solid rgba(255, 213, 79, 0.1); }
+.outfit .avatar { margin: 0; flex: none; }
+.outfit-empty { flex: none; width: 120px; height: 82px; display: grid; place-items: center; border: 1px dashed rgba(255, 213, 79, 0.25); border-radius: 10px; color: var(--muted); font-size: 0.85rem; }
+.outfit-body { display: flex; flex-direction: column; gap: 8px; min-width: 0; flex: 1; }
 .tier-title { font-weight: 800; font-size: 1.05rem; }
 .swatches { display: flex; gap: 8px; align-items: center; margin-top: 6px; flex-wrap: wrap; }
 .swatch { width: 28px; height: 28px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.2); display: inline-block; cursor: pointer; padding: 0; }
@@ -175,8 +214,7 @@ input[type='range'] { padding: 0; }
 .segmented button { background: none; border: none; color: var(--muted); padding: 6px 14px; border-radius: 7px; cursor: pointer; font-weight: 700; font-size: 0.9rem; }
 .segmented button:hover:not(.active) { color: var(--text); }
 .segmented button.active { background: var(--gold); color: var(--ink); }
-.profile-tabs { display: flex; width: fit-content; margin: 16px 0; }
-.profile-tabs button { font-family: inherit; font-size: 1rem; padding: 8px 20px; }
+.train > .segmented { display: flex; width: fit-content; margin: 16px 0 12px; }
 
 
 /* sim */
@@ -195,6 +233,7 @@ input[type='range'] { padding: 0; }
 .levelup-burst { font-size: 1rem; font-weight: 900; letter-spacing: 6px; color: var(--gold); }
 .levelup-num { font-size: 5rem; font-weight: 800; line-height: 1; background: linear-gradient(180deg, #fff59d, #ff8f00); -webkit-background-clip: text; background-clip: text; color: transparent; animation: pop 0.6s ease-out; }
 .tier-unlock { background: rgba(255, 231, 166, 0.05); border: 1px solid rgba(255, 213, 79, 0.2); border-radius: 12px; padding: 10px; margin: 10px 0; }
+.tier-unlock .btn { margin-top: 8px; }
 .big-emoji { font-size: 3rem; }
 
 /* avatar fx */
@@ -214,7 +253,10 @@ input[type='range'] { padding: 0; }
 @keyframes twinkle { 0%, 100% { opacity: 0.2; transform: scale(0.6); } 50% { opacity: 1; transform: scale(1.2); } }
 
 @media (max-width: 720px) {
-  .topbar-inner { flex-wrap: wrap; }
+  /* the name and the trainer on one line, the pages on the next */
+  .topbar-inner { flex-wrap: wrap; justify-content: space-between; gap: 6px 16px; padding: 8px 12px; }
+  .topbar nav { order: 1; flex: 1 0 100%; justify-content: space-between; gap: 0; }
+  .topbar .tab { padding: 7px clamp(6px, 2.4vw, 14px); font-size: clamp(0.88rem, 4vw, 1rem); }
 }
 
 /* today's ride */
@@ -301,6 +343,8 @@ input[type='range'] { padding: 0; }
 /* a solid badge on the frame's bottom edge: see-through, it and the frame showed through each other */
 .pill.mood-pill { position: relative; align-self: center; margin-top: -11px; background: var(--gold); color: var(--ink); }
 .hero-avatar { display: flex; flex-direction: column; }
+.hero-rider { padding: 0; border: 0; background: none; cursor: pointer; border-radius: 12px; }
+.hero-rider:hover { filter: brightness(1.12); }
 
 /* controller */
 .controller-help { flex-basis: 100%; margin: 4px 0 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; }
@@ -426,7 +470,7 @@ input[type='range'] { padding: 0; }
 .tl-step.picked { opacity: 1; outline: 2px solid var(--gold); outline-offset: 1px; }
 
 
-/* Profile: height & weight */
+/* Settings: height & weight */
 .setting.body { display: flex; flex-direction: column; gap: 8px; }
 .body-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .body-field { display: inline-flex; align-items: center; gap: 4px; }

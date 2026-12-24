@@ -13,6 +13,8 @@ or a subscription.
 - **Levels and an avatar that gears up:** every minute you ride earns XP, and harder zones earn more. Your avatar's bike
   and kit improve as you level up, and it looks fresh or worn out depending on your recent training load. There are new
   titles all the way to level 100.
+- **A garage:** choose the frame, wheels, paint, helmet, kit, colors, skin and hair of your 3D rider, and save outfits. Looks
+  never change your speed.
 - **Fitness stats:** Endurance, Tempo, Threshold, VO₂max and Anaerobic level up based on time spent in each power zone.
 - **A coach that suggests today's ride:** set a goal (general fitness, base, raise FTP or an event) and the days you can
   ride. The coach picks each day's workout from your fitness, fatigue and form, and the Shorter / Easier / Harder
@@ -85,10 +87,10 @@ buttons show in browsers without Bluetooth; elsewhere, open the app once with `?
 ## Your data
 
 Everything stays in your browser's local storage. There are no accounts, servers or analytics. Clearing your browser
-data deletes your progress, so use **Profile → Export backup** now and then. Nothing is uploaded anywhere unless you
+data deletes your progress, so use **Settings → Export backup** now and then. Nothing is uploaded anywhere unless you
 upload a ride file yourself.
 
-The app asks the browser not to clear your data by itself, and **Profile → Settings** says whether it agreed. If
+The app asks the browser not to clear your data by itself, and **Settings** says whether it agreed. If
 progress can't be saved, the app tells you so you can export a backup first. When storage fills up, the recordings used
 for `.tcx` exports are dropped, oldest first, before anything else.
 

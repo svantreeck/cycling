@@ -24,7 +24,7 @@ export async function saveFile(file: File, title: string) {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
-/** Save a backup of the whole profile (Profile → Import backup reads it). */
+/** Save a backup of the whole profile (Settings → Import backup reads it). */
 export const saveBackup = (json: string) => saveFile(new File([json], `cadence-quest-${localDate()}.json`, { type: 'application/json' }), 'Cadence Quest backup');
 
 /** Save data that couldn't be read, exactly as it was, so it can be looked into or repaired. */

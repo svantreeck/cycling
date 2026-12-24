@@ -13,7 +13,7 @@ import { createProfileSlice, type ProfileSlice } from './profileSlice';
 import { createRideSlice, type RideSlice } from './rideSlice';
 import { createTrainerLink } from './trainerLink';
 
-export type Screen = 'home' | 'ride' | 'challenges' | 'profile';
+export type Screen = 'home' | 'ride' | 'challenges' | 'garage' | 'settings';
 
 /** A workout, or without one a free ride. */
 export interface WaitingRide {

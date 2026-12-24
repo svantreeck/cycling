@@ -1,4 +1,4 @@
-/** What the rider can set in Profile, or picks during a ride and finds the same next time. */
+/** What the rider can set in Settings, or picks during a ride and finds the same next time. */
 import type { BodyUnit, SpeedUnit } from './units';
 
 /** 3D graphics quality: Auto starts with everything and gives up what the device is too slow for; the others stay as picked. */
@@ -26,7 +26,7 @@ export interface Settings {
   fps: boolean;
 }
 
-/** Climb feel choices offered in Profile, as fractions of the real gradient. */
+/** Climb feel choices offered in Settings, as fractions of the real gradient. */
 export const CLIMB_FEEL_STEPS = [0.25, 0.5, 0.75, 1] as const;
 
 export const DEFAULT_SETTINGS: Settings = {

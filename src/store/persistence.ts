@@ -1,3 +1,4 @@
+import { cleanCosmetics, defaultCosmetics, type Cosmetics } from '../game/look';
 import type { CoachState, Feel, Promotion, TrainingPlan } from '../game/coach';
 import { isRouteId, type RouteId } from '../game/routes';
 import type { SegmentKind, SegmentRecords } from '../game/segments';
@@ -67,7 +68,8 @@ export interface Profile {
   levels: LevelState;
   completed: Record<string, ChallengeRecord>;
   rides: RideSummary[];
-  cosmetics: { kitColor: string };
+  /** what the rider wears and rides on; looks only (see game/look.ts) */
+  cosmetics: Cosmetics;
   settings: Settings;
   /** for road speed: mass and drag (see game/physics.ts) */
   heightCm: number;
@@ -102,7 +104,7 @@ export const defaultProfile = (): Profile => ({
   rides: [],
   stats: emptyStats(),
   promotions: [],
-  cosmetics: { kitColor: '#95a5a6' },
+  cosmetics: defaultCosmetics(),
   settings: { ...DEFAULT_SETTINGS },
   segments: {},
   heightCm: DEFAULT_HEIGHT_CM,
@@ -143,7 +145,7 @@ export function migrate(raw: unknown): Profile {
     ...base,
     ...p,
     levels: { level: levels.level, xp: levels.xp, totalXp: levels.totalXp },
-    cosmetics: { ...base.cosmetics, ...(p.cosmetics ?? {}) },
+    cosmetics: cleanCosmetics(p.cosmetics),
     settings: cleanSettings(p.settings),
     stats: { ...base.stats, ...(p.stats ?? {}) },
     rides: (p.rides ?? []).map(withSegments),

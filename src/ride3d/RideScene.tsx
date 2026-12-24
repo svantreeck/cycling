@@ -6,6 +6,8 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { bikeSetupFor } from '../game/equipment';
+import { lookOf } from '../game/look';
+import { useLook } from '../store/useLook';
 import { wheelWatts } from '../game/pacer';
 import { getRoute, type RouteId } from '../game/routes';
 import { WorldLoading } from '../components/ride/WorldLoading';
@@ -50,8 +52,7 @@ export default function RideScene({ routeId, active, onFail }: Props) {
   const sky = useGame((s) => s.profile.settings.sky);
   const graphics = useGame((s) => s.profile.settings.graphics);
   const camera = useGame((s) => s.profile.settings.camera);
-  const kitColor = useGame((s) => s.profile.cosmetics.kitColor);
-  const level = useGame((s) => s.profile.levels.level);
+  const look = useLook();
   const failRef = useRef(onFail);
   failRef.current = onFail;
 
@@ -71,8 +72,7 @@ export default function RideScene({ routeId, active, onFail }: Props) {
       w = new World(canvas, getRoute(routeId), {
         theme: settings.sky,
         camera: settings.camera,
-        kitColor: cosmetics.kitColor,
-        level: levels.level,
+        look: lookOf(cosmetics, levels.level),
         quality: startAt(settings.graphics),
       });
     } catch (e) {
@@ -98,7 +98,7 @@ export default function RideScene({ routeId, active, onFail }: Props) {
   }, [routeId, sky, graphics]);
 
   useEffect(() => world?.setCamera(camera), [world, camera]);
-  useEffect(() => world?.setRider(kitColor, level), [world, kitColor, level]);
+  useEffect(() => world?.setRider(look), [world, look]);
 
   // the frame loop, only while the ride tab is showing
   useEffect(() => {

@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { roman } from '../game/challenges';
 import { nextUpgrade, upgradesReached } from '../game/equipment';
+import { gearReached, lookOf, SLOTS, withNewGear } from '../game/look';
 import { SYSTEM_INFO } from '../game/stats';
 import { MAX_LEVEL } from '../game/xp';
 import { useGame } from '../store/gameStore';
@@ -94,26 +95,20 @@ export function CelebrationModal() {
   const fromLevel = c.levels[0] - 1;
   const upgrades = upgradesReached(fromLevel, newLevel);
   const next = nextUpgrade(newLevel);
+  const { cosmetics } = profile;
   return (
     <div className="modal-backdrop">
       <div className="modal levelup">
         <div className="levelup-burst">LEVEL UP!</div>
         <div className="levelup-num">{newLevel}</div>
-        <Avatar level={newLevel} kitColor={profile.cosmetics.kitColor} idleSpin width={300} />
+        <Avatar look={lookOf(withNewGear(cosmetics, fromLevel, newLevel), newLevel)} idleSpin width={300} />
         {c.tiers.map((t) => (
           <div key={t.title} className="tier-unlock">
             <div className="tier-title">New title: {t.title}</div>
             <div className="muted">{t.blurb}</div>
-            {t.kitColors.length > 0 && (
-              <div className="swatches">
-                New kit colors:
-                {t.kitColors.map((k) => (
-                  <span key={k} className="swatch" style={{ background: k }} />
-                ))}
-              </div>
-            )}
           </div>
         ))}
+        <NewGear from={fromLevel} to={newLevel} />
         {upgrades.length > 0 ? (
           <div className="tier-unlock">
             <div className="tier-title">{upgrades.length > 1 ? 'Bike upgrades' : 'Bike upgrade'}</div>
@@ -132,6 +127,27 @@ export function CelebrationModal() {
         </button>
         {countdown}
       </div>
+    </div>
+  );
+}
+
+/** What a level-up brings for the bike and rider to wear. Riders with a look of their own put it on themselves. */
+function NewGear({ from, to }: { from: number; to: number }) {
+  const cosmetics = useGame((s) => s.profile.cosmetics);
+  const updateProfile = useGame((s) => s.updateProfile);
+  const items = gearReached(from, to);
+  if (!items.length) return null;
+  const dressed = withNewGear(cosmetics, from, to);
+  const wearing = JSON.stringify(dressed) === JSON.stringify(cosmetics);
+  return (
+    <div className="tier-unlock">
+      <div className="tier-title">New in your garage</div>
+      <div className="muted">{[...new Set(items.map(({ slot, option }) => (option.id === 'on' ? SLOTS[slot].name : option.name)))].join(' · ')}</div>
+      {cosmetics.gear && (
+        <button className="btn small" disabled={wearing} onClick={() => updateProfile({ cosmetics: dressed })}>
+          {wearing ? "It's on" : 'Put it on'}
+        </button>
+      )}
     </div>
   );
 }

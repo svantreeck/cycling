@@ -4,6 +4,7 @@
  */
 import { useEffect } from 'react';
 import { getRoute } from '../../game/routes';
+import { useLook } from '../../store/useLook';
 import { useGame } from '../../store/gameStore';
 import { OutcomeCard } from '../OutcomeCard';
 import { nextCamera } from './camera';
@@ -27,7 +28,7 @@ export function RideHud() {
   const workoutMap = useGame((s) => s.workoutMap);
   const conn = useGame((s) => s.conn);
   const reconnect = useGame((s) => s.reconnect);
-  const kitColor = useGame((s) => s.profile.cosmetics.kitColor);
+  const { kit } = useLook();
   useRideKeys();
 
   return (
@@ -43,7 +44,7 @@ export function RideHud() {
       </div>
       <CharacterSheet route={route} />
       <div className="rv-panel rv-map">
-        <MiniMap route={route} d={ride.routeD} kitColor={kitColor} />
+        <MiniMap route={route} d={ride.routeD} kitColor={kit} />
       </div>
       <Rail />
       <CornerMenu />

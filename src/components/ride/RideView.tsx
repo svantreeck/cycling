@@ -8,6 +8,7 @@
  * The 3D scene (and three.js) loads lazily. Without WebGL the ride runs over the flat dusk backdrop instead.
  */
 import { lazy, Suspense, useEffect, useState } from 'react';
+import { useLook } from '../../store/useLook';
 import { useGame } from '../../store/gameStore';
 import { hasWebGL } from '../../webgl';
 import { ClickHint, useClickSides } from '../ClickHint';
@@ -65,12 +66,12 @@ export function RideView({ hidden }: { hidden: boolean }) {
 
 /** No WebGL: the rider on the dusk backdrop, as before routes. */
 function FlatStage() {
-  const profile = useGame((s) => s.profile);
+  const look = useLook();
   const cadence = useGame((s) => s.sample?.cadence ?? 0);
   const kph = useGame((s) => s.virtualKph ?? 0);
   return (
     <div className="rv-flat">
-      <FlatAvatar level={profile.levels.level} kitColor={profile.cosmetics.kitColor} cadence={cadence} speedKph={kph} width={380} />
+      <FlatAvatar look={look} cadence={cadence} speedKph={kph} width={380} />
     </div>
   );
 }

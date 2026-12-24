@@ -6,6 +6,7 @@
  *
  * window.show(d, cam) moves the rider without rebuilding the world; window.ready is true once it's built.
  */
+import { defaultCosmetics, lookOf, type Look } from '../game/look';
 import { getRoute, isRouteId, routeAt } from '../game/routes';
 import { CAMERA_MODES, type CameraMode } from '../settings';
 import { gradeAhead, type GuideSeg } from './guide';
@@ -13,6 +14,7 @@ import { finish } from './steps';
 import { World } from './world';
 
 const q = new URLSearchParams(location.search);
+const lookAt = (level: number, kit: string, own: Partial<Look> = {}): Look => ({ ...lookOf({ ...defaultCosmetics(), kitColor: kit }, level), ...own });
 const route = getRoute(isRouteId(q.get('route')) ? (q.get('route') as never) : 'emberwood');
 const canvas = document.getElementById('c') as HTMLCanvasElement;
 const info = document.getElementById('info')!;
@@ -20,8 +22,7 @@ const t0 = performance.now();
 const world = new World(canvas, route, {
   theme: q.get('sky') === 'day' ? 'day' : 'dusk',
   camera: 'flow',
-  kitColor: q.get('kit') ?? '#e0573b',
-  level: +(q.get('level') ?? 14),
+  look: lookAt(+(q.get('level') ?? 14), q.get('kit') ?? '#e0573b'),
   quality: q.get('quality') === 'low' ? 'low' : q.get('quality') === 'ultra' ? 'ultra' : 'high',
 });
 finish(world.build());
@@ -77,7 +78,7 @@ function sheet(views: [number, CameraMode, number?][], cols = 4, w = 400, h = 26
  * Close-ups of the rider at each level: one row per level, one column per angle (side, behind, three-quarter front),
  * on a flat stretch of road, pedaling.
  */
-function riderSheet(rows: { level: number; kit: string; label: string }[], w = 360, h = 260) {
+function riderSheet(rows: { level: number; kit: string; label: string; own?: Partial<Look> }[], w = 360, h = 260) {
   const angles: [string, number, number, number][] = [
     // name, meters along the road (+ ahead), meters to the side (+ right), height
     ['side', 0, 4.2, 1.2],
@@ -108,7 +109,7 @@ function riderSheet(rows: { level: number; kit: string; label: string }[], w = 3
   // right of the direction of travel (y up)
   const [rx, rz] = [-uz, ux];
   rows.forEach((r, j) => {
-    world.setRider(r.kit, r.level);
+    world.setRider(lookAt(r.level, r.kit, r.own));
     for (let i = 0; i < 8; i++) world.frame(0.05, { d, v: 9, cadence: 90, powerFrac: null, target: null, grades: [], guide: [] });
     angles.forEach(([name, along, side, up], i) => {
       world.camera.position.set(p.x + ux * along + rx * side, p.y + up, p.z + uz * along + rz * side);

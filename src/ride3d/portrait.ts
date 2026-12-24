@@ -2,9 +2,10 @@
  * The 3D rider as a small picture on a clear background, for the menus and popups.
  *
  * One WebGL renderer draws every portrait and each is copied onto its own plain canvas: browsers allow only a few
- * WebGL canvases at once, and the tier gallery alone has seven.
+ * WebGL canvases at once, and the title gallery alone has seven.
  */
 import * as THREE from 'three';
+import type { Look } from '../game/look';
 import type { Mood } from '../components/FlatAvatar';
 import { RiderModel } from './rider';
 import { disposeTree } from './riderParts';
@@ -23,6 +24,7 @@ const STILL_CRANK = Math.PI * 0.42;
 class Studio {
   readonly renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
   readonly scene = new THREE.Scene();
+  private floor = contactShadow();
   readonly camera = new THREE.PerspectiveCamera(THREE.MathUtils.radToDeg(2 * Math.atan(HALF_VIEW_M / DISTANCE_M)), 1, 1, 20);
 
   constructor() {
@@ -34,17 +36,18 @@ class Studio {
     // from behind, so a dark kit stands out from a dark card
     const rim = new THREE.DirectionalLight('#b9c8ff', 1.5);
     rim.position.set(3, 3, -5);
-    this.scene.add(new THREE.HemisphereLight('#e6e9ff', '#6b5a78', 1.3), key, rim, contactShadow());
+    this.scene.add(new THREE.HemisphereLight('#e6e9ff', '#6b5a78', 1.3), key, rim, this.floor);
   }
 
   /** Draw one rider, `w` × `h` pixels, onto a canvas of that size. */
-  shoot(rider: THREE.Object3D, to: CanvasRenderingContext2D, w: number, h: number) {
+  shoot(rider: THREE.Object3D, turn: number, to: CanvasRenderingContext2D, w: number, h: number) {
     const size = this.renderer.getSize(new THREE.Vector2());
     // only ever grown: two portraits of different sizes can be on screen, and resizing is slow
     if (w > size.x || h > size.y) this.renderer.setSize(Math.max(w, size.x), Math.max(h, size.y), false);
     this.renderer.setViewport(0, 0, w, h);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
+    this.floor.rotation.y = rider.rotation.y = turn;
     this.scene.add(rider);
     this.renderer.render(this.scene, this.camera);
     this.scene.remove(rider);
@@ -75,15 +78,17 @@ let studio: Studio | undefined;
 export class Portrait {
   private rider: RiderModel;
   private to: CanvasRenderingContext2D;
+  /** how far the rider is turned from the usual view (radians) */
+  turn = 0;
 
   /** Throws if there's no WebGL after all. */
   constructor(
     private canvas: HTMLCanvasElement,
-    { level, kitColor, mood }: { level: number; kitColor: string; mood: Mood },
+    { look, mood }: { look: Look; mood: Mood },
   ) {
     studio ??= new Studio();
     this.to = canvas.getContext('2d')!;
-    this.rider = new RiderModel(kitColor, level);
+    this.rider = new RiderModel(look);
     this.rider.nod(NOD[mood]);
     this.rider.update(1, (STILL_CRANK / (Math.PI * 2)) * 60, 0);
   }
@@ -91,7 +96,7 @@ export class Portrait {
   /** `dt` seconds on, at a cadence (rpm) and a speed (km/h) */
   draw(dt: number, cadence: number, kph: number) {
     this.rider.update(dt, cadence, kph / 3.6);
-    studio!.shoot(this.rider.group, this.to, this.canvas.width, this.canvas.height);
+    studio!.shoot(this.rider.group, this.turn, this.to, this.canvas.width, this.canvas.height);
   }
 
   dispose() {

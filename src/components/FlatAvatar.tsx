@@ -1,13 +1,14 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { unlockedLayers, type CosmeticLayer } from '../game/avatarTiers';
+import { flatColor, type Look } from '../game/look';
 
 export interface AvatarProps {
-  level: number;
-  kitColor: string;
+  look: Look;
   cadence?: number;
   speedKph?: number;
   /** pedal gently when idle (menus) */
   idleSpin?: boolean;
+  /** can be turned around by dragging (only in 3D) */
+  turnable?: boolean;
   /** how fresh the rider is, from their training form; changes posture and face */
   mood?: Mood;
   width?: number;
@@ -39,7 +40,6 @@ const THIGH = 52;
 const SHIN = 51;
 const UPPER_ARM = 35;
 const FOREARM = 35;
-const SKIN = '#f1c27d';
 
 type Pt = { x: number; y: number };
 
@@ -125,43 +125,42 @@ function Wheel({ c, angle, deep, disc, gold, u }: { c: Pt; angle: number; deep: 
   );
 }
 
-function Leg({ theta, far, kitShorts }: { theta: number; far: boolean; kitShorts: string }) {
+function Leg({ theta, far, kitShorts, look }: { theta: number; far: boolean; kitShorts: string; look: Look }) {
   const f = foot(theta);
   const k = knee(HIP, f);
   const shade = far ? 0.65 : 1;
   return (
     <g opacity={shade}>
       <line x1={HIP.x} y1={HIP.y} x2={k.x} y2={k.y} stroke={kitShorts} strokeWidth={12} strokeLinecap="round" />
-      <line x1={k.x} y1={k.y} x2={f.x} y2={f.y} stroke={SKIN} strokeWidth={8} strokeLinecap="round" />
-      <ellipse cx={f.x + 4} cy={f.y + 1} rx={8} ry={3.5} fill="#222" />
+      <line x1={k.x} y1={k.y} x2={f.x} y2={f.y} stroke={look.skin} strokeWidth={8} strokeLinecap="round" />
+      <ellipse cx={f.x + 4} cy={f.y + 1} rx={8} ry={3.5} fill={look.shoes} stroke="#222" />
     </g>
   );
 }
 
 /** The rider as a flat drawing, for devices without WebGL (see Avatar.tsx). */
-export function FlatAvatar({ level, kitColor, cadence = 0, speedKph = 0, idleSpin = false, width = 320, className, mood = 'neutral' }: AvatarProps) {
+export function FlatAvatar({ look, cadence = 0, speedKph = 0, idleSpin = false, width = 320, className, mood = 'neutral' }: AvatarProps) {
   const HEAD = { x: HEAD_BASE.x + HEAD_OFFSET[mood].x, y: HEAD_BASE.y + HEAD_OFFSET[mood].y };
-  const layers = unlockedLayers(level);
-  const has = (l: CosmeticLayer) => layers.has(l);
+  const { kit, skin } = look;
+  const tt = look.frame === 'tt';
   const effCadence = cadence > 0 ? cadence : idleSpin ? 45 : 0;
   const effSpeed = speedKph > 0 ? speedKph : idleSpin ? 15 : 0;
   const { crank, wheel } = useSpin(effCadence, effSpeed);
   const u = useId().replace(/:/g, '');
 
-  const gold = has('goldTrim');
-  const frameColor = has('ttBike') ? '#1e1e1e' : '#b8c2cc';
-  const frameAccent = gold ? `url(#${u}goldGrad)` : has('ttBike') ? '#444' : '#8795a1';
-  const jersey = has('polkaDot') && kitColor.toLowerCase() === '#ffffff' ? `url(#${u}polka)` : kitColor;
+  const goldFill = `url(#${u}goldGrad)`;
+  const accent = look.accent === 'gold' ? goldFill : look.accent;
+  const jersey = look.design === 'polka' ? `url(#${u}polka)` : kit;
   const shorts = '#1a1a1a';
   const moving = effSpeed > 0;
   const speedOpacity = Math.min(1, effSpeed / 35);
 
   return (
-    <svg viewBox="0 -8 320 220" width={width} className={className} role="img" aria-label={`Level ${level} cyclist avatar`}>
+    <svg viewBox="0 -8 320 220" width={width} className={className} role="img" aria-label="Your rider">
       <defs>
         <radialGradient id={`${u}auraGrad`}>
-          <stop offset="0%" stopColor={gold ? '#ffe680' : '#7fdbff'} stopOpacity={0.8} />
-          <stop offset="100%" stopColor={gold ? '#ffb700' : '#0074d9'} stopOpacity={0} />
+          <stop offset="0%" stopColor={look.glow === 'ember' ? '#ffab91' : '#ffe680'} stopOpacity={0.8} />
+          <stop offset="100%" stopColor={look.glow === 'ember' ? '#ff7043' : '#ffb700'} stopOpacity={0} />
         </radialGradient>
         <linearGradient id={`${u}goldGrad`} x1="0" y1="0" x2="1" y2="1">
           <stop offset="0%" stopColor="#fff3b0" />
@@ -182,17 +181,17 @@ export function FlatAvatar({ level, kitColor, cadence = 0, speedKph = 0, idleSpi
           <stop offset="100%" stopColor="#cfe8ff" />
         </linearGradient>
         <pattern id={`${u}polka`} width="8" height="8" patternUnits="userSpaceOnUse">
-          <rect width="8" height="8" fill="#ffffff" />
-          <circle cx="4" cy="4" r="2.2" fill="#e53935" />
+          <rect width="8" height="8" fill={kit} />
+          <circle cx="4" cy="4" r="2.2" fill={flatColor(look.accent)} />
         </pattern>
       </defs>
 
       {/* ground */}
       <line x1="0" y1={R.y + WHEEL_R + 2} x2="320" y2={R.y + WHEEL_R + 2} stroke="rgba(255,255,255,0.12)" strokeWidth={2} />
 
-      {has('aura') && <ellipse className="av-aura" cx={160} cy={108} rx={150} ry={98} fill={`url(#${u}auraGrad)`} />}
+      {look.glow !== 'off' && <ellipse className="av-aura" cx={160} cy={108} rx={150} ry={98} fill={`url(#${u}auraGrad)`} />}
 
-      {has('flames') && moving && (
+      {look.glow === 'ember' && moving && (
         <g transform="translate(14 0)">
         <g className="av-flames" opacity={0.4 + 0.6 * speedOpacity}>
           <path d="M 45 150 C 25 135, 10 150, -10 138 C 10 155, 20 160, -5 172 C 20 170, 35 168, 45 162 Z" fill={`url(#${u}flameGrad)`} />
@@ -201,7 +200,7 @@ export function FlatAvatar({ level, kitColor, cadence = 0, speedKph = 0, idleSpi
         </g>
       )}
 
-      {has('speedLines') && moving && (
+      {tt && moving && (
         <g className="av-speedlines" stroke="rgba(255,255,255,0.6)" strokeWidth={2} strokeLinecap="round" opacity={speedOpacity}>
           <line x1="10" y1="70" x2="60" y2="70" />
           <line x1="0" y1="95" x2="45" y2="95" />
@@ -209,7 +208,7 @@ export function FlatAvatar({ level, kitColor, cadence = 0, speedKph = 0, idleSpi
         </g>
       )}
 
-      {has('wings') && (
+      {look.wings === 'on' && (
         <g transform="translate(160 50) scale(0.85) translate(-175 -66)">
           <g className="av-wings">
             <path d="M 175 66 C 150 20, 110 10, 80 18 C 105 28, 120 40, 128 52 C 112 46, 98 46, 88 50 C 110 58, 130 66, 150 74 Z" fill={`url(#${u}wingGrad)`} stroke="#9cc9f0" strokeWidth={1} opacity={0.9} />
@@ -218,14 +217,14 @@ export function FlatAvatar({ level, kitColor, cadence = 0, speedKph = 0, idleSpi
       )}
 
       {/* far leg behind bike */}
-      <Leg theta={crank + Math.PI} far kitShorts={shorts} />
+      <Leg theta={crank + Math.PI} far kitShorts={shorts} look={look} />
       <line x1={BB.x} y1={BB.y} x2={foot(crank + Math.PI).x} y2={foot(crank + Math.PI).y} stroke="#333" strokeWidth={3} />
 
-      <Wheel c={R} angle={wheel} deep={has('deepWheels') || has('ttBike')} disc={has('ttBike')} gold={gold} u={u} />
-      <Wheel c={F} angle={wheel} deep={has('deepWheels') || has('ttBike')} disc={false} gold={gold} u={u} />
+      <Wheel c={R} angle={wheel} deep={look.rear !== 'box'} disc={look.rear === 'disc'} gold={look.rear.endsWith('Gold')} u={u} />
+      <Wheel c={F} angle={wheel} deep={look.front !== 'box'} disc={false} gold={look.front.endsWith('Gold')} u={u} />
 
       {/* frame */}
-      <g stroke={frameColor} strokeWidth={has('ttBike') ? 6 : 4.5} strokeLinecap="round" fill="none">
+      <g stroke={flatColor(look.paint)} strokeWidth={tt ? 6 : 4.5} strokeLinecap="round" fill="none">
         <line x1={BB.x} y1={BB.y} x2={ST_TOP.x} y2={ST_TOP.y} />
         <line x1={ST_TOP.x} y1={ST_TOP.y} x2={HEAD_TOP.x} y2={HEAD_TOP.y} />
         <line x1={BB.x} y1={BB.y} x2={HEAD_BOT.x} y2={HEAD_BOT.y} />
@@ -234,54 +233,50 @@ export function FlatAvatar({ level, kitColor, cadence = 0, speedKph = 0, idleSpi
         <line x1={BB.x} y1={BB.y} x2={R.x} y2={R.y} />
         <line x1={ST_TOP.x} y1={ST_TOP.y + 2} x2={R.x} y2={R.y} />
       </g>
-      <g stroke={frameAccent} strokeWidth={1.5} fill="none" strokeLinecap="round">
-        <line x1={BB.x} y1={BB.y - 3} x2={HEAD_BOT.x} y2={HEAD_BOT.y - 3} />
-      </g>
       {/* saddle, stem, bars */}
       <line x1={ST_TOP.x} y1={ST_TOP.y} x2={SADDLE.x + 2} y2={SADDLE.y + 2} stroke="#555" strokeWidth={3} strokeLinecap="round" />
       <path d={`M ${SADDLE.x - 12} ${SADDLE.y - 1} L ${SADDLE.x + 12} ${SADDLE.y + 1}`} stroke="#111" strokeWidth={5} strokeLinecap="round" />
       <line x1={HEAD_TOP.x} y1={HEAD_TOP.y} x2={STEM.x} y2={STEM.y} stroke="#333" strokeWidth={4} strokeLinecap="round" />
-      <path d={`M ${STEM.x} ${STEM.y} q 9 -1 9 7 q 0 8 -6 10`} stroke="#222" strokeWidth={3.5} fill="none" strokeLinecap="round" />
-      {has('ttBike') && <line x1={STEM.x - 2} y1={STEM.y - 3} x2={STEM.x + 18} y2={STEM.y - 5} stroke="#222" strokeWidth={3} strokeLinecap="round" />}
+      <path d={`M ${STEM.x} ${STEM.y} q 9 -1 9 7 q 0 8 -6 10`} stroke={look.tape} strokeWidth={3.5} fill="none" strokeLinecap="round" />
+      {tt && <line x1={STEM.x - 2} y1={STEM.y - 3} x2={STEM.x + 18} y2={STEM.y - 5} stroke="#222" strokeWidth={3} strokeLinecap="round" />}
       {/* chainring */}
-      <circle cx={BB.x} cy={BB.y} r={10} fill="none" stroke={gold ? `url(#${u}goldGrad)` : '#666'} strokeWidth={2.5} />
+      <circle cx={BB.x} cy={BB.y} r={10} fill="none" stroke={look.paint === 'gold' ? goldFill : '#666'} strokeWidth={2.5} />
 
       {/* rider torso */}
       <line x1={HIP.x} y1={HIP.y} x2={SHOULDER.x} y2={SHOULDER.y} stroke={jersey} strokeWidth={16} strokeLinecap="round" />
-      {has('teamKit') && !has('polkaDot') && (
-        <line x1={HIP.x + 4} y1={HIP.y - 3} x2={SHOULDER.x - 2} y2={SHOULDER.y - 3} stroke="rgba(255,255,255,0.7)" strokeWidth={3} strokeLinecap="round" />
+      {look.design === 'band' && (
+        <line x1={HIP.x + 4} y1={HIP.y - 3} x2={SHOULDER.x - 2} y2={SHOULDER.y - 3} stroke={accent} strokeWidth={3} strokeLinecap="round" />
       )}
-      {gold && <line x1={HIP.x + 6} y1={HIP.y + 5} x2={SHOULDER.x} y2={SHOULDER.y + 6} stroke={`url(#${u}goldGrad)`} strokeWidth={2.5} strokeLinecap="round" />}
 
       {/* near leg + crank */}
-      <Leg theta={crank} far={false} kitShorts={shorts} />
+      <Leg theta={crank} far={false} kitShorts={shorts} look={look} />
       <line x1={BB.x} y1={BB.y} x2={foot(crank).x} y2={foot(crank).y} stroke="#444" strokeWidth={3.5} strokeLinecap="round" />
 
       {/* arm */}
       <line x1={SHOULDER.x} y1={SHOULDER.y} x2={ELBOW.x} y2={ELBOW.y} stroke={jersey} strokeWidth={8} strokeLinecap="round" />
-      <line x1={ELBOW.x} y1={ELBOW.y} x2={HAND.x} y2={HAND.y} stroke={SKIN} strokeWidth={6} strokeLinecap="round" />
+      <line x1={ELBOW.x} y1={ELBOW.y} x2={HAND.x} y2={HAND.y} stroke={skin} strokeWidth={6} strokeLinecap="round" />
 
       {/* head */}
-      <line x1={SHOULDER.x + 2} y1={SHOULDER.y - 2} x2={HEAD.x - 4} y2={HEAD.y + 6} stroke={SKIN} strokeWidth={7} strokeLinecap="round" />
-      <circle cx={HEAD.x} cy={HEAD.y} r={11} fill={SKIN} />
-      {has('aeroHelmet') ? (
+      <line x1={SHOULDER.x + 2} y1={SHOULDER.y - 2} x2={HEAD.x - 4} y2={HEAD.y + 6} stroke={skin} strokeWidth={7} strokeLinecap="round" />
+      <circle cx={HEAD.x} cy={HEAD.y} r={11} fill={skin} />
+      {look.head === 'aero' || look.head === 'aeroGold' ? (
         <path
           d={`M ${HEAD.x + 11} ${HEAD.y - 1} C ${HEAD.x + 10} ${HEAD.y - 16}, ${HEAD.x - 8} ${HEAD.y - 18}, ${HEAD.x - 16} ${HEAD.y - 8} L ${HEAD.x - 32} ${HEAD.y + 2} L ${HEAD.x - 10} ${HEAD.y + 2} Z`}
-          fill={gold ? `url(#${u}goldGrad)` : kitColor === '#ffffff' ? '#e53935' : kitColor}
+          fill={look.head === 'aeroGold' ? goldFill : kit}
           stroke="#111"
           strokeWidth={1}
         />
-      ) : has('helmet') ? (
+      ) : look.head === 'helmet' ? (
         <path
           d={`M ${HEAD.x + 12} ${HEAD.y - 1} C ${HEAD.x + 10} ${HEAD.y - 17}, ${HEAD.x - 12} ${HEAD.y - 17}, ${HEAD.x - 13} ${HEAD.y + 1} Z`}
-          fill={gold ? `url(#${u}goldGrad)` : '#f5f5f5'}
+          fill={kit}
           stroke="#333"
           strokeWidth={1}
         />
       ) : (
-        <path d={`M ${HEAD.x + 9} ${HEAD.y - 6} C ${HEAD.x + 4} ${HEAD.y - 14}, ${HEAD.x - 10} ${HEAD.y - 12}, ${HEAD.x - 11} ${HEAD.y - 2}`} fill="#5d4037" />
+        <path d={`M ${HEAD.x + 9} ${HEAD.y - 6} C ${HEAD.x + 4} ${HEAD.y - 14}, ${HEAD.x - 10} ${HEAD.y - 12}, ${HEAD.x - 11} ${HEAD.y - 2}`} fill={kit} />
       )}
-      {has('sunglasses') ? (
+      {look.glasses === 'shades' ? (
         <rect x={HEAD.x + 3} y={HEAD.y - 3} width={9} height={4} rx={2} fill="#111" />
       ) : mood === 'exhausted' ? (
         <line x1={HEAD.x + 5} y1={HEAD.y - 1} x2={HEAD.x + 9} y2={HEAD.y - 0.5} stroke="#222" strokeWidth={1.4} strokeLinecap="round" />
@@ -290,7 +285,7 @@ export function FlatAvatar({ level, kitColor, cadence = 0, speedKph = 0, idleSpi
       )}
       <MoodFace head={HEAD} mood={mood} />
 
-      {has('sparkle') && (
+      {look.sparkles === 'on' && (
         <g className="av-sparkle" fill="#fffde7">
           {[
             [40, 40], [280, 30], [300, 120], [20, 110], [140, 12],

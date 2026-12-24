@@ -17,7 +17,7 @@ export function CornerMenu() {
   };
   return (
     <div className="rv-corner">
-      <button className="rv-square" onClick={() => setOpen(!open)} aria-expanded={open} aria-label="Menu" title="Home, Train, Profile, end the ride">
+      <button className="rv-square" onClick={() => setOpen(!open)} aria-expanded={open} aria-label="Menu" title="Home, Train, Garage, Settings, end the ride">
         <Icon name={open ? 'close' : 'menu'} />
       </button>
       {open && (
@@ -29,8 +29,11 @@ export function CornerMenu() {
           <button role="menuitem" onClick={go(() => setScreen('challenges'))}>
             Train
           </button>
-          <button role="menuitem" onClick={go(() => setScreen('profile'))}>
-            Profile
+          <button role="menuitem" onClick={go(() => setScreen('garage'))}>
+            Garage
+          </button>
+          <button role="menuitem" onClick={go(() => setScreen('settings'))}>
+            Settings
           </button>
           <hr />
           {run && (

@@ -26,7 +26,7 @@ export function StorageNotices() {
     <div className="storage-notice" role="alert">
       <strong>Your saved rider couldn't be read</strong>
       <p>
-        This is a fresh start. {copy ? 'The old data is still in this browser. ' : ''}If you have a backup, import it in Profile → Settings.
+        This is a fresh start. {copy ? 'The old data is still in this browser. ' : ''}If you have a backup, import it in Settings.
       </p>
       <div className="row">
         {copy && (

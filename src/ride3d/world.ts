@@ -28,6 +28,7 @@ import { detailFor, type Detail, type Quality } from './quality';
 import { RAIL_OFF_M } from './rail';
 import { Railway } from './railway';
 import { Reflections } from './reflections';
+import type { Look } from '../game/look';
 import { RiderModel } from './rider';
 import { PacerModel } from './pacerModel';
 import type { PacerState } from './pacerView';
@@ -61,8 +62,7 @@ const SHARP_M: Record<CameraMode, number> = { flow: 18, low: 15, heli: 46 };
 export interface WorldOpts {
   theme: SkyTheme;
   camera: CameraMode;
-  kitColor: string;
-  level: number;
+  look: Look;
   quality: Quality;
 }
 
@@ -334,9 +334,9 @@ export class World {
     }
     progress(0.9, 'Getting the light right');
 
-    this.rider = new RiderModel(opts.kitColor, opts.level);
-    this.ghost = new GhostModel(opts.kitColor, opts.level);
-    this.pacer = new PacerModel(opts.kitColor, opts.level);
+    this.rider = new RiderModel(opts.look);
+    this.ghost = new GhostModel(opts.look);
+    this.pacer = new PacerModel(opts.look);
     this.riderShadow.cast(this.rider.group, this.pacer.group);
     this.smallRider();
     this.show(this.rider.group, this.ghost.group, this.pacer.group);
@@ -837,18 +837,18 @@ export class World {
     this.camera.updateProjectionMatrix();
   }
 
-  /** Swap the rider for a new kit color or tier (a level-up mid-ride), without rebuilding the world. */
-  setRider(kitColor: string, level: number) {
-    if (kitColor === this.opts.kitColor && level === this.opts.level) return;
-    this.opts = { ...this.opts, kitColor, level };
+  /** Change what the rider has on (a level-up mid-ride), without rebuilding the world. */
+  setRider(look: Look) {
+    if (JSON.stringify(look) === JSON.stringify(this.opts.look)) return;
+    this.opts = { ...this.opts, look };
     const old = this.rider.group;
-    this.rider = new RiderModel(kitColor, level);
+    this.rider = new RiderModel(look);
     this.rider.group.position.copy(old.position);
     this.rider.group.quaternion.copy(old.quaternion);
     const oldGhost = this.ghost.group;
-    this.ghost = new GhostModel(kitColor, level);
+    this.ghost = new GhostModel(look);
     const oldPacer = this.pacer.group;
-    this.pacer = new PacerModel(kitColor, level);
+    this.pacer = new PacerModel(look);
     for (const g of [old, oldGhost, oldPacer]) {
       this.scene.remove(g);
       disposeTree(g);

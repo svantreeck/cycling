@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { frameLog, type FrameRates } from '../../ride3d/frameRate';
 import { useGame } from '../../store/gameStore';
 
-/** The frame rate of the 3D view, when it's turned on in Profile: now, and the average and 1% low of the whole ride. */
+/** The frame rate of the 3D view, when it's turned on in Settings: now, and the average and 1% low of the whole ride. */
 export function FrameRate({ ride }: { ride: number }) {
   const on = useGame((s) => s.profile.settings.fps);
   const [rates, setRates] = useState<FrameRates | null>(null);

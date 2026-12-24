@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { hasWebGL } from '../webgl';
 import { FlatAvatar, type AvatarProps } from './FlatAvatar';
 
@@ -6,6 +6,8 @@ import { FlatAvatar, type AvatarProps } from './FlatAvatar';
 const ASPECT = 220 / 320;
 /** pedaling gently in the menus: rpm and km/h */
 const IDLE = { cadence: 45, kph: 6 };
+/** how far a drag across the whole picture turns the rider (radians) */
+const TURN_ACROSS = Math.PI * 1.5;
 /** about 30 pictures a second is plenty for that (ms) */
 const FRAME_MS = 30;
 
@@ -18,10 +20,15 @@ export function Avatar(props: AvatarProps) {
   return flat ? <FlatAvatar {...props} /> : <RiderPortrait {...props} onFail={() => setFlat(true)} />;
 }
 
-function RiderPortrait({ level, kitColor, idleSpin = false, mood = 'neutral', width = 320, onFail }: AvatarProps & { onFail: () => void }) {
+function RiderPortrait({ look, idleSpin = false, turnable = false, mood = 'neutral', width = 320, onFail }: AvatarProps & { onFail: () => void }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const [ready, setReady] = useState(false);
   const fail = useRef(onFail);
+  /** how far they've been turned (radians), kept while they change clothes */
+  const turn = useRef(0);
+  const shown = useRef<{ turn: number; draw(dt: number, cadence: number, kph: number): void } | null>(null);
+  // looks are often made fresh for each render
+  const key = JSON.stringify(look);
   fail.current = onFail;
 
   useEffect(() => {
@@ -31,7 +38,9 @@ function RiderPortrait({ level, kitColor, idleSpin = false, mood = 'neutral', wi
     import('../ride3d/portrait')
       .then(({ Portrait }) => {
         if (gone || !ref.current) return;
-        const portrait = new Portrait(ref.current, { level, kitColor, mood });
+        const portrait = new Portrait(ref.current, { look, mood });
+        shown.current = portrait;
+        portrait.turn = turn.current;
         stop = () => portrait.dispose();
         portrait.draw(0, 0, 0);
         setReady(true);
@@ -49,20 +58,40 @@ function RiderPortrait({ level, kitColor, idleSpin = false, mood = 'neutral', wi
     return () => {
       gone = true;
       cancelAnimationFrame(raf);
+      shown.current = null;
       stop();
     };
-  }, [level, kitColor, mood, idleSpin]);
+  }, [key, mood, idleSpin]);
+
+  const turnBy = (angle: number) => {
+    turn.current += angle;
+    if (!shown.current) return;
+    shown.current.turn = turn.current;
+    shown.current.draw(0, 0, 0);
+  };
+  const turning = turnable && {
+    tabIndex: 0,
+    onPointerDown: (e: PointerEvent<HTMLCanvasElement>) => e.currentTarget.setPointerCapture(e.pointerId),
+    onPointerMove: (e: PointerEvent<HTMLCanvasElement>) => e.currentTarget.hasPointerCapture(e.pointerId) && turnBy((e.movementX / e.currentTarget.clientWidth) * TURN_ACROSS),
+    onKeyDown: (e: KeyboardEvent) => {
+      const way = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+      if (!way) return;
+      e.preventDefault();
+      turnBy(way * 0.3);
+    },
+  };
 
   const px = Math.min(2, window.devicePixelRatio || 1);
   return (
     <canvas
       ref={ref}
-      className={`avatar ${ready ? 'ready' : ''}`}
+      className={`avatar ${ready ? 'ready' : ''} ${turnable ? 'turnable' : ''}`}
       width={Math.round(width * px)}
       height={Math.round(width * ASPECT * px)}
       style={{ width }}
       role="img"
-      aria-label={`Level ${level} rider`}
+      aria-label={turnable ? 'Your rider. Drag, or use the left and right arrow keys, to turn them' : 'Your rider'}
+      {...turning}
     />
   );
 }
