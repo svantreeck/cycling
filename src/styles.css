@@ -705,7 +705,7 @@ input[type='range'] { padding: 0; }
   .rv-heart { font-size: 2.2rem; left: calc(100% + 14px); gap: 7px; }
   .rv-map svg { width: 120px; height: 120px; }
 }
-@media (max-width: 720px) {
+@media (max-width: 720px) and (min-height: 481px) {
   .rv-top { position: absolute; top: 16px; left: 16px; right: 16px; display: flex; flex-direction: column; gap: 10px; }
   .rv-quests { position: static; width: calc(100% - 68px); }
   .rv-quests:not(.closed) .rv-quest:not(:first-of-type) { display: none; }
@@ -724,10 +724,60 @@ input[type='range'] { padding: 0; }
   .rv-fps { top: 74px; right: 16px; flex-direction: column; align-items: flex-end; gap: 0; font-size: 0.7rem; }
 }
 /* held sideways there's no room underneath, so they go side by side */
-@media (max-width: 720px) and (orientation: landscape) {
+@media (max-width: 720px) and (min-height: 481px) and (orientation: landscape) {
   .rv-top { flex-direction: row; align-items: flex-start; }
   .rv-quests { width: 250px; }
   .rv-center { flex: 1; margin: 0 60px 0 0; }
+}
+/*
+ * Phones held sideways: hardly any height, so only what you ride by. The quest log is down to where you are (it lights up
+ * when a quest is done, and the banners say which), your sheet to its numbers, and the map gives way to the buttons,
+ * which go in two columns.
+ */
+@media (max-height: 480px) {
+  .rv-quests { top: 10px; left: 10px; width: 176px; padding: 8px 12px; }
+  .rv-quests > :not(.rv-region) { display: none; }
+  .rv-region { border-bottom: 0; padding-bottom: 0; }
+  .rv-region .rv-quest-flash { display: block; }
+  .rv-region .kicker { display: none; }
+  .rv-region-name { font-size: 1rem; }
+  .rv-map { display: none; }
+  .rv-center { top: 6px; }
+  .rv-watts { font-size: 3.4rem; letter-spacing: -2px; margin-top: 0; }
+  .rv-watts span { font-size: 1.1rem; }
+  .rv-heart { font-size: 1.7rem; }
+  .rv-target, .rv-pacer-watts { font-size: 0.95rem; }
+  .rv-step { font-size: 0.7rem; margin-top: 2px; letter-spacing: 2px; }
+  .rv-pacer { margin-top: 0; }
+  .rv-pacer-say { margin-top: 2px; font-size: 0.85rem; }
+  /* the step's clock goes beside the watts */
+  .rv-lock { position: absolute; top: 0; right: calc(50% + 74px); width: 60px; height: 60px; }
+  .rv-lock svg { width: 100%; height: 100%; }
+  .rv-time { font-size: 1rem; }
+  .rv-rule, .rv-paused, .rv-crack { margin-top: 4px; }
+  .rv-seg { margin-top: 2px; padding: 2px 12px; }
+  .rv-seg.compact { margin-top: 2px; }
+  .rv-seg-time, .rv-seg-count { font-size: 1.7rem; }
+  .rv-char { left: 10px; bottom: 10px; width: 290px; padding: 6px 12px; }
+  .rv-char-head, .rv-xpbar, .rv-char .rv-elev { display: none; }
+  .rv-char .timeline { height: 34px; }
+  .rv-corner { top: 10px; right: 10px; }
+  .rv-menu { max-height: calc(100vh - 82px); overflow-y: auto; }
+  .rv-rail { top: 72px; right: 10px; transform: none; display: grid; grid-auto-flow: column; grid-template-rows: repeat(4, 52px); gap: 8px; direction: rtl; }
+  .rv-rail > * { direction: ltr; }
+  .rv-mode { grid-column: 2; grid-row: 1 / 3; }
+  .rv-mode button { height: 36px; }
+  .rv-fps { top: 10px; right: 72px; }
+  .rv-toast { top: 40%; width: min(420px, 56vw); white-space: normal; }
+  .rv-toast.big { padding: 4px; }
+  .rv-toast.big .rv-toast-title { font-size: 1.2rem; }
+  .rv-toast-sub { font-size: 0.8rem; }
+  .rv-tip { left: 10px; right: 140px; bottom: 102px; padding: 8px 12px; }
+  .rv-tip p { font-size: 0.82rem; }
+  .rv-sheet { padding: 10px 14px; }
+  .rv-sheet-head { margin-bottom: 6px; }
+  .rv-sheet-profile .timeline { height: 90px; }
+  .rv-keys, .rv-sheet-hint { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   .rv-quest-flash { animation: none; opacity: 0.6; }
