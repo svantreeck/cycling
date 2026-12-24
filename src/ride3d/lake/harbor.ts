@@ -25,13 +25,16 @@ const outward = (stage: Stage, d: number) => {
 };
 
 export function buildHarbor(stage: Stage) {
-  const k = new Kit();
-  const lit = new Kit();
-  for (const [i, d] of JETTIES.entries()) jetty(stage, k, lit, d, rng(401 + i));
-  mole(stage, k, lit);
-  quay(stage, k);
-  stage.put(k.build(stage.solid));
-  stage.putLights(lit.build(stage.glow));
+  // each a mesh of its own, so that those out of view or far off cost little
+  const part = (draw: (k: Kit, lit: Kit) => void) => {
+    const [k, lit] = [new Kit(), new Kit()];
+    draw(k, lit);
+    stage.put(k.build(stage.solid));
+    stage.putLights(lit.build(stage.glow));
+  };
+  JETTIES.forEach((d, i) => part((k, lit) => jetty(stage, k, lit, d, rng(401 + i))));
+  part((k, lit) => mole(stage, k, lit));
+  part((k) => quay(stage, k));
 }
 
 function jetty(stage: Stage, k: Kit, lit: Kit, d: number, rand: () => number) {
