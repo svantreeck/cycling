@@ -3,10 +3,11 @@
  *
  * There are thousands along a loop, so each shape is modeled twice, full and simple, and drawn instanced. As the
  * camera moves on, trees swap between the two at FULL_M (Forest.update), beyond the reach of the shadows, so only the
- * full ones need to cast any.
+ * full ones need to cast any. Those out of view aren't drawn at all: most of them, as they stand all round the loop.
  */
 import * as THREE from 'three';
 import type { RouteId } from '../game/routes';
+import { bySquare, shadowEnd, View } from './squares';
 import type { Wind } from './wind';
 
 export const TREE_KINDS = ['pine', 'spruce', 'broadleaf', 'birch'] as const;
@@ -304,6 +305,17 @@ export const FULL_M = 245;
 export const FULL_LOW_M = 90;
 /** look for trees to swap each time the camera has moved this far (m) */
 const STEP_M = 4;
+/** they're looked at together, in squares of land this wide (m), to see whether any are in view */
+const LOT_M = 48;
+
+interface Lot {
+  trees: Tree[];
+  /** what they all fit in */
+  ball: THREE.Sphere;
+  /** where their shadow ends (shadowEnd) */
+  shadow: THREE.Vector3 | null;
+  seen: boolean;
+}
 
 interface Tree {
   x: number;
@@ -312,8 +324,8 @@ interface Tree {
   trunkAt: THREE.Matrix4;
   color: THREE.Color;
   shape: { full: Stand; simple: Stand };
-  /** which of the two it's in now, and where */
-  stand: Stand;
+  /** which of the two it's in now, while it's in view, and where */
+  stand: Stand | null;
   slot: number;
 }
 
@@ -329,7 +341,7 @@ class Stand {
     this.crowns.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(room * 3), 3);
     for (const m of [this.crowns, this.trunks]) {
       m.count = 0;
-      // they stand all round the loop, so some are always in view
+      // the forest looks at what's in view itself
       m.frustumCulled = false;
     }
   }
@@ -341,6 +353,7 @@ class Stand {
   }
 
   remove(t: Tree) {
+    t.stand = null;
     const last = this.trees.pop()!;
     if (last !== t) this.put(last, t.slot);
     this.crowns.count = this.trunks.count = this.trees.length;
@@ -360,16 +373,30 @@ class Stand {
   }
 }
 
+/** a ball round these trees, trunk to top, and as far as their branches reach */
+function ballRound(trees: Tree[]) {
+  const box = new THREE.Box3();
+  for (const { crownAt, trunkAt } of trees) {
+    // a crown is as wide as its matrix is long across, with lumps, and a little room for the wind
+    const [c, reach] = [crownAt.elements, Math.hypot(crownAt.elements[0], crownAt.elements[2]) * 1.2 + 0.5];
+    box.expandByPoint(new THREE.Vector3(c[12] - reach, trunkAt.elements[13], c[14] - reach));
+    box.expandByPoint(new THREE.Vector3(c[12] + reach, c[13] + c[5] * 1.1, c[14] + reach));
+  }
+  return box.getBoundingSphere(new THREE.Sphere());
+}
+
 export class Forest {
   readonly group = new THREE.Group();
-  private trees: Tree[] = [];
+  private lots: Lot[];
+  private view = new View();
   private seenFrom: { x: number; z: number } | null = null;
   private fullM: number;
   private shade?: THREE.Material;
 
-  /** the full trees sway in the wind, if there is any */
-  constructor(specs: TreeSpec[], low: boolean, wind?: Wind) {
+  /** `light`: the way to the sun, 1 long, and the land shadows fall on, if there are any. The full trees sway in the wind, if there is one. */
+  constructor(specs: TreeSpec[], low: boolean, light?: { sun: THREE.Vector3; ground: (x: number, z: number) => number }, wind?: Wind) {
     this.fullM = low ? FULL_LOW_M : FULL_M;
+    const trees: Tree[] = [];
     const mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
     const swaying = wind?.tree(mat.clone()) ?? mat;
     // their shadows sway with them, or the crowns would come out from under their own
@@ -394,7 +421,7 @@ export class Forest {
         const shape = shapes[i % n];
         q.setFromAxisAngle(up, s.rot);
         const r = size.r * s.h * s.girth;
-        const tree: Tree = {
+        trees.push({
           x: s.x,
           z: s.z,
           crownAt: new THREE.Matrix4().compose(new THREE.Vector3(s.x, s.y + size.base * s.h, s.z), q, new THREE.Vector3(r, size.h * s.h, r)),
@@ -402,30 +429,42 @@ export class Forest {
           trunkAt: new THREE.Matrix4().compose(new THREE.Vector3(s.x, s.y - 0.3, s.z), q, new THREE.Vector3(s.h, (size.base + size.h * 0.45) * s.h, s.h)),
           color: s.color,
           shape,
-          stand: shape.simple,
+          stand: null,
           slot: 0,
-        };
-        shape.simple.add(tree);
-        this.trees.push(tree);
+        });
       });
     }
+    this.lots = bySquare(trees, LOT_M).map((mine) => ({ trees: mine, ball: ballRound(mine), shadow: null, seen: false }));
+    if (light && !low) for (const lot of this.lots) lot.shadow = shadowEnd(lot.ball, light.sun, light.ground);
   }
 
-  /** Swap trees between their full and simple versions for a camera at (x, z). */
-  update(x: number, z: number) {
-    if (this.seenFrom && Math.hypot(x - this.seenFrom.x, z - this.seenFrom.z) < STEP_M) return;
-    this.seenFrom = { x, z };
-    for (const t of this.trees) {
-      const want = (t.x - x) ** 2 + (t.z - z) ** 2 < this.fullM ** 2 ? t.shape.full : t.shape.simple;
-      if (want === t.stand) continue;
-      t.stand.remove(t);
-      want.add(t);
+  /**
+   * Draw the trees this camera sees, each full or simple by how far off it is. `level` is the height of the water, if it
+   * shows reflections.
+   */
+  update(camera: THREE.PerspectiveCamera, level: number | null) {
+    const { x, z } = camera.position;
+    const moved = !this.seenFrom || Math.hypot(x - this.seenFrom.x, z - this.seenFrom.z) >= STEP_M;
+    if (moved) this.seenFrom = { x, z };
+    this.view.look(camera, level);
+    for (const lot of this.lots) {
+      const near = lot.ball.center.distanceTo(camera.position) - lot.ball.radius < this.fullM;
+      const seen = this.view.sees(lot.ball, near ? lot.shadow : null);
+      if (seen === lot.seen && !(seen && moved)) continue;
+      lot.seen = seen;
+      for (const t of lot.trees) {
+        const want = !seen ? null : (t.x - x) ** 2 + (t.z - z) ** 2 < this.fullM ** 2 ? t.shape.full : t.shape.simple;
+        if (want === t.stand) continue;
+        t.stand?.remove(t);
+        want?.add(t);
+      }
     }
   }
 
   /** Fewer full trees, when a slow device drops to low graphics. */
   setLow() {
     this.fullM = FULL_LOW_M;
+    for (const lot of this.lots) lot.shadow = null;
     this.seenFrom = null;
   }
 

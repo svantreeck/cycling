@@ -61,6 +61,11 @@ export class Reflections {
     if (mirrored) this.mirror = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType });
   }
 
+  /** Does water show the land, not only the sky? */
+  get mirrored() {
+    return !!this.mirror;
+  }
+
   /** for the shader of a material that uses REFLECT */
   addTo(sh: Shader) {
     Object.assign(sh.uniforms, this.uniforms);

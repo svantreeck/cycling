@@ -28,21 +28,45 @@ function drawn(f: Forest) {
   return out;
 }
 
-it('draws every tree once, the near ones in full, wherever the camera goes', () => {
+/** a camera 3 m up at (x, z), looking along `yaw`: 0 is down the row */
+function camera(x: number, z = 0, yaw = 0) {
+  const c = new THREE.PerspectiveCamera(60, 1.6, 0.5, 6000);
+  c.position.set(x, 3, z);
+  c.lookAt(x + Math.cos(yaw), 3, z + Math.sin(yaw));
+  return c;
+}
+const all = (f: Forest) => [...drawn(f).full, ...drawn(f).simple].sort((a, b) => a - b);
+
+it('draws every tree in view once, the near ones in full, wherever the camera goes and turns', () => {
   const f = new Forest(row(400), false);
-  for (const x of [0, 30, 60, 1000, 1995, 400, -5000]) {
-    f.update(x, 0);
-    const { full, simple } = drawn(f);
-    expect([...full, ...simple].sort((a, b) => a - b)).toEqual(row(400).map((t) => t.x));
-    expect(full).toEqual(row(400).map((t) => t.x).filter((tx) => Math.abs(tx - x) < FULL_M));
-  }
+  for (const x of [0, 30, 60, 1000, 1995, 400, -5000])
+    for (const yaw of [0, Math.PI, 1.2, -1.2]) {
+      const c = camera(x, 0, yaw);
+      f.update(c, null);
+      const shown = all(f);
+      expect(new Set(shown).size).toBe(shown.length);
+      const view = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse));
+      for (const { x: tx } of row(400)) if ([0, 5, 10].some((y) => view.containsPoint(new THREE.Vector3(tx, y, 0)))) expect(shown).toContain(tx);
+      expect(drawn(f).full).toEqual(shown.filter((tx) => Math.abs(tx - x) < FULL_M));
+    }
+});
+
+it('draws none of the trees behind the camera, but for those close by', () => {
+  const f = new Forest(row(400), false);
+  f.update(camera(1000), null);
+  expect(all(f)[0]).toBeGreaterThan(900);
+  // and finds them again on turning round, without the camera moving
+  f.update(camera(1000, 0, Math.PI), null);
+  expect(all(f)[0]).toBe(0);
+  expect(all(f).at(-1)).toBeLessThan(1100);
 });
 
 it('draws fewer in full once graphics drop to low, without waiting for the camera to move', () => {
   const f = new Forest(row(400), false);
-  f.update(1000, 0);
+  f.update(camera(1000), null);
   f.setLow();
-  f.update(1000, 0);
+  f.update(camera(1000), null);
+  expect(drawn(f).full.length).toBeGreaterThan(0);
   expect(drawn(f).full.every((x) => Math.abs(x - 1000) < FULL_LOW_M)).toBe(true);
 });
 

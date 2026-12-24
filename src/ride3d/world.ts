@@ -147,6 +147,8 @@ export class World {
   private ghost!: GhostModel;
   private pacer!: PacerModel;
   private sun!: SunLight;
+  /** the way to it */
+  private sunDir!: THREE.Vector3;
   private shadow = new SunShadow();
   private riderShadow!: RiderShadow;
   private paint!: RoadPaint;
@@ -274,7 +276,7 @@ export class World {
     this.scene.add(new THREE.HemisphereLight(t.hemiSky, t.hemiGround, t.hemiI));
     // two shadow maps fitted to the view, a sharp one up close and a wide one beyond it, fading out at SHADOW_FAR_M
     this.sun = new SunLight(t.sun, t.sunI);
-    const sunDir = skyDir(t.sunAz, t.sunEl);
+    const sunDir = (this.sunDir = skyDir(t.sunAz, t.sunEl));
     this.sun.position.copy(sunDir);
     this.sun.castShadow = !low;
     this.sun.shadow = this.shadow;
@@ -712,7 +714,7 @@ export class World {
         plant(d + Math.cos(a) * out, side * Math.max(9, Math.abs(l + Math.sin(a) * out)), rand() < 0.65 ? main : undefined);
       }
     }
-    this.forest = new Forest(trees, this.opts.quality === 'low', this.opts.quality === 'low' ? undefined : this.wind);
+    this.forest = new Forest(trees, this.opts.quality === 'low', { sun: this.sunDir, ground: (x, z) => tr.heightAt(x, z) }, this.opts.quality === 'low' ? undefined : this.wind);
     this.show(this.forest.group);
     yield;
 
@@ -907,20 +909,20 @@ export class World {
     this.camLook.lerp(tgt.look, k);
     this.camInit = true;
     this.camera.position.copy(this.camPos);
-    this.forest.update(this.camPos.x, this.camPos.z);
     this.meadow?.update(this.camPos.x, this.camPos.z);
     this.camera.lookAt(this.camLook);
     if (this.camera.fov !== tgt.fov) {
       this.camera.fov += (tgt.fov - this.camera.fov) * Math.min(1, k * 2);
       this.camera.updateProjectionMatrix();
     }
+    // the river falls along its course, so its mirror lies as high as the water by the rider
+    const level = this.terrain.lake?.level ?? this.terrain.water(p.x, p.z)?.level ?? null;
+    this.forest.update(this.camera, this.reflections?.mirrored ? level : null);
     this.ghostUpdate(dt, s);
     const pacing = this.pacerUpdate(dt, s);
     this.wind.update(this.time);
     this.sky.shadow?.draw(this.renderer, this.camera, this.time);
     this.riderShadow.draw(this.renderer, [1, pacing]);
-    // the river falls along its course, so its mirror lies as high as the water by the rider
-    const level = this.terrain.lake?.level ?? this.terrain.water(p.x, p.z)?.level ?? null;
     this.reflections?.draw(this.renderer, this.scene, this.camera, { sky: this.sky, time: this.time, level, hide: this.unreflected });
     this.sky.draw(this.renderer, this.camera, this.time);
     this.effects?.step(dt, riderPos);
