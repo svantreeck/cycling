@@ -95,7 +95,7 @@ interface Closeup {
 }
 const SIDE_ON = 0.4;
 const CLOSEUPS: Record<Slot, Closeup> = {
-  frame: { bike: true, at: [0, 0.5, 0.02], half: 0.62, turn: SIDE_ON },
+  frame: { bike: true, at: [0, 0.5, 0.05], half: 0.67, turn: SIDE_ON },
   paint: { bike: true, at: [0, 0.56, 0.02], half: 0.4, turn: SIDE_ON },
   front: { bike: true, spot: 'front', half: 0.41, turn: SIDE_ON },
   rear: { bike: true, spot: 'rear', half: 0.41, turn: SIDE_ON },

@@ -6,26 +6,15 @@
  */
 import * as THREE from 'three';
 import { GLOWS, type Gear, type Look, type Self } from '../game/look';
+import { bikeGeometry, CRANK_R, TIRE_R, type BikeGeometry } from './bikeGeometry';
 import { DRESS, drift, framePaint, jerseyCloth, lightDisc, oilSlick, projectFrame, shiny, skyCloth, tapeOf, type Cloth } from './finishes';
 import { asLight } from './lights';
 import { Batch, limb, loft, placeLimb, v, type Ring } from './riderParts';
 import { Trail } from './trail';
 
 const X = v(1, 0, 0);
-const BB = v(0, 0.29, -0.03);
-/** the cobbles bike's cranks hang lower, to keep it steady; the saddle comes down with them */
-const COBBLES_DROP = 0.028;
-/** the rear axle, and where the short stays of the aero bikes bring it */
-const REAR = v(0, 0.34, -0.5);
-const REAR_TUCKED = v(0, 0.34, -0.434);
-/** the climbing bike's are short too, but leave the seat tube whole */
-const REAR_CLIMB = v(0, 0.34, -0.46);
-/** the aero road bike's bars from the other road bikes', nearly as low as the TT bike's; its rider's shoulders go down with them */
-const AERO_BARS = v(0, -0.043, 0.014);
 /** the outside of a tire, with a little room round it */
-const CLEAR_R = 0.366;
-const FRONT = v(0, 0.34, 0.54);
-const CRANK_R = 0.17;
+const CLEAR_R = TIRE_R + 0.012;
 const THIGH = 0.425;
 const SHIN = 0.405;
 /** the ankle from the pedal axle, with the foot level: the ball of the foot is over the pedal */
@@ -145,10 +134,7 @@ export class RiderModel {
   /** the glow runs through these hues: the middle, and how far either side */
   private hues?: [number, number];
   private time = 0;
-  /** the bottom bracket */
-  private bb = BB.clone();
-  /** hips sit a touch lower on the TT bike */
-  private hipY: number;
+private bike: BikeGeometry;
 
   /** `plain` leaves out the glow, wings, sparkles and trail (for the ghost and the pacer) */
   constructor(chosen: Look, plain = false) {
@@ -182,16 +168,12 @@ export class RiderModel {
     /** the second color, or the first where it wouldn't show */
     const on = (cloth: string) => (look.accent === cloth ? kit : trim);
 
-    const drop = look.frame === 'cobbles' ? COBBLES_DROP : 0;
-    this.bb.y -= drop;
-    this.hipY = (tt ? 0.965 : 0.98) - drop;
-    const hips = v(0, this.hipY, -0.2);
-    const shoulder = tt ? v(0, 1.12, 0.37) : look.frame === 'aero' ? v(0, 1.275, 0.245) : v(0, 1.33 - drop, 0.2);
+    this.bike = bikeGeometry(look.frame);
+    const { hips, shoulder } = this.bike;
 
-    const rear = tt || look.frame === 'aero' ? REAR_TUCKED : look.frame === 'climb' ? REAR_CLIMB : REAR;
-    this.buildWheel(rear, look.rear, { kitDark, gold, black, metal, white, trim });
-    this.buildWheel(FRONT, look.front, { kitDark, gold, black, metal, white, trim });
-    this.buildBike({ shape: look.frame, rear, frame, black, metal, white, light, kit, chain, tape: tapeOf(look.tape, paint, gold), ring: look.paint === 'gold' || look.paint === 'ivory' || chain === gold ? gold : black });
+    this.buildWheel('rear', look.rear, { kitDark, gold, black, metal, white, trim });
+    this.buildWheel('front', look.front, { kitDark, gold, black, metal, white, trim });
+    this.buildBike({ shape: look.frame, frame, black, metal, white, light, kit, chain, tape: tapeOf(look.tape, paint, gold), ring: look.paint === 'gold' || look.paint === 'ivory' || chain === gold ? gold : black });
     this.group.add(this.torso);
     this.buildBody(hips, shoulder, { tt, cloth, kit, seam, shorts: suit ? kit : shorts, skin, black, trim, look });
     this.buildHead(shoulder.clone().add(v(0, 0.145, 0.115)), { look, kit, skin, hair: paint(look.hair), black, white, gold, trim });
@@ -279,7 +261,7 @@ export class RiderModel {
     this.trail?.calm();
   }
 
-  private buildWheel(at: THREE.Vector3, kind: Gear['rear'], m: Record<'kitDark' | 'gold' | 'black' | 'metal' | 'white' | 'trim', THREE.Material>) {
+  private buildWheel(end: 'front' | 'rear', kind: Gear['rear'], m: Record<'kitDark' | 'gold' | 'black' | 'metal' | 'white' | 'trim', THREE.Material>) {
     const golden = kind === 'deepGold' || kind === 'bladesGold' || kind === 'discGold';
     const blades = kind === 'five' ? 5 : kind === 'blades' || kind === 'bladesGold' ? 3 : 0;
     const wide = kind === 'cobbles';
@@ -336,52 +318,54 @@ export class RiderModel {
       }
     }
     // the sprockets, on the right
-    if (at !== FRONT) for (let i = 0; i < 4; i++) b.tube(m.metal, v(-0.036 - i * 0.005, 0, 0), v(-0.039 - i * 0.005, 0, 0), 0.052 - i * 0.008, { seg: 14 });
+    if (end === 'rear') for (let i = 0; i < 4; i++) b.tube(m.metal, v(-0.036 - i * 0.005, 0, 0), v(-0.039 - i * 0.005, 0, 0), 0.052 - i * 0.008, { seg: 14 });
     const w = new THREE.Group();
     b.build(w);
-    w.position.copy(at);
+    w.position.copy(this.bike[end]);
     this.group.add(w);
     this.wheels.push(w);
   }
 
-  private buildBike(m: { shape: Gear['frame']; rear: THREE.Vector3 } & Record<'frame' | 'black' | 'metal' | 'white' | 'light' | 'kit' | 'chain' | 'tape' | 'ring', THREE.Material>) {
-    const { shape, rear, frame, black, metal, chain } = m;
+  private buildBike(m: { shape: Gear['frame'] } & Record<'frame' | 'black' | 'metal' | 'white' | 'light' | 'kit' | 'chain' | 'tape' | 'ring', THREE.Material>) {
+    const { shape, frame, black, metal, chain } = m;
+    const { bb, rear, front, post, saddleY, forward, seat, stay, headAt, headTop, headLow, downTop, bars } = this.bike;
     const track = shape === 'track';
     const steel = shape === 'steel';
     const tt = shape === 'tt' || track;
-    // the climbing bike's top tube slopes down to a short seat tube, with thinner tubes all round
-    const climb = shape === 'climb' || shape === 'cobbles';
     const blade = tt || shape === 'aero';
     const thin = steel ? 0.8 : shape === 'climb' ? 0.84 : shape === 'cobbles' ? 1.16 : 1;
     const b = new Batch();
-    // aero bikes' top tubes drop to a low joint too, with a long blade of a seatpost above it
-    const seat = climb ? v(0, 0.7, -0.167) : blade ? v(0, 0.715, -0.172) : v(0, 0.8, -0.2);
-    const headTop = tt ? v(0, 0.806, 0.3635) : blade ? v(0, 0.82, 0.36) : v(0, 0.86, 0.35);
-    const low = shape === 'aero' ? AERO_BARS : v(0, 0, 0);
-    // the cobbles bike's fork is taller, so the down tube clears its wide front tire
-    const taller = shape === 'cobbles' ? v(0, 0.032, -0.008) : v(0, 0, 0);
-    const headLow = v(0, 0.72, 0.385).add(taller);
-    if (blade) {
-      // the rear wheel is tucked in so close that the seat tube is cut away round it
-      const rings = Array.from({ length: 13 }, (_, i): Ring => {
-        const c = this.bb.clone().lerp(seat, i / 12);
-        const wheel = rear.z + Math.sqrt(Math.max(0, CLEAR_R ** 2 - (c.y - rear.y) ** 2));
-        const from = Math.max(c.z - 0.04, wheel);
-        const to = Math.max(c.z + 0.04, from + 0.036);
-        return { c: v(0, c.y, (from + to) / 2), a: v(0.0155, 0, 0), b: v(0, 0, (to - from) / 2) };
+    /** a deep blade of a tube, cut away where it would come too close to a wheel */
+    const carve = (from: THREE.Vector3, to: THREE.Vector3, deep: number, axle: THREE.Vector3) => {
+      const along = to.clone().sub(from).normalize();
+      const n = v(0, -along.z, along.y);
+      if (n.dot(axle.clone().sub(from)) < 0) n.negate();
+      const rings = Array.from({ length: 15 }, (_, i): Ring => {
+        const c = from.clone().lerp(to, i / 14);
+        const near = Math.min(deep, c.distanceTo(axle) - CLEAR_R);
+        const far = Math.max(deep, 0.036 - near);
+        return { c: c.addScaledVector(n, (near - far) / 2), a: v(0.0165, 0, 0), b: n.clone().multiplyScalar((near + far) / 2) };
       });
       b.add(frame, loft(rings, { seg: 10 }));
-    } else b.tube(frame, this.bb, seat, 0.021 * thin);
-    b.tube(frame, seat.clone().add(v(0, -0.01, 0)), headTop.clone().add(v(0, blade ? -0.028 : -0.02, 0)), 0.018 * thin, { end: 0.021 * thin, aero: blade ? 1.5 : 1 });
-    b.tube(frame, this.bb, headLow.clone().add(v(0, 0.025, -0.005)), 0.024 * thin, { end: 0.022 * thin, aero: blade ? 1.6 : 1 });
+    };
+    if (blade) {
+      // with the rear wheel tucked in, the seat tube follows it round
+      carve(bb, seat, 0.04, rear);
+      carve(bb, downTop, 0.036, front);
+    } else {
+      b.tube(frame, bb, seat, 0.021 * thin);
+      b.tube(frame, bb, downTop, 0.024 * thin, { end: 0.022 * thin });
+    }
+    // aero bikes' top tubes drop to a low joint, with a long blade of a seatpost above it
+    b.tube(frame, seat.clone().add(v(0, -0.01, 0)), headAt(headTop.y - (blade ? 0.028 : 0.02)), 0.018 * thin, { end: 0.021 * thin, aero: blade ? 1.5 : 1 });
     b.tube(frame, headLow, headTop, 0.029, { end: 0.026, seg: 10, aero: blade ? 1.4 : 1 });
-    b.tube(frame, this.bb.clone().add(v(-0.045, 0, 0)), this.bb.clone().add(v(0.045, 0, 0)), 0.03, { seg: 10 });
+    b.tube(frame, bb.clone().add(v(-0.045, 0, 0)), bb.clone().add(v(0.045, 0, 0)), 0.03, { seg: 10 });
     b.tube(frame, headLow.clone().add(v(-0.045, -0.012, 0.004)), headLow.clone().add(v(0.045, -0.012, 0.004)), 0.017);
     for (const x of [-1, 1]) {
       // the stays and the fork run either side of the wheels
-      b.tube(frame, v(x * 0.032, this.bb.y + 0.002, -0.06), v(x * 0.06, rear.y, rear.z), 0.012 * thin, { end: 0.009 * thin, aero: blade ? 1.6 : 1 });
-      b.tube(frame, v(x * 0.02, blade ? 0.63 : climb ? 0.685 : 0.775, blade ? -0.148 : climb ? -0.163 : -0.195), v(x * 0.06, rear.y, rear.z), 0.01 * thin, { end: 0.008 * thin, aero: blade ? 1.6 : 1 });
-      const fork = [v(x * 0.042, 0.712, 0.387).add(taller), v(x * 0.052, 0.56, 0.43), v(x * 0.056, FRONT.y, FRONT.z)];
+      b.tube(frame, v(x * 0.032, bb.y + 0.002, -0.06), v(x * 0.06, rear.y, rear.z), 0.012 * thin, { end: 0.009 * thin, aero: blade ? 1.6 : 1 });
+      b.tube(frame, v(x * 0.02, stay.y, stay.z + 0.005), v(x * 0.06, rear.y, rear.z), 0.01 * thin, { end: 0.008 * thin, aero: blade ? 1.6 : 1 });
+      const fork = [headAt(headLow.y - 0.008).setX(x * 0.042), headAt(0.56).add(v(x * 0.052, 0, 0.004)), front.clone().setX(x * 0.056)];
       if (blade) {
         // a deep blade, tapering toward the axle
         const steps = [0, 0.15, 0.4, 0.65, 0.85, 1];
@@ -391,62 +375,61 @@ export class RiderModel {
       } else b.bend(frame, fork, 0.012, 8);
     }
     // seatpost, saddle on its rails, and a red light
-    const saddleY = this.hipY - 0.085;
-    b.tube(black, seat, v(0, saddleY - 0.03, -0.225), 0.014, { aero: blade ? 2.3 : 1 });
-    b.box(metal, v(0, saddleY - 0.028, -0.22), 0.05, 0.012, 0.14);
+    b.tube(black, seat, post, 0.014, { aero: blade ? 2.3 : 1 });
+    b.box(metal, v(0, saddleY - 0.028, -0.22 + forward), 0.05, 0.012, 0.14);
     b.add(
       black,
       loft(
-        ([[-0.36, 0.045, 0.012], [-0.345, 0.072, 0.02], [-0.29, 0.076, 0.024], [-0.22, 0.046, 0.024], [-0.12, 0.022, 0.02], [-0.075, 0.012, 0.012]] as const).map(([z, w, h]) => ({ c: v(0, saddleY, z), a: v(w, 0, 0), b: v(0, h, 0) })),
+        ([[-0.36, 0.045, 0.012], [-0.345, 0.072, 0.02], [-0.29, 0.076, 0.024], [-0.22, 0.046, 0.024], [-0.12, 0.022, 0.02], [-0.075, 0.012, 0.012]] as const).map(([z, w, h]) => ({ c: v(0, saddleY, z + forward), a: v(w, 0, 0), b: v(0, h, 0) })),
         { seg: 10 },
       ),
     );
-    b.box(m.light, v(0, 0.835, -0.25), 0.032, 0.046, 0.02, 0.25);
+    b.box(m.light, v(0, saddleY - 0.06, -0.25 + forward), 0.032, 0.046, 0.02, 0.25);
     // brakes, which a track bike does without
-    if (!track) b.box(metal, v(0, 0.71, 0.412).add(taller), 0.07, 0.034, 0.022, -0.2);
-    if (!track) b.box(metal, blade ? v(0, 0.635, -0.18) : climb ? v(0, 0.64, -0.204) : v(0, 0.725, -0.232), 0.06, 0.028, 0.022, 0.5);
+    if (!track) b.box(metal, headAt(headLow.y - 0.01).add(v(0, 0, 0.026)), 0.07, 0.034, 0.022, -0.2);
+    if (!track) b.box(metal, stay.clone().lerp(rear, blade ? 0.06 : 0.125), 0.06, 0.028, 0.022, 0.5);
 
     // the TT bike's bars are lower and farther forward
-    const stemEnd = tt ? v(0, 0.838, 0.475) : v(0, 0.9, 0.455).add(low);
-    const cap = headTop.clone().add(v(0, 0.035, -0.008));
+    const stemEnd = tt ? v(0, 0.838, 0.475).add(bars) : v(0, 0.9, 0.455).add(bars);
+    const cap = headAt(headTop.y + 0.035);
     const chrome = steel ? shiny('#dfe6ee', 'metal', 0.92) : black;
     b.tube(chrome, headTop, cap, steel ? 0.014 : 0.021, { seg: 10 });
     b.tube(chrome, cap.clone().add(v(0, -0.01, 0)), stemEnd, steel ? 0.012 : 0.016);
     if (steel) {
       // chrome lugs where the tubes meet, and chrome ends to the fork and stays
       const lug = (from: THREE.Vector3, to: THREE.Vector3, len: number, r: number, end = r) => b.tube(chrome, from, from.clone().addScaledVector(to.clone().sub(from).normalize(), len), r, { end });
-      const top = headTop.clone().add(v(0, -0.02, 0));
-      lug(seat, this.bb, 0.065, 0.0215);
+      const top = headAt(headTop.y - 0.02);
+      lug(seat, bb, 0.065, 0.0215);
       lug(seat.clone().add(v(0, -0.01, 0)), top, 0.06, 0.018);
       lug(top, seat, 0.07, 0.0205);
-      lug(headLow.clone().add(v(0, 0.025, -0.005)), this.bb, 0.075, 0.0215);
-      lug(this.bb, headLow, 0.085, 0.0232);
-      lug(this.bb, seat, 0.075, 0.021);
+      lug(downTop, bb, 0.075, 0.0215);
+      lug(bb, downTop, 0.085, 0.0232);
+      lug(bb, seat, 0.075, 0.021);
       for (const [a, z] of [[headLow, headTop], [headTop, headLow]]) lug(a, z, 0.02, 0.032);
       for (const x of [-1, 1]) {
-        lug(v(x * 0.056, FRONT.y, FRONT.z), v(x * 0.052, 0.56, 0.43), 0.11, 0.0135);
-        lug(v(x * 0.06, rear.y, rear.z), v(x * 0.032, this.bb.y + 0.002, -0.06), 0.1, 0.0105);
+        lug(front.clone().setX(x * 0.056), headAt(0.56).add(v(x * 0.052, 0, 0.004)), 0.11, 0.0135);
+        lug(v(x * 0.06, rear.y, rear.z), v(x * 0.032, bb.y + 0.002, -0.06), 0.1, 0.0105);
       }
     }
     if (tt) {
       // a flat base bar with horns, and extensions with pads for the forearms
-      b.bend(m.tape, [v(-0.215, 0.823, 0.59), v(-0.205, 0.823, 0.5), v(0, 0.838, 0.47), v(0.205, 0.823, 0.5), v(0.215, 0.823, 0.59)], 0.013, 18);
+      b.bend(m.tape, [v(-0.215, 0.823, 0.59), v(-0.205, 0.823, 0.5), v(0, 0.838, 0.47), v(0.205, 0.823, 0.5), v(0.215, 0.823, 0.59)].map((p) => p.add(bars)), 0.013, 18);
       for (const x of [-1, 1]) {
-        b.bend(m.tape, [v(x * 0.075, 0.853, 0.455), v(x * 0.06, 0.853, 0.67), v(x * 0.052, 0.868, 0.77), v(x * 0.052, 0.903, 0.805)], 0.011, 10);
-        b.box(black, v(x * 0.095, 0.87, 0.505), 0.075, 0.018, 0.1);
-        b.tube(black, v(x * 0.09, 0.833, 0.485), v(x * 0.09, 0.868, 0.495), 0.012);
+        b.bend(m.tape, [v(x * 0.075, 0.853, 0.455), v(x * 0.06, 0.853, 0.67), v(x * 0.052, 0.868, 0.77), v(x * 0.052, 0.903, 0.805)].map((p) => p.add(bars)), 0.011, 10);
+        b.box(black, v(x * 0.095, 0.87, 0.505).add(bars), 0.075, 0.018, 0.1);
+        b.tube(black, v(x * 0.09, 0.833, 0.485).add(bars), v(x * 0.09, 0.868, 0.495).add(bars), 0.012);
       }
     } else {
-      const drop = (x: number) => [v(x * 0.185, 0.9, 0.462), v(x * 0.205, 0.898, 0.51), v(x * 0.206, 0.88, 0.555), v(x * 0.207, 0.82, 0.565), v(x * 0.208, 0.775, 0.52), v(x * 0.21, 0.768, 0.45)].map((p) => p.add(low));
+      const drop = (x: number) => [v(x * 0.185, 0.9, 0.462), v(x * 0.205, 0.898, 0.51), v(x * 0.206, 0.88, 0.555), v(x * 0.207, 0.82, 0.565), v(x * 0.208, 0.775, 0.52), v(x * 0.21, 0.768, 0.45)].map((p) => p.add(bars));
       b.bend(m.tape, [...drop(-1).reverse(), stemEnd, ...drop(1)], 0.0145, 44);
       for (const x of [-1, 1]) {
         // the hoods the hands rest on, and the brake levers
-        b.limb(black, v(x * 0.206, 0.9, 0.51).add(low), v(x * 0.206, 0.945, 0.605).add(low), [[0, 0.016], [0.4, 0.019], [0.85, 0.019], [1, 0.01]], 8);
-        b.bend(metal, [v(x * 0.206, 0.92, 0.6), v(x * 0.207, 0.86, 0.615), v(x * 0.21, 0.8, 0.592)].map((p) => p.add(low)), 0.007, 6, 5);
+        b.limb(black, v(x * 0.206, 0.9, 0.51).add(bars), v(x * 0.206, 0.945, 0.605).add(bars), [[0, 0.016], [0.4, 0.019], [0.85, 0.019], [1, 0.01]], 8);
+        b.bend(metal, [v(x * 0.206, 0.92, 0.6), v(x * 0.207, 0.86, 0.615), v(x * 0.21, 0.8, 0.592)].map((p) => p.add(bars)), 0.007, 6, 5);
       }
     }
     // a bike computer, a bottle on the down tube and (not on the TT bike) one on the seat tube
-    b.box(black, tt ? v(0, 0.863, 0.55) : v(0, 0.925, 0.47).add(low), 0.05, 0.012, 0.07, -0.25);
+    b.box(black, tt ? v(0, 0.863, 0.55).add(bars) : v(0, 0.925, 0.47).add(bars), 0.05, 0.012, 0.07, -0.25);
     const bottle = (p: THREE.Vector3, dir: THREE.Vector3) => {
       const end = p.clone().addScaledVector(dir, 0.17);
       b.limb(m.white, p, end, [[0, 0.031], [0.62, 0.033], [0.7, 0.028], [0.8, 0.032], [0.97, 0.03]], 10);
@@ -454,20 +437,20 @@ export class RiderModel {
       b.limb(black, p, end, [[-0.03, 0.033], [0.06, 0.034]], 10);
       b.limb(black, p, end, [[0.42, 0.036], [0.48, 0.036]], 10);
     };
-    const down = headLow.clone().sub(this.bb).normalize();
-    if (!track) bottle(this.bb.clone().addScaledVector(down, 0.17).add(v(0, 0.037, -0.04)), down);
+    const down = downTop.clone().sub(bb).normalize();
+    if (!track) bottle(bb.clone().addScaledVector(down, 0.17).add(v(0, 0.037, -0.04)), down);
     if (!tt) {
-      const up = seat.clone().sub(this.bb).normalize();
-      bottle(this.bb.clone().addScaledVector(up, 0.14).add(v(0, 0.018, 0.052)), up);
+      const up = seat.clone().sub(bb).normalize();
+      bottle(bb.clone().addScaledVector(up, 0.14).add(v(0, 0.018, 0.052)), up);
     }
 
     // the chain, from the big ring to the sprockets and back through the derailleur (a track bike has one gear, and none)
     const cx = -0.052;
-    b.tube(chain, v(cx, rear.y + 0.046, rear.z), v(cx, this.bb.y + 0.096, this.bb.z), 0.0055, { seg: 4 });
-    if (track) b.tube(chain, v(cx, this.bb.y - 0.096, this.bb.z), v(cx, rear.y - 0.046, rear.z), 0.0055, { seg: 4 });
+    b.tube(chain, v(cx, rear.y + 0.046, rear.z), v(cx, bb.y + 0.096, bb.z), 0.0055, { seg: 4 });
+    if (track) b.tube(chain, v(cx, bb.y - 0.096, bb.z), v(cx, rear.y - 0.046, rear.z), 0.0055, { seg: 4 });
     else {
       const [mechUp, mechLow] = [v(cx, 0.262, rear.z + 0.018), v(cx, 0.2, rear.z + 0.045)];
-      b.tube(chain, v(cx, this.bb.y - 0.096, this.bb.z), mechLow.clone().add(v(0, -0.014, 0)), 0.0055, { seg: 4 });
+      b.tube(chain, v(cx, bb.y - 0.096, bb.z), mechLow.clone().add(v(0, -0.014, 0)), 0.0055, { seg: 4 });
       b.tube(chain, mechUp.clone().add(v(0, 0, -0.012)), v(cx, rear.y - 0.02, rear.z + 0.045), 0.0055, { seg: 4 });
       b.tube(metal, mechUp, mechLow, 0.009, { seg: 5 });
       b.tube(metal, v(-0.062, rear.y, rear.z), mechUp, 0.01, { seg: 5 });
@@ -491,7 +474,7 @@ export class RiderModel {
       c.tube(metal, v(side * 0.085, y, 0), v(side * 0.125, y, 0), 0.007, { seg: 6 });
     }
     c.build(this.crankset);
-    this.crankset.position.copy(this.bb);
+    this.crankset.position.copy(bb);
     this.group.add(this.crankset);
   }
 
@@ -540,7 +523,7 @@ export class RiderModel {
     /** a band or panel lying on the body between two heights */
     const over = (t0: number, t1: number, out: number, arc?: [number, number], seg = 14) => loft([t0, (t0 + t1) / 2, t1].map((t) => ring(slice(t), out)), { arc, seg });
     const b = new Batch();
-    const low = m.look.frame === 'aero' ? AERO_BARS : v(0, 0, 0);
+    const { bars } = this.bike;
     const HEM = 0.1;
     b.add(m.shorts, loft([...body.filter((r) => r[0] < 0.2)].map((r) => ring(r)), { seg: 14 }));
     b.add(m.cloth.torso, loft([slice(HEM), ...body.filter((r) => r[0] > HEM)].map((r) => ring(r, 0.005)), { seg: 28, repeat: m.cloth.repeat }));
@@ -564,8 +547,8 @@ export class RiderModel {
     for (const side of [-1, 1]) {
       const sh = shoulder.clone().add(m.tt ? v(side * 0.145, -0.03, -0.02) : v(side * 0.15, -0.035, -0.015));
       // road bike: a relaxed bend at the elbow, hands on the hoods; TT bike: forearms on the pads
-      const el = m.tt ? v(side * 0.105, 0.923, 0.475) : v(side * 0.2, 1.085, 0.305).add(low);
-      const hand = m.tt ? v(side * 0.056, 0.913, 0.75) : v(side * 0.206, 0.957, 0.535).add(low);
+      const el = m.tt ? v(side * 0.105, 0.923, 0.475).add(bars) : v(side * 0.2, 1.085, 0.305).add(bars);
+      const hand = m.tt ? v(side * 0.056, 0.913, 0.75).add(bars) : v(side * 0.206, 0.957, 0.535).add(bars);
       b.limb(m.cloth.sleeves[side > 0 ? 0 : 1], sh, el, [[-0.17, 0.03], [-0.1, 0.05], [0.06, 0.059], [0.35, 0.054], [0.7, 0.047]], 10, m.cloth.sleeveRepeat);
       b.limb(m.trim, sh, el, [[0.62, 0.0505], [0.71, 0.0488]], 10);
       if (m.look.sleeves === 'ranks') for (const t of [0.2, 0.32, 0.44]) b.limb(m.trim, sh, el, [[t, 0.0592 - t * 0.012], [t + 0.055, 0.0586 - t * 0.012]], 10);
@@ -575,7 +558,7 @@ export class RiderModel {
       b.limb(arm, el, hand, [[-0.09, 0.024], [0, 0.037], [0.25, 0.04], [0.6, 0.032], [0.9, 0.025]], 9);
       // gloves, with the fingers curled round the hood or the extension
       b.limb(m.black, el, hand, [[0.8, 0.028], [0.88, 0.029], [0.96, 0.034], [1.12, 0.036], [1.2, 0.024]], 9);
-      const grip = m.tt ? v(side * 0.054, 0.893, 0.785) : v(side * 0.206, 0.925, 0.575).add(low);
+      const grip = m.tt ? v(side * 0.054, 0.893, 0.785).add(bars) : v(side * 0.206, 0.925, 0.575).add(bars);
       for (let i = 0; i < 4; i++) {
         const f = m.tt ? v(0, 0.012 - i * 0.014, 0.004 * i) : v(0, 0.012 - i * 0.011, 0.008 - i * 0.017);
         b.box(i < 3 ? m.black : m.skin, grip.clone().add(f), 0.054, 0.013, 0.036, m.tt ? 0 : 0.5);
@@ -763,10 +746,11 @@ export class RiderModel {
         m.rotation.y = this.time * 2;
       }
     }
+    const { bb, hips } = this.bike;
     for (const leg of this.legs) {
       const a = this.crank + (leg.side > 0 ? Math.PI : 0);
-      const pedal = v(leg.side * 0.118, this.bb.y + CRANK_R * Math.cos(a), this.bb.z + CRANK_R * Math.sin(a));
-      const hip = v(leg.side * 0.085, this.hipY + this.torso.position.y, -0.2);
+      const pedal = v(leg.side * 0.118, bb.y + CRANK_R * Math.cos(a), bb.z + CRANK_R * Math.sin(a));
+      const hip = v(leg.side * 0.085, hips.y + this.torso.position.y, hips.z);
       // toes point down a little, most as the foot comes up behind
       const tip = 0.28 - 0.2 * Math.sin(a);
       const ankle = ANKLE.clone().applyAxisAngle(X, tip).add(pedal);
