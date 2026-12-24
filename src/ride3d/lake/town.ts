@@ -5,7 +5,8 @@
  * It's laid out square to the map: the harbor street runs along x into the square, the promenade along z out of it.
  */
 import { SQUARE } from '../../game/lakeLoop';
-import { BOX, CONE4, CONE8, CYL12, CYL8, Kit, LEAFY, pick, PRISM, rng } from '../kit';
+import { BOX, CONE8, CYL12, CYL8, Kit, LEAFY, pick, rng } from '../kit';
+import { gable, spire } from '../roofs';
 import type { Person } from '../folk';
 import { hillHouse, house, Houses, TOWN_WALLS } from './houses';
 import { HARBOR, PROMENADE } from './land';
@@ -125,7 +126,9 @@ function buildRow(stage: Stage, rand: () => number, [ax, az]: [number, number], 
 function church(k: Kit, y: number) {
   k.push(2275, y, -634);
   k.add(BOX, '#efe6d6', { y: -3, z: -6, sx: 11, sy: 12, sz: 24 });
-  k.add(PRISM, '#8e4433', { y: 9, z: -6, ry: Math.PI / 2, sx: 25, sy: 6, sz: 12.4 });
+  k.push(0, 0, -6, Math.PI / 2);
+  gable(k, { of: 'clay', color: '#a14d38' }, { w: 24, d: 11, h: 6, y: 9, over: 0.4, eaves: 0.7, trim: '#cdbfa6', wall: '#efe6d6' });
+  k.pop();
   k.add(BOX, '#6b4a33', { z: 6.05, sx: 2.4, sy: 3.6, sz: 0.2 });
   k.add(CYL12, '#5a7a9a', { y: 6.3, z: 6, rx: Math.PI / 2, sx: 2.6, sy: 0.2, sz: 2.6 });
   // the tower, with a clock, openings for the bells, and a green copper spire
@@ -137,7 +140,7 @@ function church(k: Kit, y: number) {
     k.add(BOX, '#4a4640', { z: e, y: 21, sx: 1.8, sy: 4, sz: 0.2 });
   }
   k.add(CYL12, '#f6f0df', { y: 16, z: 3.05, rx: Math.PI / 2, sx: 3, sy: 0.15, sz: 3 });
-  k.add(CONE4, '#4f7f74', { y: 27.8, sx: 6.4, sy: 13, sz: 6.4 });
+  spire(k, { of: 'metal', color: '#4f7f74' }, { wide: 6.4, h: 13, sides: 4, y: 27.8 });
   k.pop();
   k.pop();
 }

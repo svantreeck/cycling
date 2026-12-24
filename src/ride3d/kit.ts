@@ -1,8 +1,14 @@
 /** What the landmarks and the railway are built from: unit shapes, and a kit that merges colored parts into one mesh. */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { coveringMaterial, type Covering } from './coverings';
 
 export type Col = THREE.ColorRepresentation;
+/** one color, or one for each triangle, by where its middle is on the shape before it's placed */
+export type Paint = Col | ((x: number, y: number, z: number) => Col);
+
+/** a color made darker (below 1) or lighter */
+export const shade = (c: Col, by: number) => new THREE.Color(c).multiplyScalar(by);
 
 export interface Xf {
   x?: number;
@@ -28,6 +34,8 @@ export const pick = <T>(rand: () => number, xs: T[]) => xs[Math.floor(rand() * x
 
 // unit shapes: each 1 m across, sitting on y = 0 unless noted
 export const BOX = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
+/** a BOX round its own middle, for what's tilted */
+export const SLAB = new THREE.BoxGeometry(1, 1, 1);
 /** a gable roof: ridge along x, 1 wide (z) and 1 high */
 export const PRISM = new THREE.CylinderGeometry(1, 1, 1, 3)
   .rotateZ(-Math.PI / 2)
@@ -54,12 +62,15 @@ export const Y = new THREE.Vector3(0, 1, 0);
  */
 export class Kit {
   private geos: THREE.BufferGeometry[] = [];
+  /** roofs and stone walls, by what covers them: each covering is a picture of its own */
+  private covered = new Map<Covering, THREE.BufferGeometry[]>();
   private frames: THREE.Matrix4[] = [new THREE.Matrix4()];
   private m = new THREE.Matrix4();
   private c = new THREE.Color();
 
-  push(x: number, y: number, z: number, ry = 0) {
-    const f = new THREE.Matrix4().makeRotationY(ry).setPosition(x, y, z);
+  /** `rx` tips it forwards, after turning it by `ry` */
+  push(x: number, y: number, z: number, ry = 0, rx = 0) {
+    const f = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, 0, 'YXZ')).setPosition(x, y, z);
     this.frames.push(this.frame.clone().multiply(f));
   }
   pop() {
@@ -69,36 +80,45 @@ export class Kit {
     return this.frames[this.frames.length - 1];
   }
 
-  add(geo: THREE.BufferGeometry, color: Col, t: Xf = {}) {
+  add(geo: THREE.BufferGeometry, color: Paint, t: Xf = {}) {
+    this.geos.push(this.place(geo, color, this.at(t)));
+  }
+
+  /** a piece of roof or stone wall (roofs.ts and stonework.ts build them), which keeps its place on the picture */
+  cover(of: Covering, geo: THREE.BufferGeometry, color: Col, t: Xf = {}) {
+    this.covered.set(of, [...(this.covered.get(of) ?? []), this.place(geo, color, this.at(t), true)]);
+  }
+
+  private at(t: Xf) {
     const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(t.rx ?? 0, t.ry ?? 0, t.rz ?? 0));
     this.m.compose(new THREE.Vector3(t.x ?? 0, t.y ?? 0, t.z ?? 0), q, new THREE.Vector3(t.sx ?? 1, t.sy ?? 1, t.sz ?? 1));
-    this.addMatrix(geo, color, this.m);
+    return this.m;
   }
 
   /** a unit-height shape (on y = 0) stretched from a to b, `w` thick */
-  tube(geo: THREE.BufferGeometry, color: Col, a: THREE.Vector3, b: THREE.Vector3, w: number) {
+  tube(geo: THREE.BufferGeometry, color: Paint, a: THREE.Vector3, b: THREE.Vector3, w: number) {
     const dir = new THREE.Vector3().subVectors(b, a);
     const len = dir.length();
     this.m.compose(a, new THREE.Quaternion().setFromUnitVectors(Y, dir.normalize()), new THREE.Vector3(w, len, w));
-    this.addMatrix(geo, color, this.m);
+    this.geos.push(this.place(geo, color, this.m));
   }
 
-  private addMatrix(geo: THREE.BufferGeometry, color: Col, m: THREE.Matrix4) {
+  private place(geo: THREE.BufferGeometry, color: Paint, m: THREE.Matrix4, pictured = false) {
     const g = geo.index ? geo.toNonIndexed() : geo.clone();
-    g.deleteAttribute('uv');
+    if (!pictured) g.deleteAttribute('uv');
     g.clearGroups();
-    g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(this.frame, m));
-    this.c.set(color);
-    const n = g.getAttribute('position').count;
+    const at = g.getAttribute('position');
+    const n = at.count;
     const col = new Float32Array(n * 3);
-    const { r, g: gr, b } = this.c;
-    for (let i = 0; i < n * 3; i += 3) {
-      col[i] = r;
-      col[i + 1] = gr;
-      col[i + 2] = b;
+    if (typeof color !== 'function') this.c.set(color);
+    for (let i = 0; i < n; i++) {
+      if (typeof color === 'function' && i % 3 === 0)
+        this.c.set(color((at.getX(i) + at.getX(i + 1) + at.getX(i + 2)) / 3, (at.getY(i) + at.getY(i + 1) + at.getY(i + 2)) / 3, (at.getZ(i) + at.getZ(i + 1) + at.getZ(i + 2)) / 3));
+      this.c.toArray(col, i * 3);
     }
+    g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(this.frame, m));
     g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    this.geos.push(g);
+    return g;
   }
 
   /** this frame's local point in the kit's coordinates */
@@ -106,12 +126,30 @@ export class Kit {
     return new THREE.Vector3(x, y, z).applyMatrix4(this.frame);
   }
 
+  /** One mesh, with what's covered hung from it. */
   build(mat: THREE.Material): THREE.Mesh | null {
     if (!this.geos.length) return null;
-    const g = mergeGeometries(this.geos);
-    this.geos.forEach((x) => x.dispose());
+    const mesh = merged(this.geos, mat);
     this.geos = [];
-    g.computeBoundingSphere();
-    return new THREE.Mesh(g, mat);
+    for (const [of, geos] of this.covered) mesh.add(merged(geos, coveringFor(mat, of)));
+    this.covered.clear();
+    return mesh;
   }
+}
+
+function merged(geos: THREE.BufferGeometry[], mat: THREE.Material) {
+  const g = mergeGeometries(geos);
+  geos.forEach((x) => x.dispose());
+  g.computeBoundingSphere();
+  return new THREE.Mesh(g, mat);
+}
+
+/** the roof materials that go with each one for walls, so a world shares its own */
+const coverings = new WeakMap<THREE.Material, Map<Covering, THREE.Material>>();
+function coveringFor(walls: THREE.Material, of: Covering) {
+  const own = coverings.get(walls) ?? new Map<Covering, THREE.Material>();
+  coverings.set(walls, own);
+  const mat = own.get(of) ?? coveringMaterial(of);
+  own.set(of, mat);
+  return mat;
 }

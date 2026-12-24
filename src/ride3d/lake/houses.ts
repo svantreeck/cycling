@@ -1,8 +1,10 @@
 /** The houses of the harbor town, and the guest houses across the road from the beach. */
-import { BOX, Kit, pick, PRISM, type Col } from '../kit';
+import { BOX, Kit, pick, type Col } from '../kit';
+import { gable, type Roof } from '../roofs';
 
 export const TOWN_WALLS = ['#e9c38f', '#dc8f6d', '#efe3cc', '#a9bfc0', '#d3a5a0', '#e6bd5e', '#f1d9b2', '#b9c79a', '#e2a583'];
-const ROOFS = ['#b0563a', '#9c4a34', '#c06a44', '#a4503a', '#7d4a3c'];
+/** clay tiles, but for the odd one in slate */
+const ROOFS: Roof[] = [...['#b0563a', '#9c4a34', '#c06a44', '#a4503a', '#7d4a3c', '#b8603c'].map((color): Roof => ({ of: 'clay', color })), { of: 'slate', color: '#5f6573' }];
 const SHUTTERS = ['#3f6b5a', '#4a6a8a', '#8a4a3c', '#5d6b4a', '#f0ead8'];
 export const AWNINGS = ['#d9483b', '#2f7fb0', '#e8b23a', '#3f8a5a', '#f2efe6'];
 const GERANIUMS = ['#d9486a', '#e8b23a', '#e86a4a'];
@@ -42,12 +44,13 @@ export function house(h: Houses, rand: () => number, dusk: boolean, { wide, deep
   fine.add(BOX, '#b9b0a0', { z: -deep / 2, sx: wide + 0.16, sy: 0.7, sz: deep + 0.16 });
   const roof = pick(rand, ROOFS);
   // some stand gable end to the street
-  const gable = rand() < 0.4;
-  const roofHigh = gable ? wide * 0.55 : 2.6;
-  if (gable) {
-    solid.add(PRISM, wall, { y: high, z: -deep / 2, ry: Math.PI / 2, sx: deep, sy: roofHigh, sz: wide });
-    solid.add(PRISM, roof, { y: high + 0.35, z: -deep / 2, ry: Math.PI / 2, sx: deep - 0.3, sy: roofHigh, sz: wide + 0.7 });
-  } else solid.add(PRISM, roof, { y: high, z: -deep / 2, sx: wide + 0.2, sy: roofHigh, sz: deep + 1 });
+  const endOn = rand() < 0.4;
+  const roofHigh = endOn ? wide * 0.55 : 2.6;
+  if (endOn) {
+    solid.push(0, 0, -deep / 2, Math.PI / 2);
+    gable(solid, roof, { w: deep, d: wide, h: roofHigh, y: high, over: 0.25, eaves: 0.12, trim: '#f3ecdd', wall });
+    solid.pop();
+  } else gable(solid, roof, { w: wide, d: deep, h: roofHigh, y: high, z: -deep / 2, over: 0.06, eaves: 0.55, wall });
   solid.add(BOX, '#8d6a58', { x: wide * 0.28, y: high + roofHigh * 0.3, z: -deep * 0.6, sx: 0.8, sy: 2.6, sz: 0.8 });
 
   const cols = wide > 8 ? 3 : 2;
@@ -75,6 +78,6 @@ export function house(h: Houses, rand: () => number, dusk: boolean, { wide, deep
 export function hillHouse({ solid }: Houses, rand: () => number) {
   const [wide, high, deep] = [7 + rand() * 3, 6 + rand() * 6, 8];
   solid.add(BOX, pick(rand, TOWN_WALLS), { y: -3, sx: wide, sy: high + 3, sz: deep });
-  solid.add(PRISM, pick(rand, ROOFS), { y: high, sx: wide + 0.4, sy: 2.8, sz: deep + 1 });
+  gable(solid, pick(rand, ROOFS), { w: wide, d: deep, h: 2.8, y: high, over: 0.2, eaves: 0.5, wall: '#d9c6a4' });
   for (let y = 1.4; y < high - 1; y += 2.9) for (const x of [-wide * 0.25, wide * 0.25]) solid.add(BOX, '#4d5c70', { x, y, z: deep / 2, sx: 1, sy: 1.4, sz: 0.12 });
 }

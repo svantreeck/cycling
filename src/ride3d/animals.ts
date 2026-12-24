@@ -1,0 +1,185 @@
+/** The cows, horses and deer beside the road, standing or with their heads down to graze. */
+import * as THREE from 'three';
+import { BLOB, CONE4, CONE8, cyl, shade, type Col, type Kit, type Paint } from './kit';
+import { loft, v } from './riderParts';
+
+const TUBE = cyl(5, 0.36);
+
+/** a point along a body, neck or tail: height, how far forward, and half its width and depth there (m) */
+type Step = [y: number, z: number, w: number, h: number];
+/** a point down a leg: height, how far forward of its top, and how thick */
+type LegStep = [y: number, z: number, r: number];
+
+interface Build {
+  /** tail to chest */
+  body: Step[];
+  /** shoulders to the back of the head, held up or down to the grass */
+  neck: { up: Step[]; down: Step[] };
+  /** how far the head tips forward, up or down */
+  tilt: { up: number; down: number };
+  /** from the back of the head to the nose: how far along, and half its width and depth */
+  head: [z: number, w: number, h: number][];
+  legs: { x: number; front: number; back: number; fore: LegStep[]; hind: LegStep[] };
+  /** where the tail starts, and its shape */
+  tail: Step[];
+}
+
+const COW: Build = {
+  body: [[1.3, -1, 0.1, 0.12], [1.23, -0.93, 0.32, 0.33], [1.14, -0.62, 0.43, 0.45], [1.07, -0.32, 0.49, 0.51], [1.04, -0.05, 0.5, 0.54], [1.06, 0.3, 0.47, 0.52], [1.12, 0.66, 0.37, 0.46], [1.19, 0.95, 0.2, 0.27]],
+  neck: { up: [[1.2, 0.7, 0.27, 0.39], [1.33, 0.95, 0.2, 0.29], [1.45, 1.14, 0.15, 0.2]], down: [[1.16, 0.7, 0.27, 0.38], [0.98, 0.98, 0.2, 0.29], [0.76, 1.18, 0.15, 0.2]] },
+  tilt: { up: 0.55, down: 1.15 },
+  head: [[-0.08, 0.09, 0.1], [0.06, 0.16, 0.165], [0.2, 0.155, 0.155], [0.4, 0.11, 0.115], [0.5, 0.13, 0.115], [0.57, 0.08, 0.07]],
+  legs: {
+    x: 0.25,
+    front: 0.68,
+    back: -0.72,
+    fore: [[1.02, 0, 0.15], [0.64, 0.01, 0.09], [0.52, 0.02, 0.085], [0.2, 0, 0.06], [0.1, 0.01, 0.08], [0, 0.03, 0.09]],
+    hind: [[1.08, -0.02, 0.22], [0.76, 0.04, 0.14], [0.52, -0.1, 0.08], [0.22, -0.06, 0.06], [0.1, -0.04, 0.08], [0, -0.02, 0.09]],
+  },
+  tail: [[1.36, -0.96, 0.035, 0.035], [1.2, -1.06, 0.03, 0.03], [0.76, -1.08, 0.025, 0.025], [0.62, -1.08, 0.06, 0.06], [0.42, -1.07, 0.02, 0.02]],
+};
+const HORSE: Build = {
+  body: [[1.42, -0.92, 0.08, 0.1], [1.37, -0.85, 0.22, 0.24], [1.31, -0.6, 0.3, 0.33], [1.25, -0.2, 0.31, 0.33], [1.24, 0.2, 0.29, 0.35], [1.3, 0.56, 0.25, 0.37], [1.36, 0.82, 0.14, 0.22]],
+  neck: { up: [[1.38, 0.52, 0.19, 0.36], [1.63, 0.8, 0.125, 0.25], [1.87, 1, 0.095, 0.17], [2.03, 1.13, 0.08, 0.12]], down: [[1.32, 0.58, 0.19, 0.34], [1.15, 0.98, 0.125, 0.24], [0.94, 1.25, 0.095, 0.17], [0.76, 1.42, 0.08, 0.12]] },
+  tilt: { up: 0.85, down: 1.25 },
+  head: [[-0.07, 0.06, 0.08], [0.04, 0.1, 0.14], [0.18, 0.105, 0.15], [0.42, 0.07, 0.09], [0.6, 0.078, 0.082], [0.69, 0.05, 0.05]],
+  legs: {
+    x: 0.17,
+    front: 0.6,
+    back: -0.62,
+    fore: [[1.18, 0, 0.14], [0.74, 0.01, 0.075], [0.62, 0.015, 0.07], [0.28, 0, 0.045], [0.15, 0.01, 0.055], [0.08, 0.03, 0.062], [0, 0.05, 0.08]],
+    hind: [[1.24, 0, 0.22], [0.88, 0.05, 0.13], [0.63, -0.1, 0.066], [0.28, -0.06, 0.046], [0.15, -0.04, 0.056], [0.08, -0.02, 0.062], [0, 0, 0.08]],
+  },
+  tail: [[1.46, -0.88, 0.04, 0.04], [1.38, -1.02, 0.06, 0.06], [1.02, -1.12, 0.085, 0.08], [0.66, -1.1, 0.07, 0.07], [0.42, -1.06, 0.015, 0.015]],
+};
+const DEER: Build = {
+  body: [[1.16, -0.6, 0.06, 0.08], [1.13, -0.54, 0.15, 0.17], [1.09, -0.36, 0.2, 0.23], [1.05, -0.05, 0.2, 0.23], [1.07, 0.24, 0.18, 0.24], [1.12, 0.44, 0.13, 0.2], [1.17, 0.56, 0.07, 0.1]],
+  neck: { up: [[1.16, 0.34, 0.12, 0.21], [1.37, 0.52, 0.075, 0.13], [1.59, 0.62, 0.055, 0.085]], down: [[1.1, 0.4, 0.12, 0.19], [0.86, 0.7, 0.075, 0.13], [0.56, 0.86, 0.055, 0.085]] },
+  tilt: { up: 0.35, down: 1.2 },
+  head: [[-0.06, 0.05, 0.06], [0.04, 0.085, 0.1], [0.14, 0.08, 0.09], [0.3, 0.045, 0.055], [0.39, 0.045, 0.045], [0.43, 0.02, 0.02]],
+  legs: {
+    x: 0.105,
+    front: 0.36,
+    back: -0.4,
+    fore: [[1, 0, 0.095], [0.6, 0.01, 0.05], [0.52, 0.015, 0.046], [0.22, 0, 0.03], [0.08, 0.01, 0.036], [0, 0.025, 0.044]],
+    hind: [[1.04, 0, 0.16], [0.76, 0.04, 0.09], [0.54, -0.09, 0.046], [0.24, -0.05, 0.032], [0.08, -0.03, 0.038], [0, -0.01, 0.044]],
+  },
+  tail: [[1.2, -0.58, 0.05, 0.04], [1.08, -0.66, 0.06, 0.045], [0.96, -0.67, 0.01, 0.01]],
+};
+
+export interface Beast {
+  /** how big it is next to life size; the young are smaller */
+  s: number;
+  coat: Col;
+  /** its second color: a cow's patches, a horse's mane and tail */
+  dark?: Col;
+  /** patches of its second color */
+  patched?: boolean;
+  /** white feet */
+  socks?: boolean;
+  /** a cow's horns, or a stag's antlers */
+  horns?: boolean;
+  graze?: boolean;
+}
+
+/** a rounded shape along a row of steps, up the middle or `x` to the side */
+function along(steps: Step[], seg: number, x = 0) {
+  return loft(
+    steps.map(([y, z, w, h], i) => {
+      const [a, b] = [steps[Math.max(0, i - 1)], steps[Math.min(steps.length - 1, i + 1)]];
+      const d = new THREE.Vector2(b[1] - a[1], b[0] - a[0]).normalize();
+      return { c: v(x, y, z), a: v(w, 0, 0), b: v(0, d.x * h, -d.y * h) };
+    }),
+    { seg },
+  );
+}
+
+/** round spots of a second color, scattered over a body */
+function patches(coat: Col, dark: Col, rand: () => number): Paint {
+  const spots = Array.from({ length: 5 }, () => [(rand() < 0.5 ? -1 : 1) * 0.4, 1.05 + rand() * 0.4, rand() * 1.9 - 0.95, 0.26 + rand() * 0.2]);
+  return (x, y, z) => (spots.some(([a, b, c, r]) => Math.hypot(x - a, y - b, z - c) < r) ? dark : coat);
+}
+
+/** What every kind has: a body, a neck and a head, legs and a tail. Leaves the kit's frame at the head, for `more`. */
+function build(k: Kit, b: Build, o: Beast, paint: Record<'body' | 'neck' | 'head' | 'legs' | 'tail', Paint>, rand: () => number, more: () => void) {
+  const pose = o.graze ? 'down' : 'up';
+  const S = { sx: o.s, sy: o.s, sz: o.s };
+  k.add(along(b.body, 9), paint.body, S);
+  const neck = b.neck[pose];
+  k.add(along(neck, 7), paint.neck, S);
+  k.add(along(b.tail, 5), paint.tail, S);
+  for (const side of [-1, 1])
+    for (const [z, leg] of [[b.legs.front, b.legs.fore], [b.legs.back, b.legs.hind]] as const) {
+      // each foot a little ahead or behind, as they stand
+      const step = (rand() - 0.5) * 0.24;
+      const top = leg[0][0];
+      k.add(along(leg.map(([y, dz, r]) => [y, z + dz + step * (1 - y / top), r, r]), 5, side * b.legs.x), paint.legs, S);
+    }
+  const [y, z] = neck[neck.length - 1];
+  k.push(0, y * o.s, z * o.s, o.graze ? 0 : (rand() - 0.5) * 0.9, b.tilt[pose]);
+  k.add(along(b.head.map(([dz, w, h]) => [0, dz, w, h]), 7), paint.head, S);
+  more();
+  k.pop();
+}
+
+/** Something on the head, given in life-size meters. */
+const onHead = (k: Kit, s: number) => ({
+  add: (geo: THREE.BufferGeometry, c: Col, x: number, y: number, z: number, size: [number, number, number], rx = 0, rz = 0) =>
+    k.add(geo, c, { x: x * s, y: y * s, z: z * s, sx: size[0] * s, sy: size[1] * s, sz: size[2] * s, rx, rz }),
+  branch: (c: Col, r: number, ...pts: [number, number, number][]) => {
+    for (let i = 1; i < pts.length; i++) k.tube(TUBE, c, v(...pts[i - 1]).multiplyScalar(s), v(...pts[i]).multiplyScalar(s), r * 2 * s);
+  },
+});
+
+const HOOF = '#2b2523';
+const hooves = (leg: Col, from: number, sock?: Col): Paint => (_x, y) => (y < from ? HOOF : sock && y < 0.34 ? sock : leg);
+
+export function cow(k: Kit, o: Beast, rand: () => number) {
+  const spots = o.patched && o.dark ? patches(o.coat, o.dark, rand) : o.coat;
+  const face = o.patched ? o.dark! : shade(o.coat, 0.82);
+  build(k, COW, o, { body: spots, neck: o.patched ? o.dark! : o.coat, head: (_x, _y, z) => (z > 0.42 ? '#d9a79a' : face), legs: hooves(o.coat, 0.09), tail: (_x, y) => (y < 0.7 ? HOOF : o.coat) }, rand, () => {
+    const h = onHead(k, o.s);
+    for (const side of [-1, 1]) {
+      h.add(CONE4, face, side * 0.14, 0.05, 0, [0.1, 0.24, 0.05], 0, -side * 1.75);
+      if (o.horns) h.branch('#e6dcc4', 0.024, [side * 0.09, 0.13, 0], [side * 0.22, 0.2, 0], [side * 0.25, 0.32, 0.03]);
+    }
+  });
+  k.add(BLOB, '#e0a79c', { y: 0.7 * o.s, z: -0.5 * o.s, sx: 0.34 * o.s, sy: 0.26 * o.s, sz: 0.4 * o.s });
+}
+
+export function horse(k: Kit, o: Beast, rand: () => number) {
+  const dark = o.dark ?? shade(o.coat, 0.4);
+  const body = o.patched ? patches(o.coat, dark, rand) : o.coat;
+  const lower = o.socks ? '#f2ede4' : shade(o.coat, 0.6);
+  build(k, HORSE, o, { body, neck: o.coat, head: (_x, _y, z) => (z > 0.55 ? shade(o.coat, 0.55) : o.coat), legs: hooves(o.coat, 0.08, lower), tail: dark }, rand, () => {
+    const h = onHead(k, o.s);
+    for (const side of [-1, 1]) h.add(CONE4, o.coat, side * 0.055, 0.11, 0.0, [0.07, 0.17, 0.05], -0.5, -side * 0.15);
+    // the forelock
+    h.add(CONE8, dark, 0, 0.155, 0.2, [0.09, 0.22, 0.06], -1.75);
+  });
+  // the mane, along the top of the neck
+  const neck = HORSE.neck[o.graze ? 'down' : 'up'];
+  const crest = neck.map(([y, z, , h], i): Step => {
+    const [a, b] = [neck[Math.max(0, i - 1)], neck[Math.min(neck.length - 1, i + 1)]];
+    const d = new THREE.Vector2(b[1] - a[1], b[0] - a[0]).normalize();
+    return [y + d.x * h * 0.96, z - d.y * h * 0.96, 0.035, i ? 0.11 : 0.05];
+  });
+  k.add(along(crest, 5), dark, { sx: o.s, sy: o.s, sz: o.s });
+}
+
+export function deer(k: Kit, o: Beast, rand: () => number) {
+  const pale = '#e9dcc4';
+  const body: Paint = (_x, y, z) => (z < -0.53 ? pale : y < 0.9 ? shade(o.coat, 1.35) : o.coat);
+  build(k, DEER, o, { body, neck: (_x, y, z) => (z > 0.6 && y > 1.2 ? shade(o.coat, 1.25) : o.coat), head: (_x, _y, z) => (z > 0.37 ? HOOF : shade(o.coat, 0.92)), legs: hooves(shade(o.coat, 0.88), 0.06), tail: pale }, rand, () => {
+    const h = onHead(k, o.s);
+    for (const side of [-1, 1]) {
+      h.add(CONE4, shade(o.coat, 0.85), side * 0.07, 0.05, -0.02, [0.1, 0.23, 0.05], -0.35, -side * 1);
+      if (!o.horns) continue;
+      const beam: [number, number, number][] = [[side * 0.045, 0.08, 0], [side * 0.17, 0.3, -0.16], [side * 0.36, 0.54, -0.12], [side * 0.38, 0.78, 0.06]];
+      h.branch('#d9c9a8', 0.022, ...beam);
+      h.branch('#d9c9a8', 0.017, beam[1], [side * 0.18, 0.44, 0.08]);
+      h.branch('#d9c9a8', 0.017, beam[2], [side * 0.34, 0.74, -0.24]);
+      h.branch('#d9c9a8', 0.015, beam[0], [side * 0.07, 0.2, 0.15]);
+    }
+  });
+}

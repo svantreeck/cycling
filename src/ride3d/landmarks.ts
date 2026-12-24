@@ -10,7 +10,10 @@
  */
 import * as THREE from 'three';
 import { lapPos, routeAt, segmentsOf, type Route, type RouteId } from '../game/routes';
-import { BLOB, BOX, CONE4, CONE8, cyl, CYL12, CYL8, DOME, Kit, LEAFY, pick, PRISM, rng, ROCK, WHEEL, Y, type Col, type Xf } from './kit';
+import { cow, deer, horse, type Beast } from './animals';
+import { FRUITS, lavender, orchard, sunflowers, tulips, vines } from './fields';
+import { BLOOMS, house, type HouseSpec } from './houses';
+import { BLOB, BOX, CONE4, CONE8, cyl, CYL12, CYL8, DOME, Kit, LEAFY, pick, PRISM, rng, ROCK, shade, SLAB, WHEEL, Y, type Col } from './kit';
 import { crowdZones, planBalloons, SCENERY, type Placed, avenueSpots, POPLAR_R } from './landmarkPlan';
 import { lively } from './effects';
 import type { Steps } from './steps';
@@ -18,14 +21,20 @@ import { fineShadow } from './sunShadow';
 import { wallSide } from './lake/wall';
 import { gatesFor, POST_CLEAR_M, POST_M, TIMBER } from './signs';
 import { asLight } from './lights';
-import { DIP_FULL_M, POND_SHORE_M, type Terrain } from './terrain';
+import { DIP_FULL_M, gridHeightAt, POND_SHORE_M, type Terrain, type TerrainGrid } from './terrain';
 import type { Reflections } from './reflections';
 import { waterMaterial, waterSurface } from './water';
+import { gable, spire, type Roof } from './roofs';
+import { abbey, block, castle } from './stonework';
 import { TALL_M, Weebles, WIDE } from './weeble';
 
 interface Look {
   walls: string[];
-  roofs: string[];
+  roofs: Roof[];
+  /** doors and shutters */
+  accents: string[];
+  /** a timber frame on some of the cottages */
+  beams?: string;
   /** a windmill's tower */
   mill: string;
   stone: string;
@@ -33,11 +42,63 @@ interface Look {
 }
 
 const LOOKS: Record<RouteId, Look> = {
-  valley: { walls: ['#efe6d2', '#e8d7b5', '#f3efe6', '#d9c3a0'], roofs: ['#a4503a', '#8e4433', '#5b5f6e', '#b5653f'], mill: '#ece6d6', stone: '#9c9384', wood: '#6b4a33' },
-  rolling: { walls: ['#ece4d4', '#d6c6a8', '#c9b48c', '#e6dccb'], roofs: ['#a88a52', '#8f7444', '#5b5f6e', '#9b7d48'], mill: '#a8553a', stone: '#a29a8a', wood: '#6b4a33' },
-  emberwood: { walls: ['#7a5236', '#8a6040', '#6b4a33', '#9a7250'], roofs: ['#3f3a3a', '#4b3b33', '#2f4a3a', '#5a3a2e'], mill: '#8a6040', stone: '#857c70', wood: '#5a3d2a' },
-  lake: { walls: ['#efe2c8', '#e6b98a', '#e9d3a8', '#d9a08a'], roofs: ['#b0563a', '#9c4a34', '#c06a44', '#a4503a'], mill: '#ece6d6', stone: '#a39c90', wood: '#6b4a33' },
+  valley: {
+    walls: ['#efe6d2', '#e8d7b5', '#f3efe6', '#d9c3a0'],
+    roofs: [
+      { of: 'clay', color: '#b0533a' },
+      { of: 'clay', color: '#964835' },
+      { of: 'asphalt', color: '#5b5f6e' },
+      { of: 'shake', color: '#8a7054' },
+    ],
+    accents: ['#2f6a5a', '#8a3b2f', '#34567f', '#6b4a33'],
+    mill: '#ece6d6',
+    stone: '#9c9384',
+    wood: '#6b4a33',
+  },
+  rolling: {
+    walls: ['#ece4d4', '#d6c6a8', '#c9b48c', '#e6dccb'],
+    roofs: [
+      { of: 'thatch', color: '#b89a5c' },
+      { of: 'thatch', color: '#a3885a' },
+      { of: 'slate', color: '#5f6577' },
+      { of: 'shake', color: '#86694c' },
+    ],
+    accents: ['#3b2a22', '#2f5a3c', '#7a3a2c', '#3f4f6a'],
+    beams: '#4a3527',
+    mill: '#a8553a',
+    stone: '#a29a8a',
+    wood: '#6b4a33',
+  },
+  emberwood: {
+    walls: ['#7a5236', '#8a6040', '#6b4a33', '#9a7250'],
+    roofs: [
+      { of: 'shake', color: '#6b5444' },
+      { of: 'shake', color: '#574539' },
+      { of: 'asphalt', color: '#37543f' },
+      { of: 'metal', color: '#7a4032' },
+    ],
+    accents: ['#8a2f26', '#2f4a3a', '#c08a3a', '#3b2a22'],
+    mill: '#8a6040',
+    stone: '#857c70',
+    wood: '#5a3d2a',
+  },
+  lake: {
+    walls: ['#efe2c8', '#e6b98a', '#e9d3a8', '#d9a08a'],
+    roofs: [
+      { of: 'clay', color: '#b9603f' },
+      { of: 'clay', color: '#a35038' },
+      { of: 'clay', color: '#c47049' },
+      { of: 'slate', color: '#666c7a' },
+    ],
+    accents: ['#2c6f73', '#3f6b45', '#34567f', '#8a4a2f'],
+    mill: '#ece6d6',
+    stone: '#a39c90',
+    wood: '#6b4a33',
+  },
 };
+/** churches, chapels and towers */
+const SLATE: Roof = { of: 'slate', color: '#5b6274' };
+const TIN: Roof = { of: 'metal', color: '#8b939b' };
 
 const SHIRTS = ['#e74c3c', '#f1c40f', '#3498db', '#2ecc71', '#ffffff', '#e67e22', '#9b59b6', '#1abc9c', '#ff6f91', '#34495e'];
 const PENNANTS = ['#e74c3c', '#f1c40f', '#3498db', '#2ecc71', '#ffffff', '#e67e22'];
@@ -50,25 +111,6 @@ const BALLOONS: [string, string][] = [
   ['#e67e22', '#2c3e50'],
   ['#ff6f91', '#ffffff'],
 ];
-
-/** a four-legged animal's proportions (m, before scaling by s) and colors */
-interface Beast {
-  s: number;
-  len: number;
-  w: number;
-  h: number;
-  leg: number;
-  neck: number;
-  /** width, height, length */
-  head: [number, number, number];
-  coat: Col;
-  legs?: Col;
-  face?: Col;
-  tail?: Col;
-  patches?: Col;
-  antlers?: boolean;
-  graze?: boolean;
-}
 
 /** up to n spots in a hx × hz box round the center, at least `gap` apart */
 function scatter(rand: () => number, n: number, hx: number, hz: number, gap: number) {
@@ -84,6 +126,7 @@ function scatter(rand: () => number, n: number, hx: number, hz: number, gap: num
 export interface LandmarkOpts {
   route: Route;
   terrain: Terrain;
+  grid: TerrainGrid;
   plan: Placed[];
   dusk: boolean;
   low: boolean;
@@ -125,7 +168,7 @@ export class Landmarks {
       village: (k, g, p, r) => this.village(k, g, p, r),
       pond: (k, _g, p, r, grp) => this.pond(k, p, r, grp),
       turbine: (k, g, p, r, grp) => this.turbine(k, g, p, r, grp),
-      castle: (k, g, p, r) => this.castle(k, g, p, r),
+      castle: (k, g, p, r) => castle(this.site(k, g, p, r)),
       stones: (k, _g, p, r) => this.stones(k, p, r),
       boulders: (k, _g, p, r) => this.boulders(k, p, r),
       lookout: (k, g, p) => this.lookout(k, g, p),
@@ -139,7 +182,7 @@ export class Landmarks {
       vineyard: (k, g, p, r) => this.vineyard(k, g, p, r),
       cafe: (k, g, p, r) => this.cafe(k, g, p, r),
       chapel: (k, g, p, r) => this.chapel(k, g, p, r),
-      abbey: (k, _g, p, r) => this.abbey(k, p, r),
+      abbey: (k, g, p, r) => abbey(this.site(k, g, p, r)),
       observatory: (k, g, p, r, grp) => this.observatory(k, g, p, r, grp),
       campsite: (k, g, p, r, grp) => this.campsite(k, g, p, r, grp),
       sawmill: (k, g, p, r) => this.sawmill(k, g, p, r),
@@ -183,7 +226,8 @@ export class Landmarks {
   private addKits(parent: THREE.Object3D, solid: Kit, glow?: Kit) {
     const s = solid.build(this.solid);
     if (s) {
-      s.castShadow = !this.o.low;
+      // and its roofs, which hang from it
+      s.traverse((m) => (m.castShadow = !this.o.low));
       parent.add(s);
     }
     const g = glow?.build(this.glowMat);
@@ -193,12 +237,12 @@ export class Landmarks {
 
   // ------------------------------------------------------------ ground
 
-  /** ground height under a landmark's local point, in its own (scaled) coordinates, which start at its lowest ground */
+  /** height of the ground as it's drawn under a landmark's local point, in its own (scaled) coordinates, which start at its lowest ground */
   private ground(p: Placed, lx: number, lz: number) {
     const S = SCALE[p.kind];
     const c = Math.cos(p.rot);
     const s = Math.sin(p.rot);
-    return (this.o.terrain.heightAt(p.x + (lx * c + lz * s) * S, p.z + (-lx * s + lz * c) * S) - p.y) / S;
+    return (gridHeightAt(this.o.grid, p.x + (lx * c + lz * s) * S, p.z + (-lx * s + lz * c) * S) - p.y) / S;
   }
 
   /** the lowest ground under a w×d footprint centered on (lx, lz), turned by ry */
@@ -229,75 +273,152 @@ export class Landmarks {
   }
 
   // ------------------------------------------------------------ buildings
-
-  /**
-   * A house: walls on a stone footing (deep enough for a slope), a gable roof along its width, lit windows and a door
-   * on the front (+z), and maybe a chimney that smokes.
-   */
-  private house(
-    k: Kit,
-    g: Kit,
-    p: Placed,
-    lx: number,
-    lz: number,
-    o: { w: number; d: number; h: number; ry?: number; wall: Col; roof: Col; roofH?: number; chimney?: boolean; smoke?: boolean; door?: boolean },
-  ) {
+  /** A house on the lowest ground under it, facing ry (houses.ts builds it), with smoke from its chimney if it has a fire lit. */
+  private house(k: Kit, g: Kit, p: Placed, lx: number, lz: number, o: Omit<HouseSpec, 'stone' | 'window' | 'roofH'> & { ry?: number; roofH?: number; smoke?: boolean }) {
     const ry = o.ry ?? 0;
     const y0 = this.base(p, lx, lz, o.w + 1, o.d + 1, ry);
-    const roofH = o.roofH ?? o.d * 0.55;
-    k.push(lx, y0, lz, ry);
-    g.push(lx, y0, lz, ry);
-    k.add(BOX, this.look.stone, { y: -4, sx: o.w + 0.3, sy: 4.4, sz: o.d + 0.3 });
-    k.add(BOX, o.wall, { y: 0.4, sx: o.w, sy: o.h, sz: o.d });
-    k.add(PRISM, o.roof, { y: 0.4 + o.h, sx: o.w + 0.7, sy: roofH, sz: o.d + 0.8 });
-    // gable ends, in the wall color, so the roof's triangles aren't hollow-looking
-    k.add(PRISM, o.wall, { y: 0.4 + o.h - 0.01, sx: o.w - 0.02, sy: roofH * 0.97, sz: o.d - 0.02 });
-    const wy = 0.4 + o.h * 0.55;
-    const n = Math.max(1, Math.floor(o.w / 2.6));
-    for (let i = 0; i < n; i++) {
-      const x = -o.w / 2 + (o.w / n) * (i + 0.5);
-      if (o.door !== false && i === Math.floor(n / 2)) {
-        k.add(BOX, '#3b2a22', { x, y: 0.4, z: o.d / 2, sx: 1, sy: Math.min(2.1, o.h * 0.6), sz: 0.12 });
-        continue;
-      }
-      g.add(BOX, this.window, { x, y: wy - 0.45, z: o.d / 2 + 0.02, sx: 0.8, sy: 0.9, sz: 0.06 });
-      g.add(BOX, this.window, { x, y: wy - 0.45, z: -o.d / 2 - 0.02, sx: 0.8, sy: 0.9, sz: 0.06 });
-    }
-    g.add(BOX, this.window, { x: o.w / 2 + 0.02, y: wy - 0.45, sx: 0.06, sy: 0.9, sz: 0.8 });
-    if (o.chimney) {
-      const cx = o.w * 0.28;
-      const top = 0.4 + o.h + roofH * 0.9 + 0.6;
-      k.add(BOX, this.look.stone, { x: cx, y: 0.4 + o.h, z: -o.d * 0.12, sx: 0.7, sy: top - 0.4 - o.h, sz: 0.7 });
-      if (o.smoke) this.emitters.push(k.point(cx, top, -o.d * 0.12));
-    }
-    k.pop();
-    g.pop();
+    for (const kit of [k, g]) kit.push(lx, y0, lz, ry);
+    // its own luck, so that its details don't move what's placed after it
+    const top = house(k, g, { ...o, roofH: o.roofH ?? o.d * 0.55, stone: this.look.stone, window: this.window }, rng(Math.round(p.seed + lx * 31 + lz * 17)));
+    if (top && o.smoke) this.emitters.push(k.point(top.x, top.y, top.z));
+    for (const kit of [k, g]) kit.pop();
   }
 
+  /** what's needed to build on uneven ground */
+  private site(k: Kit, g: Kit, p: Placed, rand: () => number) {
+    return { k, g, rand, glow: this.window, ground: (x: number, z: number) => this.ground(p, x, z), base: (x: number, z: number, w: number) => this.base(p, x, z, w, w) };
+  }
+
+  /**
+   * A front garden: stepping stones from the door, bushes and flowers under the windows, and a picket fence or a hedge
+   * along the front. The house is w × d at (lx, lz), facing ry.
+   */
+  private garden(k: Kit, p: Placed, lx: number, lz: number, ry: number, w: number, d: number, seed: number) {
+    const rand = rng(Math.round(p.seed + seed * 97));
+    const [c, s] = [Math.cos(ry), Math.sin(ry)];
+    const at = (x: number, z: number, draw: (y: number) => void) => {
+      const [gx, gz] = [lx + x * c + z * s, lz - x * s + z * c];
+      k.push(gx, this.ground(p, gx, gz), gz, ry);
+      draw(0);
+      k.pop();
+    };
+    const n = Math.max(1, Math.floor(w / 2.6));
+    const door = -w / 2 + (w / n) * (Math.floor(n / 2) + 0.5);
+    const deep = 3.4;
+    for (let i = 0; i < 4; i++) at(door + (rand() - 0.5) * 0.3, d / 2 + 1.1 + i * 0.85, () => k.add(CYL8, shade(this.look.stone, 1.1), { y: -0.05, ry: rand() * 3, sx: 0.95, sy: 0.12, sz: 0.62 }));
+    const bloom = pick(rand, BLOOMS);
+    for (let x = -w / 2 + 0.4; x < w / 2; x += 0.85) {
+      if (Math.abs(x - door) < 1.1) continue;
+      at(x, d / 2 + 0.6, () => {
+        const size = 0.7 + rand() * 0.5;
+        k.add(ROCK, pick(rand, ['#4f7d3a', '#5d8b44', '#3f6e35']), { y: size * 0.3, ry: rand() * 3, sx: size, sy: size, sz: size * 0.8 });
+        for (let i = 0; i < 3; i++) k.add(ROCK, bloom, { x: (rand() - 0.5) * size * 0.8, y: size * (0.5 + rand() * 0.25), z: size * (0.1 + rand() * 0.25), sx: 0.2, sy: 0.2, sz: 0.2 });
+      });
+    }
+    const hedge = rand() < 0.4;
+    const step = hedge ? 0.9 : 0.42;
+    for (const side of [0, -1, 1]) {
+      const long = side ? deep : w + 0.8;
+      for (let u = step / 2; u < long; u += step) {
+        const [x, z] = side ? [side * (w / 2 + 0.4), d / 2 + deep - u] : [-w / 2 - 0.4 + u, d / 2 + deep];
+        if (!side && Math.abs(x - door) < 0.75) continue;
+        if (hedge) at(x, z, () => k.add(ROCK, pick(rand, ['#3f6e35', '#477a3a']), { y: 0.32, ry: rand() * 3, sx: 1.25, sy: 1.05, sz: 1.15 }));
+        else at(x, z, () => {
+          k.add(BOX, '#f1ece0', { y: -0.25, sx: 0.15, sy: 1.05, sz: 0.15 });
+          for (const h of [0.25, 0.58]) k.add(BOX, '#f1ece0', { y: h, sx: side ? 0.05 : step + 0.04, sy: 0.08, sz: side ? step + 0.04 : 0.05 });
+        });
+      }
+    }
+  }
   private farm(k: Kit, g: Kit, p: Placed, rand: () => number) {
     const L = this.look;
-    // the barn, with white X-braced doors
-    this.house(k, g, p, -8, -5, { w: 12, d: 8, h: 5, wall: '#9e3b2f', roof: '#4a3530', roofH: 4.2, door: false });
+    // the barn, with white X-braced doors under a tin roof
+    this.house(k, g, p, -8, -5, { w: 12, d: 8, h: 5, kind: 'barn', wall: '#9e3b2f', roof: TIN, roofH: 4.6, door: false });
     const by = this.base(p, -8, -5, 13, 9);
+    k.push(-8, by + 0.4, -0.86);
+    k.add(BOX, '#f2ede4', { sx: 4.1, sy: 3.9, sz: 0.1 });
     for (const s of [-1, 1]) {
-      const a = new THREE.Vector3(-8 + s * 1.6, by + 0.5, -0.9);
-      const b = new THREE.Vector3(-8 + s * 1.6 + 1.4 * -s, by + 3.6, -0.9);
-      k.add(BOX, '#3b2522', { x: -8 + s * 0.8, y: by + 0.4, z: -0.95, sx: 1.6, sy: 3.4, sz: 0.1 });
-      k.tube(BOX, '#f2ede4', a, b, 0.18);
+      const x = s * 0.92;
+      k.add(BOX, '#7e2f26', { x, y: 0.12, z: 0.06, sx: 1.72, sy: 3.56, sz: 0.1 });
+      for (const y of [0.2, 1.8, 3.5]) k.add(BOX, '#f2ede4', { x, y, z: 0.1, sx: 1.72, sy: 0.16, sz: 0.1 });
+      for (const [a, b] of [[0.3, 1.85], [1.95, 3.5]]) k.tube(BOX, '#f2ede4', new THREE.Vector3(x - s * 0.78, a, 0.15), new THREE.Vector3(x + s * 0.78, b, 0.15), 0.12);
     }
-    this.house(k, g, p, 10, 4, { w: 8, d: 6, h: 4.4, wall: pick(rand, L.walls), roof: pick(rand, L.roofs), chimney: true, smoke: true, ry: -0.2 });
-    // a silo with a domed cap
+    // a cupola on the ridge, with a weathercock
+    k.add(BOX, '#f2ede4', { y: 9.1, z: -4.14, sx: 1.5, sy: 1.6, sz: 1.5 });
+    for (const y of [9.7, 10, 10.3]) k.add(BOX, '#6f7780', { y, z: -4.14, sx: 1.1, sy: 0.12, sz: 1.56 });
+    spire(k, TIN, { wide: 2, h: 1.1, sides: 4, y: 10.7, z: -4.14 });
+    k.add(BOX, '#2b2e36', { y: 11.7, z: -4.14, sx: 0.07, sy: 1.2, sz: 0.07 });
+    k.add(BOX, '#2b2e36', { y: 12.4, z: -4.14, ry: 0.5, sx: 0.9, sy: 0.08, sz: 0.08 });
+    k.add(CONE4, '#2b2e36', { y: 12.5, z: -4.14, ry: 0.5, sx: 0.5, sy: 0.5, sz: 0.06 });
+    k.pop();
+    this.house(k, g, p, 10, 4, { w: 8, d: 6, h: 4.4, wall: pick(rand, L.walls), roof: pick(rand, L.roofs), accent: L.accents[0], chimney: true, smoke: true, ry: -0.2 });
+    this.garden(k, p, 10, 4, -0.2, 8, 6, 1);
+    // a silo with a domed cap, hoops round it and a ladder up its side
     const sy = this.ground(p, -18, -8) - 1;
-    k.add(CYL12, '#b8c2c8', { x: -18, y: sy, z: -8, sx: 4.2, sy: 12, sz: 4.2 });
-    k.add(new THREE.SphereGeometry(0.5, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), '#8e9aa2', { x: -18, y: sy + 12, z: -8, sx: 4.3, sy: 3, sz: 4.3 });
-    // round hay bales in the field behind
+    k.push(-18, sy, -8);
+    k.add(cyl(16), (_x, y) => (y > 0 ? '#b8c2c8' : '#a9b4ba'), { sx: 4.2, sy: 12, sz: 4.2 });
+    for (let y = 1.5; y < 12; y += 1.5) k.add(cyl(16), '#8e9aa2', { y, sx: 4.32, sy: 0.12, sz: 4.32 });
+    k.add(DOME, '#8e9aa2', { y: 12, sx: 4.4, sy: 3.4, sz: 4.4 });
+    k.push(0, 0, 0, 0.7);
+    for (const s of [-0.3, 0.3]) k.add(BOX, '#5f6970', { x: s, y: 1.6, z: 2.24, sx: 0.07, sy: 10.6, sz: 0.07 });
+    for (let y = 2; y < 12; y += 0.5) k.add(BOX, '#5f6970', { y, z: 2.24, sx: 0.6, sy: 0.05, sz: 0.05 });
+    k.pop();
+    k.pop();
+    // round hay bales in the field behind, wound tight
     for (let i = 0; i < 7; i++) {
       const x = 4 + rand() * 18;
       const z = -10 - rand() * 12;
-      k.add(CYL12, '#d9b45a', { x, y: this.ground(p, x, z) + 0.75, z, rz: Math.PI / 2, ry: rand() * 3, sx: 1.6, sy: 1.3, sz: 1.6 });
+      const turn = rand() * 3;
+      k.push(x, this.ground(p, x, z) + 0.75, z, turn);
+      k.add(CYL12, '#d9b45a', { x: 0.65, rz: Math.PI / 2, sx: 1.6, sy: 1.3, sz: 1.6 });
+      for (const [r, c] of [[1.2, '#c49b45'], [0.8, '#e2c06c'], [0.36, '#b98f3c']] as const) k.add(CYL12, c, { x: 0.68 + (1.2 - r) * 0.02, rz: Math.PI / 2, sx: r, sy: 1.36 + (1.2 - r) * 0.04, sz: r });
+      k.pop();
     }
     this.fence(k, p, -24, 18, 24, 18);
     this.fence(k, p, 24, 18, 24, -20);
+    this.tractor(k, p, -1.5, 5.5, 0.5);
+    // rows of vegetables beside the yard, and hens in it
+    for (let r = 0; r < 5; r++)
+      for (let z = 0; z < 7; z++) {
+        const [x, gz] = [-21 + r * 1.5, 4 + z * 1.4];
+        const y = this.ground(p, x, gz);
+        k.add(SLAB, '#6a4f38', { x, y, z: gz, sx: 1, sy: 0.24, sz: 1.42 });
+        k.add(ROCK, ['#6fa04a', '#8a3f6a', '#5d8b44', '#a9c25a', '#3f7a45'][r], { x, y: y + 0.26, z: gz, ry: z, sx: 0.72, sy: 0.55, sz: 0.72 });
+      }
+    for (let i = 0; i < 7; i++) {
+      const [x, z] = [-10 + rand() * 12, 8 + rand() * 7];
+      const c = pick(rand, ['#f4efe4', '#b5653a', '#8a4a2a']);
+      k.push(x, this.ground(p, x, z), z, rand() * 6);
+      k.add(BLOB, c, { y: 0.4, sx: 0.62, sy: 0.46, sz: 0.42 });
+      k.add(CONE4, c, { x: -0.24, y: 0.42, rz: 0.7, sx: 0.2, sy: 0.5, sz: 0.1 });
+      k.add(BOX, c, { x: 0.24, y: 0.46, rz: -0.2, sx: 0.17, sy: 0.38, sz: 0.17 });
+      k.add(BOX, '#cf3327', { x: 0.32, y: 0.82, sx: 0.16, sy: 0.12, sz: 0.05 });
+      k.add(BOX, '#e8a72e', { x: 0.42, y: 0.68, sx: 0.12, sy: 0.07, sz: 0.07 });
+      for (const s of [-0.08, 0.08]) k.add(BOX, '#e8a72e', { z: s, sx: 0.04, sy: 0.24, sz: 0.04 });
+      k.pop();
+    }
+  }
+
+  /** a tractor, its nose along +x before turning by ry */
+  private tractor(k: Kit, p: Placed, x: number, z: number, ry: number) {
+    k.push(x, this.base(p, x, z, 3.4, 2, ry), z, ry);
+    const red = '#c23a2a';
+    k.add(BOX, red, { x: 0.75, y: 0.75, sx: 1.9, sy: 0.75, sz: 0.8 });
+    k.add(BOX, '#e9e2d2', { x: 1.72, y: 0.8, sx: 0.06, sy: 0.6, sz: 0.62 });
+    k.add(BOX, '#2f3238', { x: -0.4, y: 0.6, sx: 1.4, sy: 0.4, sz: 0.7 });
+    k.add(BOX, '#2f3238', { x: -0.75, y: 1.15, sx: 0.5, sy: 0.14, sz: 0.55 });
+    k.add(BOX, '#2f3238', { x: -1, y: 1.2, rz: 0.12, sx: 0.1, sy: 0.5, sz: 0.55 });
+    k.add(CYL8, '#2f3238', { x: 1.1, y: 1.5, z: 0.2, sx: 0.12, sy: 0.9, sz: 0.12 });
+    k.tube(BOX, '#2f3238', new THREE.Vector3(-0.1, 1.35, 0), new THREE.Vector3(-0.32, 1.75, 0), 0.07);
+    k.add(CYL12, '#2f3238', { x: -0.33, y: 1.74, rz: 0.5, sx: 0.5, sy: 0.05, sz: 0.5 });
+    for (const e of [-1, 1]) {
+      k.add(BOX, red, { x: -0.7, y: 1.5, z: e * 0.72, sx: 1.2, sy: 0.08, sz: 0.4 });
+      for (const [wx, r, wide] of [[-0.7, 0.78, 0.42], [1.35, 0.42, 0.26]]) {
+        k.add(new THREE.CylinderGeometry(r, r, wide, 14).rotateX(Math.PI / 2), '#26272b', { x: wx, y: r, z: e * 0.78 });
+        k.add(new THREE.CylinderGeometry(r * 0.52, r * 0.52, wide + 0.05, 10).rotateX(Math.PI / 2), '#e2b13a', { x: wx, y: r, z: e * 0.78 });
+      }
+    }
+    k.pop();
   }
 
   /** a post-and-rail fence along a line, following the ground */
@@ -321,7 +442,7 @@ export class Landmarks {
     const H = 11 + rand() * 2;
     k.add(CYL8, this.look.stone, { y: y - 3, sx: 7.4, sy: 4, sz: 7.4 });
     k.add(cyl(8, 0.32), this.look.mill, { y: y + 1, sx: 6.6, sy: H, sz: 6.6 });
-    k.add(CONE8, '#3d3340', { y: y + 1 + H, sx: 5.4, sy: 3.4, sz: 5.4 });
+    spire(k, { of: 'shake', color: '#5b4a4c' }, { wide: 5.4, h: 3.4, sides: 8, y: y + 1 + H });
     k.add(BOX, '#3b2a22', { y: y + 1, z: 3.1, sx: 1.2, sy: 2.2, sz: 0.4, rx: -0.05 });
     g.add(BOX, this.window, { y: y + 1 + H * 0.45, z: 2.75, sx: 0.7, sy: 0.9, sz: 0.3 });
     g.add(BOX, this.window, { y: y + 1 + H * 0.75, z: 2.35, sx: 0.6, sy: 0.8, sz: 0.3 });
@@ -351,16 +472,35 @@ export class Landmarks {
     const L = this.look;
     // the church: a nave running back from the road, a tower at its front and a spire
     const cz = -10;
-    this.house(k, g, p, 0, cz, { w: 14, d: 7.5, h: 6.5, ry: Math.PI / 2, wall: this.o.route.id === 'emberwood' ? '#8f877a' : '#e9e2d2', roof: '#4c5260', roofH: 4.5, door: false });
+    const pale = this.o.route.id === 'emberwood' ? '#8f877a' : '#e9e2d2';
+    this.house(k, g, p, 0, cz, { w: 14, d: 7.5, h: 6.5, ry: Math.PI / 2, kind: 'church', wall: pale, roof: SLATE, roofH: 4.5, door: false });
     const ty = this.base(p, 0, cz + 8.5, 5, 5);
-    k.add(BOX, L.stone, { y: ty - 4, z: cz + 8.5, sx: 4.6, sy: 4.4, sz: 4.6 });
-    k.add(BOX, this.o.route.id === 'emberwood' ? '#8f877a' : '#e9e2d2', { y: ty + 0.4, z: cz + 8.5, sx: 4.2, sy: 13, sz: 4.2 });
-    k.add(CONE4, '#4c5260', { y: ty + 13.4, z: cz + 8.5, sx: 4.6, sy: 9, sz: 4.6 });
-    k.add(BOX, '#d4a73a', { y: ty + 22.2, z: cz + 8.5, sx: 0.15, sy: 1.6, sz: 0.15 });
-    k.add(BOX, '#d4a73a', { y: ty + 22.9, z: cz + 8.5, sx: 0.9, sy: 0.15, sz: 0.15 });
-    k.add(BOX, '#3b2a22', { y: ty + 0.4, z: cz + 10.75, sx: 1.6, sy: 2.6, sz: 0.12 });
-    g.add(CYL12, this.window, { y: ty + 10, z: cz + 10.65, rx: Math.PI / 2, sx: 1.6, sy: 0.12, sz: 1.6 });
-    for (const s of [-1, 1]) for (let i = 0; i < 3; i++) g.add(BOX, this.window, { x: s * 3.8, y: ty + 2.4, z: cz - 4 + i * 3.4, sx: 0.08, sy: 2.2, sz: 0.7 });
+    for (const kit of [k, g]) kit.push(0, ty, cz + 8.5);
+    k.add(BOX, L.stone, { y: -4, sx: 4.8, sy: 5, sz: 4.8 });
+    k.add(BOX, pale, { y: 0.4, sx: 4.2, sy: 13, sz: 4.2 });
+    for (const a of [-1, 1]) for (const b of [-1, 1]) k.add(BOX, shade(pale, 0.9), { x: a * 2.1, z: b * 2.1, sx: 0.7, sy: 10.4, sz: 0.7 });
+    for (const y of [5, 9, 13.2]) k.add(BOX, shade(pale, 0.86), { y, sx: 4.6, sy: 0.24, sz: 4.6 });
+    spire(k, SLATE, { wide: 4.9, h: 9.4, sides: 4, y: 13.4 });
+    k.add(BOX, '#d4a73a', { y: 22.4, sx: 0.15, sy: 1.6, sz: 0.15 });
+    k.add(BOX, '#d4a73a', { y: 23.1, sx: 0.9, sy: 0.15, sz: 0.15 });
+    // louvers where the bell hangs, on all four sides, and a clock on the front
+    for (let i = 0; i < 4; i++) {
+      k.push(0, 0, 0, (i * Math.PI) / 2);
+      k.add(SLAB, shade(pale, 0.84), { y: 11.2, z: 2.1, sx: 1.7, sy: 2.5, sz: 0.14 });
+      for (let j = 0; j < 6; j++) k.add(SLAB, '#4a4038', { y: 10.3 + j * 0.36, z: 2.16, rx: 0.5, sx: 1.3, sy: 0.24, sz: 0.1 });
+      k.pop();
+    }
+    k.add(CYL12, '#3b3f4a', { y: 7.3, z: 2.08, rx: Math.PI / 2, sx: 2, sy: 0.12, sz: 2 });
+    g.add(CYL12, this.o.dusk ? this.window : '#dcd5c0', { y: 7.3, z: 2.14, rx: Math.PI / 2, sx: 1.7, sy: 0.12, sz: 1.7 });
+    k.tube(BOX, '#2b2e36', new THREE.Vector3(0, 7.3, 2.29), new THREE.Vector3(0.12, 7.98, 2.29), 0.09);
+    k.tube(BOX, '#2b2e36', new THREE.Vector3(0, 7.3, 2.29), new THREE.Vector3(0.42, 7.12, 2.29), 0.11);
+    // a pointed doorway with steps up to it
+    k.add(BOX, shade(pale, 0.8), { y: 0.4, z: 2.12, sx: 2.2, sy: 2.7, sz: 0.2 });
+    k.add(CONE4, shade(pale, 0.8), { y: 3.1, z: 2.12, sx: 2.2, sy: 0.9, sz: 0.2 });
+    k.add(BOX, '#4a3024', { y: 0.4, z: 2.2, sx: 1.6, sy: 2.5, sz: 0.12 });
+    k.add(BOX, '#2f1f18', { y: 0.4, z: 2.24, sx: 0.07, sy: 2.5, sz: 0.12 });
+    for (let i = 0; i < 2; i++) k.add(BOX, L.stone, { y: -0.6, z: 2.8 + i * 0.5, sx: 2.6, sy: 0.9 - i * 0.24, sz: 1 });
+    for (const kit of [k, g]) kit.pop();
     // cottages round a green with a well
     const spots: [number, number, number][] = [
       [-21, 2, 0.35],
@@ -370,22 +510,35 @@ export class Landmarks {
       [-20, -15, 0.6],
       [19, -15, -0.6],
     ];
-    spots.forEach(([x, z, ry], i) =>
+    const ember = this.o.route.id === 'emberwood';
+    spots.forEach(([x, z, ry], i) => {
+      const [w, d] = [6 + rand() * 2.5, 5 + rand() * 1.5];
       this.house(k, g, p, x, z, {
-        w: 6 + rand() * 2.5,
-        d: 5 + rand() * 1.5,
+        w,
+        d,
         h: 3.4 + rand() * 1.4,
         ry,
+        kind: ember ? 'cabin' : 'cottage',
         wall: pick(rand, L.walls),
         roof: pick(rand, L.roofs),
+        accent: L.accents[i % L.accents.length],
+        beams: i % 2 ? undefined : L.beams,
         chimney: rand() < 0.7,
         smoke: i % 3 === 0,
-      }),
-    );
+      });
+      if (!ember) this.garden(k, p, x, z, ry, w, d, i + 2);
+    });
     const wy = this.ground(p, 0, 7);
-    k.add(CYL12, L.stone, { y: wy - 0.5, z: 7, sx: 2.2, sy: 1.4, sz: 2.2 });
-    k.add(CONE4, '#5a3d2a', { y: wy + 2.2, z: 7, sx: 2.6, sy: 1, sz: 2.6 });
-    for (const s of [-1, 1]) k.add(BOX, '#5a3d2a', { x: s * 0.9, y: wy + 0.6, z: 7, sx: 0.15, sy: 1.7, sz: 0.15 });
+    k.push(0, wy, 7);
+    k.add(CYL12, L.stone, { y: -0.5, sx: 2.2, sy: 1.4, sz: 2.2 });
+    k.add(CYL12, shade(L.stone, 1.15), { y: 0.86, sx: 2.44, sy: 0.16, sz: 2.44 });
+    k.add(CYL12, '#2b3440', { y: 0.94, sx: 1.7, sy: 0.1, sz: 1.7 });
+    for (const s of [-1, 1]) k.add(BOX, '#5a3d2a', { x: s * 0.9, y: 0.6, sx: 0.17, sy: 2.2, sz: 0.17 });
+    k.add(CYL8, '#7a5236', { x: 0.9, y: 2, rz: Math.PI / 2, sx: 0.24, sy: 1.8, sz: 0.24 });
+    k.add(BOX, '#d9cba8', { y: 1.3, sx: 0.04, sy: 0.7, sz: 0.04 });
+    k.add(cyl(8, 0.5), '#8a6a4d', { y: 1.02, sx: 0.4, sy: 0.36, sz: 0.4 });
+    gable(k, { of: 'shake', color: '#7a5f48' }, { w: 2.1, d: 2, h: 0.9, y: 2.75, over: 0.2, eaves: 0.25, trim: '#5a3d2a' });
+    k.pop();
     // lamp posts on the green
     for (const [x, z] of [
       [-7, 9],
@@ -394,6 +547,8 @@ export class Landmarks {
     ]) {
       const y = this.ground(p, x, z);
       k.add(BOX, '#2b2e36', { x, y: y - 0.3, z, sx: 0.14, sy: 3.4, sz: 0.14 });
+      k.add(CYL8, '#2b2e36', { x, y: y - 0.2, z, sx: 0.42, sy: 0.6, sz: 0.42 });
+      k.add(CONE4, '#2b2e36', { x, y: y + 3.5, z, sx: 0.6, sy: 0.3, sz: 0.6 });
       g.add(BOX, o_lamp(this.o.dusk), { x, y: y + 3, z, sx: 0.4, sy: 0.5, sz: 0.4 });
     }
   }
@@ -458,63 +613,8 @@ export class Landmarks {
     const mz = (a[1] + b[1]) / 2;
     const ry = -Math.atan2(b[1] - a[1], b[0] - a[0]);
     const y = Math.min(this.ground(p, ...a), this.ground(p, ...b), this.ground(p, mx, mz));
-    k.add(BOX, color, { x: mx, y: y - 3, z: mz, ry, sx: len, sy: h + 3, sz: t });
-    return y + h;
-  }
-
-  /** crenels round a square or circular top */
-  private crenels(k: Kit, x: number, y: number, z: number, size: number, round: boolean, color: Col) {
-    if (round) {
-      const n = 10;
-      for (let i = 0; i < n; i += 1) {
-        if (i % 2) continue;
-        const a = (i / n) * Math.PI * 2;
-        k.add(BOX, color, { x: x + Math.cos(a) * size * 0.46, y, z: z + Math.sin(a) * size * 0.46, ry: -a, sx: 0.8, sy: 1, sz: 1.2 });
-      }
-      return;
-    }
-    for (const s of [-1, 1])
-      for (let u = -size / 2 + 0.5; u <= size / 2; u += 1.6) {
-        k.add(BOX, color, { x: x + u, y, z: z + (s * size) / 2, sx: 0.8, sy: 1, sz: 0.8 });
-        k.add(BOX, color, { x: x + (s * size) / 2, y, z: z + u, sx: 0.8, sy: 1, sz: 0.8 });
-      }
-  }
-
-  private castle(k: Kit, g: Kit, p: Placed, rand: () => number) {
-    const stone = '#8e8577';
-    const dark = '#7a7266';
-    // the keep
-    const ky = this.base(p, 0, -6, 10, 10);
-    k.add(BOX, stone, { y: ky - 5, z: -6, sx: 10, sy: 21, sz: 10 });
-    this.crenels(k, 0, ky + 16, -6, 10, false, stone);
-    for (const yy of [5, 10]) for (const x of [-2.5, 2.5]) g.add(BOX, this.window, { x, y: ky + yy, z: -0.97, sx: 0.5, sy: 1.4, sz: 0.06 });
-    k.add(BOX, '#2b2e36', { y: ky + 16, z: -6, sx: 0.15, sy: 6, sz: 0.15 });
-    k.add(BOX, '#c0392b', { x: 1.3, y: ky + 20.4, z: -6, sx: 2.6, sy: 1.5, sz: 0.06 });
-    // round towers, one with a slate roof, one broken off
-    const towers: [number, number, number][] = [
-      [-15, 6, 12],
-      [14, 8, 9],
-      [-4, 16, 7.5],
-    ];
-    towers.forEach(([x, z, h], i) => {
-      const y = this.base(p, x, z, 7, 7);
-      k.add(CYL12, i === 1 ? dark : stone, { x, y: y - 4, z, sx: 7, sy: h + 4, sz: 7 });
-      if (i === 0) k.add(CONE8, '#4c5260', { x, y: y + h, z, sx: 8, sy: 6, sz: 8 });
-      else if (i === 2) this.crenels(k, x, y + h, z, 7, true, stone);
-      g.add(BOX, this.window, { x, y: y + h * 0.6, z: z + 3.45, sx: 0.4, sy: 1.1, sz: 0.06 });
-    });
-    // curtain walls, with a gap where they've fallen
-    this.wall(k, p, [-15, 6], [-5, -1], 6, 1.6, stone);
-    this.wall(k, p, [5, -1], [9, 4], 6, 1.6, stone);
-    this.wall(k, p, [-15, 6], [-9, 13], 5, 1.6, dark);
-    this.wall(k, p, [-1, 17], [14, 8], 4, 1.6, stone);
-    // rubble from the fallen wall
-    for (let i = 0; i < 9; i++) {
-      const x = 9 + rand() * 6;
-      const z = 6 + rand() * 4;
-      const s = 0.6 + rand() * 1.1;
-      k.add(ROCK, dark, { x, y: this.ground(p, x, z), z, rx: rand() * 3, ry: rand() * 3, sx: s, sy: s * 0.7, sz: s });
-    }
+    block(k, color, len, h + 3, t, { x: mx, y: y - 3, z: mz, ry });
+    k.add(BOX, shade(color, 1.18), { x: mx, y: y + h, z: mz, ry, sx: len + 0.1, sy: 0.14, sz: t + 0.16 });
   }
 
   private boulders(k: Kit, p: Placed, rand: () => number) {
@@ -589,7 +689,7 @@ export class Landmarks {
     k.add(BOX, '#6b4a33', { y: y + H + 2.3, sx: 4.2, sy: 0.4, sz: 4.2 });
     for (const [a, b] of feet) k.add(BOX, wood, { x: a * 1.95, y: y + H + 0.3, z: b * 1.95, sx: 0.25, sy: 2.4, sz: 0.25 });
     g.add(BOX, this.window, { y: y + H + 1.2, sx: 3.9, sy: 1.1, sz: 3.9 });
-    k.add(CONE4, '#3f3a3a', { y: y + H + 2.7, sx: 5.6, sy: 2, sz: 5.6 });
+    spire(k, { of: 'shake', color: '#5f5048' }, { wide: 5.8, h: 2, sides: 4, y: y + H + 2.7 });
   }
 
   private cabins(k: Kit, g: Kit, p: Placed, rand: () => number, grp: THREE.Group) {
@@ -600,12 +700,24 @@ export class Landmarks {
       [0, -14, 0],
     ];
     spots.forEach(([x, z, ry], i) => {
-      const log = pick(rand, ['#6b4a33', '#7a5236', '#5e4330']);
-      this.house(k, g, p, x, z, { w: 6 + rand() * 1.5, d: 4.5 + rand(), h: 3, ry, wall: log, roof: pick(rand, L.roofs), roofH: 3, chimney: true, smoke: i === 0 });
+      const log = pick(rand, ['#8a6040', '#9a6c46', '#7a5236']);
+      this.house(k, g, p, x, z, { w: 6 + rand() * 1.5, d: 4.5 + rand(), h: 3, ry, kind: 'cabin', wall: log, roof: L.roofs[i % L.roofs.length], roofH: 3, accent: L.accents[i % L.accents.length], chimney: true, smoke: i === 0 });
     });
-    // a woodpile and a campfire
-    const wy = this.ground(p, 14, 2);
-    for (let i = 0; i < 12; i++) k.add(CYL8, '#8a6a4d', { x: 13 + (i % 4) * 0.45, y: wy + 0.25 + Math.floor(i / 4) * 0.42, z: 2, rx: Math.PI / 2, sx: 0.45, sy: 2, sz: 0.45 });
+    // split logs stacked between posts, under a little roof, and a chopping block with the axe in it
+    const wy = this.base(p, 14, 3, 3, 1.4);
+    k.push(14, wy, 3, -0.3);
+    for (let r = 0; r < 4; r++)
+      for (let c = 0; c < 7; c++) {
+        k.add(CYL8, pick(rand, ['#8a6a4d', '#7a5a40']), { x: -1.32 + c * 0.44, y: 0.22 + r * 0.4, z: -0.55, rx: Math.PI / 2, sx: 0.42, sy: 1.1, sz: 0.42 });
+        k.add(CYL8, '#d9b98a', { x: -1.32 + c * 0.44, y: 0.22 + r * 0.4, z: -0.52, rx: Math.PI / 2, sx: 0.32, sy: 1.1, sz: 0.32 });
+      }
+    for (const x of [-1.65, 1.65]) for (const z of [-0.5, 0.5]) k.add(BOX, L.wood, { x, y: -0.3, z, sx: 0.14, sy: 2.6, sz: 0.14 });
+    gable(k, { of: 'shake', color: '#6b5444' }, { w: 3.4, d: 1.3, h: 0.6, y: 2.2, over: 0.2, eaves: 0.25 });
+    k.add(CYL8, '#8a6a4d', { x: -2.8, z: 1, sx: 0.8, sy: 0.6, sz: 0.8 });
+    k.add(CYL8, '#d9b98a', { x: -2.8, y: 0.6, z: 1, sx: 0.68, sy: 0.03, sz: 0.68 });
+    k.add(BOX, '#b9854f', { x: -2.8, y: 0.7, z: 1, rz: 0.7, sx: 0.07, sy: 0.9, sz: 0.07 });
+    k.add(BOX, '#aab2b8', { x: -2.84, y: 0.56, z: 1, rz: 0.7, sx: 0.32, sy: 0.18, sz: 0.06 });
+    k.pop();
     this.campfire(k, p, 0, 5, rand, grp);
   }
 
@@ -636,7 +748,7 @@ export class Landmarks {
   /** a cyclists' café: a cottage with a striped awning, tables and parasols on a terrace, and bikes in the rack */
   private cafe(k: Kit, g: Kit, p: Placed, rand: () => number) {
     const L = this.look;
-    this.house(k, g, p, 0, -4, { w: 10, d: 6, h: 3.6, wall: pick(rand, L.walls), roof: pick(rand, L.roofs), chimney: true, smoke: true });
+    this.house(k, g, p, 0, -4, { w: 10, d: 6, h: 3.6, wall: pick(rand, L.walls), roof: pick(rand, L.roofs), accent: L.accents[1], bare: true, chimney: true, smoke: true });
     const by = this.base(p, 0, -4, 11, 7);
     const [ca, cb] = this.variant('cafe', [
       ['#c0392b', '#f4efe6'],
@@ -688,18 +800,24 @@ export class Landmarks {
   private chapel(k: Kit, g: Kit, p: Placed, rand: () => number) {
     const ember = this.o.route.id === 'emberwood';
     const wall = ember ? '#8f877a' : '#ece6d8';
-    const roof = ember ? '#3f3a3a' : '#4c5260';
+    const roof: Roof = ember ? { of: 'shake', color: '#5f5048' } : SLATE;
     const stone = this.look.stone;
     // the nave runs back from the road, its gable end and door facing it
-    this.house(k, g, p, 0, -2, { w: 9, d: 5, h: 4, ry: Math.PI / 2, wall, roof, roofH: 3.2, door: false });
+    this.house(k, g, p, 0, -2, { w: 9, d: 5, h: 4, ry: Math.PI / 2, kind: 'church', wall, roof, roofH: 3.2, door: false });
     const y = this.base(p, 0, -2, 10, 6, Math.PI / 2);
-    k.add(BOX, '#3b2a22', { y: y + 0.4, z: 2.52, sx: 1.3, sy: 2.3, sz: 0.12 });
-    g.add(CYL12, this.window, { y: y + 3.4, z: 2.52, rx: Math.PI / 2, sx: 1.1, sy: 0.08, sz: 1.1 });
+    // a pointed doorway and a round window, framed in stone
+    k.add(BOX, shade(stone, 1.15), { y: y + 0.4, z: 2.52, sx: 1.8, sy: 2.4, sz: 0.16 });
+    k.add(CONE4, shade(stone, 1.15), { y: y + 2.8, z: 2.52, sx: 1.8, sy: 0.6, sz: 0.16 });
+    k.add(BOX, '#4a3024', { y: y + 0.4, z: 2.58, sx: 1.3, sy: 2.25, sz: 0.12 });
+    k.add(BOX, '#2f1f18', { y: y + 0.4, z: 2.61, sx: 0.06, sy: 2.25, sz: 0.12 });
+    k.add(BOX, stone, { y: y - 0.5, z: 3, sx: 2.2, sy: 0.9, sz: 0.9 });
+    k.add(CYL12, shade(stone, 1.15), { y: y + 4.6, z: 2.48, rx: Math.PI / 2, sx: 1.5, sy: 0.08, sz: 1.5 });
+    g.add(CYL12, this.window, { y: y + 4.6, z: 2.52, rx: Math.PI / 2, sx: 1.1, sy: 0.08, sz: 1.1 });
     // the bell-cote on the gable's peak
     const apex = y + 0.4 + 4 + 3.2;
     for (const s of [-1, 1]) k.add(BOX, wall, { x: s * 0.5, y: apex - 0.5, z: 2.2, sx: 0.32, sy: 2.1, sz: 0.55 });
     k.add(BOX, wall, { y: apex + 1.5, z: 2.2, sx: 1.4, sy: 0.32, sz: 0.65 });
-    k.add(CONE4, roof, { y: apex + 1.8, z: 2.2, sx: 1.6, sy: 0.9, sz: 1 });
+    spire(k, roof, { wide: 1.5, h: 0.9, sides: 4, y: apex + 1.8, z: 2.2 });
     k.add(CONE8, '#c9a13a', { y: apex + 0.55, z: 2.2, sx: 0.6, sy: 0.65, sz: 0.6 });
     k.add(BOX, '#c9a13a', { y: apex + 2.6, z: 2.2, sx: 0.1, sy: 0.9, sz: 0.1 });
     k.add(BOX, '#c9a13a', { y: apex + 3.1, z: 2.2, sx: 0.5, sy: 0.1, sz: 0.1 });
@@ -724,52 +842,6 @@ export class Landmarks {
     this.wall(k, p, [8.6, 4.6], [8.6, -7.6], 0.9, 0.6, stone);
   }
 
-  /** a ruined abbey: an arcade of tall pointed windows, half fallen on the road side, and a west front still standing */
-  private abbey(k: Kit, p: Placed, rand: () => number) {
-    const stone = '#a39a8a';
-    const dark = '#8e8577';
-    const half = 4.5;
-    for (const side of [-1, 1]) {
-      const z = side * half;
-      const piers: { x: number; y: number; h: number }[] = [];
-      for (let i = 0; i <= 6; i++) {
-        const x = -12 + i * 4;
-        const h = i === 0 ? 10 : side < 0 ? (i < 5 ? 9.4 + rand() : 3.5 + rand() * 3) : 2.5 + rand() * 7.5;
-        const y = this.base(p, x, z, 1.6, 1.6);
-        k.add(BOX, stone, { x, y: y - 3, z, sx: 1.5, sy: h + 3, sz: 1.3 });
-        piers.push({ x, y, h });
-      }
-      for (let i = 0; i < 6; i++) {
-        const a = piers[i];
-        const b = piers[i + 1];
-        const m = a.x + 2;
-        this.wall(k, p, [a.x + 0.75, z], [b.x - 0.75, z], 1.4, 1, dark);
-        const y = Math.min(a.y, b.y);
-        const reach = Math.min(a.y + a.h, b.y + b.h) - y;
-        if (reach < 8.2) continue;
-        // a pointed arch, and wall above it
-        k.tube(BOX, stone, new THREE.Vector3(a.x + 0.6, y + 6, z), new THREE.Vector3(m, y + 7.9, z), 0.6);
-        k.tube(BOX, stone, new THREE.Vector3(b.x - 0.6, y + 6, z), new THREE.Vector3(m, y + 7.9, z), 0.6);
-        k.add(BOX, stone, { x: m, y: y + 7.6, z, sx: 2.6, sy: reach - 7.6, sz: 1 });
-      }
-    }
-    // the west front: a tall window under a gable
-    const wy = this.base(p, -12, 0, 1.6, 9);
-    for (const s of [-1, 1]) k.add(BOX, stone, { x: -12, y: wy - 3, z: s * 2.6, sx: 1.2, sy: 13, sz: 2.6 });
-    k.add(BOX, stone, { x: -12, y: wy + 7.6, z: 0, sx: 1.2, sy: 2.4, sz: 2.8 });
-    k.tube(BOX, stone, new THREE.Vector3(-12, wy + 5.8, -1.3), new THREE.Vector3(-12, wy + 7.7, 0), 0.6);
-    k.tube(BOX, stone, new THREE.Vector3(-12, wy + 5.8, 1.3), new THREE.Vector3(-12, wy + 7.7, 0), 0.6);
-    k.add(PRISM, stone, { x: -12, y: wy + 10, sx: 1.2, sy: 4, sz: 10.2 });
-    // the east end has fallen to a stub, its stones scattered
-    this.wall(k, p, [12, -half], [12, half], 2.2, 1.2, dark);
-    for (let i = 0; i < 16; i++) {
-      const x = -10 + rand() * 22;
-      const z = 2 + rand() * 5;
-      const s = 0.6 + rand() * 1.2;
-      k.add(ROCK, rand() < 0.5 ? stone : dark, { x, y: this.ground(p, x, z), z, rx: rand() * 3, ry: rand() * 3, sx: s, sy: s * 0.7, sz: s });
-    }
-  }
-
   /** a small observatory on a rise: a white drum, a dome that slowly turns, a telescope out of its slit */
   private observatory(k: Kit, g: Kit, p: Placed, rand: () => number, grp: THREE.Group) {
     const y = this.base(p, 0, 0, 8, 8);
@@ -778,7 +850,7 @@ export class Landmarks {
     k.add(CYL12, '#9aa3ab', { y: y + 4.9, sx: 8.4, sy: 0.3, sz: 8.4 });
     k.add(BOX, '#3b2a22', { y: y + 0.1, z: 3.85, sx: 1.3, sy: 2.3, sz: 0.3 });
     for (const a of [-0.75, 0.75]) g.add(BOX, this.window, { x: Math.sin(a) * 3.96, y: y + 2.6, z: Math.cos(a) * 3.96, ry: a, sx: 0.7, sy: 0.9, sz: 0.1 });
-    this.house(k, g, p, 6.5, -2.5, { w: 5, d: 4, h: 3, ry: -0.4, wall: white, roof: '#5b5f6e', roofH: 2 });
+    this.house(k, g, p, 6.5, -2.5, { w: 5, d: 4, h: 3, ry: -0.4, kind: 'shed', wall: white, roof: { of: 'asphalt', color: '#5b5f6e' }, roofH: 2 });
     const dome = new Kit();
     dome.add(DOME, '#d6dbe0', { sx: 8.4, sy: 8.4, sz: 8.4 });
     // the shutter, over the top and down one side
@@ -850,7 +922,7 @@ export class Landmarks {
     const y = this.base(p, 0, -2, 15, 9);
     k.add(BOX, '#8f8a80', { y: y - 2, z: -2, sx: 15, sy: 2.25, sz: 9 });
     for (const x of [-7, -2.33, 2.33, 7]) for (const z of [-6, 2]) k.add(BOX, wood, { x, y, z, sx: 0.4, sy: 5, sz: 0.4 });
-    k.add(PRISM, '#5b5f6e', { y: y + 5, z: -2, sx: 15.6, sy: 2.4, sz: 9.6 });
+    gable(k, { of: 'metal', color: '#8a5a48' }, { w: 14.8, d: 8.6, h: 2.4, y: y + 5, z: -2, trim: wood });
     k.add(BOX, '#7a5236', { y, z: -6.1, sx: 14.4, sy: 5, sz: 0.25 });
     g.add(BOX, this.window, { x: -4, y: y + 3.6, z: -5.95, sx: 1.4, sy: 0.6, sz: 0.06 });
     // the saw bench, a log on it and the blade standing up through it
@@ -893,7 +965,7 @@ export class Landmarks {
       const s = Math.sin(p.rot);
       const wx = p.x + x * c + z * s;
       const wz = p.z - x * s + z * c;
-      this.sheepAt.push({ p: new THREE.Vector3(wx, this.o.terrain.heightAt(wx, wz), wz), ry: rand() * Math.PI * 2, s: 1.3 + rand() * 0.4 });
+      this.sheepAt.push({ p: new THREE.Vector3(wx, gridHeightAt(this.o.grid, wx, wz), wz), ry: rand() * Math.PI * 2, s: 1.3 + rand() * 0.4 });
     }
     // a dry-stone wall along the front of the field
     for (let x = -p.r; x < p.r; x += 4) {
@@ -902,47 +974,11 @@ export class Landmarks {
     }
   }
 
-  /**
-   * A four-legged animal standing at (x, z), facing ry: a box body on four legs, and a neck reaching up to its head, or
-   * down to the grass.
-   */
-  private beast(k: Kit, p: Placed, x: number, z: number, ry: number, b: Beast, rand: () => number) {
-    const s = b.s;
-    const v = (x: number, y: number, z: number) => new THREE.Vector3(x * s, y * s, z * s);
-    const add = (geo: THREE.BufferGeometry, col: Col, t: Xf) =>
-      k.add(geo, col, { ...t, x: (t.x ?? 0) * s, y: (t.y ?? 0) * s, z: (t.z ?? 0) * s, sx: (t.sx ?? 1) * s, sy: (t.sy ?? 1) * s, sz: (t.sz ?? 1) * s });
-    k.push(x, this.ground(p, x, z) - 0.08, z, ry);
-    const L = b.len / 2;
-    add(BOX, b.coat, { y: b.leg - 0.05, sx: b.w, sy: b.h, sz: b.len });
-    if (b.patches)
-      for (let i = 0; i < 3; i++) {
-        const ph = b.h * (0.3 + rand() * 0.35);
-        const pl = b.len * (0.2 + rand() * 0.15);
-        add(BOX, b.patches, { y: b.leg - 0.06 + rand() * (b.h - ph), z: (rand() - 0.5) * (b.len - pl), sx: b.w + 0.04, sy: ph, sz: pl });
-      }
-    const lw = b.w * 0.22;
-    for (const [a, c] of [
-      [-1, -1],
-      [1, -1],
-      [-1, 1],
-      [1, 1],
-    ])
-      add(BOX, b.legs ?? b.coat, { x: a * (b.w / 2 - lw / 2), z: c * (L - 0.16), sx: lw, sy: b.leg + 0.05, sz: lw });
-    const head = b.graze ? v(0, 0.28 + b.head[1] / 2, L + b.neck * 0.55) : v(0, b.leg + b.h + b.neck * 0.7, L + b.neck * 0.45);
-    k.tube(BOX, b.coat, v(0, b.leg + b.h * 0.7, L - 0.12), head, b.w * 0.45 * s);
-    const hy = head.y / s;
-    const hz = head.z / s;
-    add(BOX, b.face ?? b.coat, { y: hy - b.head[1] / 2, z: hz + b.head[2] * 0.2, rx: b.graze ? 0.7 : 0.15, sx: b.head[0], sy: b.head[1], sz: b.head[2] });
-    for (const e of [-1, 1]) add(BOX, b.face ?? b.coat, { x: e * b.head[0] * 0.6, y: hy + b.head[1] * 0.3, z: hz - 0.05, sx: b.head[0] * 0.5, sy: 0.07, sz: 0.1 });
-    k.tube(BOX, b.tail ?? b.coat, v(0, b.leg + b.h - 0.1, -L), v(0, b.leg + b.h * 0.25, -L - 0.12), 0.09 * s);
-    if (b.antlers)
-      for (const e of [-1, 1]) {
-        const root = v(e * 0.08, hy + b.head[1] / 2, hz - 0.05);
-        const tip = v(e * 0.42, hy + b.head[1] / 2 + 0.6, hz - 0.15);
-        k.tube(BOX, '#d9c9a8', root, tip, 0.05 * s);
-        const mid = root.clone().lerp(tip, 0.5);
-        k.tube(BOX, '#d9c9a8', mid, mid.clone().add(v(0, 0.25, 0.18)), 0.04 * s);
-      }
+  /** an animal standing at (x, z), facing ry; now and then a young one */
+  private stand(k: Kit, p: Placed, animal: typeof cow, x: number, z: number, b: Omit<Beast, 's'>, rand: () => number) {
+    const young = rand() < 0.16;
+    k.push(x, this.ground(p, x, z) - 0.06, z, rand() * Math.PI * 2);
+    animal(k, { ...b, s: young ? 0.8 : 1.25 + rand() * 0.1, horns: b.horns && !young }, rand);
     k.pop();
   }
 
@@ -956,15 +992,21 @@ export class Landmarks {
     const ty = this.ground(p, -12, -10);
     k.add(BOX, '#8a8f94', { x: -12, y: ty - 0.3, z: -10, sx: 3.2, sy: 1, sz: 1.1 });
     k.add(BOX, '#4f8fc4', { x: -12, y: ty + 0.62, z: -10, sx: 2.9, sy: 0.06, sz: 0.85 });
-    const breed = this.variant<Partial<Beast>>('cows', [
-      { coat: '#f1eee8', patches: '#26221f' },
-      { coat: '#8a5a33', face: '#6b4429' },
-      { coat: '#b8642f', face: '#a4572a' },
-      { coat: '#2a2526' },
+    const breed = this.variant<Omit<Beast, 's'>>('cows', [
+      { coat: '#8a5a33' },
+      { coat: '#f1eee8', dark: '#26221f', patched: true },
+      { coat: '#b8642f', horns: true },
+      { coat: '#2e2928' },
+      { coat: '#a5562f', dark: '#f1eee8', patched: true },
     ]);
+    // hay in a ring feeder
+    const fy = this.ground(p, 6, -6);
+    k.add(CYL12, '#d9b45a', { x: 6, y: fy - 0.2, z: -6, sx: 2.3, sy: 1.2, sz: 2.3 });
+    for (let i = 0; i < 10; i++) k.add(BOX, '#8a8f94', { x: 6 + Math.cos(i * 0.628) * 1.4, y: fy - 0.2, z: -6 + Math.sin(i * 0.628) * 1.4, sx: 0.08, sy: 1.3, sz: 0.08 });
+    for (const y of [0.55, 1.05]) k.add(new THREE.TorusGeometry(1.4, 0.05, 4, 16).rotateX(Math.PI / 2), '#8a8f94', { x: 6, y: fy + y, z: -6 });
     for (const [x, z] of scatter(rand, 10 + Math.floor(rand() * 4), H - 3, H - 3, 4.5)) {
-      if (Math.hypot(x + 12, z + 10) < 3.5) continue;
-      this.beast(k, p, x, z, rand() * Math.PI * 2, { s: 1.3, len: 1.9, w: 0.85, h: 0.85, leg: 0.7, neck: 0.35, head: [0.45, 0.48, 0.62], coat: '#000', graze: rand() < 0.6, ...breed }, rand);
+      if (Math.hypot(x + 12, z + 10) < 3.5 || Math.hypot(x - 6, z + 6) < 3) continue;
+      this.stand(k, p, cow, x, z, { ...breed, graze: rand() < 0.6 }, rand);
     }
   }
 
@@ -976,7 +1018,7 @@ export class Landmarks {
     this.fence(k, p, H, H, H, -H, white, white);
     this.fence(k, p, H, -H, -H, -H, white, white);
     this.fence(k, p, -H, -H, -H, H, white, white);
-    this.house(k, g, p, -7, -10, { w: 10, d: 5, h: 3.2, wall: '#7a5236', roof: '#4b3b33', roofH: 2.2, door: false });
+    this.house(k, g, p, -7, -10, { w: 10, d: 5, h: 3.2, kind: 'shed', wall: '#7a5236', roof: { of: 'metal', color: '#4f6a5a' }, roofH: 2.2, door: false });
     for (const [jx, jz, jr] of [
       [6, -4, 0.3],
       [-3, 6, 1.4],
@@ -986,17 +1028,17 @@ export class Landmarks {
       for (const h of [0.6, 1.15]) for (let i = 0; i < 4; i++) k.add(BOX, i % 2 ? '#ffffff' : '#c0392b', { x: -1.2 + i * 0.8, y: h, sx: 0.8, sy: 0.1, sz: 0.1 });
       k.pop();
     }
-    const coats: [string, string][] = [
-      ['#6b3f22', '#2a2220'],
-      ['#8f5530', '#6b3f22'],
-      ['#cfcac2', '#e8e4dc'],
-      ['#2a2526', '#1d1a1a'],
-      ['#a0703f', '#f0e6d2'],
+    const coats: Omit<Beast, 's'>[] = [
+      { coat: '#6b3f22', dark: '#1f1a19' },
+      { coat: '#9a5a30', dark: '#7c4524', socks: true },
+      { coat: '#cfcac2', dark: '#f2efe8' },
+      { coat: '#2e2a2a', dark: '#171414' },
+      { coat: '#c08a4c', dark: '#f0e6d2', socks: true },
+      { coat: '#f0ebe0', dark: '#7a4a2a', patched: true },
     ];
-    for (const [x, z] of scatter(rand, 5 + Math.floor(rand() * 2), H - 3, H - 3, 5)) {
+    for (const [x, z] of scatter(rand, 9, H - 3, H - 3, 5)) {
       if (z < -6 || Math.hypot(x - 6, z + 4) < 3 || Math.hypot(x + 3, z - 6) < 3) continue;
-      const [coat, dark] = pick(rand, coats);
-      this.beast(k, p, x, z, rand() * Math.PI * 2, { s: 1.3, len: 1.7, w: 0.6, h: 0.7, leg: 1, neck: 0.8, head: [0.3, 0.36, 0.72], coat, tail: dark, legs: coat === '#6b3f22' ? dark : coat, graze: rand() < 0.4 }, rand);
+      this.stand(k, p, horse, x, z, { ...pick(rand, coats), graze: rand() < 0.45 }, rand);
     }
   }
 
@@ -1010,109 +1052,34 @@ export class Landmarks {
       k.add(ROCK, '#7d776e', { x, y: this.ground(p, x, z) - 0.2, z, ry: rand() * 3, sx: s, sy: s * 0.7, sz: s });
     }
     scatter(rand, 7 + Math.floor(rand() * 4), 15, 13, 3.5).forEach(([x, z], i) =>
-      this.beast(
-        k,
-        p,
-        x,
-        z,
-        rand() * Math.PI * 2,
-        { s: 1.3, len: 1.15, w: 0.42, h: 0.5, leg: 0.85, neck: 0.55, head: [0.24, 0.26, 0.46], coat: '#9a6a40', legs: '#8a5c36', face: '#8a5c36', tail: '#f2ece0', antlers: i === 0 || rand() < 0.15, graze: i > 0 && rand() < 0.5 },
-        rand,
-      ),
+      this.stand(k, p, deer, x, z, { coat: pick(rand, ['#9a6a40', '#a8713f', '#8a5f3c']), horns: i === 0 || rand() < 0.15, graze: i > 0 && rand() < 0.5 }, rand),
     );
   }
-
   /** rows of fruit trees (or one in blossom), and crates of the crop at the front */
   private orchard(k: Kit, p: Placed, rand: () => number) {
-    const [crowns, fruit] = this.variant<[string[], string | null]>('orchard', [
-      [['#3f6e2f', '#4a7a3a'], '#d63a2f'],
-      [['#f4c6d6', '#f7d9e3', '#eab3c8'], null],
-      [['#4a7a3a', '#557f3a'], '#e8a33a'],
-      [['#4f7d3a', '#3f6e2f'], '#e9d24a'],
-    ]);
-    for (let ix = 0; ix < 6; ix++)
-      for (let iz = 0; iz < 5; iz++) {
-        const x = -16 + ix * 6.4 + (rand() - 0.5) * 0.6;
-        const z = -15 + iz * 6.6 + (rand() - 0.5) * 0.6;
-        const y = this.ground(p, x, z);
-        const s = 0.85 + rand() * 0.3;
-        k.add(CYL8, '#6b4a33', { x, y: y - 0.3, z, sx: 0.4 * s, sy: 2.2 * s, sz: 0.4 * s });
-        const cy = y + 2.9 * s;
-        k.add(LEAFY, pick(rand, crowns), { x, y: cy, z, ry: rand() * 3, sx: 3.8 * s, sy: 3 * s, sz: 3.8 * s });
-        if (fruit)
-          for (let j = 0; j < 6; j++) {
-            const a = rand() * Math.PI * 2;
-            k.add(ROCK, fruit, { x: x + Math.cos(a) * 1.75 * s, y: cy + (rand() - 0.35) * s, z: z + Math.sin(a) * 1.75 * s, sx: 0.38, sy: 0.38, sz: 0.38 });
-          }
-      }
-    for (let i = 0; i < 4; i++) {
-      const x = 7 + (i % 3) * 1.15;
-      const y = this.ground(p, 7, 15.5) + (i === 3 ? 0.62 : 0) - 0.05;
-      k.add(BOX, '#b08a5a', { x, y, z: 15.5, sx: 1, sy: 0.6, sz: 0.7 });
-      k.add(BOX, fruit ?? '#e9e2d2', { x, y: y + 0.5, z: 15.5, sx: 0.85, sy: 0.12, sz: 0.55 });
-    }
+    orchard(this.field(k, p, rand), this.variant('orchard', FRUITS));
   }
 
+  private field(k: Kit, p: Placed, rand: () => number) {
+    return { k, rand, low: this.o.low, ground: (x: number, z: number) => this.ground(p, x, z) };
+  }
   /** a field of flowers in rows running away from the road: tulips in stripes, lavender with beehives, or sunflowers */
   private flowers(k: Kit, p: Placed, rand: () => number) {
-    const kind = this.variant('flowers', ['tulips', 'lavender', 'sunflowers'] as const);
-    if (kind === 'tulips') {
-      const cols = ['#e74c3c', '#f1c40f', '#ff6f91', '#ffffff', '#e67e22', '#9b59b6'];
-      const o = Math.floor(rand() * cols.length);
-      for (let i = 0, x = -14.4; x <= 14.4; x += 2.4, i++)
-        for (let z = -18; z < 14; z += 4) {
-          const y = Math.min(this.ground(p, x, z), this.ground(p, x, z + 4));
-          k.add(BOX, '#4f7d3a', { x, y: y - 0.4, z: z + 2, sx: 1.7, sy: 0.75, sz: 4.02 });
-          k.add(BOX, cols[(i + o) % cols.length], { x, y: y + 0.35, z: z + 2, sx: 1.6, sy: 0.3, sz: 4 });
-        }
-    } else if (kind === 'lavender') {
-      for (let x = -14; x <= 14; x += 2.8)
-        for (let z = -18; z <= 14; z += 1.6)
-          k.add(ROCK, rand() < 0.5 ? '#8a6cc0' : '#7a5cb0', { x: x + (rand() - 0.5) * 0.2, y: this.ground(p, x, z) + 0.15, z, ry: rand() * 3, sx: 1.4, sy: 1.1, sz: 1.7 });
-      for (let i = 0; i < 5; i++) {
-        const z = -6 + i * 3;
-        const y = this.ground(p, 19, z) - 0.1;
-        const c = pick(rand, ['#f2efe8', '#f3d77a', '#9fc3d9', '#f2b8a0']);
-        k.add(BOX, c, { x: 19, y, z, sx: 1, sy: 0.46, sz: 1 });
-        k.add(BOX, c, { x: 19, y: y + 0.48, z, sx: 1, sy: 0.42, sz: 1 });
-        k.add(BOX, '#7a7f86', { x: 19, y: y + 0.92, z, sx: 1.15, sy: 0.12, sz: 1.15 });
-      }
-    } else {
-      for (let x = -14; x <= 14; x += 2.6)
-        for (let z = -16; z <= 12; z += 2.6) {
-          const y = this.ground(p, x, z);
-          const h = 2.2 + rand() * 0.6;
-          k.add(BOX, '#4f7d3a', { x, y: y - 0.2, z, sx: 0.14, sy: h + 0.2, sz: 0.14 });
-          k.add(CYL12, '#f2c230', { x, y: y + h, z: z + 0.06, rx: Math.PI / 2, sx: 1.1, sy: 0.1, sz: 1.1 });
-          k.add(CYL8, '#5a3d1e', { x, y: y + h, z: z + 0.1, rx: Math.PI / 2, sx: 0.5, sy: 0.1, sz: 0.5 });
-        }
-      // a scarecrow at the front
-      const y = this.ground(p, 0, 15.5);
-      k.add(BOX, '#6b4a33', { y: y - 0.3, z: 15.5, sx: 0.15, sy: 3, sz: 0.15 });
-      k.add(BOX, '#6b4a33', { y: y + 1.9, z: 15.5, sx: 2.2, sy: 0.12, sz: 0.12 });
-      k.add(BOX, '#3a6ea5', { y: y + 1.1, z: 15.5, sx: 0.8, sy: 1.0, sz: 0.4 });
-      k.add(BLOB, '#d9b45a', { y: y + 2.55, z: 15.5, sx: 0.55, sy: 0.6, sz: 0.55 });
-      k.add(CONE8, '#4a3a2a', { y: y + 2.75, z: 15.5, sx: 1, sy: 0.55, sz: 1 });
-    }
+    this.variant('flowers', [tulips, lavender, sunflowers])(this.field(k, p, rand));
   }
 
   /** rows of vines on posts running away from the road, a stone press house and barrels */
   private vineyard(k: Kit, g: Kit, p: Placed, rand: () => number) {
-    const leaves = ['#4f7d3a', '#5f8a3a', '#6b8f35', '#b5892e'];
-    for (let x = -15; x <= 15; x += 3.75) {
-      for (let z = -16; z < 14; z += 4) {
-        const y0 = this.ground(p, x, z);
-        const y = Math.min(y0, this.ground(p, x, z + 4));
-        k.add(BOX, '#7a5c43', { x, y: y0 - 0.4, z, sx: 0.12, sy: 2.2, sz: 0.12 });
-        k.add(BOX, pick(rand, leaves), { x, y: y + 0.45, z: z + 2, sx: 0.8, sy: 1.05, sz: 3.7 });
-        for (const s of [-1, 1]) if (rand() < 0.7) k.add(ROCK, '#4b2650', { x: x + s * 0.42, y: y + 0.8, z: z + 0.8 + rand() * 2.4, sx: 0.32, sy: 0.45, sz: 0.32 });
-      }
-      k.add(BOX, '#7a5c43', { x, y: this.ground(p, x, 14) - 0.4, z: 14, sx: 0.12, sy: 2.2, sz: 0.12 });
-    }
-    this.house(k, g, p, -2, -23, { w: 8, d: 5, h: 3.4, wall: pick(rand, this.look.walls), roof: pick(rand, this.look.roofs) });
+    vines(this.field(k, p, rand));
+    this.house(k, g, p, -2, -23, { w: 8, d: 5, h: 3.4, wall: pick(rand, this.look.walls), roof: pick(rand, this.look.roofs), accent: this.look.accents[1] });
+    // barrels, fatter in the middle, with iron hoops
     for (let i = 0; i < 3; i++) {
       const x = 4 + i * 1.3;
-      k.add(CYL12, '#7a4a2a', { x, y: this.ground(p, x, -21) - 0.1, z: -21, sx: 1.1, sy: 1.35, sz: 1.1 });
+      k.push(x, this.ground(p, x, -21) - 0.1, -21);
+      k.add(cyl(12, 0.58), '#7a4a2a', { sx: 0.95, sy: 0.68, sz: 0.95 });
+      k.add(cyl(12, 0.43), '#7a4a2a', { y: 0.68, sx: 1.1, sy: 0.68, sz: 1.1 });
+      for (const y of [0.22, 0.98]) k.add(CYL12, '#3b3d42', { y, sx: 1.1, sy: 0.1, sz: 1.1 });
+      k.pop();
     }
   }
 

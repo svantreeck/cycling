@@ -302,7 +302,7 @@ export class World {
     this.show(buildHorizon(horizon, this.terrain, route.def.scenery.hills, t.far, rng(99)));
     this.buildMarkers();
     yield;
-    this.landmarks = new Landmarks({ route, terrain: this.terrain, plan: this.plan, dusk: opts.theme === 'dusk', low, reflections });
+    this.landmarks = new Landmarks({ route, terrain: this.terrain, grid: this.grid, plan: this.plan, dusk: opts.theme === 'dusk', low, reflections });
     yield* this.landmarks.build();
     this.show(this.landmarks.group);
     yield;

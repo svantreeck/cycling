@@ -57,9 +57,12 @@ export class Stage<O extends StageBase = StageOpts> {
   /** Add what a kit or a sweep has built, if anything. */
   put(mesh: THREE.Mesh | null, { casts = true, within }: { casts?: boolean; within?: { x: number; z: number; m: number } } = {}) {
     if (!mesh) return;
-    mesh.castShadow = casts && !this.o.low;
-    mesh.receiveShadow = !this.o.low;
-    mesh.customDepthMaterial = this.shade;
+    // and the roofs with it
+    mesh.traverse((o) => {
+      o.castShadow = casts && !this.o.low;
+      o.receiveShadow = !this.o.low;
+      o.customDepthMaterial = this.shade;
+    });
     this.group.add(mesh);
     if (within) this.small.push({ mesh, x: within.x, z: within.z, within: within.m, fine: false });
   }
