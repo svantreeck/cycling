@@ -50,7 +50,7 @@ function patch(mat: THREE.Material, key: string, uniforms: Record<string, THREE.
  * `steep`: meters up per meter along, as snow doesn't lie on crags.
  */
 export function mountainside<M extends THREE.Material>(mat: M, minY: number, maxY: number): M {
-  crisp(mat);
+  if (mat.vertexColors) crisp(mat);
   const color = (c: string) => ({ value: new THREE.Color(c) });
   patch(
     mat,

@@ -22,7 +22,8 @@ import { CHARACTER, evergreen, LEAVES_TO, LOOK, snowiness, treeHeight, treeShare
 import { ghostCadence, type GhostState } from './ghost';
 import { GhostModel } from './ghostModel';
 import { pick, rng } from './kit';
-import { crisp, Meadow, shoreline } from './meadow';
+import { groundCover, type GroundKind } from './groundCover';
+import { Meadow, shoreline } from './meadow';
 import { asLight, setLights } from './lights';
 import { detailFor, type Detail, type Quality } from './quality';
 import { RAIL_OFF_M } from './rail';
@@ -42,7 +43,7 @@ import { Sky, skyDir } from './sky';
 import { mountainside, SNOW } from './snowline';
 import { depthMaterials, shadowsOf } from './shaders';
 import { breathe, inSlices, type Steps } from './steps';
-import { DIP_FULL_M, FINE, gridHeightAt, gridInSteps, Terrain, type TerrainGrid } from './terrain';
+import { DIP_FULL_M, FINE, gridHeightAt, gridInSteps, smooth, Terrain, type TerrainGrid } from './terrain';
 import { canopy, Forest, isEvergreen, pickWood, Thicket, WOODS, type TreeSpec } from './trees';
 import { Wind } from './wind';
 import type { GradeSeg, GuideSeg } from './guide';
@@ -308,7 +309,7 @@ export class World {
     yield;
     const { rail } = this.terrain;
     if (rail) {
-      this.railway = new Railway({ route, terrain: this.terrain, rail, grass: t.grass, dusk: opts.theme === 'dusk', low });
+      this.railway = new Railway({ route, terrain: this.terrain, rail, turf: this.groundMat(new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, flatShading: true })), dusk: opts.theme === 'dusk', low });
       this.show(this.railway.group);
       yield;
     }
@@ -396,47 +397,23 @@ export class World {
 
   private *buildTerrain(): Steps {
     const tr = this.terrain;
-    const t = this.look;
     const { grid } = this;
-    const { cols, rows, heights, dists, step: STEP } = grid;
-    const rand = rng(7);
-    const grassA = new THREE.Color(t.grass);
-    const grassB = new THREE.Color(t.high);
-    const patch = new THREE.Color(t.patch);
-    const verge = new THREE.Color(t.verge);
-    const mat = this.groundMat(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }));
+    const { cols, rows, heights, step: STEP } = grid;
+    const mat = this.groundMat(new THREE.MeshLambertMaterial({ flatShading: true }));
     /** the ground's height at a point of the grid, or the nearest to it */
     const high = (i: number, j: number) => heights[Math.max(0, Math.min(rows - 1, j)) * cols + Math.max(0, Math.min(cols - 1, i))];
-    // each point's color, for the finer cells to take theirs from
-    const shades = new Float32Array(grid.fine.size ? cols * rows * 3 : 0);
     const TILE = 48;
-    const c = new THREE.Color();
     for (let tj = 0; tj < rows - 1; tj += TILE)
       for (let ti = 0; ti < cols - 1; ti += TILE) {
         yield;
         const w = Math.min(TILE, cols - 1 - ti) + 1;
         const h = Math.min(TILE, rows - 1 - tj) + 1;
         const pos = new Float32Array(w * h * 3);
-        const col = new Float32Array(w * h * 3);
         const steep = this.alpine ? new Float32Array(w * h) : null;
         for (let j = 0; j < h; j++)
           for (let i = 0; i < w; i++) {
-            const gi = (tj + j) * cols + ti + i;
-            const k = (j * w + i) * 3;
-            const y = heights[gi];
-            pos[k] = tr.minX + (ti + i) * STEP;
-            pos[k + 1] = y;
-            pos[k + 2] = tr.minZ + (tj + j) * STEP;
-            const dist = dists[gi];
-            if (dist < 7) c.copy(verge);
-            else {
-              const rise = Math.max(0, Math.min(1, (y - this.route.minY) / 250));
-              c.copy(grassA).lerp(grassB, rise * 0.8 + rand() * 0.2);
-              if (rand() < t.patchShare) c.lerp(patch, 0.4);
-            }
+            pos.set([tr.minX + (ti + i) * STEP, heights[(tj + j) * cols + ti + i], tr.minZ + (tj + j) * STEP], (j * w + i) * 3);
             if (steep) steep[j * w + i] = Math.hypot(high(ti + i + 1, tj + j) - high(ti + i - 1, tj + j), high(ti + i, tj + j + 1) - high(ti + i, tj + j - 1)) / (2 * STEP);
-            col.set([c.r, c.g, c.b], k);
-            if (grid.fine.size) shades.set([c.r, c.g, c.b], gi * 3);
           }
         const idx: number[] = [];
         for (let j = 0; j < h - 1; j++)
@@ -447,7 +424,6 @@ export class World {
           }
         const g = new THREE.BufferGeometry();
         g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-        g.setAttribute('color', new THREE.BufferAttribute(col, 3));
         if (steep) g.setAttribute('steep', new THREE.BufferAttribute(steep, 1));
         g.setIndex(idx);
         g.computeBoundingSphere();
@@ -455,24 +431,25 @@ export class World {
         mesh.receiveShadow = this.opts.quality !== 'low';
         this.show(mesh);
       }
-    if (grid.fine.size) yield* this.buildBanks(shades);
+    if (grid.fine.size) yield* this.buildBanks();
     // the plain beyond, so the distance never shows a gap
-    const plain = new THREE.Mesh(new THREE.PlaneGeometry(40000, 40000), new THREE.MeshLambertMaterial({ color: t.plain }));
+    const plain = new THREE.Mesh(new THREE.PlaneGeometry(40000, 40000), new THREE.MeshLambertMaterial({ color: this.look.plain }));
     plain.rotation.x = -Math.PI / 2;
     plain.position.set((tr.minX + tr.maxX) / 2, tr.plainY - 0.5, (tr.minZ + tr.maxZ) / 2);
     this.show(plain);
   }
 
   /**
-   * The finer ground along a river or a lake, or on a mountain's steep places: each small triangle takes the color of the big one it's part of, so the
-   * fields carry on across it, but for the lush grass beside the water, bare rock on cliffs, and sand. The shore and the
-   * bed are colored by height (meadow.ts, shoreline).
+   * The finer ground along a river or a lake, or on a mountain's steep places: covered like the rest, but for the lush
+   * grass beside the water, bare rock on cliffs, and sand, which have colors of their own. The shore and the bed are
+   * colored by height (meadow.ts, shoreline).
    */
-  private *buildBanks(shades: Float32Array): Steps {
+  private *buildBanks(): Steps {
     const g = this.grid;
     const plain = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
-    const mat = this.alpine ? this.groundMat(plain) : shoreline(plain);
-    const [lush, cliff, sand] = [['#4f9a45', '#5aa84a', '#47903f'], CLIFF, SAND].map((hs) => hs.map((h) => new THREE.Color(h)));
+    const mat = this.alpine ? this.groundMat(plain, { of: 'own' }) : groundCover(shoreline(plain), this.look, this.route.minY, { of: 'own' });
+    const [cliff, sand] = [CLIFF, SAND].map((hs) => hs.map((h) => new THREE.Color(h)));
+    const lush = new THREE.Color('#4f9a45');
     const { lake } = this.terrain;
     const [u, v] = [new THREE.Vector3(), new THREE.Vector3()];
     /** how far up a triangle faces: 1 level, 0 sheer */
@@ -480,27 +457,28 @@ export class World {
     const rand = rng(17);
     const c = new THREE.Color();
     // in lengths the graphics card can skip when out of view
-    const lots = new Map<string, { pos: number[]; col: number[]; above: number[]; steep: number[] }>();
+    const lots = new Map<string, { pos: number[]; col: number[]; above: number[]; steep: number[]; own: number[] }>();
     const LOT = 24;
     for (const [cell, hs] of g.fine) {
       yield;
       const [ci, cj] = [cell % g.cols, Math.floor(cell / g.cols)];
       const key = `${Math.floor(ci / LOT)},${Math.floor(cj / LOT)}`;
       let lot = lots.get(key);
-      if (!lot) lots.set(key, (lot = { pos: [], col: [], above: [], steep: [] }));
+      if (!lot) lots.set(key, (lot = { pos: [], col: [], above: [], steep: [], own: [] }));
       const at = (a: number, b: number) => [g.minX + (ci + a / FINE) * g.step, hs[b * (FINE + 1) + a], g.minZ + (cj + b / FINE) * g.step];
       for (let b = 0; b < FINE; b++)
         for (let a = 0; a < FINE; a++)
           for (const tri of [[at(a, b), at(a, b + 1), at(a + 1, b)], [at(a + 1, b), at(a, b + 1), at(a + 1, b + 1)]]) {
             const [x, , z] = [0, 1, 2].map((k) => (tri[0][k] + tri[1][k] + tri[2][k]) / 3);
-            const inside = (x - g.minX) / g.step - ci + (z - g.minZ) / g.step - cj > 1;
-            // the big triangle's color is its last corner's (meadow.ts, crisp)
-            c.fromArray(shades, (cell + 1 + (inside ? g.cols : 0)) * 3);
             const water = this.terrain.water(x, z);
+            let own = 1;
             if (lake?.isSand(x, z)) c.copy(pick(rand, sand));
             else if (lake && level(tri) < STEEP) c.copy(pick(rand, cliff));
             else if (this.terrain.ember?.isGorge(x, z, 6) && level(tri) < STEEP + 0.08) c.copy(pick(rand, cliff));
-            else if (water && !lake?.isCliff(x, z) && water.edge < 9 + rand() * 7) c.lerp(pick(rand, lush), 0.65);
+            else {
+              c.copy(lush);
+              own = water && !lake?.isCliff(x, z) ? 0.65 * (1 - smooth((water.edge - 8) / 9)) : 0;
+            }
             for (const p of tri) {
               lot.pos.push(...p);
               lot.above.push(water ? p[1] - water.level : 9);
@@ -508,15 +486,17 @@ export class World {
             const flat = this.alpine ? level(tri) : 1;
             for (let k = 0; k < 3; k++) {
               lot.col.push(c.r, c.g, c.b);
+              lot.own.push(own);
               if (this.alpine) lot.steep.push(Math.sqrt(1 / Math.max(0.01, flat * flat) - 1));
             }
           }
     }
-    for (const { pos, col, above, steep } of lots.values()) {
+    for (const { pos, col, above, steep, own } of lots.values()) {
       yield;
       const geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
       geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+      geo.setAttribute('own', new THREE.Float32BufferAttribute(own, 1));
       if (this.alpine) geo.setAttribute('steep', new THREE.Float32BufferAttribute(steep, 1));
       else geo.setAttribute('above', new THREE.Float32BufferAttribute(above, 1));
       geo.computeVertexNormals();
@@ -558,9 +538,10 @@ export class World {
     return this.terrain.lake?.town(x, z) === 0;
   }
 
-  /** Crisp ground, which on an alpine route turns bare, then snowy, higher up. */
-  private groundMat<M extends THREE.Material>(mat: M) {
-    return this.alpine ? mountainside(mat, this.route.minY, this.route.maxY) : crisp(mat);
+  /** The route's ground, which on an alpine one turns bare, then snowy, higher up. */
+  private groundMat<M extends THREE.Material>(mat: M, kind?: GroundKind) {
+    const { minY, maxY } = this.route;
+    return groundCover(this.alpine ? mountainside(mat, minY, maxY) : mat, this.look, minY, kind);
   }
 
   /** how far up a height is between the lowest point of the road (0) and the highest (1); it can go past both */
@@ -571,13 +552,13 @@ export class World {
   private buildRoad() {
     const t = this.look;
     // verges: from the road edge down to the ground, which dips beside the road (terrain.ts), tucked just under it
-    const vergeMat = this.groundMat(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, flatShading: true }));
+    const vergeMat = this.groundMat(new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, flatShading: true }), { of: 'verge', wide: DIP_FULL_M - ROAD_HALF });
     for (const sgn of [-1, 1]) {
       const g = this.loopStrip(sgn * ROAD_HALF, sgn * DIP_FULL_M, 0.03, (d) => this.onBridge(d) || this.inTown(d));
       const pos = g.getAttribute('position') as THREE.BufferAttribute;
       for (let i = 1; i < pos.count; i += 2) pos.setY(i, this.terrain.heightAt(pos.getX(i), pos.getZ(i)) - 0.25);
       g.computeVertexNormals();
-      g.setAttribute('color', this.shoulderColors(pos));
+      g.setAttribute('verge', new THREE.BufferAttribute(Float32Array.from({ length: pos.count }, (_, i) => 1 - (i % 2)), 1));
       if (this.alpine) g.setAttribute('steep', new THREE.BufferAttribute(new Float32Array(pos.count), 1));
       const verge = new THREE.Mesh(g, vergeMat);
       verge.receiveShadow = this.opts.quality !== 'low';
@@ -599,19 +580,6 @@ export class World {
     dg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     this.show(new THREE.Mesh(dg, lineMat));
     if (this.alpine) this.buildLeaves();
-  }
-
-  /** The shoulders' colors: a little of the grass here and there. */
-  private shoulderColors(pos: THREE.BufferAttribute) {
-    const [base, grass, patch] = [this.look.shoulder, this.look.grass, this.look.patch].map((x) => new THREE.Color(x));
-    const rand = rng(31);
-    const c = new THREE.Color();
-    const cols = new Float32Array(pos.count * 3);
-    for (let i = 0; i < pos.count; i++) {
-      c.copy(base).lerp(rand() < 0.7 ? grass : patch, rand() * 0.45);
-      cols.set([c.r, c.g, c.b], i * 3);
-    }
-    return new THREE.BufferAttribute(cols, 3);
   }
 
   /** Grass and flowers by the road, clear of the crowds, the landmarks and the railway. */

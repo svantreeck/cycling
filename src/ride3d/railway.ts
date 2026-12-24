@@ -29,13 +29,15 @@ const BALLAST = '#948b7e';
 const SLEEPER = '#5a4738';
 const STEEL = '#c3c7cd';
 const SOOT = '#0c0a0d';
+/** its own material colors it */
+const TURF = '#ffffff';
 
 export interface RailwayOpts {
   route: Route;
   terrain: Terrain;
   rail: Rail;
-  /** the grass the tunnels' mounds are covered with */
-  grass: Col;
+  /** what its banks and the tunnels' mounds are covered with (groundCover.ts) */
+  turf: THREE.Material;
   dusk: boolean;
   low: boolean;
 }
@@ -58,8 +60,8 @@ export class Railway {
     this.group.add(this.train.group);
   }
 
-  private add(t: Sweep, shadows = true) {
-    const m = t.build(this.mat);
+  private add(t: Sweep, shadows = true, mat: THREE.Material = this.mat) {
+    const m = t.build(mat);
     if (!m) return;
     m.receiveShadow = !this.o.low;
     m.castShadow = shadows && !this.o.low;
@@ -71,15 +73,17 @@ export class Railway {
     const { rail, terrain } = this.o;
     const [a, b] = rail.mouths;
     const n = Math.round((b - a) / PIECE_M);
-    const grass = new THREE.Color(this.o.grass).multiplyScalar(0.92);
     for (let i = 0; i < n; i++) {
       const [from, to] = [a + ((b - a) * i) / n, a + ((b - a) * (i + 1)) / n];
-      const t = new Sweep(rail);
+      const [t, turf] = [new Sweep(rail), new Sweep(rail)];
       // the bed: ballast over a grassy bank, except on the viaducts, which have a deck of their own
       let s = from;
       for (const [v0, v1] of [...terrain.viaducts, [Infinity, Infinity]]) {
         const end = Math.min(to, Math.max(from, v0));
-        if (end > s) t.carry(s, end, [[-9, -3.4], [-3.4, -0.75], [-2.1, -0.2], [2.1, -0.2], [3.4, -0.75], [9, -3.4]], [grass, BALLAST, BALLAST, BALLAST, grass]);
+        if (end > s) {
+          t.carry(s, end, [[-3.4, -0.75], [-2.1, -0.2], [2.1, -0.2], [3.4, -0.75]], [BALLAST]);
+          for (const g of [-1, 1]) turf.carry(s, end, [[g * 9, -3.4], [g * 3.4, -0.75]], [TURF]);
+        }
         s = Math.max(s, Math.min(to, v1));
       }
       for (let x = from; x < to; x += 1.4) {
@@ -88,6 +92,7 @@ export class Railway {
       }
       for (const l of [-0.78, 0.78]) t.carry(from, to, [[l - 0.07, -0.18], [l - 0.07, 0], [l + 0.07, 0], [l + 0.07, -0.18]], [STEEL]);
       this.add(t, false);
+      this.add(turf, false, this.o.turf);
     }
   }
 
@@ -244,16 +249,16 @@ export class Railway {
     coping(-half, half, top);
     // the mound: over the tunnel, sloping down both sides, and back until the hill takes over
     const outline: [number, number][] = [[-26, -3], [-18, 0.6], [-13, 3], [-9, 5.6], [-5.5, top - 0.3], [5.5, top - 0.3], [9, 5.6], [13, 3], [18, 0.6], [26, -3]];
-    const grass = new THREE.Color(this.o.grass);
-    const shades = [1, 0.95, 1.02, 0.97, 1.05, 0.98, 1.02, 0.94, 1].map((k) => grass.clone().multiplyScalar(k));
+    const turf = new Sweep(rail);
     const deep = [0.5, MOUND_FROM_M * 0.75, MOUND_FROM_M * 1.5 + 6];
     for (let i = 0; i < 2; i++)
       for (let k = 0; k + 1 < outline.length; k++) {
         const up = (j: number) => (j === 2 ? MOUND_M - top - 2 : 0);
         const [[l0, u0], [l1, u1]] = [outline[k], outline[k + 1]];
-        t.face(p(deep[i], l0, u0 + up(i)), p(deep[i], l1, u1 + up(i)), p(deep[i + 1], l0, u0 + up(i + 1)), p(deep[i + 1], l1, u1 + up(i + 1)), shades[k]);
+        turf.face(p(deep[i], l0, u0 + up(i)), p(deep[i], l1, u1 + up(i)), p(deep[i + 1], l0, u0 + up(i + 1)), p(deep[i + 1], l1, u1 + up(i + 1)), TURF);
       }
     this.add(t);
+    this.add(turf, true, this.o.turf);
   }
 
   /** Move the train on, for a rider at d (any lap) doing `v` m/s. */

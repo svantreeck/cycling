@@ -37,9 +37,10 @@ export interface SceneLook {
   patchShare: number;
   /** the flat land out to the horizon */
   plain: string;
-  /** the ground right by the road, and the strip that joins it to the road */
-  verge: string;
+  /** the grass right by the road, the gravel along its edge, and the earth where the ground is worn */
   shoulder: string;
+  gravel: string;
+  earth: string;
   road: string;
   line: string;
   /** the hills or mountains on the horizon */
@@ -86,10 +87,10 @@ export const flowerShare = (up: number) => 1 - smooth((up - 0.4) / 0.25);
 /** fallen leaves lie up to here */
 export const LEAVES_TO = 0.62;
 
-const valleyGround = { grass: '#5fae4c', high: '#4b9447', patch: '#93c95c', patchShare: 0.25, plain: '#69a659', verge: '#86b45a', shoulder: '#7da655', road: '#4a4e58', line: '#eceadf' };
-const lakeGround = { grass: '#6db254', high: '#4d8a4c', patch: '#a2cc62', patchShare: 0.25, plain: '#6a9e5c', verge: '#86b45a', shoulder: '#7da655', road: '#4a4e58', line: '#eceadf' };
-const downsGround = { grass: '#a3ad52', high: '#8f9f4a', patch: '#d2bd6c', patchShare: 0.35, plain: '#a0a758', verge: '#bcbd84', shoulder: '#b9b886', road: '#5d5d5f', line: '#f4f1e4' };
-const emberGround = { grass: '#7d9140', high: '#8a7a3e', patch: '#c9702f', patchShare: 0.3, plain: '#76803f', verge: '#94854a', shoulder: '#8f8148', road: '#363840', line: '#eae2cd' };
+const valleyGround = { gravel: '#a59c88', earth: '#8a6f4c', grass: '#5fae4c', high: '#4b9447', patch: '#93c95c', patchShare: 0.25, plain: '#69a659', shoulder: '#7da655', road: '#4a4e58', line: '#eceadf' };
+const lakeGround = { gravel: '#aaa698', earth: '#8d7450', grass: '#6db254', high: '#4d8a4c', patch: '#a2cc62', patchShare: 0.25, plain: '#6a9e5c', shoulder: '#7da655', road: '#4a4e58', line: '#eceadf' };
+const downsGround = { gravel: '#c9bfa2', earth: '#b09468', grass: '#a3ad52', high: '#8f9f4a', patch: '#d2bd6c', patchShare: 0.35, plain: '#a0a758', shoulder: '#b9b886', road: '#5d5d5f', line: '#f4f1e4' };
+const emberGround = { gravel: '#8d8478', earth: '#74553a', grass: '#7d9140', high: '#8a7a3e', patch: '#c9702f', patchShare: 0.3, plain: '#76803f', shoulder: '#8f8148', road: '#363840', line: '#eae2cd' };
 
 const DAY_EFFECTS: EffectsLook = { exposure: 1, glow: 0.4, shade: 0.7 };
 const DUSK_EFFECTS: EffectsLook = { exposure: 1.08, glow: 0.55, shade: 0.75 };
@@ -123,7 +124,7 @@ export const LOOK: Record<RouteId, Record<SkyTheme, SceneLook>> = {
       effects: DAY_EFFECTS,
     },
     dusk: {
-      ...downsGround, grass: '#8f8a48', high: '#76753f', patch: '#b99a55', plain: '#7a7346', verge: '#9d9562', shoulder: '#988f62', road: '#443f45',
+      ...downsGround, grass: '#8f8a48', high: '#76753f', patch: '#b99a55', plain: '#7a7346', shoulder: '#988f62', road: '#443f45',
       skyTop: '#27437f', skyMid: '#c98568', horizon: '#ffd98a', fog: '#e8b67c', fogNear: 120, fogFar: 2900,
       sun: '#ffcf85', sunI: 2.1, sunAz: 300, sunEl: 18, sunGlow: 1,
       hemiSky: '#9a94c8', hemiGround: '#4a3c30', hemiI: 0.95,
