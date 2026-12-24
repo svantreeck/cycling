@@ -15,7 +15,7 @@ import { WOODS_AT } from './ember/land';
 import { EmberScene } from './ember/scene';
 import { canDrawEffects, Effects, lively, small, tagSmall } from './effects';
 import { FarParts } from './farParts';
-import { avenueSpots, blocked, crowdZones, hidesLandmark, planLandmarks, POND_BANK_M, POPLAR_R, type Placed } from './landmarkPlan';
+import { avenueSpots, blocked, crowdZones, hidesLandmark, planLandmarks, POND_BANK_M, POPLAR_R, SCENERY, type Placed } from './landmarkPlan';
 import { Landmarks } from './landmarks';
 import { buildHorizon } from './horizon';
 import { LakeScene } from './lake/scene';
@@ -24,6 +24,8 @@ import { ghostCadence, type GhostState } from './ghost';
 import { GhostModel } from './ghostModel';
 import { pick, rng } from './kit';
 import { scatteredStones } from './rocks';
+import { Roadside } from './roadside';
+import { FIND_R, planRoadside, RUN_L, type RoadsidePlan } from './roadsidePlan';
 import { asphalt, wornPaint } from './asphalt';
 import { groundCover, type GroundKind, SANDY } from './groundCover';
 import { Meadow, shoreline } from './meadow';
@@ -39,7 +41,7 @@ import type { PacerState } from './pacerView';
 import { RiderShadow } from './riderShadow';
 import { disposeTree } from './riderParts';
 import { RiverScene } from './riverScene';
-import { Signs } from './signs';
+import { gatesFor, Signs } from './signs';
 import { RoadPaint } from './roadPaint';
 import { SunShadow, tellSharp } from './sunShadow';
 import { Sky, skyDir } from './sky';
@@ -174,6 +176,8 @@ export class World {
   private railway?: Railway;
   private riverScene?: RiverScene;
   private lakeScene?: LakeScene;
+  private roadside!: Roadside;
+  private alongRoad!: RoadsidePlan;
   private emberScene?: EmberScene;
   private forest!: Forest;
   private meadow?: Meadow;
@@ -316,6 +320,10 @@ export class World {
     this.landmarks = new Landmarks({ route, terrain: this.terrain, grid: this.grid, plan: this.plan, dusk: opts.theme === 'dusk', low, reflections });
     yield* this.landmarks.build();
     this.show(this.landmarks.group);
+    yield;
+    this.roadside = new Roadside({ route, terrain: this.terrain, plan: this.alongRoad, dusk: opts.theme === 'dusk', low });
+    yield* this.roadside.build();
+    this.show(this.roadside.group);
     yield;
     const { rail } = this.terrain;
     if (rail) {
@@ -657,7 +665,24 @@ export class World {
     });
   }
 
+  /** Is there room beside the road, `l` meters to the right at d, for a wall or whatever else goes there (roadside.ts)? */
+  private roomBeside(d: number, l: number, margin: number) {
+    const { terrain: tr, route: r } = this;
+    const { x, z } = this.side(d, l);
+    if (!tr.clearOfRoad(x, z, Math.min(Math.abs(l), 9) - 0.6) || tr.isZigzag(x, z)) return false;
+    if (blocked(this.plan, x, z, margin) || this.crowds.some(([a, b]) => lapPos(r, d - a + 12) < b - a + 24)) return false;
+    if (SCENERY[r.id].avenues.some(([a, b]) => d > a - 12 && d < b + 12) || gatesFor(r).some((g) => Math.abs(lapPos(r, d - g.d + 40) - 40) < 8)) return false;
+    if ((tr.rail?.nearest(x, z)?.dist ?? Infinity) < 12 + margin || (tr.water(x, z)?.edge ?? Infinity) < 2.5 + margin) return false;
+    if (tr.river && tr.river.bridgeDist(x, z) < 26) return false;
+    if (tr.lake && (tr.lake.noGrass(x, z) || tr.lake.town(x, z) < 14 || tr.lake.isResort(x, z, 10))) return false;
+    if (tr.ember?.isKept(x, z, 6 + margin) || this.onBridge(d, 14)) return false;
+    // no higher than the autumn trees go, and not on the edge of a steep bank
+    if (this.alpine && this.climbed(tr.heightAt(x, z)) > LEAVES_TO) return false;
+    return Math.abs(tr.vergeAt(d, l) - tr.vergeAt(d, l + Math.sign(l) * 2)) < 1.1;
+  }
+
   private *buildTrees(): Steps {
+    this.alongRoad = planRoadside(this.route.id, this.route.lengthM, (d, l, margin) => this.roomBeside(d, l, margin));
     const r = this.route;
     const tr = this.terrain;
     const rand = rng(42);
@@ -737,7 +762,16 @@ export class World {
         plant(d + Math.cos(a) * out, side * Math.max(9, Math.abs(l + Math.sin(a) * out)), rand() < 0.65 ? main : undefined);
       }
     }
-    this.forest = new Forest(trees, this.opts.quality === 'low', { sun: this.sunDir, ground: (x, z) => tr.heightAt(x, z) }, this.opts.quality === 'low' ? undefined : this.wind);
+    // none in a wall, or in front of what's by the road
+    const kept = [
+      ...this.alongRoad.runs.flatMap((o) => Array.from({ length: Math.ceil((o.to - o.from) / 1.5) + 1 }, (_, i) => ({ ...this.side(Math.min(o.to, o.from + i * 1.5), o.side * RUN_L), r: 0.6 }))),
+      ...this.alongRoad.finds.map((o) => ({ ...this.side(o.d, o.l), r: FIND_R })),
+    ];
+    const inWay = (t: TreeSpec) => {
+      const w = isEvergreen(t.kind) ? canopy(t.kind, t.h, t.girth) * 0.8 : 0.7;
+      return tr.nearest(t.x, t.z).dist < 18 && kept.some((o) => (o.x - t.x) ** 2 + (o.z - t.z) ** 2 < (o.r + w) ** 2);
+    };
+    this.forest = new Forest(trees.filter((t) => !inWay(t)), this.opts.quality === 'low', { sun: this.sunDir, ground: (x, z) => tr.heightAt(x, z) }, this.opts.quality === 'low' ? undefined : this.wind);
     this.show(this.forest.group);
     yield;
 
@@ -915,6 +949,7 @@ export class World {
     this.landmarks.update(dt, this.time, s.d);
     this.railway?.update(dt, s.d, s.v);
     this.riverScene?.update(this.time);
+    this.roadside.update(p.x, p.z);
     this.lakeScene?.update(this.time, p.x, p.z);
     this.emberScene?.update(this.time, p.x, p.z);
 

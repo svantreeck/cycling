@@ -1,0 +1,46 @@
+import * as THREE from 'three';
+import { describe, expect, it, vi } from 'vitest';
+import { getRoute, ROUTE_IDS } from '../game/routes';
+import { Roadside } from './roadside';
+import { FIND_R, planRoadside, RUN_L, THEMES, type FindKind, type RunKind } from './roadsidePlan';
+import { Terrain } from './terrain';
+
+const pen: unknown = new Proxy(() => pen, { get: (_, k) => (k === Symbol.toPrimitive ? () => 0 : pen), set: () => true });
+vi.stubGlobal('document', { createElement: () => ({ getContext: () => pen }) });
+
+describe('beside the road', () => {
+  it('puts something only where there is room for it', () => {
+    const open = (d: number, l: number) => !(d > 900 && d < 1400) && !(l > 0 && d > 3000 && d < 3600);
+    const { runs, finds } = planRoadside('valley', 8000, open);
+    expect(runs.length).toBeGreaterThan(10);
+    expect(finds.length).toBeGreaterThan(10);
+    for (const r of runs) for (let d = r.from; d <= r.to; d += 2) expect(open(d, r.side * RUN_L)).toBe(true);
+    for (const f of finds) expect(open(f.d, f.l)).toBe(true);
+  });
+
+  it('hides nothing behind a wall', () => {
+    const { runs, finds } = planRoadside('rolling', 15_000, () => true);
+    for (const f of finds) expect(runs.some((r) => r.side === Math.sign(f.l) && f.d + FIND_R > r.from && f.d - FIND_R < r.to)).toBe(false);
+  });
+
+  it.each(ROUTE_IDS)('builds all there is on %s, with sound shapes that keep off the road', (id) => {
+    const route = getRoute(id);
+    const terrain = new Terrain(route);
+    const { runs, finds } = THEMES[id];
+    const plan = {
+      runs: [...new Set(runs)].map((kind: RunKind, i) => ({ kind, side: i % 2 ? (1 as const) : (-1 as const), from: 300 + i * 100, to: 340 + i * 100, seed: i })),
+      finds: [...new Set(finds)].map((kind: FindKind, i) => ({ kind, d: 700 + i * 20, l: i % 2 ? 8.2 : -8.2, seed: i })),
+    };
+    const along = new Roadside({ route, terrain, plan, dusk: true, low: false });
+    for (const _ of along.build());
+    let near = Infinity;
+    const p = new THREE.Vector3();
+    along.group.traverse((o) => {
+      const at = (o as THREE.Mesh).geometry?.getAttribute('position');
+      // every corner would take a while
+      for (let i = 0; at && i < at.count; i += 7) near = Math.min(near, terrain.nearest(p.fromBufferAttribute(at, i).x, p.z).dist);
+    });
+    // clear of the riders, and of the edge of the road
+    expect(near).toBeGreaterThan(4.6);
+  });
+});
