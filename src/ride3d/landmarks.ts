@@ -11,6 +11,8 @@
 import * as THREE from 'three';
 import { lapPos, routeAt, segmentsOf, type Route, type RouteId } from '../game/routes';
 import { cow, deer, horse, type Beast } from './animals';
+import { clad } from './coverings';
+import { boughs, downhill } from './foliage';
 import { FRUITS, lavender, orchard, sunflowers, tulips, vines } from './fields';
 import { house, type HouseSpec } from './houses';
 import { BLOB, BOX, CONE4, CONE8, cyl, CYL12, CYL8, DOME, Kit, LEAFY, pick, PRISM, rng, ROCK, shade, SLAB, WHEEL, Y, type Col } from './kit';
@@ -837,7 +839,7 @@ export class Landmarks {
     // a yew, and a low wall with a gate along the front
     const yy = this.ground(p, -4.5, -5.5);
     k.add(CYL8, '#4a3324', { x: -4.5, y: yy - 0.3, z: -5.5, sx: 0.5, sy: 1.6, sz: 0.5 });
-    k.add(CONE8, '#2f4a33', { x: -4.5, y: yy + 0.8, z: -5.5, sx: 3.4, sy: 5.6, sz: 3.4 });
+    boughs(k, '#2f4a33', CONE8, { x: -4.5, y: yy + 0.8, z: -5.5, sx: 3.4, sy: 5.6, sz: 3.4 });
     this.wall(k, p, [-6, 4.6], [-1, 4.6], 0.9, 0.6, stone);
     this.wall(k, p, [1, 4.6], [8.6, 4.6], 0.9, 0.6, stone);
     this.wall(k, p, [8.6, 4.6], [8.6, -7.6], 0.9, 0.6, stone);
@@ -1118,7 +1120,7 @@ export class Landmarks {
       pts.push({ x: v.x, y: v.y, z: v.z, h: 11 + rand() * 4 });
     }
     if (!pts.length) return;
-    const crown = new THREE.InstancedMesh(LEAFY, new THREE.MeshLambertMaterial({ flatShading: true }), pts.length);
+    const crown = new THREE.InstancedMesh(downhill(LEAFY.clone(), [POPLAR_R * 2, 13, POPLAR_R * 2]), clad('leaves', false), pts.length);
     const trunk = new THREE.InstancedMesh(CYL8, new THREE.MeshLambertMaterial({ color: '#5a4030' }), pts.length);
     const m = new THREE.Matrix4();
     const q = new THREE.Quaternion();

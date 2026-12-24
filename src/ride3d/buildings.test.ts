@@ -55,7 +55,7 @@ describe('what stands beside the road', () => {
     sound((k, g) => expect(house(k, g, { ...plain, chimney: false }, rng(5))).toBeNull());
   });
 
-  it.each(['clay', 'slate', 'asphalt', 'shake', 'thatch', 'metal', 'stone', 'brick', 'plaster', 'planks', 'setts', 'flags', 'snow'] as const)('%s covers every shape of roof', (of) => {
+  it.each(['clay', 'slate', 'asphalt', 'shake', 'thatch', 'metal', 'stone', 'brick', 'plaster', 'planks', 'setts', 'flags', 'snow', 'needles', 'leaves', 'bark'] as const)('%s covers every shape of roof', (of) => {
     const roof = { of, color: '#888888' };
     const { box } = sound((k) => {
       gable(k, roof, { w: 8, d: 6, h: 3, y: 4, wall: '#ffffff', trim: '#ffffff' });

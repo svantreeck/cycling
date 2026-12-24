@@ -1,11 +1,12 @@
 /**
- * What roofs are covered with, walls built of, and streets paved with. Each covering is a small picture that repeats, close to white so
+ * What roofs are covered with, walls built of, streets paved with, and trees grown over with. Each covering is a small picture that repeats, close to white so
  * that it takes on the color of what it's on. Tiles and stones are larger than life, like the buildings, to read from
  * the road.
  */
 import * as THREE from 'three';
+import { extend } from './shaders';
 
-export type Covering = 'clay' | 'slate' | 'asphalt' | 'shake' | 'thatch' | 'metal' | 'stone' | 'brick' | 'plaster' | 'planks' | 'setts' | 'flags' | 'snow';
+export type Covering = 'clay' | 'slate' | 'asphalt' | 'shake' | 'thatch' | 'metal' | 'stone' | 'brick' | 'plaster' | 'planks' | 'setts' | 'flags' | 'snow' | 'needles' | 'leaves' | 'bark';
 /** a covering in a color */
 export interface Facing {
   of: Covering;
@@ -15,6 +16,8 @@ export interface Facing {
 /** the side of the square that a picture covers (m), and its size in pixels */
 export const SPAN_M = 4;
 const PX = 256;
+/** drawn twice as sharp, for what has the finest strokes */
+const FINE = new Set<Covering>(['needles', 'leaves']);
 
 type Pen = CanvasRenderingContext2D;
 const grey = (k: number, warm = 0) => `rgb(${[k + warm, k, k - warm].map((c) => Math.round(255 * Math.min(1, Math.max(0, c)))).join()})`;
@@ -32,6 +35,9 @@ function tiles(cols: number, rows: number, rand: () => number, draw: (x: number,
     });
   }
 }
+
+/** Draw something again across whichever edges it crosses, so that the picture repeats. */
+const around = (draw: (ox: number, oy: number) => void) => [0, -PX].forEach((ox) => [0, -PX].forEach((oy) => draw(ox, oy)));
 
 const DRAW: Record<Covering, (g: Pen, rand: () => number) => void> = {
   // rounded tiles in columns, each with a lit back and a dark gap beside it
@@ -314,9 +320,62 @@ const DRAW: Record<Covering, (g: Pen, rand: () => number) => void> = {
       g.fillRect(rand() * PX, rand() * PX, 1.4, 1.4);
     }
   },
+  // sprays of long needles hanging one over another, darkest between them
+  needles(g, rand) {
+    g.fillStyle = grey(0.7);
+    g.fillRect(0, 0, PX, PX);
+    g.lineCap = 'round';
+    for (let i = 0; i < 520; i++) {
+      const [x, y, lean, k] = [rand() * PX, rand() * PX, (rand() - 0.5) * 0.3, 0.7 + rand() * 0.24];
+      const spray = Array.from({ length: 6 }, (_, j) => ({ out: lean + (j / 5 - 0.5) * 0.75, long: 20 + rand() * 16, k: k + (rand() - 0.5) * 0.14 }));
+      around((ox, oy) => {
+        for (const n of spray) {
+          g.strokeStyle = grey(n.k, 0.015);
+          g.lineWidth = 1.5;
+          g.beginPath();
+          g.moveTo(x + ox, y + oy);
+          g.quadraticCurveTo(x + ox + n.out * n.long * 0.75, y + oy + n.long * 0.45, x + ox + n.out * n.long, y + oy + n.long);
+          g.stroke();
+        }
+      });
+    }
+  },
+  // clumps of leaves, each with its shadow under it
+  leaves(g, rand) {
+    g.fillStyle = grey(0.8);
+    g.fillRect(0, 0, PX, PX);
+    for (let i = 0; i < 1100; i++) {
+      const [x, y, r, turn, k] = [rand() * PX, rand() * PX, 4.5 + rand() * 4, rand() * Math.PI, 0.83 + rand() * 0.12];
+      around((ox, oy) => {
+        for (const [down, fill] of [[1.5, 'rgba(20,28,16,0.12)'], [0, grey(k, 0.012)]] as const) {
+          g.fillStyle = fill;
+          g.beginPath();
+          g.ellipse(x + ox, y + oy + down, r, r * 0.55, turn, 0, Math.PI * 2);
+          g.fill();
+        }
+      });
+    }
+  },
+  // long ridges with dark cracks between
+  bark(g, rand) {
+    g.fillStyle = grey(0.86);
+    g.fillRect(0, 0, PX, PX);
+    for (let i = 0; i < 420; i++) {
+      const [x, y, long, bend, wide] = [rand() * PX, rand() * PX, 18 + rand() * 46, (rand() - 0.5) * 7, 1 + rand() * 2.2];
+      const dark = rand() < 0.6;
+      around((ox, oy) => {
+        g.strokeStyle = dark ? 'rgba(18,10,6,0.32)' : 'rgba(255,248,236,0.22)';
+        g.lineWidth = wide;
+        g.beginPath();
+        g.moveTo(x + ox, y + oy);
+        g.quadraticCurveTo(x + ox + bend, y + oy + long / 2, x + ox, y + oy + long);
+        g.stroke();
+      });
+    }
+  },
 };
-/** how much lighter to make a color, as the pictures darken it */
-const LIFT: Partial<Record<Covering, number>> = { plaster: 1.04, brick: 1.22, planks: 1.25, flags: 1.12, snow: 1.05 };
+/** How much lighter to make a color, as the pictures darken it. Trees need it exact: those far off are drawn without a picture. */
+const LIFT: Partial<Record<Covering, number>> = { plaster: 1.04, brick: 1.22, planks: 1.25, flags: 1.12, snow: 1.05, needles: 1.64, leaves: 1.43, bark: 1.67 };
 export const lit = ({ of, color }: Facing) => new THREE.Color(color).multiplyScalar(LIFT[of] ?? 1.28);
 
 const pictures = new Map<Covering, THREE.Texture>();
@@ -325,9 +384,12 @@ function picture(of: Covering) {
   let t = pictures.get(of);
   if (!t) {
     const c = document.createElement('canvas');
-    c.width = c.height = PX;
+    const sharp = FINE.has(of) ? 2 : 1;
+    c.width = c.height = PX * sharp;
+    const g = c.getContext('2d')!;
+    g.scale(sharp, sharp);
     let s = 4711;
-    DRAW[of](c.getContext('2d')!, () => (s = (s * 16807) % 2147483647) / 2147483647);
+    DRAW[of](g, () => (s = (s * 16807) % 2147483647) / 2147483647);
     t = new THREE.CanvasTexture(c);
     t.colorSpace = THREE.SRGBColorSpace;
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
@@ -338,12 +400,32 @@ function picture(of: Covering) {
   return t;
 }
 
+/** how far off leaves begin to blend into the plain color of the tree, and where they're gone (m): small and thick as they are, they'd turn to speckles */
+const LEAVES_FADE_M = [10, 100];
+const MULTIPLY = 'diffuseColor *= sampledDiffuseColor;';
+/** a material with a covering's picture on it */
+function pictured(of: Covering, how: THREE.MeshLambertMaterialParameters) {
+  const mat = new THREE.MeshLambertMaterial({ map: picture(of), flatShading: true, ...how });
+  if (of !== 'leaves') return mat;
+  const [from, to] = LEAVES_FADE_M.map((m) => m.toFixed(1));
+  const plain = (1 / LIFT.leaves!).toFixed(4);
+  return extend(mat, 'leaves fade', (sh) => {
+    sh.fragmentShader = sh.fragmentShader.replace(
+      '#include <map_fragment>',
+      THREE.ShaderChunk.map_fragment.replace(MULTIPLY, `sampledDiffuseColor.rgb = mix( sampledDiffuseColor.rgb, vec3( ${plain} ), smoothstep( ${from}, ${to}, length( vViewPosition ) ) );\n\t${MULTIPLY}`),
+    );
+  });
+}
+
+/** a material of its own with a covering's picture on it, over the colors a thing already has */
+export const clad = (of: Covering, vertexColors = true) => pictured(of, { color: lit({ of, color: '#ffffff' }), vertexColors });
+
 /** the materials for coverings that go with each plain one, so a world shares its own */
 const covered = new WeakMap<THREE.Material, Map<string, THREE.Material>>();
 export function coveringFor(plain: THREE.Material, of: Covering, side: THREE.Side = THREE.FrontSide) {
   const own = covered.get(plain) ?? new Map<string, THREE.Material>();
   covered.set(plain, own);
-  const mat = own.get(`${of} ${side}`) ?? new THREE.MeshLambertMaterial({ map: picture(of), vertexColors: true, flatShading: true, side });
+  const mat = own.get(`${of} ${side}`) ?? pictured(of, { vertexColors: true, side });
   own.set(`${of} ${side}`, mat);
   return mat;
 }

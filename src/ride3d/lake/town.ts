@@ -7,8 +7,9 @@
 import * as THREE from 'three';
 import { SQUARE } from '../../game/lakeLoop';
 import { routeAt } from '../../game/routes';
+import { treetop } from '../foliage';
 import { house as building } from '../houses';
-import { BLOB, BOX, CONE8, CYL8, Kit, LEAFY, pick, rng, shade, SLAB } from '../kit';
+import { BLOB, BOX, CONE8, CYL8, Kit, pick, rng, shade, SLAB } from '../kit';
 import { belfry, clock, pane, portal, rose } from '../openings';
 import { spire } from '../roofs';
 import { Sweep } from '../sweep';
@@ -78,7 +79,7 @@ export function streetTree(k: Kit, rand: () => number, x: number, y: number, z: 
   }
   const up = y + high;
   k.add(CYL8, '#6b4f3a', { x, y: up, z, sx: 0.4, sy: 2.6, sz: 0.4 });
-  k.add(LEAFY, pick(rand, LEAVES), { x, y: up + 4.1, z, sx: size, sy: size * 0.87, sz: size });
+  treetop(k, pick(rand, LEAVES), [size, size * 0.87, size], { x, y: up + 4.1, z });
 }
 
 export function buildTown(stage: Stage) {

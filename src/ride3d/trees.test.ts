@@ -2,6 +2,10 @@ import * as THREE from 'three';
 import { ROUTE_IDS } from '../game/routes';
 import { Forest, FULL_LOW_M, FULL_M, pickWood, Thicket, TREE_KINDS, WOODS, type TreeSpec } from './trees';
 
+// a pen that takes any stroke
+const pen: object = new Proxy({}, { get: () => () => {}, set: () => true });
+vi.stubGlobal('document', { createElement: () => ({ getContext: () => pen }) });
+
 /** a tree every 5 m along x, of each kind in turn */
 const row = (n: number): TreeSpec[] =>
   Array.from({ length: n }, (_, i) => ({ kind: TREE_KINDS[i % 4], x: i * 5, y: 0, z: 0, h: 10, girth: 1, rot: 0, color: new THREE.Color(i / n, 0, 0) }));

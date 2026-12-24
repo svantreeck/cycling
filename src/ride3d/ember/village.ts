@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { EMBER_AT } from '../../game/emberLoop';
 import { Houses } from '../lake/houses';
 import { BLOB, BOX, CONE8, CYL12, CYL8, Kit, pick, PRISM, rng, ROCK, WHEEL, type Xf } from '../kit';
+import { boughs } from '../foliage';
 import { door, pane } from '../openings';
 import { write } from '../signs';
 import type { Person } from '../folk';
@@ -231,7 +232,7 @@ export function buildVillage(stage: EmberStage) {
   k.add(CYL8, '#5a4030', { ...tree, ry: 0, y: tree.y - 0.4, sx: 1, sy: 2.4, sz: 1 });
   for (let i = 0; i < 5; i++) {
     const s = 7.4 - i * 1.35;
-    k.add(CONE8, i % 2 ? '#245a3c' : '#2b6644', { x: tree.x, y: tree.y + 1.6 + i * 2.1, z: tree.z, sx: s, sy: 3.9, sz: s });
+    boughs(k, i % 2 ? '#245a3c' : '#2b6644', CONE8, { x: tree.x, y: tree.y + 1.6 + i * 2.1, z: tree.z, sx: s, sy: 3.9, sz: s });
     for (let j = 0; j < 11 - i; j++) {
       const a = (j / (11 - i)) * Math.PI * 2 + i;
       glow.add(BLOB, pick(rand, ['#ffd45e', '#ff7a5c', '#7fd0ff', '#ffe9b0']), { x: tree.x + Math.cos(a) * s * 0.46, y: tree.y + 2 + i * 2.1, z: tree.z + Math.sin(a) * s * 0.46, sx: 0.32, sy: 0.32, sz: 0.32 });

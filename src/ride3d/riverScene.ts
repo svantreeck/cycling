@@ -4,6 +4,7 @@
  */
 import * as THREE from 'three';
 import { routeAt, type Route } from '../game/routes';
+import { boughs } from './foliage';
 import { BLOB, BOX, CONE4, CYL8, Kit, LEAFY, pick, rng, ROCK } from './kit';
 import { blocked, type Placed } from './landmarkPlan';
 import type { Lake, River } from './river';
@@ -103,14 +104,17 @@ export class RiverScene {
   // ------------------------------------------------------------ along the banks
 
   /** Put one shape in many places, in lengths along the river. `at` is where each one goes, by distance along it. */
-  private plant(shape: THREE.BufferGeometry, at: { s: number; m: THREE.Matrix4; c?: THREE.Color }[], shadows = false) {
+  private plant(shape: Kit, at: { s: number; m: THREE.Matrix4; c?: THREE.Color }[], shadows = false) {
     const lots = new Map<number, typeof at>();
     for (const p of at) {
       const k = Math.floor(p.s / PIECE_M);
       lots.set(k, [...(lots.get(k) ?? []), p]);
     }
-    for (const ps of lots.values()) {
-      const mesh = new THREE.InstancedMesh(shape, this.solid, ps.length);
+    // the shape itself, and what's covered with leaves
+    const all = shape.build(this.solid)!;
+    const parts = [all, ...all.children] as THREE.Mesh[];
+    for (const [part, ps] of parts.flatMap((part) => [...lots.values()].map((ps) => [part, ps] as const))) {
+      const mesh = new THREE.InstancedMesh(part.geometry, part.material, ps.length);
       ps.forEach((p, i) => {
         mesh.setMatrixAt(i, p.m);
         if (p.c) mesh.setColorAt(i, p.c);
@@ -164,7 +168,6 @@ export class RiverScene {
       // a bulrush here and there
       if (i % 3 === 0) k.add(BOX, '#5f3d24', { x, y: h * 0.82, z, sx: 0.075, sy: 0.3, sz: 0.075 });
     }
-    const clump = k.build(this.solid)!.geometry;
     const at: { s: number; m: THREE.Matrix4 }[] = [];
     const { river, low } = this.o;
     const N = low ? 170 : 520;
@@ -194,7 +197,7 @@ export class RiverScene {
         const size = 0.8 + rand() * 0.7;
         at.push({ s: i ? river.lengthM : 0, m: new THREE.Matrix4().makeScale(size, size, size).setPosition(x, lake.level - 0.25, z) });
       }
-    this.plant(clump, at);
+    this.plant(k, at);
   }
 
   private buildStones() {
@@ -212,7 +215,7 @@ export class RiverScene {
       const [x, z] = [p.x - p.dz * l, p.z + p.dx * l];
       at.push({ s, m: new THREE.Matrix4().compose(new THREE.Vector3(x, this.o.ground(x, z) + size * 0.12, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, rand() * 6, (rand() - 0.5) * 0.5)), new THREE.Vector3(size, size, size * (0.7 + rand() * 0.5))), c: pick(rand, tones) });
     }
-    this.plant(k.build(this.solid)!.geometry, at);
+    this.plant(k, at);
   }
 
   /** On each lake: lily pads, and a jetty on the side the road is, with a rowing boat tied to it. */
@@ -303,9 +306,9 @@ function willow(low: boolean) {
   k.tube(CYL8, '#6b5240', v(0.3, 3.2, 0.1), v(2, 6.2, 0.6), 0.6);
   k.tube(CYL8, '#6b5240', v(0.3, 3.2, 0.1), v(-1.5, 6.4, -0.8), 0.6);
   const greens = ['#8fae4a', '#9dba55', '#7f9f42', '#a9c261'];
-  k.add(LEAFY, greens[0], { y: 7.4, sx: 7, sy: 3.8, sz: 6.6 });
-  k.add(LEAFY, greens[1], { x: 1.6, y: 7.9, z: 0.9, sx: 4.6, sy: 3, sz: 4.4 });
-  k.add(LEAFY, greens[2], { x: -1.8, y: 7.3, z: -0.9, sx: 4.4, sy: 3.2, sz: 4.4 });
+  boughs(k, greens[0], LEAFY, { y: 7.4, sx: 7, sy: 3.8, sz: 6.6 }, 'leaves');
+  boughs(k, greens[1], LEAFY, { x: 1.6, y: 7.9, z: 0.9, sx: 4.6, sy: 3, sz: 4.4 }, 'leaves');
+  boughs(k, greens[2], LEAFY, { x: -1.8, y: 7.3, z: -0.9, sx: 4.4, sy: 3.2, sz: 4.4 }, 'leaves');
   // the curtains: long thin wedges hanging from round the head, pointing down
   const hang = new THREE.ConeGeometry(0.5, 1, 4).rotateX(Math.PI).translate(0, -0.5, 0);
   const rings: [number, number, number][] = low ? [[3.1, 11, 5]] : [[3.4, 15, 5.2], [2.5, 10, 4.6]];
@@ -313,7 +316,7 @@ function willow(low: boolean) {
     for (let i = 0; i < n; i++) {
       const a = ((i + rand() * 0.6) / n) * Math.PI * 2;
       const l = len * (0.75 + rand() * 0.4);
-      k.add(hang, greens[Math.floor(rand() * 4)], { x: Math.cos(a) * r, y: 7.5 + rand() * 0.5, z: Math.sin(a) * r, ry: -a, rz: 0.08, sx: 0.9, sy: l, sz: 1.7 + rand() * 0.5 });
+      boughs(k, greens[Math.floor(rand() * 4)], hang, { x: Math.cos(a) * r, y: 7.5 + rand() * 0.5, z: Math.sin(a) * r, ry: -a, rz: 0.08, sx: 0.9, sy: l, sz: 1.7 + rand() * 0.5 });
     }
-  return k.build(new THREE.MeshLambertMaterial())!.geometry;
+  return k;
 }

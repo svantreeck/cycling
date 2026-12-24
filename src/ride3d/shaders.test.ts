@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GTAOShader } from 'three/addons/shaders/GTAOShader.js';
 import { CloudShadow } from './cloudShadow';
+import { clad } from './coverings';
 import { lively, shadeShader, small, tagSmall } from './effects';
 import { LOOK } from './looks';
 import { Reflections } from './reflections';
@@ -46,6 +47,14 @@ describe('what we add to the shaders of three.js', () => {
     const wind = new Wind();
     expect(shaderOf(wind.tree(new THREE.MeshLambertMaterial()), THREE.ShaderLib.lambert).vertexShader).toMatch(/vec2 breeze[^]*breeze\( instanceMatrix/);
     expect(shaderOf(wind.tree(new THREE.MeshDepthMaterial()), THREE.ShaderLib.depth).vertexShader).toMatch(/vec2 breeze[^]*breeze\( instanceMatrix/);
+  });
+
+  it('has a place for leaves to blend into the tree far off, but not needles', () => {
+    vi.stubGlobal('document', { createElement: () => ({ getContext: () => new Proxy({}, { get: () => () => {}, set: () => true }) }) });
+    const drawn = (of: 'leaves' | 'needles') => shaderOf(clad(of), THREE.ShaderLib.lambert).fragmentShader;
+    expect(drawn('leaves')).toMatch(/sampledDiffuseColor\.rgb = mix\([^]*vViewPosition[^]*diffuseColor \*= sampledDiffuseColor/);
+    expect(drawn('needles')).toBe(THREE.ShaderLib.lambert.fragmentShader);
+    vi.unstubAllGlobals();
   });
 
   it('has a place for reflections in water, but none on low graphics', () => {

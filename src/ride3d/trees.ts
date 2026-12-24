@@ -7,6 +7,8 @@
  */
 import * as THREE from 'three';
 import type { RouteId } from '../game/routes';
+import { clad } from './coverings';
+import { downhill } from './foliage';
 import { bySquare, shadowEnd, View } from './squares';
 import type { Wind } from './wind';
 
@@ -289,13 +291,24 @@ const BROAD: Blob[][] = [
 ];
 const SLIM: Blob[] = [[0, 0.3, 0, 0.62, 0.42], [0.16, 0.56, 0.1, 0.56, 0.42], [-0.08, 0.8, -0.04, 0.38, 0.45]];
 
-/** the crowns each kind comes in, and its trunk, full or simple */
+/** the crowns each kind comes in, and its trunk, full or simple; the full ones have a picture on them (downhill) */
 const SHAPES: Record<TreeKind, (full: boolean) => { crowns: THREE.BufferGeometry[]; trunk: THREE.BufferGeometry }> = {
   pine: (full) => ({ crowns: [3, 8].map((seed) => conifer(seed, full ? 4 : 3, full ? 6 : 7, full)), trunk: trunk(full, 0) }),
   spruce: (full) => ({ crowns: [conifer(5, full ? 5 : 3, 5, full)], trunk: trunk(full, 0) }),
   broadleaf: (full) => ({ crowns: BROAD.map((blobs, i) => (full ? leafy(11 + i, blobs) : leafySkin(blobs, 0.05))), trunk: trunk(full, 3) }),
   birch: (full) => ({ crowns: [full ? leafy(21, SLIM) : leafySkin(SLIM, 0.32)], trunk: birchTrunk(full) }),
 };
+
+/** the pictures are laid out for a tree this tall (m) */
+const USUAL_M = 10;
+
+/** the full version of a kind, with its needles or leaves, and bark, laid over it */
+function dressed(kind: TreeKind) {
+  const { crowns, trunk } = SHAPES[kind](true);
+  const { r, h, base } = SIZE[kind];
+  const across = r * USUAL_M;
+  return { crowns: crowns.map((c) => downhill(c, [across, h * USUAL_M, across])), trunk: downhill(trunk, [USUAL_M, (base + h * 0.45) * USUAL_M, USUAL_M]) };
+}
 
 // ------------------------------------------------------------------ the forest
 
@@ -335,7 +348,7 @@ class Stand {
   readonly crowns: THREE.InstancedMesh;
   readonly trunks: THREE.InstancedMesh;
 
-  constructor(crown: THREE.BufferGeometry, trunkShape: THREE.BufferGeometry, mat: THREE.Material, room: number, crownMat = mat) {
+  constructor(crown: THREE.BufferGeometry, trunkShape: THREE.BufferGeometry, crownMat: THREE.Material, mat: THREE.Material, room: number) {
     this.crowns = new THREE.InstancedMesh(crown, crownMat, room);
     this.trunks = new THREE.InstancedMesh(trunkShape, mat, room);
     this.crowns.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(room * 3), 3);
@@ -398,7 +411,8 @@ export class Forest {
     this.fullM = low ? FULL_LOW_M : FULL_M;
     const trees: Tree[] = [];
     const mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
-    const swaying = wind?.tree(mat.clone()) ?? mat;
+    const [needles, leaves] = (['needles', 'leaves'] as const).map((of) => wind?.tree(clad(of)) ?? clad(of));
+    const bark = clad('bark');
     // their shadows sway with them, or the crowns would come out from under their own
     this.shade = wind?.tree(new THREE.MeshDepthMaterial());
     const up = new THREE.Vector3(0, 1, 0);
@@ -406,11 +420,11 @@ export class Forest {
     for (const kind of TREE_KINDS) {
       const mine = specs.filter((s) => s.kind === kind);
       if (!mine.length) continue;
-      const [full, simple] = [SHAPES[kind](true), SHAPES[kind](false)];
+      const [full, simple] = [dressed(kind), SHAPES[kind](false)];
       const n = full.crowns.length;
       const shapes = full.crowns.map((crown, i) => {
         const room = Math.ceil((mine.length - i) / n);
-        const shape = { full: new Stand(crown, full.trunk, mat, room, swaying), simple: new Stand(simple.crowns[i], simple.trunk, mat, room) };
+        const shape = { full: new Stand(crown, full.trunk, isEvergreen(kind) ? needles : leaves, bark, room), simple: new Stand(simple.crowns[i], simple.trunk, mat, mat, room) };
         if (this.shade) shape.full.crowns.customDepthMaterial = this.shade;
         shape.full.crowns.castShadow = shape.full.trunks.castShadow = !low;
         for (const s of [shape.full, shape.simple]) this.group.add(s.crowns, s.trunks);
