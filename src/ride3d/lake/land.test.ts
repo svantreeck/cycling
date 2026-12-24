@@ -4,7 +4,7 @@ import { planLandmarks } from '../landmarkPlan';
 import { gridHeightAt, Terrain, terrainGrid } from '../terrain';
 import { GRID_HIGH_M, GRID_LOW_M } from '../world';
 import { FRONT } from './falls';
-import { FALLS_HALF_M, lakeFor } from './land';
+import { BOARDWALK, FALLS_HALF_M, lakeFor } from './land';
 
 const route = getRoute('lake');
 const terrain = new Terrain(route);
@@ -89,6 +89,22 @@ it('has a beach of sand sloping gently to the water, level with the road', () =>
     expect(drop).toBeLessThan(5);
   }
   expect(lake.isSand(side(LAKE_AT.beach + 300, 20).x, side(LAKE_AT.beach + 300, 20).z)).toBe(false);
+});
+
+it('has nothing but sand from the boardwalk on, where the roadside grass stops at it', () => {
+  let beside = 0;
+  for (let along = -260; along <= 260; along += 5) {
+    const by = (l: number) => lake.byBoardwalk(side(LAKE_AT.beach + along, l).x, side(LAKE_AT.beach + along, l).z);
+    expect(by(-3.5)).toBe(false);
+    if (!by(3.5)) continue;
+    beside++;
+    expect(Math.abs(along)).toBeLessThan(BOARDWALK.half);
+    for (const out of [BOARDWALK.to, 14]) {
+      const p = side(LAKE_AT.beach + along, out);
+      expect(lake.isSand(p.x, p.z), `${along} m along, ${out} m out`).toBe(true);
+    }
+  }
+  expect(beside).toBeGreaterThan(80);
 });
 
 it('has level ground for the town, just under its paving', () => {

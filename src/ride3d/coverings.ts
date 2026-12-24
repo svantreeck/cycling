@@ -11,6 +11,8 @@ export type Covering = 'clay' | 'slate' | 'asphalt' | 'shake' | 'thatch' | 'meta
 export interface Facing {
   of: Covering;
   color: THREE.ColorRepresentation;
+  /** on a level face of a sweep: laid across the line, not along it */
+  across?: boolean;
 }
 
 /** the side of the square that a picture covers (m), and its size in pixels */

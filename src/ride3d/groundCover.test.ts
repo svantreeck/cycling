@@ -41,7 +41,7 @@ describe('groundCover', () => {
   };
 
   it("still finds what it replaces in three.js's shader, for every kind of ground", () => {
-    const kinds: GroundKind[] = [{ of: 'land' }, { of: 'verge', wide: 10 }, { of: 'own' }];
+    const kinds: GroundKind[] = [{ of: 'land' }, { of: 'verge', wide: 10 }, { of: 'own' }, { of: 'own', lakeY: 3 }];
     const keys = kinds.map((kind) => {
       const mat = groundCover(new THREE.MeshLambertMaterial(), LOOK.valley.day, 0, kind);
       const sh = draws(mat);
@@ -50,7 +50,14 @@ describe('groundCover', () => {
       if (kind.of !== 'land') expect(sh.vertexShader).toContain(`attribute float ${kind.of};`);
       return mat.customProgramCacheKey();
     });
-    expect(new Set(keys).size).toBe(3);
+    expect(new Set(keys).size).toBe(kinds.length);
+  });
+
+  it('has sand only where there is a beach, wet by the height of its lake', () => {
+    const [inland, beach] = [undefined, 3].map((lakeY) => draws(groundCover(new THREE.MeshLambertMaterial(), LOOK.lake.day, 0, { of: 'own', lakeY })));
+    expect(beach.fragmentShader).toMatch(/uniform float uLakeY;[^]*vSpot\.y - uLakeY/);
+    expect(beach.uniforms.uLakeY.value).toBe(3);
+    expect(inland.fragmentShader).not.toContain('uLakeY');
   });
 
   it('lies under the snow, not over it', () => {

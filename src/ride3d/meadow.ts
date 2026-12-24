@@ -22,7 +22,8 @@ export function crisp<M extends THREE.Material>(mat: M): M {
 
 /**
  * Ground by water: crisp, with sand along the water's edge and mud under it, their edges following the height of the
- * ground (`above`, meters over the water at each corner) rather than its triangles.
+ * ground (`above`, meters over the water at each corner) rather than its triangles. A beach has sand of its own
+ * (groundCover.ts), and says so in `beach`.
  */
 export function shoreline<M extends THREE.Material>(mat: M): M {
   crisp(mat);
@@ -33,9 +34,9 @@ export function shoreline<M extends THREE.Material>(mat: M): M {
     sh.uniforms.uSand = { value: new THREE.Color('#cdbd8e') };
     sh.uniforms.uMud = { value: new THREE.Color('#77754f') };
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying float vAbove;\nuniform vec3 uSand;\nuniform vec3 uMud;')
+      .replace('#include <common>', '#include <common>\nvarying float vAbove;\nuniform vec3 uSand;\nuniform vec3 uMud;\nbool beach = false;')
       // each triangle's own shade carries on into its sand
-      .replace('#include <color_fragment>', '#include <color_fragment>\nif (vAbove < 0.34) diffuseColor.rgb = (vAbove < -0.3 ? uMud : uSand) * (0.86 + 0.5 * vColor.g);');
+      .replace('#include <color_fragment>', '#include <color_fragment>\nif (vAbove < 0.34 && !beach) diffuseColor.rgb = (vAbove < -0.3 ? uMud : uSand) * (0.86 + 0.5 * vColor.g);');
   };
   // or it would share crisp's shader, which three.js tells apart by the function above
   mat.customProgramCacheKey = () => 'shoreline';

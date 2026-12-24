@@ -38,6 +38,8 @@ const DEEP_M = 3.5;
 /** half the length of the beach, and of the row of hotels across the road from it (m) */
 export const BEACH_HALF_M = 236;
 export const HOTELS_HALF_M = 128;
+/** half the length of the boardwalk, and where it runs, right of the road (m) */
+export const BOARDWALK = { half: 225, from: 5.6, to: 10.6 };
 /** the water's edge at the beach, from the road (m) */
 const BEACH_WIDE_M = 62;
 /** along the clifftop it's straight down from this far from the road, so the falls are seen from it (m) */
@@ -220,10 +222,16 @@ export class LakeLand {
     return this.fromFalls(x, z) < CLIFFS_M;
   }
 
-  /** Sand, ragged at both ends of the beach. */
+  /** Sand from under the boardwalk on, ragged at both ends of the beach. */
   isSand(x: number, z: number) {
     const { along, out } = this.atBeach(x, z);
-    return out > 9.5 && out < 90 && Math.abs(along) < BEACH_HALF_M + 7 * Math.sin(out * 0.9) - Math.max(0, 26 - out) * 1.2;
+    return out > BOARDWALK.from && out < 90 && Math.abs(along) < BEACH_HALF_M + 7 * Math.sin(out * 0.9) - Math.max(0, 26 - out) * 1.2;
+  }
+
+  /** Is there sand right up to the boardwalk here? Then the grass beside the road goes no further than that. */
+  byBoardwalk(x: number, z: number) {
+    const { along, out } = this.atBeach(x, z);
+    return out > 0 && out < BOARDWALK.to && Math.abs(along) < BEACH_HALF_M - 22;
   }
 
   /** The beach and the hotels across the road from it, and `margin` meters round them. */
@@ -251,7 +259,7 @@ export class LakeLand {
     const w = this.water(x, z);
     if (w && w.edge < 9 + margin && w.edge > -10 - margin) return true;
     const beach = this.atBeach(x, z);
-    if (beach.out > 4 && beach.out < 82 && Math.abs(beach.along) < 275) return true;
+    if (beach.out > BOARDWALK.to - margin && beach.out < 82 && Math.abs(beach.along) < 275) return true;
     if (this.isZigzag(x, z)) return true;
     const { up, along } = this.atFalls(x, z);
     if (Math.abs(along) < 75 && Math.abs(up) < 45) return true;

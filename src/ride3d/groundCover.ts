@@ -146,15 +146,35 @@ export const coverUniform = () => ({ uCover: { value: picture() } });
 
 /**
  * What else a piece of ground says about itself, in an attribute of that name: a `verge` is 1 at the road's edge and 0 where it
- * meets the land (`wide` meters out), and `own` is how much of its own color shows, 0…1.
+ * meets the land (`wide` meters out), and `own` is how much of its own color shows, 0…1, or SANDY for a beach, by a
+ * lake at `lakeY`: that goes on a `shoreline` material (meadow.ts).
  */
-export type GroundKind = { of: 'land' } | { of: 'verge'; wide: number } | { of: 'own' };
+export type GroundKind = { of: 'land' } | { of: 'verge'; wide: number } | { of: 'own'; lakeY?: number };
+export const SANDY = 2;
+const SAND = '#ecd6a2';
+
+/** sand: ripples across the wind, trodden here and there, and dark where the lake has wetted it */
+const BEACH = /* glsl */ `if ( vSays > 1.5 ) {
+    vec2 across = mat2( 0.96, 0.28, -0.28, 0.96 ) * vSpot.xz / vec2( 2.3, 5.5 );
+    float ripple = texture2D( uCover, across ).a - texture2D( uCover, across + vec2( 0.035, 0.0 ) ).a;
+    ripple *= 1.0 - smoothstep( 25.0, 140.0, distance( vSpot, cameraPosition ) );
+    float trodden = smoothstep( 0.42, 0.6, wide.a );
+    float up = vSpot.y - uLakeY + 0.35 * ( wide.a - 0.5 ) + 0.1 * ( near.a - 0.5 );
+    float wet = smoothstep( 1.25, 0.35, up + 0.5 * ( wide.b - 0.5 ) );
+    float light = 1.0 + 0.85 * ripple * ( 1.0 - 0.7 * trodden ) * ( 1.0 - 0.6 * wet ) + ( 0.2 + 0.3 * trodden ) * ( near.b - 0.5 ) + 0.13 * ( near.g - 0.5 );
+    vec3 sand = uSandy * mix( vec3( 1.04, 1.03, 1.02 ), vec3( 0.93, 0.9, 0.85 ), smoothstep( 0.35, 0.65, far * 0.5 + wide.a * 0.5 ) );
+    sand *= light * mix( vec3( 1.0 ), vec3( 0.6, 0.55, 0.5 ), wet );
+    land = sand;
+    // but for the mud on the lake's bed
+    beach = vSpot.y > uLakeY - 0.3;
+  }`;
 
 /** Cover a material with a route's ground. Whatever is to lie on top of that (snow, sand) has to be added before. */
 export function groundCover<M extends THREE.Material>(mat: M, look: SceneLook, lowY: number, kind: GroundKind = { of: 'land' }): M {
   const says = kind.of === 'land' ? null : kind.of;
+  const lakeY = kind.of === 'own' ? kind.lakeY : undefined;
   const color = (c: string) => ({ value: new THREE.Color(c) });
-  return extend(mat, `ground ${kind.of}`, (sh) => {
+  return extend(mat, `ground ${kind.of}${lakeY === undefined ? '' : ' beach'}`, (sh) => {
     Object.assign(sh.uniforms, {
       ...coverUniform(),
       uGrass: color(look.grass),
@@ -166,12 +186,13 @@ export function groundCover<M extends THREE.Material>(mat: M, look: SceneLook, l
       // the more of it there is, the thinner the clouds need to be
       uPatchFrom: { value: 0.63 - 0.3 * look.patchShare },
       uLow: { value: lowY },
+      ...(lakeY === undefined ? {} : { uLakeY: { value: lakeY }, uSandy: color(SAND) }),
     });
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>\nvarying vec3 vSpot;${says ? `\nattribute float ${says};\nvarying float vSays;` : ''}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>\nvSpot = ( modelMatrix * vec4( position, 1.0 ) ).xyz;${says ? `\nvSays = ${says};` : ''}`);
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vSpot;${says ? '\nvarying float vSays;' : ''}\n${COVER}\nuniform vec3 uGrass, uHigh, uPatch, uShoulder, uGravel, uEarth;\nuniform float uPatchFrom, uLow;`)
+      .replace('#include <common>', `#include <common>\nvarying vec3 vSpot;${says ? '\nvarying float vSays;' : ''}\n${COVER}\nuniform vec3 uGrass, uHigh, uPatch, uShoulder, uGravel, uEarth;\nuniform float uPatchFrom, uLow;${lakeY === undefined ? '' : '\nuniform float uLakeY;\nuniform vec3 uSandy;'}`)
       .replace(
         '#include <color_fragment>',
         /* glsl */ `#include <color_fragment>
@@ -205,7 +226,8 @@ export function groundCover<M extends THREE.Material>(mat: M, look: SceneLook, l
       ? /* glsl */ `// rock where it's steep, sand and lush grass where it isn't
   vec3 faces = normalize( cross( dFdx( vSpot ), dFdy( vSpot ) ) );
   float rough = mix( rockAt( vSpot ), 1.0 + 0.6 * ( near.b - 0.5 ) + 0.4 * ( wide.b - 0.5 ), smoothstep( 0.72, 0.86, abs( faces.y ) ) );
-  land = mix( land, diffuseColor.rgb * rough, vSays );`
+  land = mix( land, diffuseColor.rgb * rough, min( vSays, 1.0 ) );
+  ${lakeY === undefined ? '' : BEACH}`
       : ''
   }
   diffuseColor.rgb = land;

@@ -48,7 +48,7 @@ export class Sweep {
       this.covered.set(of, to);
     }
     this.c.set(of ? lit(color as Facing) : (color as Col));
-    const flat = of && layOut([a, b, c, d] as Place[]);
+    const flat = of && layOut([a, b, c, d] as Place[], (color as Facing).across);
     for (const v of [a, b, c, b, d, c]) {
       to.pos.push(v.x, v.y, v.z);
       to.col.push(this.c.r, this.c.g, this.c.b);
@@ -99,12 +99,12 @@ function shape({ pos, col, uv }: Faces) {
 }
 
 /** Where a face's points are on its picture, in the line's own measures: the face is seen from the side it looks to most. */
-function layOut([a, b, c, d]: Place[]) {
+function layOut([a, b, c, d]: Place[], across = false) {
   // a triangle has two of its corners in one place
   const [p, q] = c.distanceToSquared(a) > 1e-6 ? [b, c] : [b, d];
   const [ps, pl, py] = [p.s - a.s, p.l - a.l, p.y - a.y];
   const [qs, ql, qy] = [q.s - a.s, q.l - a.l, q.y - a.y];
   const [along, right, up] = [Math.abs(pl * qy - py * ql), Math.abs(py * qs - ps * qy), Math.abs(ps * ql - pl * qs)];
-  if (up > along && up > right) return (v: Place) => [v.s / SPAN_M, v.l / SPAN_M];
+  if (up > along && up > right) return across ? (v: Place) => [v.l / SPAN_M, v.s / SPAN_M] : (v: Place) => [v.s / SPAN_M, v.l / SPAN_M];
   return along > right ? (v: Place) => [v.l / SPAN_M, v.y / SPAN_M] : (v: Place) => [v.s / SPAN_M, v.y / SPAN_M];
 }

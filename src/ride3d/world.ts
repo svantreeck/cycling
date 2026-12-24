@@ -23,7 +23,7 @@ import { CHARACTER, evergreen, LEAVES_TO, LOOK, snowiness, treeHeight, treeShare
 import { ghostCadence, type GhostState } from './ghost';
 import { GhostModel } from './ghostModel';
 import { pick, rng } from './kit';
-import { groundCover, type GroundKind } from './groundCover';
+import { groundCover, type GroundKind, SANDY } from './groundCover';
 import { Meadow, shoreline } from './meadow';
 import { asLight, setLights } from './lights';
 import { detailFor, type Detail, type Quality } from './quality';
@@ -89,10 +89,11 @@ export interface FrameState {
 /** the ghost rides this far to your right (m) */
 const GHOST_L = 1.1;
 const ROAD_HALF = 3.5;
-/** the finer ground by water: rock where it's this steep (the up part of its normal), and sand on the beach */
+/** the finer ground by water: rock where it's this steep (the up part of its normal) */
 const STEEP = 0.72;
 const CLIFF = ['#8b8377', '#7f786d', '#968d80', '#746e65'];
-const SAND = ['#ecd8a4', '#e7d099', '#f0dfb0'];
+/** the roadside grass ends here where there's a boardwalk, under it (m from the middle of the road) */
+const VERGE_BY_BOARDWALK_M = 8;
 /** terrain mesh spacing (m) */
 export const GRID_HIGH_M = 16;
 export const GRID_LOW_M = 24;
@@ -455,8 +456,8 @@ export class World {
   private *buildBanks(): Steps {
     const g = this.grid;
     const plain = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
-    const mat = this.alpine ? this.groundMat(plain, { of: 'own' }) : groundCover(shoreline(plain), this.look, this.route.minY, { of: 'own' });
-    const [cliff, sand] = [CLIFF, SAND].map((hs) => hs.map((h) => new THREE.Color(h)));
+    const mat = this.alpine ? this.groundMat(plain, { of: 'own' }) : groundCover(shoreline(plain), this.look, this.route.minY, { of: 'own', lakeY: this.terrain.lake?.level });
+    const cliff = CLIFF.map((h) => new THREE.Color(h));
     const lush = new THREE.Color('#4f9a45');
     const { lake } = this.terrain;
     const [u, v] = [new THREE.Vector3(), new THREE.Vector3()];
@@ -480,7 +481,7 @@ export class World {
             const [x, , z] = [0, 1, 2].map((k) => (tri[0][k] + tri[1][k] + tri[2][k]) / 3);
             const water = this.terrain.water(x, z);
             let own = 1;
-            if (lake?.isSand(x, z)) c.copy(pick(rand, sand));
+            if (lake?.isSand(x, z)) own = SANDY;
             else if (lake && level(tri) < STEEP) c.copy(pick(rand, cliff));
             else if (this.terrain.ember?.isGorge(x, z, 6) && level(tri) < STEEP + 0.08) c.copy(pick(rand, cliff));
             else {
@@ -565,8 +566,17 @@ export class World {
       const g = this.loopStrip(sgn * ROAD_HALF, sgn * DIP_FULL_M, 0.03, (d) => this.onBridge(d) || this.inTown(d));
       const pos = g.getAttribute('position') as THREE.BufferAttribute;
       for (let i = 1; i < pos.count; i += 2) pos.setY(i, this.terrain.heightAt(pos.getX(i), pos.getZ(i)) - 0.25);
+      const out = Float32Array.from({ length: pos.count }, (_, i) => i % 2);
+      const short = (VERGE_BY_BOARDWALK_M - ROAD_HALF) / (DIP_FULL_M - ROAD_HALF);
+      const [near, far] = [new THREE.Vector3(), new THREE.Vector3()];
+      for (let i = 1; i < pos.count; i += 2) {
+        near.fromBufferAttribute(pos, i - 1);
+        if (!this.terrain.lake?.byBoardwalk(near.x, near.z)) continue;
+        out[i] = short;
+        far.fromBufferAttribute(pos, i).lerpVectors(near, far, short).toArray(pos.array, i * 3);
+      }
       g.computeVertexNormals();
-      g.setAttribute('verge', new THREE.BufferAttribute(Float32Array.from({ length: pos.count }, (_, i) => 1 - (i % 2)), 1));
+      g.setAttribute('verge', new THREE.BufferAttribute(out.map((k) => 1 - k), 1));
       if (this.alpine) g.setAttribute('steep', new THREE.BufferAttribute(new Float32Array(pos.count), 1));
       const verge = new THREE.Mesh(g, vergeMat);
       verge.receiveShadow = this.opts.quality !== 'low';

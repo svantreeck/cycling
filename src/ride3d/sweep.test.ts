@@ -41,6 +41,19 @@ describe('shapes along a line', () => {
     expect(ends.expandByScalar(0.2).containsBox(box)).toBe(true);
   });
 
+  it('can lay boards across the line, as on a boardwalk', () => {
+    const uvOf = (across: boolean) => {
+      const sweep = new Sweep(line);
+      sweep.carry(0, 40, [[0, 0], [2, 0]], [{ of: 'planks', color: '#ffffff', across }]);
+      return sweep.build(mat())!.geometry.attributes.uv;
+    };
+    const [along, across] = [uvOf(false), uvOf(true)];
+    for (let i = 0; i < along.count; i++) {
+      expect(across.getX(i)).toBeCloseTo(along.getY(i), 5);
+      expect(across.getY(i)).toBeCloseTo(along.getX(i), 5);
+    }
+  });
+
   it('runs the picture on from face to face, as long as the line and as high as the wall', () => {
     const sweep = new Sweep(line);
     sweep.carry(0, 40, [[0, 0], [0, 2]], [BRICK]);

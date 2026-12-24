@@ -82,3 +82,24 @@ export function lean(k: Kit, roof: Roof, { w, long, y, z, tilt }: { w: number; l
   k.cover(roof.of, sheet(w, 0.14, long), lit(roof), { z: long / 2 });
   k.pop();
 }
+
+/** Four slopes round a flat roof, meeting at the corners: `w` × `d` at the eaves, rising `h` over `inset` meters inwards. */
+export function skirt(k: Kit, roof: Roof, { w, d, h, inset, y, z = 0 }: { w: number; d: number; h: number; inset: number; y: number; z?: number }) {
+  const [pos, uv]: number[][] = [[], []];
+  const long = Math.hypot(inset, h);
+  for (let i = 0; i < 4; i++) {
+    const [half, out] = i % 2 ? [d / 2, w / 2] : [w / 2, d / 2];
+    const [cos, sin] = [Math.cos((i * Math.PI) / 2), Math.sin((i * Math.PI) / 2)];
+    const corner = (e: number, up: number) => {
+      const [a, b] = [e * (half - up * inset), out - up * inset];
+      pos.push(a * cos + b * sin, up * h, b * cos - a * sin);
+      uv.push(a / SPAN_M, (up * long) / SPAN_M);
+    };
+    for (const [e, up] of [[-1, 0], [1, 0], [1, 1], [-1, 0], [1, 1], [-1, 1]]) corner(e, up);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.computeVertexNormals();
+  k.cover(roof.of, g, lit(roof), { y, z });
+}

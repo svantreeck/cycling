@@ -58,8 +58,8 @@ export function curb(k: Kit, y: number, [x0, x1]: Span, [z0, z1]: Span, up: numb
   k.add(BOX, CURB, { x: (x0 + x1) / 2, y: y - 0.5, z: (z0 + z1) / 2, sx: x1 - x0, sy: 0.5 + up, sz: z1 - z0 });
 }
 
-/** A tree in a stone planter, with flowers round it in the earth. It stands on the paving at y. */
-export function streetTree(k: Kit, rand: () => number, x: number, y: number, z: number, { size = 4.4, wide = 2.3, high = 0.5 } = {}) {
+/** A stone planter with flowers round the edge of its earth, for something to grow in. It stands on the paving at y. */
+export function planter(k: Kit, dice: () => number, x: number, y: number, z: number, { wide = 2.3, high = 0.5 } = {}) {
   const inside = wide - 2 * RIM_M;
   block(k, '#b9ae99', wide - 0.1, high, wide - 0.1, { x, y, z });
   k.add(BOX, SOIL, { x, y, z, sx: inside + 0.04, sy: high + 0.06, sz: inside + 0.04 });
@@ -67,8 +67,6 @@ export function streetTree(k: Kit, rand: () => number, x: number, y: number, z: 
     k.add(BOX, CURB_TOP, { x, y: y + high - 0.02, z: z + (s * (wide - RIM_M)) / 2, sx: wide, sy: 0.15, sz: RIM_M });
     k.add(BOX, CURB_TOP, { x: x + (s * (wide - RIM_M)) / 2, y: y + high - 0.02, z, sx: RIM_M, sy: 0.15, sz: inside });
   }
-  // its own dice, so that what's planted here changes nothing further on
-  const dice = rng(Math.round(Math.abs(x * 7 + z * 13)) + 5);
   const bloom = pick(dice, BLOOMS);
   for (let i = 0; i < 7; i++) {
     const [turn, out] = [((i + dice() * 0.6) / 7) * Math.PI * 2, inside * (0.32 + dice() * 0.1)];
@@ -77,6 +75,12 @@ export function streetTree(k: Kit, rand: () => number, x: number, y: number, z: 
     k.add(BLOB, pick(dice, LEAVES), { x: px, y: y + high + 0.1, z: pz, sx: s, sy: s * 0.7, sz: s });
     if (i % 2) k.add(BLOB, bloom, { x: px, y: y + high + 0.1 + s * 0.62, z: pz, sx: s * 0.5, sy: s * 0.4, sz: s * 0.5 });
   }
+}
+
+/** A tree in a planter on the paving at y. */
+export function streetTree(k: Kit, rand: () => number, x: number, y: number, z: number, { size = 4.4, wide = 2.3, high = 0.5 } = {}) {
+  // its own dice, so that what's planted here changes nothing further on
+  planter(k, rng(Math.round(Math.abs(x * 7 + z * 13)) + 5), x, y, z, { wide, high });
   const up = y + high;
   k.add(CYL8, '#6b4f3a', { x, y: up, z, sx: 0.4, sy: 2.6, sz: 0.4 });
   treetop(k, pick(rand, LEAVES), [size, size * 0.87, size], { x, y: up + 4.1, z });
