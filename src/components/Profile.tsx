@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { AVATAR_TIERS, unlockedKitColors } from '../game/avatarTiers';
+import { MAX_LEVEL, STAR_XP } from '../game/xp';
 import { saveBackup, saveUnreadable } from '../saveFile';
 import { useGame } from '../store/gameStore';
 import { CLIMB_FEEL_STEPS, GRAPHICS, type Settings } from '../settings';
@@ -8,8 +9,8 @@ import { clock, cmToFtIn, ftInToCm, kgToLb, lbToKg, speedLabel } from '../units'
 import { roman } from '../game/challenges';
 import { GOALS } from '../game/coach';
 import { Avatar } from './Avatar';
-import { speedAtFtp, UpgradeList } from './BikeUpgrades';
-import { upgradesAt } from '../game/equipment';
+import { speedAtFtp, UpgradeLadder } from './BikeUpgrades';
+import { FULLY_UPGRADED } from '../game/equipment';
 import { PlanSetup } from './PlanSetup';
 import { StatsPanel } from './StatsPanel';
 import { ZoneDistribution } from './RideSummary';
@@ -25,6 +26,8 @@ const PROFILE_TABS: { id: ProfileTab; label: string }[] = [
   { id: 'rides', label: 'Rides' },
   { id: 'settings', label: 'Settings' },
 ];
+/** the last title that changes how the rider looks; the ones after it are shown without a picture */
+const LAST_LOOK = Math.max(...AVATAR_TIERS.filter((t) => t.unlocks.length).map((t) => t.minLevel));
 /** the tab last shown, so coming back to Profile in the same session lands where you were */
 let lastTab: ProfileTab = 'rider';
 
@@ -99,18 +102,21 @@ export function ProfileScreen() {
           </div>
 
           <div className="card">
-            <h3>Avatar tiers</h3>
+            <h3>Bike upgrades</h3>
             <p className="muted small">
-              Each tier upgrades your bike and kit, so the same watts go faster. At your FTP ({profile.ftp} W) you ride{' '}
+              Each upgrade makes the same watts go faster. At your FTP ({profile.ftp} W) you ride{' '}
               <strong>
                 {speedAtFtp(profile, level).toFixed(1)} {speedLabel(profile.settings.speedUnit)}
               </strong>
-              {level < AVATAR_TIERS[AVATAR_TIERS.length - 1].minLevel &&
-                `; fully upgraded, ${speedAtFtp(profile, AVATAR_TIERS[AVATAR_TIERS.length - 1].minLevel).toFixed(1)} ${speedLabel(profile.settings.speedUnit)}`}
-              .
+              {level < FULLY_UPGRADED && `; fully upgraded, ${speedAtFtp(profile, FULLY_UPGRADED).toFixed(1)} ${speedLabel(profile.settings.speedUnit)}`}.
             </p>
+            <UpgradeLadder level={level} />
+          </div>
+
+          <div className="card">
+            <h3>Titles</h3>
             <div className="tier-gallery">
-              {AVATAR_TIERS.map((t) => {
+              {AVATAR_TIERS.filter((t) => t.minLevel <= LAST_LOOK).map((t) => {
                 const unlocked = level >= t.minLevel;
                 return (
                   <div key={t.title} className={`tier-card ${unlocked ? '' : 'locked'}`}>
@@ -120,14 +126,21 @@ export function ProfileScreen() {
                       {t.title}
                     </div>
                     <div className="muted small">Level {t.minLevel}+</div>
-                    {t.minLevel === 1 ? (
-                      <div className="muted small">Baggy kit, sitting up, a dry chain</div>
-                    ) : (
-                      <UpgradeList upgrades={upgradesAt(t.minLevel)} />
-                    )}
                   </div>
                 );
               })}
+            </div>
+            <p className="muted small">And for the long haul:</p>
+            <div className="tier-gallery">
+              {AVATAR_TIERS.filter((t) => t.minLevel > LAST_LOOK).map((t) => (
+                <div key={t.title} className="tier-card">
+                  <div className="tier-title">
+                    {level >= t.minLevel ? '' : '🔒 '}
+                    {t.title}
+                  </div>
+                  <div className="muted small">{t.minLevel === MAX_LEVEL ? `Level ${t.minLevel}, then a star every ${STAR_XP.toLocaleString()} XP` : `Level ${t.minLevel}+`}</div>
+                </div>
+              ))}
             </div>
           </div>
         </>

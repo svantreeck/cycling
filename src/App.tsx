@@ -15,7 +15,7 @@ import { WeekCard } from './components/WeekCard';
 import { RideView, useSceneSoon } from './components/ride/RideView';
 import { Setup } from './components/Setup';
 import { XPBar } from './components/XPBar';
-import { tierFor } from './game/avatarTiers';
+import { titleFor } from './game/avatarTiers';
 import { fmtDur, roman } from './game/challenges';
 import { useGame, type Screen } from './store/gameStore';
 
@@ -153,7 +153,6 @@ const MOOD: Record<TrainingLoad['formLabel'], { mood: Mood; label: string }> = {
 
 function Home() {
   const { profile } = useGame();
-  const tier = tierFor(profile.levels.level);
   const load = useMemo(() => trainingLoad(profile.rides), [profile.rides]);
 
   // Two columns on wide screens (iPad landscape, laptops): today's ride on the left, you and your week on the right.
@@ -175,7 +174,7 @@ function Home() {
             </div>
             <div className="hero-id">
               <div className="hero-name">{profile.name}</div>
-              <div className="hero-title">{tier.title}</div>
+              <div className="hero-title">{titleFor(profile.levels)}</div>
               <div className="hero-stats">
                 <span title={profile.ftpHistory.length ? undefined : 'Estimated from your weight until the Ramp Test finds it'}>
                   FTP <strong>{profile.ftp} W</strong>

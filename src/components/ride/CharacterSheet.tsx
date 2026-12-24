@@ -1,6 +1,6 @@
-import { tierFor } from '../../game/avatarTiers';
+import { titleFor } from '../../game/avatarTiers';
 import { routeAt, type Route } from '../../game/routes';
-import { xpToNext } from '../../game/xp';
+import { levelProgress } from '../../game/xp';
 import { useGame } from '../../store/gameStore';
 import { clock, convertSpeed, speedLabel } from '../../units';
 import { ClickHint, useClickSides } from '../ClickHint';
@@ -19,16 +19,16 @@ export function CharacterSheet({ route }: { route: Route }) {
   const sides = useClickSides();
   const iv = useRunPosition();
   const grade = routeAt(route, ride.routeD).grade;
-  const need = xpToNext(levels.level);
+  const { xp, need, next } = levelProgress(levels);
   return (
     <div className="rv-panel rv-char">
       <div className="rv-char-head">
         <span className="rv-level">Lv {levels.level}</span>
-        <span className="rv-title">{tierFor(levels.level).title}</span>
+        <span className="rv-title">{titleFor(levels)}</span>
         <span className="rv-xp">+{Math.floor(ride.xp)} XP</span>
       </div>
-      <div className="rv-xpbar" title={`${Math.floor(levels.xp)} / ${need} XP to level ${levels.level + 1}`}>
-        <div style={{ width: `${Math.min(100, (levels.xp / need) * 100)}%` }} />
+      <div className="rv-xpbar" title={`${Math.floor(xp)} / ${need} XP to ${next}`}>
+        <div style={{ width: `${Math.min(100, (xp / need) * 100)}%` }} />
       </div>
       <div className="rv-stats">
         <span>

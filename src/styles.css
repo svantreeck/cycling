@@ -437,6 +437,11 @@ input[type='range'] { padding: 0; }
 .upgrades { list-style: none; padding: 0; margin: 6px 0 0; display: flex; flex-direction: column; gap: 4px; text-align: left; font-size: 0.8rem; }
 .upgrades li { display: flex; gap: 6px; align-items: baseline; }
 .upgrade-icon { flex: none; }
+.upgrade-ladder { list-style: none; padding: 0; margin: 8px 0 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 6px 14px; font-size: 0.9rem; }
+.upgrade-ladder li { display: flex; gap: 8px; align-items: baseline; padding: 6px 8px; border: 1px solid transparent; border-radius: 10px; opacity: 0.6; }
+.upgrade-ladder .have, .upgrade-ladder .next { opacity: 1; }
+.upgrade-ladder .next { border-color: rgba(255, 213, 79, 0.45); }
+.upgrade-level { flex: none; width: 3em; font-weight: 700; color: var(--gold); }
 .speed-gain { margin: 10px 0; font-weight: 700; color: var(--gold); }
 
 /* Ride settings */

@@ -105,6 +105,12 @@ describe('XP', () => {
     expect(up.profile.levels.level).toBe(5);
     expect(up.celebrations).toMatchObject([{ kind: 'levelUp', levels: [5], tiers: [{ title: 'Domestique' }] }]);
   });
+
+  it('celebrates each star past the top level', () => {
+    const p = { ...defaultProfile(), levels: { level: 100, xp: 49_990, totalXp: 500_000 } };
+    expect(gainXp(p, 5).celebrations).toEqual([]);
+    expect(gainXp(p, 20).celebrations).toEqual([{ kind: 'star', stars: 1 }]);
+  });
 });
 
 describe('finishing a ride', () => {

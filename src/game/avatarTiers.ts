@@ -1,3 +1,5 @@
+import { levelProgress, type LevelState } from './xp';
+
 export type CosmeticLayer =
   | 'helmet'
   | 'teamKit'
@@ -30,12 +32,24 @@ export const AVATAR_TIERS: AvatarTier[] = [
   { minLevel: 20, title: 'Sprinter', unlocks: ['ttBike', 'speedLines'], kitColors: ['#2ecc71', '#8e44ad'], blurb: 'Carbon TT bike with a disc wheel.' },
   { minLevel: 30, title: 'Champion', unlocks: ['goldTrim', 'aura'], kitColors: ['#f1c40f'], blurb: 'Gold trim and a glowing aura.' },
   { minLevel: 40, title: 'Legend', unlocks: ['flames', 'wings', 'sparkle'], kitColors: ['#e74c3c', '#111111'], blurb: 'Flame trail, wings and sparkles.' },
+  { minLevel: 50, title: 'Grand Tourer', unlocks: [], kitColors: [], blurb: 'Three weeks on the road? You could ride it twice.' },
+  { minLevel: 60, title: 'Classics Hero', unlocks: [], kitColors: [], blurb: 'Rain, mud and cobbles only make you smile.' },
+  { minLevel: 70, title: 'Hour Record Holder', unlocks: [], kitColors: [], blurb: 'One hour, flat out, and nobody has gone farther.' },
+  { minLevel: 80, title: 'Northern Light', unlocks: [], kitColors: [], blurb: 'They look up when you ride by.' },
+  { minLevel: 90, title: 'Stargazer', unlocks: [], kitColors: [], blurb: 'The road ran out. You kept going.' },
+  { minLevel: 100, title: 'Immortal', unlocks: [], kitColors: [], blurb: 'The top. Every ride from here earns toward a star.' },
 ];
 
 export function tierFor(level: number): AvatarTier {
   let t = AVATAR_TIERS[0];
   for (const tier of AVATAR_TIERS) if (level >= tier.minLevel) t = tier;
   return t;
+}
+
+/** The rider's title, with the stars earned past the top level: "Immortal ★3". */
+export function titleFor(levels: LevelState): string {
+  const { stars } = levelProgress(levels);
+  return tierFor(levels.level).title + (stars ? ` ★${stars > 1 ? stars : ''}` : '');
 }
 
 export function unlockedLayers(level: number): Set<CosmeticLayer> {

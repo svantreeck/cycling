@@ -1,7 +1,8 @@
 import { useEffect } from 'react';
 import { roman } from '../game/challenges';
-import { upgradesAt, upgradesReached } from '../game/equipment';
+import { nextUpgrade, upgradesReached } from '../game/equipment';
 import { SYSTEM_INFO } from '../game/stats';
+import { MAX_LEVEL } from '../game/xp';
 import { useGame } from '../store/gameStore';
 import { Avatar } from './Avatar';
 import { speedGainText, UpgradeList } from './BikeUpgrades';
@@ -70,9 +71,29 @@ export function CelebrationModal() {
     );
   }
 
+  if (c.kind === 'star') {
+    return (
+      <div className="modal-backdrop">
+        <div className="modal levelup">
+          <div className="big-emoji">⭐</div>
+          <div className="levelup-burst">NEW STAR!</div>
+          <div className="levelup-num">{c.stars}</div>
+          <p className="muted">
+            {c.stars === 1 ? 'Your first star' : `${c.stars} stars`} past level {MAX_LEVEL}, shown next to your title.
+          </p>
+          <button className="btn primary" onClick={dismissCelebration}>
+            Onward!
+          </button>
+          {countdown}
+        </div>
+      </div>
+    );
+  }
+
   const newLevel = c.levels[c.levels.length - 1];
   const fromLevel = c.levels[0] - 1;
-  const upgraded = upgradesReached(fromLevel, newLevel).length > 0;
+  const upgrades = upgradesReached(fromLevel, newLevel);
+  const next = nextUpgrade(newLevel);
   return (
     <div className="modal-backdrop">
       <div className="modal levelup">
@@ -91,10 +112,21 @@ export function CelebrationModal() {
                 ))}
               </div>
             )}
-            <UpgradeList upgrades={upgradesAt(t.minLevel)} detail />
           </div>
         ))}
-        {upgraded && <div className="speed-gain">⚡ Same watts, more speed: {speedGainText(profile, fromLevel, newLevel)}</div>}
+        {upgrades.length > 0 ? (
+          <div className="tier-unlock">
+            <div className="tier-title">{upgrades.length > 1 ? 'Bike upgrades' : 'Bike upgrade'}</div>
+            <UpgradeList upgrades={upgrades} detail />
+            <div className="speed-gain">⚡ Same watts, more speed: {speedGainText(profile, fromLevel, newLevel)}</div>
+          </div>
+        ) : (
+          next && (
+            <p className="muted">
+              Next bike upgrade: {next.icon} {next.name} at level {next.level}
+            </p>
+          )
+        )}
         <button className="btn primary" onClick={dismissCelebration}>
           Awesome!
         </button>

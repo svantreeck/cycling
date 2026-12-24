@@ -14,7 +14,7 @@ import { bestPower, rideMetrics } from '../game/rideMetrics';
 import { FTP_EFFORT_SEC } from '../game/insights';
 import { getRoute, lapsDone, routeAt, type RouteId } from '../game/routes';
 import { addStats, statGains, statLevel, SYSTEMS } from '../game/stats';
-import { addXp, rideXp } from '../game/xp';
+import { addXp, levelProgress, rideXp } from '../game/xp';
 import { zoneFor } from '../game/zones';
 import type { TrackPoint } from '../strava/track';
 import type { Profile, RideSummary } from './persistence';
@@ -60,6 +60,7 @@ export interface LiveRide {
 
 export type Celebration =
   | { kind: 'levelUp'; levels: number[]; tiers: AvatarTier[] }
+  | { kind: 'star'; stars: number }
   | { kind: 'promotion'; rank: number; block: number; oldFtp: number; newFtp: number; xp: number }
   | { kind: 'stat'; system: FitnessSystem; level: number };
 
@@ -91,14 +92,15 @@ export const newRide = (routeId: RouteId, startedAt: number): LiveRide => ({
   quests: emptyQuests(),
 });
 
-/** Give the rider XP. Leveling up is something to celebrate. */
+/** Give the rider XP. A new level, or a star past the top one, is something to celebrate. */
 export function gainXp(profile: Profile, xp: number): { profile: Profile; celebrations: Celebration[] } {
   if (xp <= 0) return { profile, celebrations: [] };
   const { state, levelsGained } = addXp(profile.levels, xp);
-  return {
-    profile: { ...profile, levels: state },
-    celebrations: levelsGained.length ? [{ kind: 'levelUp', levels: levelsGained, tiers: tiersReached(profile.levels.level, state.level) }] : [],
-  };
+  const celebrations: Celebration[] = [];
+  if (levelsGained.length) celebrations.push({ kind: 'levelUp', levels: levelsGained, tiers: tiersReached(profile.levels.level, state.level) });
+  const { stars } = levelProgress(state);
+  if (stars > levelProgress(profile.levels).stars) celebrations.push({ kind: 'star', stars });
+  return { profile: { ...profile, levels: state }, celebrations };
 }
 
 export interface Reading {

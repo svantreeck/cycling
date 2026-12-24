@@ -11,7 +11,8 @@ or a subscription.
 - **A guided start:** a short setup (about you, your plan, your trainer) leads to a 20-minute First Spin with on-screen
   tips. The Ramp Test that finds your FTP comes next. If you already know your FTP, the coach goes straight to training.
 - **Levels and an avatar that gears up:** every minute you ride earns XP, and harder zones earn more. Your avatar's bike
-  and kit improve as you level up, and it looks fresh or worn out depending on your recent training load.
+  and kit improve as you level up, and it looks fresh or worn out depending on your recent training load. There are new
+  titles all the way to level 100.
 - **Fitness stats:** Endurance, Tempo, Threshold, VO₂max and Anaerobic level up based on time spent in each power zone.
 - **A coach that suggests today's ride:** set a goal (general fitness, base, raise FTP or an event) and the days you can
   ride. The coach picks each day's workout from your fitness, fatigue and form, and the Shorter / Easier / Harder
@@ -28,8 +29,8 @@ or a subscription.
   their draft takes you a little less; come up short and they pull away, then wait for you. It works with any trainer or
   power meter. Times set in the draft don't count as your bests.
 - **Realistic speed:** your speed comes from your power, height and weight (rolling resistance, air drag, momentum
-  and the hills), so it builds and fades like a real bike: climbs slow you down, and you can coast down the other side. Each avatar tier upgrades your bike and kit
-  (tires, chain, aero wheels, position, a TT bike…), so the same watts go a few mph faster by the top tier.
+  and the hills), so it builds and fades like a real bike: climbs slow you down, and you can coast down the other side. Leveling up brings bike and kit upgrades
+  (tires, chain, aero wheels, position, a TT bike…), most of them before level 20, so the same watts go a few mph faster by level 40.
 - **Zwift Click hints:** on-screen controls show the Click button that does the same thing, for whichever sides are
   connected. With no controller, the controls get bigger for tapping on a tablet.
 - **Undo a skip:** for 20 seconds after a skip, tap Undo (or press A or U) to go back to where you were. Tap the
