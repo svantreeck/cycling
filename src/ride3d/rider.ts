@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { GLOWS, type Gear, type Look, type Self } from '../game/look';
 import { bikeGeometry, CRANK_R, TIRE_R, type BikeGeometry } from './bikeGeometry';
 import { DRESS, drift, framePaint, jerseyCloth, lightDisc, oilSlick, projectFrame, shiny, skyCloth, tapeOf, type Cloth } from './finishes';
+import { headShape } from './head';
 import { asLight } from './lights';
 import { Batch, limb, loft, placeLimb, v, type Ring } from './riderParts';
 import { Trail } from './trail';
@@ -161,7 +162,8 @@ private bike: BikeGeometry;
     const kitDark = paint(tone(0.45));
     const seam = paint(tone(0.74));
     const shorts = paint('#1d1f26');
-    const skin = paint(look.skin);
+    // smooth, unlike everything they wear and ride
+    const skin = new THREE.MeshLambertMaterial({ color: look.skin });
     const black = paint('#15161a');
     const metal = paint('#8d939c');
     const white = paint('#f5f6f8');
@@ -588,8 +590,7 @@ private bike: BikeGeometry;
     const b = new Batch();
     const p = (x: number, y: number, z: number) => at.clone().add(v(x, y, z));
     const ring = (z: number, y: number, w: number, h: number, under = 1): Ring => ({ c: p(0, y, z), a: v(w, 0, 0), b: v(0, h, 0), under });
-    // a plain, faceless head
-    b.at(m.skin, new THREE.SphereGeometry(0.1, 12, 9).scale(0.9, 1.08, 1), p(0, -0.005, 0));
+    b.at(m.skin, headShape(), p(0, -0.005, 0));
     this.buildHair(b, m.hair, m.look.hairStyle, p);
     if (m.look.glasses !== 'none') {
       // a wraparound lens, closer to the face under a beanie so that it goes up behind the brim

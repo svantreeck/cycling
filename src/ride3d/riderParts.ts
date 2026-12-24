@@ -67,6 +67,17 @@ export function loft(rings: Ring[], { seg = 12, arc, repeat = [1, 1] }: LoftOpts
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   g.setIndex(idx);
   g.computeVertexNormals();
+  // the first and last point of a ring are the same place: one direction for both, or a seam shows on smooth skin
+  if (!arc) {
+    const n = g.getAttribute('normal');
+    const [p, q] = [new THREE.Vector3(), new THREE.Vector3()];
+    for (let j = 0; j < rings.length; j++) {
+      const [a, z] = [j * w, j * w + seg];
+      p.fromBufferAttribute(n, a).add(q.fromBufferAttribute(n, z)).normalize();
+      n.setXYZ(a, p.x, p.y, p.z);
+      n.setXYZ(z, p.x, p.y, p.z);
+    }
+  }
   return g;
 }
 
