@@ -4,7 +4,7 @@
  * carries on underneath.
  */
 import { useEffect } from 'react';
-import { stepColor } from '../../game/challenges';
+import { chartColor } from '../../game/challenges';
 import { WorkoutProfile } from '../WorkoutProfile';
 import { ClickHint, useClickSides } from '../ClickHint';
 import { useGame } from '../../store/gameStore';
@@ -78,7 +78,7 @@ export function WorkoutMap() {
         </div>
         {step && pick != null ? (
           <div className="rv-pick">
-            <span className="rv-pick-swatch" style={{ background: stepColor(step) }} />
+            <span className="rv-pick-swatch" style={{ background: chartColor(step) }} />
             <div className="rv-pick-text">
               <b>{step.label}</b>
               <span>

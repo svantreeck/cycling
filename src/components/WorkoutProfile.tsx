@@ -1,5 +1,5 @@
 import type { MouseEvent } from 'react';
-import { stepColor, type Step } from '../game/challenges';
+import { chartColor, type Step } from '../game/challenges';
 
 interface Props {
   steps: Step[];
@@ -35,7 +35,7 @@ export function WorkoutProfile({ steps, currentIndex, cursorPct, small, onPick, 
         <div
           key={i}
           className={`tl-step ${currentIndex == null || i === currentIndex ? 'current' : ''} ${i === pickedIndex ? 'picked' : ''}`}
-          style={{ flex: s.durationSec, height: `${Math.min(100, (s.kind === 'effort' ? 150 : s.targetPctFtp ?? 50) / 1.6)}%`, background: stepColor(s) }}
+          style={{ flex: s.durationSec, height: `${Math.min(100, (s.kind === 'effort' ? 150 : s.targetPctFtp ?? 50) / 1.6)}%`, background: chartColor(s) }}
         />
       ))}
       {cursorPct != null && <div className="tl-cursor" style={{ left: `${cursorPct}%` }} />}

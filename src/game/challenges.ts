@@ -12,7 +12,10 @@ export interface Step {
   tip?: string;
 }
 
-/** A step's color in the profile and along the edges of the road, matching the power-zone colors in zones.ts. */
+/** easy steps: bright, to read well on the road */
+const EASY = '#c9d3dc';
+
+/** A step's color along the edges of the road, matching the power-zone colors in zones.ts. */
 export const stepColor = (s: Step) => {
   if (s.kind === 'effort') return '#9b59b6';
   const p = s.targetPctFtp ?? 50;
@@ -21,7 +24,13 @@ export const stepColor = (s: Step) => {
   if (p >= 91) return '#f1c40f';
   if (p >= 76) return '#2ecc71';
   if (p >= 56) return '#3498db';
-  return '#c9d3dc';
+  return EASY;
+};
+
+/** A step's color in a workout's chart: the same, but a quiet grey for easy steps, whose bright color stands out too much there. */
+export const chartColor = (s: Step) => {
+  const c = stepColor(s);
+  return c === EASY ? '#8593a3' : c;
 };
 
 /** What a workout is filed under in the list. */
