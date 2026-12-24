@@ -9,6 +9,7 @@ import { OutcomeCard } from '../OutcomeCard';
 import { nextCamera } from './camera';
 import { CharacterSheet } from './CharacterSheet';
 import { CornerMenu } from './CornerMenu';
+import { FrameRate } from './FrameRate';
 import { MiniMap } from './parts';
 import { PowerCentre } from './PowerCentre';
 import { QuestLog } from './QuestLog';
@@ -46,6 +47,7 @@ export function RideHud() {
       </div>
       <Rail />
       <CornerMenu />
+      <FrameRate ride={ride.startedAt} />
       <QuestToasts />
       <StepTip />
       {(conn === 'lost' || conn === 'disconnected') && (

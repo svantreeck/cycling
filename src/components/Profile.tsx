@@ -351,7 +351,7 @@ export function Segmented<T extends string | number>({ label, value, options, on
 function RideSettings() {
   const { profile, updateProfile } = useGame();
   const set = (patch: Partial<Settings>) => updateProfile({ settings: { ...profile.settings, ...patch } });
-  const { speedUnit, climbFeel, graphics, sky, ghost } = profile.settings;
+  const { speedUnit, climbFeel, graphics, sky, ghost, fps } = profile.settings;
   return (
     <div className="card ride-settings">
       <h3>Ride settings</h3>
@@ -383,6 +383,13 @@ function RideSettings() {
         <div className="muted small">Auto starts on Ultra and eases off if your device can't keep up. The others stay as you set them: Low saves battery on older tablets, High adds shadows, grass and moving clouds, and Ultra adds glowing lights, softer shade and mirrored water.</div>
         <div>
           <Segmented label="Graphics" value={graphics} options={GRAPHICS.map((g) => ({ value: g, label: g[0].toUpperCase() + g.slice(1) }))} onPick={(g) => set({ graphics: g })} />
+        </div>
+      </div>
+      <div className="setting">
+        Frame rate
+        <div className="muted small">Shows how many frames a second the 3D view is drawing as you ride, with the average and the slowest 1% for the whole ride. It never draws more than 100, to save power: full speed is 60 on a 60 or 120 Hz screen, and 72 on a 144 Hz one.</div>
+        <div>
+          <Segmented label="Frame rate" value={fps ? 'on' : 'off'} options={[{ value: 'on', label: 'On' }, { value: 'off', label: 'Off' }]} onPick={(f) => set({ fps: f === 'on' })} />
         </div>
       </div>
       <div className="setting">

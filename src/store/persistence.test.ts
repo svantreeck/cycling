@@ -67,6 +67,9 @@ describe('persistence', () => {
     // the ghost is on unless it's been turned off
     expect(bad.settings.ghost).toBe(true);
     expect(migrate({ settings: { ghost: false } }).settings.ghost).toBe(false);
+    // and the frame rate off unless it's been turned on
+    expect(migrate({ settings: { fps: 'yes' } }).settings.fps).toBe(false);
+    expect(migrate({ settings: { fps: true } }).settings.fps).toBe(true);
     expect(migrate({ lastRoute: 'emberwood' }).lastRoute).toBe('emberwood');
   });
 

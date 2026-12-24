@@ -582,6 +582,8 @@ input[type='range'] { padding: 0; }
 .rv-done.end { background: #3a1822; color: #ffd0d0; border: 1px solid #a0475a; animation: rv-in 0.3s ease-out; }
 @keyframes rv-in { from { opacity: 0; transform: scale(0.85); } }
 .rv-corner { position: absolute; top: 16px; right: 16px; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+.rv-fps { position: absolute; top: 16px; right: 80px; display: flex; gap: 12px; font-size: 0.8rem; font-weight: 600; text-shadow: var(--rv-edge); }
+.rv-fps b { font-weight: 800; }
 .rv-menu { background: rgba(22, 16, 34, 0.95); border: 1px solid var(--edge-strong); border-radius: 12px; padding: 8px; display: flex; flex-direction: column; min-width: 210px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45); }
 .rv-menu .muted { padding: 4px 10px 6px; }
 .rv-menu button { background: none; border: 0; color: var(--text); text-align: left; padding: 11px 10px; border-radius: 8px; font: inherit; font-weight: 700; cursor: pointer; }
@@ -709,6 +711,8 @@ input[type='range'] { padding: 0; }
   .rv-heart { position: static; transform: none; }
   .rv-char { right: 16px; width: auto; }
   .rv-map { display: none; }
+  /* in the column of buttons */
+  .rv-fps { top: 74px; right: 16px; flex-direction: column; align-items: flex-end; gap: 0; font-size: 0.7rem; }
 }
 /* held sideways there's no room underneath, so they go side by side */
 @media (max-width: 720px) and (orientation: landscape) {

@@ -9,6 +9,7 @@ import { getRoute, type RouteId } from '../game/routes';
 import { WorldLoading } from '../components/ride/WorldLoading';
 import type { GraphicsQuality } from '../settings';
 import { useGame } from '../store/gameStore';
+import { frameLog } from './frameRate';
 import { Ghost } from './ghost';
 import { cheaper, slowFrameSec, typicalFrame, type Quality } from './quality';
 import { World } from './world';
@@ -118,6 +119,10 @@ export default function RideScene({ routeId, active, onFail }: Props) {
     let frames: number[] = [];
     let settleFrom = 0;
     let first = true;
+    // the frame rate only counts from one riding frame to the next: not pauses, nor while the browser tab was hidden
+    let riding = false;
+    const hid = () => (riding = false);
+    document.addEventListener('visibilitychange', hid);
 
     const loop = (now: number) => {
       raf = requestAnimationFrame(loop);
@@ -125,8 +130,11 @@ export default function RideScene({ routeId, active, onFail }: Props) {
       const ride = s.ride?.routeId === routeId ? s.ride : null;
       const idle = !ride || ride.paused;
       if (now - last < (idle ? IDLE_FRAME_MS : RIDE_FRAME_MS)) return;
-      const dt = Math.min(0.1, (now - last) / 1000);
+      const gap = now - last;
+      const dt = Math.min(0.1, gap / 1000);
       last = now;
+      if (ride && riding) frameLog.add(ride.startedAt, gap);
+      riding = !idle;
       const ftp = s.run?.ftp ?? s.profile.ftp;
       const v = ride && !ride.paused ? (s.virtualKph ?? 0) / 3.6 : 0;
 
@@ -208,7 +216,10 @@ export default function RideScene({ routeId, active, onFail }: Props) {
       }
     };
     raf = requestAnimationFrame(loop);
-    return () => cancelAnimationFrame(raf);
+    return () => {
+      cancelAnimationFrame(raf);
+      document.removeEventListener('visibilitychange', hid);
+    };
   }, [world, active, routeId]);
 
   return (

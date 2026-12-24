@@ -22,6 +22,8 @@ export interface Settings {
   camera: CameraMode;
   /** on climbs and sprints, a see-through rider sets the pace of your best time */
   ghost: boolean;
+  /** show the 3D view's frame rate during a ride */
+  fps: boolean;
 }
 
 /** Climb feel choices offered in Profile, as fractions of the real gradient. */
@@ -36,6 +38,7 @@ export const DEFAULT_SETTINGS: Settings = {
   sky: 'dusk',
   camera: 'flow',
   ghost: true,
+  fps: false,
 };
 
 /** Saved settings with any gaps filled in. Hand-edited or imported files can hold any value: what's out of range becomes the default. */
@@ -50,5 +53,6 @@ export function cleanSettings(saved: Partial<Settings> | undefined): Settings {
     sky: s.sky === 'day' ? 'day' : 'dusk',
     camera: (CAMERA_MODES as readonly string[]).includes(s.camera) ? s.camera : d.camera,
     ghost: typeof s.ghost === 'boolean' ? s.ghost : d.ghost,
+    fps: s.fps === true,
   };
 }
