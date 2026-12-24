@@ -17,6 +17,8 @@ const LEAVES = ['#4f8f45', '#5f9f4c', '#458648'];
 /** the paving lies this far under the road, and goes this deep, so no ground shows below the quay (m) */
 const PAVING_M = 0.06;
 const PAVING_DEEP_M = 7;
+/** the kerb along the quay stands this far out from the paving: with their faces in the same place, the wall flickered (m) */
+const KERB_OUT_M = 0.08;
 /** a row of houses is drawn in lengths of about this (m), so the graphics card can skip those out of view */
 const ROW_M = 110;
 /** a town house is this deep, and those up the hill stand this far behind its front (m) */
@@ -45,8 +47,8 @@ export function buildTown(stage: Stage) {
   slab(paving, y, [PROMENADE.x0, square], [-640, -480], '#b8b0a0');
   slab(paving, y, [PROMENADE.x0, SQUARE.x0 + 22], [-480, PROMENADE.z1], PAVING);
   // the edge of the quay
-  slab(paving, y, [HARBOUR.x0, PROMENADE.x0 + 0.4], [HARBOUR.z1 - 0.8, HARBOUR.z1], KERB, 0.45);
-  slab(paving, y, [PROMENADE.x0, PROMENADE.x0 + 0.8], [HARBOUR.z1 - 0.8, PROMENADE.z1], KERB, 0.45);
+  slab(paving, y, [HARBOUR.x0 - KERB_OUT_M, PROMENADE.x0 + 0.4], [HARBOUR.z1 - 0.8, HARBOUR.z1 + KERB_OUT_M], KERB, 0.45);
+  slab(paving, y, [PROMENADE.x0 - KERB_OUT_M, PROMENADE.x0 + 0.8], [HARBOUR.z1 - 0.8, PROMENADE.z1 + KERB_OUT_M], KERB, 0.45);
   stage.put(paving.build(stage.closed), { casts: false });
 
   // facing the harbour street, round the outside of the square, and facing the promenade
