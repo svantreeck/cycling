@@ -26,6 +26,8 @@ export interface Person {
   to?: { x: number; y: number; z: number };
   /** strolls round a circle */
   round?: { x: number; z: number; r: number; dir: 1 | -1 };
+  /** how high the ground is along that way, at even steps from one end to the other (or once round, from +x), if it isn't level */
+  ups?: number[];
   /** jumps about, or cheers when the rider comes by */
   does?: 'jump' | 'cheer';
   /** 1 for a grown-up */
@@ -33,6 +35,13 @@ export interface Person {
   /** m/s */
   speed?: number;
   shirt?: string;
+}
+
+/** how high it is a share `f` of the way along */
+function upAt(ups: number[], f: number) {
+  const at = f * (ups.length - 1);
+  const i = Math.min(ups.length - 2, Math.floor(at));
+  return ups[i] + (ups[i + 1] - ups[i]) * (at - i);
 }
 
 const moves = (p: Person) => !!(p.to || p.round || p.does || p.pose === 'swim');
@@ -101,12 +110,13 @@ export class Folk {
       const u = ((t * speed) / Math.hypot(p.to.x - p.x, p.to.z - p.z)) % 2;
       const f = u < 1 ? u : 2 - u;
       const ry = Math.atan2(p.to.x - p.x, p.to.z - p.z) + (u < 1 ? 0 : Math.PI);
-      return { x: p.x + (p.to.x - p.x) * f, y: p.y + (p.to.y - p.y) * f + step, z: p.z + (p.to.z - p.z) * f, ry, roll };
+      return { x: p.x + (p.to.x - p.x) * f, y: (p.ups ? upAt(p.ups, f) : p.y + (p.to.y - p.y) * f) + step, z: p.z + (p.to.z - p.z) * f, ry, roll };
     }
     if (p.round) {
       const { x, z, r, dir } = p.round;
       const a = ((t * speed) / r) * dir;
-      return { x: x + Math.cos(a) * r, y: p.y + step, z: z + Math.sin(a) * r, ry: Math.atan2(-Math.sin(a) * dir, Math.cos(a) * dir), roll };
+      const turn = a / (Math.PI * 2);
+      return { x: x + Math.cos(a) * r, y: (p.ups ? upAt(p.ups, turn - Math.floor(turn)) : p.y) + step, z: z + Math.sin(a) * r, ry: Math.atan2(-Math.sin(a) * dir, Math.cos(a) * dir), roll };
     }
     let up = 0;
     let sway = 0;

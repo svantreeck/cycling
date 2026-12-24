@@ -49,3 +49,20 @@ it("isn't drawn from far away, and half stay away on low graphics", () => {
   expect(f.count).toBe(3);
   expect(f.update(1, 0, 0)).toBeLessThan(3);
 });
+
+it('has them follow the ground where it rises and falls on their way', () => {
+  const hill = [0, 2, 0];
+  const f = new Folk([{ x: 0, y: 0, z: 0, ry: 0, to: { x: 0, y: 0, z: 20 }, ups: hill, speed: 1 }, { x: 5, y: 0, z: 0, ry: 0, round: { x: 0, z: 0, r: 5, dir: -1 }, ups: hill, speed: 1 }], 1, false);
+  const m = new THREE.Matrix4();
+  const at = new THREE.Vector3();
+  for (let t = 0; t < 60; t += 0.7) {
+    f.update(t, 0, 0);
+    (f.group.children[0] as THREE.InstancedMesh).getMatrixAt(0, m);
+    at.setFromMatrixPosition(m);
+    expect(Math.abs(at.y - (2 - Math.abs(at.z - 10) / 5))).toBeLessThan(0.06);
+    (f.group.children[0] as THREE.InstancedMesh).getMatrixAt(1, m);
+    at.setFromMatrixPosition(m);
+    const turn = (Math.atan2(at.z, at.x) / (Math.PI * 2) + 1) % 1;
+    expect(Math.abs(at.y - (2 - Math.abs(turn - 0.5) * 4))).toBeLessThan(0.06);
+  }
+});

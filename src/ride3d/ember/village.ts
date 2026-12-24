@@ -1,11 +1,13 @@
 /** The ski village at the top of Emberpeak: a lodge with a terrace, timber chalets, a tree with lights on, and people out in the snow. */
 import * as THREE from 'three';
 import { EMBER_AT } from '../../game/emberLoop';
+import { routeAt } from '../../game/routes';
 import { Houses } from '../lake/houses';
 import { BLOB, BOX, CONE8, CYL12, CYL8, Kit, pick, PRISM, rng, ROCK, WHEEL, type Xf } from '../kit';
 import { boughs } from '../foliage';
 import { door, pane } from '../openings';
 import { write } from '../signs';
+import { DIP_FULL_M } from '../terrain';
 import type { Person } from '../folk';
 import { block, face, fitted } from '../walls';
 import { facing, plate, putBoards } from './boards';
@@ -96,18 +98,30 @@ function snowman(k: Kit) {
 }
 
 export function buildVillage(stage: EmberStage) {
-  const { dusk, ground, ember } = stage.o;
+  const { dusk, ground, ember, route, terrain } = stage.o;
   const rand = rng(557);
   const h = new Houses();
   const k = new Kit();
   const glow = new Kit();
   const people: Person[] = [];
   const middle = ember.villageD;
+  /** how high the snow is: near the road it's the verge, over the ground */
+  const snowAt = (x: number, z: number, d: number, l: number) => (Math.abs(l) < DIP_FULL_M ? Math.max(ground(x, z), terrain.vergeAt(d, l)) : ground(x, z));
+  /** the same for a spot that's somewhere near d on the road */
+  const snowNear = (x: number, z: number, d: number) => {
+    let l = 0;
+    for (let i = 0; i < 4; i++) {
+      const p = routeAt(route, d);
+      l = (z - p.z) * p.dx - (x - p.x) * p.dz;
+      d += (x - p.x) * p.dx + (z - p.z) * p.dz;
+    }
+    return snowAt(x, z, d, l);
+  };
   /** a spot by the road, on the snow, and the way that faces the road there */
   const by = (d: number, l: number) => {
     const p = stage.side(d, l);
     const q = stage.side(d, 0);
-    return { x: p.x, y: ground(p.x, p.z), z: p.z, ry: Math.atan2(q.x - p.x, q.z - p.z) };
+    return { x: p.x, y: snowAt(p.x, p.z, d, l), z: p.z, ry: Math.atan2(q.x - p.x, q.z - p.z) };
   };
 
   // the lodge: three gables side by side, the middle one tallest and all glass
@@ -239,9 +253,10 @@ export function buildVillage(stage: EmberStage) {
     }
   }
   for (const rz of [0, Math.PI / 4]) glow.add(BOX, '#ffe27a', { x: tree.x, y: tree.y + 13.9, z: tree.z, ry: tree.ry, rz, sx: 0.75, sy: 0.75, sz: 0.2 });
+  const ring = Array.from({ length: 25 }, (_, i) => snowNear(tree.x + Math.cos((i / 24) * Math.PI * 2) * 6.4, tree.z + Math.sin((i / 24) * Math.PI * 2) * 6.4, middle + 47));
   for (let i = 0; i < 7; i++) {
     const a = (i / 7) * Math.PI * 2;
-    people.push({ x: tree.x + Math.cos(a) * 6.4, y: tree.y, z: tree.z + Math.sin(a) * 6.4, ry: 0, round: { x: tree.x, z: tree.z, r: 6.4, dir: 1 }, speed: 1.1, size: 0.62 + rand() * 0.4 });
+    people.push({ x: tree.x + Math.cos(a) * 6.4, y: tree.y, z: tree.z + Math.sin(a) * 6.4, ry: 0, round: { x: tree.x, z: tree.z, r: 6.4, dir: 1 }, ups: ring, speed: 1.1, size: 0.62 + rand() * 0.4 });
   }
 
   for (const [d, l] of [[-104, 14], [60, 13], [146, 13], [98, -14]]) {
@@ -259,7 +274,8 @@ export function buildVillage(stage: EmberStage) {
     const l = (i % 3 ? 1 : -1) * (9.5 + rand() * 2.5);
     const from = middle - 150 + rand() * 280;
     const [a, b] = [by(from, l), by(from + 14 + rand() * 18, l)];
-    people.push({ ...a, to: b, speed: 0.8 + rand() * 0.5, size: rand() < 0.2 ? 0.65 : 1 });
+    const ups = Array.from({ length: 13 }, (_, j) => snowNear(a.x + ((b.x - a.x) * j) / 12, a.z + ((b.z - a.z) * j) / 12, from + j));
+    people.push({ ...a, to: b, ups, speed: 0.8 + rand() * 0.5, size: rand() < 0.2 ? 0.65 : 1 });
   }
   for (let i = 0; i < 22; i++) people.push({ ...by(middle - 160 + rand() * 330, (rand() < 0.65 ? 1 : -1) * (8 + rand() * 1.5)), does: 'cheer', size: rand() < 0.25 ? 0.65 : 1 });
 

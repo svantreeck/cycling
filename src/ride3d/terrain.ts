@@ -30,6 +30,8 @@ const BASE_TO = 110;
 /** how far the ground sits below the road, out to DIP_FULL_M, rising back to normal by DIP_END_M */
 export const ROAD_DIP_M = 1.2;
 export const DIP_FULL_M = 14;
+/** from the middle of the road to its edge, where the verge starts */
+const ROAD_HALF_M = 3.5;
 const DIP_END_M = 34;
 /** how far past the loop the ground is modeled, before it flattens into the plain */
 export const MARGIN_M = 1300;
@@ -437,6 +439,17 @@ export class Terrain {
     const edge = Math.min(x - this.minX, this.maxX - x, z - this.minZ, this.maxZ - z);
     const keep = smooth(edge / 500);
     return this.plainY + (h - this.plainY) * keep;
+  }
+
+  /**
+   * Height of the verge `l` meters right of the road at d: a strip that slopes from the road's edge down to the ground
+   * (world.ts buildRoad). It's drawn over the ground, which dips beside the road.
+   */
+  vergeAt(d: number, l: number) {
+    const p = routeAt(this.route, d);
+    const out = (Math.sign(l) || 1) * DIP_FULL_M;
+    const [from, to] = [p.y + 0.03, this.heightAt(p.x - p.dz * out, p.z + p.dx * out) - 0.25];
+    return from + (to - from) * Math.min(1, Math.max(0, (Math.abs(l) - ROAD_HALF_M) / (DIP_FULL_M - ROAD_HALF_M)));
   }
 
   /** Is this spot clear of the road (for trees and rocks)? */

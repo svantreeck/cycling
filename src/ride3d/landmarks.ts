@@ -24,7 +24,7 @@ import { wallSide } from './lake/wall';
 import { POST_CLEAR_M, POST_M, TIMBER } from './gates';
 import { gatesFor } from './signs';
 import { asLight } from './lights';
-import { DIP_FULL_M, gridHeightAt, POND_SHORE_M, type Terrain, type TerrainGrid } from './terrain';
+import { gridHeightAt, POND_SHORE_M, type Terrain, type TerrainGrid } from './terrain';
 import type { Reflections } from './reflections';
 import { waterMaterial, waterSurface } from './water';
 import { awning, belfry, BLOOMS, clock, portal, rose } from './openings';
@@ -271,10 +271,7 @@ export class Landmarks {
   /** height of the verge beside the road, which slopes from the road edge down to the ground (world.ts buildRoad) */
   private verge(d: number, l: number) {
     const p = routeAt(this.o.route, d);
-    const sgn = Math.sign(l) || 1;
-    const far = this.o.terrain.heightAt(p.x - p.dz * sgn * DIP_FULL_M, p.z + p.dx * sgn * DIP_FULL_M) - 0.25;
-    const t = Math.min(1, Math.max(0, (Math.abs(l) - 3.5) / (DIP_FULL_M - 3.5)));
-    return { x: p.x - p.dz * l, z: p.z + p.dx * l, y: p.y + 0.03 + (far - p.y - 0.03) * t, ry: Math.atan2(p.dx, p.dz) };
+    return { x: p.x - p.dz * l, z: p.z + p.dx * l, y: this.o.terrain.vergeAt(d, l), ry: Math.atan2(p.dx, p.dz) };
   }
 
   // ------------------------------------------------------------ buildings

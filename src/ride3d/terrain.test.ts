@@ -38,6 +38,18 @@ describe.each(ROUTE_IDS)('%s terrain', (id) => {
     }
   });
 
+  it('knows how high the verge is, from the edge of the road down to the ground', () => {
+    for (let d = 0; d < route.lengthM; d += 250) {
+      for (const s of [-1, 1]) {
+        const foot = side(d, s * DIP_FULL_M);
+        const [edge, middle, end] = [3.5, (3.5 + DIP_FULL_M) / 2, DIP_FULL_M].map((l) => terrain.vergeAt(d, s * l));
+        expect(edge).toBeCloseTo(foot.y + 0.03);
+        expect(end).toBeCloseTo(terrain.heightAt(foot.x, foot.z) - 0.25);
+        expect(middle).toBeCloseTo((edge + end) / 2);
+      }
+    }
+  });
+
   it.each([GRID_HIGH_M, GRID_LOW_M])('as drawn (a %i m mesh), no triangle crosses above the road', (step) => {
     const grid = terrainGrid(terrain, step);
     let worst = -Infinity;
