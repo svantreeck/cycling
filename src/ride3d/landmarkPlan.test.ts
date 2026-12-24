@@ -1,5 +1,6 @@
 import { getRoute, routeAt, ROUTE_IDS } from '../game/routes';
-import { blocked, crowdZones, hidesLandmark, planLandmarks, POND_BANK_M, ROAD_CLEAR_M, SCENERY } from './landmarkPlan';
+import { blocked, crowdZones, hidesLandmark, planBalloons, planLandmarks, POND_BANK_M, ROAD_CLEAR_M, SCENERY } from './landmarkPlan';
+import { snowiness } from './looks';
 import { gridHeightAt, Terrain, terrainGrid } from './terrain';
 import { GRID_LOW_M } from './world';
 
@@ -14,6 +15,21 @@ describe.each(ROUTE_IDS)('%s landmarks', (id) => {
 
   it('keeps every landmark clear of the road, on every stretch of the loop', () => {
     for (const p of plan) expect(terrain.nearest(p.x, p.z).dist).toBeGreaterThan(p.r + ROAD_CLEAR_M);
+  });
+
+  it('has a balloon or two, high over the ground and every road you see them from', () => {
+    const balloons = planBalloons(route);
+    expect(balloons.length).toBeLessThanOrEqual(2);
+    for (const b of balloons) {
+      expect(b.y - terrain.heightAt(b.x, b.z)).toBeGreaterThan(90);
+      for (let d = 0; d < route.lengthM; d += 20) {
+        const p = routeAt(route, d);
+        const [x, z] = [b.x - p.x, b.z - p.z];
+        const away = Math.hypot(x, z);
+        const ahead = (x * p.dx + z * p.dz) / away;
+        if (ahead > 0.7 && away < 2000) expect(b.y - p.y, `from ${d} m`).toBeGreaterThan(120);
+      }
+    }
   });
 
   it('never puts two landmarks on the same ground', () => {
@@ -89,4 +105,21 @@ it('cheers at the start line, the top of each climb and the end of each sprint',
   expect(zones[1][1]).toBeGreaterThan(climb.endM);
   expect(zones[2][0]).toBeLessThan(sprint.endM);
   expect(zones[2][1]).toBeGreaterThan(sprint.endM);
+});
+
+it('keeps the balloons on Emberwood away from the snow, and out of sight from it', () => {
+  const route = getRoute('emberwood');
+  const snowy = (y: number) => snowiness((y - route.minY) / (route.maxY - route.minY)) > 0;
+  const terrain = new Terrain(route);
+  for (const b of planBalloons(route)) {
+    expect(snowy(terrain.heightAt(b.x, b.z))).toBe(false);
+    for (let d = 0; d < route.lengthM; d += 20) {
+      const p = routeAt(route, d);
+      if (!snowy(p.y)) continue;
+      const [x, z] = [b.x - p.x, b.z - p.z];
+      const away = Math.hypot(x, z);
+      // behind you, or lost in the haze
+      expect((x * p.dx + z * p.dz) / away < 0.6 || away > 2400, `from ${d} m`).toBe(true);
+    }
+  }
 });

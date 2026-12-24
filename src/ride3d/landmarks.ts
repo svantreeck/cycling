@@ -11,7 +11,7 @@
 import * as THREE from 'three';
 import { lapPos, routeAt, segmentsOf, type Route, type RouteId } from '../game/routes';
 import { BLOB, BOX, CONE4, CONE8, cyl, CYL12, CYL8, DOME, Kit, LEAFY, pick, PRISM, rng, ROCK, WHEEL, Y, type Col, type Xf } from './kit';
-import { crowdZones, SCENERY, type Placed, avenueSpots, POPLAR_R } from './landmarkPlan';
+import { crowdZones, planBalloons, SCENERY, type Placed, avenueSpots, POPLAR_R } from './landmarkPlan';
 import { lively } from './effects';
 import type { Steps } from './steps';
 import { fineShadow } from './sunShadow';
@@ -1275,14 +1275,7 @@ export class Landmarks {
   private buildBalloons() {
     const r = this.o.route;
     const rand = rng(1234 + r.lengthM);
-    const n = SCENERY[r.id].balloons;
-    for (let i = 0; i < n; i++) {
-      const d = ((i + rand() * 0.6) / n) * r.lengthM;
-      const p = routeAt(r, d);
-      const l = (rand() < 0.5 ? -1 : 1) * (70 + rand() * 180);
-      const x = p.x - p.dz * l;
-      const z = p.z + p.dx * l;
-      const y = this.o.terrain.heightAt(x, z) + 40 + rand() * 70;
+    planBalloons(r).forEach(({ x, y, z }, i) => {
       const [ca, cb] = BALLOONS[(i + r.id.length) % BALLOONS.length];
       // the envelope: a sphere, narrowed underneath, in vertical stripes
       const env = new THREE.SphereGeometry(1, 16, 10).toNonIndexed();
@@ -1333,7 +1326,7 @@ export class Landmarks {
       obj.position.set(x, y, z);
       this.group.add(obj);
       this.balloons.push({ obj, base: obj.position.clone(), phase: rand() * 100, burner });
-    }
+    });
   }
 
   private buildBirds() {

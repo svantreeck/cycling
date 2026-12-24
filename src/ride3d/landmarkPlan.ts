@@ -92,7 +92,8 @@ export interface RouteScenery {
   lanterns: boolean;
   /** where there are signs beside the climb: no lantern stands in front of one */
   signs?: number[];
-  balloons: number;
+  /** hot-air balloons: where along the loop, how far to the right (−: left), and how high over the road there (m) */
+  balloons: { d: number; l: number; up: number }[];
   flocks: number;
   /** stretches with sights of their own, where there's no need for a landmark */
   sights?: [number, number][];
@@ -162,7 +163,7 @@ export const SCENERY: Record<RouteId, RouteScenery> = {
       [8800, 9100],
     ],
     lanterns: false,
-    balloons: 6,
+    balloons: [{ d: 4300, l: -260, up: 170 }, { d: 9300, l: -260, up: 185 }],
     flocks: 3,
   },
   // chalk downs: sheep, standing stones, a ruined castle and abbey, vineyards, wind turbines on the ridges and an
@@ -244,7 +245,7 @@ export const SCENERY: Record<RouteId, RouteScenery> = {
       [14_200, 14_500],
     ],
     lanterns: false,
-    balloons: 5,
+    balloons: [{ d: 3000, l: -260, up: 180 }, { d: 11_200, l: 260, up: 170 }],
     flocks: 3,
   },
   // forest highlands: cabins, campsites, sawmills, deer and fire lookouts in the woods, a chapel and a keep above them,
@@ -310,7 +311,8 @@ export const SCENERY: Record<RouteId, RouteScenery> = {
     avenues: [],
     lanterns: true,
     signs: [...BENDS, ...KM_BOARDS.map((b) => b.d)],
-    balloons: 4,
+    // down in the valley only, out of sight from the snow
+    balloons: [{ d: 2000, l: -260, up: 170 }, { d: 16_300, l: -260, up: 185 }],
     flocks: 4,
     // the lower switchbacks; the gorge; the upper ones, and on over the snow and through the village
     sights: [
@@ -344,7 +346,7 @@ export const SCENERY: Record<RouteId, RouteScenery> = {
     ],
     avenues: [[1150, 1350]],
     lanterns: false,
-    balloons: 5,
+    balloons: [{ d: 4300, l: -260, up: 185 }, { d: 9500, l: 260, up: 185 }],
     flocks: 3,
     // the zigzag, the clifftop and the falls; the beach; and the town, on past the start line
     sights: [
@@ -443,6 +445,14 @@ export function planLandmarks(route: Route, terrain: Terrain, specs = SCENERY[ro
     });
   });
   return out;
+}
+
+/** Where a route's hot-air balloons float, before the wind moves them about. */
+export function planBalloons(route: Route) {
+  return SCENERY[route.id].balloons.map(({ d, l, up }) => {
+    const p = routeAt(route, d);
+    return { x: p.x - p.dz * l, y: p.y + up, z: p.z + p.dx * l };
+  });
 }
 
 /** a poplar's branches reach this far (m) */
