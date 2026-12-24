@@ -11,7 +11,13 @@ export interface Detail {
 
 export const detailFor = (quality: Quality): Detail => ({ quality, maxRatio: quality === 'low' ? 1 : 2 });
 
-/** Frames that take longer than this on average (s) are too slow. The effects are only worth having near 60 a second. */
+/**
+ * How long most frames took: the middle one, so a few long ones, while something else keeps the device busy, don't count
+ * against it.
+ */
+export const typicalFrame = (secs: number[]) => [...secs].sort((a, b) => a - b)[secs.length >> 1];
+
+/** Frames that typically take longer than this (s) are too slow. The effects are only worth having near 60 a second. */
 export const slowFrameSec = (q: Quality) => (q === 'ultra' ? 1 / 50 : 1 / 28);
 
 /** The next step down, or null at the bottom. Effects go first, then sharpness; shadows and grass last. */

@@ -10,7 +10,7 @@ import { WorldLoading } from '../components/ride/WorldLoading';
 import type { GraphicsQuality } from '../settings';
 import { useGame } from '../store/gameStore';
 import { Ghost } from './ghost';
-import { cheaper, slowFrameSec, type Quality } from './quality';
+import { cheaper, slowFrameSec, typicalFrame, type Quality } from './quality';
 import { World } from './world';
 import { gradeAhead, GuideEaser, guideAhead } from './guide';
 
@@ -18,8 +18,9 @@ import { gradeAhead, GuideEaser, guideAhead } from './guide';
 const lastDrawn = new Map<RouteId, number>();
 /** predict at most this far past the last sample (s), in case they stop coming */
 const PREDICT_MAX_S = 1.5;
-/** Auto graphics: wait this long before judging the frames, while shaders compile */
+/** Auto graphics: wait this long before judging the frames, while things settle, then judge this many at a time */
 const SETTLE_MS = 4000;
+const JUDGED = 240;
 /** the lighting effects were too slow on this device: scenes built later, for another route or sky, go without */
 let effectsTooSlow = false;
 const startAt = (g: GraphicsQuality): Quality => (g !== 'auto' ? g : effectsTooSlow ? 'high' : 'ultra');
@@ -114,8 +115,9 @@ export default function RideScene({ routeId, active, onFail }: Props) {
     // a steady speed for laying out the workout ahead: a second's wobble shouldn't move a step change 150 s away
     let layoutV = (useGame.getState().virtualKph ?? 0) / 3.6;
     // Auto graphics: watch a few seconds of frames once things have settled
-    let slowSum = 0;
-    let slowN = 0;
+    let frames: number[] = [];
+    let settleFrom = 0;
+    let first = true;
 
     const loop = (now: number) => {
       raf = requestAnimationFrame(loop);
@@ -185,27 +187,26 @@ export default function RideScene({ routeId, active, onFail }: Props) {
 
       if (first) {
         first = false;
+        // from once it's drawn, which can take a while itself
+        settleFrom = performance.now();
         setLoading((l) => ({ ...l, share: 1, done: true }));
       }
 
-      // judge 240 frames at a time, skipping the first few seconds while shaders compile, and idle ones, slow on purpose
+      // skipping the first few seconds, and idle frames, slow on purpose
       if (!idle && s.profile.settings.graphics === 'auto' && now - settleFrom > SETTLE_MS) {
-        slowSum += dt;
-        if (++slowN === 240) {
+        frames.push(dt);
+        if (frames.length === JUDGED) {
           const { quality } = world.detail;
-          const next = slowSum / slowN > slowFrameSec(quality) ? cheaper(world.detail, window.devicePixelRatio) : null;
+          const next = typicalFrame(frames) > slowFrameSec(quality) ? cheaper(world.detail, window.devicePixelRatio) : null;
           if (next) {
             if (quality === 'ultra') effectsTooSlow = true;
             world.setDetail(next);
             settleFrom = now;
           }
-          slowSum = 0;
-          slowN = 0;
+          frames = [];
         }
       }
     };
-    let settleFrom = performance.now();
-    let first = true;
     raf = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(raf);
   }, [world, active, routeId]);
