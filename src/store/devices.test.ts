@@ -12,7 +12,7 @@ const fake = vi.hoisted(() => {
   const devices = ['trainer', 'heart', 'podR', 'podL'].map((id) => ({ id, name: `My ${id}` }));
   vi.stubGlobal('navigator', { userAgent: '', bluetooth: { getDevices: async () => devices } });
 
-  const state = { broken: new Set<string>(), sample: (_: TrainerSample) => {}, bpm: (_: number) => {}, controllers: 0 };
+  const state = { broken: new Set<string>(), sample: (_: TrainerSample) => {}, drop: () => {}, bpm: (_: number) => {}, controllers: 0 };
   type Source = { device?: { id: string; name: string }; name?: string };
   const idOf = (s: Source, otherwise: string) => s.device?.id ?? s.name ?? otherwise;
   const join = async (id: string) => {
@@ -32,7 +32,10 @@ const fake = vi.hoisted(() => {
       state.sample = cb;
       return () => (state.sample = () => {});
     }
-    onDisconnect = () => () => {};
+    onDisconnect(cb: () => void) {
+      state.drop = cb;
+      return () => {};
+    }
     async setErgPower() {}
     async setFreeRide() {}
   }
@@ -143,6 +146,52 @@ describe('devices', () => {
     g().forgetDevices('trainer');
     g().forgetDevices('heartRate');
     expect(g().remembered).toEqual({ shifters: [] });
+  });
+
+  it('tries a trainer that drops out of a ride again by itself, and carries on', async () => {
+    await g().connectBluetooth();
+    g().startRide();
+    fake.state.broken.add('trainer');
+    fake.state.drop();
+    expect(g().conn).toBe('lost');
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(g()).toMatchObject({ conn: 'lost', error: null });
+    fake.state.broken.clear();
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(g().conn).toBe('connected');
+    expect(g().ride).not.toBeNull();
+    // with no ride on, it's left alone
+    g().endRide();
+    fake.state.drop();
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(g().conn).toBe('lost');
+  });
+
+  it('keeps a ride that was cut short when the browser closed', async () => {
+    await g().connectBluetooth();
+    g().startRide();
+    const t0 = Date.now();
+    for (let i = 0; i <= 100; i++) {
+      vi.setSystemTime(t0 + i * 1000);
+      fake.state.sample({ t: t0 + i * 1000, power: 180, cadence: 90, speedKph: 0 });
+    }
+    const id = `${g().ride!.startedAt}`;
+    const left = fake.store.get('cyclingquest.unfinished')!;
+    expect(left).toBeTruthy();
+    // the page goes, and comes back with only what was saved
+    useGame.setState({ ride: null });
+    g().recoverRide();
+    const saved = g().profile.rides.at(-1)!;
+    expect(saved).toMatchObject({ id, avgPower: 180 });
+    expect(saved.durationSec).toBeGreaterThan(60);
+    expect(g()).toMatchObject({ recovered: true, lastRide: { id } });
+    expect(fake.store.has('cyclingquest.unfinished')).toBe(false);
+    // the same ride doesn't go in twice
+    fake.store.set('cyclingquest.unfinished', left);
+    const rides = g().profile.rides.length;
+    g().recoverRide();
+    expect(g().profile.rides.length).toBe(rides);
+    g().dismissSummary();
   });
 
   it('drops a heart rate that has stopped coming after 5 s', async () => {

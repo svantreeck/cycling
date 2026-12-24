@@ -66,6 +66,10 @@ export class TrackRecorder {
 // Stored compactly as arrays: [sec, power, cadence, speedKph, distanceM, hr (0 = none)].
 type StoredTrack = { rideId: string; startedAt: number; p: number[][] };
 
+/** Points as the arrays they're stored as, and back. */
+export const packPoints = (points: TrackPoint[]): number[][] => points.map((q) => [q.sec, q.power, q.cadence, q.speedKph, q.distanceM, q.hr ?? 0]);
+export const unpackPoints = (p: number[][]): TrackPoint[] => p.map(([sec, power, cadence, speedKph, distanceM, hr]) => ({ sec, power, cadence, speedKph, distanceM, ...(hr ? { hr } : {}) }));
+
 function readAll(storage: Storage | undefined): StoredTrack[] {
   try {
     const raw = storage?.getItem(TRACKS_KEY);
@@ -80,7 +84,7 @@ export function saveTrack(track: Track, storage: Storage | undefined = globalThi
   const stored: StoredTrack = {
     rideId: track.rideId,
     startedAt: track.startedAt,
-    p: track.points.map((q) => [q.sec, q.power, q.cadence, q.speedKph, q.distanceM, q.hr ?? 0]),
+    p: packPoints(track.points),
   };
   let all = [...readAll(storage).filter((t) => t.rideId !== track.rideId), stored].slice(-MAX_TRACKS);
   // If storage is full, drop the oldest tracks until it fits.
@@ -109,7 +113,7 @@ export function loadTrack(rideId: string, storage: Storage | undefined = globalT
   return {
     rideId: t.rideId,
     startedAt: t.startedAt,
-    points: t.p.map(([sec, power, cadence, speedKph, distanceM, hr]) => ({ sec, power, cadence, speedKph, distanceM, ...(hr ? { hr } : {}) })),
+    points: unpackPoints(t.p),
   };
 }
 

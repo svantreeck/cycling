@@ -11,6 +11,7 @@ import { lazy, Suspense, useEffect, useState } from 'react';
 import { useGame } from '../../store/gameStore';
 import { hasWebGL } from '../../webgl';
 import { ClickHint, useClickSides } from '../ClickHint';
+import { Guard } from '../Guard';
 import { FlatAvatar } from '../FlatAvatar';
 import { SimControls } from '../ConnectPanel';
 import { TodayCard } from '../TodayCard';
@@ -48,9 +49,12 @@ export function RideView({ hidden }: { hidden: boolean }) {
   return (
     <div className={`rideview ${ride ? 'riding' : ''}`} hidden={hidden}>
       {webgl && !failed ? (
-        <Suspense fallback={<WorldLoading routeId={shown} share={0} doing="" done={false} />}>
-          <RideScene routeId={shown} active={!hidden} onFail={() => setFailed(true)} />
-        </Suspense>
+        // a scene that breaks, or can't be fetched, mustn't end the ride
+        <Guard fallback={<FlatStage />} onError={() => setFailed(true)}>
+          <Suspense fallback={<WorldLoading routeId={shown} share={0} doing="" done={false} />}>
+            <RideScene routeId={shown} active={!hidden} onFail={() => setFailed(true)} />
+          </Suspense>
+        </Guard>
       ) : (
         <FlatStage />
       )}

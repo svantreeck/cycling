@@ -16,7 +16,7 @@ import { RideView, useSceneSoon } from './components/ride/RideView';
 import { Setup } from './components/Setup';
 import { XPBar } from './components/XPBar';
 import { tierFor } from './game/avatarTiers';
-import { roman } from './game/challenges';
+import { fmtDur, roman } from './game/challenges';
 import { useGame, type Screen } from './store/gameStore';
 
 const TABS: { id: Screen; label: string }[] = [
@@ -56,6 +56,27 @@ function useControllerKeys() {
   }, [controllerAction]);
 }
 
+/** The last ride was cut short when the browser closed, but it's been kept. */
+function RecoveredNotice() {
+  const { recovered, lastRide, screen, setScreen, dismissSummary } = useGame();
+  // the Ride tab shows the ride itself
+  if (!recovered || !lastRide || screen === 'ride') return null;
+  return (
+    <div className="storage-notice" role="status">
+      <strong>Your last ride was cut short, but it's saved</strong>
+      <p>{fmtDur(lastRide.durationSec)} of riding is in your history, with everything it earned.</p>
+      <div className="row">
+        <button className="btn small primary" onClick={() => setScreen('ride')}>
+          See the ride
+        </button>
+        <button className="btn small ghost" onClick={dismissSummary}>
+          Dismiss
+        </button>
+      </div>
+    </div>
+  );
+}
+
 function ActionToast() {
   const toast = useGame((s) => s.toast);
   if (!toast) return null;
@@ -71,6 +92,7 @@ export default function App() {
   useSceneSoon();
   // Reconnect the trainer and shifters from last time, where the browser allows it without a prompt.
   useEffect(() => {
+    useGame.getState().recoverRide();
     void useGame.getState().autoConnect();
     void useGame.getState().protectStorage();
   }, []);
@@ -103,6 +125,7 @@ export default function App() {
 
         {/* not mid-ride: it can wait for the finish panel */}
         {!riding && <StorageNotices />}
+        {!riding && <RecoveredNotice />}
 
         <main>
           {screen === 'home' && <Home />}

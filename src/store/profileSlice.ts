@@ -71,9 +71,11 @@ export function createProfileSlice(set: SetState, get: GetState) {
     set({ ...also, profile });
     return ok;
   };
-  /** During a ride the profile changes every second, so it's saved only every so often. */
+  /** During a ride the profile changes every second, so it's saved only every so often. True when it was. */
   const autosave = () => {
-    if (Date.now() - lastSave > AUTOSAVE_MS) save(get().profile);
+    if (Date.now() - lastSave <= AUTOSAVE_MS) return false;
+    save(get().profile);
+    return true;
   };
 
   const loaded = readProfile();

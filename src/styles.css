@@ -740,3 +740,6 @@ input[type='range'] { padding: 0; }
   .link { padding: 12px 6px; margin: -12px -6px; }
   a:not(.btn) { padding-block: 10px; margin-block: -10px; }
 }
+
+/* ---- the app broke ---- */
+.broken { max-width: 420px; margin: 20vh auto 0; padding: 0 20px; text-align: center; }

@@ -29,6 +29,8 @@ interface ScreenSlice {
   /** the ride picked before there was a trainer to ride it on, which the Devices window goes on to start */
   rideWaiting: WaitingRide | null;
 
+  /** On opening the app: keep a ride that was cut short last time. */
+  recoverRide(): void;
   setScreen(s: Screen): void;
   clearError(): void;
   /** Open or close the Devices window. `waiting`: the ride to start from there. Closing it forgets that ride. */
@@ -42,13 +44,20 @@ export type GameState = ScreenSlice & ProfileSlice & DeviceSlice & RideSlice & C
 export const useGame = create<GameState>((set, get) => {
   const link = createTrainerLink(set, get);
   const toast = createToaster(set);
+  // a tablet may close a page it has hidden without another word
+  if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+    window.addEventListener('pagehide', () => keepNow());
+    document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && keepNow());
+  }
   const { slice: profile, ...keep } = createProfileSlice(set, get);
-  const { slice: ride, onSample, stand, steer } = createRideSlice(set, get, profile.profile, { link, ...keep });
+  const { slice: ride, onSample, stand, steer, keepNow, recover } = createRideSlice(set, get, profile.profile, { link, ...keep });
   return {
     ...profile,
     ...ride,
     ...createDeviceSlice(set, get, { link, toast, onSample, onNewTrainer: stand }),
     ...createControlSlice(set, get, { link, toast, steer }),
+
+    recoverRide: recover,
 
     screen: 'home',
     error: null,

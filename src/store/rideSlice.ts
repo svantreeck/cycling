@@ -15,6 +15,7 @@ import type { ChangeProfile } from './profileSlice';
 import { advanceRide, finishRide, newRide, roll, standstill, type Celebration, type LiveRide } from './rideSession';
 import type { GetState, SetState } from './slice';
 import type { TrainerLink } from './trainerLink';
+import { dropUnfinished, keepUnfinished, readUnfinished } from './unfinishedRide';
 
 export const ERG_MIN_W = 50;
 export const ERG_MAX_W = 1000;
@@ -36,6 +37,8 @@ export interface RideSlice {
   ride: LiveRide | null;
   /** the ride just finished, while its summary is up */
   lastRide: RideSummary | null;
+  /** `lastRide` was cut short when the browser closed, and has just been put in the history */
+  recovered: boolean;
   /** the workout or ramp test being ridden, and where it is */
   run: ChallengeRun | null;
   runSnap: RunSnapshot | null;
@@ -87,7 +90,7 @@ interface Hooks {
   link: TrainerLink;
   save: (p: Profile) => boolean;
   change: ChangeProfile;
-  autosave: () => void;
+  autosave: () => boolean;
 }
 
 export function createRideSlice(set: SetState, get: GetState, profile: Profile, { link, save, change, autosave }: Hooks) {
@@ -97,6 +100,12 @@ export function createRideSlice(set: SetState, get: GetState, profile: Profile, 
   let noticeId = 0;
 
   const ergOff = () => set((s) => ({ freeErg: { ...s.freeErg, on: false } }));
+
+  /** In case the browser closes before the ride is over. */
+  const keepRide = () => {
+    const { ride } = get();
+    if (ride) keepUnfinished({ ride, points: track.points, distance: track.distance });
+  };
 
   const finish = (run: ChallengeRun) => {
     const runSnap = run.snapshot();
@@ -154,12 +163,13 @@ export function createRideSlice(set: SetState, get: GetState, profile: Profile, 
     }
     steer((run) => run.update(sample));
     link.followRoad();
-    autosave();
+    if (autosave()) keepRide();
   };
 
   const slice: RideSlice = {
     ride: null,
     lastRide: null,
+    recovered: false,
     run: null,
     runSnap: null,
     outcome: null,
@@ -181,7 +191,7 @@ export function createRideSlice(set: SetState, get: GetState, profile: Profile, 
       keepScreenAwake(true);
       track = new TrackRecorder();
       rolling = { ...rolling, mps: 0 };
-      change({ ...get().profile, lastRoute: routeId }, { routeId, questFeed: [], ride: newRide(routeId, Date.now()), lastRide: null, screen: 'ride' });
+      change({ ...get().profile, lastRoute: routeId }, { routeId, questFeed: [], ride: newRide(routeId, Date.now()), lastRide: null, recovered: false, screen: 'ride' });
     },
 
     endRide: () => {
@@ -193,6 +203,7 @@ export function createRideSlice(set: SetState, get: GetState, profile: Profile, 
       keepScreenAwake(false);
       const done = finishRide(ride, profile, track);
       if (done.kept && track.points.length) saveTrack({ rideId: done.summary.id, startedAt: ride.startedAt, points: track.points });
+      dropUnfinished();
       const saved = change(done.profile, { ride: null, workoutMap: null, lastRide: done.summary, celebrations: [...celebrations, ...done.celebrations] });
       // a ride that couldn't be saved is worth a warning even if an earlier one was dismissed
       set({ saveFailed: !saved });
@@ -262,12 +273,31 @@ export function createRideSlice(set: SetState, get: GetState, profile: Profile, 
 
     dismissOutcome: () => set({ outcome: null, runSnap: null }),
     dismissCelebration: () => set((s) => ({ celebrations: s.celebrations.slice(1) })),
-    dismissSummary: () => set({ lastRide: null, outcome: null }),
+    dismissSummary: () => set({ lastRide: null, recovered: false, outcome: null }),
   };
 
   return {
     slice,
     onSample,
+    /** The page is about to go, or may never come back: save the ride as it is now. */
+    keepNow: () => {
+      if (!get().ride) return;
+      save(get().profile);
+      keepRide();
+    },
+    /** A ride that was cut short when the browser closed goes into the history now. */
+    recover: () => {
+      const left = readUnfinished();
+      if (!left) return;
+      const { profile } = get();
+      const known = profile.rides.some((r) => r.startedAt === left.ride.startedAt);
+      const done = known ? null : finishRide(left.ride, profile, left);
+      if (done?.kept) {
+        if (left.points.length) saveTrack({ rideId: done.summary.id, startedAt: left.ride.startedAt, points: left.points });
+        change(done.profile, { lastRide: done.summary, recovered: true });
+      }
+      dropUnfinished();
+    },
     steer,
     /** The bike stops, and the trainer's clock starts afresh. */
     stand: () => {
