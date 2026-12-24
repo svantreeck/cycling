@@ -24,6 +24,8 @@ export interface Settings {
   ghost: boolean;
   /** show the 3D view's frame rate during a ride */
   fps: boolean;
+  /** the garage shows only what the rider has earned */
+  hideLocked: boolean;
 }
 
 /** Climb feel choices offered in Settings, as fractions of the real gradient. */
@@ -39,6 +41,7 @@ export const DEFAULT_SETTINGS: Settings = {
   camera: 'flow',
   ghost: true,
   fps: false,
+  hideLocked: false,
 };
 
 /** Saved settings with any gaps filled in. Hand-edited or imported files can hold any value: what's out of range becomes the default. */
@@ -54,5 +57,6 @@ export function cleanSettings(saved: Partial<Settings> | undefined): Settings {
     camera: (CAMERA_MODES as readonly string[]).includes(s.camera) ? s.camera : d.camera,
     ghost: typeof s.ghost === 'boolean' ? s.ghost : d.ghost,
     fps: s.fps === true,
+    hideLocked: s.hideLocked === true,
   };
 }

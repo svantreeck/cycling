@@ -714,6 +714,23 @@ export class RiderModel {
     }
   }
 
+  /** Only the bike, for a closer look at it. */
+  dismount() {
+    this.torso.visible = false;
+    for (const { thigh, shin, foot } of this.legs) thigh.visible = shin.visible = foot.visible = false;
+  }
+
+  /** Where a part of the rider or bike is, for a closer look at it. */
+  spot(part: 'head' | 'chest' | 'arm' | 'ankle' | 'front' | 'rear'): THREE.Vector3 {
+    const [rear, front] = this.wheels;
+    const near = this.legs.find((l) => l.side < 0)!;
+    if (part === 'front') return front.position.clone();
+    if (part === 'rear') return rear.position.clone();
+    if (part === 'ankle') return near.foot.position.clone().add(v(0, 0.12, -0.03));
+    const head = this.head.position.clone();
+    return part === 'head' ? head.add(v(0, 0.1, 0.06)) : part === 'arm' ? head.add(v(-0.15, -0.2, -0.04)) : head.add(v(0, -0.24, -0.2));
+  }
+
   /** Let the head hang forward by this much (radians), or lift it if negative. */
   nod(angle: number) {
     this.head.rotation.x = angle;

@@ -191,9 +191,35 @@ input[type='range'] { padding: 0; }
 @media (max-width: 720px) and (min-height: 600px) and (pointer: coarse) { .garage-stage { top: 110px; } }
 /* all the colors on one row; fingers get bigger ones, on two */
 @media (pointer: fine) { .garage-options .swatch { width: 26px; height: 26px; } .garage-options:has(.swatch) { gap: 7px; } }
-.garage-options .chip .lock { font-size: 0.75rem; }
-.garage-options .chip.locked { color: var(--muted); border-style: dashed; }
-.garage-options .chip.trying { border: 1px solid var(--gold); color: var(--text); }
+/* which part, with what's on it now */
+.part-tabs { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 6px; margin-top: 12px; }
+.part-tab { display: flex; flex-direction: column; gap: 1px; min-width: 0; padding: 6px 10px; text-align: left; color: var(--text); background: rgba(20, 15, 10, 0.5); border: 1px solid rgba(255, 213, 79, 0.16); border-radius: 10px; cursor: pointer; }
+.part-tab strong { font-size: 0.85rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.part-tab:hover { border-color: var(--edge-strong); }
+.part-tab.active { border-color: var(--gold); background: rgba(255, 213, 79, 0.12); }
+/* its choices */
+.part-choices { margin: 8px 0 14px; }
+.part-strip { position: relative; display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 8px; }
+.garage-options + .part-strip { margin-top: 12px; }
+.part-card { position: relative; display: flex; flex-direction: column; min-width: 0; padding: 0 0 7px; color: var(--text); background: rgba(255, 231, 166, 0.05); border: 2px solid rgba(255, 213, 79, 0.14); border-radius: 12px; overflow: hidden; cursor: pointer; }
+.part-card:hover { border-color: var(--edge-strong); }
+.part-card.active { border-color: var(--gold); background: rgba(255, 213, 79, 0.14); }
+.part-card.trying { border: 2px dashed var(--gold); }
+.part-name { padding: 0 6px; font-size: 0.8rem; font-weight: 600; line-height: 1.2; }
+.part-picture { display: block; width: 100%; aspect-ratio: 112 / 78; opacity: 0; transition: opacity 0.2s; }
+.part-picture.drawn { opacity: 1; }
+.part-gap { height: 24px; }
+.part-note { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+.part-note .toggle { display: flex; flex-direction: row; flex: none; align-items: center; gap: 7px; margin: 0; min-height: 32px; font-size: inherit; color: var(--text); cursor: pointer; }
+.part-note .toggle input { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--gold); }
+.part-card.locked .part-picture.drawn { opacity: 0.6; }
+.part-card.locked .part-name { color: var(--muted); }
+.part-card .lock { position: absolute; top: 5px; right: 5px; padding: 2px 6px; font-size: 0.7rem; background: rgba(15, 10, 25, 0.8); border-radius: 999px; }
+@media (max-width: 899px) {
+  /* one row that scrolls sideways, so the rider above stays in view */
+  .part-strip { display: flex; overflow-x: auto; margin: 0 -16px; padding: 0 16px 6px; scroll-snap-type: x proximity; scroll-padding: 0 16px; }
+  .part-card { flex: 0 0 122px; scroll-snap-align: start; }
+}
 .feats { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 10px; }
 .feat { display: flex; gap: 12px; padding: 10px 12px; border-radius: 12px; border: 1px solid rgba(255, 213, 79, 0.16); background: rgba(255, 231, 166, 0.04); }
 .feat.done { border-color: rgba(255, 213, 79, 0.55); background: rgba(255, 213, 79, 0.09); }
@@ -203,7 +229,6 @@ input[type='range'] { padding: 0; }
 .feat-prize { color: var(--gold); margin: 3px 0; }
 .feat-track { height: 6px; margin: 5px 0 3px; border-radius: 999px; background: var(--well); overflow: hidden; }
 .feat-track div { height: 100%; background: linear-gradient(90deg, #ffb300, #ffe082); }
-.finish { width: 14px; height: 14px; border-radius: 50%; border: 1px solid rgba(255, 255, 255, 0.35); }
 .outfit { display: flex; gap: 14px; align-items: center; padding: 10px 0; }
 .outfit + .outfit { border-top: 1px solid rgba(255, 213, 79, 0.1); }
 .outfit .avatar { margin: 0; flex: none; }
