@@ -221,6 +221,7 @@ input[type='range'] { padding: 0; }
 .today h2 { margin: 0; }
 .today-head { display: flex; align-items: center; gap: 10px; }
 .today-reason { margin: 0; font-size: 1rem; }
+.today-or { margin: 0; }
 .today-workout { display: flex; flex-direction: column; gap: 6px; }
 .today-title { display: flex; align-items: center; gap: 8px; }
 .today-title h3 { margin: 0; }

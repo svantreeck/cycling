@@ -3,10 +3,11 @@ import { challengeById, fmtDur, riddenName, totalDurationSec, type Challenge } f
 import { coachNotes, suggestToday, swapsFor, trainingLoad } from '../game/coach';
 import { BONUS_FACTOR } from '../game/rewards';
 import { localDate } from '../dates';
-import { todayBonusClaimed, todayBonusId, todayWorkoutId } from '../game/todayBonus';
+import { getRoute } from '../game/routes';
+import { leadingFreeRide, todayBonusClaimed, todayBonusId, todayWorkoutId } from '../game/todayBonus';
 import { useGame, type WaitingRide } from '../store/gameStore';
 import { ClickHint, useClickSides } from './ClickHint';
-import { dayLabel, KIND_LABEL, useForecast } from './ComingUp';
+import { dayLabel, KIND_LABEL, suggestionLine, useForecast } from './ComingUp';
 import { ReadyStrip } from './ReadyStrip';
 import { RoutePicker } from './RoutePicker';
 import { FtpNudge } from './CoachNotes';
@@ -26,17 +27,23 @@ export function TodayCard() {
   const suggestion = useMemo(() => suggestToday({ ftp, ftpHistory, completed, rides, plan, coach }), [ftp, ftpHistory, completed, rides, plan, coach]);
   const load = useMemo(() => trainingLoad(rides), [rides]);
   // A trend the suggestion didn't already act on, shown as a one-line note.
-  const note = useMemo(() => (suggestion.insight ? undefined : coachNotes({ ftp, ftpHistory, completed, rides, coach })[0]), [suggestion, ftp, ftpHistory, completed, rides, coach]);
+  // A measured rise in FTP always shows: it's waiting for an answer.
+  const note = useMemo(() => {
+    const notes = coachNotes({ ftp, ftpHistory, completed, rides, coach });
+    return notes.find((n) => n.id === 'ftp-power') ?? (suggestion.insight ? undefined : notes[0]);
+  }, [suggestion, ftp, ftpHistory, completed, rides, coach]);
   // Re-mount (resetting any swaps) when the suggestion itself changes, e.g. after a ride.
   return <TodayInner key={suggestion.workout.id + suggestion.kind} suggestion={suggestion} load={load} note={note} />;
 }
 
 function TodayInner({ suggestion, load, note }: { suggestion: ReturnType<typeof suggestToday>; load: ReturnType<typeof trainingLoad>; note?: ReturnType<typeof coachNotes>[number] }) {
-  const { conn, run, ride, startChallenge, startRide, setScreen, todayPick, setTodayPick, profile } = useGame();
+  const { conn, run, ride, startChallenge, startRide, setScreen, todayPick, setTodayPick, profile, routeId, setRoute } = useGame();
   const chosenId = todayWorkoutId(suggestion.workout.id, todayPick);
   const setChosenId = (id: string | null) => setTodayPick(id ? { suggestionId: suggestion.workout.id, workoutId: id } : null);
   const workout: Challenge = challengeById(chosenId) ?? suggestion.workout;
   const swapped = workout.id !== suggestion.workout.id;
+  // the coach would rather have you ride free today: that button comes first, and the workout after it
+  const free = ride ? undefined : leadingFreeRide(suggestion, todayPick);
   const swaps = swapsFor(workout);
   const connected = conn === 'connected';
   const tss = workout.workout.tss;
@@ -58,8 +65,9 @@ function TodayInner({ suggestion, load, note }: { suggestion: ReturnType<typeof 
     <section className={`card today kind-${suggestion.kind} ${doneToday ? 'done' : ''}`}>
       <div className="today-head">
         <h2>Today's ride</h2>
-        <span className="pill gold">{doneToday ? 'Done' : KIND_LABEL[suggestion.kind]}</span>
-        {bonus && (
+        <span className="pill gold">{doneToday ? 'Done' : free ? 'Mountain day' : KIND_LABEL[suggestion.kind]}</span>
+        {/* it's for the workout */}
+        {bonus && !free && (
           <span className="pill bonus" title="Ride today's suggestion (or a swap of it) for bonus XP, once a day">
             ★ ×{BONUS_FACTOR} XP today
           </span>
@@ -74,10 +82,10 @@ function TodayInner({ suggestion, load, note }: { suggestion: ReturnType<typeof 
         <DoneToday recovery={suggestion.workout} connected={connected} />
       ) : (
         <>
-          <p className="today-reason">{suggestion.reason}</p>
+          <p className="today-reason">{free ? free.text : suggestion.reason}</p>
           {suggestion.insight && <FtpNudge insight={suggestion.insight} />}
           {note && (
-            <p className="coach-note muted small" title={note.text}>
+            <p className={note.raiseFtpTo ? 'muted small' : 'coach-note muted small'} title={note.text}>
               🧭 {note.text}
             </p>
           )}
@@ -91,6 +99,7 @@ function TodayInner({ suggestion, load, note }: { suggestion: ReturnType<typeof 
             </p>
           )}
 
+          {free && <p className="today-or muted small">Or ride today's workout instead. {suggestion.reason}</p>}
           <div className="today-workout">
             <div className="today-title">
               <span className="pill tier">{workout.workout.focus}</span>
@@ -104,30 +113,53 @@ function TodayInner({ suggestion, load, note }: { suggestion: ReturnType<typeof 
             </div>
           </div>
 
+          {!ride && suggestion.free && !suggestion.free.leads && (
+            <p className="today-or muted small">
+              {suggestion.free.text}{' '}
+              {routeId !== suggestion.free.routeId && (
+                <button className="link" onClick={() => setRoute(suggestion.free!.routeId)}>
+                  Go there
+                </button>
+              )}
+            </p>
+          )}
           <RoutePicker />
 
           <div className="today-actions">
             <div className="today-start">
-              <button className="btn primary big" disabled={!connected || !!run} onClick={() => startChallenge(workout.id)}>
-                <ClickHint action="select" sides={sides} />
+              {free && (
+                <button className="btn primary big" disabled={!connected} onClick={() => startRide(free.routeId)}>
+                  <ClickHint action="select" sides={sides} />
+                  Ride {getRoute(free.routeId).name}
+                </button>
+              )}
+              <button className={`btn big ${free ? '' : 'primary'}`} disabled={!connected || !!run} onClick={() => startChallenge(workout.id)}>
+                {!free && <ClickHint action="select" sides={sides} />}
                 {run ? 'Ride in progress' : `Start ${workout.name}`}
               </button>
-              <button
-                className="btn big"
-                disabled={!connected}
-                title="Ride without a workout, shifting virtual gears"
-                onClick={() => {
-                  if (!ride) startRide();
-                  setScreen('ride');
-                }}
-              >
-                🚴 {ride ? 'Back to ride' : 'Free ride'}
-              </button>
+              {!free && (
+                <button
+                  className="btn big"
+                  disabled={!connected}
+                  title="Ride without a workout, shifting virtual gears"
+                  onClick={() => {
+                    if (!ride) startRide();
+                    setScreen('ride');
+                  }}
+                >
+                  🚴 {ride ? 'Back to ride' : 'Free ride'}
+                </button>
+              )}
             </div>
             <div className="swap-row">
               {swapBtn('Shorter', swaps.shorter)}
               {swapBtn('Easier', swaps.easier)}
               {swapBtn('Harder', swaps.harder)}
+              {free && (
+                <button className="chip small" disabled={!connected} title="Ride free on the route picked above" onClick={() => startRide()}>
+                  Free ride
+                </button>
+              )}
               <button className="link small" onClick={() => setScreen('challenges')}>
                 Choose another workout →
               </button>
@@ -163,7 +195,7 @@ function DoneToday({ recovery, connected }: { recovery: Challenge; connected: bo
   const rides = profile.rides.filter((r) => localDate(new Date(r.startedAt)) === today);
   // the coach's next likely ride, from the week-ahead preview
   const ahead = useForecast().find((d) => d.suggestion.kind !== 'rest');
-  const next = ahead ? `${dayLabel(ahead.at, true)}, ${ahead.suggestion.workout.name} (${fmtDur(totalDurationSec(ahead.suggestion.workout))})` : null;
+  const next = ahead ? `${dayLabel(ahead.at, true)}, ${suggestionLine(ahead.suggestion)}` : null;
   return (
     <div className="today-done">
       <div className="today-done-title">✓ Done for today. Nice work.</div>

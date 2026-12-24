@@ -57,7 +57,7 @@ const FTP_RISE_BIG = 1.1;
 /** a climb's average power is up by at least this much to be worth a mention (W) */
 const CLIMB_UP_W = 2;
 /** the rider counts as tired below this form; low heart rate then means fatigue, not fitness */
-const TIRED_FORM = -20;
+export const TIRED_FORM = -20;
 
 const HARD_CATEGORIES: WorkoutCategory[] = ['sweetspot', 'threshold', 'vo2max', 'tempo', 'anaerobic'];
 

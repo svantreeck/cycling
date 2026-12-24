@@ -1,7 +1,7 @@
 import { FIRST_SPIN, RAMP_TEST, WORKOUTS, challengeById, isRetired, isTest, roman, totalDurationSec, type Challenge, type Step, type WorkoutCategory } from './challenges';
-import { coachInsights, isCadenceInsight, type Insight } from './insights';
+import { coachInsights, isCadenceInsight, rideFeel, TIRED_FORM, type Insight } from './insights';
 import type { RideMetrics } from './rideMetrics';
-import type { RouteId } from './routes';
+import { getRoute, segmentsOf, type RouteId } from './routes';
 import type { SegmentKind } from './segments';
 import { ZONES } from './zones';
 
@@ -163,6 +163,15 @@ export interface Suggestion {
   reason: string;
   /** the trend that shaped this suggestion, if one did */
   insight?: Insight;
+  /** where to go for a ride without a workout, if the rider would like that better */
+  free?: FreeRide;
+}
+
+export interface FreeRide {
+  routeId: RouteId;
+  /** it comes before the workout today */
+  leads: boolean;
+  text: string;
 }
 
 // ---- goals and plans --------------------------------------------------------
@@ -406,6 +415,11 @@ const parseDate = (s: string) => {
   return new Date(y, m - 1, d, 12).getTime();
 };
 
+/** days until the plan's event: negative once it's over, null without one */
+const daysToEvent = (plan: TrainingPlan | undefined, now: number) => (plan?.goal === 'event' && plan.eventDate ? dayIndex(parseDate(plan.eventDate)) - dayIndex(now) : null);
+/** sessions get shorter this many days before it */
+const TAPER_DAYS = 7;
+
 const pureZ2 = (w: Challenge) => w.workout.trains.length === 1 && w.workout.trains[0] === 'endurance' && w.workout.focus === 'Zone 2';
 
 /** Longest plain Zone 2 ride that fits in `maxMin` (or the shortest one if none fits). */
@@ -425,7 +439,55 @@ export function coachNotes(p: CoachProfile, now = Date.now()): Insight[] {
 
 const SPIN_UPS = 'wk-z2-cadence';
 
+/** the route with the long climb, and the flattest */
+const MOUNTAIN: RouteId = 'emberwood';
+const FLATS: RouteId = 'valley';
+/** there's time to warm up, climb the mountain and roll home with this long (min) */
+const MOUNTAIN_MIN = 60;
+/** the first few rides are for finding your feet */
+const MOUNTAIN_AFTER_RIDES = 3;
+/** easy riding stays under this share of the FTP */
+const EASY_MAX = 0.75;
+
+/**
+ * Where a free ride would do the most good today: up the mountain once a week, on a hard day for rested legs, and on the
+ * flats on an easy one. None when it's a day for something else.
+ */
+function freeRide(p: CoachProfile, s: Suggestion, now: number): FreeRide | undefined {
+  if (s.kind === 'recovery' || s.kind === 'endurance') {
+    const text = `Rather ride free? Keep to ${getRoute(FLATS).name} and stay under ${Math.round((p.ftp * EASY_MAX) / 5) * 5} W, so it's still an easy day.`;
+    return { routeId: FLATS, leads: false, text };
+  }
+  if (s.kind !== 'hard' || p.rides.length < MOUNTAIN_AFTER_RIDES) return undefined;
+  const today = dayIndex(now);
+  const minutesToday = p.plan ? p.plan.minutesByDay[weekday(today)] : WEEKDAY_MAX_MIN;
+  const { form, formLabel } = trainingLoad(p.rides, now);
+  const climbed = p.rides.some((r) => !r.simulated && dayIndex(r.startedAt) > today - 7 && r.route?.id === MOUNTAIN && r.route.segments.some((x) => x.kind === 'climb'));
+  const last = [...p.rides].sort((a, b) => a.startedAt - b.startedAt).at(-1)!;
+  if (climbed || minutesToday < MOUNTAIN_MIN || form < TIRED_FORM || rideFeel(last) === 'hard') return undefined;
+  if (p.plan && blockInfo(p.plan, now).recovery) return undefined;
+  // the last week before an event is for shorter rides
+  const toEvent = daysToEvent(p.plan, now);
+  if (toEvent != null && toEvent > 0 && toEvent <= TAPER_DAYS) return undefined;
+  const route = getRoute(MOUNTAIN);
+  const [climb] = segmentsOf(route, 'climb');
+  return {
+    routeId: MOUNTAIN,
+    leads: true,
+    text: `You're ${formLabel === 'Fresh' ? 'fresh' : 'rested enough'}, so it's a good day for this week's mountain ride. Ride free on ${route.name} and hold one steady effort all the way up ${climb.name}: start near ${p.ftp} W, and build if it feels good. Afterwards the coach checks whether your FTP has gone up.`,
+  };
+}
+
+/** What to call the day's ride. */
+export const suggestionName = (s: Suggestion) => (s.free?.leads ? `${getRoute(s.free.routeId).name}, riding free` : s.workout.name);
+
 export function suggestToday(p: CoachProfile, now = Date.now()): Suggestion {
+  const s = workoutToday(p, now);
+  const free = freeRide(p, s, now);
+  return free ? { ...s, free } : s;
+}
+
+function workoutToday(p: CoachProfile, now: number): Suggestion {
   const today = dayIndex(now);
   const dow = weekday(today);
   const plan = p.plan;
@@ -438,7 +500,7 @@ export function suggestToday(p: CoachProfile, now = Date.now()): Suggestion {
   const load = trainingLoad(p.rides, now);
   const attempts = workoutAttempts(p.rides);
   const recovery = challengeById('wk-recovery-30')!;
-  const daysToEvent = plan?.goal === 'event' && plan.eventDate ? dayIndex(parseDate(plan.eventDate)) - today : null;
+  const toEvent = daysToEvent(plan, now);
 
   // 0. A brand-new rider with no FTP: an easy First Spin to learn the ride screen before a maximal test.
   if (p.ftpHistory.length === 0 && p.rides.length === 0 && (p.completed[RAMP_TEST.id]?.count ?? 0) === 0) {
@@ -459,17 +521,17 @@ export function suggestToday(p: CoachProfile, now = Date.now()): Suggestion {
   }
 
   // 2. Event day and the days just before it.
-  if (daysToEvent === 0) {
+  if (toEvent === 0) {
     return { workout: recovery, kind: 'rest', reason: "It's event day! No training today. Warm up well and enjoy it." };
   }
-  if (daysToEvent === 1) {
+  if (toEvent === 1) {
     return {
       workout: challengeById('wk-sprint-6x10')!,
       kind: 'endurance',
       reason: 'Your event is tomorrow. A short session with a few sprints "opens" your legs without tiring them.',
     };
   }
-  if (daysToEvent === 2) {
+  if (toEvent === 2) {
     return { workout: recovery, kind: 'recovery', reason: 'Two days to your event: keep it very easy so you arrive fresh.' };
   }
 
@@ -506,7 +568,7 @@ export function suggestToday(p: CoachProfile, now = Date.now()): Suggestion {
   const hardDays = new Set(p.rides.filter((r) => dayIndex(r.startedAt) < today && isHardRide(r)).map((r) => dayIndex(r.startedAt)));
 
   // 6. End of a training block: FTP retest for promotion.
-  if (plan && block?.retestFor && !isPromoted(p.promotions, plan, block.retestFor) && (daysToEvent == null || daysToEvent > 7)) {
+  if (plan && block?.retestFor && !isPromoted(p.promotions, plan, block.retestFor) && (toEvent == null || toEvent > TAPER_DAYS)) {
     const rank = (p.promotions?.length ?? 0) + 1;
     return {
       workout: RAMP_TEST,
@@ -518,7 +580,7 @@ export function suggestToday(p: CoachProfile, now = Date.now()): Suggestion {
   // 6b. Trends say the FTP is too low: retest (or raise it) when fresh enough to test, outside a recovery week (which
   // ends in a retest anyway) and away from an event.
   const ftpLow = notes.find((n) => n.id === 'ftp-low');
-  if (ftpLow && !block?.recovery && !hardDays.has(today - 1) && load.form >= -15 && (daysToEvent == null || daysToEvent > 7)) {
+  if (ftpLow && !block?.recovery && !hardDays.has(today - 1) && load.form >= -15 && (toEvent == null || toEvent > TAPER_DAYS)) {
     return {
       workout: RAMP_TEST,
       kind: 'test',
@@ -563,7 +625,7 @@ export function suggestToday(p: CoachProfile, now = Date.now()): Suggestion {
   const longMin = plan ? Math.max(...plan.minutesByDay) : WEEKEND_MAX_MIN;
   const isLongDay = plan ? dayMin === longMin && dayMin >= 75 : weekend && hardThisWeek >= 1;
   const longThisWeek = p.rides.some((r) => dayIndex(r.startedAt) >= today - 6 && r.durationSec >= Math.min(80, longMin * 0.8) * 60);
-  if (isLongDay && !longThisWeek && (daysToEvent == null || daysToEvent > 7)) {
+  if (isLongDay && !longThisWeek && (toEvent == null || toEvent > TAPER_DAYS)) {
     if (plan) {
       return { workout: fitZ2(dayMin), kind: 'endurance', reason: `Long-ride day: you have ${dayMin} minutes, so it's time to grow your aerobic base.` };
     }
@@ -572,7 +634,7 @@ export function suggestToday(p: CoachProfile, now = Date.now()): Suggestion {
   }
 
   // 10. Key workout: the most overdue category for this goal. Shorter in the taper week.
-  const taper = daysToEvent != null && daysToEvent > 0 && daysToEvent <= 7;
+  const taper = toEvent != null && toEvent > 0 && toEvent <= TAPER_DAYS;
   const maxMin = taper ? Math.min(dayMin, 45) : dayMin;
   const lastDay = (cat: WorkoutCategory) => {
     const a = [...attempts].reverse().find((x) => x.workout.workout.category === cat);
@@ -593,7 +655,7 @@ export function suggestToday(p: CoachProfile, now = Date.now()): Suggestion {
   const d = lastDay(best);
   const label = workout.workout.focus;
   const due = d == null ? `Time to try some ${label.toLowerCase()} work.` : `${label} is due: your last session was ${daysAgo(today - d)}.`;
-  const taperNote = taper ? ` Taper week: shorter sessions so you're fresh in ${daysToEvent} days.` : '';
+  const taperNote = taper ? ` Taper week: shorter sessions so you're fresh in ${toEvent} days.` : '';
   return { workout, kind: 'hard', reason: `${due} ${why}${taperNote}` };
 }
 
@@ -636,6 +698,9 @@ function plannedZoneSec(steps: Step[]): number[] {
   return z;
 }
 
+/** about how long the mountain takes, for the days after it (s) */
+const MOUNTAIN_CLIMB_SEC = 25 * 60;
+
 export interface ForecastDay {
   /** midday on that day (local time) */
   at: number;
@@ -651,6 +716,13 @@ export function forecastDays(p: CoachProfile, days = 6, now = Date.now()): Forec
   let sim: CoachProfile = { ...p, rides: [...p.rides], completed: { ...p.completed }, ftpHistory: [...p.ftpHistory] };
   const ride = (s: Suggestion, at: number) => {
     if (s.kind === 'rest') return;
+    if (s.free?.leads) {
+      const { routeId } = s.free;
+      const segments = segmentsOf(getRoute(routeId), 'climb').map((c) => ({ id: c.id, kind: c.kind, sec: MOUNTAIN_CLIMB_SEC }));
+      const zoneSec = ZONES.map((_, i) => (i === 1 ? MOUNTAIN_MIN * 60 - MOUNTAIN_CLIMB_SEC : i === 3 ? MOUNTAIN_CLIMB_SEC : 0));
+      sim.rides.push({ startedAt: at, durationSec: MOUNTAIN_MIN * 60, zoneSec, challenges: [], feel: 'right', route: { id: routeId, segments } });
+      return;
+    }
     const w = s.workout;
     sim.rides.push({
       startedAt: at,

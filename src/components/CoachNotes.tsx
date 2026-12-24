@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { fmtDur, totalDurationSec } from '../game/challenges';
-import { coachNotes, suggestToday, type Feel } from '../game/coach';
+import { coachNotes, suggestionName, suggestToday, type Feel } from '../game/coach';
 import { rideFeel, type Insight } from '../game/insights';
 import type { RideSummary } from '../store/persistence';
 import { useGame } from '../store/gameStore';
@@ -75,7 +75,7 @@ export function CoachNotesCard() {
       )}
       {ftpUp && <FtpNudge insight={ftpUp} />}
       <p className="coach-next">
-        <strong>Next ride:</strong> {next.workout.name} ({fmtDur(totalDurationSec(next.workout))}). {next.reason}
+        <strong>Next ride:</strong> {next.free?.leads ? `${suggestionName(next)}. ${next.free.text}` : `${next.workout.name} (${fmtDur(totalDurationSec(next.workout))}). ${next.reason}`}
       </p>
     </div>
   );

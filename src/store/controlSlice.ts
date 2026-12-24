@@ -5,7 +5,8 @@ import type { RunSnapshot } from '../game/challengeEngine';
 import { challengeById } from '../game/challenges';
 import { suggestToday } from '../game/coach';
 import { clampGear, DEFAULT_GEAR } from '../game/gears';
-import { todayWorkoutId } from '../game/todayBonus';
+import { getRoute } from '../game/routes';
+import { leadingFreeRide, todayWorkoutId } from '../game/todayBonus';
 import { endsRideOnA, type Steer } from './rideSlice';
 import type { GetState, SetState } from './slice';
 import type { TrainerLink } from './trainerLink';
@@ -122,7 +123,13 @@ export function createControlSlice(set: SetState, get: GetState, { link, steer, 
     if (run?.canUndo) return undo();
     if (run?.adjustable) return get().openWorkoutMap(Math.min(run.challenge.steps.length - 1, run.snapshot().stepIndex + 1));
     if (run || conn !== 'connected') return;
-    const id = todayWorkoutId(suggestToday(profile).workout.id, todayPick);
+    const suggestion = suggestToday(profile);
+    const free = !ride && leadingFreeRide(suggestion, todayPick);
+    if (free) {
+      get().startRide(free.routeId);
+      return toast(`Riding free on ${getRoute(free.routeId).name}`);
+    }
+    const id = todayWorkoutId(suggestion.workout.id, todayPick);
     get().startChallenge(id);
     toast(`Starting ${challengeById(id)?.name ?? 'ride'}`);
   };

@@ -6,6 +6,7 @@ import {
   hardPerWeek,
   isHardRide,
   rideTss,
+  suggestionName,
   suggestToday,
   swapsFor,
   trainingLoad,
@@ -17,6 +18,8 @@ import {
   type RideLog,
   type TrainingPlan,
 } from './coach';
+import { getRoute, segmentsOf } from './routes';
+import { leadingFreeRide } from './todayBonus';
 
 const WED = new Date(2026, 10, 18, 12).getTime(); // Wednesday
 const SAT = new Date(2026, 10, 21, 12).getTime(); // Saturday
@@ -420,5 +423,67 @@ describe('forecastDays', () => {
     const f = forecastDays({ ftp: 200, ftpHistory: [], completed: {}, rides: [] }, 2, WED);
     expect(f[0].suggestion.workout.id).toBe('ramp-test');
     expect(f[1].suggestion.workout.id).not.toBe('ramp-test');
+  });
+});
+
+describe('riding free', () => {
+  /** three easy rides, the last two days ago: rested, and due a hard day */
+  const easyWeek = (now: number) => [ride(now, 9), ride(now, 6), ride(now, 2)];
+  const mountain = getRoute('emberwood');
+  const climbed = (now: number, daysBefore: number): RideLog => ({
+    ...ride(now, daysBefore),
+    route: { id: 'emberwood', segments: [{ id: segmentsOf(mountain, 'climb')[0].id, kind: 'climb', sec: 1500 }] },
+  });
+  const free = (p: CoachProfile, now = WED) => suggestToday(p, now).free;
+
+  it('offers the mountain on a hard day for rested legs, with the workout still there', () => {
+    const s = suggestToday(tested(easyWeek(WED)), WED);
+    expect(s.kind).toBe('hard');
+    expect(s.free).toMatchObject({ routeId: 'emberwood', leads: true });
+    expect(s.free!.text).toContain('start near 250 W');
+    expect(suggestionName(s)).toBe('Emberwood Peaks, riding free');
+  });
+
+  it('once a week, but one on the simulator is no ride', () => {
+    expect(free(tested([...easyWeek(WED), climbed(WED, 4)]))).toBeUndefined();
+    expect(free(tested([...easyWeek(WED), climbed(WED, 7)]))?.leads).toBe(true);
+    expect(free(tested([...easyWeek(WED), { ...climbed(WED, 4), simulated: true }]))?.leads).toBe(true);
+  });
+
+  it('offers the flats, kept easy, on an easy day', () => {
+    const tired = Array.from({ length: 10 }, (_, i) => ride(WED, i + 1, { tss: 120 }));
+    const s = suggestToday(tested(tired), WED);
+    expect(s.kind).toBe('recovery');
+    expect(s.free).toMatchObject({ routeId: 'valley', leads: false });
+    expect(s.free!.text).toContain('under 190 W');
+    expect(suggestionName(s)).toBe(s.workout.name);
+  });
+
+  it('leaves the mountain for another day when the last ride felt really hard, there is too little time, or it is the last week before an event', () => {
+    const rides = easyWeek(WED);
+    expect(free(tested([...rides.slice(0, 2), { ...rides[2], feel: 'hard' }]))).toBeUndefined();
+    const plan = (over: Partial<TrainingPlan>): TrainingPlan => ({ goal: 'ftp', minutesByDay: [90, 0, 60, 60, 60, 0, 120], createdAt: WED - 3 * DAY, ...over });
+    expect(free({ ...tested(rides), plan: plan({}) })?.leads).toBe(true);
+    expect(free({ ...tested(rides), plan: plan({ minutesByDay: [90, 0, 60, 45, 60, 0, 120] }) })).toBeUndefined();
+    expect(free({ ...tested(rides), plan: plan({ goal: 'event', eventDate: '2026-12-18' }) })?.leads).toBe(true);
+    expect(free({ ...tested(rides), plan: plan({ goal: 'event', eventDate: '2026-11-23' }) })).toBeUndefined();
+  });
+
+  it('waits for the first few rides', () => {
+    expect(free(tested([ride(WED, 3)]))).toBeUndefined();
+  });
+
+  it('comes once in the week ahead, and never next to another hard day', () => {
+    const week = forecastDays(tested(easyWeek(WED)), 6, WED).map((d) => d.suggestion);
+    expect(suggestToday(tested(easyWeek(WED)), WED).free?.leads).toBe(true);
+    // today's is this week's
+    expect(week.filter((s) => s.free?.leads)).toHaveLength(0);
+    expect(week[0].kind).toBe('endurance');
+  });
+
+  it('gives way to a workout the rider picks instead', () => {
+    const s = suggestToday(tested(easyWeek(WED)), WED);
+    expect(leadingFreeRide(s, null)).toBe(s.free);
+    expect(leadingFreeRide(s, { suggestionId: s.workout.id, workoutId: 'wk-z2-45' })).toBeUndefined();
   });
 });
