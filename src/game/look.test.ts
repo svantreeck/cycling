@@ -1,6 +1,7 @@
 import {
-  cleanCosmetics, defaultCosmetics, followLevel, gearReached, levelGear, lockedUntil, lookOf, pick, renameOutfit, saveOutfit, SLOTS, wearOutfit, withNewGear, type Slot,
+  cleanCosmetics, defaultCosmetics, followLevel, gearReached, levelGear, lockedOption, lookOf, pick, renameOutfit, saveOutfit, SLOTS, wearOutfit, withNewGear, prizeOf, type Option, type Slot,
 } from './look';
+import { ACHIEVEMENTS } from './achievements';
 
 const slots = Object.keys(SLOTS) as Slot[];
 
@@ -9,7 +10,7 @@ describe('gear that follows the level', () => {
     for (let level = 1; level <= 100; level++)
       for (const kit of ['#ffffff', '#2980b9', '#f1c40f']) {
         const gear = levelGear(level, kit);
-        for (const s of slots) expect([s, gear[s], lockedUntil(s, gear[s], level)]).toEqual([s, gear[s], null]);
+        for (const s of slots) expect([s, gear[s], lockedOption(s, gear[s], { level, achievements: {} })]).toEqual([s, gear[s], null]);
       }
   });
 
@@ -34,7 +35,32 @@ describe('leveling up in a look of your own', () => {
 
   it('lists what each level brings', () => {
     expect(gearReached(19, 20).map((g) => g.option.name)).toContain('TT bike');
-    expect(gearReached(20, 29)).toEqual([]);
+    expect(gearReached(20, 21).map((g) => g.option.name)).toEqual(['Mirror shades']);
+    expect(gearReached(24, 25)).toEqual([]);
+  });
+});
+
+describe('the catalog', () => {
+  const options = slots.flatMap((s) => (SLOTS[s].options as Option[]).map((o) => ({ s, ...o })));
+
+  it('has something new at least every few levels, all the way up', () => {
+    const levels = [...new Set([...options.map((o) => o.level ?? 0), 100])].filter((l) => l > 0).sort((a, b) => a - b);
+    for (let i = 1; i < levels.length; i++) expect([levels[i], levels[i] - levels[i - 1] <= 5]).toEqual([levels[i], true]);
+  });
+
+  it('brings one thing for every achievement, and nothing without a way to earn it', () => {
+    for (const a of ACHIEVEMENTS) expect(prizeOf(a.id).length).toBeGreaterThan(0);
+    for (const o of options) expect([o.s, o.id, !!o.level !== !!o.earn]).toEqual([o.s, o.id, true]);
+  });
+
+  it('unlocks a prize with its achievement, whatever the level', () => {
+    expect(lockedOption('chain', 'gold', { level: 100, achievements: {} })?.earn).toBe('thousand');
+    expect(lockedOption('chain', 'gold', { level: 1, achievements: { thousand: 1 } })).toBeNull();
+  });
+
+  it("puts a single new part on, for a level that doesn't change its own gear", () => {
+    expect(lookOf(withNewGear(defaultCosmetics(), 7, 8), 8)).toMatchObject({ frame: 'climb', head: 'helmet' });
+    expect(withNewGear(defaultCosmetics(), 9, 10)).toEqual(defaultCosmetics());
   });
 });
 

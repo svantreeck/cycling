@@ -194,6 +194,15 @@ input[type='range'] { padding: 0; }
 .garage-options .chip .lock { font-size: 0.75rem; }
 .garage-options .chip.locked { color: var(--muted); border-style: dashed; }
 .garage-options .chip.trying { border: 1px solid var(--gold); color: var(--text); }
+.feats { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 10px; }
+.feat { display: flex; gap: 12px; padding: 10px 12px; border-radius: 12px; border: 1px solid rgba(255, 213, 79, 0.16); background: rgba(255, 231, 166, 0.04); }
+.feat.done { border-color: rgba(255, 213, 79, 0.55); background: rgba(255, 213, 79, 0.09); }
+.feat-icon { font-size: 1.7rem; line-height: 1.2; }
+.feat:not(.done) .feat-icon { filter: grayscale(0.8); opacity: 0.75; }
+.feat-body { flex: 1; min-width: 0; }
+.feat-prize { color: var(--gold); margin: 3px 0; }
+.feat-track { height: 6px; margin: 5px 0 3px; border-radius: 999px; background: var(--well); overflow: hidden; }
+.feat-track div { height: 100%; background: linear-gradient(90deg, #ffb300, #ffe082); }
 .finish { width: 14px; height: 14px; border-radius: 50%; border: 1px solid rgba(255, 255, 255, 0.35); }
 .outfit { display: flex; gap: 14px; align-items: center; padding: 10px 0; }
 .outfit + .outfit { border-top: 1px solid rgba(255, 213, 79, 0.1); }

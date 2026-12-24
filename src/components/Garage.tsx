@@ -1,14 +1,16 @@
 import { useState, type ReactNode } from 'react';
+import { achievement } from '../game/achievements';
 import { AVATAR_TIERS } from '../game/avatarTiers';
 import { roman } from '../game/challenges';
 import { FULLY_UPGRADED } from '../game/equipment';
 import {
-  COLORS, flatColor, followLevel, gearOf, gearReached, HAIR_COLORS, HAIR_STYLES, lockedUntil, lookOf, pick, renameOutfit, saveOutfit, SKINS, SLOTS, wearOutfit,
-  type Cosmetics, type Gear, type Option, type Self, type Slot,
+  COLORS, followLevel, gearOf, HAIR_COLORS, HAIR_STYLES, isLocked, lockedOption, lookOf, pick, renameOutfit, saveOutfit, SKINS, SLOTS, wearOutfit,
+  type Cosmetics, type Feats, type Gear, type Option, type Self, type Slot,
 } from '../game/look';
 import { MAX_LEVEL, STAR_XP } from '../game/xp';
 import { useGame } from '../store/gameStore';
 import { speedLabel } from '../units';
+import { Achievements, progressText } from './Achievements';
 import { Avatar } from './Avatar';
 import { speedAtFtp, UpgradeLadder } from './BikeUpgrades';
 import { Segmented } from './Segmented';
@@ -22,8 +24,8 @@ const SECTIONS: { value: Section; label: string }[] = [
   { value: 'outfits', label: 'Outfits' },
 ];
 const PARTS: Partial<Record<Section, Slot[]>> = {
-  bike: ['frame', 'front', 'rear', 'paint', 'tape'],
-  kit: ['head', 'glasses', 'design', 'kit', 'accent', 'socks', 'shoes'],
+  bike: ['frame', 'front', 'rear', 'paint', 'tape', 'chain'],
+  kit: ['head', 'glasses', 'design', 'kit', 'accent', 'sleeves', 'socks', 'shoes'],
   effects: ['glow', 'wings', 'sparkles'],
 };
 
@@ -32,6 +34,7 @@ export function GarageScreen() {
   return (
     <>
       <LookPicker />
+      <Achievements />
       <Upgrades />
       <Titles />
     </>
@@ -40,8 +43,10 @@ export function GarageScreen() {
 
 /** Where riders choose how they and their bike look. Things not earned yet can be tried on, but not worn. */
 function LookPicker() {
-  const cosmetics = useGame((s) => s.profile.cosmetics);
-  const level = useGame((s) => s.profile.levels.level);
+  const profile = useGame((s) => s.profile);
+  const { cosmetics } = profile;
+  const { level } = profile.levels;
+  const feats: Feats = { level, achievements: profile.achievements };
   const updateProfile = useGame((s) => s.updateProfile);
   const [section, setSection] = useState<Section>('bike');
   const [trying, setTrying] = useState<{ slot: Slot; id: string } | null>(null);
@@ -50,12 +55,13 @@ function LookPicker() {
     setTrying(null);
     updateProfile({ cosmetics: next });
   };
-  const choose = (slot: Slot, id: string) => (lockedUntil(slot, id, level) ? setTrying({ slot, id }) : change(pick(cosmetics, level, slot, id)));
+  const choose = (slot: Slot, id: string) => (lockedOption(slot, id, feats) ? setTrying({ slot, id }) : change(pick(cosmetics, level, slot, id)));
   const setSelf = (patch: Partial<Self>) => change({ ...cosmetics, self: { ...cosmetics.self, ...patch } });
 
   const gear = gearOf(cosmetics, level);
   const look = { ...lookOf(cosmetics, level), ...(trying ? { [trying.slot]: trying.id } : {}) };
-  const tried = trying && (SLOTS[trying.slot].options as Option[]).find((o) => o.id === trying.id);
+  const tried = trying && lockedOption(trying.slot, trying.id, feats);
+  const toEarn = tried?.earn && achievement(tried.earn);
 
   return (
     <div className="garage">
@@ -65,7 +71,14 @@ function LookPicker() {
           {tried ? (
             <>
               <span>
-                🔒 <strong>{tried.name}</strong> comes at level {tried.level}
+                🔒 <strong>{tried.name}</strong>{' '}
+                {toEarn ? (
+                  <>
+                    · {toEarn.how} {toEarn.need > 1 && <span className="muted">({progressText(toEarn, toEarn.have(profile, Date.now()), profile.settings.speedUnit)})</span>}
+                  </>
+                ) : (
+                  `comes at level ${tried.level}`
+                )}
               </span>
               <button className="btn small" onClick={() => setTrying(null)}>
                 Take it off
@@ -79,14 +92,14 @@ function LookPicker() {
               </button>
             </>
           ) : (
-            <span className="muted">New gear goes on by itself as you level up, until you choose your own.</span>
+            <span className="muted">This is the gear that comes with your level. It changes as you level up, until you choose your own.</span>
           )}
         </div>
       </section>
 
       <section className="card garage-parts">
         <Segmented label="Garage section" value={section} options={SECTIONS} onPick={(s) => (setTrying(null), setSection(s))} />
-        {PARTS[section]?.map((slot) => <SlotPicker key={slot} slot={slot} worn={gear[slot]} trying={trying?.slot === slot ? trying.id : null} level={level} onPick={(id) => choose(slot, id)} />)}
+        {PARTS[section]?.map((slot) => <SlotPicker key={slot} slot={slot} worn={gear[slot]} trying={trying?.slot === slot ? trying.id : null} feats={feats} onPick={(id) => choose(slot, id)} />)}
         {section === 'bike' && <p className="muted small">Looks never change your speed. That comes from your bike upgrades, whatever you ride here.</p>}
         {section === 'you' && (
           <>
@@ -130,7 +143,7 @@ function Swatch({ color, label, on, onPick }: { color: string; label: string; on
   return <button className={`swatch ${on ? 'selected' : ''}`} style={{ background: color }} aria-label={label} title={label} aria-pressed={on} onClick={onPick} />;
 }
 
-function SlotPicker({ slot, worn, trying, level, onPick }: { slot: Slot; worn: string; trying: string | null; level: number; onPick: (id: string) => void }) {
+function SlotPicker({ slot, worn, trying, feats, onPick }: { slot: Slot; worn: string; trying: string | null; feats: Feats; onPick: (id: string) => void }) {
   const { name, colors } = SLOTS[slot];
   const options = SLOTS[slot].options as Option[];
   const color = COLORS.find((c) => c.id === worn);
@@ -138,12 +151,12 @@ function SlotPicker({ slot, worn, trying, level, onPick }: { slot: Slot; worn: s
     <Row name={name} note={colors ? color?.name : undefined}>
       {colors && COLORS.map((c) => <Swatch key={c.id} color={c.id} label={c.name} on={worn === c.id} onPick={() => onPick(c.id)} />)}
       {options.map((o) => {
-        const locked = o.level > level;
+        const locked = isLocked(o, feats);
         return (
           <button key={o.id} className={`chip ${worn === o.id ? 'active' : ''} ${locked ? 'locked' : ''} ${trying === o.id ? 'trying' : ''}`} aria-pressed={worn === o.id} onClick={() => onPick(o.id)}>
-            {colors && <span className="finish" style={{ background: flatColor(o.id) }} />}
+            {o.swatch && <span className="finish" style={{ background: o.swatch }} />}
             {o.name}
-            {locked && <span className="lock">🔒 Lv {o.level}</span>}
+            {locked && <span className="lock">{o.earn ? achievement(o.earn).icon : `🔒 Lv ${o.level}`}</span>}
           </button>
         );
       })}
@@ -203,9 +216,6 @@ function Upgrades() {
   );
 }
 
-/** the last title that changes how the rider looks; the ones after it are shown without a picture */
-const LAST_LOOK = Math.max(...AVATAR_TIERS.map((t) => t.minLevel).filter((l) => gearReached(l - 1, l).length));
-
 function Titles() {
   const profile = useGame((s) => s.profile);
   const { level } = profile.levels;
@@ -218,7 +228,7 @@ function Titles() {
         Lifetime XP {Math.floor(profile.levels.totalXp).toLocaleString()} · Rank {profile.promotions.length ? roman(profile.promotions.length) : '–'} ({profile.promotions.length} training block{profile.promotions.length === 1 ? '' : 's'} completed)
       </p>
       <div className="tier-gallery">
-        {AVATAR_TIERS.filter((t) => t.minLevel <= LAST_LOOK).map((t) => {
+        {AVATAR_TIERS.map((t) => {
           const unlocked = level >= t.minLevel;
           return (
             <div key={t.title} className={`tier-card ${unlocked ? '' : 'locked'}`}>
@@ -227,22 +237,10 @@ function Titles() {
                 {unlocked ? '' : '🔒 '}
                 {t.title}
               </div>
-              <div className="muted small">Level {t.minLevel}+</div>
+              <div className="muted small">{t.minLevel === MAX_LEVEL ? `Level ${t.minLevel}, then a star every ${STAR_XP.toLocaleString()} XP` : `Level ${t.minLevel}+`}</div>
             </div>
           );
         })}
-      </div>
-      <p className="muted small">And for the long haul:</p>
-      <div className="tier-gallery">
-        {AVATAR_TIERS.filter((t) => t.minLevel > LAST_LOOK).map((t) => (
-          <div key={t.title} className="tier-card">
-            <div className="tier-title">
-              {level >= t.minLevel ? '' : '🔒 '}
-              {t.title}
-            </div>
-            <div className="muted small">{t.minLevel === MAX_LEVEL ? `Level ${t.minLevel}, then a star every ${STAR_XP.toLocaleString()} XP` : `Level ${t.minLevel}+`}</div>
-          </div>
-        ))}
       </div>
     </div>
   );

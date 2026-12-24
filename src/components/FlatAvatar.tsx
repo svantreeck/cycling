@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { flatColor, type Look } from '../game/look';
+import { flatColor, GLOWS, type Look } from '../game/look';
 
 export interface AvatarProps {
   look: Look;
@@ -133,7 +133,7 @@ function Leg({ theta, far, kitShorts, look }: { theta: number; far: boolean; kit
     <g opacity={shade}>
       <line x1={HIP.x} y1={HIP.y} x2={k.x} y2={k.y} stroke={kitShorts} strokeWidth={12} strokeLinecap="round" />
       <line x1={k.x} y1={k.y} x2={f.x} y2={f.y} stroke={look.skin} strokeWidth={8} strokeLinecap="round" />
-      <ellipse cx={f.x + 4} cy={f.y + 1} rx={8} ry={3.5} fill={look.shoes} stroke="#222" />
+      <ellipse cx={f.x + 4} cy={f.y + 1} rx={8} ry={3.5} fill={flatColor(look.shoes)} stroke="#222" />
     </g>
   );
 }
@@ -159,8 +159,8 @@ export function FlatAvatar({ look, cadence = 0, speedKph = 0, idleSpin = false, 
     <svg viewBox="0 -8 320 220" width={width} className={className} role="img" aria-label="Your rider">
       <defs>
         <radialGradient id={`${u}auraGrad`}>
-          <stop offset="0%" stopColor={look.glow === 'ember' ? '#ffab91' : '#ffe680'} stopOpacity={0.8} />
-          <stop offset="100%" stopColor={look.glow === 'ember' ? '#ff7043' : '#ffb700'} stopOpacity={0} />
+          <stop offset="0%" stopColor={look.glow === 'off' ? '#fff' : GLOWS[look.glow]} stopOpacity={0.8} />
+          <stop offset="100%" stopColor={look.glow === 'off' ? '#fff' : GLOWS[look.glow]} stopOpacity={0} />
         </radialGradient>
         <linearGradient id={`${u}goldGrad`} x1="0" y1="0" x2="1" y2="1">
           <stop offset="0%" stopColor="#fff3b0" />
@@ -208,7 +208,7 @@ export function FlatAvatar({ look, cadence = 0, speedKph = 0, idleSpin = false, 
         </g>
       )}
 
-      {look.wings === 'on' && (
+      {look.wings !== 'off' && (
         <g transform="translate(160 50) scale(0.85) translate(-175 -66)">
           <g className="av-wings">
             <path d="M 175 66 C 150 20, 110 10, 80 18 C 105 28, 120 40, 128 52 C 112 46, 98 46, 88 50 C 110 58, 130 66, 150 74 Z" fill={`url(#${u}wingGrad)`} stroke="#9cc9f0" strokeWidth={1} opacity={0.9} />
@@ -220,8 +220,8 @@ export function FlatAvatar({ look, cadence = 0, speedKph = 0, idleSpin = false, 
       <Leg theta={crank + Math.PI} far kitShorts={shorts} look={look} />
       <line x1={BB.x} y1={BB.y} x2={foot(crank + Math.PI).x} y2={foot(crank + Math.PI).y} stroke="#333" strokeWidth={3} />
 
-      <Wheel c={R} angle={wheel} deep={look.rear !== 'box'} disc={look.rear === 'disc'} gold={look.rear.endsWith('Gold')} u={u} />
-      <Wheel c={F} angle={wheel} deep={look.front !== 'box'} disc={false} gold={look.front.endsWith('Gold')} u={u} />
+      <Wheel c={R} angle={wheel} deep={look.rear !== 'box' && look.rear !== 'tan'} disc={look.rear.startsWith('disc')} gold={look.rear.endsWith('Gold')} u={u} />
+      <Wheel c={F} angle={wheel} deep={look.front !== 'box' && look.front !== 'tan'} disc={false} gold={look.front.endsWith('Gold')} u={u} />
 
       {/* frame */}
       <g stroke={flatColor(look.paint)} strokeWidth={tt ? 6 : 4.5} strokeLinecap="round" fill="none">
@@ -237,7 +237,7 @@ export function FlatAvatar({ look, cadence = 0, speedKph = 0, idleSpin = false, 
       <line x1={ST_TOP.x} y1={ST_TOP.y} x2={SADDLE.x + 2} y2={SADDLE.y + 2} stroke="#555" strokeWidth={3} strokeLinecap="round" />
       <path d={`M ${SADDLE.x - 12} ${SADDLE.y - 1} L ${SADDLE.x + 12} ${SADDLE.y + 1}`} stroke="#111" strokeWidth={5} strokeLinecap="round" />
       <line x1={HEAD_TOP.x} y1={HEAD_TOP.y} x2={STEM.x} y2={STEM.y} stroke="#333" strokeWidth={4} strokeLinecap="round" />
-      <path d={`M ${STEM.x} ${STEM.y} q 9 -1 9 7 q 0 8 -6 10`} stroke={look.tape} strokeWidth={3.5} fill="none" strokeLinecap="round" />
+      <path d={`M ${STEM.x} ${STEM.y} q 9 -1 9 7 q 0 8 -6 10`} stroke={flatColor(look.tape)} strokeWidth={3.5} fill="none" strokeLinecap="round" />
       {tt && <line x1={STEM.x - 2} y1={STEM.y - 3} x2={STEM.x + 18} y2={STEM.y - 5} stroke="#222" strokeWidth={3} strokeLinecap="round" />}
       {/* chainring */}
       <circle cx={BB.x} cy={BB.y} r={10} fill="none" stroke={look.paint === 'gold' ? goldFill : '#666'} strokeWidth={2.5} />
@@ -285,7 +285,7 @@ export function FlatAvatar({ look, cadence = 0, speedKph = 0, idleSpin = false, 
       )}
       <MoodFace head={HEAD} mood={mood} />
 
-      {look.sparkles === 'on' && (
+      {look.sparkles !== 'off' && (
         <g className="av-sparkle" fill="#fffde7">
           {[
             [40, 40], [280, 30], [300, 120], [20, 110], [140, 12],

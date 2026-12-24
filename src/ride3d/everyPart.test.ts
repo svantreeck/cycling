@@ -1,0 +1,27 @@
+import * as THREE from 'three';
+import { defaultCosmetics, lookOf, SLOTS, type Option, type Slot } from '../game/look';
+import { RiderModel } from './rider';
+import { MIDDLE_M, REACH_M } from './riderShadow';
+
+// pictures are painted on a canvas: one that takes any call will do here
+const pen: unknown = new Proxy(() => pen, { get: (_, k) => (k === Symbol.toPrimitive ? () => 0 : pen), set: () => true });
+vi.stubGlobal('document', { createElement: () => ({ getContext: () => pen }) });
+
+const choices = (Object.keys(SLOTS) as Slot[]).flatMap((slot) => (SLOTS[slot].options as Option[]).map((o) => [slot, o.id] as const));
+
+it.each(choices)('builds a rider with %s: %s, whose shapes are sound and fit in the shadow', (slot, id) => {
+  const rider = new RiderModel({ ...lookOf(defaultCosmetics(), 12), [slot]: id });
+  rider.update(0.1, 80, 8);
+  rider.group.updateMatrixWorld(true);
+  const mid = new THREE.Vector3(0, MIDDLE_M, 0);
+  const p = new THREE.Vector3();
+  let far = 0;
+  rider.group.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    const at = mesh.geometry.getAttribute('position');
+    for (let i = 0; i < at.count; i++) far = Math.max(far, p.fromBufferAttribute(at, i).applyMatrix4(mesh.matrixWorld).distanceTo(mid));
+  });
+  expect(far).toBeGreaterThan(0.8);
+  expect(far).toBeLessThan(slot === 'sparkles' ? 2 : REACH_M);
+});

@@ -14,6 +14,8 @@ import { bestPower, rideMetrics } from '../game/rideMetrics';
 import { FTP_EFFORT_SEC } from '../game/insights';
 import { getRoute, lapsDone, routeAt, type RouteId } from '../game/routes';
 import { addStats, statGains, statLevel, SYSTEMS } from '../game/stats';
+import type { AchievementId } from '../game/achievements';
+import { addRide } from '../game/totals';
 import { addXp, levelProgress, rideXp } from '../game/xp';
 import { zoneFor } from '../game/zones';
 import type { TrackPoint } from '../strava/track';
@@ -61,6 +63,7 @@ export interface LiveRide {
 export type Celebration =
   | { kind: 'levelUp'; levels: number[]; tiers: AvatarTier[] }
   | { kind: 'star'; stars: number }
+  | { kind: 'earned'; ids: AchievementId[] }
   | { kind: 'promotion'; rank: number; block: number; oldFtp: number; newFtp: number; xp: number }
   | { kind: 'stat'; system: FitnessSystem; level: number };
 
@@ -244,5 +247,5 @@ export function finishRide(ride: LiveRide, profile: Profile, track: { points: Tr
     const { level } = statLevel(stats[system]);
     return level > statLevel(profile.stats[system]).level ? [{ kind: 'stat', system, level }] : [];
   });
-  return { summary, profile: { ...profile, rides: [...profile.rides, summary], stats }, celebrations, kept: true };
+  return { summary, profile: { ...profile, rides: [...profile.rides, summary], totals: addRide(profile.totals, summary), stats }, celebrations, kept: true };
 }

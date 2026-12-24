@@ -14,7 +14,8 @@ or a subscription.
   and kit improve as you level up, and it looks fresh or worn out depending on your recent training load. There are new
   titles all the way to level 100.
 - **A garage:** choose the frame, wheels, paint, helmet, kit, colors, skin and hair of your 3D rider, and save outfits. Looks
-  never change your speed.
+  never change your speed. New parts and finishes come with levels, and achievements (100 miles, the height of Everest,
+  8 good weeks in a row) bring one-of-a-kind ones.
 - **Fitness stats:** Endurance, Tempo, Threshold, VO₂max and Anaerobic level up based on time spent in each power zone.
 - **A coach that suggests today's ride:** set a goal (general fitness, base, raise FTP or an event) and the days you can
   ride. The coach picks each day's workout from your fitness, fatigue and form, and the Shorter / Easier / Harder

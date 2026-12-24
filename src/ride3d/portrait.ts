@@ -12,8 +12,9 @@ import { disposeTree } from './riderParts';
 
 /** how far the head hangs, by how fresh the rider is (radians) */
 const NOD: Record<Mood, number> = { fresh: -0.08, neutral: 0, tired: 0.24, exhausted: 0.42 };
-/** half the height of what's in view (m): room for a Legend's wings */
+/** half the height of what's in view (m), and how much more it takes to fit wings in */
 const HALF_VIEW_M = 0.89;
+const WINGSPAN = 1.15;
 const LOOK_AT = new THREE.Vector3(0, 0.81, 0.02);
 /** from the rider's right and a little ahead, where the chain and the kit both show */
 const FROM = new THREE.Vector3(-1, 0.2, 0.42).normalize();
@@ -39,13 +40,14 @@ class Studio {
     this.scene.add(new THREE.HemisphereLight('#e6e9ff', '#6b5a78', 1.3), key, rim, this.floor);
   }
 
-  /** Draw one rider, `w` × `h` pixels, onto a canvas of that size. */
-  shoot(rider: THREE.Object3D, turn: number, to: CanvasRenderingContext2D, w: number, h: number) {
+  /** Draw one rider, `w` × `h` pixels, onto a canvas of that size, with `room` times the usual view round them. */
+  shoot(rider: THREE.Object3D, turn: number, room: number, to: CanvasRenderingContext2D, w: number, h: number) {
     const size = this.renderer.getSize(new THREE.Vector2());
     // only ever grown: two portraits of different sizes can be on screen, and resizing is slow
     if (w > size.x || h > size.y) this.renderer.setSize(Math.max(w, size.x), Math.max(h, size.y), false);
     this.renderer.setViewport(0, 0, w, h);
     this.camera.aspect = w / h;
+    this.camera.zoom = 1 / room;
     this.camera.updateProjectionMatrix();
     this.floor.rotation.y = rider.rotation.y = turn;
     this.scene.add(rider);
@@ -78,6 +80,7 @@ let studio: Studio | undefined;
 export class Portrait {
   private rider: RiderModel;
   private to: CanvasRenderingContext2D;
+  private room: number;
   /** how far the rider is turned from the usual view (radians) */
   turn = 0;
 
@@ -89,6 +92,7 @@ export class Portrait {
     studio ??= new Studio();
     this.to = canvas.getContext('2d')!;
     this.rider = new RiderModel(look);
+    this.room = look.wings === 'off' ? 1 : WINGSPAN;
     this.rider.nod(NOD[mood]);
     this.rider.update(1, (STILL_CRANK / (Math.PI * 2)) * 60, 0);
   }
@@ -96,7 +100,7 @@ export class Portrait {
   /** `dt` seconds on, at a cadence (rpm) and a speed (km/h) */
   draw(dt: number, cadence: number, kph: number) {
     this.rider.update(dt, cadence, kph / 3.6);
-    studio!.shoot(this.rider.group, this.turn, this.to, this.canvas.width, this.canvas.height);
+    studio!.shoot(this.rider.group, this.turn, this.room, this.to, this.canvas.width, this.canvas.height);
   }
 
   dispose() {

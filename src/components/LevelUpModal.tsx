@@ -1,10 +1,12 @@
-import { useEffect } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { roman } from '../game/challenges';
 import { nextUpgrade, upgradesReached } from '../game/equipment';
-import { gearReached, lookOf, SLOTS, withNewGear } from '../game/look';
+import { achievement, type AchievementId } from '../game/achievements';
+import { gearOf, gearReached, lookOf, prizeOf, putOn, withNewGear, type Cosmetics } from '../game/look';
 import { SYSTEM_INFO } from '../game/stats';
 import { MAX_LEVEL } from '../game/xp';
 import { useGame } from '../store/gameStore';
+import { prizeName } from './Achievements';
 import { Avatar } from './Avatar';
 import { speedGainText, UpgradeList } from './BikeUpgrades';
 
@@ -91,6 +93,8 @@ export function CelebrationModal() {
     );
   }
 
+  if (c.kind === 'earned') return <Earned ids={c.ids} onClose={dismissCelebration} countdown={countdown} />;
+
   const newLevel = c.levels[c.levels.length - 1];
   const fromLevel = c.levels[0] - 1;
   const upgrades = upgradesReached(fromLevel, newLevel);
@@ -131,23 +135,63 @@ export function CelebrationModal() {
   );
 }
 
-/** What a level-up brings for the bike and rider to wear. Riders with a look of their own put it on themselves. */
+/** What a level-up brings for the bike and rider to wear. */
 function NewGear({ from, to }: { from: number; to: number }) {
   const cosmetics = useGame((s) => s.profile.cosmetics);
-  const updateProfile = useGame((s) => s.updateProfile);
   const items = gearReached(from, to);
   if (!items.length) return null;
-  const dressed = withNewGear(cosmetics, from, to);
-  const wearing = JSON.stringify(dressed) === JSON.stringify(cosmetics);
   return (
     <div className="tier-unlock">
       <div className="tier-title">New in your garage</div>
-      <div className="muted">{[...new Set(items.map(({ slot, option }) => (option.id === 'on' ? SLOTS[slot].name : option.name)))].join(' · ')}</div>
-      {cosmetics.gear && (
-        <button className="btn small" disabled={wearing} onClick={() => updateProfile({ cosmetics: dressed })}>
-          {wearing ? "It's on" : 'Put it on'}
+      <div className="muted">{[...new Set(items.map(({ option }) => option.name))].join(' · ')}</div>
+      <PutOn dressed={withNewGear(cosmetics, from, to)} />
+    </div>
+  );
+}
+
+/** Changes the rider into something new, there and then. */
+function PutOn({ dressed }: { dressed: Cosmetics }) {
+  const { cosmetics, levels } = useGame((s) => s.profile);
+  const updateProfile = useGame((s) => s.updateProfile);
+  const look = (c: Cosmetics) => JSON.stringify(gearOf(c, levels.level));
+  const wearing = look(dressed) === look(cosmetics);
+  return (
+    <button className="btn small" disabled={wearing} onClick={() => updateProfile({ cosmetics: dressed })}>
+      {wearing ? "It's on" : 'Put it on'}
+    </button>
+  );
+}
+
+/** Something achieved, or several things at once: past rides can bring a few the first time. */
+function Earned({ ids, onClose, countdown }: { ids: AchievementId[]; onClose: () => void; countdown: ReactNode }) {
+  const { cosmetics, levels } = useGame((s) => s.profile);
+  const { level } = levels;
+  const all = putOn(cosmetics, level, ids.flatMap(prizeOf));
+  return (
+    <div className="modal-backdrop">
+      <div className="modal levelup">
+        <div className="levelup-burst">{ids.length > 1 ? 'ACHIEVEMENTS!' : 'ACHIEVEMENT!'}</div>
+        <Avatar look={lookOf(all, level)} idleSpin width={300} />
+        {ids.map((id) => {
+          const a = achievement(id);
+          return (
+            <div key={id} className="tier-unlock">
+              <div className="tier-title">
+                {a.icon} {a.name}
+              </div>
+              <div className="muted">{a.how}</div>
+              <div>
+                New in your garage: <strong>{prizeName(a)}</strong>
+              </div>
+              <PutOn dressed={putOn(cosmetics, level, prizeOf(id))} />
+            </div>
+          );
+        })}
+        <button className="btn primary" onClick={onClose}>
+          Awesome!
         </button>
-      )}
+        {countdown}
+      </div>
     </div>
   );
 }

@@ -1,3 +1,5 @@
+import type { AchievementId } from '../game/achievements';
+import { totalsOf, type Totals } from '../game/totals';
 import { cleanCosmetics, defaultCosmetics, type Cosmetics } from '../game/look';
 import type { CoachState, Feel, Promotion, TrainingPlan } from '../game/coach';
 import { isRouteId, type RouteId } from '../game/routes';
@@ -68,6 +70,10 @@ export interface Profile {
   levels: LevelState;
   completed: Record<string, ChallengeRecord>;
   rides: RideSummary[];
+  /** everything ridden, for good (never trimmed, unlike `rides`) */
+  totals: Totals;
+  /** feats done, and when */
+  achievements: Partial<Record<AchievementId, number>>;
   /** what the rider wears and rides on; looks only (see game/look.ts) */
   cosmetics: Cosmetics;
   settings: Settings;
@@ -104,6 +110,8 @@ export const defaultProfile = (): Profile => ({
   rides: [],
   stats: emptyStats(),
   promotions: [],
+  totals: totalsOf([]),
+  achievements: {},
   cosmetics: defaultCosmetics(),
   settings: { ...DEFAULT_SETTINGS },
   segments: {},
@@ -140,6 +148,7 @@ export function migrate(raw: unknown): Profile {
   if (!raw || typeof raw !== 'object') return defaultProfile();
   const { climbs, sprints, ...p } = raw as OldProfile;
   const base = defaultProfile();
+  const rides = (p.rides ?? []).map(withSegments);
   const levels = { ...base.levels, ...(p.levels ?? {}) };
   return {
     ...base,
@@ -148,7 +157,10 @@ export function migrate(raw: unknown): Profile {
     cosmetics: cleanCosmetics(p.cosmetics),
     settings: cleanSettings(p.settings),
     stats: { ...base.stats, ...(p.stats ?? {}) },
-    rides: (p.rides ?? []).map(withSegments),
+    rides,
+    // rides from before there were totals count too
+    totals: p.totals ? { ...base.totals, ...p.totals } : totalsOf(rides),
+    achievements: { ...orEmpty(p.achievements) },
     segments: { ...orEmpty(climbs), ...orEmpty(sprints), ...orEmpty(p.segments) } as SegmentRecords,
     lastRoute: isRouteId(p.lastRoute) ? p.lastRoute : undefined,
     schemaVersion: SCHEMA_VERSION,

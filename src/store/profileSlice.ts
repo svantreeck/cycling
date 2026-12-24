@@ -1,4 +1,5 @@
 /** The part of the store that holds the rider's profile, and keeps it saved. */
+import { award } from '../game/achievements';
 import { ftpAt, rideMetrics } from '../game/rideMetrics';
 import { guessedFtp } from '../game/zones';
 import { deleteTime } from '../game/segments';
@@ -30,12 +31,17 @@ export interface ProfileSlice {
   importJson(json: string): void;
   exportJson(): string;
   resetProfile(): void;
+  /** Celebrate what past rides achieved before there were achievements. */
+  awardPast(): void;
   dismissStorageNotice(): void;
   /** Ask the browser not to clear our data by itself, once there are rides to lose. */
   protectStorage(): Promise<void>;
 }
 
-/** The one way to change the profile: save it, then show it, along with anything else that changes with it. */
+/**
+ * The one way to change the profile: save it, then show it, along with anything else that changes with it. Anything
+ * the rider achieved by it is noted and celebrated.
+ */
 export type ChangeProfile = (next: Profile, also?: Partial<GameState>) => boolean;
 
 /** Work out trend metrics for saved rides that predate them but still have a stored track (the last few rides). */
@@ -69,9 +75,10 @@ export function createProfileSlice(set: SetState, get: GetState) {
     lastSaveOk = ok;
     return ok;
   };
-  const change: ChangeProfile = (profile, also) => {
+  const change: ChangeProfile = (next, also) => {
+    const { profile, earned } = award(next);
     const ok = save(profile);
-    set({ ...also, profile });
+    set({ ...also, profile, ...(earned.length && { celebrations: [...(also?.celebrations ?? get().celebrations), { kind: 'earned', ids: earned }] }) });
     return ok;
   };
   /** During a ride the profile changes every second, so it's saved only every so often. */
@@ -121,6 +128,10 @@ export function createProfileSlice(set: SetState, get: GetState) {
     exportJson: () => exportProfile(get().profile),
     resetProfile: () => void change(newProfile(), { celebrations: [] }),
 
+    awardPast: () => {
+      const { profile } = get();
+      if (award(profile).earned.length) change(profile);
+    },
     dismissStorageNotice: () => set((s) => (s.saveFailed ? { saveFailed: false } : { unreadable: false })),
     protectStorage: async () => set({ storageSafe: await storageProtected(get().profile.rides.length > 0) }),
   };

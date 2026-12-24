@@ -96,6 +96,7 @@ export default function App() {
   // Reconnect the trainer and shifters from last time, where the browser allows it without a prompt.
   useEffect(() => {
     useGame.getState().recoverRide();
+    useGame.getState().awardPast();
     void useGame.getState().autoConnect();
     void useGame.getState().protectStorage();
   }, []);

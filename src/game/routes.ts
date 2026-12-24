@@ -271,6 +271,18 @@ export const lapPos = (r: Route, d: number) => ((d % r.lengthM) + r.lengthM) % r
 /** Laps finished after riding d meters. */
 export const lapsDone = (r: Route, d: number) => Math.floor(Math.max(0, d) / r.lengthM);
 
+/** Meters climbed after riding d meters from the start line. */
+export function climbedM(r: Route, d: number): number {
+  const laps = lapsDone(r, d);
+  let up = laps * r.ascentM;
+  const rest = Math.max(0, d) - laps * r.lengthM;
+  for (let i = 0; i * r.stepM < rest; i++) {
+    const m = Math.min(r.stepM, rest - i * r.stepM);
+    up += Math.max(0, (r.grades[i] / 100) * m);
+  }
+  return up;
+}
+
 export interface RoutePoint {
   x: number;
   y: number;
