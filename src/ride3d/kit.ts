@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { coveringFor, type Covering } from './coverings';
+import { largestFirst } from './farParts';
 
 export type Col = THREE.ColorRepresentation;
 /** one color, or one for each triangle, by where its middle is on the shape before it's placed */
@@ -126,10 +127,10 @@ export class Kit {
     return new THREE.Vector3(x, y, z).applyMatrix4(this.frame);
   }
 
-  /** One mesh, with what's covered hung from it. */
-  build(mat: THREE.Material): THREE.Mesh | null {
-    const meshes = this.geos.length ? [merged(this.geos, mat)] : [];
-    for (const [of, geos] of this.covered) meshes.push(merged(geos, coveringFor(mat, of)));
+  /** One mesh, with what's covered hung from it. Its largest parts come first (farParts.ts), unless they're to stay `inOrder`. */
+  build(mat: THREE.Material, { inOrder = false } = {}): THREE.Mesh | null {
+    const meshes = this.geos.length ? [merged(this.geos, mat, inOrder)] : [];
+    for (const [of, geos] of this.covered) meshes.push(merged(geos, coveringFor(mat, of), inOrder));
     this.geos = [];
     this.covered.clear();
     return hung(meshes);
@@ -143,9 +144,12 @@ export function hung([first, ...others]: THREE.Mesh[]): THREE.Mesh | null {
   return first;
 }
 
-function merged(geos: THREE.BufferGeometry[], mat: THREE.Material) {
+function merged(parts: THREE.BufferGeometry[], mat: THREE.Material, inOrder: boolean) {
+  const { geos, ends } = inOrder ? { geos: parts, ends: undefined } : largestFirst(parts);
   const g = mergeGeometries(geos);
   geos.forEach((x) => x.dispose());
   g.computeBoundingSphere();
-  return new THREE.Mesh(g, mat);
+  const mesh = new THREE.Mesh(g, mat);
+  if (ends) mesh.userData.ends = ends;
+  return mesh;
 }

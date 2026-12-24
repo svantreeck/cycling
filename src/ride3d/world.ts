@@ -14,6 +14,7 @@ import { shotFor } from './chase';
 import { WOODS_AT } from './ember/land';
 import { EmberScene } from './ember/scene';
 import { canDrawEffects, Effects, lively, small, tagSmall } from './effects';
+import { FarParts } from './farParts';
 import { avenueSpots, blocked, crowdZones, hidesLandmark, planLandmarks, POND_BANK_M, POPLAR_R, type Placed } from './landmarkPlan';
 import { Landmarks } from './landmarks';
 import { buildHorizon } from './horizon';
@@ -134,6 +135,9 @@ interface Program {
 /** how far along loading is, 0…1, and what it's doing */
 export type Progress = (share: number, doing: string) => void;
 
+/** parts of buildings that look smaller than this are left out (pixels across, farParts.ts) */
+const LEAVE_OUT_PX = { low: 1.5, high: 1, ultra: 1 };
+
 /**
  * One route's scene. Making one only starts the renderer: `load` builds the rest a little at a time, or finish(build())
  * all at once.
@@ -141,6 +145,7 @@ export type Progress = (share: number, doing: string) => void;
 export class World {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
+  private far = new FarParts();
   readonly camera = new THREE.PerspectiveCamera(60, 1, NEAR_M, 6000);
   terrain!: Terrain;
   private rider!: RiderModel;
@@ -360,6 +365,7 @@ export class World {
   private show(...things: THREE.Object3D[]) {
     for (const o of things) {
       this.scene.add(o);
+      this.far.add(o);
       this.sky.shadow?.fallOn(o);
       if (![this.rider?.group, this.ghost?.group, this.pacer?.group].includes(o as THREE.Group)) this.riderShadow.fallOn(o);
       if (this.shadow.sharp) tellSharp(o, true);
@@ -918,6 +924,9 @@ export class World {
     // the river falls along its course, so its mirror lies as high as the water by the rider
     const level = this.terrain.lake?.level ?? this.terrain.water(p.x, p.z)?.level ?? null;
     this.forest.update(this.camera, this.reflections?.mirrored ? level : null);
+    // how big something 1 m away has to be to cover a pixel
+    const pixel = (2 * Math.tan((this.camera.fov * Math.PI) / 360)) / this.renderer.domElement.height;
+    this.far.update(this.camera.position, pixel * LEAVE_OUT_PX[this.detail.quality]);
     this.ghostUpdate(dt, s);
     const pacing = this.pacerUpdate(dt, s);
     this.wind.update(this.time);

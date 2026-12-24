@@ -321,7 +321,7 @@ export class Signs {
         }
       }
     });
-    const numbers = faces.build(this.painted(map))!;
+    const numbers = faces.build(this.painted(map), { inOrder: true })!;
     numbers.geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
     this.group.add(stones, numbers);
   }
