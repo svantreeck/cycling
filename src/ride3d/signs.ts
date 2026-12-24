@@ -8,11 +8,10 @@
 import * as THREE from 'three';
 import { climbStats, elevationAhead, routeAt, type Route } from '../game/routes';
 import { SEGMENT_KINDS, type Segment } from '../game/segments';
+import { BOARD, BOARD_Z, buildGate, covered, INK, MIDDLE, outline, slab, STONE_DARK, STYLE, TIMBER_DARK, WHITE, type GateKind } from './gates';
 import { gradeColor } from './guide';
-import { BOX, CONE4, CYL8, Kit, ROCK, WHEEL, type Col } from './kit';
+import { Kit, rng } from './kit';
 import type { Terrain } from './terrain';
-
-export type GateKind = 'lap' | 'climb' | 'summit' | 'sprint' | 'finish';
 
 export interface Gate {
   kind: GateKind;
@@ -44,47 +43,9 @@ export function gatesFor(r: Route): Gate[] {
   ];
 }
 
-/** the lowest any part of a gate hangs over the road (m) */
-export const HEADROOM_M = 4.4;
-/** the posts stand this far from the middle of the road, and nobody stands closer to one than this (m) */
-export const POST_M = 4.65;
-export const POST_CLEAR_M = 1.1;
-
-export const TIMBER = '#6b4a30';
-const TIMBER_DARK = '#4e3522';
-const STONE = ['#9a958b', '#87827a', '#aaa498'];
-const GOLD = '#f2c14e';
-const SNOW = '#eef4ff';
-const INK = '#1d2244';
-const WHITE = '#f6f2e6';
-const BLACK = '#1b1b20';
-
-const STYLE: Record<GateKind, { board: string; trim: string; title: string; sub: string; flags: string }> = {
-  lap: { board: INK, trim: GOLD, title: '#ffd866', sub: WHITE, flags: GOLD },
-  climb: { board: '#b8452a', trim: WHITE, title: '#ffffff', sub: '#ffe3b8', flags: '#ff7043' },
-  summit: { board: '#b8452a', trim: GOLD, title: '#ffffff', sub: '#ffe08a', flags: '#ff7043' },
-  sprint: { board: '#17764a', trim: WHITE, title: '#ffffff', sub: '#d9ffe4', flags: '#43d17a' },
-  finish: { board: BLACK, trim: WHITE, title: '#ffffff', sub: '#a6f2c3', flags: '#43d17a' },
-};
-
-/** the board: half its width, its foot, and how high its ends and its middle reach (m) */
-const BOARD = { half: 4.15, y0: HEADROOM_M + 0.1, ends: 6.15 };
-const MIDDLE: Record<GateKind, number> = { lap: 6.75, climb: 6.15, summit: 6.55, sprint: 6.15, finish: 6.15 };
 /** texture pixels to the meter */
 const PX = 200;
 const FONT = "'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
-
-/** A board's outline: square, or rising to the middle, in a bow for the start line and to a point for a summit. */
-function outline(kind: GateKind, grow = 0) {
-  const { half, y0, ends } = BOARD;
-  const [w, lo, hi, mid] = [half + grow, y0 - grow, ends + grow, MIDDLE[kind] + grow];
-  const s = new THREE.Shape().moveTo(-w, lo).lineTo(w, lo).lineTo(w, hi);
-  if (kind === 'lap') for (let i = 1; i < 12; i++) s.lineTo(w - (2 * w * i) / 12, hi + (mid - hi) * Math.sin((Math.PI * i) / 12));
-  else if (mid > hi) s.lineTo(1.7, hi).lineTo(0, mid).lineTo(-1.7, hi);
-  return s.lineTo(-w, hi).closePath();
-}
-
-const slab = (s: THREE.Shape, depth: number) => new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: false });
 
 /** A flat face cut to a shape, with the picture laid over the rectangle it's drawn in. */
 function face(s: THREE.Shape, x0: number, y0: number, w: number, h: number) {
@@ -107,7 +68,7 @@ export function picture(w: number, h: number, draw: (g: CanvasRenderingContext2D
 }
 
 /** Write a line as big as `px`, or smaller if it wouldn't fit in `w`. */
-export function write(g: CanvasRenderingContext2D, text: string, x: number, y: number, px: number, w: number, weight: number, color: string) {
+export function write(g: CanvasRenderingContext2D, text: string, x: number, y: number, px: number, w: number, weight: number, color: string | CanvasGradient) {
   g.font = `${weight} ${px}px ${FONT}`;
   const wide = g.measureText(text).width;
   if (wide > w) g.font = `${weight} ${(px * w) / wide}px ${FONT}`;
@@ -117,6 +78,65 @@ export function write(g: CanvasRenderingContext2D, text: string, x: number, y: n
   g.fillText(text, x, y);
 }
 
+/** Painted boards, one over another: each a shade of its own, with grain, nails and a gap below. Gives what to draw over the paint, to wear it. */
+export function boards(g: CanvasRenderingContext2D, W: number, H: number, n: number, color: string, seed: number) {
+  const rand = rng(seed);
+  const h = H / n;
+  g.fillStyle = color;
+  g.fillRect(0, 0, W, H);
+  // it shows up more on a light board
+  const c = new THREE.Color(color);
+  const faint = 1 - 0.6 * Math.sqrt(Math.max(c.r, c.g, c.b) * 0.3 + c.g * 0.7);
+  const grain: { x: number; y: number; long: number; dark: boolean; k: number; wave: number }[] = [];
+  for (let i = 0; i < n; i++) {
+    const tone = (rand() - 0.5) * 0.2;
+    g.fillStyle = tone > 0 ? `rgba(255,255,255,${tone * 0.6})` : `rgba(0,0,0,${-tone * 1.4})`;
+    g.fillRect(0, i * h, W, h);
+    for (let j = 0; j < W / 70; j++) grain.push({ x: rand() * W, y: (i + 0.1 + rand() * 0.8) * h, long: 90 + rand() * 260, dark: rand() < 0.65, k: 0.04 + rand() * 0.09, wave: (rand() - 0.5) * h * 0.14 });
+  }
+  const wear = (much: number) => {
+    for (const l of grain) {
+      const k = l.k * much * faint;
+      g.strokeStyle = l.dark ? `rgba(0,0,0,${k * 1.5})` : `rgba(255,255,255,${k})`;
+      g.lineWidth = 2;
+      g.beginPath();
+      g.moveTo(l.x - l.long / 2, l.y);
+      g.quadraticCurveTo(l.x, l.y + l.wave, l.x + l.long / 2, l.y);
+      g.stroke();
+    }
+    for (let i = 1; i < n; i++) {
+      g.fillStyle = `rgba(0,0,0,${0.55 * much * faint})`;
+      g.fillRect(0, i * h - 3, W, 4);
+      g.fillStyle = `rgba(255,255,255,${0.13 * much})`;
+      g.fillRect(0, i * h + 1, W, 2);
+    }
+  };
+  wear(1);
+  return () => wear(0.4);
+}
+
+/** the shade a frame throws on the top and the left of what's inside it, and the light it lets in below */
+function inset(g: CanvasRenderingContext2D, W: number, H: number, deep: number) {
+  for (const [x, y, w, h, x1, y1, k] of [[0, 0, W, deep, 0, deep, 0.42], [0, 0, deep, H, deep, 0, 0.3]] as const) {
+    const dark = g.createLinearGradient(0, 0, x1, y1);
+    dark.addColorStop(0, `rgba(0,0,0,${k})`);
+    dark.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = dark;
+    g.fillRect(x, y, w, h);
+  }
+}
+
+/** Letters cut from board and nailed on: their shadow below them, and light along their top edges. */
+export function raised(g: CanvasRenderingContext2D, text: string, x: number, y: number, px: number, w: number, weight: number, color: string) {
+  write(g, text, x + px * 0.03, y + px * 0.065, px, w, weight, 'rgba(0,0,0,0.5)');
+  write(g, text, x, y - px * 0.02, px, w, weight, '#ffffff');
+  const c = new THREE.Color(color);
+  const fill = g.createLinearGradient(0, y - px * 0.4, 0, y + px * 0.4);
+  fill.addColorStop(0, `#${c.getHexString()}`);
+  fill.addColorStop(1, `#${c.clone().multiplyScalar(0.68).getHexString()}`);
+  write(g, text, x, y, px, w, weight, fill);
+}
+
 /** Planks, the words, and what's drawn beside them, on a board `top` meters high. */
 function paint(g: CanvasRenderingContext2D, gate: Gate, r: Route, top: number) {
   const st = STYLE[gate.kind];
@@ -124,15 +144,16 @@ function paint(g: CanvasRenderingContext2D, gate: Gate, r: Route, top: number) {
   // the part all boards have, below the bow or the point
   const h = (BOARD.ends - BOARD.y0) * PX;
   const y0 = H - h;
-  g.fillStyle = st.board;
-  g.fillRect(0, 0, W, H);
-  // planks: each a little lighter or darker, with a dark line between
-  const n = Math.round(top / 0.42);
-  for (let i = 0; i < n; i++) {
-    g.fillStyle = i % 2 ? 'rgba(255,255,255,0.045)' : 'rgba(0,0,0,0.07)';
-    g.fillRect(0, (H * i) / n, W, H / n);
-    g.fillStyle = 'rgba(0,0,0,0.22)';
-    g.fillRect(0, (H * i) / n, W, 3);
+  const wear = boards(g, W, H, Math.round(top / 0.31), st.board, gate.title.length * 31 + gate.sub.length);
+  if (gate.kind !== 'sprint' && gate.kind !== 'finish') {
+    // a painted line round the edge, as the board goes
+    const line = outline(gate.kind, -0.14).getPoints();
+    g.strokeStyle = gate.kind === 'lap' ? '#c99a3a' : st.sub;
+    g.lineWidth = 5;
+    g.beginPath();
+    for (const p of line) g.lineTo((p.x + BOARD.half) * PX, H - (p.y - BOARD.y0) * PX);
+    g.closePath();
+    g.stroke();
   }
   let [mid, room] = [W / 2, W * 0.86];
   const [y, step] = [y0 + h * 0.14, h * 0.72];
@@ -188,80 +209,10 @@ function paint(g: CanvasRenderingContext2D, gate: Gate, r: Route, top: number) {
   }
   // the words fill the bow of the start line's board too
   const lift = (y0 / 2) * (gate.kind === 'lap' ? 0.9 : 0.55);
-  write(g, gate.title.toUpperCase(), mid, y0 + h * 0.4 - lift, h * 0.46, room, 900, st.title);
+  wear();
+  raised(g, gate.title.toUpperCase(), mid, y0 + h * 0.4 - lift, h * 0.46, room, 900, st.title);
   write(g, gate.sub, mid, y0 + h * 0.77 - lift * 0.4, h * 0.235, room, 700, st.sub);
-}
-
-/** a lightning bolt, 1 m tall */
-const BOLT = slab(
-  new THREE.Shape([[0.12, 1], [-0.3, 0.42], [-0.04, 0.42], [-0.14, 0], [0.32, 0.6], [0.05, 0.6], [0.3, 1]].map(([x, y]) => new THREE.Vector2(x, y))),
-  0.14,
-);
-/** a pennant flying to the right from its pole */
-const PENNANT = slab(new THREE.Shape([[0, 0], [0, 0.62], [1.15, 0.31]].map(([x, y]) => new THREE.Vector2(x, y))), 0.03);
-
-/** The posts, the frame and what stands on top. x is to the rider's right, and z toward them. */
-function build(k: Kit, kind: GateKind, snowy: boolean) {
-  const st = STYLE[kind];
-  const stone = kind === 'lap';
-  const beam = 6.3;
-  for (const s of [-1, 1]) {
-    const x = s * POST_M;
-    // rough footings, deep enough for the ground to fall away
-    k.add(BOX, STONE[1], { x, y: -1.4, sx: 0.86, sy: 1.75, sz: 0.86 });
-    k.add(ROCK, STONE[0], { x: x + s * 0.34, y: 0.16, z: 0.34, sx: 0.7, sy: 0.6, sz: 0.6, ry: 0.6 });
-    k.add(ROCK, STONE[2], { x: x + s * 0.1, y: 0.14, z: -0.42, sx: 0.65, sy: 0.5, sz: 0.55, ry: 1.9 });
-    let top = 6.75;
-    if (stone) {
-      // courses of stone, and a gold roof
-      top = 6.5;
-      for (let i = 0; i < 9; i++) k.add(BOX, STONE[(i * 2 + (s > 0 ? 1 : 0)) % 3], { x, y: 0.35 + i * 0.66, sx: i % 2 ? 0.7 : 0.76, sy: 0.66, sz: i % 2 ? 0.7 : 0.76 });
-      k.add(BOX, STONE[2], { x, y: 6.29, sx: 0.96, sy: 0.21, sz: 0.96 });
-      k.add(CONE4, GOLD, { x, y: top, sx: 0.92, sy: 0.8, sz: 0.92 });
-    } else {
-      k.add(BOX, TIMBER, { x, y: 0.2, sx: 0.36, sy: top - 0.2, sz: 0.36 });
-      k.add(CONE4, st.trim, { x, y: top, sx: 0.48, sy: 0.32, sz: 0.48 });
-      // painted bands up a sprint's posts, and one round a climb's
-      const bands = kind === 'climb' || kind === 'summit' ? [st.board] : [st.board, WHITE, st.board, WHITE, st.board];
-      bands.forEach((c, i) => k.add(BOX, c, { x, y: 1.2 + i * 0.42, sx: 0.4, sy: 0.42, sz: 0.4 }));
-      // braces, up to the foot of the board
-      k.tube(BOX, TIMBER_DARK, new THREE.Vector3(x, 3.5, 0), new THREE.Vector3(x - s * 0.95, BOARD.y0 + 0.05, 0), 0.18);
-      k.add(BOX, TIMBER, { x: x + s * 0.28, y: beam, sx: 0.5, sy: 0.24, sz: 0.24 });
-    }
-    // a flag on each
-    k.add(CYL8, TIMBER_DARK, { x, y: top + 0.2, sx: 0.07, sy: 1.75, sz: 0.07 });
-    k.add(PENNANT, st.flags, { x, y: top + 1.28, z: -0.015, ry: 0.25 });
-    if (snowy) k.add(BOX, SNOW, { x: x + s * 0.28, y: beam + 0.24, sx: 0.5, sy: 0.09, sz: 0.3 });
-  }
-  // the board, in a frame
-  k.push(0, 0, -0.1);
-  k.add(slab(outline(kind, 0.09), 0.16), st.trim);
-  k.add(slab(outline(kind), 0.2), st.board);
-  k.pop();
-  if (!stone) k.add(BOX, TIMBER, { y: BOARD.y0 - 0.02, z: -0.22, sx: POST_M * 2, sy: 0.22, sz: 0.2 });
-  if (!stone) k.add(BOX, TIMBER, { y: BOARD.ends - 0.3, z: -0.22, sx: POST_M * 2, sy: 0.22, sz: 0.2 });
-
-  const top = MIDDLE[kind] + 0.09;
-  if (stone) {
-    // a golden wheel
-    k.add(WHEEL, GOLD, { y: top + 0.62, sx: 1.9, sy: 1.9, sz: 2.4 });
-    for (let i = 0; i < 4; i++) k.add(BOX, GOLD, { y: top + 0.62, rz: (i * Math.PI) / 4, sx: 0.05, sy: 0.62, sz: 0.05 });
-    for (let i = 0; i < 4; i++) k.add(BOX, GOLD, { y: top + 0.62, rz: Math.PI + (i * Math.PI) / 4, sx: 0.05, sy: 0.62, sz: 0.05 });
-    k.add(ROCK, GOLD, { y: top + 0.62, sx: 0.24, sy: 0.24, sz: 0.24 });
-  } else if (kind === 'sprint' || kind === 'finish') {
-    k.add(BOLT, '#ffd23f', { y: top - 0.05, z: -0.07, sx: 1.25, sy: 1.25 });
-  } else {
-    // mountains with snow on: a range at the foot of a climb, one tall peak at the top
-    const peaks = kind === 'climb' ? [[-0.85, 0.7, 1.1], [0.05, 1.15, 1.5], [0.95, 0.8, 1.2]] : [[0, 1.3, 1.5]];
-    for (const [x, h, w] of peaks) {
-      const y = kind === 'summit' ? top - 0.5 : top;
-      const at = 0.62;
-      k.add(CONE4, '#6d7486', { x, y, z: -0.02, sx: w, sy: h, sz: 0.5 });
-      // the snow is the tip of a peak a touch bigger
-      k.add(CONE4, SNOW, { x, y: y + h * at, z: -0.02, sx: w * (1 - at) * 1.14, sy: h * (1 - at) * 1.1, sz: 0.5 * (1 - at) * 1.3 });
-    }
-  }
-  if (snowy) for (const s of [-1, 1]) k.add(BOX, SNOW, { x: s * 2.95, y: BOARD.ends + 0.09, sx: 2.5, sy: 0.1, sz: 0.3 });
+  inset(g, W, H, 34);
 }
 
 export interface SignsOpts {
@@ -294,13 +245,13 @@ export class Signs {
     const p = routeAt(r, gate.d);
     const g = new THREE.Group();
     const k = new Kit();
-    build(k, gate.kind, snowy(p.y));
+    buildGate(k, gate.kind, snowy(p.y));
     const frame = k.build(this.solid)!;
     frame.castShadow = frame.receiveShadow = !low;
     const high = MIDDLE[gate.kind] - BOARD.y0;
     const map = picture(BOARD.half * 2 * PX, high * PX, (c) => paint(c, gate, r, high));
     const board = new THREE.Mesh(face(outline(gate.kind), -BOARD.half, BOARD.y0, BOARD.half * 2, high), this.painted(map));
-    board.position.z = 0.115;
+    board.position.z = BOARD_Z + 0.004;
     g.add(frame, board);
     g.position.set(p.x, p.y, p.z);
     // it faces the riders coming up to it
@@ -329,23 +280,45 @@ export class Signs {
       const p = routeAt(r, km * 1000);
       const l = 4.6;
       const ry = Math.atan2(p.dx, p.dz) + Math.PI;
-      for (const [kit, geo, color, out] of [[k, body, STONE[1], 0], [faces, flat, '#ffffff', 0.01]] as [Kit, THREE.BufferGeometry, Col, number][]) {
-        kit.push(p.x - p.dz * l, p.y, p.z + p.dx * l, ry);
-        kit.add(geo, color, { z: out });
-        kit.pop();
-      }
+      for (const kit of [k, faces]) kit.push(p.x - p.dz * l, p.y, p.z + p.dx * l, ry);
+      covered(k, 'plaster', STONE_DARK, body.clone(), {}, 2.5);
+      faces.add(flat, '#ffffff', { z: 0.01 });
+      for (const kit of [k, faces]) kit.pop();
       for (let i = 0; i < uv.count; i++) uvs.push((km - 1 + uv.getX(i)) / n, uv.getY(i));
     }
     const stones = k.build(this.solid)!;
     stones.castShadow = !low;
     const [cw, ch] = [120, 200];
     const map = picture(cw * n, ch, (g) => {
-      g.fillStyle = '#ece6d6';
+      g.fillStyle = '#e4dccb';
+      g.fillRect(0, 0, cw * n, ch);
+      const rand = rng(77);
+      // pitted, and stained from the ground up
+      for (let i = 0; i < 260 * n; i++) {
+        g.fillStyle = rand() < 0.5 ? 'rgba(255,255,255,0.35)' : 'rgba(60,48,30,0.13)';
+        g.fillRect(rand() * cw * n, rand() * ch, 1 + rand() * 2.5, 1 + rand() * 2);
+      }
+      const damp = g.createLinearGradient(0, ch * 0.72, 0, ch);
+      damp.addColorStop(0, 'rgba(74,78,44,0)');
+      damp.addColorStop(1, 'rgba(74,78,44,0.5)');
+      g.fillStyle = damp;
       g.fillRect(0, 0, cw * n, ch);
       for (let i = 0; i < n; i++) {
         const x = cw * (i + 0.5);
-        write(g, `${i + 1}`, x, ch * 0.42, 92, cw * 0.8, 900, INK);
-        write(g, 'km', x, ch * 0.76, 40, cw * 0.8, 700, '#b8452a');
+        // a line cut round the edge, and the numbers cut into the stone: dark, with light on their lower edges
+        for (const [off, color] of [[1.5, 'rgba(255,255,255,0.8)'], [0, 'rgba(70,58,40,0.55)']] as const) {
+          g.strokeStyle = color;
+          g.lineWidth = 2.5;
+          g.beginPath();
+          g.moveTo(x - cw * 0.41, ch + 9);
+          g.arc(x, cw / 2 + off, cw * 0.41, Math.PI, 0);
+          g.lineTo(x + cw * 0.41, ch + 9);
+          g.stroke();
+        }
+        for (const [off, km, unit] of [[2.5, '#ffffff', '#ffffff'], [0, INK, '#b8452a']] as const) {
+          write(g, `${i + 1}`, x, ch * 0.42 + off, 88, cw * 0.66, 900, km);
+          write(g, 'km', x, ch * 0.76 + off * 0.7, 38, cw * 0.66, 700, unit);
+        }
       }
     });
     const numbers = faces.build(this.painted(map))!;

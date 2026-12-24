@@ -8,7 +8,7 @@ import { door, pane } from '../openings';
 import { write } from '../signs';
 import type { Person } from '../folk';
 import { block, face, fitted } from '../walls';
-import { facing, putBoards } from './boards';
+import { facing, plate, putBoards } from './boards';
 import type { EmberStage } from './stage';
 
 const TIMBERS = ['#8a5a3a', '#7a4d32', '#9a6a45', '#6d4630'];
@@ -288,14 +288,11 @@ export function buildVillage(stage: EmberStage) {
   stage.putLights(glow.build(stage.glow));
   stage.people(people, 561);
 
-  const paint = (title: string, sub: string, fill: string) => (g: CanvasRenderingContext2D, W: number, H: number) => {
-    g.fillStyle = '#f7eed6';
-    g.fillRect(0, 0, W, H);
-    g.fillStyle = fill;
-    g.fillRect(W * 0.02, W * 0.02, W * 0.96, H - W * 0.04);
-    write(g, title, W / 2, H * 0.4, H * 0.42, W * 0.88, 900, '#ffffff');
-    write(g, sub, W / 2, H * 0.76, H * 0.22, W * 0.88, 700, '#ffe3b8');
-  };
+  const paint = (title: string, sub: string, fill: string) => (g: CanvasRenderingContext2D, W: number, H: number) =>
+    plate(g, W, H, fill, '#f7eed6', () => {
+      write(g, title, W / 2, H * 0.4, H * 0.42, W * 0.86, 900, '#ffffff');
+      write(g, sub, W / 2, H * 0.73, H * 0.21, W * 0.86, 700, '#ffe3b8');
+    });
   putBoards(stage, [
     { ...facing(stage, EMBER_AT.top + 62, 8.5), w: 4.2, h: 1.5, draw: paint('EMBERPEAK', `ski village · ${Math.round(ember.villageY)} m`, '#8a3a2a') },
     { ...facing(stage, LODGE_D - 26, 11), w: 3, h: 1.2, draw: paint('THE LODGE', 'hot chocolate · waffles', '#2f5b4a') },

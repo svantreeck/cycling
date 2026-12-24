@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { extend } from './shaders';
 
-export type Covering = 'clay' | 'slate' | 'asphalt' | 'shake' | 'thatch' | 'metal' | 'stone' | 'brick' | 'plaster' | 'planks' | 'setts' | 'flags' | 'snow' | 'needles' | 'leaves' | 'bark';
+export type Covering = 'clay' | 'slate' | 'asphalt' | 'shake' | 'thatch' | 'metal' | 'stone' | 'brick' | 'plaster' | 'planks' | 'setts' | 'flags' | 'snow' | 'needles' | 'leaves' | 'bark' | 'timber';
 /** a covering in a color */
 export interface Facing {
   of: Covering;
@@ -373,9 +373,52 @@ const DRAW: Record<Covering, (g: Pen, rand: () => number) => void> = {
       });
     }
   },
+  // a sawn beam: grain up and down it, a few knots, and cracks where it has dried
+  timber(g, rand) {
+    g.fillStyle = grey(0.84, 0.01);
+    g.fillRect(0, 0, PX, PX);
+    // every line bends round to where it began, so that one length runs on into the next
+    const line = (x: number, bend: number, turn: number) => {
+      for (const off of [-PX, 0, PX]) {
+        g.beginPath();
+        for (let y = 0; y <= PX; y += 16) g.lineTo(x + off + Math.sin((y / PX) * Math.PI * 2 + turn) * bend, y);
+        g.stroke();
+      }
+    };
+    for (let i = 0; i < 24; i++) {
+      g.strokeStyle = rand() < 0.5 ? 'rgba(255,240,220,0.09)' : 'rgba(40,20,5,0.07)';
+      g.lineWidth = 8 + rand() * 20;
+      line(rand() * PX, 5, rand() * 6);
+    }
+    for (let i = 0; i < 110; i++) {
+      g.strokeStyle = rand() < 0.7 ? `rgba(40,20,5,${0.08 + rand() * 0.16})` : 'rgba(255,240,220,0.16)';
+      g.lineWidth = 0.8 + rand() * 1.4;
+      line(rand() * PX, 2 + rand() * 4, rand() * 6);
+    }
+    for (let i = 0; i < 9; i++) {
+      const [x, y, long] = [rand() * PX, rand() * PX, 34 + rand() * 70];
+      around((ox, oy) => {
+        g.fillStyle = 'rgba(25,12,4,0.5)';
+        g.beginPath();
+        g.ellipse(x + ox, y + oy + long / 2, 1.4, long / 2, 0, 0, Math.PI * 2);
+        g.fill();
+      });
+    }
+    for (let i = 0; i < 4; i++) {
+      const [x, y, r] = [rand() * PX, rand() * PX, 4 + rand() * 4];
+      around((ox, oy) => {
+        for (const [by, k] of [[1.7, 0.12], [1.25, 0.16], [0.8, 0.34]]) {
+          g.fillStyle = `rgba(35,16,5,${k})`;
+          g.beginPath();
+          g.ellipse(x + ox, y + oy, r * by, r * by * 1.7, 0, 0, Math.PI * 2);
+          g.fill();
+        }
+      });
+    }
+  },
 };
 /** How much lighter to make a color, as the pictures darken it. Trees need it exact: those far off are drawn without a picture. */
-const LIFT: Partial<Record<Covering, number>> = { plaster: 1.04, brick: 1.22, planks: 1.25, flags: 1.12, snow: 1.05, needles: 1.64, leaves: 1.43, bark: 1.67 };
+const LIFT: Partial<Record<Covering, number>> = { plaster: 1.04, brick: 1.22, planks: 1.25, flags: 1.12, snow: 1.05, needles: 1.64, leaves: 1.43, bark: 1.67, timber: 1.94 };
 export const lit = ({ of, color }: Facing) => new THREE.Color(color).multiplyScalar(LIFT[of] ?? 1.28);
 
 const pictures = new Map<Covering, THREE.Texture>();

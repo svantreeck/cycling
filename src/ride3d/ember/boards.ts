@@ -3,9 +3,10 @@ import * as THREE from 'three';
 import { BENDS, KM_BOARDS } from '../../game/emberLoop';
 import { climbLeft, routeAt, segmentsOf } from '../../game/routes';
 import { downhill } from '../downhill';
+import { beam, covered, TIMBER, TIMBER_DARK } from '../gates';
 import { gradeColor } from '../guide';
-import { BOX, Kit, PRISM } from '../kit';
-import { picture, TIMBER, write } from '../signs';
+import { Kit, SLAB } from '../kit';
+import { boards as planks, picture, write } from '../signs';
 import type { EmberStage } from './stage';
 
 export interface Board {
@@ -52,10 +53,16 @@ export function putBoards(stage: EmberStage, boards: Board[]) {
   stage.keep(map);
   boards.forEach((b, i) => {
     k.push(b.x, b.y, b.z, b.ry);
-    for (const s of [-1, 1]) k.add(BOX, TIMBER, { x: s * (b.w / 2 - 0.14), y: -1.4, z: -0.1, sx: 0.16, sy: b.up + b.h + 1.5, sz: 0.16 });
-    k.add(BOX, TIMBER, { y: b.up - 0.07, z: -0.05, sx: b.w + 0.16, sy: b.h + 0.14, sz: 0.1 });
-    // a little roof
-    k.add(PRISM, '#4a372b', { y: b.up + b.h + 0.04, z: 0, sx: b.w + 0.4, sy: 0.24, sz: 0.5 });
+    const [side, foot, head] = [b.w / 2, b.up - 0.04, b.up + b.h + 0.04];
+    for (const s of [-1, 1]) {
+      beam(k, TIMBER, [s * (side - 0.14), -1.4], [s * (side - 0.14), head + 0.12], 0.17, -0.13);
+      beam(k, TIMBER_DARK, [s * side, foot], [s * side, head], 0.11, 0.01);
+      // a little roof of split shingles
+      covered(k, 'shake', '#6b5444', SLAB.clone().scale(b.w + 0.44, 0.05, 0.36).rotateX(s * 0.5), { y: head + 0.17, z: -0.04 + s * 0.145 }, 2.4);
+    }
+    for (const y of [foot, head]) beam(k, TIMBER_DARK, [-side - 0.05, y], [side + 0.05, y], 0.12, 0.01);
+    beam(k, TIMBER_DARK, [-side - 0.24, head + 0.27], [side + 0.24, head + 0.27], 0.08, -0.04);
+    covered(k, 'planks', TIMBER, SLAB.clone().scale(b.w, b.h, 0.06), { y: b.up + b.h / 2, z: -0.02 }, 2);
     k.pop();
     const [c, s] = [Math.cos(b.ry), Math.sin(b.ry)];
     const [u0, v0] = [((i % COLS) * cw) / W, 1 - (Math.floor(i / COLS) * ch) / H];
@@ -86,12 +93,15 @@ export function facing(stage: EmberStage, d: number, l: number, lookBack = 14): 
   return { x, y, z, ry: Math.atan2(p.dx, p.dz) + Math.PI, up: Math.max(OFF_GROUND_M, routeAt(stage.o.route, d).y + CLEAR_M - y) };
 }
 
-const plate = (g: CanvasRenderingContext2D, W: number, H: number, fill: string, edge: string) => {
-  g.fillStyle = edge;
-  g.fillRect(0, 0, W, H);
-  g.fillStyle = fill;
-  g.fillRect(W * 0.03, W * 0.03, W * 0.94, H - W * 0.06);
-};
+/** Painted boards with a line round the edge, and words on them, worn along with the wood. */
+export function plate(g: CanvasRenderingContext2D, W: number, H: number, fill: string, edge: string, words: () => void) {
+  const wear = planks(g, W, H, 5, fill, W + H);
+  g.strokeStyle = edge;
+  g.lineWidth = W * 0.022;
+  g.strokeRect(W * 0.045, W * 0.045, W * 0.91, H - W * 0.09);
+  words();
+  wear();
+}
 
 export function buildClimbBoards(stage: EmberStage) {
   const { route, terrain } = stage.o;
@@ -102,10 +112,11 @@ export function buildClimbBoards(stage: EmberStage) {
     h: 1.5,
     // counted down to the top
     draw: (g, W, H) => {
-      plate(g, W, H, EMBER, CREAM);
-      write(g, 'BEND', W / 2, H * 0.19, H * 0.17, W * 0.8, 800, '#ffd9a8');
-      write(g, `${BENDS.length - i}`, W / 2, H * 0.52, H * 0.52, W * 0.8, 900, '#ffffff');
-      write(g, `${Math.round(routeAt(route, d).y)} m`, W / 2, H * 0.85, H * 0.16, W * 0.8, 700, '#ffd9a8');
+      plate(g, W, H, EMBER, CREAM, () => {
+        write(g, 'BEND', W / 2, H * 0.19, H * 0.17, W * 0.8, 800, '#ffd9a8');
+        write(g, `${BENDS.length - i}`, W / 2, H * 0.52, H * 0.52, W * 0.8, 900, '#ffffff');
+        write(g, `${Math.round(routeAt(route, d).y)} m`, W / 2, H * 0.85, H * 0.16, W * 0.8, 700, '#ffd9a8');
+      });
     },
   }));
   for (const { left, d } of KM_BOARDS) {
@@ -115,12 +126,13 @@ export function buildClimbBoards(stage: EmberStage) {
       w: 2.7,
       h: 1.6,
       draw: (g, W, H) => {
-        plate(g, W, H, CREAM, EMBER);
-        write(g, `${left} km`, W / 2, H * 0.3, H * 0.4, W * 0.85, 900, EMBER);
-        write(g, 'to the top', W / 2, H * 0.58, H * 0.16, W * 0.85, 700, INK);
-        g.fillStyle = gradeColor(next);
-        g.fillRect(W * 0.03, H * 0.7, W * 0.94, H * 0.3 - W * 0.03);
-        write(g, `next km ${next.toFixed(1)}%`, W / 2, H * 0.83, H * 0.17, W * 0.85, 800, INK);
+        plate(g, W, H, CREAM, EMBER, () => {
+          write(g, `${left} km`, W / 2, H * 0.3, H * 0.4, W * 0.85, 900, EMBER);
+          write(g, 'to the top', W / 2, H * 0.58, H * 0.16, W * 0.85, 700, INK);
+          g.fillStyle = gradeColor(next);
+          g.fillRect(W * 0.07, H * 0.69, W * 0.86, H * 0.31 - W * 0.07);
+          write(g, `next km ${next.toFixed(1)}%`, W / 2, H * 0.805, H * 0.16, W * 0.8, 800, INK);
+        });
       },
     });
   }
