@@ -9,14 +9,14 @@ import * as THREE from 'three/webgpu';
 import { cover, driftAt, rockAt } from './groundCover';
 import { crisp } from './meadow';
 import { extend } from './shaders';
-import { attribute, diffuseColor, dot, float, floor, Fn, fract, If, max, mix, paint, positionGeometry, positionView, positionWorld, smoothstep, varying, vec2, vec3, type Val } from './tsl';
+import { attribute, diffuseColor, dot, floor, Fn, fract, If, max, mix, paint, positionGeometry, positionView, positionWorld, smoothstep, varying, vec2, vec3, type Val } from './tsl';
 
 /** heath and scree, crags, and snow, blue enough to look white in the warm light */
 export const BARE = '#8b8680';
 const CRAG = '#77716c';
 export const SNOW = '#dde9ff';
 
-/** smooth noise, 0…1, and three sizes of it together, about -0.5…0.5; the smallest goes where it would only shimmer */
+/** smooth noise, 0…1, and three sizes of it together, about -0.5…0.5; the smallest goes where it would only shimmer, if it says how far `away` it is */
 const hash = Fn(([p]: Val[]) => {
   const q = fract(vec3(p.x, p.y, p.x).mul(0.1031)).toVar();
   q.addAssign(dot(q, q.yzx.add(33.33)));
@@ -28,9 +28,10 @@ const noise = Fn(([p]: Val[]) => {
   const u = f.mul(f).mul(f.mul(-2).add(3)).toVar();
   return mix(mix(hash(i), hash(i.add(vec2(1, 0))), u.x), mix(hash(i.add(vec2(0, 1))), hash(i.add(vec2(1, 1))), u.x), u.y);
 });
-function ragged(p: Val, size: number, away: Val): Val {
-  const near = smoothstep(size * 6, size * 16, away).oneMinus();
-  return noise(p.div(size)).mul(0.5).add(noise(p.yx.div(size * 0.31).add(7.3)).mul(0.32)).add(mix(0.5, noise(p.div(size * 0.09).add(3.1)), near).mul(0.18)).sub(0.5);
+function ragged(p: Val, size: number, away?: Val): Val {
+  const smallest = noise(p.div(size * 0.09).add(3.1));
+  const there = away ? mix(0.5, smallest, smoothstep(size * 6, size * 16, away).oneMinus()) : smallest;
+  return noise(p.div(size)).mul(0.5).add(noise(p.yx.div(size * 0.31).add(7.3)).mul(0.32)).add(there.mul(0.18)).sub(0.5);
 }
 
 /**
@@ -72,7 +73,7 @@ export function snowcapped<M extends THREE.Material>(mat: M, snow: number, white
   return extend(mat, `snowcapped ${snow} ${white}`, {
     colored() {
       const tall = varying(positionGeometry.y);
-      const lies = smoothstep(-0.02, 0.02, tall.sub(1 - snow).add(ragged(positionWorld.xz, 130, float(0)).mul(0.42)));
+      const lies = smoothstep(-0.02, 0.02, tall.sub(1 - snow).add(ragged(positionWorld.xz, 130).mul(0.42)));
       diffuseColor.rgb.assign(mix(diffuseColor.rgb, paint(white), lies));
     },
   });
