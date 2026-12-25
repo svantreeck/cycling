@@ -24,18 +24,24 @@ interface Row {
   every: number;
   wide: number;
   high: number;
+  /** how much of its width is left at the top: the less, the more the stalks stand out over it */
+  top: number;
+  /** how far above the ground the stalks, the flowers and so on begin (m) */
+  root: number;
   sides: string[];
   tops: string[];
   soil: string;
 }
+// what's tall and thin is mostly stalks, over a low heart that shows from far away: a block as high as the crop looks like a hedge
 const ROWS: Record<Crop, Row> = {
-  rapeseed: { every: 1.7, wide: 1.6, high: 1, sides: ['#8aa53c', '#94a83a'], tops: ['#ecd23a', '#e6c92f', '#f1da4c'], soil: '#7a7a3a' },
-  barley: { every: 1.6, wide: 1.5, high: 0.85, sides: ['#b9964a', '#b08c42'], tops: ['#dcbc6c', '#d6b35e', '#e3c679'], soil: '#a08248' },
-  poppies: { every: 1.6, wide: 1.5, high: 0.8, sides: ['#a3984a', '#998f45'], tops: ['#d3bd6c', '#c9b562', '#dcc87a'], soil: '#968248' },
-  turnips: { every: 1.7, wide: 0.95, high: 0.42, sides: ['#4f8a4a', '#588f4a'], tops: ['#6fae5a', '#7ab562', '#65a354'], soil: '#80654a' },
-  corn: { every: 1.8, wide: 0.85, high: 1.5, sides: ['#8f7d3c', '#857538'], tops: ['#b59a4c', '#a88f45', '#bfa656'], soil: '#6b5238' },
-  pumpkins: { every: 2.6, wide: 1.5, high: 0.3, sides: ['#54702f', '#5d7833'], tops: ['#6d8a3b', '#658236', '#789443'], soil: '#6b5238' },
-  lavender: { every: 1.9, wide: 1.15, high: 0.75, sides: ['#7c8f6a', '#76896a'], tops: ['#8f74c8', '#8468bf', '#9a80d2'], soil: '#a08a68' },
+  rapeseed: { every: 1.5, wide: 1.2, high: 0.55, top: 0.3, root: 0.12, sides: ['#8aa53c', '#94a83a'], tops: ['#d8c036', '#cdb730', '#dcc845'], soil: '#7a7a3a' },
+  barley: { every: 1.35, wide: 1.1, high: 0.42, top: 0.24, root: 0.04, sides: ['#b9964a', '#b08c42'], tops: ['#cdab5c', '#c7a453', '#d3b266'], soil: '#a08248' },
+  poppies: { every: 1.35, wide: 1.1, high: 0.42, top: 0.24, root: 0.04, sides: ['#a3984a', '#998f45'], tops: ['#c4ad5e', '#bba556', '#cbb668'], soil: '#968248' },
+  turnips: { every: 1.7, wide: 0.95, high: 0.42, top: 0.64, root: 0.36, sides: ['#4f8a4a', '#588f4a'], tops: ['#6fae5a', '#7ab562', '#65a354'], soil: '#80654a' },
+  corn: { every: 1.8, wide: 0.7, high: 1.1, top: 0.4, root: 0, sides: ['#8f7d3c', '#857538'], tops: ['#b59a4c', '#a88f45', '#bfa656'], soil: '#6b5238' },
+  // ready to pick: the vines have withered, with bare earth between them
+  pumpkins: { every: 2.4, wide: 1, high: 0.22, top: 0.64, root: 0.2, sides: ['#7a6634', '#846c38'], tops: ['#94803f', '#a08945', '#8a803e', '#a87f3a'], soil: '#6b5238' },
+  lavender: { every: 1.9, wide: 1.15, high: 0.75, top: 0.5, root: 0.6, sides: ['#7c8f6a', '#76896a'], tops: ['#8f74c8', '#8468bf', '#9a80d2'], soil: '#a08a68' },
 };
 
 /** how far from the road a field begins, and how deep and long they are, and how far it is from one to the next: the downs are mostly grass (m) */
@@ -157,9 +163,10 @@ export class Farmland {
       let last: ReturnType<typeof section> | null = null;
       // rounded off at the ends
       const section = (out: number, end = false) => {
-        const h = row.high * (0.88 + rand() * 0.24) * (end ? 0.42 : 1);
-        const lean = (rand() - 0.5) * 0.12;
-        return [spot(mid - wide / 2, out, 0), spot(mid - wide * 0.32 + lean, out, h), spot(mid + wide * 0.32 + lean, out, h * (0.94 + rand() * 0.12)), spot(mid + wide / 2, out, 0)];
+        const h = row.high * (0.82 + rand() * 0.36) * (end ? 0.3 : 1);
+        const lean = (rand() - 0.5) * 0.2;
+        const half = (wide / 2) * row.top;
+        return [spot(mid - wide / 2, out, 0), spot(mid - half + lean, out, h), spot(mid + half + lean, out, h * (0.94 + rand() * 0.12)), spot(mid + wide / 2, out, 0)];
       };
       for (let j = 0; j <= steps; j++) {
         const end = !j || j === steps;
@@ -202,11 +209,11 @@ export class Farmland {
     const at: THREE.Vector3[] = [];
     const [step, reach] = DETAIL[crop];
     for (let out = a + rand() * 0.4; out < Math.min(b, a + reach); out += step * (1 + ((out - a) / reach) * 1.2) * (0.75 + rand() * 0.5)) {
-      const across = (rand() - 0.5) * row.wide * (crop === 'pumpkins' ? 1.3 : 0.6);
-      at.push(spot(mid + across, out, crop === 'pumpkins' ? 0.2 : crop === 'corn' ? 0 : row.high * 0.86));
+      const across = (rand() - 0.5) * row.wide * (crop === 'pumpkins' ? 2 : row.root < 0.2 ? 1.15 : 0.6);
+      at.push(spot(mid + across, out, row.root));
     }
     // and more at the end by the road, from the ground up
-    if (crop !== 'pumpkins' && crop !== 'turnips') for (let i = 0; i < 6; i++) at.push(spot(mid + ((i + rand()) / 6 - 0.5) * row.wide, a - 0.05 + rand() * 0.35, crop === 'corn' ? 0 : row.high * (0.05 + (i % 3) * 0.24)));
+    if (crop !== 'pumpkins' && crop !== 'turnips') for (let i = 0; i < 6; i++) at.push(spot(mid + ((i + rand()) / 6 - 0.5) * row.every, a - 0.15 + rand() * 0.5, row.root < 0.2 ? row.root : row.high * (0.05 + (i % 3) * 0.24)));
     return at;
   }
 
@@ -227,7 +234,7 @@ export class Farmland {
 }
 
 /** how close together along a row, and how far in from the road (m) */
-const DETAIL: Record<Crop, [number, number]> = { poppies: [0.6, 24], rapeseed: [0.7, 13], barley: [0.6, 12], turnips: [0.8, 14], corn: [0.62, 16], pumpkins: [2.1, 30], lavender: [0.5, 15] };
+const DETAIL: Record<Crop, [number, number]> = { poppies: [0.34, 26], rapeseed: [0.38, 24], barley: [0.34, 24], turnips: [0.8, 14], corn: [0.62, 16], pumpkins: [1.2, 46], lavender: [0.5, 15] };
 
 /** a shape from triangles, each a color and three corners, seen from both sides and lit from above */
 function drawn(tris: [string, ...[number, number, number][]][]) {
@@ -257,19 +264,41 @@ const blades = (n: number, colors: string[], tall: number, out: number, wide: nu
     return [colors[i % colors.length], [-z * wide, 0, x * wide], [z * wide, 0, -x * wide], [x * out, h, z * out]];
   });
 
+/** higher up */
+const raised = (tris: Tri[], up: number) => tris.map(([c, ...p]) => [c, ...p.map(([x, y, z]) => [x, y + up, z])] as Tri);
+
+/** ripe barley from the ground up: thin stalks, each with a heavy ear that nods outward */
+function grain(n: number): Tri[] {
+  return Array.from({ length: n }, (_, i): Tri[] => {
+    const a = i * 2.4;
+    const [x, z] = [Math.cos(a), Math.sin(a)];
+    const out = 0.1 + (i % 3) * 0.08;
+    const h = 0.66 + ((i * 5) % 4) * 0.06;
+    const [stalk, ear] = [['#c4a254', '#b99748', '#cfae62'][i % 3], ['#ecd290', '#e2c274', '#f0daa0'][i % 3]];
+    const neck: [number, number, number] = [x * out, h, z * out];
+    const tip: [number, number, number] = [x * (out + 0.16), h + 0.1, z * (out + 0.16)];
+    const wide = 0.045;
+    return [
+      [stalk, [-z * 0.022, 0, x * 0.022], [z * 0.022, 0, -x * 0.022], neck],
+      [ear, neck, [(neck[0] + tip[0]) / 2 - z * wide, h + 0.1, (neck[2] + tip[2]) / 2 + x * wide], tip],
+      [ear, neck, tip, [(neck[0] + tip[0]) / 2 + z * wide, h + 0.1, (neck[2] + tip[2]) / 2 - x * wide]],
+    ];
+  }).flat();
+}
+
 const DRAWN: Record<Crop, () => THREE.BufferGeometry> = {
   poppies() {
     // four red petals like a dish, dark in the middle, over the ears of the barley
     const tris: Tri[] = [];
-    const y = 0.34;
+    const y = 0.84;
     for (let i = 0; i < 4; i++) {
       const at = (turn: number, r: number, up: number): [number, number, number] => [Math.cos((i + turn) * (Math.PI / 2)) * r, y + up, Math.sin((i + turn) * (Math.PI / 2)) * r];
       tris.push([i % 2 ? '#e23a26' : '#d42f20', [0, y, 0], at(-0.1, 0.2, 0.1), at(0.6, 0.2, 0.1)], [i % 2 ? '#e8432c' : '#dc3624', [0, y, 0], at(0.5, 0.2, 0.1), at(1.1, 0.2, 0.1)]);
     }
-    return drawn([...tris, ['#2a1c1c', [-0.05, y + 0.05, -0.04], [0.05, y + 0.05, -0.04], [0, y + 0.05, 0.06]], ['#7d8a3f', [-0.02, -0.1, 0], [0.02, -0.1, 0], [0, y, 0]], ...blades(4, ['#e0c878', '#d2b862'], 0.3, 0.2, 0.04)]);
+    return drawn([...tris, ['#2a1c1c', [-0.05, y + 0.05, -0.04], [0.05, y + 0.05, -0.04], [0, y + 0.05, 0.06]], ['#7d8a3f', [-0.02, 0, 0], [0.02, 0, 0], [0, y, 0]], ...grain(5)]);
   },
-  rapeseed: () => drawn(blades(6, ['#f3dc48', '#e8cb30', '#a9b23c'], 0.42, 0.26, 0.07)),
-  barley: () => drawn(blades(6, ['#e8cd84', '#d9b862', '#cba850'], 0.46, 0.2, 0.045)),
+  rapeseed: () => drawn([...blades(4, ['#7f9a3c', '#8ea544'], 0.72, 0.16, 0.05), ...raised(blades(6, ['#f3dc48', '#e8cb30', '#f7e463'], 0.36, 0.26, 0.075), 0.5)]),
+  barley: () => drawn(grain(7)),
   turnips: () => drawn(blades(7, ['#7dba62', '#69a854', '#8cc570'], 0.36, 0.36, 0.09)),
   corn() {
     // a stalk 2.2 m tall with long leaves that arch over, and its tassel
@@ -281,10 +310,10 @@ const DRAWN: Record<Crop, () => THREE.BufferGeometry> = {
       const c = ['#c4aa58', '#a99245', '#d0b868'][i % 3];
       tris.push([c, [-z * 0.06, y, x * 0.06], [z * 0.06, y, -x * 0.06], bend], [c, [bend[0] - z * 0.07, bend[1], bend[2] + x * 0.07], [bend[0] + z * 0.07, bend[1], bend[2] - x * 0.07], [x * long * 1.15, y + 0.12, z * long * 1.15]]);
     }
-    return drawn([...tris, ...blades(3, ['#e0ca84'], 0.4, 0.12, 0.03).map(([c, ...p]) => [c, ...p.map(([x, y, z]) => [x, y + 2, z])] as Tri)]);
+    return drawn([...tris, ...raised(blades(3, ['#e0ca84'], 0.4, 0.12, 0.03), 2)]);
   },
   pumpkins() {
-    const g = new THREE.IcosahedronGeometry(0.34, 1).scale(1, 0.72, 1).toNonIndexed();
+    const g = new THREE.IcosahedronGeometry(0.42, 1).scale(1, 0.72, 1).toNonIndexed();
     g.deleteAttribute('uv');
     const c = new THREE.Color();
     const n = g.getAttribute('position').count;
