@@ -1,25 +1,12 @@
-import { useEffect, useMemo } from 'react';
+import { Suspense, useEffect } from 'react';
 import type { ControllerAction } from './ble/controller';
-import { GarageScreen } from './components/Garage';
-import { TrainScreen } from './components/Train';
-import { ComingUp } from './components/ComingUp';
-import { Avatar } from './components/Avatar';
-import { trainingLoad, type TrainingLoad } from './game/coach';
-import { ConnectionChip, DevicesModal, MockControllerPad, SimControls } from './components/ConnectPanel';
-import type { Mood } from './components/FlatAvatar';
+import { ConnectionChip, DevicesModal } from './components/ConnectPanel';
+import { Broken, Guard } from './components/Guard';
 import { CelebrationModal } from './components/LevelUpModal';
-import { SettingsScreen } from './components/Settings';
 import { StorageNotices } from './components/StorageNotices';
-import { StatsPanel } from './components/StatsPanel';
-import { TodayCard } from './components/TodayCard';
-import { WeekCard } from './components/WeekCard';
-import { RideView, useSceneSoon } from './components/ride/RideView';
-import { Setup } from './components/Setup';
-import { XPBar } from './components/XPBar';
-import { titleFor } from './game/avatarTiers';
-import { fmtDur, roman } from './game/challenges';
+import { fmtDur } from './game/challenges';
+import { PAGES, Setup, usePagesSoon } from './pages';
 import { useGame, type Screen } from './store/gameStore';
-import { useLook } from './store/useLook';
 
 const TABS: { id: Screen; label: string }[] = [
   { id: 'home', label: 'Home' },
@@ -92,7 +79,7 @@ function ActionToast() {
 
 export default function App() {
   useControllerKeys();
-  useSceneSoon();
+  usePagesSoon();
   // Reconnect the trainer and shifters from last time, where the browser allows it without a prompt.
   useEffect(() => {
     useGame.getState().recoverRide();
@@ -103,6 +90,8 @@ export default function App() {
   const { screen, setScreen, error, clearError, profile, ride, run } = useGame();
   // during a ride the scene has the whole screen; the corner menu leads back to the other tabs
   const riding = !!ride && screen === 'ride';
+  const { ride: RideView, ...pages } = PAGES;
+  const Page = screen === 'ride' ? null : pages[screen];
   return (
     <>
       <header className="topbar" hidden={riding}>
@@ -132,86 +121,32 @@ export default function App() {
         {!riding && <RecoveredNotice />}
 
         <main>
-          {screen === 'home' && <Home />}
-          {(screen === 'ride' || ride) && <RideView hidden={screen !== 'ride'} />}
-          {screen === 'challenges' && <TrainScreen />}
-          {screen === 'garage' && <GarageScreen />}
-          {screen === 'settings' && <SettingsScreen />}
+          {/* a page that breaks, or can't be fetched, mustn't end the ride */}
+          {Page && (
+            <Guard key={screen} fallback={<Broken />}>
+              <Suspense>
+                <Page />
+              </Suspense>
+            </Guard>
+          )}
+          {(screen === 'ride' || ride) && (
+            <Guard fallback={screen === 'ride' ? <Broken /> : null}>
+              <Suspense>
+                <RideView hidden={screen !== 'ride'} />
+              </Suspense>
+            </Guard>
+          )}
         </main>
 
         <DevicesModal />
         <CelebrationModal />
         <ActionToast />
-        {!profile.settings.onboarded && <Setup />}
+        {!profile.settings.onboarded && (
+          <Suspense>
+            <Setup />
+          </Suspense>
+        )}
       </div>
     </>
-  );
-}
-
-/** Avatar mood and label for each form state. */
-const MOOD: Record<TrainingLoad['formLabel'], { mood: Mood; label: string }> = {
-  Fresh: { mood: 'fresh', label: '😄 Fresh and ready' },
-  Neutral: { mood: 'neutral', label: '🙂 Feeling good' },
-  Building: { mood: 'tired', label: '😅 Tired, building fitness' },
-  Overreaching: { mood: 'exhausted', label: '🥵 Exhausted: time to rest' },
-};
-
-function Home() {
-  const { profile, setScreen } = useGame();
-  const look = useLook();
-  const load = useMemo(() => trainingLoad(profile.rides), [profile.rides]);
-
-  // Two columns on wide screens (iPad landscape, laptops): today's ride on the left, you and your week on the right.
-  return (
-    <div className="home">
-      <div className="home-grid">
-        {/* today's ride first: it's what a visit is for; devices sit in its Ready strip */}
-        <div className="home-col">
-          <TodayCard />
-          <ComingUp />
-        </div>
-        <div className="home-col">
-          <section className="hero card">
-            <div className="hero-avatar">
-              <button
-                className="hero-rider"
-                aria-label="Change your look in the garage"
-                onClick={() => setScreen('garage')}
-              >
-                <Avatar look={look} idleSpin width={210} mood={MOOD[load.formLabel].mood} />
-              </button>
-              <span className="pill mood-pill" title={`Form ${load.form}: fitness minus fatigue from your recent rides.`}>
-                {MOOD[load.formLabel].label}
-              </span>
-            </div>
-            <div className="hero-id">
-              <div className="hero-name">{profile.name}</div>
-              <div className="hero-title">{titleFor(profile.levels)}</div>
-              <div className="hero-stats">
-                <span title={profile.ftpHistory.length ? undefined : 'Estimated from your weight until the Ramp Test finds it'}>
-                  FTP <strong>{profile.ftp} W</strong>
-                  {!profile.ftpHistory.length && ' (estimate)'}
-                </span>
-                {profile.promotions.length > 0 && (
-                  <span title={`${profile.promotions.length} training blocks completed`}>
-                    Rank <strong>{roman(profile.promotions.length)}</strong>
-                  </span>
-                )}
-                <span>Rides <strong>{profile.rides.length}</strong></span>
-              </div>
-            </div>
-            <div className="hero-xp">
-              <XPBar levels={profile.levels} />
-            </div>
-            <div className="hero-sys">
-              <StatsPanel compact />
-            </div>
-          </section>
-          <WeekCard />
-        </div>
-      </div>
-      <SimControls />
-      <MockControllerPad />
-    </div>
   );
 }

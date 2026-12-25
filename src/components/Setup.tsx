@@ -7,10 +7,10 @@ import { FIRST_SPIN, RAMP_TEST, timeText } from '../game/challenges';
 import { suggestToday } from '../game/coach';
 import { useGame } from '../store/gameStore';
 import { speedLabel } from '../units';
+import { BodyFields } from './BodyFields';
 import { ConnectPanel } from './ConnectPanel';
 import { PlanForm } from './PlanSetup';
 import { Segmented } from './Segmented';
-import { BodyFields } from './Settings';
 
 const STEPS = ['About you', 'Your plan', 'Your trainer', 'First ride'] as const;
 
