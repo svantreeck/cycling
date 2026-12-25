@@ -47,9 +47,10 @@ interface Thing {
   ball: THREE.Sphere;
   lit: boolean;
   color: Part;
-  /** its largest parts, drawn before anything else, only for how far off they are (farParts.ts) */
+  /** its largest parts, drawn before anything else, only for how far off they are (farParts.ts), and what the water shows of it: both only once there's something to draw, which for most is never */
   first?: Part;
   mirrored?: Part;
+  can: { color: boolean; first: boolean; mirrored: boolean };
 }
 /** the same cell as the camera and the sun see it, what's drawn of it before anything else, and as the water does */
 const VIEWS = ['color', 'first', 'mirrored'] as const;
@@ -65,7 +66,7 @@ class Cell {
   /** where the camera was when its detail was last looked at */
   at?: THREE.Vector3;
   /** is anything left to draw in each? */
-  readonly some = { color: true, first: true, mirrored: true };
+  readonly some = { color: true, first: false, mirrored: false };
   /** what each camera was last shown of it, and in which frame */
   readonly shown = new Map<THREE.Camera, { version: number; frame: number }>();
 }
@@ -143,11 +144,10 @@ export class Scenery {
         ball,
         lit: !!(mat as unknown as THREE.MeshBasicMaterial).isMeshBasicMaterial,
         color: { mesh: copyOf(own), drawn: -1 },
+        can: { color: true, first: false, mirrored: mirrored && !mat.userData.water && ![own, ...above].some((o) => unmirrored.includes(o)) },
       };
-      if (first && thing.ends && solid(own)) thing.first = { mesh: copyOf(own, this.depths.find((d) => d.side === mat.side), ['position']), drawn: -1 };
-      if (thing.first) thing.first.mesh.castShadow = false;
-      if (mirrored && !mat.userData.water && ![own, ...above].some((o) => unmirrored.includes(o))) thing.mirrored = { mesh: copyOf(own), drawn: -1 };
-      for (const v of VIEWS) if (thing[v]) cell.groups[v].add(thing[v].mesh);
+      thing.can.first = first && !!thing.ends && solid(own);
+      cell.groups.color.add(thing.color.mesh);
       cell.things.push(thing);
       cell.box.union(ball.getBoundingBox(new THREE.Box3()));
     }
@@ -159,7 +159,7 @@ export class Scenery {
     }
     for (const c of [...scene.children]) this.clear(c);
     // what's drawn first goes before everything else
-    for (const v of ['first', 'color', 'mirrored'] as const) for (const c of this.cells.values()) if (c.groups[v].children.length) this.group.add(c.groups[v]);
+    for (const v of ['first', 'color', 'mirrored'] as const) for (const c of this.cells.values()) if (c.things.some((t) => t.can[v])) this.group.add(c.groups[v]);
     scene.add(this.group);
   }
 
@@ -223,7 +223,8 @@ export class Scenery {
         return t.ends ? (endFor(t.ends, small / t.scale) ?? t.count) : t.count;
       };
       const set = (which: View, much: (m: number) => number) => {
-        const part = t[which];
+        if (!t.can[which]) return;
+        const part = t[which] ?? (much(away * NEARER) ? this.another(cell, t, which) : undefined);
         if (!part) return;
         // enough, and not far too much
         if (part.drawn >= much(away) && part.drawn <= much(away / FARTHER)) return;
@@ -250,6 +251,15 @@ export class Scenery {
     return stale.color || stale.first || stale.mirrored;
   }
 
+  /** One more copy of a thing, for what's drawn of it first or in the water. */
+  private another(cell: Cell, t: Thing, which: View) {
+    const { own } = t;
+    const mesh = which === 'first' ? copyOf(own, this.depths.find((d) => d.side === (own.material as THREE.Material).side), ['position']) : copyOf(own);
+    if (which === 'first') mesh.castShadow = false;
+    cell.groups[which].add(mesh);
+    return (t[which] = { mesh, drawn: -1 });
+  }
+
   /** one of each kind of thing, that hasn't been rehearsed yet; the last is the next */
   private strange: Thing[] = [];
   /** it, and how it's still to be seen: the last is now */
@@ -267,7 +277,7 @@ export class Scenery {
         const { own } = t;
         const { instanceColor } = own as THREE.InstancedMesh;
         const shape = Object.entries(own.geometry.attributes).map(([name, a]) => `${name} ${a.array.constructor.name} ${a.itemSize} ${a.normalized}`);
-        const kind = [(own.material as THREE.Material).uuid, own.receiveShadow, own.castShadow, t.each !== undefined, !!instanceColor, !!t.mirrored, ...shape.sort()].join();
+        const kind = [(own.material as THREE.Material).uuid, own.receiveShadow, own.castShadow, t.each !== undefined, !!instanceColor, t.can.mirrored, ...shape.sort()].join();
         const away = t.ball.center.distanceTo(from) - t.ball.radius;
         const had = kinds.get(kind);
         if (!had || away < had.away) kinds.set(kind, { t, away });
@@ -286,7 +296,7 @@ export class Scenery {
     const mesh = copyOf(t.own);
     mesh.geometry.setDrawRange(0, 3);
     if ((mesh as THREE.InstancedMesh).isInstancedMesh) (mesh as THREE.InstancedMesh).count = 1;
-    this.guest = { mesh, as: [...(t.mirrored ? ['mirror' as const] : []), ...(mesh.castShadow ? ['sun' as const] : []), 'view'] };
+    this.guest = { mesh, as: [...(t.can.mirrored ? ['mirror' as const] : []), ...(mesh.castShadow ? ['sun' as const] : []), 'view'] };
     scene.add(mesh);
   }
 

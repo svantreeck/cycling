@@ -1,8 +1,8 @@
 /** Walls, hedges and fences along the road, and the things to come across beside it (roadsidePlan.ts says what goes where). */
 import * as THREE from 'three/webgpu';
 import { routeAt, type Route } from '../game/routes';
-import { lit, type Facing } from './coverings';
-import { BLOB, BOX, CONE4, CONE8, cyl, CYL12, CYL8, DOME, Kit, LEAFY, pick, PRISM, rng, shade, SLAB, type Col } from './kit';
+import { coveringFor, lit, type Facing } from './coverings';
+import { BLOB, BOX, colorOf, CONE4, CONE8, cyl, CYL12, CYL8, DOME, Kit, LEAFY, pick, PRISM, rng, shade, SLAB, type Col } from './kit';
 import { Folk } from './folk';
 import { DARK_WOOD, gardenPine, paperLantern, stoneLantern } from './jade/parts';
 import { rowingBoat, netPile } from './lake/boats';
@@ -43,6 +43,12 @@ const POST = cyl(6);
 const LOG = cyl(6);
 /** a flower, up close and from afar */
 const FLOWERS = [BLOB, new THREE.IcosahedronGeometry(0.5, 0)];
+/** a hydrangea without its flowers, 1.75 m wide */
+const BUSH = fitted(BLOB.clone().scale(2.1, 1.66, 1.92));
+const BUSH_M = 1.75;
+/** a piece of bamboo fence is a full one up to this far off, and a plain one from there (m) */
+const FENCE_NEAR_M = 110;
+
 const CORD = new THREE.CylinderGeometry(0.5, 0.5, 1, 3).translate(0, 0.5, 0);
 
 export class Roadside {
@@ -106,13 +112,58 @@ export class Roadside {
       const p = this.spot(d, side * (RUN_L + l));
       return new THREE.Vector3(p.x, p.y + up, p.z);
     };
-    const line: Line = { from, to, at, rand: rng(seed), low: this.o.low, heading: (d) => Math.atan2(this.spot(d, 0).dx, this.spot(d, 0).dz), sweep: new Sweep({ at: (d) => this.spot(d, side * RUN_L) }), side, flowers: [] };
+    const line: Line = { from, to, at, rand: rng(seed), low: this.o.low, heading: (d) => Math.atan2(this.spot(d, 0).dx, this.spot(d, 0).dz), sweep: new Sweep({ at: (d) => this.spot(d, side * RUN_L) }), side, flowers: [], bushes: [], panels: [] };
     RUNS[kind](k, line);
     const mid = at((from + to) / 2);
     const within = RUN_SEEN_M + (to - from) / 2;
     this.put(line.sweep.build(this.solid), mid.x, mid.z, within);
     this.put(k.build(this.solid), mid.x, mid.z, within);
     this.flowers(line.flowers, mid, (to - from) / 2);
+    this.bushes(line.bushes, mid, within);
+    this.panels(line.panels, mid, (to - from) / 2);
+  }
+
+  /** One bush too, or they'd weigh more than a town. */
+  private bushes(list: Bush[], mid: THREE.Vector3, within: number) {
+    if (!list.length) return;
+    const [m, q, up, c] = [new THREE.Matrix4(), new THREE.Quaternion(), new THREE.Vector3(0, 1, 0), new THREE.Color()];
+    const mesh = new THREE.InstancedMesh(whitened(BUSH), coveringFor(this.solid, 'leaves'), list.length);
+    list.forEach(({ at, ry, size, color }, i) => {
+      mesh.setMatrixAt(i, m.compose(at, q.setFromAxisAngle(up, ry), new THREE.Vector3().setScalar(size / BUSH_M)));
+      mesh.setColorAt(i, c.set(lit({ of: 'leaves', color })));
+    });
+    mesh.computeBoundingSphere();
+    this.put(mesh, mid.x, mid.z, within);
+  }
+
+  /** And a few pieces of fence, each stretched and slanted from one post to the next. */
+  private panels(list: Panel[], mid: THREE.Vector3, half: number) {
+    if (!list.length) return;
+    const kinds = fencePanels(this.o.low);
+    kinds.near.forEach((build, v) => {
+      const mine = list.filter((_, i) => i % kinds.near.length === v);
+      if (!mine.length) return;
+      const [near, far] = [build, kinds.far].map((b) => {
+        const k = new Kit();
+        b(k);
+        return new THREE.InstancedMesh(k.build(this.solid)!.geometry, this.solid, mine.length);
+      });
+      const [m, side, on, up] = [new THREE.Matrix4(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(0, 1, 0)];
+      mine.forEach(({ from, to }, i) => {
+        on.subVectors(to, from);
+        side.crossVectors(up, on).normalize();
+        near.setMatrixAt(i, m.makeBasis(side, up, on).setPosition(from));
+      });
+      far.instanceMatrix = near.instanceMatrix;
+      near.computeBoundingSphere();
+      far.boundingSphere = near.boundingSphere;
+      for (const [mesh, within, from] of [[near, half + FENCE_NEAR_M, 0], [far, half + RUN_SEEN_M, half + FENCE_NEAR_M]] as const) {
+        mesh.castShadow = mesh.receiveShadow = !this.o.low;
+        thick(mesh);
+        this.group.add(mesh);
+        this.parts.push({ mesh, x: mid.x, z: mid.z, within, from });
+      }
+    });
   }
 
   /** There are tens of thousands along a road, so they're one shape, drawn over and over. */
@@ -127,7 +178,7 @@ export class Roadside {
     });
     list.forEach(({ color, x, y, z, wide, tall }, i) => {
       near.setMatrixAt(i, m.makeScale(wide, tall, wide).setPosition(x, y, z));
-      near.setColorAt(i, c.set(color));
+      near.setColorAt(i, typeof color === 'string' ? colorOf(color) : c.set(color));
     });
     // both are in the same places
     [far.instanceMatrix, far.instanceColor] = [near.instanceMatrix, near.instanceColor];
@@ -192,6 +243,20 @@ interface Flower {
   tall: number;
 }
 
+interface Bush {
+  at: THREE.Vector3;
+  ry: number;
+  /** m */
+  size: number;
+  color: string;
+}
+
+/** from the foot of one post to that of the next */
+interface Panel {
+  from: THREE.Vector3;
+  to: THREE.Vector3;
+}
+
 interface Line {
   from: number;
   to: number;
@@ -202,6 +267,8 @@ interface Line {
   sweep: Sweep;
   side: 1 | -1;
   flowers: Flower[];
+  bushes: Bush[];
+  panels: Panel[];
 }
 
 /** every so many meters from one end to the other, and the end itself */
@@ -229,25 +296,41 @@ function rough(line: Line, outline: [number, number][], step: number, by: number
   end(last);
 }
 
+/** white, for each of many to have its own color */
+function whitened(g: THREE.BufferGeometry) {
+  const out = g.clone();
+  out.setAttribute('color', new THREE.BufferAttribute(new Uint8Array(g.getAttribute('position').count * 4).fill(255), 4, true));
+  return out;
+}
+
+/** pieces of bamboo fence, from one post (z = 0) to the next (z = 1), the road on +x: a few that differ, and one for all from afar */
+function fencePanels(low: boolean) {
+  const greens = ['#c9b566', '#b8aa58', '#d6c47c', '#a9a653'];
+  const frame = (k: Kit) => {
+    k.add(BOX, '#8f7a45', { y: -0.35, sx: 0.15, sy: 1.6, sz: 0.075 });
+    for (const up of [0.22, 0.98]) k.add(BOX, '#a89550', { y: up - 0.04, z: 0.5, sx: 0.08, sy: 0.08, sz: 1 });
+  };
+  const near = [1, 2, 3].map((seed) => (k: Kit) => {
+    const rand = rng(seed);
+    frame(k);
+    k.add(BOX, '#26221f', { x: 0.09, y: 0.91, sx: 0.05, sy: 0.14, sz: 0.07 });
+    const n = low ? 4 : 9;
+    for (let j = 0; j < n; j++) k.add(BOX, pick(rand, greens), { x: 0.07, y: 0.02, z: (j + 0.5) / n, sx: 0.035, sy: 1.12 + rand() * 0.06, sz: 0.72 / n });
+  });
+  const far = (k: Kit) => {
+    frame(k);
+    k.add(BOX, '#b3a457', { x: 0.07, y: 0.02, z: 0.5, sx: 0.035, sy: 1.14, sz: 0.97 });
+  };
+  return { near, far };
+}
+
 const RUNS: Record<Run['kind'], (k: Kit, line: Line) => void> = {
   /** split bamboo tied to rails with black cord */
-  bambooFence(k, line) {
-    const { at, rand, heading, low } = line;
-    const greens = ['#c9b566', '#b8aa58', '#d6c47c', '#a9a653'];
+  bambooFence(_, line) {
     const ds = every(line, 2);
-    ds.forEach((d, i) => {
-      const p = at(d);
-      k.add(POST, '#8f7a45', { x: p.x, y: p.y - 0.35, z: p.z, sx: 0.15, sy: 1.6, sz: 0.15 });
-      if (!i) return;
-      for (const up of [0.22, 0.98]) k.tube(LOG, '#a89550', at(ds[i - 1], 0, up), at(d, 0, up), 0.08);
-      const n = low ? 4 : 9;
-      for (let j = 0; j < n; j++) {
-        const q = at(ds[i - 1] + ((j + 0.5) / n) * (d - ds[i - 1]), -0.07);
-        k.add(BOX, pick(rand, greens), { x: q.x, y: q.y + 0.02, z: q.z, ry: heading(d), sx: 0.035, sy: 1.12 + rand() * 0.06, sz: (2 / n) * 0.72 });
-      }
-      const knot = at(d, -0.09, 0.98);
-      k.add(BOX, '#26221f', { x: knot.x, y: knot.y - 0.07, z: knot.z, ry: heading(d), sx: 0.05, sy: 0.14, sz: 0.14 });
-    });
+    // the canes are on the side of the road
+    const [a, b] = line.side > 0 ? [0, 1] : [1, 0];
+    ds.slice(1).forEach((_, i) => line.panels.push({ from: line.at(ds[i + a]), to: line.at(ds[i + b]) }));
   },
 
   /** a clipped hedgerow with dog roses in it */
@@ -325,15 +408,14 @@ const RUNS: Record<Run['kind'], (k: Kit, line: Line) => void> = {
   },
 
   /** hydrangeas in flower, one bush after another */
-  hydrangeas(k, line) {
-    const { at, rand, low, flowers } = line;
+  hydrangeas(_, line) {
+    const { at, rand, low, flowers, bushes } = line;
     const greens = ['#4d8a48', '#5b9850', '#437c40'];
     const colors = pick(rand, [['#7f9be8', '#9a8ce0', '#a9b8f2'], ['#ec9fc4', '#d987c0', '#f5c6da'], ['#ffffff', '#e6eedd', '#c6d6f5']]);
     for (const d of every(line, 1.9)) {
       const s = 1.45 + rand() * 0.6;
       const p = at(d, (rand() - 0.5) * 0.3);
-      const ball = fitted(BLOB.clone().scale(s * 1.2, s * 0.95, s * 1.1));
-      k.cover('leaves', ball, lit({ of: 'leaves', color: pick(rand, greens) }), { x: p.x, y: p.y + s * 0.34, z: p.z, ry: rand() * 6 });
+      bushes.push({ at: new THREE.Vector3(p.x, p.y + s * 0.34, p.z), size: s, color: pick(rand, greens), ry: rand() * 6 });
       for (let i = low ? 9 : 0; i < 12; i++) {
         const [a, up] = [rand() * Math.PI * 2, 0.15 + rand() * 0.8];
         const out = Math.sqrt(1 - up * up);

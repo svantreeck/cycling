@@ -169,10 +169,20 @@ export class EmberLand {
   private inside(x: number, z: number) {
     const { x0, x1, z0, z1 } = this.reach;
     if (x < x0 || x > x1 || z < z0 || z > z1) return false;
-    const { xs, zs } = this.outline;
+    // the ground is worked out in rows of the same z
+    if (this.row.z !== z) this.row = { z, at: this.crossings(z) };
     let within = false;
-    for (let i = 0, j = xs.length - 1; i < xs.length; j = i++) if (zs[i] > z !== zs[j] > z && x < ((xs[j] - xs[i]) * (z - zs[i])) / (zs[j] - zs[i]) + xs[i]) within = !within;
+    for (const at of this.row.at) if (x < at) within = !within;
     return within;
+  }
+  private row: { z: number; at: number[] } = { z: NaN, at: [] };
+
+  /** where a line along x at z crosses the loop */
+  private crossings(z: number) {
+    const { xs, zs } = this.outline;
+    const at: number[] = [];
+    for (let i = 0, j = xs.length - 1; i < xs.length; j = i++) if (zs[i] > z !== zs[j] > z) at.push(((xs[j] - xs[i]) * (z - zs[i])) / (zs[j] - zs[i]) + xs[i]);
+    return at;
   }
 
   /** the share of the hills' height there is here (they begin beside the road, so it can change from one side to the other) */

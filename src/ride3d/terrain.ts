@@ -22,6 +22,9 @@ const COARSE = 40;
 /** the coarse field looks at the road this often for distances, and this often for the blend of its heights (m) */
 const COARSE_ROAD_M = 10;
 const COARSE_BLEND_M = 50;
+/** so many of those points in a row count as one from this many times as far as they reach */
+const STRETCH = 6;
+const STRETCH_FAR = 8;
 /** the coarse distance is right to within a cell's diagonal and the gap between the points it looks at (m) */
 const SLACK_M = COARSE * Math.SQRT2 + COARSE_ROAD_M;
 /** beyond this distance from the road (m), the nearest-road distance blends into the coarse field */
@@ -219,7 +222,19 @@ export class Terrain {
       for (let k = this.starts[r]; k < this.starts[r + 1]; k += blendEvery) at.push(xs[k], zs[k], ys[k]);
       return Float64Array.from(at);
     });
+    // and in stretches, each with its middle, from how far off it may as well be all in one place (squared), and how many points it has
+    const stretches = blend.map((at) => {
+      const all: number[] = [];
+      for (let k = 0; k < at.length; k += STRETCH * 3) {
+        const n = Math.min(STRETCH, (at.length - k) / 3);
+        const mid = [0, 1, 2].map((c) => Array.from({ length: n }, (_, i) => at[k + i * 3 + c]).reduce((a, b) => a + b, 0) / n);
+        const reach = Math.max(...Array.from({ length: n }, (_, i) => Math.hypot(at[k + i * 3] - mid[0], at[k + i * 3 + 1] - mid[1])));
+        all.push(...mid, (reach * STRETCH_FAR) ** 2, n);
+      }
+      return Float64Array.from(all);
+    });
     const lands = roads.map((r) => LANDS.indexOf(r.land));
+    const boxes = roads.map((r) => [Math.min(...r.xs), Math.max(...r.xs), Math.min(...r.zs), Math.max(...r.zs)]);
     for (let j = 0; j < this.ch; j++) {
       for (let i = 0; i < this.cw; i++) {
         const x = this.minX + i * COARSE;
@@ -230,7 +245,10 @@ export class Terrain {
         let ySum = 0;
         for (let r = 0; r < roads.length; r++) {
           const k1 = this.starts[r + 1];
-          for (let k = this.starts[r]; k < k1; ) {
+          const [x0, x1, z0, z1] = boxes[r];
+          const [ox, oz] = [Math.max(x0 - x, 0, x - x1), Math.max(z0 - z, 0, z - z1)];
+          // none of it may be any nearer
+          for (let k = ox * ox + oz * oz < best * best ? this.starts[r] : k1; k < k1; ) {
             const d = Math.sqrt((xs[k] - x) ** 2 + (zs[k] - z) ** 2);
             if (d < best) best = d;
             // the road can't come nearer than `best` before it has covered the difference: skip that far along it
@@ -238,13 +256,25 @@ export class Terrain {
           }
           const before = wSum;
           const at = blend[r];
-          for (let k = 0; k < at.length; k += 3) {
-            const dx = at[k] - x;
-            const dz = at[k + 1] - z;
-            const d2 = dx * dx + dz * dz + 2500;
-            const w = 1 / (d2 * Math.sqrt(d2));
-            wSum += w;
-            ySum += w * at[k + 2];
+          const parts = stretches[r];
+          for (let p = 0; p < parts.length; p += 5) {
+            const [ex, ez] = [parts[p] - x, parts[p + 1] - z];
+            const e2 = ex * ex + ez * ez;
+            if (e2 > parts[p + 3]) {
+              const w = parts[p + 4] / ((e2 + 2500) * Math.sqrt(e2 + 2500));
+              wSum += w;
+              ySum += w * parts[p + 2];
+              continue;
+            }
+            const from = (p / 5) * STRETCH * 3;
+            for (let k = from; k < Math.min(at.length, from + STRETCH * 3); k += 3) {
+              const dx = at[k] - x;
+              const dz = at[k + 1] - z;
+              const d2 = dx * dx + dz * dz + 2500;
+              const w = 1 / (d2 * Math.sqrt(d2));
+              wSum += w;
+              ySum += w * at[k + 2];
+            }
           }
           if (this.coarseShares) this.coarseShares[(j * this.cw + i) * LANDS.length + lands[r]] += wSum - before;
         }

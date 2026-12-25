@@ -457,16 +457,25 @@ interface Lot {
   seen: boolean;
 }
 
-interface Tree {
-  x: number;
-  z: number;
-  crownAt: THREE.Matrix4;
-  trunkAt: THREE.Matrix4;
-  color: THREE.Color;
+interface Tree extends TreeSpec {
   shape: Record<Version, Stand>;
   /** which of them it's in now, while it's in view, and where */
   stand: Stand | null;
   slot: number;
+}
+
+const [UP, turned, foot, size] = [new THREE.Vector3(0, 1, 0), new THREE.Quaternion(), new THREE.Vector3(), new THREE.Vector3()];
+/** Where a tree's crown is. It's worked out when it's needed: there are tens of thousands of trees, and few are in view. */
+function crownAt({ kind, x, y, z, h, girth, rot }: TreeSpec, to: THREE.Matrix4) {
+  const s = SIZE[kind];
+  const r = s.r * h * girth;
+  return to.compose(foot.set(x, y + s.base * h, z), turned.setFromAxisAngle(UP, rot), size.set(r, s.h * h, r));
+}
+/** and its trunk, sunk a little, for sloping ground */
+const SUNK_M = 0.3;
+function trunkAt({ kind, x, y, z, h, rot }: TreeSpec, to: THREE.Matrix4) {
+  const s = SIZE[kind];
+  return to.compose(foot.set(x, y - SUNK_M, z), turned.setFromAxisAngle(UP, rot), size.set(h, (s.base + s.h * 0.45) * h, h));
 }
 
 /** Every tree of one shape and version, drawn together. Trees come and go; the gap left is filled by the last one. */
@@ -510,11 +519,12 @@ class Stand {
     }
   }
 
+  private m = new THREE.Matrix4();
   private put(t: Tree, slot: number) {
     this.trees[slot] = t;
     t.slot = slot;
-    this.crowns.setMatrixAt(slot, t.crownAt);
-    this.trunks?.setMatrixAt(slot, t.trunkAt);
+    this.crowns.setMatrixAt(slot, crownAt(t, this.m));
+    this.trunks?.setMatrixAt(slot, trunkAt(t, this.m));
     this.crowns.setColorAt(slot, t.color);
     // send the graphics card only what changed
     for (const a of [...this.meshes.map((m) => m.instanceMatrix), this.crowns.instanceColor!]) {
@@ -527,10 +537,12 @@ class Stand {
 /** a ball round these trees, trunk to top, and as far as their branches reach */
 function ballRound(trees: Tree[]) {
   const box = new THREE.Box3();
-  for (const { crownAt, trunkAt } of trees) {
+  const m = new THREE.Matrix4();
+  for (const t of trees) {
     // a crown is as wide as its matrix is long across, with lumps, and a little room for the wind
-    const [c, reach] = [crownAt.elements, Math.hypot(crownAt.elements[0], crownAt.elements[2]) * 1.2 + 0.5];
-    box.expandByPoint(new THREE.Vector3(c[12] - reach, trunkAt.elements[13], c[14] - reach));
+    const c = crownAt(t, m).elements;
+    const reach = Math.hypot(c[0], c[2]) * 1.2 + 0.5;
+    box.expandByPoint(new THREE.Vector3(c[12] - reach, t.y - SUNK_M, c[14] - reach));
     box.expandByPoint(new THREE.Vector3(c[12] + reach, c[13] + c[5] * 1.1, c[14] + reach));
   }
   return box.getBoundingSphere(new THREE.Sphere());
@@ -550,8 +562,6 @@ export class Forest {
     const mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
     const [needles, leaves] = (['needles', 'leaves'] as const).map((of) => wind?.tree(clad(of)) ?? clad(of));
     const barked = clad('bark');
-    const up = new THREE.Vector3(0, 1, 0);
-    const q = new THREE.Quaternion();
     for (const kind of TREE_KINDS) {
       const mine = specs.filter((s) => s.kind === kind);
       if (!mine.length) continue;
@@ -565,23 +575,7 @@ export class Forest {
         for (const s of Object.values(shape)) this.group.add(...s.meshes);
         return shape;
       });
-      const size = SIZE[kind];
-      mine.forEach((s, i) => {
-        const shape = shapes[i % n];
-        q.setFromAxisAngle(up, s.rot);
-        const r = size.r * s.h * s.girth;
-        trees.push({
-          x: s.x,
-          z: s.z,
-          crownAt: new THREE.Matrix4().compose(new THREE.Vector3(s.x, s.y + size.base * s.h, s.z), q, new THREE.Vector3(r, size.h * s.h, r)),
-          // sunk a little, for sloping ground
-          trunkAt: new THREE.Matrix4().compose(new THREE.Vector3(s.x, s.y - 0.3, s.z), q, new THREE.Vector3(s.h, (size.base + size.h * 0.45) * s.h, s.h)),
-          color: s.color,
-          shape,
-          stand: null,
-          slot: 0,
-        });
-      });
+      mine.forEach((s, i) => trees.push({ ...s, shape: shapes[i % n], stand: null, slot: 0 }));
     }
     this.lots = bySquare(trees, LOT_M).map((mine) => ({ trees: mine, ball: ballRound(mine), seen: false }));
     if (low) this.light = undefined;

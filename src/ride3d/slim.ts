@@ -21,11 +21,15 @@ export function packed(colors: ArrayLike<number>) {
 
 /** The same for the few colors of one thing: 4 bytes for each 3. */
 const lately = new Map<string, Uint8Array>();
+const had = new WeakMap<Float32Array, Uint8Array>();
 export function packedColor(colors: Float32Array) {
   if (colors.length > 3) return packed(colors);
+  const same = had.get(colors);
+  if (same) return same;
   const key = `${colors[0]} ${colors[1]} ${colors[2]}`;
   let out = lately.get(key);
   if (!out) lately.set(key, (out = packed(colors)));
+  had.set(colors, out);
   return out;
 }
 

@@ -86,6 +86,8 @@ const COURSE: [d: number, out: number, half: number][] = [
 ];
 /** the ponds along it: at which point of it, and their size (m) */
 const POOLS: [number, number][] = [[0, 34], [5, 74], [11, 24]];
+/** nor does any site matter further from its middle than this (m) */
+const SITE_M = 330;
 /** there's no water further from its middle than this (m) */
 const FAR_M = 230;
 /** round the pond and the palace the hills stay low, out to here (m) */
@@ -107,6 +109,9 @@ export class JadeLand {
   /** behind the paddies, which the sun goes down over */
   private evening: { x: number; z: number };
   private box: { x0: number; x1: number; z0: number; z1: number };
+  /** the sites one after another, and round all of them and the water, with room to spare: beyond that, the ground is as it would be */
+  private all: [SiteId, Site & { y: number }][];
+  private bounds: { x0: number; x1: number; z0: number; z1: number };
 
   constructor(readonly route: Route) {
     this.bridge = routeAt(route, bridge);
@@ -117,12 +122,20 @@ export class JadeLand {
         return [id, { ...s, ...p, y: p.y + s.up }];
       }),
     ) as Record<SiteId, Site & { y: number }>;
+    this.all = Object.entries(this.sites) as [SiteId, Site & { y: number }][];
     this.evening = this.beside(SITES.paddies.d, -250);
     this.watchers = WATCHERS.map(([d, l]) => this.beside(d, l));
     this.course = COURSE.map(([d, out, half]) => ({ ...this.beside(d, out), half }));
     this.pools = POOLS.map(([i, r]) => ({ x: this.course[i].x, z: this.course[i].z, r }));
     const [xs, zs] = [this.course.map((p) => p.x), this.course.map((p) => p.z)];
     this.box = { x0: Math.min(...xs) - FAR_M, x1: Math.max(...xs) + FAR_M, z0: Math.min(...zs) - FAR_M, z1: Math.max(...zs) + FAR_M };
+    const spots = this.all.map(([, s]) => s);
+    this.bounds = { x0: Math.min(this.box.x0, ...spots.map((s) => s.x - SITE_M)), x1: Math.max(this.box.x1, ...spots.map((s) => s.x + SITE_M)), z0: Math.min(this.box.z0, ...spots.map((s) => s.z - SITE_M)), z1: Math.max(this.box.z1, ...spots.map((s) => s.z + SITE_M)) };
+  }
+
+  private isBeyond(x: number, z: number) {
+    const { x0, x1, z0, z1 } = this.bounds;
+    return x < x0 || x > x1 || z < z0 || z > z1;
   }
 
   /** the spot `l` meters right of the road at d */
@@ -191,8 +204,9 @@ export class JadeLand {
 
   /** The height of the ground, where without any of this it would be `h`. `road` is the nearest road. */
   ground(x: number, z: number, h: number, road: NearRoad) {
-    for (const [id, s] of Object.entries(this.sites) as [SiteId, Site & { y: number }][]) {
-      if (Math.abs(x - s.x) > 320 || Math.abs(z - s.z) > 320) continue;
+    if (this.isBeyond(x, z)) return h;
+    for (const [id, s] of this.all) {
+      if (Math.abs(x - s.x) > SITE_M || Math.abs(z - s.z) > SITE_M) continue;
       const off = this.off(id, x, z);
       if (off >= s.ease) continue;
       // the road keeps its own verges, but for the street, which is paved right up to it
@@ -238,9 +252,9 @@ export class JadeLand {
 
   /** No grass, trees, rocks or landmarks: on the ground laid out for something. */
   isKept(x: number, z: number, margin = 0) {
-    for (const id of Object.keys(this.sites) as SiteId[]) {
-      const s = this.sites[id];
-      if (Math.abs(x - s.x) < 330 && Math.abs(z - s.z) < 330 && this.off(id, x, z) < 1 + margin) return true;
+    if (this.isBeyond(x, z)) return false;
+    for (const [id, s] of this.all) {
+      if (Math.abs(x - s.x) < SITE_M && Math.abs(z - s.z) < SITE_M && this.off(id, x, z) < 1 + margin) return true;
     }
     return this.bridgeDist(x, z) < 24 + margin || this.onWalk(x, z, margin) || this.watchers.some((p) => Math.hypot(x - p.x, z - p.z) < 3.4 + margin);
   }
@@ -254,9 +268,8 @@ export class JadeLand {
 
   /** between the road and something to look at */
   private inView(x: number, z: number) {
-    for (const id of Object.keys(this.sites) as SiteId[]) {
-      const s = this.sites[id];
-      if (Math.abs(x - s.x) > 330 || Math.abs(z - s.z) > 330) continue;
+    for (const [id, s] of this.all) {
+      if (Math.abs(x - s.x) > SITE_M || Math.abs(z - s.z) > SITE_M) continue;
       const { along, out } = this.on(id, x, z);
       const l = (out + s.out) * Math.sign(s.out);
       if (l > 0 && l < Math.abs(s.out) && Math.abs(along) < s.along + l * 0.5) return true;

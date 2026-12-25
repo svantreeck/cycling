@@ -103,6 +103,20 @@ function cornersOf(g: THREE.BufferGeometry, apart: boolean): Corners {
   return own;
 }
 
+/** The same few colors come up hundreds of thousands of times, and three.js reads a string anew each time. */
+const colors = new Map<string, { color: THREE.Color; numbers: Float32Array }>();
+function lookUp(name: string) {
+  let had = colors.get(name);
+  if (!had) {
+    const color = new THREE.Color(name);
+    colors.set(name, (had = { color, numbers: Float32Array.from(color.toArray()) }));
+  }
+  return had;
+}
+const numbersOf = (name: string) => lookUp(name).numbers;
+/** The color of that name: not to be changed. */
+export const colorOf = (name: string): THREE.Color => lookUp(name).color;
+
 /** something put in a kit: the shape, where it goes, and its color, or one for each triangle */
 interface Part extends Corners {
   colors: Uint8Array;
@@ -162,12 +176,17 @@ export class Kit {
     this.part(geo, color, this.m);
   }
 
-  /** its one color, or each triangle's */
+  /** its one color, or each triangle's: not to be changed */
   private colorsOf(geo: THREE.BufferGeometry, color: Paint) {
+    if (typeof color === 'string') return numbersOf(color);
     if (typeof color !== 'function') return Float32Array.from(this.c.set(color).toArray());
     const { at, of } = cornersOf(geo, true);
     const out = new Float32Array(of.length);
-    for (let i = 0; i < at.length; i += 9) this.c.set(color((at[i] + at[i + 3] + at[i + 6]) / 3, (at[i + 1] + at[i + 4] + at[i + 7]) / 3, (at[i + 2] + at[i + 5] + at[i + 8]) / 3)).toArray(out, i / 3);
+    for (let i = 0; i < at.length; i += 9) {
+      const own = color((at[i] + at[i + 3] + at[i + 6]) / 3, (at[i + 1] + at[i + 4] + at[i + 7]) / 3, (at[i + 2] + at[i + 5] + at[i + 8]) / 3);
+      if (typeof own === 'string') out.set(numbersOf(own), i / 3);
+      else this.c.set(own).toArray(out, i / 3);
+    }
     return out;
   }
 
