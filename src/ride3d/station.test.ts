@@ -1,7 +1,7 @@
 import { getRoute } from '../game/routes';
 import { planLandmarks } from './landmarkPlan';
-import { railFor } from './rail';
-import { inStation, polesFor } from './station';
+import { inStation, railFor } from './rail';
+import { polesFor } from './station';
 import { Terrain } from './terrain';
 
 const route = getRoute('rolling');
@@ -13,7 +13,7 @@ const beside = (s: number, l: number) => {
 };
 
 describe('the station', () => {
-  const { s, side } = rail.station;
+  const { s, side } = rail.stations[0];
 
   it('is across the line from the road, away from the landmarks and the viaducts', () => {
     const [front, back] = [beside(s, side * 2), beside(s, side * 14)];
@@ -49,7 +49,7 @@ it('has telegraph poles all along the line, off the road, the viaducts and the p
     const p = beside(s, l);
     expect(terrain.nearest(p.x, p.z).dist, `at ${s} m`).toBeGreaterThan(12);
     expect(terrain.viaducts.some(([a, b]) => s > a && s < b)).toBe(false);
-    if (Math.abs(s - rail.station.s) < 46) expect(Math.abs(l)).toBeGreaterThan(15);
+    if (Math.abs(s - rail.stations[0].s) < 46) expect(Math.abs(l)).toBeGreaterThan(15);
     expect(Math.abs(l)).toBeGreaterThan(5);
   }
 });

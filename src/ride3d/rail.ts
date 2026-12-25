@@ -16,12 +16,20 @@ interface RailDef {
   crossings: number[];
   /** the side it starts on: +1 right of the road, -1 left */
   side: 1 | -1;
-  /** where the station is */
-  station: number;
+  /** where its stations are, and what they're called */
+  stations: { d: number; name: string }[];
 }
 
 const RAILS: Partial<Record<LandId, RailDef>> = {
-  rolling: { fromD: -380, toD: 11_080, crossings: [3330, 6720, 10_130], side: 1, station: 345 },
+  rolling: { fromD: -380, toD: 11_080, crossings: [3330, 6720, 10_130], side: 1, stations: [{ d: 345, name: 'Hollowbrook' }] },
+};
+/** The world's (game/world/roads.ts): out of the town, along the back of the hills, and down to the beach. */
+const WORLD_RAIL: RailDef = {
+  fromD: 215,
+  toD: 14_640,
+  crossings: [3330, 6720, 10_130],
+  side: 1,
+  stations: [{ d: 520, name: 'Silvermere' }, { d: 5980, name: 'Hollowbrook' }, { d: 14_030, name: 'Silvermere Beach' }],
 };
 
 /** how far the line keeps from the road (m): behind the small landmarks and in front of the big ones */
@@ -65,13 +73,24 @@ function height(route: Route, def: RailDef, d: number) {
   return y;
 }
 
+/** the ground a station takes up, from the middle of the platform, and from the line (m) */
+const ROOM_M = 52;
+const ROOM_DEEP_M = 24;
+
+export interface StationAt {
+  d: number;
+  s: number;
+  side: 1 | -1;
+  name: string;
+}
+
 export class Rail extends SidePath {
   /** the tunnel mouths, by distance along the line: the open line is between them */
   readonly mouths: [number, number];
   /** where it crosses the road, by distance along the road (d) and the line (s) */
   readonly crossings: { d: number; s: number }[];
-  /** the middle of the station's platform, and the side of the line it's on: across it from the road */
-  readonly station: { s: number; side: 1 | -1 };
+  /** the middle of each station's platform, and the side of the line it's on: across it from the road */
+  readonly stations: StationAt[];
 
   constructor(
     private route: Route,
@@ -80,7 +99,7 @@ export class Rail extends SidePath {
     super(route, { fromD: def.fromD - TUNNEL_M, toD: def.toD + TUNNEL_M, lateral: (d) => lateral(def, d), height: (d) => height(route, def, d) });
     this.mouths = [this.sAt(def.fromD), this.sAt(def.toD)];
     this.crossings = def.crossings.map((d) => ({ d, s: this.sAt(d) }));
-    this.station = { s: this.sAt(def.station), side: this.sideAt(def.station) > 0 ? 1 : -1 };
+    this.stations = def.stations.map(({ d, name }) => ({ d, name, s: this.sAt(d), side: this.sideAt(d) > 0 ? 1 : -1 }));
   }
 
   /** which side of the road it's on beside distance d: 1 right, -1 left, in between while it swings across */
@@ -91,13 +110,25 @@ export class Rail extends SidePath {
   /** The same as sAt for a rider anywhere on the loop, any lap: null where the line is in its tunnel. */
   beside(d: number): number | null {
     const at = lapPos(this.route, d);
-    const s = this.sAt(at > this.def.toD + TUNNEL_M ? at - this.route.lengthM : at);
+    const s = this.sAt(!this.route.open && at > this.def.toD + TUNNEL_M ? at - this.route.lengthM : at);
     return s > 0 && s < this.lengthM ? s : null;
   }
 }
 
+/** Is this where a station stands, or within `margin` of it? Nothing else goes there. */
+export function inStation(rail: Rail, x: number, z: number, margin: number) {
+  const near = rail.nearest(x, z);
+  if (!near) return false;
+  const p = rail.at(near.s);
+  const l = (x - p.x) * -p.dz + (z - p.z) * p.dx;
+  return rail.stations.some((o) => Math.abs(near.s - o.s) < ROOM_M + margin && l * o.side > 0 && Math.abs(l) < ROOM_DEEP_M + margin);
+}
+
 /** The route's railway, if it has one. */
-export const railFor = perRoute((route) => (route.id !== 'world' && RAILS[route.land] ? new Rail(route, RAILS[route.land]!) : null));
+export const railFor = perRoute((route) => {
+  const def = route.id === 'world' && route.land === 'rolling' ? WORLD_RAIL : RAILS[route.land];
+  return def && !route.link ? new Rail(route, def) : null;
+});
 
 /** Where the train's engine is along the line now, for the map; the 3D scene keeps it up to date. */
 export const trainNow: { s: number | null } = { s: null };

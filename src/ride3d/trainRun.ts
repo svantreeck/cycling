@@ -66,6 +66,8 @@ export class TrainRun {
       { d: LEVEL_AT_M, s: rail.sAt(LEVEL_AT_M), dir: 1 },
       // from behind you, then toward you, by turns
       ...rail.crossings.map((c, i): Meeting => ({ d: c.d - BEFORE_BRIDGE_M, s: c.s, dir: i % 2 ? -1 : 1 })),
+      // and at the last station of a line that doesn't come round again
+      ...(route.open ? rail.stations.slice(-1).map((x): Meeting => ({ d: x.d - BEFORE_BRIDGE_M, s: x.s, dir: rail.crossings.length % 2 ? -1 : 1 })) : []),
     ];
   }
 
@@ -78,6 +80,7 @@ export class TrainRun {
   }
 
   private toGo(m: Meeting, d: number) {
+    if (this.route.open) return m.d < d ? Infinity : m.d - d;
     return lapPos(this.route, m.d - d);
   }
 

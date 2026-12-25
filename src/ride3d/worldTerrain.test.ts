@@ -1,0 +1,64 @@
+import { describe, expect, it } from 'vitest';
+import { routeAt } from '../game/routes';
+import { ROAD_IDS, worldRoads } from '../game/world/roads';
+import { tripRoute } from '../game/world/trip';
+import { landsOf } from './lands';
+import { inStation } from './rail';
+import { finish } from './steps';
+import { gridHeightAt } from './terrain';
+import { GRID_LOW_M } from './world';
+
+const { terrain, along, grid } = finish(landsOf(tripRoute({ start: 'town', switched: [] }), GRID_LOW_M));
+const lake = terrain.lake!;
+
+describe("the world's ground", () => {
+  it.each(ROAD_IDS)('never pokes up through %s, nor does water lie over it', (id) => {
+    const { route } = worldRoads().roads[id];
+    for (let d = 0; d < route.lengthM; d += 7) {
+      const p = routeAt(route, d);
+      for (const l of [-3.4, 0, 3.4]) {
+        const [x, z] = [p.x - p.dz * l, p.z + p.dx * l];
+        expect(gridHeightAt(grid, x, z), `${d} m`).toBeLessThan(p.y);
+        const w = terrain.water(x, z);
+        if (w && w.edge < 0) expect(w.level, `${d} m`).toBeLessThan(p.y - 1);
+      }
+    }
+  });
+
+  it('has every landmark clear of the stations, the railway and the water', () => {
+    const rail = terrain.rail!;
+    for (const { plan } of along)
+      for (const { kind, x, z, r, d } of plan) {
+        const what = `${kind} at ${d} m`;
+        expect(inStation(rail, x, z, r), what).toBe(false);
+        expect(rail.nearest(x, z)?.dist ?? Infinity, what).toBeGreaterThan(r);
+        expect(terrain.water(x, z)?.edge ?? Infinity, what).toBeGreaterThan(0);
+      }
+  });
+});
+
+describe('its water', () => {
+  it("comes down the falls from a lake with higher ground all round, but for where it leaves", () => {
+    const { x, z, r, level } = lake.tarn!;
+    let low = 0;
+    for (let a = 0; a < 36; a++) if (gridHeightAt(grid, x + Math.cos((a / 18) * Math.PI) * r * 1.7, z + Math.sin((a / 18) * Math.PI) * r * 1.7) < level) low++;
+    expect(low).toBeLessThan(9);
+    for (let up = 0; up < lake.riverM; up += 20) expect(lake.riverHeight(up + 20)).toBeGreaterThanOrEqual(lake.riverHeight(up));
+  });
+
+  it("runs from the valley into Silvermere, downhill all the way", () => {
+    const river = terrain.river!;
+    for (let s = 0; s < river.lengthM; s += 50) expect(river.at(s + 50).y).toBeLessThanOrEqual(river.at(s).y + 1e-6);
+    const end = river.at(river.lengthM);
+    expect(lake.edge(end.x, end.z)).toBeLessThan(0);
+    expect(end.y).toBeCloseTo(lake.level, 1);
+  });
+});
+
+it("its railway is high enough over the road at each bridge, and level enough for a train", () => {
+  const rail = terrain.rail!;
+  const { route } = worldRoads().roads.hills;
+  for (const c of rail.crossings) expect(rail.at(c.s).y - routeAt(route, c.d).y).toBeGreaterThan(5);
+  const [a, b] = rail.mouths;
+  for (let s = a; s < b - 100; s += 50) expect(Math.abs(rail.at(s + 100).y - rail.at(s).y), `${s} m`).toBeLessThan(3.2);
+});

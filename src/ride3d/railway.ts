@@ -8,7 +8,7 @@ import type { Facing } from './coverings';
 import type { Col } from './kit';
 import { trainNow, type Rail } from './rail';
 import { moves } from './scenery';
-import { Station } from './station';
+import { Lineside, Station } from './station';
 import { thick } from './sunShadow';
 import { Sweep } from './sweep';
 import { MOUND_FROM_M, MOUND_M, type Terrain } from './terrain';
@@ -45,6 +45,8 @@ export interface RailwayOpts {
   rail: Rail;
   /** what its banks and the tunnels' mounds are covered with (groundCover.ts) */
   turf: THREE.Material;
+  /** tells a piece of it what that needs to know */
+  dress: (g: THREE.BufferGeometry) => void;
   dusk: boolean;
   low: boolean;
 }
@@ -55,7 +57,8 @@ export class Railway {
   /** its faces are seen from both sides, so their shadows are cast from a little further back, or they'd speckle themselves */
   private run: TrainRun;
   private train: Train;
-  private station: Station;
+  private stations: Station[];
+  private lineside: Lineside;
   private time = 0;
 
   constructor(private o: RailwayOpts) {
@@ -65,14 +68,16 @@ export class Railway {
     for (const [i, c] of o.rail.crossings.entries()) this.buildViaduct(o.terrain.viaducts[i], c.s);
     this.buildMouth(o.rail.mouths[0], -1);
     this.buildMouth(o.rail.mouths[1], 1);
-    this.station = new Station(o);
-    this.group.add(moves(this.train.group), this.station.group);
+    this.stations = o.rail.stations.map((at) => new Station({ ...o, at }));
+    this.lineside = new Lineside(o);
+    this.group.add(moves(this.train.group), ...this.stations.map((x) => x.group), this.lineside.group);
   }
 
   private add(t: Sweep, shadows = true, mat: THREE.Material = this.mat) {
     const m = t.build(mat);
     if (!m) return;
     m.traverse((x) => {
+      if (mat === this.o.turf && x instanceof THREE.Mesh) this.o.dress(x.geometry);
       x.receiveShadow = !this.o.low;
       x.castShadow = shadows && !this.o.low;
       thick(x);
@@ -280,11 +285,12 @@ export class Railway {
     trainNow.s = at && at.s > a && at.s < b ? at.s : null;
     this.time += dt;
     const p = routeAt(this.o.route, d);
-    this.station.update(dt, this.time, p.x, p.z, trainNow.s);
+    for (const x of this.stations) x.update(this.time, p.x, p.z);
+    this.lineside.update(dt, trainNow.s);
   }
 
   dispose() {
-    this.station.dispose();
+    for (const x of this.stations) x.dispose();
     trainNow.s = null;
   }
 }

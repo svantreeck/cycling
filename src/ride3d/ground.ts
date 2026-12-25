@@ -47,9 +47,9 @@ export class Cover {
     return extend(mat, 'plain', { colored: () => diffuseColor.rgb.assign(tones(this.look, this.blend, positionWorld).color('plain')) });
   }
 
-  /** Tell a verge whatever else its ground needs to know. */
-  dress(verge: THREE.BufferGeometry) {
-    if (this.alpine) verge.setAttribute('steep', new THREE.BufferAttribute(new Float32Array(verge.getAttribute('position').count), 1));
+  /** Tell a verge, or whatever else is laid on the ground, what more its cover needs to know. */
+  dress(g: THREE.BufferGeometry) {
+    if (this.alpine) g.setAttribute('steep', new THREE.BufferAttribute(new Float32Array(g.getAttribute('position').count), 1));
   }
 }
 

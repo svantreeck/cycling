@@ -8,7 +8,7 @@ import type { Facing } from './coverings';
 import { Folk, type Person } from './folk';
 import { BLOB, BOX, CYL12, CYL8, cyl, Kit, pick, rng, SLAB, type Col } from './kit';
 import { BLOOMS, door, onWall, pane } from './openings';
-import type { Rail } from './rail';
+import type { Rail, StationAt } from './rail';
 import { gable, lean, spire } from './roofs';
 import { moves } from './scenery';
 import { across } from './sidePath';
@@ -17,15 +17,11 @@ import { Sweep } from './sweep';
 import type { Terrain } from './terrain';
 import { block, drum } from './walls';
 
-const NAME = 'Hollowbrook';
 /** the platform: half its length, its front and back edges from the middle of the track, and its height over the rails (m) */
 const HALF_M = 36;
 const EDGE = 2.1;
 const BACK = 14.4;
 const TOP = 0.7;
-/** the ground the station takes up, from the middle of the platform, and from the line (m) */
-const ROOM_M = 52;
-const ROOM_DEEP_M = 24;
 
 /** between telegraph poles, and how far they stand from the line: further back behind the station (m) */
 const POLE_M = 46;
@@ -42,35 +38,28 @@ const CREAM = '#f3ead2';
 const SLATE: Facing = { of: 'slate', color: '#6d7480' };
 const smooth = (x: number) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
 
-/** Is this where the station stands? No trees grow there. */
-export function inStation(rail: Rail, x: number, z: number, margin: number) {
-  const near = rail.nearest(x, z);
-  if (!near || Math.abs(near.s - rail.station.s) > ROOM_M + margin) return false;
-  const p = rail.at(near.s);
-  const l = (x - p.x) * -p.dz + (z - p.z) * p.dx;
-  return l * rail.station.side > 0 && Math.abs(l) < ROOM_DEEP_M + margin;
-}
-
 /** Where the telegraph poles go: how far along the line, and how far right of it. None on a viaduct or in a tunnel. */
 export function polesFor(rail: Rail, viaducts: [number, number][]) {
   const [a, b] = rail.mouths;
-  const { s: at } = rail.station;
   const poles: { s: number; l: number }[] = [];
   for (let s = a + 24; s < b - 24; s += POLE_M) {
     if (viaducts.some(([v0, v1]) => s > v0 - 12 && s < v1 + 12)) continue;
     // on the side away from the road, so they don't stand in front of the train
     const side = Math.sign(rail.sideAt(rail.dAt(s))) || 1;
-    const behind = smooth(1 - (Math.abs(s - at) - HALF_M - 14) / 70);
+    const behind = smooth(1 - (Math.min(...rail.stations.map((o) => Math.abs(s - o.s))) - HALF_M - 14) / 70);
     poles.push({ s, l: side * (POLE_OFF + (POLE_BEHIND - POLE_OFF) * behind) });
   }
   return poles;
 }
 
-export interface StationOpts {
+export interface LinesideOpts {
   terrain: Terrain;
   rail: Rail;
   dusk: boolean;
   low: boolean;
+}
+export interface StationOpts extends LinesideOpts {
+  at: StationAt;
 }
 
 export class Station {
@@ -80,7 +69,6 @@ export class Station {
   private lamps = new THREE.MeshBasicMaterial({ vertexColors: true });
   private board: THREE.MeshLambertMaterial;
   private folk: Folk;
-  private arms: { s: number; arm: THREE.Object3D; up: number }[] = [];
 
   constructor(private o: StationOpts) {
     this.board = new THREE.MeshLambertMaterial({
@@ -89,7 +77,7 @@ export class Station {
         g.strokeStyle = CREAM;
         g.lineWidth = 10;
         g.strokeRect(16, 16, 992, 160);
-        write(g, NAME.toUpperCase(), 512, 100, 118, 900, 800, CREAM);
+        write(g, o.at.name.toUpperCase(), 512, 100, 118, 900, 800, CREAM);
       }),
     });
     this.buildPlatform();
@@ -99,14 +87,12 @@ export class Station {
     this.folk = new Folk(this.waiting(), 77);
     if (o.low) this.folk.setLow();
     this.group.add(this.folk.group);
-    this.buildPoles();
-    this.buildSignals();
   }
 
   /** beside the line at s, `out` meters from its middle on the station's side, in a frame that looks across the line at the road */
   private frame(s: number, out: number) {
     const { rail } = this.o;
-    return across(rail, s, rail.station.side, out);
+    return across(rail, s, this.o.at.side, out);
   }
 
   private show(k: Kit | Sweep, mat: THREE.Material = this.solid) {
@@ -136,7 +122,7 @@ export class Station {
 
   private buildPlatform() {
     const { rail, dusk } = this.o;
-    const { s: mid, side } = rail.station;
+    const { s: mid, side } = this.o.at;
     const [a, b] = [mid - HALF_M, mid + HALF_M];
     const t = new Sweep(rail);
     const out = (l: number, u: number): [number, number] => [side * l, u];
@@ -197,7 +183,7 @@ export class Station {
   }
 
   private buildHouse() {
-    const { s } = this.o.rail.station;
+    const { s } = this.o.at;
     const window = this.glass;
     this.at(s, 11, TOP, (k, g) => {
       const [w, d, h] = [13, 5.2, 3.9];
@@ -250,7 +236,7 @@ export class Station {
   /** Where the signalman works: brick below, windows all round above, up a flight of steps. */
   private buildSignalBox() {
     const window = this.glass;
-    this.at(this.o.rail.station.s + HALF_M + 9, 6.4, 0, (k, g) => {
+    this.at(this.o.at.s + HALF_M + 9, 6.4, 0, (k, g) => {
       const [w, d, floor] = [5.4, 3.6, 2.5];
       block(k, BRICK, w, floor + 4, d, { y: -4 }, 'brick');
       k.add(BOX, CREAM, { y: floor, sx: w + 0.3, sy: 0.18, sz: d + 0.3 });
@@ -276,7 +262,7 @@ export class Station {
   }
 
   private buildWaterTower() {
-    this.at(this.o.rail.station.s - HALF_M - 7, 5.6, 0, (k) => {
+    this.at(this.o.at.s - HALF_M - 7, 5.6, 0, (k) => {
       drum(k, BRICK, 3, 8, { y: -4 }, 3.3, 14, 'brick');
       k.add(cyl(14), STONE, { y: 3.9, sx: 3.5, sy: 0.25, sz: 3.5 });
       k.add(cyl(14), '#4a6f7a', { y: 4.15, sx: 4.1, sy: 2.3, sz: 4.1 });
@@ -293,7 +279,7 @@ export class Station {
   }
 
   private waiting(): Person[] {
-    const { s } = this.o.rail.station;
+    const { s } = this.o.at;
     const person = (at: number, out: number, turn: number, more: Partial<Person> = {}): Person => {
       const f = this.frame(s + at, out);
       return { x: f.x, y: f.y + TOP, z: f.z, ry: f.ry + turn, ...more };
@@ -312,6 +298,36 @@ export class Station {
       person(12, 4.6, 0, { to: strollTo(28, 4.6), speed: 0.9 }), person(-28, 4.8, 0, { to: strollTo(-12, 4.8), speed: 0.8 }),
       person(19.5, 6.6, -0.6), person(20.5, 6.4, 0.9, { does: 'cheer' }),
     ];
+  }
+
+  /** `x`, `z` is where the rider is. */
+  update(time: number, x: number, z: number) {
+    this.folk.update(time, x, z);
+  }
+
+  dispose() {
+    this.board.map!.dispose();
+  }
+}
+
+/** What stands all along the line: the telegraph poles, and the signals. */
+export class Lineside {
+  readonly group = new THREE.Group();
+  private solid = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+  private arms: { s: number; arm: THREE.Object3D; up: number }[] = [];
+
+  constructor(private o: LinesideOpts) {
+    this.buildPoles();
+    this.buildSignals();
+  }
+
+  private show(k: Kit) {
+    const m = k.build(this.solid);
+    if (!m) return;
+    m.traverse((x) => {
+      x.castShadow = x.receiveShadow = !this.o.low;
+    });
+    this.group.add(m);
   }
 
   private buildPoles() {
@@ -345,10 +361,9 @@ export class Station {
     }
   }
 
-  /** A signal either side of the station, and one before each bridge. Its arm goes up to let the train by. */
+  /** A signal either side of each station, and one before each bridge. Its arm goes up to let the train by. */
   private buildSignals() {
     const { rail } = this.o;
-    const { s: mid, side } = rail.station;
     const arm = new Kit();
     arm.add(SLAB, '#c8382c', { x: 0.95, sx: 1.7, sy: 0.32, sz: 0.06 });
     arm.add(SLAB, '#f6f1e4', { x: 1.4, sx: 0.2, sy: 0.33, sz: 0.075 });
@@ -356,10 +371,10 @@ export class Station {
     // they share one shape, so none of them may leave out its small parts (farParts.ts)
     const shape = arm.build(this.solid, { inOrder: true })!;
     const k = new Kit();
-    for (const s of [mid - 62, mid + 66, ...rail.crossings.map((c) => c.s - 190)]) {
+    for (const s of [...rail.stations.flatMap((o) => [o.s - 62, o.s + 66]), ...rail.crossings.map((c) => c.s - 190)]) {
       const p = rail.at(s);
       // on the road's side of the line, clear of the train
-      const l = (Math.sign(rail.sideAt(rail.dAt(s))) || side) * -3.9;
+      const l = (Math.sign(rail.sideAt(rail.dAt(s))) || rail.stations[0].side) * -3.9;
       const [x, z] = [p.x - p.dz * l, p.z + p.dx * l];
       const ry = Math.atan2(-p.dx, -p.dz);
       k.push(x, p.y - 3, z, ry);
@@ -379,19 +394,14 @@ export class Station {
     this.show(k);
   }
 
-  /** `x`, `z` is where the rider is, and `train` where the train is along the line, if it's out. */
-  update(dt: number, time: number, x: number, z: number, train: number | null) {
-    this.folk.update(time, x, z);
+  /** `train` is where the train is along the line, if it's out. */
+  update(dt: number, train: number | null) {
     for (const a of this.arms) {
       const to = train !== null && Math.abs(train - a.s) < 420 ? 0.75 : 0;
       if (a.up === to) continue;
       a.up += Math.max(-dt, Math.min(dt, to - a.up));
       a.arm.rotation.z = a.up;
     }
-  }
-
-  dispose() {
-    this.board.map!.dispose();
   }
 }
 

@@ -28,7 +28,7 @@ it('has ponds you can see from the road, below it in their hollows', () => {
   const ponds = planLandmarks(route, new Terrain(route)).filter((p) => p.kind === 'pond');
   expect(ponds.length).toBeGreaterThanOrEqual(12);
   const terrain = new Terrain(route);
-  for (const p of ponds) terrain.addBasin({ x: p.x, z: p.z, r: p.size!, level: p.level!, bank: POND_BANK_M });
+  for (const p of ponds) terrain.addBasin({ x: p.x, z: p.z, r: p.size!, level: p.level!, bank: POND_BANK_M, open: true });
   const grid = terrainGrid(terrain, GRID_HIGH_M);
   for (const p of ponds) {
     expect(p.level).toBeLessThan(routeAt(route, p.d).y - 1);

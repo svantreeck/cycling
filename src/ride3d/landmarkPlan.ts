@@ -11,6 +11,7 @@ import { LAKE_AT, LAKE_LINE } from '../game/lakeLoop';
 import { lapPos, routeAt, segmentsOf, type Route, type LandId } from '../game/routes';
 import { KIND_ORDER, SEGMENT_KINDS } from '../game/segments';
 import { PARK } from './lake/land';
+import { inStation } from './rail';
 import type { Terrain } from './terrain';
 
 export type LandmarkKind =
@@ -451,7 +452,7 @@ export function planLandmarks(route: Route, terrain: Terrain, specs = sceneryOf(
         const { x, z } = at(d, s.side * (s.off + extra));
         if (Math.min(x - terrain.minX, terrain.maxX - x, z - terrain.minZ, terrain.maxZ - z) < EDGE_M + r) continue;
         if (!terrain.clearOfRoad(x, z, r + (pond ? POND_ROAD_CLEAR_M : ROAD_CLEAR_M))) continue;
-        if ((terrain.rail?.nearest(x, z)?.dist ?? Infinity) < r + RAIL_CLEAR_M) continue;
+        if (terrain.rail && ((terrain.rail.nearest(x, z)?.dist ?? Infinity) < r + RAIL_CLEAR_M || inStation(terrain.rail, x, z, r))) continue;
         if ((terrain.water(x, z)?.edge ?? Infinity) < r + RIVER_CLEAR_M) continue;
         if (terrain.river && terrain.river.bridgeDist(x, z) < r + BRIDGE_CLEAR_M) continue;
         if (terrain.ember?.isKept(x, z, r) || terrain.ember?.isZigzag(x, z, r) || terrain.taken(x, z, r)) continue;

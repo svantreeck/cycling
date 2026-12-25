@@ -25,9 +25,8 @@ import { asphalt, wornPaint } from './asphalt';
 import type { Cover } from './ground';
 import { Meadow } from './meadow';
 import { asLight } from './lights';
-import { RAIL_OFF_M } from './rail';
+import { inStation, RAIL_OFF_M } from './rail';
 import { Railway } from './railway';
-import { inStation } from './station';
 import type { Reflections } from './reflections';
 import { onRiverside, planRiverside, type Riverside } from './riverside';
 import { RiverScene } from './riverScene';
@@ -130,7 +129,7 @@ export class Place {
     yield;
     const { rail } = terrain;
     if (rail) {
-      this.railway = new Railway({ route, terrain, rail, turf: cover.on(new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, flatShading: true })), dusk, low });
+      this.railway = new Railway({ route, terrain, rail, turf: cover.on(new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, flatShading: true })), dress: (g) => cover.dress(g), dusk, low });
       show(this.railway.group);
       yield;
     }
