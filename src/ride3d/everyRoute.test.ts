@@ -79,4 +79,5 @@ it.each<RouteId>([...ROUTE_IDS, 'world'])('draws %s, with nothing recorded that 
   // Firefox can't work out sums of nothing but plain numbers, such as smoothstep( 780.0, 2080.0, 0.0 ), and draws nothing at all then
   expect(shaders.size).toBeGreaterThan(50);
   expect([...shaders].flatMap((code) => code.match(/(?<!@)\b(?!vec|[iuf]32)[a-z]\w*\( -?[\d.]+(, -?[\d.]+)* \)/g) ?? [])).toEqual([]);
-}, 30_000);
+  // the world takes 10 s on a Mac, and GitHub's computers, which have to pass this before anything goes live, are about 3 times slower
+}, 120_000);

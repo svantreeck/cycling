@@ -23,19 +23,25 @@ export const spotsAlong = ({ lengthM }: Route) => Array.from({ length: Math.ceil
  * up counts for spots within 0.4 m of it.
  */
 export function overRoads(roads: Route[], things: THREE.Object3D[], [low, high]: [number, number], found: (spot: Spot, mesh: THREE.Mesh) => void) {
-  const grid = new Map<string, Spot[]>();
-  const key = (i: number, j: number) => `${i},${j}`;
+  // numbers for the squares and plain sums below, as there are millions of triangles to go through
+  const grid = new Map<number, Spot[]>();
+  const cell = (m: number) => Math.floor(m / CELL_M);
+  const key = (i: number, j: number) => (i + 5000) * 10000 + j + 5000;
   for (const route of roads)
     for (const d of spotsAlong(route)) {
       const p = routeAt(route, d);
       for (const l of ACROSS_M) {
         const spot = { route, d, l, x: p.x - p.dz * l, y: p.y, z: p.z + p.dx * l };
-        const k = key(Math.floor(spot.x / CELL_M), Math.floor(spot.z / CELL_M));
+        const k = key(cell(spot.x), cell(spot.z));
         const had = grid.get(k);
         if (had) had.push(spot);
         else grid.set(k, [spot]);
       }
     }
+  const nearRoad = (x0: number, x1: number, z0: number, z1: number) => {
+    for (let a = cell(x0); a <= cell(x1); a++) for (let b = cell(z0); b <= cell(z1); b++) if (grid.has(key(a, b))) return true;
+    return false;
+  };
   const meshes = new Set<THREE.Mesh>();
   for (const o of things)
     o.traverse((x) => {
@@ -43,30 +49,38 @@ export function overRoads(roads: Route[], things: THREE.Object3D[], [low, high]:
     });
   const [at, own] = [new THREE.Matrix4(), new THREE.Matrix4()];
   const ball = new THREE.Sphere();
-  const v = [0, 1, 2].map(() => new THREE.Vector3());
+  const v = new THREE.Vector3();
   for (const mesh of meshes) {
     const { geometry: g } = mesh;
     const many = (mesh as THREE.InstancedMesh).isInstancedMesh ? (mesh as THREE.InstancedMesh) : null;
     const [pos, index] = [g.getAttribute('position'), g.index];
     if (!g.boundingSphere) g.computeBoundingSphere();
+    // where its corners are
+    const [px, py, pz] = [0, 1, 2].map(() => new Float64Array(pos.count));
     for (let i = 0; i < (many ? many.count : 1); i++) {
       at.copy(mesh.matrixWorld);
       if (many) at.multiply((many.getMatrixAt(i, own), own));
       const { center: c, radius: r } = ball.copy(g.boundingSphere!).applyMatrix4(at);
       // a leaf or a pebble may lie there
       if (r < 0.25) continue;
-      const cells = (from: number, to: number) => Array.from({ length: Math.floor(to / CELL_M) - Math.floor(from / CELL_M) + 1 }, (_, n) => Math.floor(from / CELL_M) + n);
-      if (r < 12 && !cells(c.x - r, c.x + r).some((a) => cells(c.z - r, c.z + r).some((b) => grid.has(key(a, b))))) continue;
+      if (r < 12 && !nearRoad(c.x - r, c.x + r, c.z - r, c.z + r)) continue;
+      for (let n = 0; n < pos.count; n++) {
+        v.fromBufferAttribute(pos, n).applyMatrix4(at);
+        [px[n], py[n], pz[n]] = [v.x, v.y, v.z];
+      }
       for (let t = 0; t < (index ?? pos).count; t += 3) {
-        v.forEach((p, k) => p.fromBufferAttribute(pos, index ? index.getX(t + k) : t + k).applyMatrix4(at));
-        const [xs, ys, zs] = [v.map((p) => p.x), v.map((p) => p.y), v.map((p) => p.z)];
-        const [x0, x1, y0, y1, z0, z1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys), Math.min(...zs), Math.max(...zs)];
+        const [n0, n1, n2] = [index ? index.getX(t) : t, index ? index.getX(t + 1) : t + 1, index ? index.getX(t + 2) : t + 2];
+        const [ax, bx, cx, az, bz, cz] = [px[n0], px[n1], px[n2], pz[n0], pz[n1], pz[n2]];
+        const [x0, x1, z0, z1] = [Math.min(ax, bx, cx), Math.max(ax, bx, cx), Math.min(az, bz, cz), Math.max(az, bz, cz)];
         // the plain, and the hills far off
         if (x1 - x0 > 60 || z1 - z0 > 60) continue;
-        const area = (xs[1] - xs[0]) * (zs[2] - zs[0]) - (xs[2] - xs[0]) * (zs[1] - zs[0]);
+        if (!nearRoad(x0, x1, z0, z1)) continue;
+        const [xs, ys, zs] = [[ax, bx, cx], [py[n0], py[n1], py[n2]], [az, bz, cz]];
+        const [y0, y1] = [Math.min(...ys), Math.max(...ys)];
+        const area = (bx - ax) * (cz - az) - (cx - ax) * (bz - az);
         const upright = Math.abs(area) <= 0.02 * (y1 - y0);
-        for (const a of cells(x0, x1))
-          for (const b of cells(z0, z1))
+        for (let a = cell(x0); a <= cell(x1); a++)
+          for (let b = cell(z0); b <= cell(z1); b++)
             for (const s of grid.get(key(a, b)) ?? []) {
               if (y1 < s.y + low || y0 > s.y + high) continue;
               if (upright) {
