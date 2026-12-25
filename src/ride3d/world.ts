@@ -17,7 +17,6 @@ import { Stage, type StageBase } from './stage';
 import { EmberScene } from './ember/scene';
 import { Effects, lively, small, tagSmall } from './effects';
 import { Crowd } from './crowd';
-import { FarParts, FIRST_LAYER } from './farParts';
 import { avenueSpots, blocked, crowdZones, hidesLandmark, makeRoom, planLandmarks, POPLAR_R, SCENERY, type Placed } from './landmarkPlan';
 import { Landmarks } from './landmarks';
 import { buildHorizon, FAR_M } from './horizon';
@@ -40,6 +39,7 @@ import { RAIL_OFF_M } from './rail';
 import { Railway } from './railway';
 import { inStation } from './station';
 import { Reflections } from './reflections';
+import { makeRenderer, start } from './renderer';
 import type { Look } from '../game/look';
 import { RiderModel } from './rider';
 import { PacerModel } from './pacerModel';
@@ -55,7 +55,7 @@ import { slim } from './slim';
 import { Sky, skyDir } from './sky';
 import { mountainside, SNOW } from './snowline';
 import { Scenery } from './scenery';
-import { drawChanges, standAside } from './shaders';
+import { standAside } from './shaders';
 import { breathe, inSlices, type Steps } from './steps';
 import { DIP_FULL_M, FINE, gridHeightAt, gridInSteps, smooth, Terrain, type TerrainGrid } from './terrain';
 import { canopy, Forest, isEvergreen, pickWood, Thicket, WOODS, type TreeSpec } from './trees';
@@ -143,7 +143,7 @@ function* groundOf(route: Route, step: number): Steps<Ground> {
 /** how far along loading is, 0…1, and what it's doing */
 export type Progress = (share: number, doing: string) => void;
 
-/** parts of buildings that look smaller than this are left out (pixels across, farParts.ts) */
+/** parts of buildings that look smaller than this are left out (pixels across, scenery.ts) */
 const LEAVE_OUT_PX = { low: 1.5, high: 1, ultra: 1 };
 
 /**
@@ -153,7 +153,6 @@ const LEAVE_OUT_PX = { low: 1.5, high: 1, ultra: 1 };
 export class World {
   readonly renderer: THREE.WebGPURenderer;
   readonly scene = new THREE.Scene();
-  private far: FarParts;
   readonly camera = new THREE.PerspectiveCamera(60, 1, NEAR_M, FAR_M);
   private crowd = new Crowd(this.camera);
   terrain!: Terrain;
@@ -205,9 +204,7 @@ export class World {
   private reflections?: Reflections;
   /** too small to matter in the water's reflection */
   private unreflected: (THREE.Object3D | undefined)[] = [];
-  private scenery = new Scenery();
-  /** is everything there, and the scenery recorded? */
-  private built = false;
+  readonly scenery = new Scenery();
   detail: Detail;
 
   constructor(
@@ -216,9 +213,6 @@ export class World {
     public opts: WorldOpts,
   ) {
     const low = opts.quality === 'low';
-    // low graphics has little to light
-    this.far = new FarParts(!low);
-    this.camera.layers.enable(FIRST_LAYER);
     // it's drawn a few times a frame, and once is enough to work out where everything in it is
     this.scene.matrixWorldAutoUpdate = false;
     this.crowds = crowdZones(route);
@@ -226,7 +220,7 @@ export class World {
     const t = (this.look = LOOK[route.id][opts.theme]);
     const effects = opts.quality === 'ultra' ? t.effects : undefined;
     // they smooth the edges themselves; the page doing it as well would take several times its memory
-    this.renderer = drawChanges(new THREE.WebGPURenderer({ canvas, antialias: !low && !effects, powerPreference: 'high-performance', forceWebGL: opts.oldGraphics }));
+    this.renderer = makeRenderer({ canvas, antialias: !low && !effects, powerPreference: 'high-performance', forceWebGL: opts.oldGraphics });
     const withEffects = effects;
     this.detail = detailFor(opts.quality === 'ultra' && !withEffects ? 'high' : opts.quality);
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, this.detail.maxRatio));
@@ -253,7 +247,7 @@ export class World {
 
   /** Get hold of the graphics card, before anything else. */
   async start() {
-    await this.renderer.init();
+    await start(this.renderer);
     // three.js would do it when it first draws, but the picture in the water is worked out before then
     this.camera.coordinateSystem = this.renderer.coordinateSystem;
     this.camera.updateProjectionMatrix();
@@ -372,8 +366,6 @@ export class World {
     this.reflections?.find(this.scene);
     this.unreflected = [this.meadow?.group, this.paint.mesh, this.marker];
     this.scenery.take(this.scene, [this.rider.group, this.ghost.group, this.pacer.group, this.forest.group, this.crowd.group, this.sky.mesh, this.paint.mesh, this.marker, ...this.beacons], this.unreflected, { first: !low, mirrored: !!this.reflections?.mirrored });
-    this.far.add(this.scene);
-    this.built = true;
     // three.js asks this before it draws from any camera
     this.scene.onBeforeRender = (_r, _s, camera) => this.scenery.seenBy(camera, camera === this.camera ? 'view' : this.shadow.has(camera) ? 'sun' : 'mirror');
   }
@@ -383,7 +375,6 @@ export class World {
     for (const o of things) {
       slim(o);
       this.scene.add(o);
-      if (this.built) this.far.add(o);
       this.crowd.take(o);
       if ([this.rider?.group, this.ghost?.group, this.pacer?.group].includes(o as THREE.Group)) standAside(o);
       if (this.shadow.sharp) tellSharp(o, true);
@@ -1012,7 +1003,6 @@ export class World {
     // how big something 1 m away has to be to cover a pixel
     const pixelOf = (tall: number) => (2 * Math.tan((this.camera.fov * Math.PI) / 360)) / tall;
     const pixel = pixelOf(this.renderer.domElement.height * this.detail.share);
-    const leaveOut = (size: number) => this.far.update(this.camera.position, size * LEAVE_OUT_PX[this.detail.quality], pixel * LEAVE_OUT_PX[this.detail.quality]);
     this.crowd.update(pixel);
     this.ghostUpdate(dt, s);
     const pacing = this.pacerUpdate(dt, s);
@@ -1025,8 +1015,7 @@ export class World {
     this.scene.updateMatrixWorld();
     this.sky.shadow?.draw(this.renderer, this.camera, this.time);
     this.riderShadow.draw(this.renderer, [1, pacing]);
-    this.reflections?.draw(this.renderer, this.scene, this.camera, { sky: this.sky, sun: this.sun, time: this.time, level, hide: this.unreflected, coarser: (tall) => leaveOut(pixelOf(tall)) });
-    leaveOut(pixel);
+    this.reflections?.draw(this.renderer, this.scene, this.camera, { sky: this.sky, sun: this.sun, time: this.time, level, hide: this.unreflected });
     this.sky.draw(this.renderer, this.camera, this.time);
     if (this.effects) this.effects.draw(this.scene, this.camera, dt, riderPos);
     else this.renderer.render(this.scene, this.camera);
@@ -1067,7 +1056,6 @@ export class World {
   /** It may be only half built. */
   dispose() {
     this.effects?.dispose();
-    this.far.dispose();
     this.scenery.dispose();
     this.sky?.dispose();
     this.reflections?.dispose();

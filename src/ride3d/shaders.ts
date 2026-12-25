@@ -110,70 +110,12 @@ function changing<K extends Kind>(Base: K) {
 /** Tell three.js that a shader has nothing in it that it has to look at for each thing. */
 export const unwatched = <T extends object>(observer: T) => Object.assign(observer, { hasNode: false });
 
-const KINDS = {
+/** what each of three.js's plain materials is drawn with (renderer.ts) */
+export const KINDS = {
   MeshLambertMaterial: changing(THREE.MeshLambertNodeMaterial),
   MeshPhongMaterial: changing(THREE.MeshPhongNodeMaterial),
   MeshBasicMaterial: changing(THREE.MeshBasicNodeMaterial),
 };
-
-/** Have a renderer draw with those. */
-export function drawChanges(renderer: THREE.WebGPURenderer) {
-  const { library } = renderer as unknown as { library: { materialNodes: Map<string, unknown> } };
-  for (const [type, kind] of Object.entries(KINDS)) library.materialNodes.set(type, kind);
-  playBundles(renderer);
-  return renderer;
-}
-
-interface Pass {
-  renderBundles: GPURenderBundle[];
-  currentPass: GPURenderPassEncoder;
-  currentSets: object;
-}
-interface Drawn {
-  camera: THREE.Camera;
-  getNodeBuilderState(): object;
-}
-interface Bundle {
-  bundleGroup: THREE.BundleGroup;
-  camera: THREE.Camera;
-}
-/** the parts of three.js's renderer that it keeps to itself */
-interface Inside {
-  _renderBundles(...a: unknown[]): void;
-  _renderBundle(b: Bundle, ...a: unknown[]): void;
-  _bundleNeedsUpdate(g: THREE.BundleGroup, data: object): boolean;
-  _bundles: { get(g: THREE.BundleGroup, camera: THREE.Camera, context: object): object };
-  _currentRenderContext: object;
-  backend: { get(o: object): object; isWebGPUBackend?: boolean };
-}
-
-/** Three things about how three.js plays back recorded scenery (scenery.ts), as of 0.188. */
-function playBundles(renderer: THREE.WebGPURenderer) {
-  const inside = renderer as unknown as Inside;
-  const { _renderBundle: play, _renderBundles: playAll } = inside;
-  inside._renderBundle = function (bundle, ...a) {
-    const data = this.backend.get(this._bundles.get(bundle.bundleGroup, bundle.camera, this._currentRenderContext)) as { renderObjects: Drawn[] };
-    const fresh = this._bundleNeedsUpdate(bundle.bundleGroup, data);
-    // the pictures of the sun's shadows share what it keeps about each thing, which says it was last drawn from the other's camera
-    if (!fresh) for (const o of data.renderObjects) o.camera = bundle.camera;
-    play.call(this, bundle, ...a);
-    if (!fresh) return;
-    // it asks everything in there whether it has changed. Nothing has, but for what's the same for all that share a
-    // shader (see `shared` in tsl.ts), so one of each will do
-    const seen = new Set<object>();
-    data.renderObjects = data.renderObjects.filter((o) => !seen.has(o.getNodeBuilderState()) && seen.add(o.getNodeBuilderState()));
-  };
-  // It puts them at the end of a picture, so what's see-through would be painted over: play them straight away
-  inside._renderBundles = function (...a) {
-    playAll.apply(this, a);
-    if (!this.backend.isWebGPUBackend) return;
-    const pass = this.backend.get(this._currentRenderContext) as Pass;
-    pass.currentPass.executeBundles(pass.renderBundles);
-    pass.renderBundles = [];
-    // that leaves nothing set
-    pass.currentSets = { attributes: {}, bindingGroups: [], pipeline: null, index: null };
-  };
-}
 
 /** Keep the riders' own shadows (riderShadow.ts) off the riders themselves. */
 export function standAside(o: THREE.Object3D) {

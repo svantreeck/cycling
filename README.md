@@ -119,6 +119,24 @@ Main areas of the code:
 | `src/store/` | App state (zustand) and saving to local storage |
 | `src/strava/` | Ride recording and `.tcx` export |
 | `src/components/` | React UI |
+| `src/ride3d/` | The 3D rides: routes, scenery, riders, light and water |
+
+### Adding to the 3D rides
+
+They're drawn with three.js's WebGPU renderer, which draws with WebGL 2 where there's no WebGPU. What stands still is
+recorded once and played back every frame, so it costs next to nothing. A few things follow from that:
+
+- **Import** three.js from `three/webgpu`, and its shader language from `src/ride3d/tsl.ts`.
+- **Something that moves** has to be marked with `moves(...)` (`scenery.ts`), or it stands still.
+- **Changing a material:** use its plain kind (`MeshLambertMaterial` and so on), with `extend(...)` (`shaders.ts`) to
+  change how it's drawn. The key has to hold whatever makes two such materials differ.
+- **Numbers in shaders that change as you ride** have to be made with `shared(...)` (`tsl.ts`).
+- **In shaders, write** `matrix.element(0)`, not `matrix[0]`: see `src/fastArrays.ts`.
+- **Changes to three.js itself** belong in `renderer.ts`, so there's one place to look when it's updated.
+
+`everyRoute.test.ts` builds and draws every route on a pretend graphics card, and fails if a shader can't be written or
+something recorded moves after all. `written(...)` gives a test the shaders of a single material. To look around a route
+with `npm run dev` running, open `/route-check.html?route=lake&quality=ultra&d=450`; add `&gl` to draw it with WebGL 2.
 
 ## Disclaimers
 

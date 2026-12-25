@@ -5,12 +5,12 @@
  * - During a ride: the scene full screen with the HUD over it (the top bar hides; the corner menu leads back).
  * - After a ride: the finish panel over the scene, frozen where the ride ended.
  *
- * The 3D scene (and three.js) loads lazily. Without WebGL the ride runs over the flat dusk backdrop instead.
+ * The 3D scene (and three.js) loads lazily. Without 3D the ride runs over the flat dusk backdrop instead.
  */
 import { lazy, Suspense, useState } from 'react';
 import { useLook } from '../../store/useLook';
 import { useGame } from '../../store/gameStore';
-import { hasWebGL } from '../../webgl';
+import { has3D } from '../../has3d';
 import { ClickHint, useClickSides } from '../ClickHint';
 import { Guard } from '../Guard';
 import { FlatAvatar } from '../FlatAvatar';
@@ -27,13 +27,13 @@ export function RideView({ hidden }: { hidden: boolean }) {
   const ride = useGame((s) => s.ride);
   const lastRide = useGame((s) => s.lastRide);
   const routeId = useGame((s) => s.routeId);
-  const [webgl] = useState(hasWebGL);
+  const [able] = useState(has3D);
   const [failed, setFailed] = useState(false);
   const shown = ride?.routeId ?? (lastRide?.route?.id && !ride ? lastRide.route.id : routeId);
 
   return (
     <div className={`rideview ${ride ? 'riding' : ''}`} hidden={hidden}>
-      {webgl && !failed ? (
+      {able && !failed ? (
         // a scene that breaks, or can't be fetched, mustn't end the ride
         <Guard fallback={<FlatStage />} onError={() => setFailed(true)}>
           <Suspense fallback={<WorldLoading routeId={shown} share={0} doing="" done={false} />}>
@@ -48,7 +48,7 @@ export function RideView({ hidden }: { hidden: boolean }) {
   );
 }
 
-/** No WebGL: the rider on the dusk backdrop, as before routes. */
+/** No 3D: the rider on the dusk backdrop, as before routes. */
 function FlatStage() {
   const look = useLook();
   const cadence = useGame((s) => s.sample?.cadence ?? 0);

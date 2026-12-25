@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Look, Slot } from '../game/look';
-import { hasWebGL } from '../webgl';
+import { has3D } from '../has3d';
 
 /** on screen (CSS pixels) */
 const [W, H] = [112, 78];
@@ -32,7 +32,7 @@ export function PartPicture({ look, slot, swatch }: { look: Look; slot: Slot; sw
   // looks are made fresh for each render
   const key = JSON.stringify(look);
   useEffect(() => {
-    if (!hasWebGL()) return;
+    if (!has3D()) return;
     const job = {
       run: async (draw: Draw) => {
         if (!ref.current) return;
@@ -47,7 +47,7 @@ export function PartPicture({ look, slot, swatch }: { look: Look; slot: Slot; sw
       if (i >= 0) waiting.splice(i, 1);
     };
   }, [key, slot]);
-  if (!hasWebGL()) return swatch ? <span className="part-picture drawn" style={{ background: swatch }} /> : <span className="part-gap" />;
+  if (!has3D()) return swatch ? <span className="part-picture drawn" style={{ background: swatch }} /> : <span className="part-gap" />;
   const px = Math.min(2, window.devicePixelRatio || 1);
   return <canvas ref={ref} className={`part-picture ${ready ? 'drawn' : ''}`} width={W * px} height={H * px} aria-hidden="true" />;
 }

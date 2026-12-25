@@ -1,0 +1,90 @@
+import * as THREE from 'three/webgpu';
+import { sizeOf } from './farParts';
+import { Kit } from './kit';
+import { moves, Scenery } from './scenery';
+
+const VERTICES = 36;
+const at = (x: number) => new THREE.Vector3(x, 0, 0);
+/** how big something 1 m away has to be */
+const PIXEL = 0.001;
+
+/** a house of three parts, listed from the smallest */
+function house(x = 0, sides = [0.1, 1, 10], mat: THREE.Material = new THREE.MeshLambertMaterial()) {
+  const kit = new Kit();
+  for (const side of sides) kit.add(new THREE.BoxGeometry(side, side, side), '#888');
+  const mesh = kit.build(mat)!;
+  mesh.position.x = x;
+  return mesh;
+}
+
+function recorded(...things: THREE.Object3D[]) {
+  const scene = new THREE.Scene().add(...things);
+  const scenery = new Scenery();
+  scenery.take(scene, [], [], { first: true, mirrored: true });
+  const groups = () => scenery.group.children as THREE.BundleGroup[];
+  return {
+    scene,
+    scenery,
+    /** how many parts are drawn from there: before anything else, in color, and in the water */
+    from(x: number, least = PIXEL, lit = least) {
+      scenery.update(at(x), { view: { least, lit }, mirror: { least: 4 * least, lit } });
+      return groups().map((g) => (g.children as THREE.Mesh[]).reduce((n, m) => n + (m.visible ? Math.min(m.geometry.drawRange.count, 3 * VERTICES) / VERTICES : 0), 0));
+    },
+    groups,
+  };
+}
+const color = (all: number[]) => all[1];
+
+it('draws all of a building up close, and less of it farther off, and all of it again on the way back', () => {
+  const { from } = recorded(house());
+  expect([0, 50, 500, 5000, 0].map((x) => color(from(x)))).toEqual([3, 3, 2, 1, 3]);
+});
+
+it('draws less of it in the water, and only the largest parts before anything else, if near', () => {
+  const { from, groups } = recorded(house());
+  expect(from(50)).toEqual([1, 3, 2]);
+  expect(from(3000)[0]).toBe(0);
+  const [first] = groups()[0].children as THREE.Mesh<THREE.BufferGeometry, THREE.Material>[];
+  expect(first.material).toMatchObject({ colorWrite: false, polygonOffset: true });
+  expect(first.material.polygonOffsetFactor).toBeGreaterThan(0);
+});
+
+it('never leaves out a part bigger than asked', () => {
+  const { from } = recorded(house());
+  const small = sizeOf(new THREE.BoxGeometry(0.1, 0.1, 0.1).toNonIndexed());
+  for (let x = 20; x < 3000; x *= 1.1) {
+    const n = color(from(x));
+    if (small > x * PIXEL) expect(n).toBe(3);
+  }
+});
+
+it('goes by where the building stands', () => {
+  const { from } = recorded(house(5000));
+  expect(color(from(5000))).toBe(3);
+  expect(color(from(0))).toBe(1);
+});
+
+it('has a limit of its own for lights', () => {
+  // these are: nothing lights them. Nor are they drawn first
+  const { from } = recorded(house(0, undefined, new THREE.MeshBasicMaterial()));
+  expect(from(500, 0.01, 0.0001)[0]).toBe(3);
+});
+
+it('records a cell again only when what is drawn in it changes', () => {
+  const { from, groups } = recorded(house());
+  from(0);
+  const was = groups().map((g) => g.version);
+  from(1.5);
+  expect(groups().map((g) => g.version)).toEqual(was);
+  from(5000);
+  expect(groups()[1].version).toBeGreaterThan(was[1]);
+});
+
+it('leaves what moves in the scene, and what is see-through, and says what moves after all', () => {
+  const [stays, turns, glass, forgotten] = [house(), house(), house(0, [1], new THREE.MeshLambertMaterial({ transparent: true })), house()];
+  const { scene, scenery } = recorded(stays, moves(turns), glass, forgotten);
+  expect([stays, turns, glass, forgotten].map((o) => o.parent === scene)).toEqual([false, true, true, false]);
+  expect(scenery.astray()).toEqual([]);
+  turns.rotation.z = forgotten.rotation.z = 1;
+  expect(scenery.astray()).toEqual([forgotten]);
+});

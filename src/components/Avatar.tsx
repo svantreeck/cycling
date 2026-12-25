@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
-import { hasWebGL } from '../webgl';
+import { has3D } from '../has3d';
 import { FlatAvatar, type AvatarProps } from './FlatAvatar';
 
 /** height over width, as the flat avatar's */
@@ -16,7 +16,7 @@ const FRAME_MS = 30;
  * loaded after the page and fades in. The flat drawing stands in where there's no 3D.
  */
 export function Avatar(props: AvatarProps) {
-  const [flat, setFlat] = useState(() => !hasWebGL());
+  const [flat, setFlat] = useState(() => !has3D());
   return flat ? <FlatAvatar {...props} /> : <RiderPortrait {...props} onFail={() => setFlat(true)} />;
 }
 

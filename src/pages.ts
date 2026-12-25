@@ -1,6 +1,6 @@
 /** The pages, each in a file of its own that's fetched when it's first opened. */
 import { lazy, useEffect } from 'react';
-import { hasWebGL } from './webgl';
+import { has3D } from './has3d';
 
 const FETCH = {
   home: () => import('./components/Home').then((m) => ({ default: m.Home })),
@@ -29,7 +29,7 @@ export function usePagesSoon() {
   useEffect(() => {
     const get = () => {
       const all: (() => Promise<unknown>)[] = Object.values(FETCH);
-      if (hasWebGL()) all.push(() => import('./ride3d/RideScene'));
+      if (has3D()) all.push(() => import('./ride3d/RideScene'));
       // if one fails, there's no harm done until it's opened, which says so and offers a reload
       for (const fetch of all) fetch().catch(() => {});
     };

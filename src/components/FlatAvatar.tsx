@@ -142,7 +142,7 @@ function Leg({ theta, far, kitShorts, look }: { theta: number; far: boolean; kit
   );
 }
 
-/** The rider as a flat drawing, for devices without WebGL (see Avatar.tsx). */
+/** The rider as a flat drawing, for devices without 3D (see Avatar.tsx). */
 export function FlatAvatar({ look, cadence = 0, speedKph = 0, idleSpin = false, width = 320, className, mood = 'neutral' }: AvatarProps) {
   const HEAD = { x: HEAD_BASE.x + HEAD_OFFSET[mood].x, y: HEAD_BASE.y + HEAD_OFFSET[mood].y };
   const { kit, skin } = look;

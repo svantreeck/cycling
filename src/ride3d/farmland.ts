@@ -313,7 +313,7 @@ const DRAWN: Record<Crop, () => THREE.BufferGeometry> = {
     return drawn([...tris, ...raised(blades(3, ['#e0ca84'], 0.4, 0.12, 0.03), 2)]);
   },
   pumpkins() {
-    const g = new THREE.IcosahedronGeometry(0.42, 1).scale(1, 0.72, 1).toNonIndexed();
+    const g = new THREE.IcosahedronGeometry(0.42, 1).scale(1, 0.72, 1);
     g.deleteAttribute('uv');
     const c = new THREE.Color();
     const n = g.getAttribute('position').count;

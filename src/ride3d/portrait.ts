@@ -9,7 +9,7 @@ import type { Look, Slot } from '../game/look';
 import type { Mood } from '../components/FlatAvatar';
 import { RiderModel } from './rider';
 import { disposeTree } from './riderParts';
-import { drawChanges } from './shaders';
+import { makeRenderer, start } from './renderer';
 import { workshop } from './workshop';
 
 /** how far the head hangs, by how fresh the rider is (radians) */
@@ -28,7 +28,7 @@ const STILL_CRANK = Math.PI * 0.42;
 const RUSH_MPS = 4;
 
 class Studio {
-  readonly renderer = drawChanges(new THREE.WebGPURenderer({ alpha: true, antialias: true }));
+  readonly renderer = makeRenderer({ alpha: true, antialias: true });
   /** what's still to be drawn, by the canvas it's for */
   private waiting = new Map<HTMLCanvasElement, { shoot: () => void; done: Promise<void>; finish: () => void }>();
   private busy = false;
@@ -63,7 +63,7 @@ class Studio {
     let finish = () => {};
     const done = new Promise<void>((yes) => (finish = yes));
     this.waiting.set(to, { shoot, done, finish });
-    await this.renderer.init();
+    await start(this.renderer);
     void this.work();
     return done;
   }

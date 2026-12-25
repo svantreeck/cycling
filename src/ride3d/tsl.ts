@@ -10,9 +10,9 @@ import * as TSL from 'three/tsl';
 export type Val = any;
 
 export const {
-  abs, acos, array, asin, attribute, Break, bool, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, clamp, cos, cross, degrees, dFdx, dFdy, diffuseColor, Discard, distance, dot, exp, float, floor, Fn, fract, getScreenPosition, getViewPosition,
-  fwidth, If, int, inverseSqrt, ivec2, length, Loop, mat3, materialReference, max, min, mix, mod, normalize, normalWorld, perspectiveDepthToViewZ, positionGeometry, positionLocal, positionView, positionWorld, pow, property, reflect,
-  referenceAttribute, renderGroup, screenCoordinate, screenSize, screenUV, select, sign, sin, smoothstep, sRGBTransferEOTF, sRGBTransferOETF, sqrt, step, texture, texture3D, textureSize, uniform, uniformArray, uv, varying, vec2, vec3, vec4,
+  abs, acos, array, asin, attribute, Break, bool, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, clamp, cos, cross, degrees, dFdx, dFdy, diffuseColor, Discard, distance, dot, exp, float, floor, Fn, fract, getViewPosition,
+  fwidth, If, int, inverseSqrt, ivec2, length, Loop, mat3, materialReference, max, min, mix, mod, normalize, perspectiveDepthToViewZ, positionGeometry, positionLocal, positionView, positionWorld, pow, property, reflect,
+  referenceAttribute, renderGroup, screenCoordinate, screenSize, screenUV, select, sign, sin, smoothstep, sRGBTransferEOTF, sRGBTransferOETF, sqrt, step, texture, texture3D, textureSize, uniform, uv, varying, vec2, vec3, vec4,
 } = TSL as unknown as Record<string, Val>;
 
 // three.js's sprites look these up by number, which fastArrays.ts takes away

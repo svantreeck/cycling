@@ -43,7 +43,7 @@ interface Props {
   routeId: RouteId;
   /** false while another tab is showing: the scene stops drawing */
   active: boolean;
-  /** WebGL failed: show the flat backdrop instead */
+  /** It failed: show the flat backdrop instead */
   onFail: () => void;
 }
 
@@ -228,7 +228,7 @@ export default function RideScene({ routeId, active, onFail }: Props) {
 
   return (
     <>
-      {/* loading draws the whole lap, which shouldn't show behind its card */}
+      {/* what it last drew shouldn't show behind the loading card */}
       <canvas ref={canvasRef} className="rv-canvas" style={{ visibility: loading.done ? undefined : 'hidden' }} />
       <WorldLoading routeId={routeId} {...loading} />
     </>

@@ -46,7 +46,7 @@ const refresh = () => new Promise(requestAnimationFrame);
 
 /**
  * Render many views into one contact sheet (a 2D canvas over the page), `cols` wide, each tile `w`×`h`, labeled.
- * Each view is copied out right after it's drawn, so the WebGL canvas needn't keep its buffer.
+ * Each view is copied out right after it's drawn, so the canvas needn't keep its buffer.
  */
 async function sheet(views: [number, CameraMode, number?][], cols = 4, w = 400, h = 260) {
   const rows = Math.ceil(views.length / cols);

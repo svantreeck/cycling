@@ -100,17 +100,15 @@ export class Reflections {
 
   /**
    * Draw what water at the height `level` reflects to this camera; before the scene. It leaves out all the water, and
-   * whatever is in `hide`: things too small to matter; and all that would show in no water. `coarser` gets told how many
-   * pixels tall the picture is, to leave out details smaller than that shows.
+   * whatever is in `hide`: things too small to matter; and all that would show in no water.
    */
-  draw(renderer: THREE.WebGPURenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera, { sky, sun, time, level, hide, coarser }: { sky: Sky; sun: Sun; time: number; level: number | null; hide: (THREE.Object3D | undefined)[]; coarser: (tall: number) => void }) {
+  draw(renderer: THREE.WebGPURenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera, { sky, sun, time, level, hide }: { sky: Sky; sun: Sun; time: number; level: number | null; hide: (THREE.Object3D | undefined)[] }) {
     const { mirror, uniforms, camera: under } = this;
     camera.updateMatrixWorld();
     uniforms.mirrored.value = 0;
     if (!mirror || !this.frames++ || level === null || camera.position.y < level + 0.2) return;
     const part = this.inView(camera, level);
     if (!part) return;
-    coarser(mirror.height);
     mirrorCamera(camera, level, under);
     uniforms.mirrorAt.value.copy(BIAS).multiply(under.projectionMatrix).multiply(under.matrixWorldInverse);
     sky.draw(renderer, under, time, true);
