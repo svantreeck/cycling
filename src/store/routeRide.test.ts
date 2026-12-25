@@ -51,6 +51,16 @@ describe('riding a route', () => {
     useGame.getState().updateProfile({ settings: { ...useGame.getState().profile.settings, onboarded: true, climbFeel: 0.5 } });
   });
 
+  it('goes to a land by its own route, or from its start in the world when that is picked', () => {
+    const { setRoute, goTo } = useGame.getState();
+    setRoute('lake');
+    goTo('emberwood');
+    expect(useGame.getState().routeId).toBe('emberwood');
+    setRoute('world');
+    goTo('rolling');
+    expect(useGame.getState()).toMatchObject({ routeId: 'world', tripStart: 'hills' });
+  });
+
   it('starts on the chosen route and remembers it for next time', () => {
     useGame.getState().setRoute('emberwood');
     useGame.getState().startRide();

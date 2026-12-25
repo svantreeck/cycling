@@ -10,7 +10,7 @@ import { lookOf } from '../game/look';
 import { useLook } from '../store/useLook';
 import { wheelWatts } from '../game/pacer';
 import type { RouteId } from '../game/routes';
-import { routeOf, START_IDS, type StartId, type Trip } from '../game/world/trip';
+import { routeOf, START_IDS, STARTS, type StartId, type Trip } from '../game/world/trip';
 import { WorldLoading } from '../components/ride/WorldLoading';
 import type { GraphicsQuality } from '../settings';
 import { useGame } from '../store/gameStore';
@@ -109,8 +109,10 @@ export default function RideScene({ routeId, active, onFail }: Props) {
   // the frame loop, only while the ride tab is showing
   useEffect(() => {
     if (!world || !active) return;
+    const canvas = canvasRef.current!;
     let raf = 0;
     let last = performance.now();
+    let from = useGame.getState().tripStart;
     const start = useGame.getState().ride;
     let d = start?.routeId === routeId ? start.routeD : lastDrawn.get(routeId) ?? 0;
     let seenD = start?.routeD ?? null;
@@ -188,6 +190,12 @@ export default function RideScene({ routeId, active, onFail }: Props) {
       // the road ahead changes when you choose another way at a junction, and is laid out further as you go
       const route = routeOf({ routeId, trip: ride?.trip ?? lastTrip ?? FROM[s.tripStart], routeD: d });
       if (route !== world.route) world.setRoute(route);
+      // another start is somewhere else altogether: it fades in once it's all there
+      if (!ride && s.tripStart !== from) {
+        const [a, b] = [STARTS[from], STARTS[s.tripStart]];
+        from = s.tripStart;
+        if (routeId === 'world' && (a.road !== b.road || a.d !== b.d)) canvas.classList.add('moving');
+      } else if (world.ready) canvas.classList.remove('moving');
 
       layoutV += (v - layoutV) * (1 - Math.exp(-dt / LAYOUT_SPEED_SEC));
       const snap = s.runSnap;

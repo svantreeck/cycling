@@ -6,8 +6,8 @@ import { ChallengeRun, type RunSnapshot, type TrainerCommand } from '../game/cha
 import { challengeById, isTest } from '../game/challenges';
 import type { Feel } from '../game/coach';
 import type { QuestEvent } from '../game/quests';
-import { DEFAULT_ROUTE, type RouteId } from '../game/routes';
-import { routeOf, switchTurn, turnToChoose, type StartId } from '../game/world/trip';
+import { DEFAULT_ROUTE, type LandId, type RouteId } from '../game/routes';
+import { routeOf, startIn, switchTurn, turnToChoose, type StartId } from '../game/world/trip';
 import { todayBonusId, type TodayPick } from '../game/todayBonus';
 import { saveTrack, TrackRecorder } from '../strava/track';
 import { keepScreenAwake } from '../wakeLock';
@@ -76,6 +76,8 @@ export interface RideSlice {
 
   /** Pick the route for the next ride. */
   setRoute(id: RouteId): void;
+  /** Ride in this land next: on its own route, or from there in the world if that's what's picked. */
+  goTo(land: LandId): void;
   /** Pick where in the world the next ride begins. */
   setTripStart(id: StartId): void;
   /** Go the other way at the junction ahead, or the first way after all. */
@@ -221,6 +223,8 @@ export function createRideSlice(set: SetState, get: GetState, profile: Profile, 
     setTripStart: (tripStart) => {
       if (!get().ride) set({ tripStart });
     },
+
+    goTo: (land) => (get().routeId === 'world' ? get().setTripStart(startIn(land)) : get().setRoute(land)),
 
     takeTurn: () => {
       const { ride, virtualKph } = get();

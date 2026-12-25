@@ -7,7 +7,7 @@
  * Doing nothing keeps you on your loop, so the road ahead is always known, as far as anyone looks. Choosing another way
  * makes it the loop you're on from there.
  */
-import { WORLD_NAME, getRoute, type Route, type RouteId } from '../routes';
+import { WORLD_NAME, getRoute, type LandId, type Route, type RouteId } from '../routes';
 import type { Segment } from '../segments';
 import { worldRoads, type Exit, type LoopId, type Road, type RoadId } from './roads';
 
@@ -17,19 +17,23 @@ export type RoundId = LoopId | 'hills';
 export type StartId = 'town' | 'mountain' | 'valley' | 'hills';
 export interface Start {
   name: string;
+  /** what riding round from there is like, in a word or two */
   about: string;
+  /** the route by itself that's most like it */
+  land: LandId;
   road: RoadId;
   d: number;
   round: RoundId;
 }
 /** Where a ride can begin. */
 export const STARTS: Record<StartId, Start> = {
-  town: { name: 'Silvermere', about: 'From the town, around the lake', road: 'lake', d: 0, round: 'lake' },
-  mountain: { name: 'Emberpeak', about: 'Just before the foot of the long climb', road: 'mountain', d: 2500, round: 'mountain' },
-  valley: { name: 'Willow Valley', about: 'Flat roads by the river', road: 'valley', d: 0, round: 'valley' },
-  hills: { name: 'Hollowbrook', about: 'From the town straight out to the rollers', road: 'lake', d: 0, round: 'hills' },
+  town: { name: 'Silvermere', about: 'Short climb', land: 'lake', road: 'lake', d: 0, round: 'lake' },
+  mountain: { name: 'Emberpeak', about: 'Big climb', land: 'emberwood', road: 'mountain', d: 2500, round: 'mountain' },
+  valley: { name: 'Willow Valley', about: 'Flat', land: 'valley', road: 'valley', d: 0, round: 'valley' },
+  hills: { name: 'Hollowbrook', about: 'Rolling hills', land: 'rolling', road: 'lake', d: 0, round: 'hills' },
 };
 export const START_IDS = Object.keys(STARTS) as StartId[];
+export const startIn = (land: LandId) => START_IDS.find((id) => STARTS[id].land === land)!;
 export const isStartId = (x: unknown): x is StartId => typeof x === 'string' && x in STARTS;
 
 export interface Trip {
