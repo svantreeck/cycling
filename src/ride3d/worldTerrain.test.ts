@@ -3,7 +3,9 @@ import { routeAt } from '../game/routes';
 import { ROAD_IDS, worldRoads } from '../game/world/roads';
 import { tripRoute } from '../game/world/trip';
 import { landsOf } from './lands';
+import { LOOK } from './looks';
 import { inStation } from './rail';
+import { skyDir, SUN_R } from './sky';
 import { finish } from './steps';
 import { gridHeightAt } from './terrain';
 import { GRID_LOW_M } from './world';
@@ -61,4 +63,21 @@ it("its railway is high enough over the road at each bridge, and level enough fo
   for (const c of rail.crossings) expect(rail.at(c.s).y - routeAt(route, c.d).y).toBeGreaterThan(5);
   const [a, b] = rail.mouths;
   for (let s = a; s < b - 100; s += 50) expect(Math.abs(rail.at(s + 100).y - rail.at(s).y), `${s} m`).toBeLessThan(3.2);
+});
+
+it.each(['day', 'dusk'] as const)('its one sun stands clear of the hills by %s, from every road', (sky) => {
+  const { sunAz, sunEl } = LOOK.lake[sky];
+  const { x: ux, z: uz } = skyDir(sunAz, 0);
+  for (const id of ROAD_IDS) {
+    const { route } = worldRoads().roads[id];
+    for (let d = 0; d < route.lengthM; d += 200) {
+      const p = routeAt(route, d);
+      for (let m = 150; ; m += 80) {
+        const [x, z] = [p.x + ux * m, p.z + uz * m];
+        if (x < terrain.minX || x > terrain.maxX || z < terrain.minZ || z > terrain.maxZ) break;
+        const high = (Math.atan2(gridHeightAt(grid, x, z) - p.y - 2, m) * 180) / Math.PI;
+        if (high > sunEl - SUN_R) expect.fail(`${id} at ${d} m`);
+      }
+    }
+  }
 });
