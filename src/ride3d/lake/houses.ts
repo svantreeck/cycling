@@ -204,17 +204,39 @@ export function house(h: Houses, rand: () => number, dusk: boolean, { wide, deep
   };
 }
 
-/** A simple one for the hillside behind, facing +z: only its upper floors are ever seen. */
-export function hillHouse({ solid }: Houses, rand: () => number) {
+/**
+ * A simple one for the hillside behind, facing +z: only its upper floors are seen over the street, but the whole of it
+ * from out of town, past the `open` end of the row (-1 its left, 1 its right).
+ */
+export function hillHouse({ solid, lit }: Houses, rand: () => number, { dusk = false, open = 0 }: { dusk?: boolean; open?: number } = {}) {
   const [wide, high, deep] = [7 + rand() * 3, 6 + rand() * 6, 8];
   const wall = pick(rand, TOWN_WALLS);
   block(solid, wall, wide, high + 3, deep, { y: -3 }, 'plaster');
   gable(solid, pick(rand, ROOFS), { w: wide, d: deep, h: 2.8, y: high, over: 0.2, eaves: 0.5, wall: { of: 'plaster', color: wall } });
   const shutters = SHUTTERS[Math.round(wide * 10) % SHUTTERS.length];
-  for (let y = 1.4; y < high - 1; y += 2.9)
-    for (const x of [-wide * 0.25, wide * 0.25]) {
-      solid.add(SLAB, '#f1e7d3', { x, y: y + 0.7, z: deep / 2, sx: 1.26, sy: 1.66, sz: 0.12 });
-      solid.add(SLAB, '#4d5c70', { x, y: y + 0.7, z: deep / 2 + 0.03, sx: 1, sy: 1.4, sz: 0.14 });
-      for (const e of [-1, 1]) solid.add(SLAB, shade(shutters, 0.92), { x: x + e * 0.88, y: y + 0.7, z: deep / 2, sx: 0.46, sy: 1.5, sz: 0.16 });
-    }
+  const at = solid.point(0, 0, 0);
+  const own = rng(Math.abs(Math.round(at.x * 17 + at.z * 31)));
+  const window = (x: number, y: number, z: number) => {
+    const on = dusk && own() < 0.4;
+    solid.add(SLAB, '#f1e7d3', { x, y, z, sx: 1.26, sy: 1.66, sz: 0.12 });
+    (on ? lit : solid).add(SLAB, on ? LIT : '#4d5c70', { x, y, z: z + 0.03, sx: 1, sy: 1.4, sz: 0.14 });
+    // its bars, and the sill
+    solid.add(SLAB, '#f1e7d3', { x, y, z: z + 0.07, sx: 0.07, sy: 1.4, sz: 0.1 });
+    solid.add(SLAB, '#f1e7d3', { x, y: y + 0.15, z: z + 0.07, sx: 1, sy: 0.07, sz: 0.1 });
+    solid.add(SLAB, '#f1e7d3', { x, y: y - 0.86, z: z + 0.08, sx: 1.4, sy: 0.12, sz: 0.28 });
+    for (const e of [-1, 1]) solid.add(SLAB, shade(shutters, 0.92), { x: x + e * 0.88, y, z, sx: 0.46, sy: 1.5, sz: 0.16 });
+  };
+  const floors = (half: number, z: number) => {
+    for (let y = 1.4; y < high - 1; y += 2.9) for (const x of [-half, half]) window(x, y + 0.7, z);
+  };
+  floors(wide * 0.25, deep / 2);
+  if (!open) return;
+  // a stone footing, and windows up the end wall to a small one in the gable
+  block(solid, FOOTING, wide + 0.12, 3.7, deep + 0.12, { y: -3 });
+  for (const kit of [solid, lit]) kit.push((open * wide) / 2, 0, 0, (open * Math.PI) / 2);
+  floors(deep * 0.25, 0);
+  solid.push(0, high + 0.75, 0);
+  rose(solid, { g: solid, window: PANE }, 0.45, CARVED[0]);
+  solid.pop();
+  for (const kit of [solid, lit]) kit.pop();
 }

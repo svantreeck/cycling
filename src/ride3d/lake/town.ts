@@ -41,6 +41,8 @@ const ROW_M = 150;
 /** a town house is this deep, and those up the hill stand this far behind its front (m) */
 const HOUSE_DEEP_M = 9;
 const UPHILL_M = [17, 33, 50];
+/** within this of the end of a row, the end walls of those can be seen from outside the town (m) */
+const OPEN_END_M = 130;
 
 type Span = [number, number];
 
@@ -182,7 +184,7 @@ function buildRow(stage: Stage, rand: () => number, [ax, az]: [number, number], 
         const back = out + rand() * 6;
         const [hx, hz] = [x + uz * back, z - ux * back];
         houses.push(hx, ground(hx, hz), hz, ry + (rand() - 0.5) * 0.3);
-        hillHouse(houses, rand);
+        hillHouse(houses, rand, { dusk, open: d < OPEN_END_M ? -1 : len - d < OPEN_END_M ? 1 : 0 });
         houses.pop();
       }
     // an alley now and then
