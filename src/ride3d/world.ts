@@ -21,7 +21,7 @@ import { Crowd } from './crowd';
 import { FarParts, FIRST_LAYER } from './farParts';
 import { avenueSpots, blocked, crowdZones, hidesLandmark, makeRoom, planLandmarks, POPLAR_R, SCENERY, type Placed } from './landmarkPlan';
 import { Landmarks } from './landmarks';
-import { buildHorizon } from './horizon';
+import { buildHorizon, FAR_M } from './horizon';
 import { BOATHOUSE_R, planBoathouses, type Boathouse } from './lake/boathouses';
 import { LakeScene } from './lake/scene';
 import { CHARACTER, evergreen, LEAVES_TO, LOOK, snowiness, treeHeight, treeShare, type SceneLook } from './looks';
@@ -163,7 +163,7 @@ export class World {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
   private far: FarParts;
-  readonly camera = new THREE.PerspectiveCamera(60, 1, NEAR_M, 6000);
+  readonly camera = new THREE.PerspectiveCamera(60, 1, NEAR_M, FAR_M);
   private crowd = new Crowd(this.camera);
   terrain!: Terrain;
   private rider!: RiderModel;

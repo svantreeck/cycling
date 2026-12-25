@@ -4,6 +4,9 @@ import type { HorizonKind } from './looks';
 import { snowcapped } from './snowline';
 import { peaksFor, type Terrain } from './terrain';
 
+/** How far you can see: past all of this from the other side of any route, or mountains would come and go as you turn (m). */
+export const FAR_M = 14_000;
+
 const SHAPES: Record<HorizonKind, { count: number; /** × a peak's radius, along the horizon and away from it */ wide: number; deep: number; /** × its height */ tall: number; /** how much of it is under snow, from the top */ snow?: number }> = {
   hills: { count: 60, wide: 1.3, deep: 0.9, tall: 0.3 },
   ridges: { count: 44, wide: 2.6, deep: 0.9, tall: 0.36 },
