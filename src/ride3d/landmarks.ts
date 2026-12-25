@@ -274,7 +274,7 @@ export class Landmarks {
       const way = to && Array.from({ length: 9 }, (_, i) => spot(x + ((to[0] - x) * i) / 8, z + ((to[1] - z) * i) / 8, o));
       return { ...spot(x, z, o), ry: p.rot + ry, pose: sits ? 'sit' : undefined, to: way?.[8], ups: way?.map((w) => w.y), does, size: size * LOCAL_SIZE, wears, shirt, speed: size < 1 ? 1.5 : 0.9 };
     });
-    const folk = new Folk(people, p.seed + 11, !this.o.low, LOCALS_SEEN);
+    const folk = new Folk(people, p.seed + 11, LOCALS_SEEN);
     if (this.o.low) folk.setLow();
     this.folk.push(folk);
     this.group.add(folk.group);
@@ -1419,7 +1419,7 @@ export class Landmarks {
 
   /** Stand a crowd of people round the road at distance d. */
   private gather(people: Fan[], d: number, rand: () => number) {
-    const weebles = new Weebles(people.map(() => pick(rand, SHIRTS)), Math.floor(rand() * 1e6), !this.o.low);
+    const weebles = new Weebles(people.map(() => pick(rand, SHIRTS)), Math.floor(rand() * 1e6));
     // a flag in the hand of some
     const holders = people.filter((p) => p.flag);
     const fk = new Kit();
@@ -1431,7 +1431,6 @@ export class Landmarks {
     holders.forEach((_, i) => flags!.setColorAt(i, new THREE.Color(pick(rand, PENNANTS))));
     const crowd = { d, weebles, flags, people, cheering: false };
     this.placeCrowd(crowd, 0);
-    weebles.settle(1);
     flags?.computeBoundingSphere();
     this.crowds.push(crowd);
     this.group.add(weebles.group);
@@ -1456,7 +1455,6 @@ export class Landmarks {
       const wave = cheering ? Math.sin(time * 5 + f.phase) * 0.35 : 0;
       flags.setMatrixAt(held++, m.compose(f.p.clone().setY(y), q.setFromEuler(e.set(0, f.ry, wave, 'YXZ')), one));
     });
-    weebles.moved();
     if (flags) flags.instanceMatrix.needsUpdate = true;
   }
 
@@ -1640,9 +1638,9 @@ const CHEER_FROM_M = 220;
 /** and is a few dots beyond this, not worth drawing (m) */
 const CROWD_SEEN_M = 800;
 
-/** the people at a landmark move while the rider is this near, and are drawn from no further than this (m); a little bigger, like the buildings */
 /** the gap in a farm's front fence, in the farm's own measures */
 export const FARM_GATE = { x: 3.2, z: 18, wide: 3.8 };
+/** the people at a landmark move while the rider is this near, and are drawn from no further than this (m); a little bigger, like the buildings */
 const LOCALS_SEEN = { move: 170, draw: 320 };
 const LOCAL_SIZE = 1.35;
 

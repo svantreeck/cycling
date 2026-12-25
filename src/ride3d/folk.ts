@@ -63,7 +63,6 @@ export class Folk {
   constructor(
     people: Person[],
     seed: number,
-    shadows: boolean,
     private see = { move: MOVE_M, draw: SEE_M },
   ) {
     const rand = rng(seed);
@@ -72,14 +71,12 @@ export class Folk {
     this.people = [...people.filter((_, i) => i % 2 === 0), ...people.filter((_, i) => i % 2)];
     this.phase = this.people.map(() => rand() * 100);
     this.movers = this.people.flatMap((p, i) => (moves(p) ? [i] : []));
-    this.weebles = new Weebles(this.people.map((p) => p.shirt ?? pick(rand, SHIRTS)), seed + 1, shadows, this.people.map((p) => p.wears));
+    this.weebles = new Weebles(this.people.map((p) => p.shirt ?? pick(rand, SHIRTS)), seed + 1, this.people.map((p) => p.wears));
     this.people.forEach((p, i) => {
       this.center.x += p.x / n;
       this.center.z += p.z / n;
       this.place(i, this.phase[i], false);
     });
-    // room for them to walk about in
-    this.weebles.settle(90);
   }
 
   get group() {
@@ -106,7 +103,6 @@ export class Folk {
       const p = this.people[i];
       this.place(i, time + this.phase[i], Math.hypot(p.x - x, p.z - z) < CHEER_M);
     }
-    this.weebles.moved();
     return this.movers.length;
   }
 

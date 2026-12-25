@@ -44,7 +44,7 @@ export function buildSlopes(stage: EmberStage) {
 }
 
 function buildLift(stage: EmberStage) {
-  const { ember, ground, low } = stage.o;
+  const { ember, ground } = stage.o;
   const rand = rng(571);
   const at = (along: number, out: number, up = 0) => {
     const { x, z } = ember.fromVillage(along, out);
@@ -133,7 +133,7 @@ function buildLift(stage: EmberStage) {
   const mat = lively(stage.closed.clone());
   const chairs = stage.many(chair, Array.from({ length: n }, () => new THREE.Matrix4()), { mat })!;
   const seats = Array.from({ length: n }, () => [rand() < 0.72, rand() < 0.6]);
-  const riders = new Weebles(Array.from({ length: n * 2 }, () => pick(rand, JACKETS)), 573, !low);
+  const riders = new Weebles(Array.from({ length: n * 2 }, () => pick(rand, JACKETS)), 573);
   stage.group.add(riders.group);
   const m = new THREE.Matrix4();
   const move = (time: number) => {
@@ -145,18 +145,17 @@ function buildLift(stage: EmberStage) {
         // they get off at the top
         const sits = seats[i][e] && s < long;
         const x = (e - 0.5) * 0.78;
-        riders.place(i * 2 + e, spot.x + Math.cos(ry) * x, sits ? spot.y - 3.4 : -500, spot.z - Math.sin(ry) * x, { ry, tall: TALL_M * 0.92 });
+        if (sits) riders.place(i * 2 + e, spot.x + Math.cos(ry) * x, spot.y - 3.4, spot.z - Math.sin(ry) * x, { ry, tall: TALL_M * 0.92 });
+        else riders.leave(i * 2 + e);
       }
     }
     chairs.instanceMatrix.needsUpdate = true;
-    riders.moved();
   };
   move(0);
   // they go all the way up and down it
   const c = line[0].clone().lerp(line[line.length - 1], 0.5);
   const round = new THREE.Sphere(c, long / 2 + 20);
   chairs.boundingSphere = round;
-  for (const o of riders.group.children) (o as THREE.InstancedMesh).boundingSphere = round.clone();
   return move;
 }
 
@@ -214,7 +213,7 @@ function buildSkiers(stage: EmberStage) {
       tall: TALL_M * (rand() < 0.2 ? 0.7 : 1),
     };
   });
-  const weebles = new Weebles(list.map(() => pick(rand, JACKETS)), 579, !low);
+  const weebles = new Weebles(list.map(() => pick(rand, JACKETS)), 579);
   const ski = new Kit();
   for (const x of [-0.13, 0.13]) {
     ski.add(BOX, '#ffffff', { x, y: 0.02, z: 0.08, sx: 0.11, sy: 0.035, sz: 1.5 });
@@ -239,13 +238,12 @@ function buildSkiers(stage: EmberStage) {
       weebles.place(i, a.x, ya + 0.04, a.z, { ry, tall: s.tall, roll, tip: down + 0.12 });
       skis.setMatrixAt(i, m.compose(p.set(a.x, ya, a.z), q.setFromEuler(e.set(down, ry, roll * 0.5, 'YXZ')), one));
     });
-    weebles.moved();
     skis.instanceMatrix.needsUpdate = true;
   };
   move(0);
   const c = ember.fromVillage((PISTE.from + PISTE.to) / 2, -PISTE.top / 2);
   const round = new THREE.Sphere(new THREE.Vector3(c.x, ground(c.x, c.z), c.z), 340);
-  for (const o of [skis, ...weebles.group.children]) (o as THREE.InstancedMesh).boundingSphere = round.clone();
+  skis.boundingSphere = round;
   return move;
 }
 

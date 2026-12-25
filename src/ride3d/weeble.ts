@@ -1,13 +1,10 @@
 /**
  * The people of the 3D world: egg-shaped, painted like wooden toys, with a face, hair and sometimes a bobble hat. They
- * have no legs: they rock. A group of them is four draw calls, however many there are, and one more for each kind of outfit.
+ * have no legs: they rock. This says who they are and where they stand; crowd.ts draws them.
  */
 import * as THREE from 'three';
-import { lively } from './effects';
-import { NECK, reach, slice } from './egg';
-import { Kit, pick, rng, ROCK } from './kit';
-import { hasHat, outfit, type Outfit } from './outfits';
-import { fineShadow } from './sunShadow';
+import { pick, rng } from './kit';
+import { hasHat, type Outfit } from './outfits';
 
 /** a grown-up's height (m) */
 export const TALL_M = 1.3;
@@ -16,42 +13,6 @@ const SKINS = ['#f1c7a5', '#d9a47e', '#a86f4c', '#6b4530'];
 const HAIR = ['#2b1d16', '#5a3a22', '#8a5a2c', '#d9ab5a', '#a8452a', '#b9b4ad', '#1c1a22'];
 const HATS = ['#e8483f', '#2f7fd0', '#f2b632', '#3f9d5b', '#f6f1e4', '#8a4fb0'];
 const HAT_SHARE = 0.3;
-
-/** Shapes one unit tall, on y = 0 and facing +z. What's white takes each person's own color; the rest is tinted by it. */
-function shapes() {
-  const shape = (paint: (k: Kit) => void) => {
-    const k = new Kit();
-    paint(k);
-    return k.build(new THREE.Material())!.geometry;
-  };
-  /** something small on the front of the face */
-  const face = (k: Kit, color: string, x: number, y: number, sx: number, sy: number, sz: number) => k.add(ROCK, color, { x, y, z: Math.sqrt(reach(y) ** 2 - x * x), sx, sy, sz });
-  return {
-    body: shape((k) => {
-      k.add(slice(0, 0.2, 3), '#5b5f70');
-      k.add(slice(0.2, NECK, 3), '#ffffff');
-      // arms by their sides
-      for (const s of [-1, 1]) k.add(ROCK, '#e4e4e4', { x: s * (reach(0.4) + 0.01), y: 0.4, z: 0.04, rz: s * 0.25, sx: 0.09, sy: 0.25, sz: 0.12 });
-    }),
-    head: shape((k) => {
-      k.add(slice(NECK, 1, 5), '#ffffff');
-      for (const s of [-1, 1]) {
-        face(k, '#17141c', s * 0.075, 0.745, 0.046, 0.075, 0.035);
-        face(k, '#ffa896', s * 0.13, 0.67, 0.055, 0.036, 0.03);
-      }
-      face(k, '#f2c4b0', 0, 0.7, 0.04, 0.038, 0.05);
-      const smile = new THREE.TorusGeometry(0.048, 0.008, 3, 6, Math.PI * 0.8).rotateZ(Math.PI * 1.1);
-      k.add(smile, '#5a2a2a', { y: 0.675, z: reach(0.64) + 0.004 });
-    }),
-    // tipped back, off the forehead
-    hair: shape((k) => k.add(slice(0.76, 1, 4, 1.13).translate(0, -0.76, 0), '#ffffff', { y: 0.795, z: -0.01, rx: -0.2, sy: 1.1 })),
-    hat: shape((k) => {
-      k.add(slice(0.8, 1, 4, 1.3).translate(0, -0.8, 0), '#ffffff', { y: 0.845, z: -0.008, rx: -0.14, sy: 1.16 });
-      k.add(new THREE.IcosahedronGeometry(0.5, 1), '#f4efe6', { y: 1.09, z: -0.07, sx: 0.11, sy: 0.11, sz: 0.11 });
-    }),
-  };
-}
-let made: ReturnType<typeof shapes> | undefined;
 
 export interface Stance {
   /** the way they face: 0 is +z */
@@ -63,89 +24,56 @@ export interface Stance {
   tip?: number;
 }
 
+/** the colors a person has, in this order: shirt, skin, hair and hat */
+export const COLORS = 4;
+
 export class Weebles {
+  /** nothing in it is drawn; they're out of sight while it, or anything it's in, isn't visible */
   readonly group = new THREE.Group();
-  private parts: { body: THREE.InstancedMesh; head: THREE.InstancedMesh; hair: THREE.InstancedMesh; hat: THREE.InstancedMesh };
-  private hatted: boolean[];
-  /** each kind of outfit, and who wears it */
-  private outfits: { mesh: THREE.InstancedMesh; of: number[] }[];
+  /** how many are there: the first so many */
+  count: number;
+  /** where each stands, sixteen numbers apiece, and their colors; a hat less than 0 red is none at all */
+  readonly at: Float32Array;
+  readonly colors: Float32Array;
   private m = new THREE.Matrix4();
-  private none = new THREE.Matrix4().makeScale(0, 0, 0);
   private q = new THREE.Quaternion();
   private e = new THREE.Euler();
   private p = new THREE.Vector3();
   private s = new THREE.Vector3();
 
-  /** one for each shirt; place() each of them, then settle() */
-  constructor(shirts: THREE.ColorRepresentation[], seed: number, shadows: boolean, wears: (Outfit | undefined)[] = []) {
+  /** one for each shirt; place() each of them */
+  constructor(
+    shirts: THREE.ColorRepresentation[],
+    seed: number,
+    readonly wears: (Outfit | undefined)[] = [],
+  ) {
     const rand = rng(seed);
-    const mat = lively(new THREE.MeshLambertMaterial({ vertexColors: true }));
-    // each world throws its shapes away with everything else in it, so it gets copies
-    made ??= shapes();
-    const part = (g: THREE.BufferGeometry) => {
-      const mesh = new THREE.InstancedMesh(g.clone(), mat, shirts.length);
-      this.group.add(mesh);
-      return mesh;
-    };
-    this.parts = { body: part(made.body), head: part(made.head), hair: part(made.hair), hat: part(made.hat) };
-    this.parts.body.castShadow = this.parts.head.castShadow = shadows;
-    if (shadows) for (const m of [this.parts.hair, this.parts.hat]) fineShadow(m);
     const c = new THREE.Color();
-    this.hatted = shirts.map((shirt, i) => {
-      this.parts.body.setColorAt(i, c.set(shirt));
-      this.parts.head.setColorAt(i, c.set(pick(rand, SKINS)));
-      this.parts.hair.setColorAt(i, c.set(pick(rand, HAIR)));
-      this.parts.hat.setColorAt(i, c.set(pick(rand, HATS)));
+    this.count = shirts.length;
+    this.at = new Float32Array(shirts.length * 16);
+    this.colors = new Float32Array(shirts.length * COLORS * 3);
+    shirts.forEach((shirt, i) => {
+      [shirt, pick(rand, SKINS), pick(rand, HAIR), pick(rand, HATS)].forEach((x, k) => c.set(x).toArray(this.colors, (i * COLORS + k) * 3));
       const hat = rand() < HAT_SHARE;
-      return hat && !(wears[i] && hasHat(wears[i]));
+      const own = wears[i];
+      if (!hat || (own && hasHat(own))) this.colors[(i * COLORS + 3) * 3] = -1;
     });
-    this.outfits = [...new Set(wears)].flatMap((o) => {
-      if (!o) return [];
-      const of = wears.flatMap((w, i) => (w === o ? [i] : []));
-      const mesh = new THREE.InstancedMesh(outfit(o), mat, of.length);
-      this.group.add(mesh);
-      if (shadows) fineShadow(mesh);
-      return [{ mesh, of }];
-    });
-  }
-
-  /** how many are drawn: the first so many */
-  get count() {
-    return this.parts.body.count;
-  }
-  set count(n: number) {
-    for (const m of Object.values(this.parts)) m.count = n;
-    for (const { mesh, of } of this.outfits) mesh.count = of.filter((i) => i < n).length;
+    this.group.userData.weebles = this;
   }
 
   /** Stand person `i` with the bottom of the egg at x, y, z. */
   place(i: number, x: number, y: number, z: number, { ry, tall, roll = 0, tip = 0 }: Stance) {
     this.q.setFromEuler(this.e.set(tip, ry, roll, 'YXZ'));
-    this.m.compose(this.p.set(x, y, z), this.q, this.s.setScalar(tall));
-    const { body, head, hair, hat } = this.parts;
-    for (const mesh of [body, head, hair]) mesh.setMatrixAt(i, this.m);
-    hat.setMatrixAt(i, this.hatted[i] ? this.m : this.none);
-    for (const { mesh, of } of this.outfits) {
-      const at = of.indexOf(i);
-      if (at >= 0) mesh.setMatrixAt(at, this.m);
-    }
+    this.m.compose(this.p.set(x, y, z), this.q, this.s.setScalar(tall)).toArray(this.at, i * 16);
   }
 
-  private all() {
-    return [...Object.values(this.parts), ...this.outfits.map((o) => o.mesh)];
+  /** Person `i` isn't there, until placed. */
+  leave(i: number) {
+    this.at.fill(0, i * 16, i * 16 + 16);
   }
 
-  /** after placing some */
-  moved() {
-    for (const m of this.all()) m.instanceMatrix.needsUpdate = true;
-  }
-
-  /** after placing all: work out where they are, for skipping them when out of view. They may stray `room` meters from there. */
-  settle(room: number) {
-    const all = this.all();
-    this.parts.body.computeBoundingSphere();
-    const around = this.parts.body.boundingSphere!;
-    around.radius += room + TALL_M;
-    for (const m of all) m.boundingSphere = around.clone();
+  /** where the bottom of person `i` is */
+  feet(i: number, to = new THREE.Vector3()) {
+    return to.fromArray(this.at, i * 16 + 12);
   }
 }

@@ -17,6 +17,7 @@ import { buildPaths, pathsFor } from './paths';
 import { Stage, type StageBase } from './stage';
 import { EmberScene } from './ember/scene';
 import { canDrawEffects, Effects, lively, small, tagSmall } from './effects';
+import { Crowd } from './crowd';
 import { FarParts, FIRST_LAYER } from './farParts';
 import { avenueSpots, blocked, crowdZones, hidesLandmark, makeRoom, planLandmarks, POPLAR_R, SCENERY, type Placed } from './landmarkPlan';
 import { Landmarks } from './landmarks';
@@ -162,6 +163,7 @@ export class World {
   readonly scene = new THREE.Scene();
   private far: FarParts;
   readonly camera = new THREE.PerspectiveCamera(60, 1, NEAR_M, 6000);
+  private crowd = new Crowd(this.camera);
   terrain!: Terrain;
   private rider!: RiderModel;
   private ghost!: GhostModel;
@@ -383,6 +385,9 @@ export class World {
       this.show(this.emberScene.group);
       yield;
     }
+    this.crowd.build(!low);
+    this.show(this.crowd.group);
+    yield;
     progress(0.9, 'Getting the light right');
 
     this.rider = new RiderModel(opts.look);
@@ -409,6 +414,7 @@ export class World {
     for (const o of things) {
       this.scene.add(o);
       this.far.add(o);
+      this.crowd.take(o);
       this.sky.shadow?.fallOn(o);
       if (![this.rider?.group, this.ghost?.group, this.pacer?.group].includes(o as THREE.Group)) this.riderShadow.fallOn(o);
       if (this.shadow.sharp) tellSharp(o, true);
@@ -1052,6 +1058,7 @@ export class World {
     // how big something 1 m away has to be to cover a pixel
     const pixel = (2 * Math.tan((this.camera.fov * Math.PI) / 360)) / this.renderer.domElement.height;
     this.far.update(this.camera.position, pixel * LEAVE_OUT_PX[this.detail.quality]);
+    this.crowd.update(pixel);
     this.ghostUpdate(dt, s);
     const pacing = this.pacerUpdate(dt, s);
     this.wind.update(this.time);
@@ -1117,6 +1124,7 @@ export class World {
     this.finishCompiling();
     this.effects?.dispose();
     this.far.dispose();
+    this.crowd.dispose();
     this.sky?.dispose();
     this.reflections?.dispose();
     this.forest?.dispose();

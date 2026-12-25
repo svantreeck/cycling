@@ -87,7 +87,7 @@ export class Stage<O extends StageBase = StageOpts> {
   }
 
   people(list: Person[], seed: number) {
-    const f = new Folk(list, seed, !this.o.low);
+    const f = new Folk(list, seed);
     if (this.o.low) f.setLow();
     this.folk.push(f);
     this.group.add(f.group);

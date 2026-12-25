@@ -90,7 +90,7 @@ export class RiversideScene {
         else people.push(...stage(k, rand, spot));
       });
       if (!people.length) return;
-      const folk = new Folk(people, 900 + i, !o.low);
+      const folk = new Folk(people, 900 + i);
       this.folk.push(folk);
       this.group.add(folk.group);
     });

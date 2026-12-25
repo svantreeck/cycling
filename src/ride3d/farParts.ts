@@ -46,6 +46,12 @@ export function largestFirst(geos: THREE.BufferGeometry[]): { geos: THREE.Buffer
   return { geos: parts.map((p) => p.g), ends };
 }
 
+/** Where to stop drawing to leave out parts smaller than `size`; undefined to draw them all. */
+export function endFor(ends: Ends, size: number): number | undefined {
+  const step = Math.min(STEPS - 1, stepFor(size));
+  return step < 0 ? undefined : ends[step];
+}
+
 /** Parts have to look this many times as big as the smallest drawn to be worth drawing first, and nearer than this (m) */
 const BIG = 40;
 const FIRST_M = 400;
@@ -59,7 +65,7 @@ const solid = (o: THREE.Object3D) => {
 
 /** Everything in a scene that can be drawn without its smallest parts. */
 export class FarParts {
-  private all: { mesh: THREE.Mesh; ends: Ends; ball: THREE.Sphere; scale: number; count: number; first?: THREE.Mesh; roofs: THREE.Mesh[] }[] = [];
+  private all: { mesh: THREE.Mesh; ends: Ends; ball: THREE.Sphere; scale: number; count: number; first?: THREE.Mesh }[] = [];
   private at = new THREE.Vector3();
   // a little further off than the real thing, which then always passes for being in front
   private depths = [THREE.FrontSide, THREE.BackSide, THREE.DoubleSide].map((side) => new THREE.MeshBasicMaterial({ colorWrite: false, fog: false, side, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 4 }));
@@ -87,9 +93,7 @@ export class FarParts {
     });
     for (const mesh of found) {
       const hides = this.hides && solid(mesh);
-      // what covers its roofs and walls are meshes of their own
-      const roofs = hides ? (mesh.children.filter(solid) as THREE.Mesh[]).map((r) => this.firstOf(r)) : [];
-      this.all.push({ mesh, ends: mesh.userData.ends as Ends, ball: mesh.geometry.boundingSphere!, scale: 1, count: mesh.geometry.getAttribute('position').count, first: hides ? this.firstOf(mesh) : undefined, roofs });
+      this.all.push({ mesh, ends: mesh.userData.ends as Ends, ball: mesh.geometry.boundingSphere!, scale: 1, count: mesh.geometry.getAttribute('position').count, first: hides ? this.firstOf(mesh) : undefined });
     }
     o.updateMatrixWorld();
     for (const a of this.all) a.scale = a.mesh.matrixWorld.getMaxScaleOnAxis();
@@ -97,19 +101,15 @@ export class FarParts {
 
   /** Leave out what looks smaller than `least`: a size (m) for each meter it's away. */
   update(from: THREE.Vector3, least: number) {
-    for (const { mesh, ends, ball, scale, count, first, roofs } of this.all) {
+    for (const { mesh, ends, ball, scale, count, first } of this.all) {
       const away = Math.max(0, this.at.copy(ball.center).applyMatrix4(mesh.matrixWorld).distanceTo(from) - ball.radius * scale);
-      const upTo = (size: number) => {
-        const step = Math.min(STEPS - 1, stepFor(size / scale));
-        return step < 0 ? count : ends[step];
-      };
+      const upTo = (size: number) => endFor(ends, size / scale) ?? count;
       mesh.geometry.setDrawRange(0, upTo(away * least));
       if (!first) continue;
       // up close, whatever is as big as it would have to be a few meters away
       const big = away < FIRST_M ? upTo(Math.max(away, 10) * least * BIG) : 0;
       first.geometry.setDrawRange(0, big);
       first.visible = big > 0;
-      for (const r of roofs) r.visible = big > 0;
     }
   }
 

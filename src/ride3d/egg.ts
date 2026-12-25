@@ -13,13 +13,13 @@ export const reach = (y: number) => {
   return WIDE * Math.sqrt(Math.max(0, 1 - u * u));
 };
 
-/** The part of the egg from `from` to `to`, `grow` times as wide, smooth all over. `turn` is where it starts and how far round it goes, from the front (+z). */
-export function slice(from: number, to: number, rings: number, grow = 1, turn: [number, number] = [0, Math.PI * 2]) {
+/** The part of the egg from `from` to `to`, `grow` times as wide, smooth all over. `turn` is where it starts and how far round it goes, from the front (+z), and `sides` how many it would have all the way round. */
+export function slice(from: number, to: number, rings: number, grow = 1, turn: [number, number] = [0, Math.PI * 2], sides = 14) {
   const pts = Array.from({ length: rings + 1 }, (_, i) => {
     const y = from + ((to - from) * i) / rings;
     return new THREE.Vector2(reach(y) * grow, y);
   });
-  const g = new THREE.LatheGeometry(pts, Math.max(3, Math.round((14 * turn[1]) / (Math.PI * 2))), ...turn);
+  const g = new THREE.LatheGeometry(pts, Math.max(3, Math.round((sides * turn[1]) / (Math.PI * 2))), ...turn);
   const [pos, nor] = [g.getAttribute('position'), g.getAttribute('normal')];
   const n = new THREE.Vector3();
   for (let i = 0; i < pos.count; i++) {

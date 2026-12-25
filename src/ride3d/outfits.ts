@@ -1,6 +1,7 @@
 /** What people wear and carry for their work, so you can tell a priest from a lumberjack. Drawn over the egg (egg.ts), one unit tall and facing +z. */
 import * as THREE from 'three';
 import { NECK, reach, slice } from './egg';
+import type { Ends } from './farParts';
 import { BLOB, CONE4, cyl, CYL12, CYL8, Kit, ROCK, SLAB, type Col } from './kit';
 
 const at = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
@@ -154,14 +155,10 @@ export const OUTFITS = Object.keys(drawn) as Outfit[];
 const BARE: Outfit[] = ['hiker'];
 export const hasHat = (o: Outfit) => !BARE.includes(o);
 
-const made = new Map<Outfit, THREE.BufferGeometry>();
-/** its shape, a copy of its own */
+/** its shape, and where to stop drawing it to leave out the smallest parts (farParts.ts) */
 export function outfit(o: Outfit) {
-  let g = made.get(o);
-  if (!g) {
-    const k = new Kit();
-    drawn[o](k);
-    made.set(o, (g = k.build(new THREE.Material())!.geometry));
-  }
-  return g.clone();
+  const k = new Kit();
+  drawn[o](k);
+  const { geometry, userData } = k.build(new THREE.Material())!;
+  return { geometry, ends: userData.ends as Ends };
 }

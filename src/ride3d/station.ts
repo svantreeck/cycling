@@ -95,7 +95,7 @@ export class Station {
     this.buildHouse();
     this.buildSignalBox();
     this.buildWaterTower();
-    this.folk = new Folk(this.waiting(), 77, !o.low);
+    this.folk = new Folk(this.waiting(), 77);
     if (o.low) this.folk.setLow();
     this.group.add(this.folk.group);
     this.buildPoles();
