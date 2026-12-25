@@ -1,5 +1,6 @@
 import { vi } from 'vitest';
 import type { TrainerSample } from '../ble/trainer';
+import { suggestToday } from '../game/coach';
 import { getRoute } from '../game/routes';
 import { SEGMENT_KINDS } from '../game/segments';
 
@@ -115,5 +116,24 @@ describe('riding a route', () => {
     expect(after.segments[peak.id].count).toBe(1);
     expect(after.levels).toEqual(before.levels);
     expect(after.rides).toEqual(before.rides);
+  });
+
+  it("on the coach's mountain day, A rides from the start picked in the world, and the mountain by itself otherwise", () => {
+    const { profile, setRoute, setTripStart, dismissSummary, controllerAction, endRide } = useGame.getState();
+    dismissSummary();
+    // three easy rides, the last two days ago: rested, and due a hard day
+    const easy = (days: number) => ({ ...profile.rides[0], id: `easy${days}`, startedAt: Date.now() - days * 86400000, durationSec: 2700, zoneSec: [0, 2700, 0, 0, 0, 0, 0], tss: 30, simulated: false, route: undefined, challenges: [], feel: 'right' as const });
+    useGame.setState({ celebrations: [], profile: { ...profile, rides: [easy(9), easy(6), easy(2)], ftpHistory: [{ at: Date.now() - 20 * 86400000, ftp: profile.ftp }] } });
+    expect(suggestToday(useGame.getState().profile).free).toMatchObject({ routeId: 'emberwood', leads: true });
+    setRoute('world');
+    setTripStart('valley');
+    controllerAction('select');
+    expect(useGame.getState().ride).toMatchObject({ routeId: 'world', trip: { start: 'valley' } });
+    endRide();
+    dismissSummary();
+    useGame.setState({ celebrations: [] });
+    setRoute('lake');
+    controllerAction('select');
+    expect(useGame.getState().ride?.routeId).toBe('emberwood');
   });
 });

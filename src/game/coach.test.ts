@@ -19,6 +19,7 @@ import {
   type TrainingPlan,
 } from './coach';
 import { getRoute, segmentsOf } from './routes';
+import { worldId } from './world/roads';
 import { leadingFreeRide } from './todayBonus';
 
 const WED = new Date(2026, 10, 18, 12).getTime(); // Wednesday
@@ -448,6 +449,12 @@ describe('riding free', () => {
     expect(free(tested([...easyWeek(WED), climbed(WED, 4)]))).toBeUndefined();
     expect(free(tested([...easyWeek(WED), climbed(WED, 7)]))?.leads).toBe(true);
     expect(free(tested([...easyWeek(WED), { ...climbed(WED, 4), simulated: true }]))?.leads).toBe(true);
+  });
+
+  it('counts the mountain ridden in the world, and not the other climbs there', () => {
+    const inWorld = (id: string): RideLog => ({ ...ride(WED, 4), route: { id: 'world', segments: [{ id: worldId(id), kind: 'climb', sec: 1500 }] } });
+    expect(free(tested([...easyWeek(WED), inWorld(segmentsOf(mountain, 'climb')[0].id)]))).toBeUndefined();
+    expect(free(tested([...easyWeek(WED), inWorld(segmentsOf(getRoute('lake'), 'climb')[0].id)]))?.leads).toBe(true);
   });
 
   it('offers the flats, kept easy, on an easy day', () => {

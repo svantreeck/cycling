@@ -3,6 +3,7 @@ import { coachInsights, isCadenceInsight, rideFeel, TIRED_FORM, type Insight } f
 import type { RideMetrics } from './rideMetrics';
 import { getRoute, routeName, segmentsOf, type LandId, type RouteId } from './routes';
 import type { SegmentKind } from './segments';
+import { worldId } from './world/roads';
 import { ZONES } from './zones';
 
 /**
@@ -462,15 +463,17 @@ function freeRide(p: CoachProfile, s: Suggestion, now: number): FreeRide | undef
   const today = dayIndex(now);
   const minutesToday = p.plan ? p.plan.minutesByDay[weekday(today)] : WEEKDAY_MAX_MIN;
   const { form, formLabel } = trainingLoad(p.rides, now);
-  const climbed = p.rides.some((r) => !r.simulated && dayIndex(r.startedAt) > today - 7 && r.route?.id === MOUNTAIN && r.route.segments.some((x) => x.kind === 'climb'));
+  const route = getRoute(MOUNTAIN);
+  const [climb] = segmentsOf(route, 'climb');
+  // up the same climb in the world counts too
+  const upTheMountain = (r: NonNullable<RideLog['route']>) => (r.id === MOUNTAIN ? r.segments.some((x) => x.kind === 'climb') : r.segments.some((x) => x.id === worldId(climb.id)));
+  const climbed = p.rides.some((r) => !r.simulated && dayIndex(r.startedAt) > today - 7 && r.route && upTheMountain(r.route));
   const last = [...p.rides].sort((a, b) => a.startedAt - b.startedAt).at(-1)!;
   if (climbed || minutesToday < MOUNTAIN_MIN || form < TIRED_FORM || rideFeel(last) === 'hard') return undefined;
   if (p.plan && blockInfo(p.plan, now).recovery) return undefined;
   // the last week before an event is for shorter rides
   const toEvent = daysToEvent(p.plan, now);
   if (toEvent != null && toEvent > 0 && toEvent <= TAPER_DAYS) return undefined;
-  const route = getRoute(MOUNTAIN);
-  const [climb] = segmentsOf(route, 'climb');
   return {
     routeId: MOUNTAIN,
     leads: true,
