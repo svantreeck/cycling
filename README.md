@@ -140,8 +140,8 @@ recorded once and played back every frame, so it costs next to nothing. A few th
   through a list. The world is four routes big.
 - **Changes to three.js itself** belong in `renderer.ts`, so there's one place to look when it's updated.
 
-`everyRoute.test.ts` builds and draws every route on a pretend graphics card, and fails if a shader can't be written or
-something recorded moves after all. `written(...)` gives a test the shaders of a single material. To look around a route
+`everyRoute.test.ts` builds and draws every route on a pretend graphics card, and fails if a shader can't be written,
+something recorded moves after all, or anything stands on a road. `written(...)` gives a test the shaders of a single material. To look around a route
 with `npm run dev` running, open `/route-check.html?route=lake&quality=ultra&d=450`; add `&gl` to draw it with WebGL 2.
 
 All four routes joined up, with junctions (`src/game/world/`), is a beta: open the app once with `?world` to be offered
