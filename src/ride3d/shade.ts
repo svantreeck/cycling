@@ -103,7 +103,7 @@ export class Shade {
   /** `scene` is what it's worked out from, with its depth */
   constructor(scene: THREE.RenderTarget) {
     // what's looked at from all round, and so mostly waited for, has only one small number for each spot
-    this.facing.textures[1].format = THREE.RedFormat;
+    for (const t of [this.facing.textures[1], this.rough.texture, this.smooth.texture]) t.format = THREE.RedFormat;
     this.look = texture(scene.texture);
     this.depth = texture(scene.depthTexture!);
     const step = (node: Val) => Object.assign(passMaterial(), { fragmentNode: node });
