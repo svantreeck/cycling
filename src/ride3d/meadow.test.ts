@@ -12,32 +12,60 @@ describe('crisp', () => {
 });
 
 describe('meadow', () => {
-  const tufts = (m: Meadow) => m.group.children.reduce((n, g) => n + (g.children[0] as THREE.InstancedMesh).count, 0);
+  type Kind = 0 | 1 | 2 | 3;
+  /** where all there is of a kind stands: grass, flowers, leaves, pebbles */
+  const standing = (m: Meadow, kind: Kind) => {
+    const mesh = m.group.children[kind] as THREE.InstancedMesh;
+    const at = new THREE.Matrix4();
+    return Array.from({ length: mesh.count }, (_, i) => (mesh.getMatrixAt(i, at), at.elements.slice())).filter((e) => e[5]).map((e) => ({ x: e[12], z: e[14] }));
+  };
+  const at = (d: number) => ({ x: 0, z: d });
 
   it('grows nothing on the road, or where the ground says not to', () => {
     const asked: number[] = [];
-    const m = new Meadow({ id: 'valley', lengthM: 1000, ground: (d, l) => (asked.push(Math.abs(l)), d < 500 ? new THREE.Vector3(l, 0, d) : null) });
+    const m = new Meadow({ id: 'valley', lengthM: 1000, at, ground: (d, l) => (asked.push(Math.abs(l)), d < 500 ? new THREE.Vector3(l, 0, d) : null) });
+    m.update(0, 500);
     expect(Math.min(...asked)).toBeGreaterThan(4);
-    expect(tufts(m)).toBeGreaterThan(1500);
-    expect(tufts(m)).toBeLessThan(asked.length * 0.6);
+    const tufts = standing(m, 0);
+    expect(tufts.length).toBeGreaterThan(1000);
+    expect(tufts.every((t) => t.z < 500)).toBe(true);
   });
 
-  it('draws only the pieces near the camera', () => {
-    const m = new Meadow({ id: 'rolling', lengthM: 5000, ground: (d, l) => new THREE.Vector3(l, 0, d) });
-    m.update(0, 2500);
-    const shown = m.group.children.filter((g) => g.visible).length;
-    expect(shown).toBeGreaterThan(4);
-    expect(shown).toBeLessThan(9);
+  const long = () => new Meadow({ id: 'rolling', lengthM: 20_000, at, ground: (d, l) => new THREE.Vector3(l, 0, d) });
+
+  it('has grass wherever you can see it, however far you ride, and little anywhere else', () => {
+    const m = long();
+    m.update(0, 300);
+    // 10 m/s, 60 times a second
+    for (let z = 300; z < 1500; z += 10 / 60) m.update(0, z);
+    // what's still to be planted then is a frame or two's work
+    for (let i = 0; i < 400; i++) m.update(0, 1500);
+    const zs = standing(m, 0).map((t) => t.z);
+    for (let z = 1200; z < 1800; z += 25) expect(zs.filter((t) => Math.abs(t - z) < 25).length).toBeGreaterThan(100);
+    expect(Math.min(...zs)).toBeGreaterThan(1500 - 600);
+    expect(Math.max(...zs)).toBeLessThan(1500 + 600);
+    const low = standing(m, 3).map((t) => t.z);
+    expect(Math.max(...low) - Math.min(...low)).toBeLessThan(600);
+  });
+
+  it('is all there at once when you start, or are put somewhere else, and always the same', () => {
+    const [m, other] = [long(), long()];
+    m.update(0, 0);
+    m.update(0, 9000);
+    other.update(0, 9000);
+    const sorted = (x: Meadow) => standing(x, 0).map((t) => t.z).sort((a, b) => a - b);
+    expect(sorted(m).length).toBeGreaterThan(3000);
+    expect(sorted(m)).toEqual(sorted(other));
   });
 
   it('thins out up an alpine climb, flowers first, with none on the top', () => {
-    const m = new Meadow({ id: 'emberwood', lengthM: 1000, ground: (d, l) => new THREE.Vector3(l, d / 1000, d), climbed: (y) => y });
-    const count = (i: number) => m.group.children.map((g) => (g.children[i] as THREE.InstancedMesh).count);
-    const [grass, flowers] = [count(0), count(1)];
-    expect(grass[7]).toBeLessThan(grass[2] * 0.7);
-    expect(grass[7]).toBeGreaterThan(20);
-    expect(grass[9] ?? 0).toBeLessThan(25);
-    expect(flowers[2]).toBeGreaterThan(50);
-    expect(flowers[7]).toBe(0);
+    const m = new Meadow({ id: 'emberwood', lengthM: 1000, at, ground: (d, l) => new THREE.Vector3(l, d / 1000, d), climbed: (y) => y });
+    const count = (kind: Kind, i: number) => standing(m, kind).filter((t) => Math.floor(t.z / 100) === i).length;
+    m.update(0, 500);
+    expect(count(0, 7)).toBeLessThan(count(0, 2) * 0.7);
+    expect(count(0, 7)).toBeGreaterThan(20);
+    expect(count(0, 9)).toBeLessThan(25);
+    expect(count(1, 2)).toBeGreaterThan(50);
+    expect(count(1, 7)).toBe(0);
   });
 });

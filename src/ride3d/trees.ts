@@ -337,8 +337,8 @@ interface Lot {
   trees: Tree[];
   /** what they all fit in */
   ball: THREE.Sphere;
-  /** where their shadow ends (shadowEnd) */
-  shadow: THREE.Vector3 | null;
+  /** where their shadow ends (shadowEnd), once you've been near */
+  shadow?: THREE.Vector3 | null;
   seen: boolean;
 }
 
@@ -429,7 +429,7 @@ export class Forest {
   private fullM: number;
 
   /** `light`: the way to the sun, 1 long, and the land shadows fall on, if there are any. The full trees sway in the wind, if there is one. */
-  constructor(specs: TreeSpec[], low: boolean, light?: { sun: THREE.Vector3; ground: (x: number, z: number) => number }, wind?: Wind) {
+  constructor(specs: TreeSpec[], low: boolean, private light?: { sun: THREE.Vector3; ground: (x: number, z: number) => number }, wind?: Wind) {
     this.fullM = low ? FULL_LOW_M : FULL_M;
     const trees: Tree[] = [];
     const mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
@@ -467,8 +467,8 @@ export class Forest {
         });
       });
     }
-    this.lots = bySquare(trees, LOT_M).map((mine) => ({ trees: mine, ball: ballRound(mine), shadow: null, seen: false }));
-    if (light && !low) for (const lot of this.lots) lot.shadow = shadowEnd(lot.ball, light.sun, light.ground);
+    this.lots = bySquare(trees, LOT_M).map((mine) => ({ trees: mine, ball: ballRound(mine), seen: false }));
+    if (low) this.light = undefined;
   }
 
   /**
@@ -482,7 +482,8 @@ export class Forest {
     this.view.look(camera, level);
     for (const lot of this.lots) {
       const away = lot.ball.center.distanceTo(camera.position) - lot.ball.radius;
-      const seen = away < hazeM && this.view.sees(lot.ball, away < this.fullM ? lot.shadow : null);
+      if (away < this.fullM && lot.shadow === undefined) lot.shadow = this.light ? shadowEnd(lot.ball, this.light.sun, this.light.ground) : null;
+      const seen = away < hazeM && this.view.sees(lot.ball, away < this.fullM ? lot.shadow! : null);
       if (seen === lot.seen && !(seen && moved)) continue;
       lot.seen = seen;
       for (const t of lot.trees) {
@@ -498,6 +499,7 @@ export class Forest {
   /** Fewer full trees, when a slow device drops to low graphics. */
   setLow() {
     this.fullM = FULL_LOW_M;
+    this.light = undefined;
     for (const lot of this.lots) lot.shadow = null;
     this.seenFrom = null;
   }

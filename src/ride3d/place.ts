@@ -24,6 +24,7 @@ import { FIND_R, planRoadside, RUN_L, type RoadsidePlan, type Zone } from './roa
 import { asphalt, wornPaint } from './asphalt';
 import type { Cover } from './ground';
 import { Meadow } from './meadow';
+import { Near } from './near';
 import { asLight } from './lights';
 import { inStation, RAIL_OFF_M } from './rail';
 import { Railway } from './railway';
@@ -74,6 +75,10 @@ export interface PlaceOpts {
   show: (...things: THREE.Object3D[]) => void;
 }
 
+/** no tree's branches reach further than this (m) */
+const REACH_M = 14;
+/** the most room anything asks for beside a landmark (m) */
+const ROOM_M = 12;
 /** things that move are drawn from afar if they're this big (m, from the middle) */
 const LARGE_M = 6;
 /** a waystone's light shines through the haze, this far (m) */
@@ -86,7 +91,7 @@ export class Place {
   private away: THREE.Object3D[] = [];
   private crowds: [number, number][];
   /** all the landmarks anywhere near */
-  private standing: Placed[];
+  private standing: Near<Placed>;
   /** how much of whatever is strewn along a road it gets: less on a short one */
   private share: number;
   private landmarks!: Landmarks;
@@ -111,7 +116,7 @@ export class Place {
 
   constructor(readonly o: PlaceOpts) {
     this.crowds = crowdZones(o.route);
-    this.standing = [...o.plan, ...(o.others ?? [])];
+    this.standing = new Near((p) => p.r + ROOM_M, [...o.plan, ...(o.others ?? [])]);
     this.share = o.route.link ? o.route.lengthM / FULL_M : 1;
     this.alpine = CHARACTER[o.route.land].alpine;
   }
@@ -168,7 +173,7 @@ export class Place {
 
   /** what moves by itself, too often to be recorded with the rest */
   get living(): (THREE.Object3D | undefined)[] {
-    return [this.forest.group, ...this.beacons.map((b) => b.gem)];
+    return [this.forest.group, this.meadow?.group, ...this.beacons.map((b) => b.gem)];
   }
   /** too small to matter in the water's reflection */
   get tiny(): (THREE.Object3D | undefined)[] {
@@ -280,6 +285,15 @@ export class Place {
    * another at d: not at all (0), its edge is on the other road (1), or it's near enough for the grass between to be paved (2).
    */
   private joins(d: number, sgn: number): 0 | 1 | 2 {
+    if (!this.o.roadColor) return 0;
+    const key = d * sgn + (sgn > 0 ? 0 : -0.5);
+    let how = this.joined.get(key);
+    if (how === undefined) this.joined.set(key, (how = this.joining(d, sgn)));
+    return how;
+  }
+  private joined = new Map<number, 0 | 1 | 2>();
+
+  private joining(d: number, sgn: number): 0 | 1 | 2 {
     const { terrain } = this.o;
     const edge = this.side(d, sgn * ROAD_HALF);
     const off = terrain.offOthers(edge.x, edge.z);
@@ -419,7 +433,7 @@ export class Place {
       if (!tr.clearOfRoad(p.x, p.z, ROAD_HALF + 0.5) || this.inCrowd(d, l) || inField(this.fields, d, l, 0.4)) return null;
       if (Math.abs(l) < 6 && onCrosswalk(this.o.route, d, 0.4)) return null;
       if (tr.lake?.noGrass(p.x, p.z) || tr.ember?.isKept(p.x, p.z) || tr.taken(p.x, p.z) || onPath(this.paths, p.x, p.z)) return null;
-      if (blocked(this.standing, p.x, p.z) || (tr.rail?.nearest(p.x, p.z)?.dist ?? Infinity) < 9) return null;
+      if (blocked(this.standing.at(p.x, p.z), p.x, p.z) || (tr.rail?.nearest(p.x, p.z)?.dist ?? Infinity) < 9) return null;
       if ((tr.water(p.x, p.z)?.edge ?? Infinity) < 2.2) return null;
       // on the shoulder, or the ground where that's higher
       const y = gridHeightAt(this.o.grid, p.x, p.z);
@@ -428,7 +442,7 @@ export class Place {
       p.y = out < 1 && !this.onBridge(d, 5) ? Math.max(y, p.y + (tr.heightAt(edge.x, edge.z) - 0.25 - p.y) * out) : y;
       return p;
     };
-    this.meadow = new Meadow({ id: this.o.route.land, lengthM: this.o.route.lengthM, ground, climbed: this.alpine ? (y) => this.climbed(y) : undefined, wind: this.o.wind });
+    this.meadow = new Meadow({ id: this.o.route.land, lengthM: this.o.route.lengthM, at: (d) => routeAt(this.o.route, d), ground, climbed: this.alpine ? (y) => this.climbed(y) : undefined, wind: this.o.wind });
     this.o.show(this.meadow.group);
   }
 
@@ -472,7 +486,7 @@ export class Place {
     const { terrain: tr, route: r } = this.o;
     const { x, z } = this.side(d, l);
     if (!tr.clearOfRoad(x, z, Math.min(Math.abs(l), 9) - 0.6) || tr.isZigzag(x, z)) return false;
-    if (blocked(this.standing, x, z, margin) || tr.taken(x, z, margin) || this.crowds.some(([a, b]) => within(r, d, a - 12, b + 12))) return false;
+    if (blocked(this.standing.at(x, z), x, z, margin) || tr.taken(x, z, margin) || this.crowds.some(([a, b]) => within(r, d, a - 12, b + 12))) return false;
     if (sceneryOf(r).avenues.some(([a, b]) => d > a - 12 && d < b + 12) || gatesFor(r).some((g) => Math.abs(lapPos(r, d - g.d + 40) - 40) < 8)) return false;
     if ((tr.rail?.nearest(x, z)?.dist ?? Infinity) < 12 + margin || (tr.water(x, z)?.edge ?? Infinity) < 2.5 + margin) return false;
     if (tr.river && tr.river.bridgeDist(x, z) < 26) return false;
@@ -489,7 +503,7 @@ export class Place {
     // on a loop, or round a bend, it may be nearer another stretch of the road
     if (tr.nearest(x, z).dist < Math.abs(l) - 1.5 || tr.isZigzag(x, z) || (this.alpine && this.zoneAt(d))) return false;
     if (this.boathouses.some((b) => Math.hypot(b.x - x, b.z - z) < BOATHOUSE_R + 3) || onPath(this.paths, x, z, 1)) return false;
-    if (blocked(this.standing, x, z, 3) || tr.taken(x, z, 4) || sceneryOf(r).avenues.some(([a, b]) => d > a - 20 && d < b + 20)) return false;
+    if (blocked(this.standing.at(x, z), x, z, 3) || tr.taken(x, z, 4) || sceneryOf(r).avenues.some(([a, b]) => d > a - 20 && d < b + 20)) return false;
     if ((tr.rail?.nearest(x, z)?.dist ?? Infinity) < 13 || (tr.water(x, z)?.edge ?? Infinity) < 6) return false;
     if (tr.river && tr.river.bridgeDist(x, z) < 40) return false;
     if (tr.lake && (tr.lake.noGrass(x, z) || tr.lake.town(x, z) < 20 || tr.lake.isResort(x, z, 14))) return false;
@@ -550,7 +564,7 @@ export class Place {
       const w = canopy(wood.kind, h, girth);
       // keep the whole canopy off the road (and on a loop, off every stretch of it, not just the one it was placed by)
       if (!tr.clearOfRoad(x, z, ROAD_HALF + 1 + w)) return;
-      if (blocked(this.standing, x, z, w + 2) || this.inCrowd(d, l - Math.sign(l) * w)) return;
+      if (blocked(this.standing.at(x, z), x, z, w + 2) || this.inCrowd(d, l - Math.sign(l) * w)) return;
       const color = new THREE.Color(wood.colors[Math.floor(rand() ** 1.4 * wood.colors.length)]);
       color.lerp(snow, snowiness(up) * 0.7);
       thicket.add(x, z, w, pointed);
@@ -595,7 +609,8 @@ export class Place {
       ...this.alongRoad.runs.flatMap((o) => Array.from({ length: Math.ceil((o.to - o.from) / 1.5) + 1 }, (_, i) => ({ ...this.side(Math.min(o.to, o.from + i * 1.5), o.side * RUN_L), r: 0.6 }))),
       ...this.alongRoad.finds.map((o) => ({ ...this.side(o.d, o.l), r: FIND_R })),
     ];
-    const rows = avenueRows(r).map(({ d, l }) => this.side(d, l));
+    const rows = new Near(() => REACH_M + POPLAR_R, avenueRows(r).map(({ d, l }) => this.side(d, l)), 16);
+    const [cropsBy, keptBy] = [new Near(() => 3 + REACH_M, crops, 16), new Near((o: { x: number; z: number; r: number }) => o.r + REACH_M, kept, 16)];
     const inWay = (t: TreeSpec) => {
       const w = isEvergreen(t.kind) ? canopy(t.kind, t.h, t.girth) * 0.8 : 0.7;
       if (this.boathouses.some((b) => Math.hypot(b.x - t.x, b.z - t.z) < BOATHOUSE_R + w) || onPath(this.paths, t.x, t.z, w)) return true;
@@ -603,11 +618,11 @@ export class Place {
       if (tr.river && onRiverside(tr.river, this.riverside, t.x, t.z, canopy(t.kind, t.h, t.girth))) return true;
       const out = tr.nearest(t.x, t.z).dist;
       const reach = canopy(t.kind, t.h, t.girth) + POPLAR_R + 0.4;
-      if (out < 9 + reach && rows.some((o) => (o.x - t.x) ** 2 + (o.z - t.z) ** 2 < reach ** 2)) return true;
-      if (out < 70 && crops.some((o) => (o.x - t.x) ** 2 + (o.z - t.z) ** 2 < (3 + w) ** 2)) return true;
-      return out < 18 && kept.some((o) => (o.x - t.x) ** 2 + (o.z - t.z) ** 2 < (o.r + w) ** 2);
+      if (out < 9 + reach && rows.at(t.x, t.z).some((o) => (o.x - t.x) ** 2 + (o.z - t.z) ** 2 < reach ** 2)) return true;
+      if (out < 70 && cropsBy.at(t.x, t.z).some((o) => (o.x - t.x) ** 2 + (o.z - t.z) ** 2 < (3 + w) ** 2)) return true;
+      return out < 18 && keptBy.at(t.x, t.z).some((o) => (o.x - t.x) ** 2 + (o.z - t.z) ** 2 < (o.r + w) ** 2);
     };
-    this.forest = new Forest(trees.filter((t) => !inWay(t)), this.o.low, { sun: this.o.sunDir, ground: (x, z) => tr.heightAt(x, z) }, this.o.low ? undefined : this.o.wind);
+    this.forest = new Forest(trees.filter((t) => !inWay(t)), this.o.low, { sun: this.o.sunDir, ground: (x, z) => gridHeightAt(this.o.grid, x, z) }, this.o.low ? undefined : this.o.wind);
     this.o.show(this.forest.group);
     yield;
 
@@ -623,7 +638,7 @@ export class Place {
       const p = this.side(d, l);
       const s = 0.4 + rand() ** 2 * 3;
       if (!tr.clearOfRoad(p.x, p.z, 5 + s)) continue;
-      if (!tr.mine(p.x, p.z) || tr.taken(p.x, p.z, s) || blocked(this.standing, p.x, p.z, s + 1) || this.inCrowd(d, l - Math.sign(l) * s)) continue;
+      if (!tr.mine(p.x, p.z) || tr.taken(p.x, p.z, s) || blocked(this.standing.at(p.x, p.z), p.x, p.z, s + 1) || this.inCrowd(d, l - Math.sign(l) * s)) continue;
       q.setFromEuler(new THREE.Euler(rand() * 3, rand() * 3, rand() * 3));
       if ((tr.rail?.nearest(p.x, p.z)?.dist ?? Infinity) < 11 + s) continue;
       if ((tr.water(p.x, p.z)?.edge ?? Infinity) < s) continue;

@@ -31,43 +31,46 @@ const pick = (i: number, j: number, n: number) => {
 export class Moraine {
   /** how high its other hills are, 1 as elsewhere */
   readonly hills = HILLS_SHARE;
-  private cells = new Map<string, Drumlin>();
+  /** the ones that may reach into a cell */
+  private around = new Map<number, Drumlin[]>();
   private c = Math.cos(ICE_WAY);
   private s = Math.sin(ICE_WAY);
 
   private drumlin(i: number, j: number): Drumlin {
-    const key = `${i},${j}`;
-    let d = this.cells.get(key);
-    if (!d) {
-      const at = (n: number) => pick(i, j, n);
-      // every other row starts half a cell on, so they don't stand in ranks
-      d = {
-        u: (i + 0.5 + (j % 2 ? 0.5 : 0) + (at(1) - 0.5) * 0.4) * CELL_L,
-        v: (j + 0.5 + (at(2) - 0.5) * 0.4) * CELL_W,
-        l: 170 + at(3) * 110,
-        w: 65 + at(4) * 40,
-        h: 9 + at(5) ** 1.5 * 13,
-      };
-      this.cells.set(key, d);
+    const at = (n: number) => pick(i, j, n);
+    // every other row starts half a cell on, so they don't stand in ranks
+    return {
+      u: (i + 0.5 + (j % 2 ? 0.5 : 0) + (at(1) - 0.5) * 0.4) * CELL_L,
+      v: (j + 0.5 + (at(2) - 0.5) * 0.4) * CELL_W,
+      l: 170 + at(3) * 110,
+      w: 65 + at(4) * 40,
+      h: 9 + at(5) ** 1.5 * 13,
+    };
+  }
+
+  private near(ci: number, cj: number) {
+    const key = (ci + 5000) * 10007 + cj + 5000;
+    let all = this.around.get(key);
+    if (!all) {
+      all = [];
+      for (let j = cj - 1; j <= cj + 1; j++) for (let i = ci - 2; i <= ci + 1; i++) all.push(this.drumlin(i, j));
+      this.around.set(key, all);
     }
-    return d;
+    return all;
   }
 
   /** how far the drumlins raise the ground at a point (m) */
   drumlins(x: number, z: number) {
     const u = x * this.c + z * this.s;
     const v = -x * this.s + z * this.c;
-    const [ci, cj] = [Math.floor(u / CELL_L), Math.floor(v / CELL_W)];
     let sum = 0;
-    for (let j = cj - 1; j <= cj + 1; j++)
-      for (let i = ci - 2; i <= ci + 1; i++) {
-        const d = this.drumlin(i, j);
-        const along = (u - d.u) / d.l;
-        // blunt where the ice met it, and drawn out behind
-        const a = along < 0 ? along * 1.45 : along;
-        const r = a * a + ((v - d.v) / d.w) ** 2;
-        if (r < 1) sum += d.h * (1 - r) ** 2;
-      }
+    for (const d of this.near(Math.floor(u / CELL_L), Math.floor(v / CELL_W))) {
+      const along = (u - d.u) / d.l;
+      // blunt where the ice met it, and drawn out behind
+      const a = along < 0 ? along * 1.45 : along;
+      const r = a * a + ((v - d.v) / d.w) ** 2;
+      if (r < 1) sum += d.h * (1 - r) ** 2;
+    }
     return sum;
   }
 }

@@ -9,6 +9,7 @@ import { ROUTE_DEFS, routeAt, type LandId, type Route } from '../game/routes';
 import { emberFor, type EmberLand } from './ember/land';
 import { FALLS_HALF_M, lakeFor, type LakeLand } from './lake/land';
 import { moraineFor, type Moraine } from './moraine';
+import { Near } from './near';
 import { railFor, type Rail } from './rail';
 import { riverFor, type River, type Water } from './river';
 import { finish, type Steps } from './steps';
@@ -121,7 +122,7 @@ export class Terrain {
   readonly plainY: number;
   private hash = new Map<number, number[]>();
   /** the road's points in a cell and the three around it each way, worked out when first asked for */
-  private around = new Map<number, number[]>();
+  private around = new Map<number, Int32Array>();
   /** the last answer of nearest(): the ground asks about the same spot several times over */
   private last = { x: NaN, z: NaN, near: { dist: 0, roadY: 0 } as Nearest };
   private cw: number;
@@ -135,8 +136,8 @@ export class Terrain {
   private ys: Float32Array;
   private zs: Float32Array;
   private starts: number[] = [];
-  private basins: Basin[] = [];
-  private terraces: Terrace[] = [];
+  private basins = new Near<Basin>((b) => b.r + Math.max(b.bank, VIEW_M));
+  private terraces = new Near<Terrace>((t) => t.r + TERRACE_EASE_M);
   /** the route's railway, if it has one */
   readonly rail: Rail | null;
   /** where it stands on arches, by distance along it */
@@ -298,8 +299,9 @@ export class Terrain {
     const key = this.key(cx, cz);
     let list = this.around.get(key);
     if (!list) {
-      list = [];
-      for (let dz = -3; dz <= 3; dz++) for (let dx = -3; dx <= 3; dx++) for (const k of this.hash.get(this.key(cx + dx, cz + dz)) ?? []) list.push(k);
+      const all: number[] = [];
+      for (let dz = -3; dz <= 3; dz++) for (let dx = -3; dx <= 3; dx++) for (const k of this.hash.get(this.key(cx + dx, cz + dz)) ?? []) all.push(k);
+      list = Int32Array.from(all);
       this.around.set(key, list);
     }
     return list;
@@ -337,7 +339,9 @@ export class Terrain {
     const far = { dist: this.coarse(this.coarseDist, x, z), roadY: this.coarse(this.coarseBase, x, z) };
     // the coarse distance is out by less than this: too far off to find any road
     if (far.dist > CELL * 3 + SLACK_M && x > this.minX && x < this.maxX && z > this.minZ && z < this.maxZ) return far;
-    for (const k of this.pointsAround(x, z)) {
+    const around = this.pointsAround(x, z);
+    for (let n = 0; n < around.length; n++) {
+      const k = around[n];
       const d2 = (xs[k] - x) ** 2 + (zs[k] - z) ** 2;
       if (d2 < best) {
         best = d2;
@@ -372,18 +376,18 @@ export class Terrain {
 
   /** Dig a pond's hollow. Ponds stand well away from the road (landmarkPlan.ts), so this never touches it. */
   addBasin(b: Basin) {
-    this.basins.push(b);
+    this.basins.add(b);
   }
 
   /** Level the ground for something that stands beside the road. */
   addTerrace(t: Terrace) {
-    this.terraces.push(t);
+    this.terraces.add(t);
   }
 
   private terraced(x: number, z: number, h: number, { dist, roadY }: Nearest) {
     // the verges come down to the ground as it is, and a river keeps its banks
     if (dist < DIP_FULL_M) return h;
-    for (const t of this.terraces) {
+    for (const t of this.terraces.at(x, z)) {
       const out = Math.hypot(x - t.x, z - t.z) - t.r;
       if (out > TERRACE_EASE_M) continue;
       const level = t.y + (roadY - ROAD_DIP_M - t.y) * smooth(out / TERRACE_TURN_M);
@@ -404,7 +408,9 @@ export class Terrain {
     if (near.dist > BASE_TO) return near;
     const { xs, zs, ys } = this;
     let [weights, sum] = [0, 0];
-    for (const k of this.pointsAround(x, z)) {
+    const around = this.pointsAround(x, z);
+    for (let n = 0; n < around.length; n++) {
+      const k = around[n];
       const w = 1 / ((xs[k] - x) ** 2 + (zs[k] - z) ** 2 + 0.5) ** 2;
       weights += w;
       sum += w * ys[k];
@@ -420,8 +426,8 @@ export class Terrain {
     if (this.ember) h = this.ember.ground(x, z, h, road.dist);
     if (this.rail) h = this.railGround(this.rail, x, z, h);
     if (this.river) h = this.riverGround(this.river, x, z, h);
-    if (this.terraces.length) h = this.terraced(x, z, h, road);
-    for (const b of this.basins) {
+    h = this.terraced(x, z, h, road);
+    for (const b of this.basins.at(x, z)) {
       const dist = Math.hypot(x - b.x, z - b.z);
       const gap = road.dist + dist - b.r;
       // between the road and a glacier's pond, no higher than a straight slope from one to the other: the water stays in view
@@ -600,6 +606,8 @@ export class Terrain {
     let best = Infinity;
     for (const k of this.pointsAround(x, z)) {
       if (k >= from && k < to) continue;
+      // even the piece of road from here to the next point comes no nearer
+      if (Math.sqrt((xs[k] - x) ** 2 + (zs[k] - z) ** 2) - this.route.stepM * 1.5 > best) continue;
       const next = this.beside(k)[1];
       const [bx, bz] = [xs[next] - xs[k], zs[next] - zs[k]];
       const t = Math.min(1, Math.max(0, ((x - xs[k]) * bx + (z - zs[k]) * bz) / (bx * bx + bz * bz || 1)));

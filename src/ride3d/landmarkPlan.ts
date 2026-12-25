@@ -533,7 +533,7 @@ export function avenueRows(route: Route): { d: number; l: number }[] {
 }
 
 /** Is (x, z) inside a landmark's ground, give or take `margin`? (Trees and rocks keep out.) */
-export function blocked(plan: Placed[], x: number, z: number, margin = 0) {
+export function blocked(plan: readonly Placed[], x: number, z: number, margin = 0) {
   return plan.some((p) => (p.x - x) ** 2 + (p.z - z) ** 2 < (p.r + margin) ** 2);
 }
 

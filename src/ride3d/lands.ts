@@ -68,7 +68,8 @@ function* world(): Steps<Omit<Lands, 'grid'>> {
 /** The looks of the world's lands, by how much there is of each at a place. */
 export class Looks {
   readonly all: SceneLook[];
-  private c = new THREE.Color();
+  /** its colors, each worked out once */
+  private known = new Map<string, THREE.Color[]>();
 
   constructor(theme: SkyTheme) {
     this.all = LANDS.map((l) => LOOK[l][theme]);
@@ -77,7 +78,13 @@ export class Looks {
   /** a color of theirs, mixed */
   color(key: 'road' | 'fog' | 'horizon' | 'hemiSky' | 'hemiGround' | 'sun', shares: number[], out = new THREE.Color()) {
     out.setRGB(0, 0, 0);
-    shares.forEach((s, i) => out.add(this.c.set(this.all[i][key]).multiplyScalar(s)));
+    let of = this.known.get(key);
+    if (!of) this.known.set(key, (of = this.all.map((l) => new THREE.Color(l[key]))));
+    for (let i = 0; i < of.length; i++) {
+      out.r += of[i].r * shares[i];
+      out.g += of[i].g * shares[i];
+      out.b += of[i].b * shares[i];
+    }
     return out;
   }
   number(key: 'fogNear' | 'fogFar' | 'hemiI' | 'sunI', shares: number[]) {
