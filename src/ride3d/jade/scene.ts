@@ -3,7 +3,7 @@ import { RoadBridges } from '../roadBridges';
 import { Stage } from '../stage';
 import type { Steps } from '../steps';
 import { buildBoats } from './boats';
-import { buildCamp } from './camp';
+import { buildCamp, buildWatchers } from './camp';
 import { buildPaddies, buildTeaHouse } from './fields';
 import { buildCarpGarden, buildCranes, buildLanternRoad, buildRiders, buildSpring, buildStreamers } from './gardens';
 import { buildPalace } from './palace';
@@ -26,7 +26,7 @@ export class JadeScene {
 
   /** Everything on the stage, a part at a time. */
   *build(): Steps {
-    const parts: ((s: JadeStage) => void | Move)[] = [(s) => buildWater(s, this.bridges), buildStreet, buildParade, buildPandas, buildGates, buildTemple, buildCamp, buildPaddies, buildBoats, buildPalace, buildTeaHouse, buildRiders, buildCarpGarden, buildStreamers, buildSpring, buildCranes, buildLanternRoad];
+    const parts: ((s: JadeStage) => void | Move)[] = [(s) => buildWater(s, this.bridges), buildStreet, buildParade, buildPandas, buildGates, buildTemple, buildCamp, buildWatchers, buildPaddies, buildBoats, buildPalace, buildTeaHouse, buildRiders, buildCarpGarden, buildStreamers, buildSpring, buildCranes, buildLanternRoad];
     for (const part of parts) {
       yield;
       const move = part(this.stage);

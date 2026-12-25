@@ -48,6 +48,9 @@ export type SiteId = keyof typeof SITES;
 export type JadePart = 'street' | 'bamboo' | 'temple' | 'pines' | 'water' | 'tea';
 const PARTS: [number, JadePart][] = [[560, 'street'], [2180, 'bamboo'], [top + 420, 'temple'], [5000, 'pines'], [palace + 330, 'water'], [9250, 'tea'], [Infinity, 'street']];
 
+/** where ninjas watch who comes through the pines: along the road, and how far right of it (m) */
+export const WATCHERS: [number, number][] = [[3745, 13], [3800, -12], [3862, 15], [3925, -14], [3990, 11.5], [4035, -16], [4090, 14], [4150, -12.5], [4215, 13], [4640, -13], [4700, 14]];
+
 /** where the bamboo is thick, along the road (m) */
 export const BAMBOO_AT: [number, number] = [600, 2150];
 
@@ -99,6 +102,7 @@ export class JadeLand {
   /** the river's middle, point by point, with half its width there */
   readonly course: { x: number; z: number; half: number }[];
   readonly pools: { x: number; z: number; r: number }[];
+  readonly watchers: { x: number; z: number }[];
   private bridge: RoutePoint;
   /** behind the paddies, which the sun goes down over */
   private evening: { x: number; z: number };
@@ -114,6 +118,7 @@ export class JadeLand {
       }),
     ) as Record<SiteId, Site & { y: number }>;
     this.evening = this.beside(SITES.paddies.d, -250);
+    this.watchers = WATCHERS.map(([d, l]) => this.beside(d, l));
     this.course = COURSE.map(([d, out, half]) => ({ ...this.beside(d, out), half }));
     this.pools = POOLS.map(([i, r]) => ({ x: this.course[i].x, z: this.course[i].z, r }));
     const [xs, zs] = [this.course.map((p) => p.x), this.course.map((p) => p.z)];
@@ -237,7 +242,7 @@ export class JadeLand {
       const s = this.sites[id];
       if (Math.abs(x - s.x) < 330 && Math.abs(z - s.z) < 330 && this.off(id, x, z) < 1 + margin) return true;
     }
-    return this.bridgeDist(x, z) < 24 + margin || this.onWalk(x, z, margin);
+    return this.bridgeDist(x, z) < 24 + margin || this.onWalk(x, z, margin) || this.watchers.some((p) => Math.hypot(x - p.x, z - p.z) < 3.4 + margin);
   }
 
   /** along the moat before the palace, where its guards stand, and the way to its gate */

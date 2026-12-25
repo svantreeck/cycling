@@ -2,7 +2,9 @@
 import * as THREE from 'three/webgpu';
 import type { Person } from '../folk';
 import { BLOB, BOX, CONE4, cyl, CYL12, CYL8, Kit, pick, rng, SLAB, type Col } from '../kit';
+import { boulder } from '../rocks';
 import { moves } from '../scenery';
+import { WATCHERS } from './land';
 import { banner, DARK_WOOD, eaves, gardenPine, hall, paperLantern } from './parts';
 import { kits, yard, type JadeStage, type Move } from './stage';
 
@@ -193,4 +195,48 @@ function throwing(stage: JadeStage): Move {
 /** a throwing star, flat in x and y */
 function star(k: Kit, x: number, y: number, z: number, size: number, color: Col = '#aeb8c0') {
   for (let i = 0; i < 4; i++) k.add(CONE4, color, { x: x + Math.sin((i * Math.PI) / 2) * size * 0.1, y: y + Math.cos((i * Math.PI) / 2) * size * 0.1, z, rz: (-i * Math.PI) / 2, sx: size * 0.32, sy: size * 0.5, sz: 0.03 });
+}
+
+/** Ninjas among the pines on the way to their camp: behind rocks and logs, and on the stumps of trees. */
+export function buildWatchers(stage: JadeStage) {
+  const rand = rng(1801);
+  const set = kits(stage);
+  const people: Person[] = [];
+  const { jade, ground } = stage.o;
+  jade.watchers.forEach((p, i) => {
+    const road = jade.beside(WATCHERS[i][0] - 14, 0);
+    // toward whoever's coming
+    const ry = Math.atan2(road.x - p.x, road.z - p.z);
+    const [fx, fz] = [Math.sin(ry), Math.cos(ry)];
+    const y = ground(p.x, p.z);
+    const s = 1.5 + rand() * 0.4;
+    const ninja = (ahead: number, aside: number, up: number, more: Partial<Person> = {}) => people.push({ x: p.x + fx * ahead + fz * aside, y: y + up, z: p.z + fz * ahead - fx * aside, ry, wears: 'ninja', shirt: '#2a2d38', ...more });
+    set.in({ x: p.x, y, z: p.z }, ry, () => {
+      const { k } = set;
+      if (i % 3 === 0) {
+        // peeping out from behind a rock
+        boulder(k, '#8d8a82', { y: 0.35, sx: s * 1.5, sy: s * 0.85, sz: s }, 0.25);
+        ninja(-1.5, 0.75, 0);
+      } else if (i % 3 === 1) {
+        // on a tree stump, on guard
+        k.add(CYL12, '#6b4a33', { y: -0.4, sx: 1.7, sy: 1.5, sz: 1.7 });
+        k.add(CYL12, '#c9a878', { y: 1.1, sx: 1.5, sy: 0.03, sz: 1.5 });
+        ninja(0, 0, 1.13);
+      } else {
+        // two of them, one keeping lookout while the other hides behind a log
+        k.add(CYL12, '#5f4330', { x: 1.7, y: 0.4, rz: Math.PI / 2, sx: 0.95, sy: 3.4, sz: 0.95 });
+        for (const e of [-1, 1]) k.add(CYL12, '#c9a878', { x: e * 1.71 + (e > 0 ? 0.01 : 0), y: 0.4, rz: Math.PI / 2, sx: 0.8, sy: 0.03, sz: 0.8 });
+        ninja(-1.1, -0.6, 0);
+        ninja(-1.2, 0.8, 0, { size: 0.9 });
+      }
+    });
+  });
+  // and three who dash across the road, well before the rider gets there
+  for (let i = 0; i < 3; i++) {
+    const [d, l] = [4060 + i * 1.7, 9.5 + i * 0.8];
+    const [a, b] = [jade.beside(d, -l), jade.beside(d + 3, l)];
+    people.push({ ...a, y: ground(a.x, a.z), ry: Math.atan2(b.x - a.x, b.z - a.z), over: { ...b, y: ground(b.x, b.z), from: 85 - i * 5, long: 30 }, wears: 'ninja', shirt: '#2a2d38' });
+  }
+  set.done();
+  stage.people(people, 1802);
 }

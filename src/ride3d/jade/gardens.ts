@@ -20,9 +20,9 @@ const near = (p: { x: number; z: number }, x: number, z: number, m: number) => M
 const POLE = cyl(6);
 
 /** Thin smoke or steam that rises from a spot, or from `spread` meters round it. */
-export function smoke(stage: JadeStage, from: { x: number; y: number; z: number }, { puffs = 11, size = 1, rise = 6, spread = 0 } = {}): Move {
+export function smoke(stage: JadeStage, from: { x: number; y: number; z: number }, { puffs = 11, size = 1, rise = 6, spread = 0, thick = 0.3 } = {}): Move {
   const n = stage.o.low ? Math.ceil(puffs / 2) : puffs;
-  const mesh = moves(new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.5, 1), new THREE.MeshLambertMaterial({ color: '#f1efe9', transparent: true, opacity: 0.3, depthWrite: false }), n));
+  const mesh = moves(new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.5, 1), new THREE.MeshLambertMaterial({ color: '#f1efe9', transparent: true, opacity: thick, depthWrite: false }), n));
   mesh.frustumCulled = false;
   stage.group.add(mesh);
   const m = new THREE.Matrix4();
@@ -334,7 +334,7 @@ export function buildSpring(stage: JadeStage): Move {
     { ...at.at(-8, 7), ry: 0, to: at.at(-18, 4), speed: 0.7, wears: 'kimono', shirt: '#d98ab0' },
   ], 2302);
   const { x, y, z } = at.at(8, 2, 0.4);
-  return smoke(stage, { x, y, z }, { puffs: 16, size: 1.7, rise: 5, spread: 9 });
+  return smoke(stage, { x, y, z }, { puffs: 22, size: 1.3, rise: 3.4, spread: 10, thick: 0.13 });
 }
 
 /** a crane, red-crowned, 1.4 m tall; `down` when it's after something in the water */
