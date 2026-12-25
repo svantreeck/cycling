@@ -12,11 +12,12 @@ import { stepSpeed } from '../game/physics';
 import { advanceQuests, emptyQuests, pauseQuests, stoppedFor, type QuestEvent, type QuestState } from '../game/quests';
 import { bestPower, rideMetrics } from '../game/rideMetrics';
 import { FTP_EFFORT_SEC } from '../game/insights';
-import { getRoute, lapsDone, routeAt, type RouteId } from '../game/routes';
+import { lapsDone, routeAt, type RouteId } from '../game/routes';
 import { addStats, statGains, statLevel, SYSTEMS } from '../game/stats';
 import type { AchievementId } from '../game/achievements';
 import { addRide } from '../game/totals';
 import { addXp, levelProgress, rideXp } from '../game/xp';
+import { routeOf, type StartId, type Trip } from '../game/world/trip';
 import { zoneFor } from '../game/zones';
 import type { TrackPoint } from '../strava/track';
 import type { Profile, RideSummary } from './persistence';
@@ -53,6 +54,8 @@ export interface LiveRide {
   /** some of its power came from the simulator */
   simulated?: boolean;
   routeId: RouteId;
+  /** through the world: where it began, and which way it went at the junctions */
+  trip?: Trip;
   /** meters ridden along the route (keeps growing lap after lap) */
   routeD: number;
   quests: QuestState;
@@ -75,7 +78,7 @@ export interface Rolling {
 
 export const standstill = (): Rolling => ({ mps: 0, lastT: null });
 
-export const newRide = (routeId: RouteId, startedAt: number): LiveRide => ({
+export const newRide = (routeId: RouteId, startedAt: number, start: StartId = 'town'): LiveRide => ({
   startedAt,
   elapsedSec: 0,
   xp: 0,
@@ -91,6 +94,7 @@ export const newRide = (routeId: RouteId, startedAt: number): LiveRide => ({
   paused: false,
   challenges: [],
   routeId,
+  ...(routeId === 'world' && { trip: { start, switched: [] } }),
   routeD: 0,
   quests: emptyQuests(),
 });
@@ -142,7 +146,7 @@ const gapMs = (t: number, lastT: number | null) => (lastT == null ? 0 : Math.min
  * there's less air to push.
  */
 export function roll(rolling: Rolling, sample: TrainerSample, profile: Profile, ride: LiveRide | null): Rolling {
-  const grade = ride ? routeAt(getRoute(ride.routeId), ride.routeD).grade : 0;
+  const grade = ride ? routeAt(routeOf(ride), ride.routeD).grade : 0;
   const dtSec = gapMs(sample.t, rolling.lastT) / 1000;
   const bike = inDraft(bikeSetupFor(profile.levels.level), ride?.pacer ? draftSaving(wheelGap(ride.pacer, ride.routeD)) : 0);
   const mps = ride?.paused ? 0 : stepSpeed(rolling.mps, sample.power, dtSec, profile, bike, grade);
@@ -151,7 +155,7 @@ export function roll(rolling: Rolling, sample: TrainerSample, profile: Profile, 
 
 /** Move the ride on by one reading. */
 export function advanceRide(was: LiveRide, profile: Profile, before: Rolling, { sample, heartRate, simulated, pace, now, today }: Reading): Advance {
-  const route = getRoute(was.routeId);
+  const route = routeOf(was);
   const { pacer: along, ...alone } = was;
   const pacer = pace ? along ?? joinPacer(was.routeD, before.mps) : undefined;
   const ride: LiveRide = pacer ? { ...alone, pacer } : alone;
@@ -231,7 +235,8 @@ export function finishRide(ride: LiveRide, profile: Profile, track: { points: Tr
     ...(ride.hrSec >= MIN_HR_SEC ? { avgHr: Math.round(ride.hrBeats / ride.hrSec), maxHr: ride.maxHr } : {}),
     route: {
       id: ride.routeId,
-      laps: lapsDone(getRoute(ride.routeId), ride.routeD),
+      ...(ride.trip && { trip: ride.trip }),
+      laps: ride.trip ? ride.quests.laps : lapsDone(routeOf(ride), ride.routeD),
       waystones: ride.quests.waystones,
       segments: ride.quests.segments.map(({ xp: _, ...s }) => s),
       questXp: ride.quests.xp,

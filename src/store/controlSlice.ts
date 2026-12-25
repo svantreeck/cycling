@@ -5,7 +5,8 @@ import type { RunSnapshot } from '../game/challengeEngine';
 import { challengeById } from '../game/challenges';
 import { suggestToday } from '../game/coach';
 import { clampGear, DEFAULT_GEAR } from '../game/gears';
-import { getRoute } from '../game/routes';
+import { routeName } from '../game/routes';
+import { routeOf, turnToChoose } from '../game/world/trip';
 import { leadingFreeRide, todayWorkoutId } from '../game/todayBonus';
 import { endsRideOnA, type Steer } from './rideSlice';
 import type { GetState, SetState } from './slice';
@@ -113,7 +114,13 @@ export function createControlSlice(set: SetState, get: GetState, { link, steer, 
     toast(on ? 'Paused' : 'Resumed');
   };
 
-  /** A, in order: close a card, press the Devices window's button, undo a skip, open the workout map, start today's workout. */
+  /** a junction is near enough to choose at */
+  const turnAhead = () => {
+    const { ride, virtualKph } = get();
+    return !!ride && !!turnToChoose(routeOf(ride), ride.routeD, (virtualKph ?? 0) / 3.6);
+  };
+
+  /** A, in order: close a card, press the Devices window's button, take the other way at a junction, undo a skip, open the workout map, start today's workout. */
   const select = () => {
     const { run, conn, profile, celebrations, devicesOpen, outcome, todayPick, ride, lastRide } = get();
     if (celebrations.length) return get().dismissCelebration();
@@ -126,6 +133,7 @@ export function createControlSlice(set: SetState, get: GetState, { link, steer, 
       if (ride && endsRideOnA(outcome)) get().endRide();
       return;
     }
+    if (turnAhead()) return get().takeTurn();
     if (run?.canUndo) return undo();
     if (run?.adjustable) return get().openWorkoutMap(Math.min(run.challenge.steps.length - 1, run.snapshot().stepIndex + 1));
     if (run || conn !== 'connected') return;
@@ -133,7 +141,7 @@ export function createControlSlice(set: SetState, get: GetState, { link, steer, 
     const free = !ride && leadingFreeRide(suggestion, todayPick);
     if (free) {
       get().startRide(free.routeId);
-      return toast(`Riding free on ${getRoute(free.routeId).name}`);
+      return toast(`Riding free on ${routeName(free.routeId)}`);
     }
     const id = todayWorkoutId(suggestion.workout.id, todayPick);
     get().startChallenge(id);
@@ -143,7 +151,7 @@ export function createControlSlice(set: SetState, get: GetState, { link, steer, 
   /** A held down pauses a workout, or carries on with it. With no workout to pause, it's a slow press. */
   const hold = () => {
     const { run, celebrations, devicesOpen, outcome } = get();
-    if (run && !celebrations.length && !devicesOpen && !outcome) return pause(!run.snapshot().manualPause);
+    if (run && !celebrations.length && !devicesOpen && !outcome && !turnAhead()) return pause(!run.snapshot().manualPause);
     select();
   };
 

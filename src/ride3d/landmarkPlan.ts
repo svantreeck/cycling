@@ -8,7 +8,7 @@
  */
 import { BENDS, EMBER_AT, KM_BOARDS } from '../game/emberLoop';
 import { LAKE_AT, LAKE_LINE } from '../game/lakeLoop';
-import { lapPos, routeAt, segmentsOf, type Route, type RouteId } from '../game/routes';
+import { lapPos, routeAt, segmentsOf, type Route, type LandId } from '../game/routes';
 import { KIND_ORDER, SEGMENT_KINDS } from '../game/segments';
 import { PARK } from './lake/land';
 import type { Terrain } from './terrain';
@@ -109,7 +109,7 @@ export interface RouteScenery {
 
 const turbines = (ds: number[], side: 1 | -1, off: number): LandmarkSpec[] => ds.map((d) => ({ kind: 'turbine', d, side, off }));
 
-export const SCENERY: Record<RouteId, RouteScenery> = {
+export const SCENERY: Record<LandId, RouteScenery> = {
   // farmland and water meadows: orchards, flower fields, cows and horses, a cyclists' café by the start
   valley: {
     points: [
@@ -422,13 +422,16 @@ const TOO_STEEP_M = 1.8;
 const TERRACE_FROM_ROAD_M = [-1, 0.4];
 const TERRACE_ROUND_M = 6;
 const BUILT: LandmarkKind[] = ['farm', 'windmill', 'village', 'castle', 'lookout', 'cabins', 'cafe', 'chapel', 'abbey', 'observatory', 'campsite', 'sawmill', 'stones'];
+/** What stands along a route. */
+export const sceneryOf = (route: Route): RouteScenery => SCENERY[route.land];
+
 /** stay this far inside the modeled ground, before it flattens into the plain (m) */
 const EDGE_M = 700;
 
 const footprint = (s: LandmarkSpec) => (s.kind === 'pond' ? (s.size ?? 30) + POND_BANK_M : RADIUS[s.kind]);
 
 /** Place one route's landmarks on its terrain. Any that cannot fit are left out. */
-export function planLandmarks(route: Route, terrain: Terrain, specs = SCENERY[route.id].points): Placed[] {
+export function planLandmarks(route: Route, terrain: Terrain, specs = sceneryOf(route).points): Placed[] {
   const out: Placed[] = [];
   const at = (d: number, l: number) => {
     const p = routeAt(route, d);
@@ -502,7 +505,7 @@ export function makeRoom(terrain: Terrain, plan: Placed[]) {
 
 /** Where a route's hot-air balloons float, before the wind moves them about. */
 export function planBalloons(route: Route) {
-  return SCENERY[route.id].balloons.map(({ d, l, up }) => {
+  return sceneryOf(route).balloons.map(({ d, l, up }) => {
     const p = routeAt(route, d);
     return { x: p.x - p.dz * l, y: p.y + up, z: p.z + p.dx * l };
   });
@@ -514,7 +517,7 @@ export const POPLAR_R = 1.3;
 /** Where the poplars of a route's avenues stand, on both sides of the road by turns: how far along it, and how far to the side. */
 export function avenueSpots(route: Route): { d: number; l: number }[] {
   const out: { d: number; l: number }[] = [];
-  for (const [a, b] of SCENERY[route.id].avenues) for (let d = a; d <= b; d += 12) out.push({ d, l: -9 }, { d: d + 6, l: 9 });
+  for (const [a, b] of sceneryOf(route).avenues) for (let d = a; d <= b; d += 12) out.push({ d, l: -9 }, { d: d + 6, l: 9 });
   return out;
 }
 
@@ -522,7 +525,7 @@ export function avenueSpots(route: Route): { d: number; l: number }[] {
 export const ROW_STEP_M = 3;
 export function avenueRows(route: Route): { d: number; l: number }[] {
   const out: { d: number; l: number }[] = [];
-  for (const [a, b] of SCENERY[route.id].avenues) for (let d = a; d <= b + 6; d += ROW_STEP_M) out.push({ d, l: -9 }, { d, l: 9 });
+  for (const [a, b] of sceneryOf(route).avenues) for (let d = a; d <= b + 6; d += ROW_STEP_M) out.push({ d, l: -9 }, { d, l: 9 });
   return out;
 }
 

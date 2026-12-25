@@ -5,7 +5,7 @@
  * No three.js here: the map on the ride screen draws it too, and the placement can be tested. terrain.ts digs its
  * channel, riverScene.ts builds the water, the bridges and what grows on the banks.
  */
-import { routeAt, type Route, type RouteId } from '../game/routes';
+import { perRoute, routeAt, type LandId, type Route } from '../game/routes';
 import { SidePath, sideOf } from './sidePath';
 
 /** what carries the road over: a low timber bridge, or stone arches */
@@ -29,7 +29,7 @@ interface RiverDef {
   side: 1 | -1;
 }
 
-const RIVERS: Partial<Record<RouteId, RiverDef>> = {
+const RIVERS: Partial<Record<LandId, RiverDef>> = {
   valley: {
     lakes: [
       { d: 2480, off: 118, r: 60 },
@@ -146,13 +146,5 @@ export class River extends SidePath {
   }
 }
 
-const cache = new Map<RouteId, River | null>();
-/** The route's river, if it has one. Cached: it never changes. */
-export function riverFor(route: Route): River | null {
-  let r = cache.get(route.id);
-  if (r === undefined) {
-    const def = RIVERS[route.id];
-    cache.set(route.id, (r = def ? new River(route, def) : null));
-  }
-  return r;
-}
+/** The route's river, if it has one. */
+export const riverFor = perRoute((route) => (route.id !== 'world' && RIVERS[route.land] ? new River(route, RIVERS[route.land]!) : null));

@@ -1,4 +1,5 @@
 /** The part of the store that holds the ride: starting, advancing and finishing it, and the workout ridden in it. */
+import { worldOffered } from '../beta';
 import type { TrainerSample } from '../ble/trainer';
 import { localDate } from '../dates';
 import { ChallengeRun, type RunSnapshot, type TrainerCommand } from '../game/challengeEngine';
@@ -6,6 +7,7 @@ import { challengeById, isTest } from '../game/challenges';
 import type { Feel } from '../game/coach';
 import type { QuestEvent } from '../game/quests';
 import { DEFAULT_ROUTE, type RouteId } from '../game/routes';
+import { routeOf, switchTurn, turnToChoose, type StartId } from '../game/world/trip';
 import { todayBonusId, type TodayPick } from '../game/todayBonus';
 import { saveTrack, TrackRecorder } from '../strava/track';
 import { keepScreenAwake } from '../wakeLock';
@@ -66,12 +68,18 @@ export interface RideSlice {
   shifting: boolean;
   /** the route the next ride starts on */
   routeId: RouteId;
+  /** and where in the world, when that's the route */
+  tripStart: StartId;
   /** recent quest events (waystones, climbs, laps), newest last */
   questFeed: QuestNotice[];
   todayPick: TodayPick | null;
 
   /** Pick the route for the next ride. */
   setRoute(id: RouteId): void;
+  /** Pick where in the world the next ride begins. */
+  setTripStart(id: StartId): void;
+  /** Go the other way at the junction ahead, or the first way after all. */
+  takeTurn(): void;
   /** Start a ride, on `routeId` or the selected route. */
   startRide(routeId?: RouteId): void;
   endRide(): void;
@@ -201,12 +209,23 @@ export function createRideSlice(set: SetState, get: GetState, profile: Profile, 
     pace: { on: false, watts: share(profile.ftp, PACE_SHARE) },
     virtualKph: null,
     shifting: false,
-    routeId: profile.lastRoute ?? DEFAULT_ROUTE,
+    routeId: profile.lastRoute === 'world' && !worldOffered() ? DEFAULT_ROUTE : profile.lastRoute ?? DEFAULT_ROUTE,
+    tripStart: profile.lastStart ?? 'town',
     questFeed: [],
     todayPick: null,
 
     setRoute: (routeId) => {
       if (!get().ride) set({ routeId });
+    },
+
+    setTripStart: (tripStart) => {
+      if (!get().ride) set({ tripStart });
+    },
+
+    takeTurn: () => {
+      const { ride, virtualKph } = get();
+      const turn = ride?.trip && turnToChoose(routeOf(ride), ride.routeD, (virtualKph ?? 0) / 3.6);
+      if (turn) set({ ride: { ...ride, trip: switchTurn(ride.trip!, turn.nth) } });
     },
 
     startRide: (picked) => {
@@ -215,7 +234,7 @@ export function createRideSlice(set: SetState, get: GetState, profile: Profile, 
       keepScreenAwake(true);
       track = new TrackRecorder();
       rolling = { ...rolling, mps: 0 };
-      change({ ...get().profile, lastRoute: routeId }, { routeId, questFeed: [], ride: newRide(routeId, Date.now()), lastRide: null, recovered: false, screen: 'ride' });
+      change({ ...get().profile, lastRoute: routeId, ...(routeId === 'world' && { lastStart: get().tripStart }) }, { routeId, questFeed: [], ride: newRide(routeId, Date.now(), get().tripStart), lastRide: null, recovered: false, screen: 'ride' });
     },
 
     endRide: () => {

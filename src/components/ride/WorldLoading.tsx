@@ -1,12 +1,20 @@
 import { useEffect, useMemo, useState } from 'react';
-import { getRoute, type RouteId } from '../../game/routes';
+import { getRoute, routeName, type RouteId } from '../../game/routes';
+import { worldRoads } from '../../game/world/roads';
 
 const W = 320;
 const H = 72;
 
+/** All four loops of the world, one after another: the lake's, the mountain, the valley and the hills. */
+function roundTheWorld() {
+  const { roads } = worldRoads();
+  const parts = (['lake', 'mountain', 'valley', 'hills'] as const).map((id) => roads[id].route);
+  return { ys: parts.flatMap((r) => [...r.ys]), minY: Math.min(...parts.map((r) => r.minY)), maxY: Math.max(...parts.map((r) => r.maxY)) };
+}
+
 /** The shape of the whole loop, start line to start line. */
 function outline(id: RouteId) {
-  const { ys, minY, maxY } = getRoute(id);
+  const { ys, minY, maxY } = id === 'world' ? roundTheWorld() : getRoute(id);
   const N = 120;
   // a flat route still looks flat
   const span = Math.max(80, maxY - minY);
@@ -53,8 +61,8 @@ export function WorldLoading({ routeId, share, doing, done }: { routeId: RouteId
     <div className={`rv-loading ${done ? 'done' : ''}`} aria-hidden={done}>
       <div className="rv-loading-card" key={routeId}>
         <div className="kicker">Loading route</div>
-        <div className="rv-loading-name">{getRoute(routeId).name}</div>
-        <div className="rv-loading-road" role="progressbar" aria-label={`Loading ${getRoute(routeId).name}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
+        <div className="rv-loading-name">{routeName(routeId)}</div>
+        <div className="rv-loading-road" role="progressbar" aria-label={`Loading ${routeName(routeId)}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
           {profile}
           <div className="rv-loading-fill" style={{ transform: `translateX(${pct - 100}%)` }}>
             <div style={{ transform: `translateX(${100 - pct}%)` }}>{profile}</div>

@@ -6,7 +6,7 @@
  * full ones need to cast any. Those out of view aren't drawn at all: most of them, as they stand all round the loop.
  */
 import * as THREE from 'three/webgpu';
-import type { RouteId } from '../game/routes';
+import type { LandId } from '../game/routes';
 import { clad } from './coverings';
 import { downhill } from './foliage';
 import { bySquare, shadowEnd, View } from './squares';
@@ -24,7 +24,7 @@ interface Wood {
   colors: string[];
 }
 
-export const WOODS: Record<RouteId, Wood[]> = {
+export const WOODS: Record<LandId, Wood[]> = {
   // farmland: mostly leafy trees and birches
   valley: [
     { kind: 'broadleaf', share: 48, colors: ['#4f8a3a', '#3c7f43', '#5f9a44', '#2f6b3a', '#c9a43a'] },

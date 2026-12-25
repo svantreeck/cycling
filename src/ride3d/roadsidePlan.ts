@@ -1,5 +1,5 @@
 /** What stands beside the road between the landmarks, and gives each route a character of its own: which walls, hedges and fences run along it, and what's come across on the way. */
-import type { RouteId } from '../game/routes';
+import type { LandId } from '../game/routes';
 import { rng } from './kit';
 
 export type RunKind = 'hedge' | 'rails' | 'drystone' | 'splitRail' | 'hydrangeas' | 'parapet' | 'snowFence';
@@ -15,7 +15,7 @@ export interface Theme {
   finds: FindKind[];
 }
 /** the more often a thing is named, the more of it there is */
-export const THEMES: Record<RouteId, Theme> = {
+export const THEMES: Record<LandId, Theme> = {
   // farmland in full summer: hedgerows, painted rails, and what the farms have put out by the gate
   valley: { runs: ['hedge', 'hedge', 'rails'], finds: ['churns', 'hayCart', 'beehives', 'stall', 'flowerCart', 'bales'] },
   // bare downs a glacier left behind: its stones went into walls, cairns and mileposts
@@ -67,7 +67,7 @@ export interface Find {
 }
 
 /** `open` says whether there's room for something `l` meters right of the road at d, and `margin` around it; `zone` whether that stretch is unlike the rest. */
-export function planRoadside(id: RouteId, lengthM: number, open: (d: number, l: number, margin: number) => boolean, zone: (d: number) => Zone | null = () => null) {
+export function planRoadside(id: LandId, lengthM: number, open: (d: number, l: number, margin: number) => boolean, zone: (d: number) => Zone | null = () => null) {
   const themeAt = (d: number) => {
     const z = zone(d);
     return z ? ZONES[z] : THEMES[id];

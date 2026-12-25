@@ -10,7 +10,7 @@
  */
 import * as THREE from 'three/webgpu';
 import { onPath, type Door, type DoorPath, type Paving } from './pathPlan';
-import { lapPos, routeAt, segmentsOf, type Route, type RouteId } from '../game/routes';
+import { lapPos, routeAt, segmentsOf, type Route, type LandId } from '../game/routes';
 import { cow, deer, horse, sheep, type Beast, type SheepPose } from './animals';
 import { cafeTable, camperVan, chalkboard, domeTent, lampLine, picnicTable, ridgeTent, woodpile } from './camp';
 import { clad, lit } from './coverings';
@@ -18,7 +18,7 @@ import { boughs, downhill } from './foliage';
 import { FRUITS, lavender, orchard, sunflowers, tulips, vines } from './fields';
 import { house, type HouseSpec } from './houses';
 import { BLOB, BOX, CONE4, CONE8, cyl, CYL12, CYL8, DOME, Kit, LEAFY, pick, rng, ROCK, shade, SLAB, type Col } from './kit';
-import { crowdZones, planBalloons, SCENERY, type Placed, avenueSpots, POPLAR_R } from './landmarkPlan';
+import { crowdZones, planBalloons, sceneryOf, type Placed, avenueSpots, POPLAR_R } from './landmarkPlan';
 import { lively } from './effects';
 import type { Steps } from './steps';
 import { fineShadow } from './sunShadow';
@@ -55,7 +55,7 @@ interface Look {
   wood: string;
 }
 
-const LOOKS: Record<RouteId, Look> = {
+const LOOKS: Record<LandId, Look> = {
   valley: {
     walls: ['#efe6d2', '#e8d7b5', '#f3efe6', '#d9c3a0'],
     roofs: [
@@ -174,7 +174,7 @@ export class Landmarks {
 
   constructor(private o: LandmarkOpts) {
     this.window = o.dusk ? '#ffcf6b' : '#5d6a7a';
-    this.look = LOOKS[o.route.id];
+    this.look = LOOKS[o.route.land];
   }
 
   /** Everything in the group, a landmark at a time. */
@@ -240,7 +240,7 @@ export class Landmarks {
   /** the next of a few looks for a kind, so a route's fields and cafés differ from one another */
   private variant<T>(kind: string, xs: readonly T[]): T {
     const n = (this.turns[kind] = (this.turns[kind] ?? -1) + 1);
-    return xs[(n + this.o.route.id.length) % xs.length];
+    return xs[(n + this.o.route.land.length) % xs.length];
   }
 
   private addKits(parent: THREE.Object3D, solid: Kit, glow?: Kit) {
@@ -500,7 +500,7 @@ export class Landmarks {
     const H = 11 + rand() * 2;
     drum(k, this.look.stone, 7.4, 4, { y: y - 3 }, 7.4, 8);
     // brick on the rolling hills, boards up in Emberwood, plaster elsewhere
-    drum(k, this.look.mill, 4.22, H, { y: y + 1 }, 6.6, 8, ({ rolling: 'brick', emberwood: 'planks' } as const)[this.o.route.id as 'rolling' | 'emberwood'] ?? 'plaster');
+    drum(k, this.look.mill, 4.22, H, { y: y + 1 }, 6.6, 8, ({ rolling: 'brick', emberwood: 'planks' } as const)[this.o.route.land as 'rolling' | 'emberwood'] ?? 'plaster');
     spire(k, { of: 'shake', color: '#5b4a4c' }, { wide: 5.4, h: 3.4, sides: 8, y: y + 1 + H });
     k.add(BOX, '#3b2a22', { y: y + 1, z: 3.1, sx: 1.2, sy: 2.2, sz: 0.4, rx: -0.05 });
     g.add(BOX, this.window, { y: y + 1 + H * 0.45, z: 2.75, sx: 0.7, sy: 0.9, sz: 0.3 });
@@ -531,7 +531,7 @@ export class Landmarks {
     const L = this.look;
     // the church: a nave running back from the road, a tower at its front and a spire
     const cz = -10;
-    const pale = this.o.route.id === 'emberwood' ? '#8f877a' : '#e9e2d2';
+    const pale = this.o.route.land === 'emberwood' ? '#8f877a' : '#e9e2d2';
     this.house(k, g, p, 0, cz, { w: 14, d: 7.5, h: 6.5, ry: Math.PI / 2, kind: 'church', wall: pale, roof: SLATE, roofH: 4.5, door: false });
     const ty = this.base(p, 0, cz + 8.5, 5, 5);
     for (const kit of [k, g]) kit.push(0, ty, cz + 8.5);
@@ -567,7 +567,7 @@ export class Landmarks {
       [-20, -15, 0.6],
       [19, -15, -0.6],
     ];
-    const ember = this.o.route.id === 'emberwood';
+    const ember = this.o.route.land === 'emberwood';
     spots.forEach(([x, z, ry], i) => {
       const [w, d] = [6 + rand() * 2.5, 5 + rand() * 1.5];
       this.house(k, g, p, x, z, {
@@ -926,7 +926,7 @@ export class Landmarks {
 
   /** a little chapel with a bell-cote, a churchyard and a yew */
   private chapel(k: Kit, g: Kit, p: Placed, rand: () => number) {
-    const ember = this.o.route.id === 'emberwood';
+    const ember = this.o.route.land === 'emberwood';
     const wall = ember ? '#8f877a' : '#ece6d8';
     const roof: Roof = ember ? { of: 'shake', color: '#5f5048' } : SLATE;
     const stone = this.look.stone;
@@ -1276,7 +1276,7 @@ export class Landmarks {
 
   /** a field's sheep: most of them grazing, some looking up or lying down */
   private flock(at: THREE.Matrix4[]) {
-    const white = this.o.route.id === 'lake';
+    const white = this.o.route.land === 'lake';
     const poses: SheepPose[] = ['graze', 'graze', 'up', 'graze', 'lie'];
     for (const pose of new Set(poses)) {
       const mine = at.filter((_, i) => poses[i % poses.length] === pose);
@@ -1322,7 +1322,7 @@ export class Landmarks {
     const r = this.o.route;
     const k = new Kit();
     const g = new Kit();
-    const { lanterns, signs = [] } = SCENERY[r.id];
+    const { lanterns, signs = [] } = sceneryOf(r);
     if (lanterns)
       for (const c of segmentsOf(r, 'climb')) {
         let i = 0;
@@ -1446,7 +1446,7 @@ export class Landmarks {
     const r = this.o.route;
     const rand = rng(1234 + r.lengthM);
     planBalloons(r).forEach(({ x, y, z }, i) => {
-      const [ca, cb] = BALLOONS[(i + r.id.length) % BALLOONS.length];
+      const [ca, cb] = BALLOONS[(i + r.land.length) % BALLOONS.length];
       // the envelope: a sphere, narrowed underneath, in vertical stripes
       const env = new THREE.SphereGeometry(1, 16, 10).toNonIndexed();
       const pos = env.getAttribute('position');
@@ -1502,7 +1502,7 @@ export class Landmarks {
   private buildBirds() {
     const r = this.o.route;
     const rand = rng(555);
-    const n = SCENERY[r.id].flocks;
+    const n = sceneryOf(r).flocks;
     const flocks: NonNullable<Landmarks['birds']>['flocks'] = [];
     let total = 0;
     for (let i = 0; i < n; i++) {

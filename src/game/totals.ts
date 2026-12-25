@@ -1,6 +1,7 @@
 /** Everything a rider has ridden, for good: the ride history keeps only the last couple of hundred rides. */
 import type { RideSummary } from '../store/persistence';
-import { climbedM, getRoute, isRouteId, type RouteId } from './routes';
+import { climbedM, isLandId, isRouteId, type LandId } from './routes';
+import { routeOf } from './world/trip';
 
 export interface Totals {
   distanceM: number;
@@ -9,7 +10,7 @@ export interface Totals {
   /** times to the top of Emberwood Peaks */
   summits: number;
   /** routes ridden all the way around */
-  lapped: RouteId[];
+  lapped: LandId[];
 }
 
 const NONE: Totals = { distanceM: 0, climbM: 0, sprints: 0, summits: 0, lapped: [] };
@@ -24,10 +25,10 @@ export function addRide(t: Totals, r: RideSummary): Totals {
   const done = (kind: string) => route.segments.filter((s) => s.kind === kind).length;
   return {
     distanceM,
-    climbM: t.climbM + climbedM(getRoute(route.id), d),
+    climbM: t.climbM + climbedM(routeOf({ routeId: route.id, trip: route.trip, routeD: d }), d),
     sprints: t.sprints + done('sprint'),
     summits: t.summits + (route.id === 'emberwood' ? done('climb') : 0),
-    lapped: route.laps > 0 && !t.lapped.includes(route.id) ? [...t.lapped, route.id] : t.lapped,
+    lapped: isLandId(route.id) && route.laps > 0 && !t.lapped.includes(route.id) ? [...t.lapped, route.id] : t.lapped,
   };
 }
 

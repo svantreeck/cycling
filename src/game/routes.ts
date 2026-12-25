@@ -19,13 +19,16 @@ import type { Segment, SegmentKind } from './segments';
 /** the road's points are this far apart, unless a route has corners too tight for it (m) */
 const STEP_M = 5;
 
-export type RouteId = 'valley' | 'rolling' | 'emberwood' | 'lake';
+/** the lands there are, each with scenery of its own */
+export type LandId = 'valley' | 'rolling' | 'emberwood' | 'lake';
+/** what can be ridden: a loop round one of them, or all of them joined up (game/world) */
+export type RouteId = LandId | 'world';
 
 /** `timesAs`: the name its saved times are filed under, for one that has been renamed since */
 type SegmentDef = Omit<Segment, 'id'> & { timesAs?: string };
 
 export interface RouteDef {
-  id: RouteId;
+  id: LandId;
   name: string;
   /** the region the route is in, shown above its name */
   region: string;
@@ -50,8 +53,16 @@ export interface RouteDef {
 }
 
 export interface Route {
-  def: RouteDef;
+  def: Pick<RouteDef, 'blurb' | 'scenery' | 'baseAltM'>;
   id: RouteId;
+  /** whose scenery it has */
+  land: LandId;
+  /** just a way from one of the world's roads to another: nothing of that land stands along it but its fields and trees */
+  link?: boolean;
+  /** it doesn't come round to its own start: a road of the world's that ends in another, or a ride through several */
+  open?: boolean;
+  /** how much road there is behind its start (m); only for an open one */
+  leadM?: number;
   name: string;
   region: string;
   lengthM: number;
@@ -61,6 +72,9 @@ export interface Route {
   segments: Segment[];
   /** the whole loop, from the start line round to it again: timed like they are, and alongside them */
   lap: Segment;
+  /** the laps there are along an open one, one after another, and every start line it crosses, by distance */
+  laps?: Segment[];
+  lines?: number[];
   /** waystones: one per kilometer, half a kilometer in */
   waystones: number[];
   xs: Float32Array;
@@ -73,7 +87,7 @@ export interface Route {
   ascentM: number;
 }
 
-export const ROUTE_DEFS: Record<RouteId, RouteDef> = {
+export const ROUTE_DEFS: Record<LandId, RouteDef> = {
   valley: {
     id: 'valley',
     name: 'Willow Valley Flats',
@@ -163,17 +177,22 @@ export const ROUTE_DEFS: Record<RouteId, RouteDef> = {
 };
 
 /** in the order they're offered: the easiest first */
-export const ROUTE_IDS = Object.keys(ROUTE_DEFS) as RouteId[];
+export const ROUTE_IDS = Object.keys(ROUTE_DEFS) as LandId[];
 export const DEFAULT_ROUTE: RouteId = 'valley';
-export const isRouteId = (x: unknown): x is RouteId => typeof x === 'string' && x in ROUTE_DEFS;
+export const isLandId = (x: unknown): x is LandId => typeof x === 'string' && x in ROUTE_DEFS;
+export const isRouteId = (x: unknown): x is RouteId => x === 'world' || isLandId(x);
 
 /** Build a route's path and elevation. Cached: routes never change. */
-const cache = new Map<RouteId, Route>();
-export function getRoute(id: RouteId): Route {
+const cache = new Map<LandId, Route>();
+export function getRoute(id: LandId): Route {
   let r = cache.get(id);
   if (!r) cache.set(id, (r = buildRoute(ROUTE_DEFS[id])));
   return r;
 }
+
+/** The world's name, wherever a route's would be. */
+export const WORLD_NAME = 'The Grand Tour';
+export const routeName = (id: RouteId) => (id === 'world' ? WORLD_NAME : ROUTE_DEFS[id].name);
 
 /** Saved times are filed under these ids, so they can't change. (Climbs came first, and have no kind in theirs.) */
 const timesUnder = ({ id, edition }: RouteDef) => (edition ? `${id}-${edition}` : id);
@@ -249,6 +268,7 @@ export function buildRoute(def: RouteDef): Route {
   return {
     def,
     id: def.id,
+    land: def.id,
     name: def.name,
     region: def.region,
     lengthM,
@@ -266,19 +286,30 @@ export function buildRoute(def: RouteDef): Route {
   };
 }
 
-/** Distance into the current lap. */
-export const lapPos = (r: Route, d: number) => ((d % r.lengthM) + r.lengthM) % r.lengthM;
+/** Something of a route's worked out once, for each route: routes never change. */
+export function perRoute<T>(make: (route: Route) => T): (route: Route) => T {
+  const made = new WeakMap<Route, { of: T }>();
+  return (route) => {
+    let m = made.get(route);
+    if (!m) made.set(route, (m = { of: make(route) }));
+    return m.of;
+  };
+}
+
+/** Distance into the current lap; on an open route, just the distance. */
+export const lapPos = (r: Route, d: number) => (r.open ? d : ((d % r.lengthM) + r.lengthM) % r.lengthM);
 /** Laps finished after riding d meters. */
-export const lapsDone = (r: Route, d: number) => Math.floor(Math.max(0, d) / r.lengthM);
+export const lapsDone = (r: Route, d: number) => (r.open ? (r.laps ?? []).filter((l) => l.endM <= d).length : Math.floor(Math.max(0, d) / r.lengthM));
 
 /** Meters climbed after riding d meters from the start line. */
 export function climbedM(r: Route, d: number): number {
-  const laps = lapsDone(r, d);
+  const laps = r.open ? 0 : lapsDone(r, d);
   let up = laps * r.ascentM;
   const rest = Math.max(0, d) - laps * r.lengthM;
-  for (let i = 0; i * r.stepM < rest; i++) {
+  const from = Math.round((r.leadM ?? 0) / r.stepM);
+  for (let i = 0; i * r.stepM < rest && from + i < r.grades.length; i++) {
     const m = Math.min(r.stepM, rest - i * r.stepM);
-    up += Math.max(0, (r.grades[i] / 100) * m);
+    up += Math.max(0, (r.grades[from + i] / 100) * m);
   }
   return up;
 }
@@ -296,6 +327,7 @@ export interface RoutePoint {
 
 /** Position, direction and gradient at distance d (any lap), interpolated between samples. */
 export function routeAt(r: Route, d: number): RoutePoint {
+  if (r.open) return alongOpen(r, d);
   const n = r.xs.length;
   const f = lapPos(r, d) / r.stepM;
   const i = Math.floor(f) % n;
@@ -316,6 +348,22 @@ export function routeAt(r: Route, d: number): RoutePoint {
   dx /= len;
   dz /= len;
   return { x: lerp(r.xs), y: r.ys[i] + (yj - r.ys[i]) * t, z: lerp(r.zs), dx, dz, grade: lerp(r.grades) };
+}
+
+/** The same on an open route, which runs straight on past either end. */
+function alongOpen(r: Route, d: number): RoutePoint {
+  const last = r.xs.length - 1;
+  const f = (d + (r.leadM ?? 0)) / r.stepM;
+  const i = Math.min(last - 1, Math.max(0, Math.floor(f)));
+  const [t, k] = [f - i, Math.min(last - 1, i + 1)];
+  const lerp = (a: Float32Array) => a[i] + (a[i + 1] - a[i]) * t;
+  const turn = Math.min(1, Math.max(0, t));
+  const dir = (a: Float32Array) => (a[i + 1] - a[i]) * (1 - turn) + (a[k + 1] - a[k]) * turn;
+  const [dx, dz] = [dir(r.xs), dir(r.zs)];
+  const len = Math.hypot(dx, dz) || 1;
+  // on past its ends it's level
+  const [g0, g1] = [r.grades[i], r.grades[Math.min(last, i + 1)]];
+  return { x: lerp(r.xs), y: r.ys[i] + (r.ys[i + 1] - r.ys[i]) * turn, z: lerp(r.zs), dx: dx / len, dz: dz / len, grade: g0 + (g1 - g0) * turn };
 }
 
 /**
@@ -352,8 +400,25 @@ export function nextSegment(r: Route, d: number, kind?: SegmentKind): { seg: Seg
   if (on) return { seg: on, toStartM: 0, on: true, progress: (p - on.startM) / (on.endM - on.startM) };
   // none further on in this lap: the first one of the next
   const ahead = segs.find((s) => s.startM > p);
+  if (!ahead && r.open) return null;
   const seg = ahead ?? segs[0];
   return { seg, toStartM: seg.startM - p + (ahead ? 0 : r.lengthM), on: false, progress: 0 };
+}
+
+/** The segment an attempt that began at `startD` is at: an open route can come to the same one several times. */
+export const segmentOf = (r: Route, id: string, startD: number) => {
+  const all = r.segments.filter((s) => s.id === id);
+  return all.length > 1 ? all.reduce((a, b) => (Math.abs(b.startM - startD) < Math.abs(a.startM - startD) ? b : a)) : all[0];
+};
+
+/** The lap you're in at d, if any: from which distance to which. */
+export function lapAt(r: Route, d: number): { lap: Segment; from: number; to: number } | null {
+  if (!r.open) {
+    const from = lapsDone(r, d) * r.lengthM;
+    return { lap: r.lap, from, to: from + r.lengthM };
+  }
+  const lap = r.laps?.find((l) => d >= l.startM && d < l.endM);
+  return lap ? { lap, from: lap.startM, to: lap.endM } : null;
 }
 
 /** Length (m), height gained (m) and average gradient (%) of a climb. */

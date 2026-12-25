@@ -1,7 +1,7 @@
 /** The ground up close: crisp color edges instead of smooth blends, and what grows and lies by the road. */
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import type { RouteId } from '../game/routes';
+import type { LandId } from '../game/routes';
 import { small } from './effects';
 import { onBeach } from './groundCover';
 import { rng } from './kit';
@@ -47,7 +47,7 @@ interface Flora {
   stone: string;
 }
 
-const FLORA: Record<RouteId, Flora> = {
+const FLORA: Record<LandId, Flora> = {
   // daisies, buttercups and campion
   valley: { grass: ['#6fb84e', '#8ecb58', '#5aa548'], flowers: ['#ffffff', '#ffdc4a', '#f08fb8'], leaf: '#4f9440', stone: '#a39c8e' },
   // poppies, ox-eye daisies and hawkbit in dry downland grass
@@ -139,7 +139,7 @@ function rosette() {
 }
 
 export interface MeadowOpts {
-  id: RouteId;
+  id: LandId;
   lengthM: number;
   /** the ground's own point beside the road, `l` meters to the right at distance d; null where nothing grows */
   ground: (d: number, l: number) => THREE.Vector3 | null;

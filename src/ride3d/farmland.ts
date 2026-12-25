@@ -4,7 +4,7 @@
  * away from the road. (The small plots that are landmarks of their own are in fields.ts.)
  */
 import * as THREE from 'three/webgpu';
-import { routeAt, type Route, type RouteId } from '../game/routes';
+import { routeAt, type Route, type LandId } from '../game/routes';
 import type { Facing } from './coverings';
 import { pick, rng } from './kit';
 import type { Steps } from './steps';
@@ -12,7 +12,7 @@ import { Sweep } from './sweep';
 
 export type Crop = 'rapeseed' | 'poppies' | 'barley' | 'turnips' | 'corn' | 'pumpkins' | 'lavender';
 /** the more often one is named, the more of it there is */
-export const CROPS: Record<RouteId, Crop[]> = {
+export const CROPS: Record<LandId, Crop[]> = {
   valley: ['rapeseed', 'poppies', 'turnips', 'rapeseed', 'barley'],
   rolling: ['barley', 'turnips', 'barley', 'rapeseed'],
   emberwood: ['corn', 'pumpkins', 'corn', 'barley'],
@@ -48,7 +48,7 @@ const ROWS: Record<Crop, Row> = {
 const NEAR_L = 14.5;
 const DEEP_M = [24, 46];
 const LONG_M = [46, 105];
-const GAP_M: Record<RouteId, [number, number]> = { valley: [130, 420], rolling: [420, 1250], emberwood: [190, 620], lake: [130, 420] };
+const GAP_M: Record<LandId, [number, number]> = { valley: [130, 420], rolling: [420, 1250], emberwood: [190, 620], lake: [130, 420] };
 /** where the room for it is measured (m) */
 const CHECK_M = 5;
 const LEAST = { long: 34, deep: 15 };
@@ -65,7 +65,7 @@ export interface Field {
 }
 
 /** `open` says whether a field can go `l` meters right of the road at d. */
-export function planFields(id: RouteId, lengthM: number, open: (d: number, l: number) => boolean): Field[] {
+export function planFields(id: LandId, lengthM: number, open: (d: number, l: number) => boolean): Field[] {
   const crops = CROPS[id];
   const rand = rng(1733);
   const between = ([a, b]: number[]) => a + rand() * (b - a);

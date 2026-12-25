@@ -15,7 +15,7 @@
  * view can show how far ahead of or behind your best you are at any point, and send a ghost along at that pace.
  */
 
-import type { Route } from './routes';
+import { lapAt, type Route } from './routes';
 import { addDrafted, addTime, SEGMENT_KINDS, type Segment, type SegmentKind, type SegmentRecords } from './segments';
 
 export const WAYSTONE_XP = 5;
@@ -124,6 +124,8 @@ export interface QuestStep {
 /** Move along the route. `records` are the rider's segment records; `today` and `now` stamp a completed one. */
 export function advanceQuests(route: Route, quests: QuestState, records: SegmentRecords, move: Move, today: string, now = Date.now()): QuestStep {
   const { prevD, nextD, prevSec, nextSec } = move;
+  // an open route comes to each place just once: it has every lap and segment of its own
+  const passing = (marker: number) => (route.open ? (marker > prevD && marker <= nextD ? [marker] : []) : crossings(prevD, nextD, route.lengthM, marker));
   const hits: { d: number; order: number; apply: () => void }[] = [];
   const events: QuestEvent[] = [];
   let q = quests;
@@ -135,6 +137,11 @@ export function advanceQuests(route: Route, quests: QuestState, records: Segment
   const begin = (seg: Segment, d: number): Attempt => ({ id: seg.id, startSec: timeAt(d), startD: d, splits: [0], peakW: power, joules: 0, ...draft });
   const effort = (a: Attempt | null) => a && { ...a, peakW: Math.max(a.peakW, power), joules: a.joules + power * (nextSec - prevSec), ...draft };
   q = { ...q, attempt: effort(q.attempt), lap: effort(q.lap) };
+  // which lap it'll be is up to the turns taken on it
+  if (route.open && q.lap) {
+    const now = lapAt(route, prevD);
+    if (now && now.lap.id !== q.lap.id && now.from === q.lap.startD) q = { ...q, lap: { ...q.lap, id: now.lap.id } };
+  }
   /** Put a finished attempt in the records and the ride's results. */
   const finish = (seg: Segment, a: Attempt, d: number) => {
     const worth = SEGMENT_KINDS[seg.kind];
@@ -153,7 +160,7 @@ export function advanceQuests(route: Route, quests: QuestState, records: Segment
   const splits = (seg: Segment, slot: 'attempt' | 'lap') => {
     const n = SEGMENT_KINDS[seg.kind].splits;
     for (let k = 1; k < n; k++)
-      for (const d of crossings(prevD, nextD, route.lengthM, seg.startM + ((seg.endM - seg.startM) * k) / n))
+      for (const d of passing(seg.startM + ((seg.endM - seg.startM) * k) / n))
         hits.push({
           d,
           order: 2,
@@ -165,7 +172,7 @@ export function advanceQuests(route: Route, quests: QuestState, records: Segment
   };
 
   for (const w of route.waystones) {
-    for (const d of crossings(prevD, nextD, route.lengthM, w)) {
+    for (const d of passing(w)) {
       hits.push({
         d,
         order: 0,
@@ -177,17 +184,22 @@ export function advanceQuests(route: Route, quests: QuestState, records: Segment
       });
     }
   }
+  // on an open route a lap is one it has only if it's all ridden, from a start line round to the same one
+  const lapFrom = (d: number) => (route.open ? route.laps?.find((l) => l.startM === d) : null) ?? route.lap;
+  const lapTo = (d: number) => (route.open ? route.laps?.find((l) => l.endM === d && l.startM === q.lap?.startD) : route.lap);
   // a ride starts on the line, so its first meter starts the first lap
-  if (prevD === 0 && nextD > 0 && !q.lap) q = { ...q, lap: begin(route.lap, 0) };
-  splits(route.lap, 'lap');
-  for (const d of crossings(prevD, nextD, route.lengthM, 0)) {
+  if (prevD === 0 && nextD > 0 && !q.lap && (!route.open || route.lines?.[0] === 0)) q = { ...q, lap: begin(lapFrom(0), 0) };
+  (route.open ? route.laps ?? [] : [route.lap]).forEach((l) => splits(l, 'lap'));
+  for (const d of route.open ? (route.lines ?? []).flatMap(passing) : passing(0)) {
     if (d <= 0) continue;
     hits.push({
       d,
       order: 0,
       apply: () => {
-        const done = q.lap && finish(route.lap, q.lap, d);
-        q = { ...q, laps: q.laps + 1, lap: begin(route.lap, d) };
+        const lap = lapTo(d);
+        const done = lap && q.lap && finish(lap, q.lap, d);
+        q = { ...q, laps: q.laps + (lap ? 1 : 0), lap: begin(lapFrom(d), d) };
+        if (!lap) return;
         xp += LAP_XP;
         events.push({
           kind: 'lap',
@@ -201,7 +213,7 @@ export function advanceQuests(route: Route, quests: QuestState, records: Segment
 
   for (const seg of route.segments) {
     const len = seg.endM - seg.startM;
-    for (const d of crossings(prevD, nextD, route.lengthM, seg.startM)) {
+    for (const d of passing(seg.startM)) {
       hits.push({
         d,
         // a finish and the next start can't share a spot, but if they did, finish first
@@ -213,7 +225,7 @@ export function advanceQuests(route: Route, quests: QuestState, records: Segment
       });
     }
     splits(seg, 'attempt');
-    for (const d of crossings(prevD, nextD, route.lengthM, seg.endM)) {
+    for (const d of passing(seg.endM)) {
       hits.push({
         d,
         order: 0,

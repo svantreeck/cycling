@@ -3,7 +3,7 @@
  * sheet with the road ahead, the minimap, the control rail and the corner menu.
  */
 import { useEffect } from 'react';
-import { getRoute } from '../../game/routes';
+import { aroundHere, routeOf } from '../../game/world/trip';
 import { useLook } from '../../store/useLook';
 import { useGame } from '../../store/gameStore';
 import { OutcomeCard } from '../OutcomeCard';
@@ -22,7 +22,7 @@ import { WorkoutMap } from './WorkoutMap';
 
 export function RideHud() {
   const ride = useGame((s) => s.ride)!;
-  const route = getRoute(ride.routeId);
+  const route = routeOf(ride);
   const iv = useRunPosition();
   const outcome = useGame((s) => s.outcome);
   const workoutMap = useGame((s) => s.workoutMap);
@@ -39,7 +39,7 @@ export function RideHud() {
         </div>
       )}
       <div className="rv-top">
-        <QuestLog route={route} />
+        <QuestLog route={aroundHere(route, ride.routeD)} />
         <PowerCenter />
       </div>
       <CharacterSheet route={route} />

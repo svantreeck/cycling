@@ -3,7 +3,7 @@ import { challengeById, fmtDur, isTest, riddenName, timeText, type Challenge } f
 import { coachNotes, suggestToday, swapsFor, trainingLoad } from '../game/coach';
 import { BONUS_FACTOR } from '../game/rewards';
 import { localDate } from '../dates';
-import { getRoute } from '../game/routes';
+import { routeName } from '../game/routes';
 import { leadingFreeRide, todayBonusClaimed, todayBonusId, todayWorkoutId } from '../game/todayBonus';
 import { useGame, type WaitingRide } from '../store/gameStore';
 import { ClickHint, useClickSides } from './ClickHint';
@@ -131,7 +131,7 @@ function TodayInner({ suggestion, load, note }: { suggestion: ReturnType<typeof 
               {free && (
                 <button className="btn primary big" disabled={!connected} onClick={() => startRide(free.routeId)}>
                   <ClickHint action="select" sides={sides} />
-                  Ride {getRoute(free.routeId).name}
+                  Ride {routeName(free.routeId)}
                 </button>
               )}
               <button className={`btn big ${free ? '' : 'primary'}`} disabled={!connected || !!run} onClick={() => startChallenge(workout.id)}>

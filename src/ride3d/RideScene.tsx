@@ -9,7 +9,8 @@ import { bikeSetupFor } from '../game/equipment';
 import { lookOf } from '../game/look';
 import { useLook } from '../store/useLook';
 import { wheelWatts } from '../game/pacer';
-import { getRoute, type RouteId } from '../game/routes';
+import type { RouteId } from '../game/routes';
+import { routeOf } from '../game/world/trip';
 import { WorldLoading } from '../components/ride/WorldLoading';
 import type { GraphicsQuality } from '../settings';
 import { useGame } from '../store/gameStore';
@@ -71,7 +72,7 @@ export default function RideScene({ routeId, active, onFail }: Props) {
     setLoading({ share: 0, doing: '', done: false });
     let w: World;
     try {
-      w = new World(canvas, getRoute(routeId), {
+      w = new World(canvas, routeOf({ routeId, trip: useGame.getState().ride?.trip }), {
         theme: settings.sky,
         camera: settings.camera,
         look: lookOf(cosmetics, levels.level),

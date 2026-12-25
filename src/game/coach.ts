@@ -1,7 +1,7 @@
 import { FIRST_SPIN, RAMP_TEST, WORKOUTS, challengeById, isRetired, isTest, roman, totalDurationSec, type Challenge, type Step, type WorkoutCategory } from './challenges';
 import { coachInsights, isCadenceInsight, rideFeel, TIRED_FORM, type Insight } from './insights';
 import type { RideMetrics } from './rideMetrics';
-import { getRoute, segmentsOf, type RouteId } from './routes';
+import { getRoute, routeName, segmentsOf, type LandId, type RouteId } from './routes';
 import type { SegmentKind } from './segments';
 import { ZONES } from './zones';
 
@@ -168,7 +168,7 @@ export interface Suggestion {
 }
 
 export interface FreeRide {
-  routeId: RouteId;
+  routeId: LandId;
   /** it comes before the workout today */
   leads: boolean;
   text: string;
@@ -440,8 +440,8 @@ export function coachNotes(p: CoachProfile, now = Date.now()): Insight[] {
 const SPIN_UPS = 'wk-z2-cadence';
 
 /** the route with the long climb, and the flattest */
-const MOUNTAIN: RouteId = 'emberwood';
-const FLATS: RouteId = 'valley';
+const MOUNTAIN: LandId = 'emberwood';
+const FLATS: LandId = 'valley';
 /** there's time to warm up, climb the mountain and roll home with this long (min) */
 const MOUNTAIN_MIN = 60;
 /** the first few rides are for finding your feet */
@@ -455,7 +455,7 @@ const EASY_MAX = 0.75;
  */
 function freeRide(p: CoachProfile, s: Suggestion, now: number): FreeRide | undefined {
   if (s.kind === 'recovery' || s.kind === 'endurance') {
-    const text = `Rather ride free? Keep to ${getRoute(FLATS).name} and stay under ${Math.round((p.ftp * EASY_MAX) / 5) * 5} W, so it's still an easy day.`;
+    const text = `Rather ride free? Keep to ${routeName(FLATS)} and stay under ${Math.round((p.ftp * EASY_MAX) / 5) * 5} W, so it's still an easy day.`;
     return { routeId: FLATS, leads: false, text };
   }
   if (s.kind !== 'hard' || p.rides.length < MOUNTAIN_AFTER_RIDES) return undefined;
@@ -479,7 +479,7 @@ function freeRide(p: CoachProfile, s: Suggestion, now: number): FreeRide | undef
 }
 
 /** What to call the day's ride. */
-export const suggestionName = (s: Suggestion) => (s.free?.leads ? `${getRoute(s.free.routeId).name}, riding free` : s.workout.name);
+export const suggestionName = (s: Suggestion) => (s.free?.leads ? `${routeName(s.free.routeId)}, riding free` : s.workout.name);
 
 export function suggestToday(p: CoachProfile, now = Date.now()): Suggestion {
   const s = workoutToday(p, now);

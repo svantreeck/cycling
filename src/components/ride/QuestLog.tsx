@@ -2,7 +2,8 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { localDate } from '../../dates';
 import { challengeById, isTest } from '../../game/challenges';
 import { LAP_XP, WAYSTONE_XP } from '../../game/quests';
-import { climbLeft, lapPos, lapsDone, nextSegment, segmentsOf, type Route } from '../../game/routes';
+import { climbLeft, lapAt, lapPos, lapsDone, nextSegment, segmentsOf, type Route } from '../../game/routes';
+import { isTrip, nextTurn } from '../../game/world/trip';
 import { gapToBest, SEGMENT_KINDS, type SegmentKind, type SegmentRecord } from '../../game/segments';
 import { useGame } from '../../store/gameStore';
 import type { QuestNotice } from '../../store/rideSlice';
@@ -77,7 +78,8 @@ export function QuestLog({ route }: { route: Route }) {
   const [open, setOpen] = useState(true);
   const d = ride.routeD;
   const at = lapPos(route, d);
-  const lap = lapsDone(route, d) + 1;
+  const lap = (route.open ? 0 : lapsDone(route, d)) + 1;
+  const turn = isTrip(route) && nextTurn(route, d);
   const today = localDate();
   const nextStone = route.waystones.find((w) => w > at) ?? route.waystones[0] + route.lengthM;
   const prevStone = [...route.waystones].reverse().find((w) => w <= at) ?? route.waystones.at(-1)! - route.lengthM;
@@ -101,7 +103,7 @@ export function QuestLog({ route }: { route: Route }) {
         <span className="rv-region-name">{route.name}</span>
         <span className="rv-region-pos">
           {lap > 1 ? `Lap ${lap} · ` : ''}
-          {dist(at, unit, false)} of {dist(route.lengthM, unit)}
+          {turn ? `Junction in ${dist(turn.at - d, unit)}` : `${dist(at, unit, false)} of ${dist(route.lengthM, unit)}`}
         </span>
       </button>
       {open && (
@@ -203,13 +205,17 @@ export function QuestLog({ route }: { route: Route }) {
 /** The lap: how far is left, its clock, and how far ahead of or behind your best lap you are. */
 function LapQuest({ route }: { route: Route }) {
   const ride = useGame((s) => s.ride)!;
-  const rec = useGame((s) => s.profile.segments[route.lap.id]);
+  const d = useGame((s) => s.ride!.routeD);
+  const round = lapAt(route, d);
+  const rec = useGame((s) => (round ? s.profile.segments[round.lap.id] : undefined));
   const unit = useGame((s) => s.profile.settings.speedUnit);
   const just = useJustDone(isLap);
   const { laps, lap } = ride.quests;
-  const at = lapPos(route, ride.routeD);
+  // on the way from one loop to another there's no lap to finish
+  if (!round) return null;
+  const [at, lengthM] = [d - round.from, round.to - round.from];
   const sec = lap ? ride.elapsedSec - lap.startSec : 0;
-  const gap = lap && !lap.drafted ? gapToBest(rec, (ride.routeD - lap.startD) / route.lengthM, sec) : null;
+  const gap = lap && !lap.drafted ? gapToBest(rec, (d - lap.startD) / lengthM, sec) : null;
   const ahead = gap != null && gap <= 0;
   const level = gap != null && Math.abs(gap) < 0.5;
   return (
@@ -220,7 +226,7 @@ function LapQuest({ route }: { route: Route }) {
       title="Complete the loop"
       detail={
         <>
-          {dist(route.lengthM - at, unit)} to go
+          {dist(lengthM - at, unit)} to go
           {lap && <> · {segClock(sec, 'lap')}</>}
           {gap != null ? (
             <span className={`rv-lap-gap ${level ? '' : ahead ? 'ahead' : 'behind'}`}>
@@ -232,7 +238,7 @@ function LapQuest({ route }: { route: Route }) {
           )}
         </>
       }
-      progress={at / route.lengthM}
+      progress={at / lengthM}
       xp={`${LAP_XP} XP`}
     />
   );

@@ -2,7 +2,7 @@
  * What gives each route its own look: the light, sky and ground by day and at dusk, the horizon, and (on Emberwood)
  * how the mountain changes on the way up. The trees are in trees.ts.
  */
-import type { RouteId } from '../game/routes';
+import type { LandId } from '../game/routes';
 import type { SkyTheme } from '../settings';
 import type { EffectsLook } from './effects';
 import { smooth } from './terrain';
@@ -57,7 +57,7 @@ export interface SceneLook {
 /** what stands on the horizon: round green hills, long bare ridges, snowy peaks, or broad mountains deep in snow */
 export type HorizonKind = 'hills' | 'ridges' | 'peaks' | 'alps';
 
-export const CHARACTER: Record<RouteId, { horizon: HorizonKind; /** forest at the foot, snow at the top */ alpine: boolean }> = {
+export const CHARACTER: Record<LandId, { horizon: HorizonKind; /** forest at the foot, snow at the top */ alpine: boolean }> = {
   valley: { horizon: 'hills', alpine: false },
   rolling: { horizon: 'ridges', alpine: false },
   emberwood: { horizon: 'peaks', alpine: true },
@@ -95,7 +95,7 @@ const emberGround = { gravel: '#8d8478', earth: '#74553a', grass: '#7d9140', hig
 const DAY_EFFECTS: EffectsLook = { exposure: 1, glow: 0.4, shade: 0.7 };
 const DUSK_EFFECTS: EffectsLook = { exposure: 1.08, glow: 0.55, shade: 0.75 };
 
-export const LOOK: Record<RouteId, Record<SkyTheme, SceneLook>> = {
+export const LOOK: Record<LandId, Record<SkyTheme, SceneLook>> = {
   valley: {
     day: {
       ...valleyGround,

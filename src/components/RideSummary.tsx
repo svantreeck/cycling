@@ -1,6 +1,6 @@
 /** What a finished ride earned: time, work, zones, the route's laps, waystones and climbs, and the check-in. */
 import { fmtDur } from '../game/challenges';
-import { getRoute } from '../game/routes';
+import { placeOf } from '../game/world/trip';
 import { KIND_ORDER, SEGMENT_KINDS } from '../game/segments';
 import { statGains, SYSTEM_INFO, SYSTEMS } from '../game/stats';
 import { ZONES } from '../game/zones';
@@ -51,7 +51,7 @@ export function RideSummaryCard() {
 
 /** The route part of a ride: where, how many laps, waystones lit, and climbs, sprints and laps timed. */
 function RouteResults({ route: rr }: { route: NonNullable<RideSummary['route']> }) {
-  const route = getRoute(rr.id);
+  const route = placeOf(rr.id);
   const name = (id: string) => route.segments.find((s) => s.id === id)?.name ?? id;
   const finished = KIND_ORDER.flatMap((kind) => rr.segments.filter((s) => s.kind === kind).map((s, i) => ({ ...s, name: kind === 'lap' ? `Lap ${i + 1}` : name(s.id) })));
   return (

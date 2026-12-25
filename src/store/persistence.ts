@@ -3,6 +3,7 @@ import { totalsOf, type Totals } from '../game/totals';
 import { cleanCosmetics, defaultCosmetics, type Cosmetics } from '../game/look';
 import type { CoachState, Feel, Promotion, TrainingPlan } from '../game/coach';
 import { isRouteId, type RouteId } from '../game/routes';
+import { isStartId, type StartId, type Trip } from '../game/world/trip';
 import type { SegmentKind, SegmentRecords } from '../game/segments';
 import type { RideMetrics } from '../game/rideMetrics';
 import { emptyStats, type Stats } from '../game/stats';
@@ -48,6 +49,8 @@ export interface RideSummary {
 
 export interface RideRoute {
   id: RouteId;
+  /** through the world: which way the ride went */
+  trip?: Trip;
   laps: number;
   waystones: number;
   /** climbs and sprints finished: time (s), whether it was a new best, and peak power (W; missing on older climbs) */
@@ -94,6 +97,8 @@ export interface Profile {
   segments: SegmentRecords;
   /** the route last ridden; free rides start there */
   lastRoute?: RouteId;
+  /** and where in the world */
+  lastStart?: StartId;
 }
 
 /** 5'10" and 180 lb */
@@ -163,6 +168,7 @@ export function migrate(raw: unknown): Profile {
     achievements: { ...orEmpty(p.achievements) },
     segments: { ...orEmpty(climbs), ...orEmpty(sprints), ...orEmpty(p.segments) } as SegmentRecords,
     lastRoute: isRouteId(p.lastRoute) ? p.lastRoute : undefined,
+    lastStart: isStartId(p.lastStart) ? p.lastStart : undefined,
     schemaVersion: SCHEMA_VERSION,
   };
 }

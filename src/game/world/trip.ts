@@ -1,0 +1,290 @@
+/**
+ * A ride through the world (roads.ts). Its roads fork, so where you are isn't just a distance along one loop. A trip is
+ * where a ride began and the junctions where the rider chose the other way; `tripRoute` lays the roads that makes, one
+ * after another, out as one long open route. Speed on hills, quests, the camera and the paint on the road then follow
+ * it like any other, by the distance ridden.
+ *
+ * Doing nothing keeps you on your loop, so the road ahead is always known, as far as anyone looks. Choosing another way
+ * makes it the loop you're on from there.
+ */
+import { WORLD_NAME, getRoute, type Route, type RouteId } from '../routes';
+import type { Segment } from '../segments';
+import { worldRoads, type Exit, type LoopId, type Road, type RoadId } from './roads';
+
+/** what a rider goes round: one of the loops, or the hills with the beach and the town between their two ends */
+export type RoundId = LoopId | 'hills';
+
+export type StartId = 'town' | 'mountain' | 'valley' | 'hills';
+export interface Start {
+  name: string;
+  about: string;
+  road: RoadId;
+  d: number;
+  round: RoundId;
+}
+/** Where a ride can begin. */
+export const STARTS: Record<StartId, Start> = {
+  town: { name: 'Silvermere', about: 'From the town, around the lake', road: 'lake', d: 0, round: 'lake' },
+  mountain: { name: 'Emberpeak', about: 'Just before the foot of the long climb', road: 'mountain', d: 2500, round: 'mountain' },
+  valley: { name: 'Willow Valley', about: 'Flat roads by the river', road: 'valley', d: 0, round: 'valley' },
+  hills: { name: 'Hollowbrook', about: 'From the town straight out to the rollers', road: 'lake', d: 0, round: 'hills' },
+};
+export const START_IDS = Object.keys(STARTS) as StartId[];
+export const isStartId = (x: unknown): x is StartId => typeof x === 'string' && x in STARTS;
+
+export interface Trip {
+  start: StartId;
+  /** the junctions, counted from the start of the ride, where the rider went the way that leaves their round */
+  switched: number[];
+}
+
+/** A stretch of a trip on one road. */
+export interface Leg {
+  road: RoadId;
+  /** what the rider is going round meanwhile */
+  round: RoundId;
+  /** from here to here along the road (m) */
+  from: number;
+  to: number;
+  /** the distance ridden at its start (m) */
+  at: number;
+}
+
+/** A junction on a trip, with a way off. */
+export interface Turn {
+  /** counted from the start of the ride */
+  nth: number;
+  /** the distance ridden there (m) */
+  at: number;
+  exit: Exit;
+  /** the trip goes off here */
+  takes: boolean;
+  /** and would if the rider left it alone */
+  usually: boolean;
+}
+
+export interface TripRoute extends Route {
+  legs: Leg[];
+  turns: Turn[];
+}
+
+/** a trip is laid out this far ahead, and further once there's less than half of it left (m) */
+const AHEAD_M = 40_000;
+/** and has this much road behind its start, for the camera and whoever is catching up (m) */
+const LEAD_M = 500;
+
+/** which round a road belongs to; the links between them lead to the one they end in */
+function roundOf(id: RoadId): RoundId {
+  const road = worldRoads().roads[id];
+  return road.into ? (id === 'hills' ? 'hills' : roundOf(road.into.road)) : (id as LoopId);
+}
+
+/** The roads and junctions of a trip, up to at least `untilM`. */
+function plan(trip: Trip, untilM: number) {
+  const { roads, exits } = worldRoads();
+  const legs: Leg[] = [];
+  const turns: Turn[] = [];
+  let { road, d, round } = STARTS[trip.start];
+  let at = 0;
+  while (at < untilM) {
+    const here: Road = roads[road];
+    // the next way off, or the end of the road; a loop's first one again, if there's none before its start line
+    const after = (e: Exit) => (here.into ? e.d - d : (e.d - d + here.route.lengthM) % here.route.lengthM || here.route.lengthM);
+    const exit = exits.filter((e) => e.from === road && after(e) > 0).sort((a, b) => after(a) - after(b))[0] as Exit | undefined;
+    const left = exit ? after(exit) : here.into ? here.route.lengthM - d : here.route.lengthM;
+    // a loop's start line ends a leg too, so that none goes past it
+    const run = here.into ? left : Math.min(left, here.route.lengthM - d);
+    legs.push({ road, round, from: d, to: d + run, at });
+    at += run;
+    d += run;
+    if (exit && run === left) {
+      const nth = turns.length;
+      const usually = round === 'hills' && exit.to === 'hills';
+      const takes = usually !== trip.switched.includes(nth);
+      turns.push({ nth, at, exit, takes, usually });
+      if (takes) [road, d, round] = [exit.to, 0, roundOf(exit.to)];
+      else if (usually) round = 'lake';
+    } else if (here.into) ({ road, d } = here.into);
+    else d = 0;
+  }
+  return { legs, turns };
+}
+
+/** Everywhere a trip crosses a start line, and the laps between them. */
+function lapsOf(legs: Leg[]) {
+  const { roads } = worldRoads();
+  const lines: { at: number; road: RoadId; leg: number }[] = [];
+  legs.forEach((l, i) => {
+    if (l.from === 0 && !roads[l.road].into) lines.push({ at: l.at, road: l.road, leg: i });
+  });
+  const laps: Segment[] = [];
+  lines.forEach((a, i) => {
+    const b = lines[i + 1];
+    if (b?.road !== a.road) return;
+    const via = legs.slice(a.leg, b.leg);
+    const by = via.some((l) => l.road === 'hills') ? 'hills' : a.road;
+    if (via.some((l) => l.road !== a.road && l.road !== by)) return;
+    laps.push({ ...roads[by].route.lap, startM: a.at, endM: b.at });
+  });
+  return { laps, lines: lines.map((l) => l.at) };
+}
+
+function layOut(trip: Trip, untilM: number): TripRoute {
+  const { roads } = worldRoads();
+  const { legs, turns } = plan(trip, untilM);
+  const start = STARTS[trip.start];
+  const { stepM } = roads.lake.route;
+  const lead = LEAD_M / stepM;
+  const n = legs.reduce((sum, l) => sum + Math.round((l.to - l.from) / stepM), lead);
+  const [xs, zs, ys, grades] = Array.from({ length: 4 }, () => new Float32Array(n + 1));
+  let i = 0;
+  const copy = ({ route }: Road, from: number, count: number) => {
+    const round = route.open ? Infinity : route.xs.length;
+    for (let k = 0; k < count; k++, i++) {
+      const j = (from + k + (route.open ? 0 : round)) % round;
+      [xs[i], zs[i], ys[i], grades[i]] = [route.xs[j], route.zs[j], route.ys[j], route.grades[j]];
+    }
+  };
+  copy(roads[start.road], Math.round(start.d / stepM) - lead, lead);
+  legs.forEach((l) => copy(roads[l.road], Math.round(l.from / stepM), Math.round((l.to - l.from) / stepM)));
+  const last = legs[legs.length - 1];
+  copy(roads[last.road], Math.round(last.to / stepM), 1);
+
+  const segments: Segment[] = [];
+  const waystones: number[] = [];
+  for (const l of legs) {
+    const { route } = roads[l.road];
+    const by = l.at - l.from;
+    for (const s of route.segments) if (s.startM >= l.from && s.endM <= l.to) segments.push({ ...s, startM: s.startM + by, endM: s.endM + by });
+    for (const w of route.waystones) if (w >= l.from && w < l.to) waystones.push(w + by);
+  }
+  let [minY, maxY, ascentM] = [Infinity, -Infinity, 0];
+  for (let k = lead; k <= n; k++) {
+    minY = Math.min(minY, ys[k]);
+    maxY = Math.max(maxY, ys[k]);
+    if (k < n) ascentM += Math.max(0, (grades[k] / 100) * stepM);
+  }
+  const { route } = roads[start.road];
+  const lengthM = (n - lead) * stepM;
+  const { laps, lines } = lapsOf(legs);
+  segments.sort((a, b) => a.startM - b.startM);
+  return {
+    def: route.def, id: 'world', land: route.land, open: true, leadM: LEAD_M, name: WORLD_NAME, region: route.region, lengthM, stepM, segments, lap: route.lap, laps, lines, waystones, xs, zs, ys, grades, minY, maxY, ascentM, legs, turns,
+  };
+}
+
+const laid = new WeakMap<Trip, TripRoute>();
+/** The road of a trip, laid out well past `d`. The same trip gives the same route until it has to go further. */
+export function tripRoute(trip: Trip, d = 0): TripRoute {
+  let r = laid.get(trip);
+  if (!r || r.lengthM < d + AHEAD_M / 2) laid.set(trip, (r = layOut(trip, d + AHEAD_M)));
+  return r;
+}
+export const isTrip = (r: Route): r is TripRoute => 'legs' in r;
+
+const FIRST: Trip = { start: 'town', switched: [] };
+/** The road someone is on, whatever they ride. */
+export const routeOf = ({ routeId, trip, routeD = 0 }: { routeId: RouteId; trip?: Trip; routeD?: number }): Route => (routeId === 'world' ? tripRoute(trip ?? FIRST, routeD) : getRoute(routeId));
+
+/** Which leg of the trip d is on. */
+export const legAt = (r: TripRoute, d: number): Leg => {
+  let i = r.legs.length - 1;
+  while (i > 0 && r.legs[i].at > d) i--;
+  return r.legs[i];
+};
+
+/** The road under someone at d, and how far along it they are. */
+export const roadAt = (r: TripRoute, d: number) => {
+  const leg = legAt(r, d);
+  return { road: leg.road, d: leg.from + d - leg.at };
+};
+
+/** The next junction ahead. */
+export const nextTurn = (r: TripRoute, d: number): Turn | undefined => r.turns.find((t) => t.at > d);
+
+/** The trip with the other way taken at its `nth` junction; what was ahead of that is as it would be from there. */
+export function switchTurn(trip: Trip, nth: number): Trip {
+  const before = trip.switched.filter((n) => n < nth);
+  return { ...trip, switched: trip.switched.includes(nth) ? before : [...before, nth] };
+}
+
+/** One of the two ways at a junction: what it's called, and how much of it there is and how much of that goes up. */
+export interface Way {
+  name: string;
+  lengthM: number;
+  climbM: number;
+}
+/** what each round is called on a sign, and a way into it */
+export const ROUND_NAMES: Record<RoundId, string> = { lake: 'Silvermere', mountain: 'Emberpeak', valley: 'Willow Valley', hills: 'Hollowbrook' };
+
+const climbing = (r: Route, from: number, to: number) => {
+  let up = 0;
+  for (let i = Math.round(from / r.stepM); i < Math.round(to / r.stepM); i++) up += Math.max(0, r.grades[i % r.grades.length] / 100) * r.stepM;
+  return up;
+};
+
+/** How far it is once round, and how much of that is up. */
+export function roundFacts(id: RoundId): { lengthM: number; climbM: number } {
+  const { roads } = worldRoads();
+  if (id !== 'hills') return { lengthM: roads[id].route.lengthM, climbM: roads[id].route.ascentM };
+  const { route, into } = roads.hills;
+  const leaves = worldRoads().exits.find((e) => e.to === 'hills')!.d;
+  const lake = roads.lake.route;
+  return { lengthM: route.lengthM + lake.lengthM - into!.d + leaves, climbM: route.ascentM + climbing(lake, into!.d, lake.lengthM) + climbing(lake, 0, leaves) };
+}
+
+/** Both ways at a junction: along your round, and off it. */
+export function waysAt(turn: Turn, round: RoundId): { stay: Way; off: Way } {
+  const { roads } = worldRoads();
+  const other = turn.usually ? 'lake' : roundOf(turn.exit.to);
+  const link = roads[turn.exit.to].route;
+  const over = turn.usually || turn.exit.to === 'hills' ? 0 : link.lengthM;
+  const [a, b] = [roundFacts(round), roundFacts(other)];
+  return {
+    stay: { name: ROUND_NAMES[round], ...a },
+    off: { name: ROUND_NAMES[other], lengthM: b.lengthM + over, climbM: b.climbM + (over ? link.ascentM : 0) },
+  };
+}
+
+/** What a route is called and what's timed on it: all there is, wherever a ride went. */
+export function placeOf(id: RouteId): { name: string; region: string; segments: Segment[]; laps: Segment[] } {
+  if (id !== 'world') {
+    const { name, region, segments, lap } = getRoute(id);
+    return { name, region, segments, laps: [lap] };
+  }
+  const { roads } = worldRoads();
+  const rounds = (['lake', 'mountain', 'valley', 'hills'] as const).map((r) => ({ id: r, route: roads[r].route }));
+  return {
+    name: WORLD_NAME,
+    region: 'All four lands',
+    segments: rounds.flatMap(({ route }) => route.segments),
+    laps: rounds.map(({ id: r, route }) => ({ ...route.lap, name: `Lap: ${ROUND_NAMES[r]}`, startM: 0, endM: roundFacts(r).lengthM })),
+  };
+}
+
+/** the quests offered are those this far ahead on a trip (m) */
+const OFFERED_M = 18_000;
+/**
+ * A route as it is around someone at d. On a trip that's the road they're on, with the climbs and sprints they're on or
+ * come to next, each once; any other is the same all the way.
+ */
+export function aroundHere(route: Route, d: number): Route {
+  if (!isTrip(route)) return route;
+  const leg = legAt(route, d);
+  const here = worldRoads().roads[leg.road].route;
+  const seen = new Set<string>();
+  const segments = route.segments.filter((s) => s.endM > d && s.startM < d + OFFERED_M && !seen.has(s.id) && seen.add(s.id));
+  return { ...route, name: here.name, region: here.region, segments };
+}
+
+/** a junction is announced this long before it (s), and at least this far (m) */
+const NOTICE_SEC = 20;
+const NOTICE_M = 130;
+/** and it's too late to choose this close to it (m) */
+const TOO_LATE_M = 12;
+/** The junction to choose at now, if one is near enough, at `mps`. */
+export function turnToChoose(route: Route, d: number, mps: number): Turn | null {
+  if (!isTrip(route)) return null;
+  const t = nextTurn(route, d + TOO_LATE_M);
+  return t && t.at - d <= Math.max(NOTICE_M, mps * NOTICE_SEC) ? t : null;
+}

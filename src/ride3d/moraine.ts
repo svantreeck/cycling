@@ -2,7 +2,7 @@
  * The land round Hollowbrook, as a glacier left it: drumlins, long low hills the ice drew out as it went over them, all
  * pointing the same way. The hollows with ponds in them and the boulders it dropped are landmarks (landmarkPlan.ts).
  */
-import type { Route } from '../game/routes';
+import { perRoute } from '../game/routes';
 
 /** the way the ice went (radians from +x toward +z) */
 const ICE_WAY = 0.62;
@@ -73,4 +73,4 @@ export class Moraine {
 }
 
 /** The route's glacial land, if it has any. */
-export const moraineFor = (route: Route) => (route.id === 'rolling' ? new Moraine() : null);
+export const moraineFor = perRoute((route) => (route.land === 'rolling' && !route.link ? new Moraine() : null));

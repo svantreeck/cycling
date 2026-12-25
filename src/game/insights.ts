@@ -1,7 +1,7 @@
 import { challengeById, type WorkoutCategory } from './challenges';
 import type { Feel, RideLog } from './coach';
 import { median } from './rideMetrics';
-import { getRoute } from './routes';
+import { placeOf } from './world/trip';
 
 /**
  * The coach's opinions: trends across several rides in cadence, heart rate at a given power and post-ride check-ins.
@@ -103,7 +103,7 @@ function climbUp(real: RideLog[], last: RideLog | undefined, now: number): Insig
     const before = real.filter((r) => r.startedAt < last.startedAt && climbs(r).some((s) => s.id === c.id)).at(-1);
     const was = before && climbs(before).find((s) => s.id === c.id)!;
     if (!was || c.avgW! < was.avgW! + CLIMB_UP_W) continue;
-    const name = getRoute(last.route.id).segments.find((s) => s.id === c.id)?.name;
+    const name = placeOf(last.route.id).segments.find((s) => s.id === c.id)?.name;
     if (!name) continue;
     return {
       id: 'climb-up',

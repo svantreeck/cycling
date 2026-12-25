@@ -1,7 +1,8 @@
 /** Tells the trainer what to do: hold a wattage, or feel like the road in the current virtual gear. */
 import type { TrainerCommand } from '../game/challengeEngine';
 import { simGrade } from '../game/gears';
-import { getRoute, routeAt } from '../game/routes';
+import { routeAt } from '../game/routes';
+import { routeOf } from '../game/world/trip';
 import type { GetState, SetState } from './slice';
 
 /** re-send the gear's grade at most this often as speed changes */
@@ -21,7 +22,7 @@ export function createTrainerLink(set: SetState, get: GetState) {
     const { trainer, sample, gear, ride, profile } = get();
     if (!trainer || mode !== 'free') return;
     // On a route, the road's gradient (softened by Climb feel) comes through the gear; off a ride, the road is flat.
-    const road = ride ? routeAt(getRoute(ride.routeId), ride.routeD).grade : 0;
+    const road = ride ? routeAt(routeOf(ride), ride.routeD).grade : 0;
     const grade = simGrade(gear, sample?.speedKph ?? 0, road, profile.settings.climbFeel);
     const now = Date.now();
     if (!force && (grade === lastGrade || now - lastGradeAt < GRADE_REFRESH_MS)) return;

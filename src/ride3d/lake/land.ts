@@ -7,7 +7,7 @@
  */
 import { smooth } from '../../game/ease';
 import { FOOT, LAKE_AT, lakeD, SQUARE, TOP } from '../../game/lakeLoop';
-import { routeAt, type Route, type RoutePoint } from '../../game/routes';
+import { perRoute, routeAt, type Route, type RoutePoint } from '../../game/routes';
 import type { Water } from '../river';
 
 /** the lake lies this far below the town's streets (m) */
@@ -343,6 +343,5 @@ export class LakeLand {
   }
 }
 
-let lake: LakeLand | undefined;
-/** The route's lake, if it goes round one. Cached: it never changes. */
-export const lakeFor = (route: Route) => (route.id === 'lake' ? (lake ??= new LakeLand(route)) : null);
+/** The route's lake, if it goes round one. */
+export const lakeFor = perRoute((route) => (route.land === 'lake' && !route.link ? new LakeLand(route) : null));

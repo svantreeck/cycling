@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { climbLeft, lapPos, nextSegment, type Route } from '../../game/routes';
+import { climbLeft, lapPos, nextSegment, segmentOf, type Route } from '../../game/routes';
 import { gapToBest, SEGMENT_KINDS, type Segment } from '../../game/segments';
 import { useGame } from '../../store/gameStore';
 import { fmtClimb } from '../../units';
@@ -24,7 +24,7 @@ export function SegmentCue({ route, compact }: { route: Route; compact: boolean 
   const kph = useGame((s) => s.virtualKph) ?? 0;
   const unit = profile.settings.speedUnit;
   const a = ride.quests.attempt;
-  const seg = a ? route.segments.find((s) => s.id === a.id) : undefined;
+  const seg = a ? segmentOf(route, a.id, a.startD) : undefined;
   // the clock runs on between the trainer's readings (a few a second), so tenths tick smoothly
   const last = useRef({ sec: ride.elapsedSec, wall: performance.now() });
   if (last.current.sec !== ride.elapsedSec) last.current = { sec: ride.elapsedSec, wall: performance.now() };

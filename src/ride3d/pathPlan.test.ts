@@ -1,4 +1,4 @@
-import { getRoute, routeAt, type RouteId } from '../game/routes';
+import { getRoute, routeAt, type LandId } from '../game/routes';
 import { planBoathouses } from './lake/boathouses';
 import { makeRoom, planLandmarks } from './landmarkPlan';
 import { FARM_GATE, SCALE } from './landmarks';
@@ -6,7 +6,7 @@ import { onPath, type DoorPath } from './pathPlan';
 import { pathsFor } from './paths';
 import { Terrain } from './terrain';
 
-const planned = (id: RouteId) => {
+const planned = (id: LandId) => {
   const route = getRoute(id);
   const terrain = new Terrain(route);
   const plan = planLandmarks(route, terrain);

@@ -5,7 +5,7 @@
  * No three.js here: the map on the ride screen draws the line too, and the placement can be tested. railway.ts builds
  * it, trainRun.ts runs the train.
  */
-import { lapPos, routeAt, type Route, type RouteId } from '../game/routes';
+import { lapPos, perRoute, routeAt, type LandId, type Route } from '../game/routes';
 import { SidePath, sideOf } from './sidePath';
 
 interface RailDef {
@@ -20,7 +20,7 @@ interface RailDef {
   station: number;
 }
 
-const RAILS: Partial<Record<RouteId, RailDef>> = {
+const RAILS: Partial<Record<LandId, RailDef>> = {
   rolling: { fromD: -380, toD: 11_080, crossings: [3330, 6720, 10_130], side: 1, station: 345 },
 };
 
@@ -96,16 +96,8 @@ export class Rail extends SidePath {
   }
 }
 
-const cache = new Map<RouteId, Rail | null>();
-/** The route's railway, if it has one. Cached: it never changes. */
-export function railFor(route: Route): Rail | null {
-  let r = cache.get(route.id);
-  if (r === undefined) {
-    const def = RAILS[route.id];
-    cache.set(route.id, (r = def ? new Rail(route, def) : null));
-  }
-  return r;
-}
+/** The route's railway, if it has one. */
+export const railFor = perRoute((route) => (route.id !== 'world' && RAILS[route.land] ? new Rail(route, RAILS[route.land]!) : null));
 
 /** Where the train's engine is along the line now, for the map; the 3D scene keeps it up to date. */
 export const trainNow: { s: number | null } = { s: null };

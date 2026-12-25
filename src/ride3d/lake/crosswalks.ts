@@ -3,7 +3,7 @@
  * The stripes are painted with the rest of the road's lines (world.ts); what stands beside them is in crossings.ts.
  */
 import { LAKE_AT, lakeD } from '../../game/lakeLoop';
-import type { Route } from '../../game/routes';
+import { perRoute, type Route } from '../../game/routes';
 
 export interface Crosswalk {
   /** its middle, by distance along the road (m) */
@@ -21,11 +21,10 @@ const TOWN: [x: number, z: number][] = [[1983, -560], [2139, -560], [2200, -585]
 /** from the middle of the beach: where steps go down to the sand (beach.ts) */
 export const BEACH_CROSSWALKS = [-105, 75];
 
-let all: Crosswalk[] | undefined;
-export function crosswalksOf(route: Route): Crosswalk[] {
-  if (route.id !== 'lake') return [];
-  return (all ??= [...TOWN.map(([x, z]) => ({ d: lakeD(x, z), at: 'town' as const })), ...BEACH_CROSSWALKS.map((along) => ({ d: LAKE_AT.beach + along, at: 'beach' as const }))]);
-}
+export const crosswalksOf = perRoute((route): Crosswalk[] => {
+  if (route.land !== 'lake' || route.link) return [];
+  return [...TOWN.map(([x, z]) => ({ d: lakeD(x, z), at: 'town' as const })), ...BEACH_CROSSWALKS.map((along) => ({ d: LAKE_AT.beach + along, at: 'beach' as const }))];
+});
 
 /** Is it at one of them, or within `margin` of it? */
 export const onCrosswalk = (route: Route, d: number, margin = 0) => crosswalksOf(route).some((c) => Math.abs(c.d - d) < CROSSWALK_M / 2 + margin);

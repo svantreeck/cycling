@@ -8,7 +8,7 @@
 import { smooth } from '../../game/ease';
 import { EMBER_AT, EMBER_LINE, emberD, LOWER, switchbacksUp, toSwitchbacks, UPPER, type Switchbacks } from '../../game/emberLoop';
 import { resample } from '../../game/roadLine';
-import { routeAt, type Route, type RoutePoint } from '../../game/routes';
+import { perRoute, routeAt, type Route, type RoutePoint } from '../../game/routes';
 
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 
@@ -216,6 +216,5 @@ export const WOODS_AT: [number, number][] = [
   [10_700, 14_500],
 ];
 
-let ember: EmberLand | undefined;
-/** The route's mountain, if it's this one. Cached: it never changes. */
-export const emberFor = (route: Route) => (route.id === 'emberwood' ? (ember ??= new EmberLand(route)) : null);
+/** The route's mountain, if it's this one. */
+export const emberFor = perRoute((route) => (route.land === 'emberwood' && !route.link ? new EmberLand(route) : null));

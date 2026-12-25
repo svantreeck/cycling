@@ -2,10 +2,12 @@
 import { useMemo } from 'react';
 import { elevationAhead, lapPos, routeAt, segmentsOf, type Route } from '../../game/routes';
 import { SEGMENT_KINDS, type SegmentKind } from '../../game/segments';
+import { isTrip } from '../../game/world/trip';
 import { lakeFor } from '../../ride3d/lake/land';
 import { railFor, trainNow } from '../../ride3d/rail';
 import { riverFor } from '../../ride3d/river';
 import { gradeColor } from '../../ride3d/guide';
+import { WorldMap } from './WorldMap';
 import { M_PER_MILE, clock, convertDistance, distanceLabel, fmtClimb, type SpeedUnit } from '../../units';
 
 const PATHS = {
@@ -66,7 +68,17 @@ const SIDE_SWING_M = 1100;
 const RIVER_SWING_M = 620;
 
 /** Top-down map of the loop with the climbs, the sprints, the waystones, the railway and its train, the river or the lake, and the rider. */
-export function MiniMap({ route, d, kitColor, size = 160 }: { route: Route; d: number; kitColor: string; size?: number }) {
+export function MiniMap({ route, d, kitColor, size = 160 }: MapProps) {
+  return isTrip(route) ? <WorldMap route={route} d={d} kitColor={kitColor} size={size} /> : <LoopMap route={route} d={d} kitColor={kitColor} size={size} />;
+}
+interface MapProps {
+  route: Route;
+  d: number;
+  kitColor: string;
+  size?: number;
+}
+
+function LoopMap({ route, d, kitColor, size }: Required<MapProps>) {
   const map = useMemo(() => {
     let minX = Infinity;
     let maxX = -Infinity;
@@ -173,10 +185,12 @@ export function ElevationStrip({ route, d, unit, height = 46 }: { route: Route; 
   const W = 300;
   const x = (m: number) => ((m - from) / spanM) * W;
   const y = (v: number) => height - ((v - lo) / (hi - lo)) * height;
-  const laps = (m: number) => [m, m + route.lengthM, m + 2 * route.lengthM].filter((x) => x >= from && x <= from + spanM);
+  // a loop comes round again; an open road doesn't
+  const rounds = route.open ? [0] : [0, route.lengthM, 2 * route.lengthM];
+  const laps = (m: number) => rounds.map((k) => m + k).filter((x) => x >= from && x <= from + spanM);
   const marks = route.segments.filter((s) => SEGMENT_KINDS[s.kind].uphill).flatMap((c) => [c.startM, c.endM].flatMap(laps));
   // sprints: a green band from banner to line
-  const sprints = segmentsOf(route, 'sprint').flatMap((s) => [0, route.lengthM, 2 * route.lengthM].map((k) => [s.startM + k, s.endM + k])).filter(([a, b]) => b >= from && a <= from + spanM);
+  const sprints = segmentsOf(route, 'sprint').flatMap((s) => rounds.map((k) => [s.startM + k, s.endM + k])).filter(([a, b]) => b >= from && a <= from + spanM);
   const label = unit === 'mph' ? `Next ${convertDistance(spanM, unit).toFixed(1)} mi` : `Next ${spanM / 1000} km`;
   return (
     <div className="rv-elev">

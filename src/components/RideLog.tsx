@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { getRoute, ROUTE_IDS } from '../game/routes';
+import { ROUTE_IDS, type RouteId } from '../game/routes';
+import { placeOf } from '../game/world/trip';
 import { SEGMENT_KINDS, segmentTimes, type Segment } from '../game/segments';
 import { useGame } from '../store/gameStore';
 import { clock } from '../units';
@@ -63,12 +64,15 @@ function History() {
 
 /** Your best time on every climb and sprint, and for a whole lap, route by route. */
 function BestTimes() {
+  // the world's are kept apart, and there once you've ridden there
+  const world = useGame((s) => placeOf('world').segments.concat(placeOf('world').laps).some((x) => s.profile.segments[x.id]));
+  const shown: RouteId[] = world ? [...ROUTE_IDS, 'world'] : ROUTE_IDS;
   return (
     <div className="card best-times">
       <h3>Best times</h3>
       <p className="muted small">Climbs and hills count from the start arch to the top, sprints from the green banner to the line, and laps from the start line around to it again, stops included. Beat a best for bonus XP. Your three fastest times are kept.</p>
-      {ROUTE_IDS.map((id) => {
-        const route = getRoute(id);
+      {shown.map((id) => {
+        const route = placeOf(id);
         return (
           <div key={id} className="best-route">
             <div className="best-route-name">
@@ -76,7 +80,7 @@ function BestTimes() {
             </div>
             <table className="history">
               <tbody>
-                {[...route.segments, route.lap].map((s) => (
+                {[...route.segments, ...route.laps].map((s) => (
                   <SegmentRows key={s.id} seg={s} />
                 ))}
               </tbody>

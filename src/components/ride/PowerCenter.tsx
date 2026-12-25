@@ -1,10 +1,12 @@
 import type { ReactNode } from 'react';
 import { CRACK_SEC } from '../../game/challengeEngine';
-import { getRoute, routeAt } from '../../game/routes';
+import { routeAt } from '../../game/routes';
+import { routeOf } from '../../game/world/trip';
 import { zoneFor } from '../../game/zones';
 import { useGame } from '../../store/gameStore';
 import { clock } from '../../units';
 import { gradeLabel } from './parts';
+import { JunctionCard } from './JunctionCard';
 import { SegmentCue } from './SegmentCue';
 import { HeartRate } from './HeartRate';
 import { PacerCue } from './PacerCue';
@@ -23,7 +25,7 @@ export function PowerCenter() {
   const gear = useGame((s) => s.gear);
   const ride = useGame((s) => s.ride)!;
   const zone = zoneFor(power, ftp);
-  const grade = routeAt(getRoute(ride.routeId), ride.routeD).grade;
+  const grade = routeAt(routeOf(ride), ride.routeD).grade;
   const target = iv?.snap.targetWatts ?? null;
   const onTarget = target != null && Math.abs(power - target) / target < 0.05;
   const snap = iv?.snap;
@@ -74,7 +76,8 @@ export function PowerCenter() {
       {snap?.paused && <div className="rv-paused">{snap.manualPause ? '⏸ Paused' : '⏸ Paused: start pedaling to continue'}</div>}
       {!iv && ride.paused && <div className="rv-paused">⏸ Paused: start pedaling to continue</div>}
       {/* last in the column, so it sits under whatever the readout shows (a workout's is taller) */}
-      <SegmentCue route={getRoute(ride.routeId)} compact={!!iv} />
+      <SegmentCue route={routeOf(ride)} compact={!!iv} />
+      <JunctionCard route={routeOf(ride)} />
     </div>
   );
 }

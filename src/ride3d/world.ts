@@ -17,7 +17,7 @@ import { Stage, type StageBase } from './stage';
 import { EmberScene } from './ember/scene';
 import { Effects, lively, small, tagSmall } from './effects';
 import { Crowd } from './crowd';
-import { avenueRows, avenueSpots, blocked, crowdZones, hidesLandmark, makeRoom, planLandmarks, POPLAR_R, SCENERY, type Placed } from './landmarkPlan';
+import { avenueRows, avenueSpots, blocked, crowdZones, hidesLandmark, makeRoom, planLandmarks, POPLAR_R, sceneryOf, type Placed } from './landmarkPlan';
 import { Landmarks } from './landmarks';
 import { buildHorizon, FAR_M } from './horizon';
 import { BOATHOUSE_R, planBoathouses, type Boathouse } from './lake/boathouses';
@@ -217,8 +217,8 @@ export class World {
     // it's drawn a few times a frame, and once is enough to work out where everything in it is
     this.scene.matrixWorldAutoUpdate = false;
     this.crowds = crowdZones(route);
-    this.alpine = CHARACTER[route.id].alpine;
-    const t = (this.look = LOOK[route.id][opts.theme]);
+    this.alpine = CHARACTER[route.land].alpine;
+    const t = (this.look = LOOK[route.land][opts.theme]);
     const effects = opts.quality === 'ultra' ? t.effects : undefined;
     // they smooth the edges themselves; the page doing it as well would take several times its memory
     this.renderer = makeRenderer({ canvas, antialias: !low && !effects, powerPreference: 'high-performance', forceWebGL: opts.oldGraphics });
@@ -307,7 +307,7 @@ export class World {
     yield;
     progress(0.7, 'Adding the landmarks');
     yield;
-    const { horizon } = CHARACTER[route.id];
+    const { horizon } = CHARACTER[route.land];
     this.show(buildHorizon(horizon, this.terrain, route.def.scenery.hills, t.far, rng(99)));
     this.buildMarkers();
     yield;
@@ -626,7 +626,7 @@ export class World {
       p.y = out < 1 && !this.onBridge(d, 5) ? Math.max(y, p.y + (tr.heightAt(edge.x, edge.z) - 0.25 - p.y) * out) : y;
       return p;
     };
-    this.meadow = new Meadow({ id: this.route.id, lengthM: this.route.lengthM, ground, climbed: this.alpine ? (y) => this.climbed(y) : undefined, wind: this.wind });
+    this.meadow = new Meadow({ id: this.route.land, lengthM: this.route.lengthM, ground, climbed: this.alpine ? (y) => this.climbed(y) : undefined, wind: this.wind });
     this.show(this.meadow.group);
   }
 
@@ -675,7 +675,7 @@ export class World {
     const { x, z } = this.side(d, l);
     if (!tr.clearOfRoad(x, z, Math.min(Math.abs(l), 9) - 0.6) || tr.isZigzag(x, z)) return false;
     if (blocked(this.plan, x, z, margin) || this.crowds.some(([a, b]) => lapPos(r, d - a + 12) < b - a + 24)) return false;
-    if (SCENERY[r.id].avenues.some(([a, b]) => d > a - 12 && d < b + 12) || gatesFor(r).some((g) => Math.abs(lapPos(r, d - g.d + 40) - 40) < 8)) return false;
+    if (sceneryOf(r).avenues.some(([a, b]) => d > a - 12 && d < b + 12) || gatesFor(r).some((g) => Math.abs(lapPos(r, d - g.d + 40) - 40) < 8)) return false;
     if ((tr.rail?.nearest(x, z)?.dist ?? Infinity) < 12 + margin || (tr.water(x, z)?.edge ?? Infinity) < 2.5 + margin) return false;
     if (tr.river && tr.river.bridgeDist(x, z) < 26) return false;
     if (tr.lake && (tr.lake.noGrass(x, z) || tr.lake.town(x, z) < 14 || tr.lake.isResort(x, z, 10))) return false;
@@ -691,7 +691,7 @@ export class World {
     // on a loop, or round a bend, it may be nearer another stretch of the road
     if (tr.nearest(x, z).dist < Math.abs(l) - 1.5 || tr.isZigzag(x, z) || (this.alpine && this.zoneAt(d))) return false;
     if (this.boathouses.some((b) => Math.hypot(b.x - x, b.z - z) < BOATHOUSE_R + 3) || onPath(this.paths, x, z, 1)) return false;
-    if (blocked(this.plan, x, z, 3) || SCENERY[r.id].avenues.some(([a, b]) => d > a - 20 && d < b + 20)) return false;
+    if (blocked(this.plan, x, z, 3) || sceneryOf(r).avenues.some(([a, b]) => d > a - 20 && d < b + 20)) return false;
     if ((tr.rail?.nearest(x, z)?.dist ?? Infinity) < 13 || (tr.water(x, z)?.edge ?? Infinity) < 6) return false;
     if (tr.river && tr.river.bridgeDist(x, z) < 40) return false;
     if (tr.lake && (tr.lake.noGrass(x, z) || tr.lake.town(x, z) < 20 || tr.lake.isResort(x, z, 14))) return false;
@@ -703,14 +703,14 @@ export class World {
   private *buildTrees(): Steps {
     this.boathouses = planBoathouses(this.route, this.terrain, this.plan);
     this.paths = pathsFor(this.route, this.terrain, this.plan, this.boathouses);
-    this.alongRoad = planRoadside(this.route.id, this.route.lengthM, (d, l, margin) => this.roomBeside(d, l, margin), (d) => this.zoneAt(d));
-    this.fields = planFields(this.route.id, this.route.lengthM, (d, l) => this.roomForField(d, l));
+    this.alongRoad = planRoadside(this.route.land, this.route.lengthM, (d, l, margin) => this.roomBeside(d, l, margin), (d) => this.zoneAt(d));
+    this.fields = planFields(this.route.land, this.route.lengthM, (d, l) => this.roomForField(d, l));
     const r = this.route;
     const tr = this.terrain;
     const rand = rng(42);
     // a long lap needs more
     const N = Math.round((this.opts.quality === 'low' ? 2800 : 6400) * (tr.ember ? 1.35 : 1));
-    const woods = WOODS[r.id];
+    const woods = WOODS[r.land];
     const evergreens = woods.filter((w) => isEvergreen(w.kind));
     const snow = new THREE.Color(SNOW);
     const trees: TreeSpec[] = [];

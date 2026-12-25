@@ -7,7 +7,7 @@
  * There's only ever one: the lap's gives way to a climb's or sprint's as you come up to it, and is back after it.
  */
 import type { Attempt } from '../game/quests';
-import { nextSegment, type Route } from '../game/routes';
+import { lapAt, nextSegment, segmentOf, type Route } from '../game/routes';
 import { bestFracAt, type Segment, type SegmentRecords } from '../game/segments';
 
 /** it appears this long before the start, at your current speed (s), as the 3-2-1 does */
@@ -88,13 +88,14 @@ export class Ghost {
   /** Where it should be now; null when it should be fading away. */
   private target(i: GhostInput): Target | null {
     const { route, d, v, attempt, lap, records } = i;
-    if (attempt && records[attempt.id]?.bestSec != null) return this.chasing(i, attempt, route.segments.find((s) => s.id === attempt.id));
+    if (attempt && records[attempt.id]?.bestSec != null) return this.chasing(i, attempt, segmentOf(route, attempt.id, attempt.startD));
     if (!attempt) {
       const next = nextSegment(route, d);
       const near = next && !next.on && v > 1 && next.toStartM / v <= LEAD_SEC;
       if (near && records[next.seg.id]?.bestSec != null) return { d, beside: true, key: keyOf(next.seg.id, d + next.toStartM) };
     }
-    const onLap = lap && this.chasing(i, lap, route.lap);
+    const round = lap && lapAt(route, d);
+    const onLap = round && (!route.open || round.from === lap.startD) ? this.chasing(i, lap, round.lap) : null;
     return onLap && { ...onLap, ease: true };
   }
 
