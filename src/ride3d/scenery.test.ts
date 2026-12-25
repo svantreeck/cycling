@@ -118,3 +118,47 @@ it('draws only what is large in the thick of the haze', () => {
   };
   expect([seen(4000), seen(1000)]).toEqual([true, false]);
 });
+
+describe('what comes into view', () => {
+  /** a camera there, looking along x to where everything stands, or away from it */
+  const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 50_000);
+  const look = (x: number) => {
+    camera.lookAt(x, 0, 0);
+    camera.updateMatrixWorld();
+  };
+  // each in a cell of its own, with many things in it
+  const crowded = (x: number) => Array.from({ length: 40 }, () => house(x, [50]));
+
+  it('is drawn over a few frames when there is a lot of it, but at once if it is near', () => {
+    const { scenery, from } = recorded(...[70, 1000, 2000, 3000, 4000].flatMap(crowded));
+    const shown = () => {
+      scenery.seenBy(camera, 'view');
+      return scenery.group.children.filter((g) => g.visible && g.children.some((m) => (m as THREE.Mesh).material !== undefined && ((m as THREE.Mesh).material as THREE.Material).colorWrite)).length;
+    };
+    look(-1);
+    from(0);
+    expect(shown()).toBe(0);
+    look(1);
+    const seen = Array.from({ length: 4 }, () => (from(0), shown()));
+    expect(seen[0]).toBeLessThan(5);
+    expect(seen.at(-1)).toBe(5);
+    expect(seen).toEqual([...seen].sort());
+    // and it stays, when more of it is to be drawn
+    from(10);
+    expect(shown()).toBe(5);
+  });
+
+  it('is rehearsed on the way: one of each kind, as each camera sees it in turn', () => {
+    const [a, b] = [new THREE.MeshLambertMaterial(), new THREE.MeshLambertMaterial()];
+    const { scene, scenery } = recorded(house(100, [1], a), house(200, [1], a), house(5000, [1], b));
+    scenery.startRehearsing(at(0));
+    const seen: [number, string[]][] = [];
+    for (let i = 0; i < 6; i++) {
+      scenery.rehearse(scene);
+      const guest = scene.children.at(-1)!;
+      if (guest === scenery.group) break;
+      seen.push([guest.matrixWorld.elements[12], (['view', 'sun', 'mirror'] as const).filter((as) => (scenery.seenBy(camera, as), guest.visible))]);
+    }
+    expect(seen).toEqual([[100, ['view']], [100, ['mirror']], [5000, ['view']], [5000, ['mirror']]]);
+  });
+});

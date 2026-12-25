@@ -143,6 +143,9 @@ export class World {
   private unreflected: (THREE.Object3D | undefined)[] = [];
   readonly scenery = new Scenery();
   private later?: Later;
+  /** has one of each kind of thing still to come been put up to be drawn ahead of time (scenery.ts)? */
+  private rehearsed = false;
+  private frames = 0;
   detail: Detail;
 
   constructor(
@@ -418,6 +421,8 @@ export class World {
       if (m.material) (Array.isArray(m.material) ? m.material : [m.material]).forEach((x) => (x.needsUpdate = true));
     });
     this.scenery.again();
+    // they're all drawn another way now
+    this.rehearsed = false;
   }
 
   frame(dt: number, s: FrameState) {
@@ -478,6 +483,11 @@ export class World {
     // what's recorded holds on to the picture the water had
     if (this.reflections?.fit(this.renderer)) this.scenery.again();
     this.scenery.update(this.camera.position, { view: smallest(pixel), mirror: this.reflections?.mirrored ? smallest(pixelOf(this.reflections.tall(this.renderer))) : undefined, hazeM });
+    if (!this.rehearsed && this.ready && this.frames++ > 5) {
+      this.rehearsed = true;
+      this.scenery.startRehearsing(this.camera.position);
+    }
+    this.scenery.rehearse(this.scene);
     // everything is in its place now
     this.scene.updateMatrixWorld();
     this.sky.shadow?.draw(this.renderer, this.camera, this.time);

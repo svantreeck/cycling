@@ -12,8 +12,10 @@ const CELL_M = 140;
 /** detail is recorded for this much nearer than it is, and again once that's this much nearer than it need be */
 const NEARER = 0.85;
 const FARTHER = 1.6;
-/** no more cells than this are recorded in a frame, unless you've been put somewhere else */
-const AT_ONCE = 3;
+/** once this many things have been recorded in a frame, the other cells wait for the next, unless you've been put somewhere else */
+const AT_ONCE = 60;
+/** the same goes for cells that come into view, as those by a lake do all at once in its reflection, but not for any this near (m) */
+const NEAR_M = 80;
 const ELSEWHERE_M = 15;
 /** in the thick of the haze only outlines are left, against the sky: things have to be this many times as big to be drawn there */
 const HAZY = 4;
@@ -53,6 +55,9 @@ interface Thing {
 const VIEWS = ['color', 'first', 'mirrored'] as const;
 type View = (typeof VIEWS)[number];
 
+/** who looks at it */
+type Seer = 'view' | 'sun' | 'mirror';
+
 class Cell {
   readonly box = new THREE.Box3();
   readonly things: Thing[] = [];
@@ -61,6 +66,8 @@ class Cell {
   at?: THREE.Vector3;
   /** is anything left to draw in each? */
   readonly some = { color: true, first: true, mirrored: true };
+  /** what each camera was last shown of it, and in which frame */
+  readonly shown = new Map<THREE.Camera, { version: number; frame: number }>();
 }
 
 const drawable = (o: THREE.Object3D): o is THREE.Mesh => {
@@ -188,12 +195,14 @@ export class Scenery {
   update(from: THREE.Vector3, sizes: { view: Smallest; mirror?: Smallest; /** how far off the haze hides everything but outlines (m) */ hazeM?: number }) {
     let left = from.distanceTo(this.from) > ELSEWHERE_M ? Infinity : AT_ONCE;
     this.from.copy(from);
+    this.frame++;
+    this.coming = left;
     for (const cell of this.cells.values()) {
       const away = cell.box.distanceToPoint(from);
       // the further off, the less it matters how far exactly
       if (cell.at && cell.at.distanceTo(from) < 1 + away * 0.05) continue;
-      if (!left) break;
-      if (this.fit(cell, from, sizes)) left--;
+      if (left <= 0) break;
+      if (this.fit(cell, from, sizes)) left -= cell.things.length;
       (cell.at ??= new THREE.Vector3()).copy(from);
     }
   }
@@ -241,12 +250,69 @@ export class Scenery {
     return stale.color || stale.first || stale.mirrored;
   }
 
+  /** one of each kind of thing, that hasn't been rehearsed yet; the last is the next */
+  private strange: Thing[] = [];
+  /** it, and how it's still to be seen: the last is now */
+  private guest?: { mesh: THREE.Mesh; as: Seer[] };
+
+  /**
+   * The first of a new kind of thing holds up the picture while three.js works out how it's drawn, and you'd come upon
+   * several at a time. So one of each is drawn somewhere on the way, a single triangle of it, for one frame: those near
+   * `from` first.
+   */
+  startRehearsing(from: THREE.Vector3) {
+    const kinds = new Map<string, { t: Thing; away: number }>();
+    for (const { things } of this.cells.values())
+      for (const t of things) {
+        const { own } = t;
+        const { instanceColor } = own as THREE.InstancedMesh;
+        const shape = Object.entries(own.geometry.attributes).map(([name, a]) => `${name} ${a.array.constructor.name} ${a.itemSize} ${a.normalized}`);
+        const kind = [(own.material as THREE.Material).uuid, own.receiveShadow, own.castShadow, t.each !== undefined, !!instanceColor, !!t.mirrored, ...shape.sort()].join();
+        const away = t.ball.center.distanceTo(from) - t.ball.radius;
+        const had = kinds.get(kind);
+        if (!had || away < had.away) kinds.set(kind, { t, away });
+      }
+    this.strange = [...kinds.values()].sort((a, b) => b.away - a.away).map(({ t }) => t);
+  }
+
+  /** Before each frame while riding: on to the next, or to the next way of seeing the same. One a frame, so that what they take doesn't pile up. */
+  rehearse(scene: THREE.Scene) {
+    if (this.guest?.as.length) this.guest.as.pop();
+    if (this.guest?.as.length) return;
+    this.guest?.mesh.removeFromParent();
+    this.guest = undefined;
+    const t = this.strange.pop();
+    if (!t) return;
+    const mesh = copyOf(t.own);
+    mesh.geometry.setDrawRange(0, 3);
+    if ((mesh as THREE.InstancedMesh).isInstancedMesh) (mesh as THREE.InstancedMesh).count = 1;
+    this.guest = { mesh, as: [...(t.mirrored ? ['mirror' as const] : []), ...(mesh.castShadow ? ['sun' as const] : []), 'view'] };
+    scene.add(mesh);
+  }
+
+  private frame = 0;
+  /** how many more things may come into view in this frame */
+  private coming = Infinity;
+  /** Can a cell that this camera sees be shown to it now, or is there too much to record already? */
+  private admit(cell: Cell, camera: THREE.Camera, { version }: { version: number }) {
+    let was = cell.shown.get(camera);
+    if (!was) cell.shown.set(camera, (was = { version: -1, frame: -2 }));
+    if (was.version !== version && was.frame < this.frame - 1) {
+      if (this.coming <= 0 && cell.box.distanceToPoint(this.from) > NEAR_M) return false;
+      this.coming -= cell.things.length;
+    }
+    [was.version, was.frame] = [version, this.frame];
+    return true;
+  }
+
   /** Before anything is drawn from a camera: leave out the cells it doesn't see. */
-  seenBy(camera: THREE.Camera, as: 'view' | 'sun' | 'mirror') {
+  seenBy(camera: THREE.Camera, as: Seer) {
+    if (this.guest) this.guest.mesh.visible = this.guest.as.at(-1) === as;
     this.view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     this.frustum.setFromProjectionMatrix(this.view, camera.coordinateSystem);
-    for (const { box, groups, some } of this.cells.values()) {
-      const seen = this.frustum.intersectsBox(box);
+    for (const cell of this.cells.values()) {
+      const { box, groups, some } = cell;
+      const seen = this.frustum.intersectsBox(box) && this.admit(cell, camera, as === 'mirror' ? groups.mirrored : groups.color);
       groups.color.visible = seen && some.color && as !== 'mirror';
       groups.first.visible = seen && some.first && as === 'view';
       groups.mirrored.visible = seen && some.mirrored && as === 'mirror';
