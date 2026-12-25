@@ -9,7 +9,7 @@
  * (sails, rotors, balloons, birds, smoke, crowds) are kept apart and animated in update().
  */
 import * as THREE from 'three';
-import { onPath, type SnowPath } from './ember/pathPlan';
+import { onPath, type Door, type DoorPath, type Paving } from './pathPlan';
 import { lapPos, routeAt, segmentsOf, type Route, type RouteId } from '../game/routes';
 import { cow, deer, horse, sheep, type Beast, type SheepPose } from './animals';
 import { cafeTable, camperVan, chalkboard, domeTent, lampLine, picnicTable, ridgeTent, woodpile } from './camp';
@@ -137,7 +137,7 @@ function scatter(rand: () => number, n: number, hx: number, hz: number, gap: num
 
 export interface LandmarkOpts {
   /** paths dug through the snow */
-  paths?: SnowPath[];
+  paths?: DoorPath[];
   route: Route;
   terrain: Terrain;
   grid: TerrainGrid;
@@ -421,7 +421,16 @@ export class Landmarks {
       for (const [r, c] of [[1.2, '#c49b45'], [0.8, '#e2c06c'], [0.36, '#b98f3c']] as const) k.add(CYL12, c, { x: 0.68 + (1.2 - r) * 0.02, rz: Math.PI / 2, sx: r, sy: 1.36 + (1.2 - r) * 0.04, sz: r });
       k.pop();
     }
-    this.fence(k, p, -24, 18, 24, 18);
+    // the gate stands open for the track
+    const { x: gx, wide } = FARM_GATE;
+    this.fence(k, p, -24, 18, gx - wide / 2, 18);
+    this.fence(k, p, gx + wide / 2, 18, 24, 18);
+    k.push(gx - wide / 2, this.ground(p, gx - wide / 2, 18), 18, 1.25);
+    for (const x of [0.08, wide - 0.35]) k.add(BOX, '#f1ece0', { x, y: 0.12, sx: 0.1, sy: 1.2, sz: 0.08 });
+    for (let i = 0; i < 5; i++) k.add(SLAB, '#f1ece0', { x: (wide - 0.3) / 2, y: 0.26 + i * 0.24, sx: wide - 0.3, sy: 0.09, sz: 0.05 });
+    k.tube(BOX, '#f1ece0', new THREE.Vector3(0.1, 0.24, 0), new THREE.Vector3(wide - 0.4, 1.2, 0), 0.07);
+    k.pop();
+    for (const e of [-1, 1]) k.add(BOX, '#6a4f38', { x: gx + (e * wide) / 2, y: this.ground(p, gx + (e * wide) / 2, 18) - 0.4, z: 18, sx: 0.3, sy: 2, sz: 0.3 });
     this.fence(k, p, 24, 18, 24, -20);
     this.tractor(k, p, -1.5, 5.5, 0.5);
     // rows of vegetables beside the yard, and hens in it
@@ -589,7 +598,7 @@ export class Landmarks {
     for (const [x, z] of [
       [-7, 9],
       [7, 9],
-      [0, 2],
+      [-3.2, 1.4],
     ]) {
       const y = this.ground(p, x, z);
       k.add(BOX, '#2b2e36', { x, y: y - 0.3, z, sx: 0.14, sy: 3.4, sz: 0.14 });
@@ -1400,7 +1409,8 @@ export class Landmarks {
           const v = this.verge(on, l);
           const inPost = Math.abs(l) < POST_M + POST_CLEAR_M && gates.some((g) => Math.abs(g.d - on) < POST_CLEAR_M);
           const fan = { p: new THREE.Vector3(v.x, v.y, v.z), ry: towardRoad(v.ry, sgn) + (rand() - 0.5), phase: rand() * 10, tall: TALL_M * (rand() < 0.25 ? 0.62 + rand() * 0.12 : 0.92 + rand() * 0.16), flag: rand() < 0.25 };
-          if (!inPost) people.push(fan);
+          // nobody blocks the way out of a path
+          if (!inPost && !(this.o.paths && onPath(this.o.paths, v.x, v.z, -1))) people.push(fan);
         }
       if (people.length) this.gather(people, (a + b) / 2, rand);
     });
@@ -1631,6 +1641,8 @@ const CHEER_FROM_M = 220;
 const CROWD_SEEN_M = 800;
 
 /** the people at a landmark move while the rider is this near, and are drawn from no further than this (m); a little bigger, like the buildings */
+/** the gap in a farm's front fence, in the farm's own measures */
+const FARM_GATE = { x: 3.2, wide: 3.6 };
 const LOCALS_SEEN = { move: 170, draw: 320 };
 const LOCAL_SIZE = 1.35;
 
@@ -1676,19 +1688,30 @@ const SCALE: Record<Placed['kind'], number> = {
   sawmill: 1.2,
   waterpark: 1,
 };
-/** a spot in front of each kind's door or gate, in its own measures, and which way it faces there */
-const DOORS: Partial<Record<Placed['kind'], [x: number, z: number, ry: number]>> = {
-  observatory: [0, 4.9, 0],
-  chapel: [0, 4, 0],
-  castle: [7.7, 14.6, 0.54],
+/** a spot in front of each kind's door or gate, in its own measures, which way it faces there, and the path from it to the road */
+const DOORS: Partial<Record<Placed['kind'], { at: [x: number, z: number, ry?: number]; paving: Paving; round?: number; on?: number }>> = {
+  observatory: { at: [0, 4.9], paving: 'flags' },
+  chapel: { at: [0, 4], paving: 'flags' },
+  castle: { at: [7.7, 14.6, 0.54], paving: 'flags' },
+  abbey: { at: [-3.5, 6.4], paving: 'flags' },
+  // to the well on the green, and on to the church
+  village: { at: [0, 9.8], paving: 'cobbles', round: 2.8, on: 3 },
+  windmill: { at: [0, 4.2], paving: 'cobbles' },
+  cafe: { at: [1.6, 6.6], paving: 'brick' },
+  // into the yard, through the gap in the fence
+  farm: { at: [FARM_GATE.x, 9], paving: 'track' },
+  sawmill: { at: [4.6, 5], paving: 'track' },
+  cabins: { at: [0, 8.8], paving: 'steps' },
+  lookout: { at: [0, 4], paving: 'steps' },
 };
 /** Just outside a landmark's door, and the way out from it. */
-export function doorOf({ kind, x, z, rot }: Placed) {
+export function doorOf({ kind, x, z, rot }: Placed): Door | null {
   const door = DOORS[kind];
   if (!door) return null;
-  const [lx, lz] = [door[0] * SCALE[kind], door[1] * SCALE[kind]];
+  const S = SCALE[kind];
+  const [lx, lz, ry = 0] = [door.at[0] * S, door.at[1] * S, door.at[2]];
   const [c, s] = [Math.cos(rot), Math.sin(rot)];
-  return { x: x + lx * c + lz * s, z: z - lx * s + lz * c, dx: Math.sin(rot + door[2]), dz: Math.cos(rot + door[2]) };
+  return { x: x + lx * c + lz * s, z: z - lx * s + lz * c, dx: Math.sin(rot + ry), dz: Math.cos(rot + ry), paving: door.paving, round: door.round && door.round * S, on: door.on && door.on * S };
 }
 /** a wind turbine's blade, 1 m long up y: round at its root, widest a fifth of the way out, turning flatter to the tip */
 const BLADE = (() => {

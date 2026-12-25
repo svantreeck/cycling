@@ -1,5 +1,10 @@
-/** Where the ways through the snow go, from the road to the doors of the buildings beside it. No three.js here. */
-import { routeAt, type Route } from '../../game/routes';
+/** Where the paths go, from the road to the doors of the buildings beside it. No three.js here. */
+import { routeAt, type Route } from '../game/routes';
+
+/**
+ * What a path is made of: flagstones, cobbles or bricks with a curb, two wheel ruts, or stepping stones along a trodden way.
+ */
+export type Paving = 'flags' | 'cobbles' | 'brick' | 'track' | 'steps';
 
 /** a spot in front of a door, and the way out from it (a unit vector) */
 export interface Door {
@@ -7,9 +12,20 @@ export interface Door {
   z: number;
   dx: number;
   dz: number;
+  paving: Paving;
+  /** the path ends in a paved round this wide from its middle, and one goes on from there `on` this far: a village's well and its church (m) */
+  round?: number;
+  on?: number;
 }
 
-export interface SnowPath {
+export interface DoorPath {
+  paving: Paving;
+  /** dug through deep snow, with heaps along it */
+  snow: boolean;
+  /** a paved round at its end */
+  round?: { x: number; z: number; r: number };
+  /** it goes on from the round, not from the road */
+  inner?: boolean;
   /** where it leaves the road, and on which side */
   d: number;
   side: 1 | -1;
@@ -20,11 +36,14 @@ export interface SnowPath {
   fromM: number;
 }
 
-/** half as wide as this, with the snow heaped up beside it (m) */
+/** half as wide as this, with what's beside it (m) */
 export const PATH_HALF_M = 2.2;
+/** no further from the road than this (m) */
+const LONGEST_M = 115;
+const POST_M = 5;
 const FROM_M = 3.9;
 const STEP_M = 0.5;
-/** the plowed banks aren't dug through where they're lower than this share of their height */
+/** it's dug through snow where the plowed banks are higher than this share of their full height */
 const BANK_FROM = 0.25;
 /** a door that looks along the road has its path leave from further along, up to this far (m) */
 const ALONG_MAX_M = 14;
@@ -40,15 +59,20 @@ export function nearestAlong(route: Route, x: number, z: number, d: number) {
   return { d, l };
 }
 
-/** `doors` come with roughly how far along the road they are; `bank` is how high the plowed snow is there, 0…1. */
-export function planPaths(route: Route, doors: (Door & { d: number })[], bank: (d: number) => number): SnowPath[] {
+/**
+ * `doors` come with roughly how far along the road they are; `bank` is how high the plowed snow is there, 0…1; and `open`
+ * says whether a path can go by a spot. A door gets none if something is in the way. `posts` are where something stands on
+ * both sides of the road: no path comes out there.
+ */
+export function planPaths(route: Route, doors: (Door & { d: number })[], bank: (d: number) => number = () => 0, open: (x: number, z: number, door: Door) => boolean = () => true, posts: number[] = []): DoorPath[] {
   return doors.flatMap((door) => {
     const { d: by, l } = nearestAlong(route, door.x, door.z, door.d);
     const side = l > 0 ? 1 : -1;
     const road = routeAt(route, by);
     const along = (door.dx * road.dx + door.dz * road.dz) * Math.abs(l) * 0.5;
-    const d = by + Math.min(ALONG_MAX_M, Math.max(-ALONG_MAX_M, along));
-    if (bank(d) < BANK_FROM) return [];
+    let d = by + Math.min(ALONG_MAX_M, Math.max(-ALONG_MAX_M, along));
+    for (const post of posts) if (Math.abs(d - post) < POST_M) d = post + (d < post ? -POST_M : POST_M);
+    if (Math.abs(l) > LONGEST_M) return [];
     // straight out from the door, and square to the road where it meets it
     const p = routeAt(route, d);
     const [ox, oz] = [-p.dz * side, p.dx * side];
@@ -72,14 +96,27 @@ export function planPaths(route: Route, doors: (Door & { d: number })[], bank: (
       const len = Math.hypot(b.x - a.x, b.z - a.z);
       return { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t, dx: (b.x - a.x) / len, dz: (b.z - a.z) / len };
     });
-    return [{ d, side, line, stepM: long / n, fromM: FROM_M } satisfies SnowPath];
+    if (line.some((p) => !open(p.x, p.z, door))) return [];
+    const { paving, round, on } = door;
+    const snow = bank(d) >= BANK_FROM;
+    const path: DoorPath = { d, side, line, stepM: long / n, fromM: FROM_M, paving, snow };
+    if (!round) return [path];
+    path.round = { x: door.x - door.dx * round, z: door.z - door.dz * round, r: round };
+    if (!on) return [path];
+    const m = Math.round(on / STEP_M);
+    const past = Array.from({ length: m + 1 }, (_, i) => {
+      const s = round * 2 - 0.2 + (on * i) / m;
+      return { x: door.x - door.dx * s, z: door.z - door.dz * s, dx: -door.dx, dz: -door.dz };
+    });
+    return [path, { d, side, line: past, stepM: on / m, fromM: FROM_M, paving, snow, inner: true }];
   });
 }
 
 /** Is it on one of the paths, or within `margin` of it? */
-export function onPath(paths: SnowPath[], x: number, z: number, margin = 0) {
+export function onPath(paths: DoorPath[], x: number, z: number, margin = 0) {
   const r = PATH_HALF_M + margin;
-  return paths.some(({ line, stepM }) => {
+  return paths.some(({ line, stepM, round }) => {
+    if (round && Math.hypot(x - round.x, z - round.z) < round.r + margin + 0.4) return true;
     const [{ x: sx, z: sz }] = line;
     if (Math.hypot(x - sx, z - sz) > line.length * stepM + r) return false;
     return line.some((p) => (p.x - x) ** 2 + (p.z - z) ** 2 < r * r);

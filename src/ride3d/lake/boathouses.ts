@@ -28,6 +28,8 @@ export interface Boathouse {
   z: number;
   /** it looks out over the water */
   ry: number;
+  /** how far along the road it is */
+  d: number;
 }
 
 export function planBoathouses(route: Route, terrain: Terrain, plan: Placed[]): Boathouse[] {
@@ -56,7 +58,7 @@ export function planBoathouses(route: Route, terrain: Terrain, plan: Placed[]): 
       // low land behind it, and open water before it
       const land = terrain.heightAt(x - ox * 5, z - oz * 5) - water.level;
       if (land < 0.1 || land > 2.6 || lake.edge(x + ox * 14, z + oz * 14) > -8) continue;
-      houses.push({ x, y: water.level, z, ry });
+      houses.push({ x, y: water.level, z, ry, d });
       last = d;
       break;
     }

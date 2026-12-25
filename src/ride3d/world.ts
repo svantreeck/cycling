@@ -12,14 +12,14 @@ import { SEGMENT_KINDS } from '../game/segments';
 import type { CameraMode, SkyTheme } from '../settings';
 import { shotFor } from './chase';
 import { WOODS_AT } from './ember/land';
-import { hutDoors } from './ember/heights';
-import { onPath, planPaths, type SnowPath } from './ember/pathPlan';
+import { onPath, type DoorPath } from './pathPlan';
+import { buildPaths, pathsFor } from './paths';
+import { Stage, type StageBase } from './stage';
 import { EmberScene } from './ember/scene';
-import { bankShare } from './ember/snow';
 import { canDrawEffects, Effects, lively, small, tagSmall } from './effects';
 import { FarParts } from './farParts';
 import { avenueSpots, blocked, crowdZones, hidesLandmark, makeRoom, planLandmarks, POPLAR_R, SCENERY, type Placed } from './landmarkPlan';
-import { doorOf, Landmarks } from './landmarks';
+import { Landmarks } from './landmarks';
 import { buildHorizon } from './horizon';
 import { BOATHOUSE_R, planBoathouses, type Boathouse } from './lake/boathouses';
 import { LakeScene } from './lake/scene';
@@ -193,8 +193,9 @@ export class World {
   private fields: Field[] = [];
   private farmland!: Farmland;
   private emberScene?: EmberScene;
-  /** the ways through the snow to the doors */
-  private paths: SnowPath[] = [];
+  /** from the road to the doors beside it */
+  private pathStage?: Stage<StageBase>;
+  private paths: DoorPath[] = [];
   private forest!: Forest;
   private meadow?: Meadow;
   /** the ground as drawn */
@@ -344,6 +345,10 @@ export class World {
     this.farmland = new Farmland({ route, fields: this.fields, low, ground: (x, z) => gridHeightAt(this.grid, x, z) });
     yield* this.farmland.build();
     this.show(this.farmland.group);
+    yield;
+    this.pathStage = new Stage({ route, terrain: this.terrain, dusk: opts.theme === 'dusk', low, ground: (x, z) => gridHeightAt(this.grid, x, z) });
+    buildPaths(this.pathStage, this.paths);
+    this.show(this.pathStage.group);
     yield;
     const { rail } = this.terrain;
     if (rail) {
@@ -715,7 +720,7 @@ export class World {
     const { x, z } = this.side(d, l);
     // on a loop, or round a bend, it may be nearer another stretch of the road
     if (tr.nearest(x, z).dist < Math.abs(l) - 1.5 || tr.isZigzag(x, z) || (this.alpine && this.zoneAt(d))) return false;
-    if (this.boathouses.some((b) => Math.hypot(b.x - x, b.z - z) < BOATHOUSE_R + 3)) return false;
+    if (this.boathouses.some((b) => Math.hypot(b.x - x, b.z - z) < BOATHOUSE_R + 3) || onPath(this.paths, x, z, 1)) return false;
     if (blocked(this.plan, x, z, 3) || SCENERY[r.id].avenues.some(([a, b]) => d > a - 20 && d < b + 20)) return false;
     if ((tr.rail?.nearest(x, z)?.dist ?? Infinity) < 13 || (tr.water(x, z)?.edge ?? Infinity) < 6) return false;
     if (tr.river && tr.river.bridgeDist(x, z) < 40) return false;
@@ -726,16 +731,9 @@ export class World {
   }
 
   private *buildTrees(): Steps {
-    const { ember } = this.terrain;
-    if (ember) {
-      const doors = this.plan.flatMap((p) => {
-        const door = doorOf(p);
-        return door ? [{ ...door, d: p.d }] : [];
-      });
-      this.paths = planPaths(this.route, [...doors, ...hutDoors(this.route)], bankShare(this.route, ember));
-    }
-    this.alongRoad = planRoadside(this.route.id, this.route.lengthM, (d, l, margin) => this.roomBeside(d, l, margin), (d) => this.zoneAt(d));
     this.boathouses = planBoathouses(this.route, this.terrain, this.plan);
+    this.paths = pathsFor(this.route, this.terrain, this.plan, this.boathouses);
+    this.alongRoad = planRoadside(this.route.id, this.route.lengthM, (d, l, margin) => this.roomBeside(d, l, margin), (d) => this.zoneAt(d));
     this.fields = planFields(this.route.id, this.route.lengthM, (d, l) => this.roomForField(d, l));
     const r = this.route;
     const tr = this.terrain;
@@ -991,6 +989,7 @@ export class World {
       for (const x of [this.wind, this.reflections, this.sky.shadow]) if (x) x.live.on = false;
       this.forest.setLow();
       this.landmarks.setLow();
+      this.pathStage?.setLow();
       this.lakeScene?.setLow();
       this.emberScene?.setLow();
     }
@@ -1120,6 +1119,7 @@ export class World {
     this.riderShadow?.dispose();
     this.railway?.dispose();
     this.riverScene?.dispose();
+    this.pathStage?.dispose();
     this.lakeScene?.dispose();
     this.emberScene?.dispose();
     this.scene.traverse((o) => {

@@ -8,7 +8,7 @@ import { Houses } from '../lake/houses';
 import { HUTS } from './land';
 import type { EmberStage } from './stage';
 import { chalet, doorX, type Chalet } from './village';
-import type { Door } from './pathPlan';
+import type { Door } from '../pathPlan';
 import { routeAt, type Route } from '../../game/routes';
 
 const STONES = ['#8d877c', '#9c958a', '#7d776d', '#a8a195'];
@@ -24,7 +24,7 @@ export const hutDoors = (route: Route): (Door & { d: number })[] =>
     const ry = Math.atan2(p.dz * l, -p.dx * l) + TURN;
     const [c, s] = [Math.cos(ry), Math.sin(ry)];
     const [x, z] = [doorX(hut(i).wide), 1.1];
-    return { d, x: p.x - p.dz * l + x * c + z * s, z: p.z + p.dx * l - x * s + z * c, dx: s, dz: c };
+    return { d, x: p.x - p.dz * l + x * c + z * s, z: p.z + p.dx * l - x * s + z * c, dx: s, dz: c, paving: 'flags' };
   });
 
 export function buildHeights(stage: EmberStage) {
