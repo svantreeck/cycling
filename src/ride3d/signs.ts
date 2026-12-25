@@ -61,12 +61,31 @@ function face(s: THREE.Shape, x0: number, y0: number, w: number, h: number) {
   return g;
 }
 
-export function picture(w: number, h: number, draw: (g: CanvasRenderingContext2D) => void) {
-  const c = document.createElement('canvas');
-  c.width = Math.round(w);
-  c.height = Math.round(h);
-  draw(c.getContext('2d')!);
-  const tex = new THREE.CanvasTexture(c);
+/**
+ * A picture painted once it's first drawn, and forgotten once the graphics card has it: a route's signs are about 2 MB each,
+ * the world has 40, and a phone gives a page only so much.
+ */
+export function picture(wide: number, high: number, draw: (g: CanvasRenderingContext2D) => void) {
+  const [width, height] = [Math.round(wide), Math.round(high)];
+  const tex = new THREE.CanvasTexture(null as never);
+  let painted: HTMLCanvasElement | undefined;
+  let gone = false;
+  Object.defineProperty(tex.source, 'data', {
+    get() {
+      if (gone) return { width, height };
+      if (!painted) {
+        painted = Object.assign(document.createElement('canvas'), { width, height });
+        draw(painted.getContext('2d')!);
+      }
+      return painted;
+    },
+  });
+  tex.onUpdate = () => {
+    gone = true;
+    // it would only be let go of some time later otherwise
+    if (painted) painted.width = 0;
+    painted = undefined;
+  };
   tex.colorSpace = THREE.SRGBColorSpace;
   // read at a slant, and from far off
   tex.anisotropy = 8;
