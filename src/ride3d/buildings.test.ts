@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { cow, deer, horse } from './animals';
+import { cow, deer, horse, ibex } from './animals';
 import { FRUITS, lavender, orchard, sunflowers, tulips, vines } from './fields';
 import { house, type HouseSpec } from './houses';
 import { Houses, house as townHouse, TOWN_WALLS } from './lake/houses';
@@ -35,7 +35,7 @@ function sound(draw: (k: Kit, g: Kit) => void) {
 }
 
 describe('what stands beside the road', () => {
-  it.each([['cow', cow, 1.4], ['horse', horse, 1.6], ['deer', deer, 1.2]] as const)('a %s stands on its feet, head up or down', (_n, animal, tall) => {
+  it.each([['cow', cow, 1.4], ['horse', horse, 1.6], ['deer', deer, 1.2], ['ibex', ibex, 1.1]] as const)('a %s stands on its feet, head up or down', (_n, animal, tall) => {
     for (const graze of [false, true]) {
       const { box } = sound((k) => animal(k, { s: 1, coat: '#8a5a33', dark: '#222222', horns: true, patched: true, graze }, rng(3)));
       expect(Math.abs(box.min.y)).toBeLessThan(0.12);

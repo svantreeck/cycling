@@ -1,4 +1,4 @@
-/** The cows, horses and deer beside the road, standing or with their heads down to graze. */
+/** The cows, horses and deer beside the road, and the ibex up on the climb, standing or with their heads down to graze. */
 import * as THREE from 'three';
 import { BLOB, CONE4, CONE8, cyl, shade, type Col, type Kit, type Paint } from './kit';
 import { loft, v } from './riderParts';
@@ -65,6 +65,21 @@ const DEER: Build = {
     hind: [[1.04, 0, 0.16], [0.76, 0.04, 0.09], [0.54, -0.09, 0.046], [0.24, -0.05, 0.032], [0.08, -0.03, 0.038], [0, -0.01, 0.044]],
   },
   tail: [[1.2, -0.58, 0.05, 0.04], [1.08, -0.66, 0.06, 0.045], [0.96, -0.67, 0.01, 0.01]],
+};
+/** stocky, on short strong legs */
+const IBEX: Build = {
+  body: [[1.02, -0.62, 0.06, 0.08], [0.98, -0.55, 0.17, 0.19], [0.93, -0.34, 0.24, 0.27], [0.88, -0.02, 0.26, 0.3], [0.91, 0.28, 0.24, 0.3], [0.97, 0.5, 0.17, 0.25], [1.02, 0.62, 0.08, 0.12]],
+  neck: { up: [[1, 0.38, 0.16, 0.25], [1.2, 0.6, 0.12, 0.18], [1.38, 0.74, 0.085, 0.12]], down: [[0.95, 0.42, 0.16, 0.24], [0.72, 0.72, 0.115, 0.17], [0.46, 0.86, 0.08, 0.11]] },
+  tilt: { up: 0.5, down: 1.2 },
+  head: [[-0.06, 0.06, 0.07], [0.04, 0.095, 0.11], [0.15, 0.085, 0.095], [0.3, 0.055, 0.06], [0.38, 0.055, 0.05], [0.42, 0.025, 0.025]],
+  legs: {
+    x: 0.14,
+    front: 0.38,
+    back: -0.4,
+    fore: [[0.86, 0, 0.12], [0.5, 0.01, 0.062], [0.42, 0.015, 0.058], [0.18, 0, 0.042], [0.08, 0.01, 0.05], [0, 0.025, 0.058]],
+    hind: [[0.92, 0, 0.17], [0.66, 0.04, 0.1], [0.46, -0.08, 0.056], [0.2, -0.045, 0.042], [0.08, -0.03, 0.05], [0, -0.01, 0.058]],
+  },
+  tail: [[1.06, -0.6, 0.04, 0.03], [1.11, -0.7, 0.035, 0.03], [1.09, -0.77, 0.01, 0.01]],
 };
 
 export interface Beast {
@@ -220,5 +235,34 @@ export function deer(k: Kit, o: Beast, rand: () => number) {
       h.branch('#d9c9a8', 0.017, beam[2], [side * 0.34, 0.74, -0.24]);
       h.branch('#d9c9a8', 0.015, beam[0], [side * 0.07, 0.2, 0.15]);
     }
+  });
+}
+
+/** An ibex: a billy with long ridged horns that sweep back, and a beard, or (without `horns`) a nanny with short ones. A kid has none yet. */
+export function ibex(k: Kit, o: Beast, rand: () => number) {
+  const [dark, pale, horn] = [shade(o.coat, 0.5), '#ddd0ba', '#6a5d4e'];
+  const body: Paint = (x, y, z) => (z < -0.55 ? pale : y < 0.7 ? pale : y < 0.8 && Math.abs(x) > 0.1 ? dark : y > 1.12 ? shade(o.coat, 0.75) : o.coat);
+  const kid = o.s < 0.7;
+  build(k, IBEX, o, { body, neck: o.horns ? shade(o.coat, 0.88) : o.coat, head: (_x, y, z) => (z > 0.36 ? HOOF : y < -0.03 && z > 0.12 ? pale : o.coat), legs: hooves(dark, 0.07), tail: dark }, rand, () => {
+    const h = onHead(k, o.s);
+    for (const side of [-1, 1]) {
+      h.add(CONE4, shade(o.coat, 0.85), side * 0.08, 0.03, -0.03, [0.08, 0.2, 0.045], -0.3, -side * 1.35);
+      h.add(BLOB, HOOF, side * 0.085, 0.035, 0.13, [0.02, 0.034, 0.036]);
+      if (kid) continue;
+      const arc: [number, number, number][] = o.horns
+        ? [[side * 0.045, 0.07, 0.03], [side * 0.075, 0.3, 0.03], [side * 0.125, 0.5, -0.1], [side * 0.175, 0.61, -0.3], [side * 0.21, 0.6, -0.52], [side * 0.225, 0.48, -0.7]]
+        : [[side * 0.04, 0.07, 0.02], [side * 0.06, 0.2, -0.02], [side * 0.08, 0.28, -0.11]];
+      for (let i = 1; i < arc.length; i++) {
+        const thick = (o.horns ? 0.046 : 0.026) * (1 - (i - 1) / (arc.length + 0.5));
+        h.branch(horn, thick, arc[i - 1], arc[i]);
+        // knobs along the front of them
+        if (o.horns)
+          for (const u of [0.3, 0.8]) {
+            const at = arc[i].map((c, j) => arc[i - 1][j] + (c - arc[i - 1][j]) * u);
+            h.add(BLOB, shade(horn, 1.25), at[0], at[1], at[2], [thick * 2.5, thick * 1.5, thick * 2.5]);
+          }
+      }
+    }
+    if (o.horns) h.add(CONE4, dark, 0, -0.03, 0.27, [0.05, 0.24, 0.07], Math.PI - 0.35);
   });
 }

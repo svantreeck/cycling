@@ -1,6 +1,7 @@
 /** Above the trees: stone huts, cairns, ibex on the rocks, and fences that hold the snow on the slope above the road. */
 import * as THREE from 'three';
 import { fromSwitchbacks, UPPER } from '../../game/emberLoop';
+import { ibex, type Beast } from '../animals';
 import { BOX, CYL8, Kit, pick, rng } from '../kit';
 import { boulder } from '../rocks';
 import { Houses } from '../lake/houses';
@@ -71,32 +72,34 @@ export function buildHeights(stage: EmberStage) {
     spots.push({ x, z });
   }
   for (const [d, l] of [[6470, -15], [6476, -19], [6484, -16], [7990, -14], [7998, -18], [8006, -13], [8150, 15], [8158, 18]]) spots.push(by(d, l));
-  const beast = ibex();
-  const stands = spots.filter(({ x, z }) => terrain.nearest(x, z).dist > 9).map(({ x, z }) => {
-    const s = 0.95 + rand() * 0.5;
-    return new THREE.Matrix4().makeRotationY(rand() * 6.3).scale(new THREE.Vector3(s, s, s)).setPosition(x, ground(x, z), z);
+  // billies, nannies and their kids, looking about or grazing; every third is up on a rock
+  const rocks = new Kit();
+  const herd = HERD.map(() => [] as THREE.Matrix4[]);
+  spots.filter(({ x, z }) => terrain.nearest(x, z).dist > 9).forEach(({ x, z }, i) => {
+    const s = 1.1 + rand() * 0.3;
+    let y = ground(x, z);
+    // the kids and the grazing stay down on the grass
+    const up = i % 3 === 0;
+    const kind = up ? (i % 2 ? 2 : 0) : i % HERD.length;
+    if (up) {
+      const high = 1.3 + rand() * 0.9;
+      boulder(rocks, pick(rand, STONES), { x, y: y + high * 0.2, z, ry: rand() * 6, sx: 2.9 + rand(), sy: high, sz: 2.5 + rand() }, 0.15);
+      y += high * 0.62;
+    }
+    herd[kind].push(new THREE.Matrix4().makeRotationY(rand() * 6.3).scale(new THREE.Vector3(s, s, s)).setPosition(x, y, z));
   });
-  stage.many(beast, stands);
+  stage.put(rocks.build(stage.closed));
+  HERD.forEach((beast, i) => {
+    const one = new Kit();
+    ibex(one, beast, rng(40 + i));
+    stage.many(one, herd[i]);
+  });
 }
 
-/** facing +z, with horns that sweep back */
-function ibex() {
-  const k = new Kit();
-  const [coat, dark, horn] = ['#8f745a', '#4f4036', '#5d5348'];
-  k.add(BOX, coat, { y: 0.72, sx: 0.5, sy: 0.55, sz: 1.2 });
-  k.add(BOX, '#d8cbb8', { y: 0.68, sx: 0.44, sy: 0.12, sz: 1 });
-  for (const x of [-0.17, 0.17]) for (const z of [-0.45, 0.45]) k.add(BOX, dark, { x, y: -0.15, z, sx: 0.13, sy: 0.95, sz: 0.14 });
-  k.add(BOX, coat, { y: 1.05, z: 0.6, rx: 0.5, sx: 0.28, sy: 0.6, sz: 0.32 });
-  k.add(BOX, coat, { y: 1.5, z: 0.98, rx: 0.2, sx: 0.25, sy: 0.27, sz: 0.5 });
-  k.add(BOX, dark, { y: 1.3, z: 1.12, sx: 0.08, sy: 0.22, sz: 0.1 });
-  for (const x of [-0.09, 0.09]) {
-    let [y, z, a] = [1.74, 0.86, -0.25];
-    for (let i = 0; i < 5; i++) {
-      const w = 0.12 - i * 0.017;
-      k.add(BOX, horn, { x: x * (1 + i * 0.35), y, z, rx: a, sx: w, sy: 0.24, sz: w });
-      [y, z, a] = [y + Math.cos(a) * 0.22, z + Math.sin(a) * 0.22, a - 0.4];
-    }
-  }
-  k.add(BOX, dark, { y: 1.15, z: -0.66, sx: 0.12, sy: 0.18, sz: 0.1 });
-  return k;
-}
+const HERD: Beast[] = [
+  { s: 1, coat: '#8f745a', horns: true },
+  { s: 1, coat: '#7f664e', horns: true, graze: true },
+  { s: 0.86, coat: '#a48768' },
+  { s: 0.86, coat: '#a48768', graze: true },
+  { s: 0.55, coat: '#b0936f' },
+];
