@@ -957,6 +957,7 @@ export class World {
       for (const x of [this.wind, this.reflections, this.sky.shadow]) if (x) x.live.on = false;
       this.forest.setLow();
       this.landmarks.setLow();
+      this.roadside.setLow();
       this.pathStage?.setLow();
       this.lakeScene?.setLow();
       this.emberScene?.setLow();
@@ -984,7 +985,7 @@ export class World {
     this.landmarks.update(dt, this.time, s.d);
     this.railway?.update(dt, s.d, s.v);
     this.riverScene?.update(this.time, p.x, p.z);
-    this.roadside.update(p.x, p.z);
+    this.roadside.update(this.time, p.x, p.z);
     this.farmland.update(p.x, p.z);
     this.lakeScene?.update(this.time, p.x, p.z);
     this.emberScene?.update(this.time, p.x, p.z);

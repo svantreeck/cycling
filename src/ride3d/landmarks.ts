@@ -17,7 +17,7 @@ import { clad, lit } from './coverings';
 import { boughs, downhill } from './foliage';
 import { FRUITS, lavender, orchard, sunflowers, tulips, vines } from './fields';
 import { house, type HouseSpec } from './houses';
-import { BLOB, BOX, CONE4, CONE8, cyl, CYL12, CYL8, DOME, Kit, LEAFY, pick, rng, ROCK, shade, SLAB, WHEEL, type Col } from './kit';
+import { BLOB, BOX, CONE4, CONE8, cyl, CYL12, CYL8, DOME, Kit, LEAFY, pick, rng, ROCK, shade, SLAB, type Col } from './kit';
 import { crowdZones, planBalloons, SCENERY, type Placed, avenueSpots, POPLAR_R } from './landmarkPlan';
 import { lively } from './effects';
 import type { Steps } from './steps';
@@ -36,7 +36,8 @@ import { gable, spire, type Roof } from './roofs';
 import { abbey, castle } from './stonework';
 import { block, drum, face, fitted } from './walls';
 import { Folk, type Person } from './folk';
-import { LOCALS, LOG_OUT_M, LOGS, type Local } from './locals';
+import { parkedBike } from './parkedBike';
+import { LOCAL_SIZE, LOCALS, LOCALS_SEEN, LOG_OUT_M, LOGS, type Local } from './locals';
 import { TALL_M, Weebles } from './weeble';
 import { WIDE } from './egg';
 import { moves } from './scenery';
@@ -919,28 +920,8 @@ export class Landmarks {
     for (const s of [-1, 1]) k.add(BOX, '#9aa3ab', { x: 7.9 + s * 1.8, y: ry - 0.2, z: 3.4, sx: 0.06, sy: 0.9, sz: 0.06 });
     for (let i = 0; i < 4; i++) {
       const x = 6.5 + i * 0.95;
-      this.bike(k, x, this.ground(p, x, 3.4), 3.4, Math.PI / 2, pick(rand, BRIGHT));
+      parkedBike(k, x, this.ground(p, x, 3.4), 3.4, Math.PI / 2, pick(rand, BRIGHT));
     }
-  }
-
-  /** a bike standing on its wheels, its length along local x before turning by ry */
-  private bike(k: Kit, x: number, y: number, z: number, ry: number, color: Col) {
-    k.push(x, y, z, ry);
-    const v = (a: number, b: number) => new THREE.Vector3(a, b, 0);
-    for (const wx of [-0.52, 0.52]) k.add(WHEEL, '#2b2e36', { x: wx, y: 0.34 });
-    const [R, F, B, S, H] = [v(-0.52, 0.34), v(0.52, 0.34), v(-0.05, 0.3), v(-0.2, 0.86), v(0.38, 0.86)];
-    for (const [a, b] of [
-      [R, S],
-      [R, B],
-      [B, S],
-      [B, H],
-      [S, H],
-      [H, F],
-    ])
-      k.tube(BOX, color, a, b, 0.05);
-    k.add(BOX, '#2b2e36', { x: -0.22, y: 0.88, sx: 0.26, sy: 0.06, sz: 0.11 });
-    k.add(BOX, '#2b2e36', { x: 0.36, y: 0.95, sx: 0.06, sy: 0.05, sz: 0.46 });
-    k.pop();
   }
 
   /** a little chapel with a bell-cote, a churchyard and a yew */
@@ -1081,7 +1062,7 @@ export class Landmarks {
     const pole = (x: number, z: number) => new THREE.Vector3(x, this.ground(p, x, z), z);
     lampLine(k, g, pole(-7.5, -4.5), pole(8, -6.5), 3.4, o_lamp(this.o.dusk));
     for (const [x, z, ry, c] of [[8.2, 0.4, 0.5, '#d9483b'], [8.6, 1.5, 0.6, '#3d7fb5']] as const) {
-      this.bike(k, x, this.ground(p, x, z), z, ry, c);
+      parkedBike(k, x, this.ground(p, x, z), z, ry, c);
     }
   }
 
@@ -1641,9 +1622,6 @@ const CROWD_SEEN_M = 800;
 
 /** the gap in a farm's front fence, in the farm's own measures */
 export const FARM_GATE = { x: 3.2, z: 18, wide: 3.8 };
-/** the people at a landmark move while the rider is this near, and are drawn from no further than this (m); a little bigger, like the buildings */
-const LOCALS_SEEN = { move: 170, draw: 320 };
-const LOCAL_SIZE = 1.35;
 
 /** one of the crowd */
 interface Fan {

@@ -3,12 +3,16 @@ import * as THREE from 'three/webgpu';
 import { routeAt, type Route } from '../game/routes';
 import { lit, type Facing } from './coverings';
 import { BLOB, BOX, CONE4, CONE8, cyl, CYL12, CYL8, DOME, Kit, LEAFY, pick, PRISM, rng, shade, SLAB, type Col } from './kit';
+import { Folk } from './folk';
 import { rowingBoat, netPile } from './lake/boats';
 import { asLight } from './lights';
+import { LOCALS_SEEN, LOCAL_SIZE } from './locals';
 import { BLOOMS } from './openings';
 import { FIND_R, RUN_L, RUN_STEP_M, type Find, type FindKind, type RoadsidePlan, type Run } from './roadsidePlan';
+import { parkedBike } from './parkedBike';
 import { boulder, monolith } from './rocks';
 import { gable } from './roofs';
+import { TRADES } from './sellers';
 import { SNOW } from './snowline';
 import type { Steps } from './steps';
 import { thick } from './sunShadow';
@@ -45,6 +49,9 @@ export class Roadside {
   private solid = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide });
   /** its faces are seen from both sides, so their shadows are cast from a little further back, or they'd speckle themselves */
   private glow = asLight(new THREE.MeshBasicMaterial({ vertexColors: true }));
+  private folk: Folk[] = [];
+  /** how many there have been of each kind so far */
+  private had = new Map<FindKind, number>();
   private parts: { mesh: THREE.Object3D; x: number; z: number; within: number; from?: number }[] = [];
 
   constructor(private o: RoadsideOpts) {}
@@ -62,11 +69,17 @@ export class Roadside {
   }
 
   /** `x`, `z` is where the rider is */
-  update(x: number, z: number) {
+  update(time: number, x: number, z: number) {
     for (const p of this.parts) {
       const away = Math.hypot(p.x - x, p.z - z);
       p.mesh.visible = away < p.within && away >= (p.from ?? 0);
     }
+    for (const f of this.folk) f.update(time, x, z);
+  }
+
+  /** drop to cheaper rendering, mid-ride */
+  setLow() {
+    this.folk.forEach((f) => f.setLow());
   }
 
   private put(mesh: THREE.Mesh | null, x: number, z: number, within: number) {
@@ -139,11 +152,31 @@ export class Roadside {
     };
     for (const kit of [k, g]) kit.push(p.x, p.y, p.z, ry);
     FINDS[kind]({ k, g: this.o.dusk ? g : k, dusk: this.o.dusk, rand: rng(seed), ground });
+    this.trade(kind, k, { ...p, ry }, ground, seed);
     this.put(k.build(this.solid), p.x, p.z, FIND_SEEN_M);
     const shining = g.build(this.glow);
     if (!shining) return;
     this.group.add(shining);
     this.parts.push({ mesh: shining, x: p.x, z: p.z, within: FIND_SEEN_M });
+  }
+
+  /** Somebody to keep it, and their customers with their bikes, if it's a place that sells something. */
+  private trade(kind: FindKind, k: Kit, { x, y, z, ry }: { x: number; y: number; z: number; ry: number }, ground: Scene['ground'], seed: number) {
+    const trades = TRADES[kind];
+    if (!trades) return;
+    const n = this.had.get(kind) ?? 0;
+    this.had.set(kind, n + 1);
+    const { people, bikes = [] } = trades[n % trades.length];
+    for (const [bx, bz, turn, color] of bikes) parkedBike(k, bx, ground(bx, bz), bz, turn, color);
+    const [cos, sin] = [Math.cos(ry), Math.sin(ry)];
+    const folk = new Folk(
+      people.map((o) => ({ x: x + o.x * cos + o.z * sin, y: y + ground(o.x, o.z) + 0.04, z: z + o.z * cos - o.x * sin, ry: ry + (o.ry ?? 0), does: o.does, size: (o.size ?? 1) * LOCAL_SIZE, wears: o.wears, shirt: o.shirt })),
+      seed + 5,
+      LOCALS_SEEN,
+    );
+    if (this.o.low) folk.setLow();
+    this.folk.push(folk);
+    this.group.add(folk.group);
   }
 }
 
@@ -438,7 +471,6 @@ const FINDS: Record<FindKind, (s: Scene) => void> = {
     flowers(k, rand, ground, ['#8f7fd8', '#a996ea'], 22);
   },
   stall({ k, g, dusk, rand }) {
-    // honesty box and all
     for (const x of [-1.2, 1.2]) for (const z of [-0.6, 0.6]) k.add(BOX, WOOD, { x, y: -0.4, z, sx: 0.1, sy: z < 0 ? 2.6 : 2.95, sz: 0.1 });
     for (let i = 0; i < 9; i++) k.add(SLAB, i % 2 ? '#f6f1e4' : '#4f9a63', { x: (i - 4) * 0.31, y: 2.42, z: 0.05, rx: -0.26, sx: 0.31, sy: 0.05, sz: 1.75 });
     face(k, { of: 'planks', color: '#a07c58' }, fitted(new THREE.BoxGeometry(2.5, 0.08, 1)), { y: 0.86, z: 0.1 });

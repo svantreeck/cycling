@@ -20,6 +20,10 @@ export interface Local {
   shirt?: string;
 }
 
+/** the people at a landmark move while the rider is this near, and are drawn from no further than this (m); a little bigger, like the buildings */
+export const LOCALS_SEEN = { move: 170, draw: 320 };
+export const LOCAL_SIZE = 1.35;
+
 const KID = 0.62;
 const CHECK = '#b8342c';
 const BACK = Math.PI;
