@@ -10,7 +10,7 @@ import { SimplexNoise } from 'three/addons/math/SimplexNoise.js';
 import { drawPass, passMaterial } from './passes';
 import { REACH_M } from './riderShadow';
 import {
-  abs, acos, array, clamp, cos, cross, distance, dot, float, floor, Fn, fract, getViewPosition, If, int, ivec2, length, Loop, max, mix, normalize, perspectiveDepthToViewZ, pow, screenCoordinate, screenUV, select,
+  abs, acos, array, clamp, cos, cross, distance, dot, float, floor, Fn, fract, getViewPosition, If, int, ivec2, length, Loop, max, mix, normalize, outputStruct, perspectiveDepthToViewZ, pow, screenCoordinate, screenUV, select,
   sign, sin, smoothstep, sqrt, texture, textureSize, uniform, vec2, vec3, vec4, type Val,
 } from './tsl';
 
@@ -57,7 +57,7 @@ function pixelOf(picture: Val) {
 const [RIGHT, UP] = [ivec2(1, 0), ivec2(0, -1)];
 
 /** a picture to draw into, of the numbers something has to tell of every spot */
-const picture = (filter: THREE.MagnificationTextureFilter = THREE.LinearFilter) => new THREE.RenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false, minFilter: filter, magFilter: filter });
+const picture = (filter: THREE.MagnificationTextureFilter = THREE.LinearFilter, count = 1) => new THREE.RenderTarget(1, 1, { count, type: THREE.HalfFloatType, depthBuffer: false, minFilter: filter, magFilter: filter });
 
 /** which way each pixel turns the neighbors it's smoothed over */
 function noise() {
@@ -69,7 +69,7 @@ function noise() {
 
 export class Shade {
   private noise = noise();
-  private facing = picture(THREE.NearestFilter);
+  private facing = picture(THREE.NearestFilter, 2);
   private rough = picture();
   private smooth = picture();
   /** the average, and that of the frame before: which is which changes every frame */
@@ -102,6 +102,8 @@ export class Shade {
 
   /** `scene` is what it's worked out from, with its depth */
   constructor(scene: THREE.RenderTarget) {
+    // what's looked at from all round, and so mostly waited for, has only one small number for each spot
+    this.facing.textures[1].format = THREE.RedFormat;
     this.look = texture(scene.texture);
     this.depth = texture(scene.depthTexture!);
     const step = (node: Val) => Object.assign(passMaterial(), { fragmentNode: node });
@@ -122,10 +124,11 @@ export class Shade {
   /**
    * What the shade needs to know of every spot, in one small picture: which way it faces, as the camera sees it, what kind
    * of thing it is (tagSmall's alpha), and how far off. Telling which way takes nine looks at the depth of the scene.
+   * A second one has only how far off, below 0 for what's small, and as far as the sky for what's lively.
    */
   private faces() {
     const { reach } = this.told;
-    return Fn(() => {
+    const seen = Fn(() => {
       const { size, p } = pixelOf(this.depth);
       const depthAt = (x: number, y: number) => this.depth.load(p.add(RIGHT.mul(x)).add(UP.mul(y))).r;
       const seen = vec4(0, 0, 1, SKY_M).toVar();
@@ -146,6 +149,9 @@ export class Shade {
       });
       return seen;
     })();
+    const [kind, away] = [seen.b, abs(seen.w)];
+    // both at the end, not from within the function: only there three.js takes more than one
+    return outputStruct(seen, vec4(select(kind.lessThan(-0.4), SKY_M, select(kind.greaterThan(0.6), away, away.negate())), 0, 0, 1));
   }
 
   /** which way a spot of that picture faces */
@@ -162,7 +168,7 @@ export class Shade {
   /** How much light is left at each spot, from how high what's around it stands. */
   private shades() {
     const { lens, rider, turn: allTurn, out } = this.told;
-    const facings = texture(this.facing.texture);
+    const [facings, fars] = this.facing.textures.map((t) => texture(t));
     return Fn(() => {
       const size = vec2(textureSize(facings, 0)).toVar();
       const seen = facings.sample(screenUV).level(0).toVar();
@@ -179,17 +185,16 @@ export class Shade {
           const at = here.add(off).toVar();
           // without a matrix: the camera looks straight ahead
           const uv = at.xy.mul(lens).mul(vec2(1, -1)).div(at.z.negate()).mul(0.5).add(0.5).toVar();
-          const other = facings.sample(uv).level(0).toVar();
-          const found = this.placeOf(uv, abs(other.w), size).toVar();
+          const other = fars.sample(uv).level(0).r.toVar();
+          const found = this.placeOf(uv, abs(other), size).toVar();
           const to = found.sub(here).toVar();
           const up = dot(toEye, normalize(to)).toVar();
           // only what would add shade counts
           If(abs(to.z).lessThan(BESIDE_M).and(up.greaterThan(high)), () => {
             // what's small does nothing beyond its reach, and what's lively never does. The rider shades nothing but
             // themselves: on the road it would trail behind them, and they have a shadow (riderShadow.ts)
-            const kind = other.b;
             const own = distance(found, rider).lessThan(REACH_M).and(ownKind.greaterThan(0.6));
-            const counts = select(own.or(kind.lessThan(-0.4)), 0, select(kind.greaterThan(0.6), 1, smoothstep(SMALL_M[0], SMALL_M[1], length(to)).oneMinus()));
+            const counts = select(own, 0, select(other.greaterThan(0), 1, smoothstep(SMALL_M[0], SMALL_M[1], length(to)).oneMinus()));
             high.addAssign(max(0, mix(-1, up, counts).sub(high).mul(share)));
           });
         };
