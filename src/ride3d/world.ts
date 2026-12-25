@@ -100,6 +100,9 @@ const ROAD_HALF = 3.5;
 /** the finer ground by water: rock where it's this steep (the up part of its normal) */
 const STEEP = 0.72;
 const CLIFF = ['#8b8377', '#7f786d', '#968d80', '#746e65'];
+/** what lies beside the road is a fisherman's this near Silvermere's town, and a walker's this far above its lake (m) */
+const HARBOR_M = 450;
+const CLIFFS_UP_M = 14;
 /** the roadside grass ends here where there's a boardwalk, under it (m from the middle of the road) */
 const VERGE_BY_BOARDWALK_M = 8;
 /** terrain mesh spacing (m) */
@@ -677,9 +680,12 @@ export class World {
     });
   }
 
-  /** has the road at d climbed out of the autumn woods, or into the snow? */
+  /** has the road at d climbed out of the autumn woods, or into the snow? Or is it near the harbor, or up on the cliffs? */
   private zoneAt(d: number): Zone | null {
-    const up = this.alpine ? this.climbed(routeAt(this.route, d).y) : 0;
+    const { lake } = this.terrain;
+    const { x, y, z } = routeAt(this.route, d);
+    if (lake) return lake.town(x, z) < HARBOR_M ? 'harbor' : y - lake.level > CLIFFS_UP_M ? 'cliffs' : null;
+    const up = this.alpine ? this.climbed(y) : 0;
     return snowiness(up) > 0.4 ? 'snow' : up > LEAVES_TO ? 'bare' : null;
   }
 
@@ -703,7 +709,7 @@ export class World {
     const { terrain: tr, route: r } = this;
     const { x, z } = this.side(d, l);
     // on a loop, or round a bend, it may be nearer another stretch of the road
-    if (tr.nearest(x, z).dist < Math.abs(l) - 1.5 || tr.isZigzag(x, z) || this.zoneAt(d)) return false;
+    if (tr.nearest(x, z).dist < Math.abs(l) - 1.5 || tr.isZigzag(x, z) || (this.alpine && this.zoneAt(d))) return false;
     if (this.boathouses.some((b) => Math.hypot(b.x - x, b.z - z) < BOATHOUSE_R + 3)) return false;
     if (blocked(this.plan, x, z, 3) || SCENERY[r.id].avenues.some(([a, b]) => d > a - 20 && d < b + 20)) return false;
     if ((tr.rail?.nearest(x, z)?.dist ?? Infinity) < 13 || (tr.water(x, z)?.edge ?? Infinity) < 6) return false;

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { getRoute, ROUTE_IDS } from '../game/routes';
 import { Roadside } from './roadside';
-import { FIND_R, HIGH, planRoadside, RUN_L, THEMES, type FindKind, type RunKind } from './roadsidePlan';
+import { FIND_R, planRoadside, RUN_L, THEMES, ZONES, type FindKind, type RunKind } from './roadsidePlan';
 import { Terrain } from './terrain';
 
 const pen: unknown = new Proxy(() => pen, { get: (_, k) => (k === Symbol.toPrimitive ? () => 0 : pen), set: () => true });
@@ -29,17 +29,24 @@ describe('beside the road', () => {
     const kinds = (z: ReturnType<typeof zone>) => finds.filter((f) => zone(f.d) === z);
     for (const z of ['bare', 'snow'] as const) {
       expect(kinds(z).length).toBeGreaterThan(5);
-      for (const f of kinds(z)) expect(HIGH[z].finds).toContain(f.kind);
+      for (const f of kinds(z)) expect(ZONES[z].finds).toContain(f.kind);
     }
     for (const f of kinds(null)) expect(THEMES.emberwood.finds).toContain(f.kind);
     for (const f of kinds('snow')) expect(Math.abs(f.l) - FIND_R).toBeGreaterThan(9.6);
     for (const r of runs) for (const d of [r.from, r.to]) expect(zone(d)).toBe(r.kind === 'snowFence' ? 'bare' : null);
   });
 
+  it('keeps anchors, nets and boats by the harbor', () => {
+    const zone = (d: number) => (d < 2000 ? 'harbor' : d > 6000 && d < 9000 ? 'cliffs' : null);
+    const { finds } = planRoadside('lake', 16_000, () => true, zone);
+    const where = (...kinds: FindKind[]) => new Set(finds.filter((f) => kinds.includes(f.kind)).map((f) => zone(f.d)));
+    expect(where('mooredSign', 'nets', 'beachedBoat')).toEqual(new Set(['harbor']));
+  });
+
   it.each(ROUTE_IDS)('builds all there is on %s, with sound shapes that keep off the road', (id) => {
     const route = getRoute(id);
     const terrain = new Terrain(route);
-    const themes = id === 'emberwood' ? [THEMES[id], HIGH.bare, HIGH.snow] : [THEMES[id]];
+    const themes = [THEMES[id], ...(id === 'emberwood' ? [ZONES.bare, ZONES.snow] : id === 'lake' ? [ZONES.harbor, ZONES.cliffs] : [])];
     const [runs, finds] = [themes.flatMap((t) => t.runs), themes.flatMap((t) => t.finds)];
     const plan = {
       runs: [...new Set(runs)].map((kind: RunKind, i) => ({ kind, side: i % 2 ? (1 as const) : (-1 as const), from: 300 + i * 100, to: 340 + i * 100, seed: i })),

@@ -22,15 +22,18 @@ export const THEMES: Record<RouteId, Theme> = {
   rolling: { runs: ['drystone', 'drystone', 'drystone', 'rails'], finds: ['milestone', 'cairn', 'stile', 'trough', 'peat', 'trigPoint', 'bales'] },
   // harvest time in the woods
   emberwood: { runs: ['splitRail'], finds: ['pumpkins', 'scarecrow', 'leafPile', 'logPile', 'trailhead', 'harvestCart'] },
-  // villas, vineyards and fishermen
-  lake: { runs: ['hydrangeas', 'parapet', 'parapet'], finds: ['shrine', 'beachedBoat', 'nets', 'barrels', 'bench', 'mooredSign'] },
+  // villas and vineyards
+  lake: { runs: ['hydrangeas', 'parapet', 'parapet'], finds: ['shrine', 'flowerCart', 'bench', 'stall', 'fingerpost', 'barrels'] },
 };
-/** where Emberwood's climb leaves the autumn woods behind: bare mountainside first, then snow */
-export type Zone = 'bare' | 'snow';
-export const HIGH: Record<Zone, Theme> = {
+/** where a stretch of road is unlike the rest: Emberwood's bare mountainside, then snow; Silvermere by its harbor, and up on the cliffs */
+export type Zone = 'bare' | 'snow' | 'harbor' | 'cliffs';
+export const ZONES: Record<Zone, Theme> = {
   bare: { runs: ['snowFence'], finds: ['cairn', 'pisteSign', 'cairn', 'snowyLogs'] },
   // plowed banks run along the road there, so nothing else does
   snow: { runs: [], finds: ['snowman', 'skis', 'igloo', 'pisteSign', 'sleds', 'snowyLogs'] },
+  // the fishermen's things stay near their boats: an anchor in a field looks like a gravestone, and a boat up a hill is odd
+  harbor: { runs: THEMES.lake.runs, finds: ['mooredSign', 'nets', 'beachedBoat', 'barrels'] },
+  cliffs: { runs: THEMES.lake.runs, finds: ['bench', 'trailhead', 'fingerpost'] },
 };
 
 /** how far from the middle of the road the walls and fences run (m) */
@@ -63,11 +66,11 @@ export interface Find {
   seed: number;
 }
 
-/** `open` says whether there's room for something `l` meters right of the road at d, and `margin` around it; `zone` whether it's high up there. */
+/** `open` says whether there's room for something `l` meters right of the road at d, and `margin` around it; `zone` whether that stretch is unlike the rest. */
 export function planRoadside(id: RouteId, lengthM: number, open: (d: number, l: number, margin: number) => boolean, zone: (d: number) => Zone | null = () => null) {
   const themeAt = (d: number) => {
     const z = zone(d);
-    return z ? HIGH[z] : THEMES[id];
+    return z ? ZONES[z] : THEMES[id];
   };
   const rand = rng(911);
   const between = ([a, b]: number[]) => a + rand() * (b - a);
