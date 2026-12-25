@@ -10,7 +10,7 @@ import { lookOf } from '../game/look';
 import { useLook } from '../store/useLook';
 import { wheelWatts } from '../game/pacer';
 import type { RouteId } from '../game/routes';
-import { routeOf } from '../game/world/trip';
+import { routeOf, START_IDS, type StartId, type Trip } from '../game/world/trip';
 import { WorldLoading } from '../components/ride/WorldLoading';
 import type { GraphicsQuality } from '../settings';
 import { useGame } from '../store/gameStore';
@@ -23,6 +23,10 @@ import { gradeAhead, GuideEaser, guideAhead } from './guide';
 
 /** where the rider was last drawn on each route, so the finish panel shows the scene where the ride ended */
 const lastDrawn = new Map<RouteId, number>();
+/** and the way they went to get there, in the world (game/world/trip.ts) */
+let lastTrip: Trip | undefined;
+/** with no ride on, the world is seen from where the next one starts */
+const FROM = Object.fromEntries(START_IDS.map((start) => [start, { start, switched: [] }])) as unknown as Record<StartId, Trip>;
 /** predict at most this far past the last sample (s), in case they stop coming */
 const PREDICT_MAX_S = 1.5;
 /** Auto graphics: wait this long before judging the frames, while things settle */
@@ -72,7 +76,7 @@ export default function RideScene({ routeId, active, onFail }: Props) {
     setLoading({ share: 0, doing: '', done: false });
     let w: World;
     try {
-      w = new World(canvas, routeOf({ routeId, trip: useGame.getState().ride?.trip }), {
+      w = new World(canvas, routeOf({ routeId, trip: useGame.getState().ride?.trip ?? lastTrip ?? FROM[useGame.getState().tripStart] }), {
         theme: settings.sky,
         camera: settings.camera,
         look: lookOf(cosmetics, levels.level),
@@ -103,7 +107,6 @@ export default function RideScene({ routeId, active, onFail }: Props) {
   // the frame loop, only while the ride tab is showing
   useEffect(() => {
     if (!world || !active) return;
-    const route = world.route;
     let raf = 0;
     let last = performance.now();
     const start = useGame.getState().ride;
@@ -172,11 +175,16 @@ export default function RideScene({ routeId, active, onFail }: Props) {
           sec = Math.max(sec, sec + (predictedSec - sec) * ease);
         }
         lastDrawn.set(routeId, d);
-      } else if (!s.lastRide && d !== 0) {
+        lastTrip = ride.trip;
+      } else if (!s.lastRide && (d !== 0 || lastTrip)) {
         // the finish panel is closed: back to the start line for the next ride
         d = 0;
         lastDrawn.set(routeId, 0);
+        lastTrip = undefined;
       }
+      // the road ahead changes when you choose another way at a junction, and is laid out further as you go
+      const route = routeOf({ routeId, trip: ride?.trip ?? lastTrip ?? FROM[s.tripStart], routeD: d });
+      if (route !== world.route) world.setRoute(route);
 
       layoutV += (v - layoutV) * (1 - Math.exp(-dt / LAYOUT_SPEED_SEC));
       const snap = s.runSnap;

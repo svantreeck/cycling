@@ -88,6 +88,8 @@ const GHOST_L = 1.1;
 export const GRID_HIGH_M = 16;
 export const GRID_LOW_M = 24;
 
+/** a rider who moves further than this from one frame to the next has gone somewhere else (m) */
+const JUMP_M = 80;
 /** the world is seen from one end to the other, so further than a route (m) */
 const WORLD_FAR_M = 21_000;
 /** things move along its other roads when they're this near (m) */
@@ -419,6 +421,8 @@ export class World {
     }
 
     const tgt = shotFor(this.opts.camera, this.route, (x, z) => this.terrain.heightAt(x, z), s.d);
+    // somewhere else altogether, such as another start: straight there
+    if (this.rider.group.position.distanceTo(this.lastRider) > JUMP_M) this.camInit = false;
     const k = this.camInit ? 1 - Math.exp(-dt * 5) : 1;
     // carry the camera along with the rider first, so smoothing never turns into lag at speed
     const riderPos = this.rider.group.position;
