@@ -421,19 +421,6 @@ function board(k: Kit, w: number, h: number, y: number, back: Col, ink: Col, lin
 
 const FINDS: Record<FindKind, (s: Scene) => void> = {
   // ------------------------------ Willow Valley
-  fingerpost({ k, rand }) {
-    k.add(BOX, '#f4f1e8', { y: -0.4, sx: 0.18, sy: 3.3, sz: 0.18 });
-    for (const [y, tall] of [[0.2, 0.3], [0.8, 0.3], [1.4, 0.3]]) k.add(BOX, IRON, { y, sx: 0.186, sy: tall, sz: 0.186 });
-    k.add(CONE4, '#f4f1e8', { y: 2.9, sx: 0.24, sy: 0.2, sz: 0.24 });
-    [0.35, -0.5, 2.6].forEach((ry, i) => {
-      k.push(0, 2.5 - i * 0.32, 0, ry + rand() * 0.3);
-      k.add(BOX, '#f4f1e8', { x: 0.66, sx: 1.15, sy: 0.25, sz: 0.07 });
-      k.add(CONE4, '#f4f1e8', { x: 1.23, y: 0.125, rz: -Math.PI / 2, sx: 0.25, sy: 0.2, sz: 0.07 });
-      for (const s of [-1, 1]) k.add(BOX, IRON, { x: 0.66, y: 0.08, z: s * 0.025, sx: 0.6 + (i % 2) * 0.25, sy: 0.09, sz: 0.04 });
-      k.pop();
-    });
-    for (let i = 0; i < 7; i++) k.add(BLOB, i % 2 ? '#4f9440' : pick(rand, BLOOMS), { x: Math.cos(i) * 0.45, y: 0.12 + (i % 2 ? 0 : 0.15), z: Math.sin(i) * 0.4, sx: 0.32, sy: 0.3, sz: 0.32 });
-  },
   churns({ k }) {
     // the stand the milk was collected from
     block(k, '#a39c8e', 2.2, 1.1, 1.1, { y: -0.4 });

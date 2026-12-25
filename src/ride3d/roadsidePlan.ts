@@ -4,7 +4,7 @@ import { rng } from './kit';
 
 export type RunKind = 'hedge' | 'rails' | 'drystone' | 'splitRail' | 'hydrangeas' | 'parapet' | 'snowFence';
 export type FindKind =
-  | 'fingerpost' | 'churns' | 'hayCart' | 'beehives' | 'stall' | 'flowerCart' | 'bales'
+  | 'churns' | 'hayCart' | 'beehives' | 'stall' | 'flowerCart' | 'bales'
   | 'milestone' | 'cairn' | 'stile' | 'trough' | 'peat' | 'trigPoint'
   | 'pumpkins' | 'scarecrow' | 'leafPile' | 'logPile' | 'trailhead' | 'harvestCart'
   | 'shrine' | 'beachedBoat' | 'nets' | 'barrels' | 'bench' | 'mooredSign'
@@ -17,13 +17,13 @@ export interface Theme {
 /** the more often a thing is named, the more of it there is */
 export const THEMES: Record<RouteId, Theme> = {
   // farmland in full summer: hedgerows, painted rails, and what the farms have put out by the gate
-  valley: { runs: ['hedge', 'hedge', 'rails'], finds: ['fingerpost', 'churns', 'hayCart', 'beehives', 'stall', 'flowerCart', 'bales'] },
+  valley: { runs: ['hedge', 'hedge', 'rails'], finds: ['churns', 'hayCart', 'beehives', 'stall', 'flowerCart', 'bales'] },
   // bare downs a glacier left behind: its stones went into walls, cairns and mileposts
   rolling: { runs: ['drystone', 'drystone', 'drystone', 'rails'], finds: ['milestone', 'cairn', 'stile', 'trough', 'peat', 'trigPoint', 'bales'] },
   // harvest time in the woods
   emberwood: { runs: ['splitRail'], finds: ['pumpkins', 'scarecrow', 'leafPile', 'logPile', 'trailhead', 'harvestCart'] },
   // villas and vineyards
-  lake: { runs: ['hydrangeas', 'parapet', 'parapet'], finds: ['shrine', 'flowerCart', 'bench', 'stall', 'fingerpost', 'barrels'] },
+  lake: { runs: ['hydrangeas', 'parapet', 'parapet'], finds: ['shrine', 'flowerCart', 'bench', 'stall', 'barrels'] },
 };
 /** where a stretch of road is unlike the rest: Emberwood's bare mountainside, then snow; Silvermere by its harbor, and up on the cliffs */
 export type Zone = 'bare' | 'snow' | 'harbor' | 'cliffs';
@@ -33,7 +33,7 @@ export const ZONES: Record<Zone, Theme> = {
   snow: { runs: [], finds: ['snowman', 'skis', 'igloo', 'pisteSign', 'sleds', 'snowyLogs'] },
   // the fishermen's things stay near their boats: an anchor in a field looks like a gravestone, and a boat up a hill is odd
   harbor: { runs: THEMES.lake.runs, finds: ['mooredSign', 'nets', 'beachedBoat', 'barrels'] },
-  cliffs: { runs: THEMES.lake.runs, finds: ['bench', 'trailhead', 'fingerpost'] },
+  cliffs: { runs: THEMES.lake.runs, finds: ['bench', 'trailhead'] },
 };
 
 /** how far from the middle of the road the walls and fences run (m) */
