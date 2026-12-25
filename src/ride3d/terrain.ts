@@ -609,24 +609,31 @@ export class Terrain {
     return from + (to - from) * Math.min(1, Math.max(0, (Math.abs(l) - ROAD_HALF_M) / (DIP_FULL_M - ROAD_HALF_M)));
   }
 
-  /** How far the nearest road other than its `nth` one is, if it's anywhere near (m). */
-  protected toOthers(x: number, z: number, nth: number) {
-    const [from, to] = [this.starts[nth], this.starts[nth + 1]];
-    const { xs, zs } = this;
-    let best = Infinity;
+  /** How far the nearest of those roads (by number) is, and how high it is there, if it's anywhere near (m). */
+  protected toRoads(x: number, z: number, nths: number[]) {
+    const { xs, ys, zs, starts } = this;
+    let [off, y] = [Infinity, 0];
     for (const k of this.pointsAround(x, z)) {
-      if (k >= from && k < to) continue;
+      if (!nths.some((n) => k >= starts[n] && k < starts[n + 1])) continue;
       // even the piece of road from here to the next point comes no nearer
-      if (Math.sqrt((xs[k] - x) ** 2 + (zs[k] - z) ** 2) - this.route.stepM * 1.5 > best) continue;
+      if (Math.sqrt((xs[k] - x) ** 2 + (zs[k] - z) ** 2) - this.route.stepM * 1.5 > off) continue;
       const next = this.beside(k)[1];
       const [bx, bz] = [xs[next] - xs[k], zs[next] - zs[k]];
       const t = Math.min(1, Math.max(0, ((x - xs[k]) * bx + (z - zs[k]) * bz) / (bx * bx + bz * bz || 1)));
-      best = Math.min(best, Math.hypot(x - xs[k] - bx * t, z - zs[k] - bz * t));
+      const here = Math.hypot(x - xs[k] - bx * t, z - zs[k] - bz * t);
+      if (here < off) [off, y] = [here, ys[k] + (ys[next] - ys[k]) * t];
     }
-    return best;
+    return { off, y };
   }
   /** The same for the road this is the ground of: always far off, but for the world's. */
   offOthers(_x: number, _z: number) {
+    return Infinity;
+  }
+  /** Likewise the road this one leaves or joins, and how high that is; and those that leave or join this one. */
+  mainRoad(_x: number, _z: number) {
+    return { off: Infinity, y: 0 };
+  }
+  offBranches(_x: number, _z: number) {
     return Infinity;
   }
 

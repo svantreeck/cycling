@@ -47,7 +47,7 @@ const UPHILL_M = [17, 33, 50];
 /** and none of them this near another road (m) */
 const OFF_ROAD_M = 13;
 /** where the world's road to the hills leaves the paving */
-const HILLS_GATE: [number, number] = [SQUARE.x0, -640];
+const HILLS_GATE: [number, number] = [SQUARE.x0 + 12, -640];
 /** within this of the end of a row, the end walls of those can be seen from outside the town (m) */
 const OPEN_END_M = 130;
 
@@ -121,7 +121,7 @@ export function buildTown(stage: Stage) {
   const row = (from: [number, number], to: [number, number], tall?: number) => buildRow(stage, rand, from, to, { tall });
   row([1560, -570], [2188, -570]);
   // in the world the hills' road goes straight on here, out of the square
-  row([terrain.offOthers(...HILLS_GATE) < 10 ? HILLS_GATE[0] + 17 : 2188, -621], [2262, -621], 0.6);
+  row([terrain.offOthers(...HILLS_GATE) < 10 ? HILLS_GATE[0] + 5 : 2188, -621], [2262, -621], 0.6);
   row([2288, -621], [2311, -621], 0.6);
   row([2311, -615], [2311, -505], 0.6);
   row([2300, -499], [2214, -499], 0.6);

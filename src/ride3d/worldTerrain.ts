@@ -15,8 +15,10 @@ export class WorldTerrain extends Terrain {
   constructor() {
     super(worldRoads().roads.lake.route, roadsOnMap());
   }
-  beyond(nth: number) {
-    return (x: number, z: number) => this.toOthers(x, z, nth);
+  /** how far the nearest of some of its roads is, and how high it is there */
+  nearestOf(ids: RoadId[]) {
+    const nths = ids.map((id) => ROAD_IDS.indexOf(id));
+    return (x: number, z: number) => this.toRoads(x, z, nths);
   }
 }
 
@@ -27,8 +29,12 @@ const OFF_TOWN_M = 14;
 
 /** The world's ground, as one of its roads knows it. */
 export function alongRoad(world: WorldTerrain, id: RoadId): Terrain {
-  const { route } = worldRoads().roads[id];
+  const { roads, exits } = worldRoads();
+  const { route } = roads[id];
   const nth = ROAD_IDS.indexOf(id);
+  const mainsOf = (r: RoadId) => ROAD_IDS.filter((o) => roads[r].into?.road === o || exits.some((e) => e.to === r && e.from === o));
+  const others = world.nearestOf(ROAD_IDS.filter((o) => o !== id));
+  const branches = world.nearestOf(ROAD_IDS.filter((o) => mainsOf(o).includes(id)));
   const { lake, ember, rail, river } = world;
   const own = {
     lake: id === 'lake' ? lake : null,
@@ -49,7 +55,9 @@ export function alongRoad(world: WorldTerrain, id: RoadId): Terrain {
     isZigzag: (x: number, z: number) => world.isZigzag(x, z),
     fineAt: (x: number, z: number, margin: number) => world.fineAt(x, z, margin),
     sharesAt: (x: number, z: number) => world.sharesAt(x, z),
-    offOthers: world.beyond(nth),
+    offOthers: (x: number, z: number) => others(x, z).off,
+    mainRoad: world.nearestOf(mainsOf(id)),
+    offBranches: (x: number, z: number) => branches(x, z).off,
     mine: (x: number, z: number) => (world.nearest(x, z).road ?? nth) === nth,
     taken(x: number, z: number, margin = 0) {
       if (!own.lake && lake && (lake.noGrass(x, z) || lake.town(x, z) < OFF_TOWN_M + margin || lake.isResort(x, z, margin))) return true;

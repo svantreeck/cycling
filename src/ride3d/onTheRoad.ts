@@ -1,0 +1,92 @@
+/** For the tests: what there is over the roads of a scene, from its triangles. */
+import * as THREE from 'three/webgpu';
+import { routeAt, type Route } from '../game/routes';
+
+export interface Spot {
+  route: Route;
+  /** along the road and to the right of its middle (m) */
+  d: number;
+  l: number;
+  x: number;
+  y: number;
+  z: number;
+}
+
+const CELL_M = 6;
+/** every so far along the road, off its points, and across it (m) */
+const EVERY_M = 1;
+export const ACROSS_M = [-2.6, -1.3, 0, 1.3, 2.6];
+export const spotsAlong = ({ lengthM }: Route) => Array.from({ length: Math.ceil((lengthM - 0.37) / EVERY_M) }, (_, i) => 0.37 + i * EVERY_M);
+
+/**
+ * Go through every triangle, where it was last drawn, over one of those roads' spots, from `low` to `high` above the road there. What stands straight
+ * up counts for spots within 0.4 m of it.
+ */
+export function overRoads(roads: Route[], things: THREE.Object3D[], [low, high]: [number, number], found: (spot: Spot, mesh: THREE.Mesh) => void) {
+  const grid = new Map<string, Spot[]>();
+  const key = (i: number, j: number) => `${i},${j}`;
+  for (const route of roads)
+    for (const d of spotsAlong(route)) {
+      const p = routeAt(route, d);
+      for (const l of ACROSS_M) {
+        const spot = { route, d, l, x: p.x - p.dz * l, y: p.y, z: p.z + p.dx * l };
+        const k = key(Math.floor(spot.x / CELL_M), Math.floor(spot.z / CELL_M));
+        const had = grid.get(k);
+        if (had) had.push(spot);
+        else grid.set(k, [spot]);
+      }
+    }
+  const meshes = new Set<THREE.Mesh>();
+  for (const o of things)
+    o.traverse((x) => {
+      if ((x as THREE.Mesh).isMesh && (x as THREE.Mesh).geometry.getAttribute('position')) meshes.add(x as THREE.Mesh);
+    });
+  const [at, own] = [new THREE.Matrix4(), new THREE.Matrix4()];
+  const ball = new THREE.Sphere();
+  const v = [0, 1, 2].map(() => new THREE.Vector3());
+  for (const mesh of meshes) {
+    const { geometry: g } = mesh;
+    const many = (mesh as THREE.InstancedMesh).isInstancedMesh ? (mesh as THREE.InstancedMesh) : null;
+    const [pos, index] = [g.getAttribute('position'), g.index];
+    if (!g.boundingSphere) g.computeBoundingSphere();
+    for (let i = 0; i < (many ? many.count : 1); i++) {
+      at.copy(mesh.matrixWorld);
+      if (many) at.multiply((many.getMatrixAt(i, own), own));
+      const { center: c, radius: r } = ball.copy(g.boundingSphere!).applyMatrix4(at);
+      // a leaf or a pebble may lie there
+      if (r < 0.25) continue;
+      const cells = (from: number, to: number) => Array.from({ length: Math.floor(to / CELL_M) - Math.floor(from / CELL_M) + 1 }, (_, n) => Math.floor(from / CELL_M) + n);
+      if (r < 12 && !cells(c.x - r, c.x + r).some((a) => cells(c.z - r, c.z + r).some((b) => grid.has(key(a, b))))) continue;
+      for (let t = 0; t < (index ?? pos).count; t += 3) {
+        v.forEach((p, k) => p.fromBufferAttribute(pos, index ? index.getX(t + k) : t + k).applyMatrix4(at));
+        const [xs, ys, zs] = [v.map((p) => p.x), v.map((p) => p.y), v.map((p) => p.z)];
+        const [x0, x1, y0, y1, z0, z1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys), Math.min(...zs), Math.max(...zs)];
+        // the plain, and the hills far off
+        if (x1 - x0 > 60 || z1 - z0 > 60) continue;
+        const area = (xs[1] - xs[0]) * (zs[2] - zs[0]) - (xs[2] - xs[0]) * (zs[1] - zs[0]);
+        const upright = Math.abs(area) <= 0.02 * (y1 - y0);
+        for (const a of cells(x0, x1))
+          for (const b of cells(z0, z1))
+            for (const s of grid.get(key(a, b)) ?? []) {
+              if (y1 < s.y + low || y0 > s.y + high) continue;
+              if (upright) {
+                if (s.x < x0 - 0.4 || s.x > x1 + 0.4 || s.z < z0 - 0.4 || s.z > z1 + 0.4) continue;
+                // how far off the line it stands on, seen from above
+                const [dx, dz] = [x1 - x0, z1 - z0];
+                const far = xs.indexOf(x0) >= 0 && dx >= dz ? xs.indexOf(x0) : zs.indexOf(z0);
+                const other = dx >= dz ? xs.indexOf(x1) : zs.indexOf(z1);
+                const [ex, ez] = [xs[other] - xs[far], zs[other] - zs[far]];
+                if (Math.abs((s.x - xs[far]) * ez - (s.z - zs[far]) * ex) / (Math.hypot(ex, ez) || 1) > 0.4) continue;
+              } else {
+                const wa = ((xs[1] - s.x) * (zs[2] - s.z) - (xs[2] - s.x) * (zs[1] - s.z)) / area;
+                const wb = ((xs[2] - s.x) * (zs[0] - s.z) - (xs[0] - s.x) * (zs[2] - s.z)) / area;
+                if (wa < 0 || wb < 0 || wa + wb > 1) continue;
+                const y = wa * ys[0] + wb * ys[1] + (1 - wa - wb) * ys[2] - s.y;
+                if (y < low || y > high) continue;
+              }
+              found(s, mesh);
+            }
+      }
+    }
+  }
+}
