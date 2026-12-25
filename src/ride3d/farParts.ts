@@ -26,10 +26,20 @@ export function sizeOf(at: ArrayLike<number>, of?: ArrayLike<number>) {
   const n = of?.length ?? at.length / 3;
   let area = 0;
   for (let i = 0; i + 2 < n; i += 3) {
-    const [a, b, c] = of ? [of[i] * 3, of[i + 1] * 3, of[i + 2] * 3] : [i * 3, i * 3 + 3, i * 3 + 6];
-    const [ax, ay, az] = [at[b] - at[a], at[b + 1] - at[a + 1], at[b + 2] - at[a + 2]];
-    const [bx, by, bz] = [at[c] - at[a], at[c + 1] - at[a + 1], at[c + 2] - at[a + 2]];
-    area += Math.hypot(ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx) / 2;
+    // written out: this is asked of every triangle there is
+    const a = (of ? of[i] : i) * 3;
+    const b = (of ? of[i + 1] : i + 1) * 3;
+    const c = (of ? of[i + 2] : i + 2) * 3;
+    const ax = at[b] - at[a];
+    const ay = at[b + 1] - at[a + 1];
+    const az = at[b + 2] - at[a + 2];
+    const bx = at[c] - at[a];
+    const by = at[c + 1] - at[a + 1];
+    const bz = at[c + 2] - at[a + 2];
+    const x = ay * bz - az * by;
+    const y = az * bx - ax * bz;
+    const z = ax * by - ay * bx;
+    area += Math.hypot(x, y, z) / 2;
   }
   // a closed shape shows a quarter of its surface
   return Math.sqrt(area / 4);

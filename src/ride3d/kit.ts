@@ -143,7 +143,9 @@ export class Kit {
 
   /** a piece of roof or stone wall (roofs.ts and stonework.ts build them), which keeps its place on the picture */
   cover(of: Covering, geo: THREE.BufferGeometry, color: Col, t: Xf = {}) {
-    this.covered.set(of, [...(this.covered.get(of) ?? []), placed(geo, this.colorsOf(geo, color), new THREE.Matrix4().multiplyMatrices(this.frame, this.at(t)), true)]);
+    const had = this.covered.get(of) ?? [];
+    this.covered.set(of, had);
+    had.push(placed(geo, this.colorsOf(geo, color), new THREE.Matrix4().multiplyMatrices(this.frame, this.at(t)), true));
   }
 
   private at(t: Xf) {

@@ -21,22 +21,24 @@ function outline(id: RouteId, start: StartId) {
 
 /** building a route takes two or three seconds, and up to ten on an old tablet; past this (ms) something's holding it up */
 const FAR_TOO_LONG_MS = 12_000;
+/** the world has all four in it */
+const WORLD_TOO_LONG_MS = 25_000;
 
 /**
  * Has building taken far too long, in Safari? Content blockers and Lockdown Mode can turn off its JavaScript compiler,
  * and then all of this takes over ten times as long. Every browser on an iPhone or iPad is Safari underneath, and says so.
  */
-function useHeldUp(building: boolean) {
+function useHeldUp(building: boolean, tooLongMs: number) {
   const [heldUp, setHeldUp] = useState(false);
   useEffect(() => {
     if (!building || !navigator.vendor.startsWith('Apple')) return;
     // tabs you aren't looking at are slow anyway
-    const t = setTimeout(() => setHeldUp(!document.hidden), FAR_TOO_LONG_MS);
+    const t = setTimeout(() => setHeldUp(!document.hidden), tooLongMs);
     return () => {
       clearTimeout(t);
       setHeldUp(false);
     };
-  }, [building]);
+  }, [building, tooLongMs]);
   return heldUp;
 }
 
@@ -45,13 +47,13 @@ function useHeldUp(building: boolean) {
  * goes. The fill only ever slides, which browsers keep up even while the page is busy.
  */
 export function WorldLoading({ routeId, share, doing, done }: { routeId: RouteId; /** 0…1 */ share: number; doing: string; done: boolean }) {
+  const world = routeId === 'world';
   const start = useGame((s) => s.tripStart);
   const shape = useMemo(() => outline(routeId, start), [routeId, start]);
-  const world = routeId === 'world';
   const name = world ? STARTS[start].name : routeName(routeId);
   const pct = Math.round(share * 100);
   // before that it's still being downloaded
-  const heldUp = useHeldUp(!!doing && !done);
+  const heldUp = useHeldUp(!!doing && !done, world ? WORLD_TOO_LONG_MS : FAR_TOO_LONG_MS);
   const profile = (
     <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden="true">
       <polygon points={shape} />

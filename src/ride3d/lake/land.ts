@@ -58,6 +58,7 @@ const CLIFFTOP_M = 16;
 const FAR_M = 160;
 /** spatial hash cell for the shoreline (m) */
 const CELL = 40;
+const NONE: number[] = [];
 /** points of the shoreline are no further apart than this (m) */
 const SHORE_STEP_M = 14;
 
@@ -82,11 +83,9 @@ export class LakeLand {
   private falls: RoutePoint;
   private beach: RoutePoint;
   private park: { x: number; y: number; z: number };
-  /** the pieces of the shoreline by the square they start in, and by the bands of z they cross */
-  private hash = new Map<number, number[]>();
-  private bands = new Map<number, number[]>();
-  /** the pieces near enough to a square to be measured from it, worked out when first asked for */
+  /** the pieces of the shoreline by the squares near enough to be measured from, and by the bands of z they cross */
   private around = new Map<number, number[]>();
+  private bands = new Map<number, number[]>();
   /** the last answer of edge(): the ground asks about the same spot several times over */
   private last = { x: NaN, z: NaN, edge: 0 };
   private row = { z: NaN, at: [] as number[] };
@@ -111,7 +110,8 @@ export class LakeLand {
       else to.set(key, [i]);
     };
     this.shoreline.forEach(([x, z], i) => {
-      file(this.hash, this.key(Math.floor(x / CELL), Math.floor(z / CELL)), i);
+      const [cx, cz] = [Math.floor(x / CELL), Math.floor(z / CELL)];
+      for (let j = -4; j <= 4; j++) for (let k = -4; k <= 4; k++) file(this.around, this.key(cx + k, cz + j), i);
       const [, nz] = this.shoreline[(i + 1) % this.shoreline.length];
       for (let b = Math.floor(Math.min(z, nz) / CELL); b <= Math.floor(Math.max(z, nz) / CELL); b++) file(this.bands, b, i);
     });
@@ -183,15 +183,7 @@ export class LakeLand {
   }
 
   private piecesAround(x: number, z: number) {
-    const [cx, cz] = [Math.floor(x / CELL), Math.floor(z / CELL)];
-    const key = this.key(cx, cz);
-    let list = this.around.get(key);
-    if (!list) {
-      list = [];
-      for (let j = -4; j <= 4; j++) for (let i = -4; i <= 4; i++) list.push(...(this.hash.get(this.key(cx + i, cz + j)) ?? []));
-      this.around.set(key, list);
-    }
-    return list;
+    return this.around.get(this.key(Math.floor(x / CELL), Math.floor(z / CELL))) ?? NONE;
   }
 
   private findEdge(x: number, z: number) {
@@ -199,7 +191,7 @@ export class LakeLand {
     let best2 = FAR_M ** 2;
     for (const k of this.piecesAround(x, z)) {
       const a = p[k];
-      const b = p[(k + 1) % p.length];
+      const b = p[k + 1 === p.length ? 0 : k + 1];
       const ex = b[0] - a[0];
       const ez = b[1] - a[1];
       const t = Math.max(0, Math.min(1, ((x - a[0]) * ex + (z - a[1]) * ez) / (ex * ex + ez * ez || 1)));

@@ -208,6 +208,13 @@ export class Terrain {
     if (roads.length > 1) this.coarseShares = new Float32Array(this.cw * this.ch * LANDS.length);
     const every = Math.round(COARSE_ROAD_M / route.stepM);
     const blendEvery = Math.round(COARSE_BLEND_M / route.stepM);
+    // where each road is every so often, x, z and height, side by side: every spot of the field asks about all of them
+    const blend = roads.map((_, r) => {
+      const at: number[] = [];
+      for (let k = this.starts[r]; k < this.starts[r + 1]; k += blendEvery) at.push(xs[k], zs[k], ys[k]);
+      return Float64Array.from(at);
+    });
+    const lands = roads.map((r) => LANDS.indexOf(r.land));
     for (let j = 0; j < this.ch; j++) {
       for (let i = 0; i < this.cw; i++) {
         const x = this.minX + i * COARSE;
@@ -216,22 +223,25 @@ export class Terrain {
         let best = i ? this.coarseDist[j * this.cw + i - 1] + COARSE + 0.01 : Infinity;
         let wSum = 0;
         let ySum = 0;
-        for (const [r, road] of roads.entries()) {
-          const [k0, k1] = [this.starts[r], this.starts[r + 1]];
-          for (let k = k0; k < k1; ) {
+        for (let r = 0; r < roads.length; r++) {
+          const k1 = this.starts[r + 1];
+          for (let k = this.starts[r]; k < k1; ) {
             const d = Math.sqrt((xs[k] - x) ** 2 + (zs[k] - z) ** 2);
             if (d < best) best = d;
             // the road can't come nearer than `best` before it has covered the difference: skip that far along it
             k += every * Math.max(1, Math.floor((d - best) / (every * route.stepM * 1.02)));
           }
           const before = wSum;
-          for (let k = k0; k < k1; k += blendEvery) {
-            const d2 = (xs[k] - x) ** 2 + (zs[k] - z) ** 2 + 2500;
+          const at = blend[r];
+          for (let k = 0; k < at.length; k += 3) {
+            const dx = at[k] - x;
+            const dz = at[k + 1] - z;
+            const d2 = dx * dx + dz * dz + 2500;
             const w = 1 / (d2 * Math.sqrt(d2));
             wSum += w;
-            ySum += w * ys[k];
+            ySum += w * at[k + 2];
           }
-          if (this.coarseShares) this.coarseShares[(j * this.cw + i) * LANDS.length + LANDS.indexOf(road.land)] += wSum - before;
+          if (this.coarseShares) this.coarseShares[(j * this.cw + i) * LANDS.length + lands[r]] += wSum - before;
         }
         if (this.coarseShares) for (let l = 0; l < LANDS.length; l++) this.coarseShares[(j * this.cw + i) * LANDS.length + l] /= wSum;
         this.coarseDist[j * this.cw + i] = best;
