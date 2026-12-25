@@ -1,5 +1,5 @@
 /**
- * The gates over the road, the milestones beside it, and the signposts where the world's roads part.
+ * The gates over the road, the milestones beside it, and the signposts before the world's junctions.
  *
  * Each kind of gate has a color and a shape of its own, to be told apart from far off: ink and gold on stone pillars
  * for the start line, ember with a mountain on top for climbs and hills, green and striped for sprints. What they say
@@ -44,10 +44,10 @@ export function gatesFor(r: Route): Gate[] {
   ];
 }
 
-/** a signpost's arms, to be read before you're there, and over your head where they reach over the road: how long, how far up each is, how tall, and the color of each round's; the post is this high (m) */
-const ARM = { long: 4.6, tall: 1.08, up: [4.7, 3.45], point: 0.6 };
-const ARM_COLOR: Record<JunctionSign['arms'][number]['round'], string> = { lake: '#1f6079', mountain: '#963d25', valley: '#33693f', hills: '#7d5a17' };
-const POST_UP_M = 6.1;
+/** a signpost's arms: how long, how tall, how far up each is, and how far each is turned from across the road toward the way it points (rad) */
+const ARM = { long: 1.35, tall: 0.27, up: [2.3, 1.94], point: 0.13, turn: { on: 0.75, off: 0.3 } };
+const POST_UP_M = 2.75;
+const CREAM = '#f4efe0';
 
 /** texture pixels to the meter */
 const PX = 200;
@@ -266,29 +266,29 @@ export class Signs {
     this.group.add(g);
   }
 
-  /** Two arms on a post, each pointing the way its road goes. */
+  /** A small wooden signpost: two arms, each pointing the way its road goes. */
   private signpost({ x, y, z, ry, arms }: JunctionSign) {
     const { low } = this.o;
     const g = new THREE.Group();
     const k = new Kit();
-    k.add(CYL8, WHITE, { y: -1.6, sx: 0.3, sy: POST_UP_M + 1.6, sz: 0.3 });
-    k.add(CYL8, TIMBER_DARK, { y: 0.3, sx: 0.34, sy: 0.4, sz: 0.34 });
-    k.add(BLOB, '#d9a93c', { y: POST_UP_M + 0.12, sx: 0.42, sy: 0.42, sz: 0.42 });
-    arms.forEach(({ name, side, round }, i) => {
-      const { long, tall, point } = ARM;
-      const up = ARM.up[i];
-      // from just behind the post out to a point
-      const shape = (grow: number) => new THREE.Shape([[-0.3 - grow, -grow], [long - point, -grow], [long + grow * 1.6, tall / 2], [long - point, tall + grow], [-0.3 - grow, tall + grow]].map(([u, v]) => new THREE.Vector2(u * side, v)));
-      covered(k, 'planks', WHITE, slab(shape(0.045), 0.1), { y: up, z: 0.16 }, 1);
-      const [W, H] = [(long + 0.3) * PX, tall * PX];
+    k.add(CYL8, '#6d543f', { y: -1, sx: 0.13, sy: POST_UP_M + 1, sz: 0.13 });
+    k.add(BLOB, '#6d543f', { y: POST_UP_M, sx: 0.17, sy: 0.14, sz: 0.17 });
+    arms.forEach(({ name, side, on }, i) => {
+      const { long, tall, point, turn } = ARM;
+      const shape = new THREE.Shape([[-0.12, 0], [long - point, 0], [long, tall / 2], [long - point, tall], [-0.12, tall]].map(([u, v]) => new THREE.Vector2(u * side, v)));
+      // both reach a little away from you, the one for straight on more so
+      const away = side * turn[on ? 'on' : 'off'];
+      k.push(0, ARM.up[i], 0, away);
+      covered(k, 'planks', CREAM, slab(shape, 0.045), { z: 0.07 }, 1);
+      k.pop();
+      const [W, H] = [(long + 0.12) * PX * 1.5, tall * PX * 1.5];
       const map = picture(W, H, (c) => {
-        const wear = boards(c, W, H, 2, ARM_COLOR[round], 41 + i);
-        wear();
-        // clear of the point
-        raised(c, name, W / 2 - side * 0.14 * PX, H * 0.52, H * 0.6, W - (point + 0.5) * PX, 800, '#fff8e6');
+        boards(c, W, H, 1, CREAM, 41 + i)();
+        write(c, name, W / 2 - side * 0.04 * PX, H * 0.53, H * 0.58, W * 0.8, 700, INK);
       });
-      const front = new THREE.Mesh(face(shape(0), side > 0 ? -0.3 : -long, 0, long + 0.3, tall), this.painted(map));
-      front.position.set(0, up, 0.264);
+      const front = new THREE.Mesh(face(shape, side > 0 ? -0.12 : -long, 0, long + 0.12, tall), this.painted(map));
+      front.position.set(0, ARM.up[i], 0).add(new THREE.Vector3(0, 0, 0.119).applyAxisAngle(THREE.Object3D.DEFAULT_UP, away));
+      front.rotation.y = away;
       g.add(front);
     });
     const post = k.build(this.solid)!;

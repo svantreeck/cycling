@@ -773,13 +773,15 @@ input[type='range'] { padding: 0; }
 .rv-seg-count { font-size: 4.2rem; font-weight: 900; line-height: 1; color: var(--seg); animation: rv-count 0.9s ease-out both; }
 @keyframes rv-count { from { transform: scale(1.6); opacity: 0; } 25% { opacity: 1; } to { transform: scale(1); opacity: 0.85; } }
 /* a junction ahead: the two ways, the one you'll take lit */
-.rv-junction { margin-top: 14px; text-align: center; text-shadow: 0 1px 3px rgba(14, 9, 26, 0.85), 0 2px 14px rgba(14, 9, 26, 0.6); }
-.rv-ways { display: flex; justify-content: center; gap: 22px; margin-top: 2px; }
-.rv-way { pointer-events: auto; display: flex; flex-direction: column; align-items: center; min-height: 52px; min-width: 130px; padding: 4px 8px; background: none; border: 0; border-bottom: 3px solid transparent; font: inherit; color: #fff; opacity: 0.82; cursor: pointer; text-shadow: inherit; }
-.rv-way.on { opacity: 1; border-bottom-color: var(--gold); cursor: default; }
-.rv-way-name { display: flex; align-items: center; gap: 6px; font-size: 1.15rem; font-weight: 800; white-space: nowrap; }
-.rv-way.on .rv-way-name { color: var(--gold); }
-.rv-way-facts { font-size: 0.85rem; font-weight: 600; white-space: nowrap; }
+.rv-junction { margin-top: 18px; text-align: center; text-shadow: 0 1px 3px rgba(14, 9, 26, 0.9), 0 2px 16px rgba(14, 9, 26, 0.75); }
+.rv-junction-in { font-size: 1.35rem; font-weight: 800; color: #fff; font-variant-numeric: tabular-nums; }
+.rv-ways { display: flex; justify-content: center; gap: clamp(16px, 5vw, 64px); margin-top: 8px; }
+.rv-way { pointer-events: auto; display: flex; flex-direction: column; align-items: center; min-width: 170px; padding: 6px 10px 10px; background: none; border: 0; font: inherit; color: #fff; cursor: pointer; text-shadow: inherit; }
+.rv-way.on { color: var(--gold); cursor: default; }
+.rv-way-arrow { width: 64px; height: 64px; filter: drop-shadow(0 1px 3px rgba(14, 9, 26, 0.8)); }
+.rv-way-name { font-size: 2.1rem; line-height: 1.15; font-weight: 900; white-space: nowrap; }
+.rv-way-facts { margin-top: 2px; font-size: 1.2rem; font-weight: 700; white-space: nowrap; color: #fff; }
+.rv-way-do { display: flex; align-items: center; gap: 6px; margin-top: 4px; font-size: 1rem; font-weight: 700; }
 .best-times { display: flex; flex-direction: column; gap: 10px; }
 .best-route-name { margin-bottom: 2px; }
 /* the same columns for every route, so the times line up down the card */
@@ -805,7 +807,14 @@ input[type='range'] { padding: 0; }
   .rv-watts { font-size: 4.6rem; }
   .rv-heart { font-size: 2.2rem; left: calc(100% + 14px); gap: 7px; }
   .rv-map svg { width: 120px; height: 120px; }
+  .rv-ways { gap: 8px; }
+  .rv-way { min-width: 0; padding: 4px; }
+  .rv-way-name { font-size: 1.5rem; }
+  .rv-way-facts { font-size: 1rem; }
+  .rv-way-arrow { width: 54px; height: 54px; }
 }
+/* clear of the quest log beside it */
+@media (min-width: 721px) and (max-width: 820px) { .rv-junction { position: relative; left: 38px; } }
 @media (max-width: 720px) and (min-height: 481px) {
   .rv-top { position: absolute; top: 16px; left: 16px; right: 16px; display: flex; flex-direction: column; gap: 10px; }
   .rv-quests { position: static; width: calc(100% - 68px); }
@@ -813,6 +822,10 @@ input[type='range'] { padding: 0; }
   .rv-region .rv-quest-flash { display: block; }
   /* up in the sky, clear of the rider, and of the buttons on the right */
   .rv-center { position: static; transform: none; width: auto; margin: 0 56px; }
+  .rv-ways { gap: 2px; }
+  .rv-way-name { font-size: 1.15rem; }
+  .rv-way-facts { font-size: 0.82rem; }
+  .rv-way-do { font-size: 0.85rem; }
   .rv-lock { width: 92px; height: 92px; }
   .rv-lock svg { width: 100%; height: 100%; }
   .rv-time { font-size: 1.3rem; }
@@ -859,6 +872,14 @@ input[type='range'] { padding: 0; }
   .rv-seg { margin-top: 2px; padding: 2px 12px; }
   .rv-seg.compact { margin-top: 2px; }
   .rv-seg-time, .rv-seg-count { font-size: 1.7rem; }
+  .rv-junction { margin-top: 4px; }
+  .rv-junction-in { font-size: 1rem; }
+  .rv-ways { margin-top: 0; gap: 14px; }
+  .rv-way { min-width: 0; padding: 2px 8px; }
+  .rv-way-arrow { width: 32px; height: 32px; }
+  .rv-way-name { font-size: 1.3rem; }
+  .rv-way-facts { font-size: 0.95rem; }
+  .rv-way-do { margin-top: 0; font-size: 0.8rem; }
   .rv-char { left: 10px; bottom: 10px; width: 290px; padding: 6px 12px; }
   .rv-char-head, .rv-xpbar, .rv-char .rv-elev { display: none; }
   .rv-char .timeline { height: 34px; }

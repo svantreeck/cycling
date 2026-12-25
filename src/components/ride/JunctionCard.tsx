@@ -1,9 +1,8 @@
 import type { Route } from '../../game/routes';
 import { legAt, turnToChoose, waysAt, type TripRoute, type Way } from '../../game/world/trip';
 import { useGame } from '../../store/gameStore';
-import { fmtClimb, type SpeedUnit } from '../../units';
+import { convertDistance, convertHeight, distanceLabel, fmtClimb, type SpeedUnit } from '../../units';
 import { ClickHint, useClickSides } from '../ClickHint';
-import { dist } from './parts';
 
 /**
  * Coming up to a junction: the two ways, the one you'll take lit. Leave it and you stay on your loop; A, or a tap on the
@@ -21,23 +20,39 @@ export function JunctionCard({ route }: { route: Route }) {
   const { stay, off } = waysAt(turn, legAt(route as TripRoute, turn.at - 1).round);
   // the road that carries on is one way, and the one that leaves it the other
   const [on, turning] = turn.usually ? [off, stay] : [stay, off];
-  const way = (w: Way, arrow: string, goes: boolean) => (
+  const way = (w: Way, side: number, goes: boolean) => (
     <button className={`rv-way ${goes ? 'on' : ''}`} aria-pressed={goes} onClick={() => !goes && takeTurn()}>
-      <span className="rv-way-name">
-        {!goes && <ClickHint action="select" sides={sides} />}
-        <span aria-hidden="true">{arrow}</span> {w.name}
-      </span>
+      <Arrow side={side} />
+      <span className="rv-way-name">{w.name}</span>
       <span className="rv-way-facts">{facts(w, unit)}</span>
+      <span className="rv-way-do">
+        {goes ? 'Going this way' : (
+          <>
+            <ClickHint action="select" sides={sides} /> Tap to go here
+          </>
+        )}
+      </span>
     </button>
   );
-  const turnOff = way(turning, turn.exit.side > 0 ? '↱' : '↰', turn.takes);
-  const carryOn = way(on, '↑', !turn.takes);
+  const turnOff = way(turning, turn.exit.side, turn.takes);
+  const carryOn = way(on, 0, !turn.takes);
   return (
     <div className="rv-junction" role="group" aria-label="Junction ahead">
-      <div className="rv-seg-name">Junction in {dist(turn.at - d, unit)}</div>
+      <div className="rv-junction-in">Junction in {near(turn.at - d, unit)}</div>
       <div className="rv-ways">{turn.exit.side > 0 ? [<span key="on">{carryOn}</span>, <span key="off">{turnOff}</span>] : [<span key="off">{turnOff}</span>, <span key="on">{carryOn}</span>]}</div>
     </div>
   );
 }
 
-const facts = (w: Way, unit: SpeedUnit) => `${dist(w.lengthM, unit)} · ↑ ${fmtClimb(w.climbM, unit)}`;
+/** The way the road goes: straight on (0), or off to the right (1) or the left (-1). */
+function Arrow({ side }: { side: number }) {
+  return (
+    <svg className="rv-way-arrow" viewBox="0 0 48 48" aria-hidden="true" style={side < 0 ? { transform: 'scaleX(-1)' } : undefined}>
+      <path d={side ? 'M12 43 V28 Q12 18 22 18 H38 M28 7 L39 18 L28 29' : 'M24 43 V8 M12 20 L24 7 L36 20'} fill="none" stroke="currentColor" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+/** short distances, in steps you can read as they count down */
+const near = (m: number, unit: SpeedUnit) => (unit === 'mph' ? `${Math.max(0, Math.round(convertHeight(m, unit) / 50) * 50)} ft` : `${Math.max(0, Math.round(m / 10) * 10)} m`);
+const facts = (w: Way, unit: SpeedUnit) => `${convertDistance(w.lengthM, unit).toFixed(1)} ${distanceLabel(unit)} · ↑ ${fmtClimb(w.climbM, unit)}`;
