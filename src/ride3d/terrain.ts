@@ -642,6 +642,10 @@ export class Terrain {
     return Infinity;
   }
 
+  /** Is it on the paving of a town? */
+  paved(x: number, z: number) {
+    return this.lake?.town(x, z) === 0;
+  }
   /** Is this spot nearer this road than any other? Always, but for the world's (worldTerrain.ts). */
   mine(_x: number, _z: number) {
     return true;

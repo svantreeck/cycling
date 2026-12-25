@@ -99,9 +99,17 @@ const VALLEY: Corner[] = [
 ];
 const valleyCorners = (k: number): Corner[] => VALLEY.map(([x, z, r]) => [VALLEY_FROM[0] + (x - VALLEY_FROM[0]) * k, VALLEY_FROM[1] + (z - VALLEY_FROM[1]) * k, r]);
 
+/**
+ * The hills' road leaves the promenade by a street of its own, well past the square: not before a rider has had the harbor's
+ * sprint, the line and the way round the square behind them. How far along the promenade, as the world has it.
+ */
+export const STREET_Z = -233;
+/** it turns off as sharply as the corners of the square, after going along the promenade for so long (m) */
+const STREET = { r: 14, out: 30 };
 /** Out of the town, behind it, and round the back of the beach. */
 const HILLS: Corner[] = [
-  [-2230, 1050, 300],
+  [-2560, -STREET_Z, 140],
+  [-2830, 820, 350],
   [-3150, 1330, 500],
   [-3600, 2150, 500],
   [-3150, 3000, 500],
@@ -288,12 +296,11 @@ function build() {
   };
   const drawn = (corners: Corner[]) => drawLine(flip(corners), true);
 
-  // the hills: straight on where the lake's road turns into the square
-  const town = along(lake, -2200, 600);
+  const town = along(lake, -2200, -STREET_Z + STREET.out);
   const beach = along(lake, 117, 605);
   {
     const [a, b] = [spot(lake, town), spot(lake, beach)];
-    const corners = (k: number) => joining(a, b, HILLS.map(([x, z, r]): Corner => [x, z > HILLS_FROM ? HILLS_FROM + (z - HILLS_FROM) * k : z, r]), { out: 150, back: 130, r: 200, r2: 90 });
+    const corners = (k: number) => joining(a, b, HILLS.map(([x, z, r]): Corner => [x, z > HILLS_FROM ? HILLS_FROM + (z - HILLS_FROM) * k : z, r]), { ...STREET, back: 130, r2: 90 });
     link('hills', hillsRoute(drawn(drawnTo(HILLS_M, corners, true)), { ...a, on: lake, d: town }, { ...b, on: lake, d: beach }), { from: 'lake', d: town, side: -1 }, { road: 'lake', d: beach });
   }
   const named = (land: LandId, name: string, region: string) => ({ land, name, region });
@@ -318,7 +325,8 @@ function build() {
   roads.mountain.route = rename(mountain);
   roads.valley.route = rename(valley);
   const rolling = buildRoute(ROUTE_DEFS.rolling);
-  roads.hills.route = { ...rename(roads.hills.route, rolling), lap: { ...rolling.lap, id: worldId(rolling.lap.id) } };
+  // times from before it left the town by a street of its own were for a shorter lap
+  roads.hills.route = { ...rename(roads.hills.route, rolling), lap: { ...rolling.lap, id: worldId(`${rolling.lap.id}:street`) } };
   return { roads, exits };
 }
 

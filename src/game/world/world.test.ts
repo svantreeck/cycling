@@ -172,6 +172,15 @@ describe('a trip', () => {
     expect(away.laps![0].id).toBe(roads.mountain.route.lap.id);
   });
 
+  it('leaves time between the end of the last sprint, the line, and the way off to the hills', () => {
+    const r = tripRoute(trip('town'));
+    const sprint = r.segments.filter((s) => s.kind === 'sprint')[1];
+    const off = r.turns.find((t) => t.at > sprint.endM)!;
+    expect(off.exit.to).toBe('hills');
+    // at 45 km/h it's announced 250 m before
+    expect(off.at - 250 - sprint.endM).toBeGreaterThan(500);
+  });
+
   it('meets the climb again on every lap, under the same name', () => {
     const climbs = tripRoute(trip('mountain')).segments.filter((s) => s.kind === 'climb');
     expect(climbs.length).toBeGreaterThan(1);

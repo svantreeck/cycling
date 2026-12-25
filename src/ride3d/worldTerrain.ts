@@ -56,6 +56,7 @@ export function alongRoad(world: WorldTerrain, id: RoadId): Terrain {
     isZigzag: (x: number, z: number) => world.isZigzag(x, z),
     fineAt: (x: number, z: number, margin: number) => world.fineAt(x, z, margin),
     sharesAt: (x: number, z: number) => world.sharesAt(x, z),
+    paved: (x: number, z: number) => world.paved(x, z),
     offOthers: (x: number, z: number) => others(x, z).off,
     mainRoad: world.nearestOf(mainsOf(id)),
     offBranches: (x: number, z: number) => branches(x, z).off,

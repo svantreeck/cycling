@@ -405,7 +405,7 @@ export class Place {
   /** is it a street in a town at d, paved right up to the road? */
   private inTown(d: number) {
     const { x, z } = this.side(d, 0);
-    return this.o.terrain.lake?.town(x, z) === 0;
+    return this.o.terrain.paved(x, z);
   }
 
   /** how far up a height is between the lowest point of the road (0) and the highest (1); it can go past both */

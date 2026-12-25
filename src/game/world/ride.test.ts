@@ -4,7 +4,7 @@ import type { SegmentRecords } from '../segments';
 import { addRide, totalsOf } from '../totals';
 import { getRoute } from '../routes';
 import { worldRoads } from './roads';
-import { aroundHere, routeOf, switchTurn, tripRoute, turnToChoose, type Trip } from './trip';
+import { aroundHere, roundFacts, routeOf, switchTurn, tripRoute, turnToChoose, type Trip } from './trip';
 
 /** Ride a trip at a steady 10 m/s, with something to do on the way. */
 function ride(trip: Trip, toM: number, onTheWay?: (d: number, trip: Trip) => Trip) {
@@ -35,7 +35,7 @@ describe('riding through the world', () => {
   });
 
   it('times a lap of the hills out of the town, along the beach and back', () => {
-    const { quests, records } = ride({ start: 'hills', switched: [] }, 17_600);
+    const { quests, records } = ride({ start: 'hills', switched: [] }, roundFacts('hills').lengthM + 20);
     expect(quests.laps).toBe(1);
     expect(records[lap('hills')]).toBeDefined();
     expect(records[lap('lake')]).toBeUndefined();
@@ -53,7 +53,7 @@ describe('riding through the world', () => {
   it('turns a lap of the lake into one of the hills on the way, by the turn taken', () => {
     const first = tripRoute({ start: 'town', switched: [] }).turns[0];
     expect(first.exit.to).toBe('hills');
-    const { records } = ride({ start: 'town', switched: [] }, 17_600, (d, t) => (d === 100 ? switchTurn(t, first.nth) : t));
+    const { records } = ride({ start: 'town', switched: [] }, roundFacts('hills').lengthM + 20, (d, t) => (d === 100 ? switchTurn(t, first.nth) : t));
     expect(records[lap('hills')]).toBeDefined();
   });
 
