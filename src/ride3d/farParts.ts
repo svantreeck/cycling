@@ -65,7 +65,7 @@ const solid = (o: THREE.Object3D) => {
 
 /** Everything in a scene that can be drawn without its smallest parts. */
 export class FarParts {
-  private all: { mesh: THREE.Mesh; ends: Ends; ball: THREE.Sphere; scale: number; count: number; first?: THREE.Mesh }[] = [];
+  private all: { mesh: THREE.Mesh; ends: Ends; ball: THREE.Sphere; scale: number; count: number; lit: boolean; first?: THREE.Mesh }[] = [];
   private at = new THREE.Vector3();
   // a little further off than the real thing, which then always passes for being in front
   private depths = [THREE.FrontSide, THREE.BackSide, THREE.DoubleSide].map((side) => new THREE.MeshBasicMaterial({ colorWrite: false, fog: false, side, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 4 }));
@@ -93,18 +93,24 @@ export class FarParts {
     });
     for (const mesh of found) {
       const hides = this.hides && solid(mesh);
-      this.all.push({ mesh, ends: mesh.userData.ends as Ends, ball: mesh.geometry.boundingSphere!, scale: 1, count: mesh.geometry.getAttribute('position').count, first: hides ? this.firstOf(mesh) : undefined });
+      this.all.push({ mesh, ends: mesh.userData.ends as Ends, ball: mesh.geometry.boundingSphere!, scale: 1, count: mesh.geometry.getAttribute('position').count, lit: !!(mesh.material as THREE.MeshBasicMaterial).isMeshBasicMaterial, first: hides ? this.firstOf(mesh) : undefined });
     }
     o.updateMatrixWorld();
     for (const a of this.all) a.scale = a.mesh.matrixWorld.getMaxScaleOnAxis();
   }
 
-  /** Leave out what looks smaller than `least`: a size (m) for each meter it's away. */
-  update(from: THREE.Vector3, least: number) {
-    for (const { mesh, ends, ball, scale, count, first } of this.all) {
+  /**
+   * Leave out what looks smaller than `least`: a size (m) for each meter it's away. Meshes left with nothing aren't drawn
+   * at all. Lamps and lit windows show up however small they are, so they may have a limit of their own.
+   */
+  update(from: THREE.Vector3, least: number, leastLit = least) {
+    for (const { mesh, ends, ball, scale, count, lit, first } of this.all) {
       const away = Math.max(0, this.at.copy(ball.center).applyMatrix4(mesh.matrixWorld).distanceTo(from) - ball.radius * scale);
       const upTo = (size: number) => endFor(ends, size / scale) ?? count;
-      mesh.geometry.setDrawRange(0, upTo(away * least));
+      const drawn = upTo(away * (lit ? leastLit : least));
+      mesh.geometry.setDrawRange(0, drawn);
+      // on no layer at all when there's nothing left of it, as three.js would still get ready to draw it
+      mesh.layers.mask = drawn ? 1 : 0;
       if (!first) continue;
       // up close, whatever is as big as it would have to be a few meters away
       const big = away < FIRST_M ? upTo(Math.max(away, 10) * least * BIG) : 0;

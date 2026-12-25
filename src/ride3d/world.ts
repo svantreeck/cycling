@@ -1058,15 +1058,17 @@ export class World {
     const level = this.terrain.lake?.level ?? this.terrain.water(p.x, p.z)?.level ?? null;
     this.forest.update(this.camera, this.reflections?.mirrored ? level : null);
     // how big something 1 m away has to be to cover a pixel
-    const pixel = (2 * Math.tan((this.camera.fov * Math.PI) / 360)) / this.renderer.domElement.height;
-    this.far.update(this.camera.position, pixel * LEAVE_OUT_PX[this.detail.quality]);
+    const pixelOf = (tall: number) => (2 * Math.tan((this.camera.fov * Math.PI) / 360)) / tall;
+    const pixel = pixelOf(this.renderer.domElement.height);
+    const leaveOut = (size: number) => this.far.update(this.camera.position, size * LEAVE_OUT_PX[this.detail.quality], pixel * LEAVE_OUT_PX[this.detail.quality]);
     this.crowd.update(pixel);
     this.ghostUpdate(dt, s);
     const pacing = this.pacerUpdate(dt, s);
     this.wind.update(this.time);
     this.sky.shadow?.draw(this.renderer, this.camera, this.time);
     this.riderShadow.draw(this.renderer, [1, pacing]);
-    this.reflections?.draw(this.renderer, this.scene, this.camera, { sky: this.sky, time: this.time, level, hide: this.unreflected });
+    this.reflections?.draw(this.renderer, this.scene, this.camera, { sky: this.sky, time: this.time, level, hide: this.unreflected, coarser: (tall) => leaveOut(pixelOf(tall)) });
+    leaveOut(pixel);
     this.sky.draw(this.renderer, this.camera, this.time);
     if (this.effects) this.effects.draw(this.scene, this.camera, dt, riderPos);
     else this.renderer.render(this.scene, this.camera);

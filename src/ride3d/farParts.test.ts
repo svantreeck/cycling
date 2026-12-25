@@ -7,9 +7,9 @@ const box = (side: number) => new THREE.BoxGeometry(side, side, side).toNonIndex
 const VERTICES = 36;
 
 /** a house of three parts, listed from the smallest */
-function house(at = 0) {
+function house(at = 0, sides = [0.1, 1, 10]) {
   const kit = new Kit();
-  for (const side of [0.1, 1, 10]) kit.add(new THREE.BoxGeometry(side, side, side), '#888');
+  for (const side of sides) kit.add(new THREE.BoxGeometry(side, side, side), '#888');
   const mesh = kit.build(new THREE.MeshBasicMaterial())!;
   mesh.position.x = at;
   const scene = new THREE.Group();
@@ -61,6 +61,21 @@ describe('leaving out what is too small to see', () => {
     expect(drawn()).toBe(3);
     far.update(new THREE.Vector3(), 0.001);
     expect(drawn()).toBe(1);
+  });
+
+  it('does not draw a mesh at all once nothing of it is left', () => {
+    const { far, mesh } = house(0, [0.1]);
+    far.update(new THREE.Vector3(1e4, 0, 0), 0.001);
+    expect(mesh.layers.test(new THREE.Layers())).toBe(false);
+    far.update(new THREE.Vector3(), 0.001);
+    expect(mesh.layers.test(new THREE.Layers())).toBe(true);
+  });
+
+  it('has a limit of its own for lights', () => {
+    // these are: nothing lights them
+    const { far, drawn } = house();
+    far.update(new THREE.Vector3(500, 0, 0), 0.01, 0.0001);
+    expect(drawn()).toBe(3);
   });
 
   it('leaves alone what has to stay in order', () => {
