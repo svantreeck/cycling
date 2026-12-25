@@ -1,5 +1,5 @@
 import { getRoute, routeAt, ROUTE_IDS } from '../game/routes';
-import { blocked, crowdZones, hidesLandmark, makeRoom, planBalloons, planLandmarks, ROAD_CLEAR_M, SCENERY } from './landmarkPlan';
+import { avenueRows, avenueSpots, blocked, crowdZones, hidesLandmark, makeRoom, planBalloons, planLandmarks, ROAD_CLEAR_M, ROW_STEP_M, SCENERY } from './landmarkPlan';
 import { snowiness } from './looks';
 import { gridHeightAt, Terrain, terrainGrid } from './terrain';
 import { GRID_HIGH_M, GRID_LOW_M } from './world';
@@ -15,6 +15,11 @@ describe.each(ROUTE_IDS)('%s landmarks', (id) => {
 
   it('keeps every landmark clear of the road, on every stretch of the loop', () => {
     for (const p of plan) expect(terrain.nearest(p.x, p.z).dist).toBeGreaterThan(p.r + ROAD_CLEAR_M);
+  });
+
+  it('keeps a row clear for every poplar of an avenue, and between them', () => {
+    const rows = avenueRows(route);
+    for (const { d, l } of avenueSpots(route)) for (const at of [d - 1, d, d + 1]) expect(rows.some((o) => o.l === l && Math.abs(o.d - at) <= ROW_STEP_M)).toBe(true);
   });
 
   it('has a balloon or two, high over the ground and every road you see them from', () => {

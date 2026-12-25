@@ -17,7 +17,7 @@ import { Stage, type StageBase } from './stage';
 import { EmberScene } from './ember/scene';
 import { Effects, lively, small, tagSmall } from './effects';
 import { Crowd } from './crowd';
-import { avenueSpots, blocked, crowdZones, hidesLandmark, makeRoom, planLandmarks, POPLAR_R, SCENERY, type Placed } from './landmarkPlan';
+import { avenueRows, avenueSpots, blocked, crowdZones, hidesLandmark, makeRoom, planLandmarks, POPLAR_R, SCENERY, type Placed } from './landmarkPlan';
 import { Landmarks } from './landmarks';
 import { buildHorizon, FAR_M } from './horizon';
 import { BOATHOUSE_R, planBoathouses, type Boathouse } from './lake/boathouses';
@@ -789,12 +789,15 @@ export class World {
       ...this.alongRoad.runs.flatMap((o) => Array.from({ length: Math.ceil((o.to - o.from) / 1.5) + 1 }, (_, i) => ({ ...this.side(Math.min(o.to, o.from + i * 1.5), o.side * RUN_L), r: 0.6 }))),
       ...this.alongRoad.finds.map((o) => ({ ...this.side(o.d, o.l), r: FIND_R })),
     ];
+    const rows = avenueRows(r).map(({ d, l }) => this.side(d, l));
     const inWay = (t: TreeSpec) => {
       const w = isEvergreen(t.kind) ? canopy(t.kind, t.h, t.girth) * 0.8 : 0.7;
       if (this.boathouses.some((b) => Math.hypot(b.x - t.x, b.z - t.z) < BOATHOUSE_R + w) || onPath(this.paths, t.x, t.z, w)) return true;
       if (tr.rail && inStation(tr.rail, t.x, t.z, canopy(t.kind, t.h, t.girth))) return true;
       if (tr.river && onRiverside(tr.river, this.riverside, t.x, t.z, canopy(t.kind, t.h, t.girth))) return true;
       const out = tr.nearest(t.x, t.z).dist;
+      const reach = canopy(t.kind, t.h, t.girth) + POPLAR_R + 0.4;
+      if (out < 9 + reach && rows.some((o) => (o.x - t.x) ** 2 + (o.z - t.z) ** 2 < reach ** 2)) return true;
       if (out < 70 && crops.some((o) => (o.x - t.x) ** 2 + (o.z - t.z) ** 2 < (3 + w) ** 2)) return true;
       return out < 18 && kept.some((o) => (o.x - t.x) ** 2 + (o.z - t.z) ** 2 < (o.r + w) ** 2);
     };

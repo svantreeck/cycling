@@ -518,6 +518,14 @@ export function avenueSpots(route: Route): { d: number; l: number }[] {
   return out;
 }
 
+/** The rows those poplars make, as places this far apart (m): other trees keep off them, between the poplars too. */
+export const ROW_STEP_M = 3;
+export function avenueRows(route: Route): { d: number; l: number }[] {
+  const out: { d: number; l: number }[] = [];
+  for (const [a, b] of SCENERY[route.id].avenues) for (let d = a; d <= b + 6; d += ROW_STEP_M) out.push({ d, l: -9 }, { d, l: 9 });
+  return out;
+}
+
 /** Is (x, z) inside a landmark's ground, give or take `margin`? (Trees and rocks keep out.) */
 export function blocked(plan: Placed[], x: number, z: number, margin = 0) {
   return plan.some((p) => (p.x - x) ** 2 + (p.z - z) ** 2 < (p.r + margin) ** 2);
