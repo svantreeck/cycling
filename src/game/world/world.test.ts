@@ -24,6 +24,25 @@ describe('the roads of the world', () => {
     expect(Math.abs(a.grade - b.grade)).toBeLessThan(0.5);
   });
 
+  it('has both roads as high as each other for as long as they share their pavement', () => {
+    for (const id of ROAD_IDS) {
+      const { route, into } = roads[id];
+      if (!into) continue;
+      const exit = exits.find((e) => e.to === id)!;
+      for (const [other, d, end] of [[roads[exit.from].route, exit.d, false], [roads[into.road].route, into.d, true]] as const)
+        for (let s = 0; s < 260; s += 5) {
+          const p = routeAt(route, end ? route.lengthM - s : s);
+          let [off, y] = [Infinity, 0];
+          for (let on = s - 30; on <= s + 30; on += 0.5) {
+            const q = routeAt(other, end ? d - on : d + on);
+            const m = Math.hypot(p.x - q.x, p.z - q.z);
+            if (m < off) [off, y] = [m, q.y];
+          }
+          if (off < 10) expect(Math.abs(p.y - y), `${id}, ${s} m from its ${end ? 'end' : 'start'}`).toBeLessThan(0.02);
+        }
+    }
+  });
+
   it('keeps every road apart from the others, but where they meet', () => {
     const all = ROAD_IDS.map((id) => ({ id, route: roads[id].route }));
     const near: string[] = [];

@@ -1,4 +1,6 @@
-import { getRoute, ROUTE_IDS } from '../game/routes';
+import { getRoute, routeAt, ROUTE_IDS } from '../game/routes';
+import { ROAD_IDS, worldRoads } from '../game/world/roads';
+import { junctionSigns } from './junctions';
 import { gatesFor } from './signs';
 
 describe.each(ROUTE_IDS)('%s', (id) => {
@@ -24,4 +26,22 @@ it('gives the length and gradient at the foot of a climb, and the height at the 
   expect(foot).toMatchObject({ title: 'Emberpeak' });
   expect(foot.sub).toMatch(/^6\.0 km at 5\.0%$/);
   expect(top.sub).toMatch(/^Emberpeak · \d+ m$/);
+});
+
+it('has a signpost wherever the roads of the world part, off them both, with an arm for each on its own side', () => {
+  for (const id of ROUTE_IDS) expect(junctionSigns(getRoute(id))).toEqual([]);
+  const { roads, exits } = worldRoads();
+  expect(ROAD_IDS.flatMap((id) => junctionSigns(roads[id].route))).toHaveLength(exits.length);
+  for (const e of exits) {
+    const sign = junctionSigns(roads[e.from].route).find((s) => s.d === e.d)!;
+    expect(sign.arms.map((a) => a.side)).toEqual([e.side, -e.side]);
+    expect(sign.arms[0].name).not.toBe(sign.arms[1].name);
+    for (const id of ROAD_IDS) {
+      const { route } = roads[id];
+      for (let d = 0; d < route.lengthM; d += 2.5) {
+        const p = routeAt(route, d);
+        expect(Math.hypot(p.x - sign.x, p.z - sign.z), `${e.from} to ${e.to}, by ${id}`).toBeGreaterThan(5);
+      }
+    }
+  }
 });

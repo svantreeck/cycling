@@ -1,5 +1,5 @@
 /**
- * The gates over the road and the milestones beside it.
+ * The gates over the road, the milestones beside it, and the signposts where the world's roads part.
  *
  * Each kind of gate has a color and a shape of its own, to be told apart from far off: ink and gold on stone pillars
  * for the start line, ember with a mountain on top for climbs and hills, green and striped for sprints. What they say
@@ -10,7 +10,8 @@ import { climbStats, elevationAhead, routeAt, type Route } from '../game/routes'
 import { SEGMENT_KINDS, type Segment } from '../game/segments';
 import { BOARD, BOARD_Z, buildGate, covered, INK, MIDDLE, outline, slab, STONE_DARK, STYLE, TIMBER_DARK, WHITE, type GateKind } from './gates';
 import { gradeColor } from './guide';
-import { Kit, rng } from './kit';
+import { junctionSigns, type JunctionSign } from './junctions';
+import { BLOB, CYL8, Kit, rng } from './kit';
 import type { Terrain } from './terrain';
 
 export interface Gate {
@@ -42,6 +43,11 @@ export function gatesFor(r: Route): Gate[] {
     }),
   ];
 }
+
+/** a signpost's arms, to be read before you're there, and over your head where they reach over the road: how long, how far up each is, how tall, and the color of each round's; the post is this high (m) */
+const ARM = { long: 4.6, tall: 1.08, up: [4.7, 3.45], point: 0.6 };
+const ARM_COLOR: Record<JunctionSign['arms'][number]['round'], string> = { lake: '#1f6079', mountain: '#963d25', valley: '#33693f', hills: '#7d5a17' };
+const POST_UP_M = 6.1;
 
 /** texture pixels to the meter */
 const PX = 200;
@@ -231,6 +237,7 @@ export class Signs {
 
   constructor(private o: SignsOpts) {
     for (const g of gatesFor(o.route)) this.gate(g);
+    for (const j of junctionSigns(o.route)) this.signpost(j);
     this.milestones();
   }
 
@@ -256,6 +263,39 @@ export class Signs {
     g.position.set(p.x, p.y, p.z);
     // it faces the riders coming up to it
     g.rotation.y = Math.atan2(p.dx, p.dz) + Math.PI;
+    this.group.add(g);
+  }
+
+  /** Two arms on a post, each pointing the way its road goes. */
+  private signpost({ x, y, z, ry, arms }: JunctionSign) {
+    const { low } = this.o;
+    const g = new THREE.Group();
+    const k = new Kit();
+    k.add(CYL8, WHITE, { y: -1.6, sx: 0.3, sy: POST_UP_M + 1.6, sz: 0.3 });
+    k.add(CYL8, TIMBER_DARK, { y: 0.3, sx: 0.34, sy: 0.4, sz: 0.34 });
+    k.add(BLOB, '#d9a93c', { y: POST_UP_M + 0.12, sx: 0.42, sy: 0.42, sz: 0.42 });
+    arms.forEach(({ name, side, round }, i) => {
+      const { long, tall, point } = ARM;
+      const up = ARM.up[i];
+      // from just behind the post out to a point
+      const shape = (grow: number) => new THREE.Shape([[-0.3 - grow, -grow], [long - point, -grow], [long + grow * 1.6, tall / 2], [long - point, tall + grow], [-0.3 - grow, tall + grow]].map(([u, v]) => new THREE.Vector2(u * side, v)));
+      covered(k, 'planks', WHITE, slab(shape(0.045), 0.1), { y: up, z: 0.16 }, 1);
+      const [W, H] = [(long + 0.3) * PX, tall * PX];
+      const map = picture(W, H, (c) => {
+        const wear = boards(c, W, H, 2, ARM_COLOR[round], 41 + i);
+        wear();
+        // clear of the point
+        raised(c, name, W / 2 - side * 0.14 * PX, H * 0.52, H * 0.6, W - (point + 0.5) * PX, 800, '#fff8e6');
+      });
+      const front = new THREE.Mesh(face(shape(0), side > 0 ? -0.3 : -long, 0, long + 0.3, tall), this.painted(map));
+      front.position.set(0, up, 0.264);
+      g.add(front);
+    });
+    const post = k.build(this.solid)!;
+    post.castShadow = post.receiveShadow = !low;
+    g.add(post);
+    g.position.set(x, y, z);
+    g.rotation.y = ry;
     this.group.add(g);
   }
 

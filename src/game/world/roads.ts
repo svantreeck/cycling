@@ -10,7 +10,7 @@
  * Places here are as on the map, x going east and z south, with the town in the west. The world itself has the lake where
  * its own route has it (game/lakeLoop.ts), which is the other way round: `turned` goes from one to the other.
  */
-import { plateau } from '../ease';
+import { plateau, smooth } from '../ease';
 import { LAKE_AT } from '../lakeLoop';
 import { drawLine, resampleOpen, type Corner, type RoadLine } from '../roadLine';
 import { rollerGrade } from '../rollers';
@@ -140,13 +140,20 @@ function joining(from: { x: number; z: number; dx: number; dz: number }, to: { x
   ];
 }
 
+/** the road it leaves or joins, and where on that */
+interface Meets {
+  on: Route;
+  d: number;
+  y: number;
+  grade: number;
+}
 interface LinkSpec {
   land: LandId;
   line: RoadLine;
   name: string;
   region: string;
-  from: { y: number; grade: number };
-  to: { y: number; grade: number };
+  from: Meets;
+  to: Meets;
 }
 
 /** The parts of an open route that follow from where its points are and how high. */
@@ -165,6 +172,42 @@ function openRoute(land: LandId, name: string, region: string, xs: Float32Array,
   return { def, id: 'world', land, open: true, name, region, lengthM, stepM: STEP_M, lap: { kind: 'lap', id: `world:${name}:lap`, name: 'Full lap', startM: 0, endM: lengthM }, laps: [], lines: [], segments: [], waystones, xs, zs, ys, grades, minY, maxY, ascentM };
 }
 
+/** while the middles of two roads are nearer than this they're one piece of pavement (m) */
+const ONE_M = 11;
+/** past there, one that leaves another comes to its own height over this distance (m) */
+const OWN_M = 130;
+
+/**
+ * Where an open road leaves another, or joins one, both lie on the same ground: it's as high as the other is right there,
+ * and comes to its own height once they've parted. `d` is where on the other it starts or ends.
+ */
+function lieOn(xs: Float32Array, zs: Float32Array, ys: Float32Array, other: Route, d: number, end: boolean) {
+  const last = xs.length - 1;
+  let by = 0;
+  let left = -1;
+  for (let k = 0; k <= last / 2; k++) {
+    const i = end ? last - k : k;
+    if (left < 0) {
+      let [best, y] = [Infinity, 0];
+      // beside it, or a little either way where one bends more than the other
+      for (let on = k * STEP_M - 30; on <= k * STEP_M + 30; on += 0.5) {
+        const p = routeAt(other, end ? d - on : d + on);
+        const off = Math.hypot(p.x - xs[i], p.z - zs[i]);
+        if (off < best) [best, y] = [off, p.y];
+      }
+      if (best < ONE_M) {
+        by = y - ys[i];
+        ys[i] = y;
+        continue;
+      }
+      left = k;
+    }
+    const t = ((k - left) * STEP_M) / OWN_M;
+    if (t >= 1) return;
+    ys[i] += by * (1 - smooth(t));
+  }
+}
+
 /** A link: as steep at each end as the road it meets there, with one easy curve of a slope between. */
 function linkRoute({ land, line, name, region, from, to }: LinkSpec): Route {
   // its points are as good as STEP_M apart: a whole number of steps is what lets a ride go from road to road by their points
@@ -177,6 +220,8 @@ function linkRoute({ land, line, name, region, from, to }: LinkSpec): Route {
     const [t2, t3] = [t * t, t * t * t];
     return from.y * (2 * t3 - 3 * t2 + 1) + g0 * (t3 - 2 * t2 + t) + to.y * (3 * t2 - 2 * t3) + g1 * (t3 - t2);
   });
+  lieOn(xs, zs, ys, from.on, from.d, false);
+  lieOn(xs, zs, ys, to.on, to.d, true);
   return { ...openRoute(land, name, region, xs, zs, ys, { blurb: '', scenery: ROUTE_DEFS[land].scenery, baseAltM: from.y }), link: true };
 }
 
@@ -197,6 +242,8 @@ function hillsRoute(line: RoadLine, from: LinkSpec['from'], to: LinkSpec['to']):
     y += up + off;
   });
   ys[n] = y;
+  lieOn(xs, zs, ys, from.on, from.d, false);
+  lieOn(xs, zs, ys, to.on, to.d, true);
   const own = ROUTE_DEFS.rolling;
   return openRoute('rolling', own.name, own.region, xs, zs, ys, own);
 }
@@ -247,12 +294,12 @@ function build() {
   {
     const [a, b] = [spot(lake, town), spot(lake, beach)];
     const corners = (k: number) => joining(a, b, HILLS.map(([x, z, r]): Corner => [x, z > HILLS_FROM ? HILLS_FROM + (z - HILLS_FROM) * k : z, r]), { out: 150, back: 130, r: 200, r2: 90 });
-    link('hills', hillsRoute(drawn(drawnTo(HILLS_M, corners, true)), a, b), { from: 'lake', d: town, side: -1 }, { road: 'lake', d: beach });
+    link('hills', hillsRoute(drawn(drawnTo(HILLS_M, corners, true)), { ...a, on: lake, d: town }, { ...b, on: lake, d: beach }), { from: 'lake', d: town, side: -1 }, { road: 'lake', d: beach });
   }
   const named = (land: LandId, name: string, region: string) => ({ land, name, region });
   const between = (id: LinkId, from: RoadId, d: number, side: 1 | -1, road: RoadId, toD: number, via: Corner[], how: Ends, what: ReturnType<typeof named>) => {
     const [a, b] = [spot(roads[from].route, d), spot(roads[road].route, toD)];
-    link(id, linkRoute({ ...what, line: drawn(joining(a, b, via, how)), from: a, to: b }), { from, d, side }, { road, d: toD });
+    link(id, linkRoute({ ...what, line: drawn(joining(a, b, via, how)), from: { ...a, on: roads[from].route, d }, to: { ...b, on: roads[road].route, d: toD } }), { from, d, side }, { road, d: toD });
   };
   // up from the top of the zigzag to the mountain's valley floor
   between('lakeToMountain', 'lake', along(lake, 1790, -980), -1, 'mountain', along(mountain, 1896, -1839), [[2110, -1400, 260]], { out: 130, back: 190, r: 130, r2: 150 }, named('emberwood', 'The Mountain Road', 'The Ember Highlands'));

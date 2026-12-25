@@ -74,7 +74,7 @@ const AHEAD_M = 40_000;
 const LEAD_M = 500;
 
 /** which round a road belongs to; the links between them lead to the one they end in */
-function roundOf(id: RoadId): RoundId {
+export function roundOf(id: RoadId): RoundId {
   const road = worldRoads().roads[id];
   return road.into ? (id === 'hills' ? 'hills' : roundOf(road.into.road)) : (id as LoopId);
 }
