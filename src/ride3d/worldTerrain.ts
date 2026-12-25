@@ -36,10 +36,11 @@ export function alongRoad(world: WorldTerrain, id: RoadId): Terrain {
   const mainsOf = (r: RoadId) => ROAD_IDS.filter((o) => roads[r].into?.road === o || exits.some((e) => e.to === r && e.from === o));
   const others = world.nearestOf(ROAD_IDS.filter((o) => o !== id));
   const branches = world.nearestOf(ROAD_IDS.filter((o) => mainsOf(o).includes(id)));
-  const { lake, ember, rail, river } = world;
+  const { lake, ember, jade, rail, river } = world;
   const own = {
     lake: id === 'lake' ? lake : null,
     ember: id === 'mountain' ? ember : null,
+    jade: id === 'jade' ? jade : null,
     moraine: id === 'hills' ? world.moraine : null,
     rail: id === 'hills' ? rail : null,
     river: id === 'valley' ? river : null,
@@ -63,7 +64,7 @@ export function alongRoad(world: WorldTerrain, id: RoadId): Terrain {
     mine: (x: number, z: number) => (world.nearest(x, z).road ?? nth) === nth,
     taken(x: number, z: number, margin = 0) {
       if (!own.lake && lake && (lake.noGrass(x, z) || lake.town(x, z) < OFF_TOWN_M + margin || lake.isResort(x, z, margin))) return true;
-      if (!own.ember && ember?.isKept(x, z, margin)) return true;
+      if ((!own.ember && ember?.isKept(x, z, margin)) || (!own.jade && jade?.isKept(x, z, margin))) return true;
       if (!own.rail && (rail?.nearest(x, z)?.dist ?? Infinity) < OFF_RAIL_M + margin) return true;
       return !own.river && !!river && river.bridgeDist(x, z) < OFF_BRIDGE_M + margin;
     },

@@ -1,7 +1,7 @@
 import { bikeSetupFor } from './equipment';
 import { BIKE_M, DRAFT_END_M, draftSaving, DROPPED_M, inDraft, joinPacer, savedWatts, stepPacer, wheelGap, wheelWatts } from './pacer';
 import { steadySpeed, stepSpeed } from './physics';
-import { getRoute, routeAt, ROUTE_IDS, type LandId } from './routes';
+import { getRoute, routeAt, ROUTE_IDS, type SoloId } from './routes';
 
 const rider = { heightCm: 178, weightKg: 80 };
 const bike = bikeSetupFor(10);
@@ -12,7 +12,7 @@ const PACE_W = 250;
 type Legs = (t: number, holds: number) => number;
 
 /** Ride with a 250 W pacer; the wheel gap at every step after the first minute. */
-function follow(id: LandId, legs: Legs, sec = 1500) {
+function follow(id: SoloId, legs: Legs, sec = 1500) {
   const route = getRoute(id);
   let you = { d: 0, mps: 0 };
   let pacer = joinPacer(0, 0);

@@ -4,7 +4,7 @@
  */
 import * as THREE from 'three/webgpu';
 import { pick, rng } from './kit';
-import { hasHat, type Outfit } from './outfits';
+import { hasHat, isBald, type Outfit } from './outfits';
 
 /** a grown-up's height (m) */
 export const TALL_M = 1.3;
@@ -57,6 +57,7 @@ export class Weebles {
       const hat = rand() < HAT_SHARE;
       const own = wears[i];
       if (!hat || (own && hasHat(own))) this.colors[(i * COLORS + 3) * 3] = -1;
+      if (isBald(own)) this.colors.copyWithin((i * COLORS + 2) * 3, (i * COLORS + 1) * 3, (i * COLORS + 2) * 3);
     });
     this.group.userData.weebles = this;
   }

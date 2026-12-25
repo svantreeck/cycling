@@ -2,7 +2,7 @@
 import * as THREE from 'three/webgpu';
 import { NECK, reach, slice } from './egg';
 import type { Ends } from './farParts';
-import { BLOB, CONE4, cyl, CYL12, CYL8, Kit, ROCK, SLAB, type Col } from './kit';
+import { BLOB, CONE4, cyl, CYL12, CYL8, Kit, ROCK, shade, SLAB, type Col } from './kit';
 
 const at = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 const POLE = cyl(5);
@@ -29,7 +29,111 @@ const basket = (k: Kit, x: number, z: number, of: Col[]) => {
   of.forEach((c, i) => k.add(BLOB, c, { x: x + Math.cos(i * 2.1) * 0.06, y: 0.45, z: z + Math.sin(i * 2.1) * 0.05, sx: 0.09, sy: 0.09, sz: 0.09 }));
 };
 
+/** a wide pointed hat of straw */
+const straw = (k: Kit, wide: number) => {
+  k.add(STRAW, '#dcbf78', { y: 0.84, z: -0.01, rx: -0.12, sx: wide, sy: 0.27, sz: wide });
+  k.add(STRAW, '#c4a45c', { y: 0.905, z: -0.02, rx: -0.12, sx: wide * 0.62, sy: 0.215, sz: wide * 0.62 });
+};
+const STRAW = new THREE.ConeGeometry(0.5, 1, 16).translate(0, 0.5, 0);
+/** a samurai's armor: rows of plates laced together, shoulder guards, and a helmet with golden horns; a sword at the belt */
+function armor(k: Kit, plates: Col, lace: Col) {
+  for (let i = 0; i < 3; i++) k.add(slice(0.03 + i * 0.075, 0.1 + i * 0.075, 1, 1.16 - i * 0.03), i % 2 ? shade(plates, 0.8) : plates);
+  for (let i = 0; i < 4; i++) {
+    k.add(slice(0.27 + i * 0.07, 0.33 + i * 0.07, 1, 1.09), plates);
+    k.add(slice(0.325 + i * 0.07, 0.342 + i * 0.07, 1, 1.1), lace);
+  }
+  k.add(slice(0.25, 0.29, 1, 1.13), '#f1ead8');
+  for (const s of [-1, 1])
+    for (let i = 0; i < 3; i++) k.add(SLAB, i % 2 ? lace : plates, { x: s * (0.245 + i * 0.022), y: 0.52 - i * 0.068, rz: s * 0.3, sx: 0.04, sy: 0.075, sz: 0.24 });
+  k.add(slice(0.6, 0.8, 3, 1.42, [0.95, Math.PI * 2 - 1.9]), plates);
+  k.add(slice(0.8, 1, 4, 1.42).translate(0, -0.8, 0), '#2b2d35', { y: 0.845, z: -0.008, rx: -0.14, sy: 1.25 });
+  k.add(slice(0.8, 0.83, 1, 1.52), GOLDEN, { y: 0.03, rx: -0.1 });
+  for (const s of [-1, 1]) {
+    k.tube(POLE, GOLDEN, at(s * 0.03, 0.9, 0.2), at(s * 0.13, 1.01, 0.22), 0.035);
+    k.tube(POLE, GOLDEN, at(s * 0.13, 1.01, 0.22), at(s * 0.17, 1.17, 0.19), 0.026);
+  }
+  k.add(BLOB, GOLDEN, { y: 0.91, z: 0.215, sx: 0.09, sy: 0.09, sz: 0.04 });
+  k.tube(POLE, '#23222a', at(0.27, 0.36, 0.2), at(0.3, 0.27, -0.3), 0.034);
+  k.tube(POLE, '#8a2f28', at(0.262, 0.385, 0.32), at(0.27, 0.36, 0.2), 0.036);
+}
+const GOLDEN = '#e0b34c';
+
 const drawn = {
+  // ------------------------------ Jadewater
+  samurai(k: Kit) {
+    armor(k, '#9c2b26', '#e0b34c');
+    staff(k, '#3a2a24', 1.42, 0.034);
+    k.add(CONE4, '#dfe6ea', { x: -0.33, y: 1.4, z: 0.12, sx: 0.055, sy: 0.18, sz: 0.025 });
+    k.add(CYL8, '#d8402f', { x: -0.33, y: 1.34, z: 0.12, sx: 0.09, sy: 0.07, sz: 0.09 });
+  },
+  retainer(k: Kit) {
+    // a banner on the back
+    armor(k, '#2b3f66', '#e8e2d2');
+    k.tube(POLE, '#3a2a24', at(0.05, 0.4, -0.28), at(0.05, 1.54, -0.32), 0.026);
+    k.add(SLAB, '#f4eede', { x: 0.19, y: 1.23, z: -0.31, sx: 0.27, sy: 0.6, sz: 0.012 });
+    k.add(CYL12, '#b8382c', { x: 0.19, y: 1.36, z: -0.32, rx: Math.PI / 2, sx: 0.17, sy: 0.03, sz: 0.17 });
+  },
+  ninja(k: Kit) {
+    const black = '#262a35';
+    coat(k, black, 0.01, NECK, 1.05);
+    // only the eyes show
+    front(k, '#1e212a', 0.55, 0.695, 1.3, 1.09);
+    hood(k, black);
+    k.add(slice(0.29, 0.345, 1, 1.09), '#a8322a');
+    for (const s of [-1, 1]) k.add(SLAB, '#a8322a', { x: s * 0.035 + 0.05, y: 0.6, z: -0.3, rx: 0.9, rz: s * 0.25, sx: 0.06, sy: 0.24, sz: 0.012 });
+    k.tube(POLE, '#1a1a20', at(0.2, 0.22, -0.26), at(-0.17, 0.74, -0.25), 0.036);
+    k.tube(POLE, '#a8322a', at(-0.17, 0.74, -0.25), at(-0.27, 0.88, -0.25), 0.032);
+    k.add(CYL8, GOLDEN, { x: -0.17, y: 0.735, z: -0.25, rz: 0.62, sx: 0.085, sy: 0.02, sz: 0.085 });
+  },
+  bonze(k: Kit) {
+    // a Buddhist monk: a robe over one shoulder, and beads
+    coat(k, '#d98a2b', 0.01, 0.55, 1.06);
+    k.add(slice(0.02, 0.05, 1, 1.1), '#b86c1e');
+    const fold = new THREE.TorusGeometry(0.245, 0.042, 5, 16).rotateX(Math.PI / 2);
+    k.add(fold, '#a8501f', { y: 0.42, rz: 0.62, sx: 1, sy: 1.5, sz: 1 });
+    for (let i = 0; i < 9; i++) {
+      const a = (i / 8 - 0.5) * 1.5;
+      const y = 0.49 - Math.cos(a) * 0.13;
+      k.add(ROCK, '#5b3220', { x: Math.sin(a) * 0.14, y, z: reach(y) * 1.1 + 0.02 - Math.abs(a) * 0.05, sx: 0.036, sy: 0.036, sz: 0.036 });
+    }
+  },
+  ferryman(k: Kit) {
+    coat(k, '#3a5878', 0.04, 0.56, 1.06, 0.12);
+    k.add(slice(0.3, 0.35, 1, 1.1), '#efe6d2');
+    straw(k, 1.06);
+  },
+  ricer(k: Kit) {
+    front(k, '#4f6f8a', 0.08, 0.45, 1.1);
+    straw(k, 0.9);
+    // a bundle of seedlings
+    for (let i = 0; i < 6; i++) k.tube(POLE, i % 2 ? '#6fae45' : '#8cc558', at(-0.27, 0.4, 0.15), at(-0.27 + Math.cos(i) * 0.1, 0.66, 0.17 + Math.sin(i) * 0.09), 0.02);
+  },
+  kimono(k: Kit) {
+    for (const s of [-1, 1]) k.add(SLAB, '#fbf6ea', { x: s * 0.055, y: 0.5, z: reach(0.5) + 0.012, rx: -0.32, rz: s * 0.55, sx: 0.035, sy: 0.17, sz: 0.012 });
+    k.add(slice(0.31, 0.45, 2, 1.07), '#f0cf86');
+    k.add(slice(0.365, 0.395, 1, 1.1), '#a8322a');
+    for (const s of [-1, 1]) k.add(SLAB, '#f0cf86', { x: s * 0.085, y: 0.41, z: -0.285, rz: s * 0.3, sx: 0.17, sy: 0.14, sz: 0.05 });
+    // the hair up, with a pin in it
+    cap(k, '#1f1b20');
+    k.add(BLOB, '#1f1b20', { y: 1.02, z: -0.08, sx: 0.22, sy: 0.19, sz: 0.2 });
+    k.tube(POLE, GOLDEN, at(-0.16, 1.0, -0.06), at(0.16, 1.07, -0.06), 0.016);
+    k.add(BLOB, '#d8402f', { x: 0.16, y: 1.07, z: -0.06, sx: 0.06, sy: 0.06, sz: 0.06 });
+  },
+  drummer(k: Kit) {
+    coat(k, '#2f5f9a', 0.14, 0.56, 1.07, 0.3);
+    for (const s of [-1, 1]) front(k, '#f6f1e4', 0.14, 0.56, 0.07, 1.09, s * 0.36);
+    k.add(slice(0.3, 0.34, 1, 1.09), '#f6f1e4');
+    k.add(slice(0.8, 0.845, 1, 1.24), '#f6f1e4');
+    for (const s of [-1, 1]) k.add(SLAB, '#f6f1e4', { x: s * 0.05, y: 0.85, z: -0.23, rz: s * 0.6, sx: 0.11, sy: 0.04, sz: 0.02 });
+  },
+  dancer(k: Kit) {
+    // the legs of a dragon
+    coat(k, '#cf3a2a', 0.01, 0.4, 1.07);
+    for (const y of [0.06, 0.18, 0.3]) k.add(slice(y, y + 0.035, 1, 1.11), '#f2c63e');
+    k.add(slice(0.8, 0.85, 1, 1.24), '#f2c63e');
+  },
+
+  // ------------------------------ everywhere else
   priest(k: Kit) {
     coat(k, '#24232b', 0.02, NECK);
     k.add(slice(0.545, 0.6, 1, 1.07), '#f7f4ec');
@@ -153,6 +257,9 @@ export type Outfit = keyof typeof drawn;
 export const OUTFITS = Object.keys(drawn) as Outfit[];
 /** these leave the head bare, so a bobble hat goes with them */
 const BARE: Outfit[] = ['hiker'];
+/** and these have no hair either */
+const BALD: Outfit[] = ['bonze'];
+export const isBald = (o?: Outfit) => !!o && BALD.includes(o);
 export const hasHat = (o: Outfit) => !BARE.includes(o);
 
 /** its shape, and where to stop drawing it to leave out the smallest parts (farParts.ts) */

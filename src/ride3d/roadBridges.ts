@@ -1,4 +1,4 @@
-/** Bridges that carry the road over water: low stone arches, or timber on piles. */
+/** Bridges that carry the road over water: low stone arches, or timber on piles, plain or lacquered red. */
 import * as THREE from 'three/webgpu';
 import { routeAt, type Route } from '../game/routes';
 import type { Facing } from './coverings';
@@ -12,8 +12,11 @@ const STONE = stone('#b7ab92');
 const STONE_PIER = stone('#aca087');
 const STONE_DARK = stone('#7f7664');
 const COPING = '#d6ccb4';
-const WOOD = ['#7a5a40', '#86654a', '#6e5039'];
-const WOOD_DARK = '#4d3828';
+const PLAIN = ['#7a5a40', '#86654a', '#6e5039'];
+const PLAIN_DARK = '#4d3828';
+const LACQUER = ['#b8382c', '#c4402f', '#a83127'];
+const LACQUER_DARK = '#5e211b';
+const GOLD = '#d9ae4a';
 
 export interface Crossing {
   /** where the road leaves the ground and is back on it, and the middle of the water, by distance along the road */
@@ -36,7 +39,7 @@ export class RoadBridges {
     // on to firm ground at both ends
     const ends: [number, number] = [a - 6, b + 6];
     if (kind === 'stone') this.stoneBridge(t, ends, over, waterY);
-    else this.timberBridge(t, ends);
+    else this.timberBridge(t, ends, kind === 'red');
     const m = t.build(this.masonry)!;
     m.traverse((x) => {
       x.castShadow = x.receiveShadow = !this.o.low;
@@ -127,7 +130,8 @@ export class RoadBridges {
   }
 
   /** A low timber bridge on rows of piles, with a railing each side. */
-  private timberBridge(t: Sweep, [from, to]: [number, number]) {
+  private timberBridge(t: Sweep, [from, to]: [number, number], red: boolean) {
+    const [WOOD, WOOD_DARK] = red ? [LACQUER, LACQUER_DARK] : [PLAIN, PLAIN_DARK];
     const n = Math.round((to - from) / 6.5);
     const len = (to - from) / n;
     // beams under the edges of the road, and a boarded curb
@@ -149,7 +153,11 @@ export class RoadBridges {
         t.beam(t.point(d + 0.25, -3.5, y - 1.2), t.point(d + 0.25, 0, y - 2.7), 0.2, WOOD[2]);
         t.beam(t.point(d + 0.25, 3.5, y - 1.2), t.point(d + 0.25, 0, y - 2.7), 0.2, WOOD[2]);
       }
-      for (const g of [-1, 1]) t.beam(t.point(d, g * 4.02, y - 0.7), t.point(d, g * 4.02, y + 1.12), 0.24, WOOD[0]);
+      for (const g of [-1, 1]) {
+        t.beam(t.point(d, g * 4.02, y - 0.7), t.point(d, g * 4.02, y + (red ? 1.3 : 1.12)), 0.24, WOOD[0]);
+        // a gilded cap on each post
+        if (red) for (const [w, a, b] of [[0.3, 1.3, 1.38], [0.22, 1.38, 1.56], [0.1, 1.56, 1.68]]) t.beam(t.point(d, g * 4.02, y + a), t.point(d, g * 4.02, y + b), w, GOLD);
+      }
     }
     for (let i = 0; i < n; i++)
       for (const g of [-1, 1]) {

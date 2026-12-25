@@ -1,5 +1,5 @@
 /**
- * The trees: pines, slim spruces, round broadleaf trees and white-trunked birches, in a mix that suits each route.
+ * The trees: pines, slim spruces, round broadleaf trees, white-trunked birches and clumps of bamboo, in a mix that suits each route.
  *
  * There are thousands along a loop, so each shape is modeled twice, full and simple, and drawn instanced. As the
  * camera moves on, trees swap between the two at FULL_M (Forest.update), beyond the reach of the shadows, so only the
@@ -7,12 +7,13 @@
  */
 import * as THREE from 'three/webgpu';
 import type { LandId } from '../game/routes';
+import type { JadePart } from './jade/land';
 import { clad } from './coverings';
 import { downhill } from './foliage';
 import { bySquare, shadowEnd, View } from './squares';
 import type { Wind } from './wind';
 
-export const TREE_KINDS = ['pine', 'spruce', 'broadleaf', 'birch'] as const;
+export const TREE_KINDS = ['pine', 'spruce', 'broadleaf', 'birch', 'bamboo'] as const;
 export type TreeKind = (typeof TREE_KINDS)[number];
 
 /** one kind's part of a route's woods */
@@ -53,6 +54,46 @@ export const WOODS: Record<LandId, Wood[]> = {
     { kind: 'pine', share: 16, colors: ['#2f6b3a', '#2a5e44'] },
     { kind: 'birch', share: 10, colors: ['#8dbb55', '#7fae4c'] },
   ],
+  // the roads to Jadewater; JADE_WOODS has its own
+  jade: [
+    { kind: 'broadleaf', share: 60, colors: ['#5d9a45', '#4a8a48', '#74ab4c', '#f6bfd2'] },
+    { kind: 'pine', share: 25, colors: ['#2f6b4a', '#2a5e44'] },
+    { kind: 'bamboo', share: 15, colors: ['#74ad48', '#86ba50'] },
+  ],
+};
+
+/** green culms, some of them turning yellow */
+const BAMBOO: Wood = { kind: 'bamboo', share: 100, colors: ['#74ad48', '#86ba50', '#649c42', '#9dbf58'] };
+const CHERRY = ['#ffc6da', '#ffdbe7', '#ffafcb'];
+const MAPLE = ['#c8402c', '#d9632f', '#a8322a'];
+/** Jadewater's change along its loop (jade/land.ts): cherries by the street and the water, bamboo, then maples and pines round the temple */
+export const JADE_WOODS: Record<JadePart, Wood[]> = {
+  street: [
+    { kind: 'broadleaf', share: 55, colors: CHERRY },
+    { kind: 'broadleaf', share: 25, colors: ['#5f9f4c', '#74ab4c'] },
+    { kind: 'bamboo', share: 20, colors: BAMBOO.colors },
+  ],
+  bamboo: [{ ...BAMBOO, share: 90 }, { kind: 'broadleaf', share: 10, colors: ['#4a8a48', '#5d9a45'] }],
+  temple: [
+    { kind: 'broadleaf', share: 45, colors: MAPLE },
+    { kind: 'pine', share: 40, colors: ['#2f6b4a', '#3c7f4b'] },
+    { kind: 'bamboo', share: 15, colors: BAMBOO.colors },
+  ],
+  pines: [
+    { kind: 'pine', share: 60, colors: ['#2f6b4a', '#2a5e44', '#3c7f4b'] },
+    { kind: 'broadleaf', share: 25, colors: ['#4a8a48', '#5d9a45', '#c8402c'] },
+    { kind: 'spruce', share: 15, colors: ['#2a5e44'] },
+  ],
+  water: [
+    { kind: 'broadleaf', share: 60, colors: CHERRY },
+    { kind: 'pine', share: 25, colors: ['#2f6b4a', '#3c7f4b'] },
+    { kind: 'broadleaf', share: 15, colors: ['#74ab4c'] },
+  ],
+  tea: [
+    { kind: 'broadleaf', share: 55, colors: ['#5d9a45', '#74ab4c', '#4a8a48', ...CHERRY] },
+    { kind: 'bamboo', share: 25, colors: BAMBOO.colors },
+    { kind: 'pine', share: 20, colors: ['#2f6b4a'] },
+  ],
 };
 
 /** a kind picked from a route's mix by `u`, 0…1 */
@@ -67,6 +108,8 @@ const SIZE: Record<TreeKind, { r: number; h: number; base: number }> = {
   spruce: { r: 0.19, h: 1.25, base: 0.1 },
   broadleaf: { r: 0.42, h: 0.78, base: 0.24 },
   birch: { r: 0.25, h: 0.88, base: 0.26 },
+  // a clump of it
+  bamboo: { r: 0.21, h: 0.62, base: 0.46 },
 };
 
 /** a tree to plant: where, how tall (m) and how stout (1 = normal) */
@@ -285,6 +328,76 @@ function birchTrunk(full: boolean) {
   return s.geometry();
 }
 
+/** the culms of a clump: which way each leans, how far out it stands and how far its top is, and how tall it is, out of 1 */
+const CULMS = Array.from({ length: 6 }, (_, i) => ({ a: i * 2.4 + noise(i + 3), foot: 0.018 + i * 0.011, top: 0.03 + i * 0.022, tall: 1 - noise(i + 7) * 0.22 }));
+/** the clump's stems, jointed when `full`: they go up into the leaves */
+function culms(full: boolean) {
+  const s = new Shape();
+  for (const [i, { a, foot, top, tall }] of CULMS.entries()) {
+    if (!full && i % 2) continue;
+    const at = (u: number): Vec => [Math.cos(a) * (foot + (top - foot) * u * u), u * tall, Math.sin(a) * (foot + (top - foot) * u * u)];
+    const green: Vec = i % 3 ? [0.25, 0.42, 0.09] : [0.46, 0.48, 0.12];
+    const n = full ? 6 : 1;
+    for (let j = 0; j < n; j++) {
+      const [u, v] = [j / n, (j + 1) / n];
+      const joint = full ? u + (v - u) * 0.93 : v;
+      s.tube(at(u), 0.0095 - u * 0.003, at(joint), 0.0095 - v * 0.003, full ? 4 : 3, green);
+      if (full) s.tube(at(joint), 0.0115 - v * 0.003, at(v), 0.0115 - v * 0.003, 4, [0.5, 0.52, 0.28]);
+    }
+  }
+  return s.geometry();
+}
+/** the middle of a culm's leaves, on a crown 1 across and 1 high, and how high they start and end */
+const PLUMES = CULMS.map(({ a, tall }, i) => {
+  const out = 0.1 + i * 0.09;
+  return { x: Math.cos(a) * out, z: Math.sin(a) * out, a, from: 0.04 + noise(i) * 0.14, to: 1.02 * tall - 0.02 };
+});
+/** its leaves up close: sprays of long pointed ones, drooping from every joint, round a plume */
+function sprays() {
+  const s = new Shape();
+  PLUMES.forEach(({ x, z, a, from, to }, i) => {
+    plume(s, i, 5, 0.42);
+    const n = 5;
+    for (let j = 0; j < n; j++) {
+      const u = j / (n - 1);
+      const [y, reach] = [from + (to - from) * u, 0.5 * (1 - u * 0.4)];
+      for (let l = 0; l < 6; l++) {
+        const turn = a + l * 1.05 + j * 0.7 + noise(i * 40 + j * 7 + l) * 0.6;
+        const [c, d] = [Math.cos(turn), Math.sin(turn)];
+        const far = reach * (0.75 + noise(i * 13 + j + l * 5) * 0.5);
+        const [root, tip]: Vec[] = [[x, y + 0.05, z], [x + c * far, y - 0.05 - noise(l + j) * 0.05, z + d * far]];
+        const mid = (g: number, up: number): Vec => [x + c * far * 0.5 - d * g, y + up, z + d * far * 0.5 + c * g];
+        const [p, q] = [mid(0.06, 0.06), mid(-0.06, 0.06)];
+        const [dark, light] = [0.6 + 0.3 * u, 0.85 + 0.35 * u];
+        s.tri(root, p, tip, dark, light, light);
+        s.tri(root, tip, q, dark, light, light);
+        s.tri(root, tip, p, dark * 0.8, dark, dark);
+        s.tri(root, q, tip, dark * 0.8, dark, dark);
+      }
+    }
+  });
+  return s.geometry();
+}
+/** one culm's leaves as a slim spindle on `sides` sides */
+function plume(s: Shape, i: number, sides: number, wide = 1) {
+  const { x, z, from, to } = PLUMES[i];
+  const ring = (u: number, r: number): Vec[] => Array.from({ length: sides }, (_, k) => [x + Math.cos((k / sides) * Math.PI * 2 + i) * r, from + (to - from) * u, z + Math.sin((k / sides) * Math.PI * 2 + i) * r]);
+  const rings = [ring(0, 0.03), ring(0.28, 0.17 * wide), ring(0.62, 0.19 * wide), ring(1, 0.02)];
+  for (let r = 1; r < rings.length; r++)
+    for (let k = 0; k < sides; k++) {
+      const [p, q, t, v] = [rings[r - 1][k], rings[r - 1][(k + 1) % sides], rings[r][k], rings[r][(k + 1) % sides]];
+      const [lo, hi] = [0.55 + r * 0.12, 0.68 + r * 0.14];
+      s.tri(p, t, q, lo, hi, lo);
+      s.tri(q, t, v, lo, hi, hi);
+    }
+}
+/** and from far off: the spindles alone, wider to make up for the leaves */
+function plumes(sides: number, every = 1) {
+  const s = new Shape();
+  PLUMES.forEach((_, i) => i % every === 0 && plume(s, i, sides, every > 1 ? 2.3 : 1.7));
+  return s.geometry();
+}
+
 const BROAD: Blob[][] = [
   [[0, 0.52, 0, 0.78, 0.5], [0.42, 0.36, 0.2, 0.52, 0.5], [-0.4, 0.4, 0.22, 0.52, 0.5], [0.02, 0.38, -0.45, 0.52, 0.5]],
   [[0.05, 0.55, 0, 0.74, 0.55], [-0.45, 0.34, -0.1, 0.5, 0.5], [0.36, 0.42, -0.3, 0.52, 0.5], [0.2, 0.3, 0.45, 0.46, 0.5]],
@@ -297,6 +410,7 @@ const SHAPES: Record<TreeKind, (full: boolean) => { crowns: THREE.BufferGeometry
   spruce: (full) => ({ crowns: [conifer(5, full ? 5 : 3, 5, full)], trunk: trunk(full, 0) }),
   broadleaf: (full) => ({ crowns: BROAD.map((blobs, i) => (full ? leafy(11 + i, blobs) : leafySkin(blobs, 0.05))), trunk: trunk(full, 3) }),
   birch: (full) => ({ crowns: [full ? leafy(21, SLIM) : leafySkin(SLIM, 0.32)], trunk: birchTrunk(full) }),
+  bamboo: (full) => ({ crowns: [full ? sprays() : plumes(4)], trunk: culms(full) }),
 };
 
 /** the pictures are laid out for a tree this tall (m) */
@@ -316,6 +430,7 @@ const FAR_SHAPES: Record<TreeKind, () => THREE.BufferGeometry[]> = {
   spruce: () => [conifer(5, 2, 4, false)],
   broadleaf: () => BROAD.map((blobs) => leafySkin(blobs, 0.05, 0)),
   birch: () => [leafySkin(SLIM, 0.32, 0)],
+  bamboo: () => [plumes(3, 2)],
 };
 
 // ------------------------------------------------------------------ the forest
@@ -434,13 +549,14 @@ export class Forest {
     const trees: Tree[] = [];
     const mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
     const [needles, leaves] = (['needles', 'leaves'] as const).map((of) => wind?.tree(clad(of)) ?? clad(of));
-    const bark = clad('bark');
+    const barked = clad('bark');
     const up = new THREE.Vector3(0, 1, 0);
     const q = new THREE.Quaternion();
     for (const kind of TREE_KINDS) {
       const mine = specs.filter((s) => s.kind === kind);
       if (!mine.length) continue;
       const [full, simple, far] = [dressed(kind), SHAPES[kind](false), FAR_SHAPES[kind]()];
+      const bark = kind === 'bamboo' ? mat : barked;
       const n = full.crowns.length;
       const shapes = full.crowns.map((crown, i) => {
         const room = Math.ceil((mine.length - i) / n);

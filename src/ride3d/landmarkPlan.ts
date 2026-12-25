@@ -8,7 +8,7 @@
  */
 import { BENDS, EMBER_AT, KM_BOARDS } from '../game/emberLoop';
 import { LAKE_AT, LAKE_LINE } from '../game/lakeLoop';
-import { lapPos, routeAt, segmentsOf, type Route, type LandId } from '../game/routes';
+import { LAND_DEFS, lapPos, routeAt, segmentsOf, type Route, type LandId } from '../game/routes';
 import { KIND_ORDER, SEGMENT_KINDS } from '../game/segments';
 import { PARK } from './lake/land';
 import { inStation } from './rail';
@@ -378,6 +378,22 @@ export const SCENERY: Record<LandId, RouteScenery> = {
       [LAKE_AT.beach - 240, LAKE_AT.beach + 240],
       [11_250, LAKE_LINE.lengthM + 1000],
     ],
+  },
+  // nearly all it has is its own (jade/scene.ts): only ponds and boulders besides
+  jade: {
+    points: [
+      { kind: 'boulders', d: 760, side: -1, off: 18 },
+      { kind: 'pond', d: 1960, side: 1, off: 92, size: 26 },
+      { kind: 'boulders', d: 2560, side: 1, off: 18 },
+      { kind: 'boulders', d: 3960, side: -1, off: 18 },
+      { kind: 'boulders', d: 4760, side: 1, off: 18 },
+      { kind: 'boulders', d: 8060, side: -1, off: 18 },
+    ],
+    avenues: [],
+    lanterns: false,
+    balloons: [],
+    flocks: 3,
+    sights: [[0, LAND_DEFS.jade.lengthM]],
   },
 };
 

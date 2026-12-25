@@ -1,6 +1,6 @@
 /**
  * What a scene is built from: the ground, and the road or roads on it with what stands beside each. A route has one road.
- * The world (game/world/roads.ts) has nine, on ground they all share.
+ * The world (game/world/roads.ts) has a dozen, on ground they all share.
  */
 import * as THREE from 'three/webgpu';
 import type { Route } from '../game/routes';
@@ -98,7 +98,7 @@ export class Looks {
     shares.magFilter = shares.minFilter = THREE.LinearFilter;
     shares.needsUpdate = true;
     const { roads } = worldRoads();
-    return { looks: this.all, lowYs: [roads.lake, roads.mountain, roads.valley, roads.hills].map((r) => r.route.minY), shares, from, size };
+    return { looks: this.all, lowYs: [roads.lake, roads.mountain, roads.valley, roads.hills, roads.jade].map((r) => r.route.minY), shares, from, size };
   }
 }
 

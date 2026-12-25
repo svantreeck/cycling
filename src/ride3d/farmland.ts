@@ -1,6 +1,6 @@
 /**
  * The farmland between the landmarks, with crops that suit each map: rapeseed and barley full of poppies in Willow
- * Valley, barley and turnips on Hollowbrook's downs, corn and pumpkins in Emberwood, lavender by the lake. The rows run
+ * Valley, barley and turnips on Hollowbrook's downs, corn and pumpkins in Emberwood, lavender by the lake, tea in Jadewater. The rows run
  * away from the road. (The small plots that are landmarks of their own are in fields.ts.)
  */
 import * as THREE from 'three/webgpu';
@@ -10,13 +10,14 @@ import { pick, rng } from './kit';
 import type { Steps } from './steps';
 import { Sweep } from './sweep';
 
-export type Crop = 'rapeseed' | 'poppies' | 'barley' | 'turnips' | 'corn' | 'pumpkins' | 'lavender';
+export type Crop = 'rapeseed' | 'poppies' | 'barley' | 'turnips' | 'corn' | 'pumpkins' | 'lavender' | 'tea';
 /** the more often one is named, the more of it there is */
 export const CROPS: Record<LandId, Crop[]> = {
   valley: ['rapeseed', 'poppies', 'turnips', 'rapeseed', 'barley'],
   rolling: ['barley', 'turnips', 'barley', 'rapeseed'],
   emberwood: ['corn', 'pumpkins', 'corn', 'barley'],
   lake: ['lavender', 'lavender', 'poppies'],
+  jade: ['tea'],
 };
 
 interface Row {
@@ -42,13 +43,15 @@ const ROWS: Record<Crop, Row> = {
   // ready to pick: the vines have withered, with bare earth between them
   pumpkins: { every: 2.4, wide: 1, high: 0.22, top: 0.64, root: 0.2, sides: ['#7a6634', '#846c38'], tops: ['#94803f', '#a08945', '#8a803e', '#a87f3a'], soil: '#6b5238' },
   lavender: { every: 1.9, wide: 1.15, high: 0.75, top: 0.5, root: 0.6, sides: ['#7c8f6a', '#76896a'], tops: ['#8f74c8', '#8468bf', '#9a80d2'], soil: '#a08a68' },
+  // clipped into long round hedges
+  tea: { every: 2.3, wide: 1.6, high: 0.95, top: 0.66, root: 0.86, sides: ['#3f7f3f', '#46883f'], tops: ['#62a848', '#6cb14c', '#5a9f45'], soil: '#7d6a48' },
 };
 
 /** how far from the road a field begins, and how deep and long they are, and how far it is from one to the next: the downs are mostly grass (m) */
 const NEAR_L = 14.5;
 const DEEP_M = [24, 46];
 const LONG_M = [46, 105];
-const GAP_M: Record<LandId, [number, number]> = { valley: [130, 420], rolling: [420, 1250], emberwood: [190, 620], lake: [130, 420] };
+const GAP_M: Record<LandId, [number, number]> = { valley: [130, 420], rolling: [420, 1250], emberwood: [190, 620], lake: [130, 420], jade: [160, 420] };
 /** where the room for it is measured (m) */
 const CHECK_M = 5;
 const LEAST = { long: 34, deep: 15 };
@@ -234,7 +237,7 @@ export class Farmland {
 }
 
 /** how close together along a row, and how far in from the road (m) */
-const DETAIL: Record<Crop, [number, number]> = { poppies: [0.34, 26], rapeseed: [0.38, 24], barley: [0.34, 24], turnips: [0.8, 14], corn: [0.62, 16], pumpkins: [1.2, 46], lavender: [0.5, 15] };
+const DETAIL: Record<Crop, [number, number]> = { poppies: [0.34, 26], rapeseed: [0.38, 24], barley: [0.34, 24], turnips: [0.8, 14], corn: [0.62, 16], pumpkins: [1.2, 46], lavender: [0.5, 15], tea: [0.5, 15] };
 
 /** a shape from triangles, each a color and three corners, seen from both sides and lit from above */
 function drawn(tris: [string, ...[number, number, number][]][]) {
@@ -323,4 +326,6 @@ const DRAWN: Record<Crop, () => THREE.BufferGeometry> = {
     return g;
   },
   lavender: () => drawn(blades(9, ['#a58bdc', '#8a6cc8', '#b7a0e6'], 0.44, 0.3, 0.05)),
+  // the young leaves, bright on top of the bush
+  tea: () => drawn(raised([...blades(8, ['#7cc052', '#72b64d', '#8ac95a'], 0.2, 0.3, 0.055), ...blades(5, ['#86c658', '#98d264'], 0.27, 0.13, 0.045)], 0.86)),
 };

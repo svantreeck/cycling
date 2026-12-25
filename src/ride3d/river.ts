@@ -11,7 +11,7 @@ import { tripRoute } from '../game/world/trip';
 import { SidePath, sideOf } from './sidePath';
 
 /** what carries the road over: a low timber bridge, or stone arches */
-export type BridgeKind = 'timber' | 'stone';
+export type BridgeKind = 'timber' | 'stone' | 'red';
 
 interface LakeDef {
   /** where it lies, by distance along the loop, how far from the road, and its size (m) */

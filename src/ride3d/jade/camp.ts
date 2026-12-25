@@ -1,0 +1,196 @@
+/** The ninjas' training camp in the pines: a dark hall, a lookout tower, posts to leap between, and stars thrown at targets across the road. */
+import * as THREE from 'three/webgpu';
+import type { Person } from '../folk';
+import { BLOB, BOX, CONE4, cyl, CYL12, CYL8, Kit, pick, rng, SLAB, type Col } from '../kit';
+import { moves } from '../scenery';
+import { banner, DARK_WOOD, eaves, gardenPine, hall, paperLantern } from './parts';
+import { kits, yard, type JadeStage, type Move } from './stage';
+
+const BLACK_TILES = { of: 'clay', color: '#343a44' } as const;
+const LOG = cyl(7);
+const LOGS = ['#6b4c38', '#7a5842', '#5f4332'];
+const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+
+/** a man of straw on a post */
+function dummy(k: Kit, x: number, z: number, ry: number) {
+  k.push(x, 0, z, ry);
+  k.add(LOG, LOGS[0], { y: -0.4, sx: 0.18, sy: 1.5, sz: 0.18 });
+  k.add(CYL12, '#dcb95f', { y: 0.65, sx: 0.62, sy: 1, sz: 0.5 });
+  k.add(BLOB, '#e6c876', { y: 1.95, sx: 0.5, sy: 0.54, sz: 0.5 });
+  k.tube(LOG, '#cfa94e', v(-0.85, 1.42, 0), v(0.85, 1.42, 0), 0.24);
+  for (const y of [0.8, 1.15, 1.5]) k.add(CYL12, '#8a3b2f', { y, sx: 0.65, sy: 0.06, sz: 0.53 });
+  k.pop();
+}
+
+/** a round target on legs, its face to +z; the middle of it is 1.5 m up */
+function target(k: Kit, x: number, y: number, z: number, ry: number) {
+  k.push(x, y, z, ry);
+  for (const s of [-1, 1]) k.tube(LOG, LOGS[1], v(s * 0.75, -0.4, 0.15), v(s * 0.35, 2.3, -0.12), 0.12);
+  k.tube(LOG, LOGS[1], v(0, -0.4, -1), v(0, 1.9, -0.15), 0.12);
+  for (const [r, c] of [[0.92, '#dcc07a'], [0.7, '#b8382c'], [0.46, '#f3ecdc'], [0.2, '#b8382c']] as const) k.add(CYL12, c, { y: 1.5, z: 0.03 + (0.92 - r) * 0.06, rx: Math.PI / 2, sx: r * 2, sy: 0.06, sz: r * 2 });
+  k.pop();
+}
+
+export function buildCamp(stage: JadeStage): Move {
+  const { dusk, low } = stage.o;
+  const at = yard(stage, 'camp');
+  const rand = rng(1601);
+  const [w, d] = [at.along - 2, at.deep - 2];
+  const people: Person[] = [];
+  const ninja = (x: number, z: number, up: number, a: number, more: Partial<Person> = {}) => people.push({ ...at.at(x, z, up), ry: at.turn(a), wears: 'ninja', shirt: '#262a35', ...more });
+
+  const set = kits(stage);
+  const top = 3.9 + 0.9;
+  set.in(at.at(-14, -d + 9), at.ry, () => {
+    hall(set.k, set.g, { w: 24, d: 12, h: 3.9, rise: 5, over: 1.7, base: 0.9, roof: BLACK_TILES, wall: '#5a4234', wood: '#33262a', bays: 5, dusk });
+  });
+  set.in(at, at.ry, () => {
+    const { k, g } = set;
+    // sharpened logs round the back and the sides, and a gate toward the road
+    const stake = (x: number, z: number) => {
+      const h = 3 + rand() * 0.5;
+      k.add(LOG, pick(rand, LOGS), { x, y: -0.5, z, sx: 0.52, sy: h, sz: 0.52 });
+      k.add(CONE8, '#a58763', { x, y: h - 0.5, z, sx: 0.52, sy: 0.5, sz: 0.52 });
+    };
+    for (let x = -w; x <= w; x += 0.62) stake(x, -d);
+    for (let z = -d; z <= d - 4; z += 0.62) for (const s of [-1, 1]) stake(s * w, z);
+    for (const s of [-1, 1]) {
+      k.add(LOG, '#3a2a26', { x: s * 4.2, y: -0.5, z: d, sx: 0.6, sy: 6, sz: 0.6 });
+      paperLantern(k, g, dusk, s * 3.1, 4.6, d, 1.1);
+      k.push(s * 6.4, 0, d);
+      banner(k, 5.6, '#262a35', '#e6463a');
+      k.pop();
+    }
+    k.tube(LOG, '#3a2a26', v(-5.6, 5.1, d), v(5.6, 5.1, d), 0.5);
+    k.add(SLAB, '#262a35', { y: 4.1, z: d + 0.05, sx: 3.4, sy: 1.1, sz: 0.1 });
+    // a throwing star for a sign
+    for (let i = 0; i < 4; i++) k.add(SLAB, '#c9d1d7', { x: Math.sin((i * Math.PI) / 2) * 0.22, y: 4.1 + Math.cos((i * Math.PI) / 2) * 0.22, z: d + 0.12, rz: Math.PI / 4 - (i * Math.PI) / 2, sx: 0.28, sy: 0.28, sz: 0.04 });
+
+    // the lookout tower
+    const [tx, tz] = [w - 7, -d + 8];
+    for (const x of [-2, 2]) for (const z of [-2, 2]) k.tube(LOG, LOGS[0], v(tx + x * 1.25, -0.5, tz + z * 1.25), v(tx + x, 10, tz + z), 0.42);
+    for (const y of [2.5, 5]) for (const s of [-1, 1]) {
+      k.tube(LOG, LOGS[1], v(tx - 2.3, y, tz + s * 2.3), v(tx + 2.2, y + 2.3, tz + s * 2.2), 0.2);
+      k.tube(LOG, LOGS[1], v(tx + s * 2.3, y, tz + 2.3), v(tx + s * 2.2, y + 2.3, tz - 2.2), 0.2);
+    }
+    k.add(BOX, '#7a5842', { x: tx, y: 7.4, z: tz, sx: 5.4, sy: 0.3, sz: 5.4 });
+    for (const s of [-1, 1]) {
+      k.add(SLAB, '#6b4c38', { x: tx, y: 8.4, z: tz + s * 2.6, sx: 5.4, sy: 0.7, sz: 0.1 });
+      k.add(SLAB, '#6b4c38', { x: tx + s * 2.6, y: 8.4, z: tz, sx: 0.1, sy: 0.7, sz: 5.4 });
+    }
+    eaves(k, BLACK_TILES, { w: 7.4, d: 7.4, top: [0.5, 0.5], h: 2.6, y: 10 });
+    for (let i = 0; i < 12; i++) k.add(SLAB, LOGS[2], { x: tx, y: 0.3 + i * 0.6, z: tz + 2.95 - i * 0.03, sx: 1, sy: 0.08, sz: 0.08 });
+    for (const s of [-1, 1]) k.tube(LOG, LOGS[2], v(tx + s * 0.5, -0.4, tz + 3), v(tx + s * 0.5, 7.6, tz + 2.65), 0.1);
+    ninja(tx, tz + 1.4, 7.7, 0);
+
+    // posts of all heights, to leap from one to the next
+    [[6, 14, 1.2], [8.6, 16.5, 1.9], [11.4, 14.4, 2.6], [13.6, 17.4, 1.7], [16.4, 15, 2.3], [19, 17.6, 1.4], [5.2, 18.6, 0.8]].forEach(([x, z, h], i) => {
+      k.add(LOG, pick(rand, LOGS), { x, y: -0.5, z, sx: 0.85, sy: h + 0.5, sz: 0.85 });
+      k.add(CYL8, '#c9a878', { x, y: h, z, sx: 0.8, sy: 0.04, sz: 0.8 });
+      if (i % 2 === 0) ninja(x, z, h + 0.08, i * 1.3, { does: 'jump' });
+    });
+    // a frame with ropes, one of them climbed
+    const [fx, fz] = [26, 9];
+    for (const s of [-1, 1]) k.add(LOG, LOGS[0], { x: fx + s * 4, y: -0.5, z: fz, sx: 0.42, sy: 6.6, sz: 0.42 });
+    k.tube(LOG, LOGS[1], v(fx - 4.6, 6, fz), v(fx + 4.6, 6, fz), 0.4);
+    for (const x of [-2.4, 0, 2.4]) for (let i = 0; i < 6; i++) {
+      k.add(LOG, '#d8c08a', { x: fx + x, y: 0.4 + i * 0.93, z: fz, sx: 0.09, sy: 0.94, sz: 0.09 });
+      k.add(BLOB, '#c9ab6a', { x: fx + x, y: 0.5 + i * 0.93, z: fz, sx: 0.2, sy: 0.2, sz: 0.2 });
+    }
+    ninja(fx, fz + 0.45, 2.6, Math.PI);
+    ninja(fx - 2.4, fz + 0.45, 0.9, Math.PI);
+
+    // men of straw, and those who fight them
+    for (let i = 0; i < 4; i++) {
+      const [x, z] = [-30 + i * 5.2, 14 + (i % 2) * 2];
+      dummy(k, x, z, 0.3 * (i - 1.5));
+      ninja(x + 0.4, z + 1.7, 0, Math.PI, { does: i % 2 ? undefined : 'jump' });
+    }
+    // swords and staffs in a rack
+    for (const s of [-1, 1]) k.add(BOX, DARK_WOOD, { x: -5 + s * 1.7, y: -0.3, z: -1.5, sx: 0.14, sy: 2, sz: 0.5 });
+    for (const y of [0.6, 1.4]) k.add(SLAB, DARK_WOOD, { x: -5, y, z: -1.5, sx: 3.4, sy: 0.1, sz: 0.4 });
+    for (let i = 0; i < 7; i++) {
+      k.tube(LOG, i % 2 ? '#a8322a' : '#23222a', v(-6.3 + i * 0.44, 0, -1.1), v(-6.3 + i * 0.44, 2.2 - (i % 3) * 0.4, -1.5), 0.09);
+    }
+    for (const [x, z, s] of [[-37, 20, 8], [36, 20, 7], [-38, -8, 9]]) gardenPine(k, rand, x, 0, z, s);
+  });
+  set.done();
+
+  // on the roof: one along the ridge, two on the slopes, and one upside down's friend at the corner
+  const ridge = top + 5 + 0.35;
+  ninja(-14 - 6, -d + 9, ridge, 0, { to: at.at(-14 + 6, -d + 9, ridge), speed: 2.6 });
+  ninja(-14 - 4, -d + 9 + 3.7, top + 2.15, 0.2);
+  ninja(-14 + 5, -d + 9 + 4.4, top + 1.75, -0.3);
+  // the class, in rows before their teacher
+  for (let row = 0; row < 3; row++) for (let i = 0; i < (low ? 3 : 5); i++) ninja(-24 + i * 2.6, -1 + row * 2.4, 0, Math.PI, { does: 'jump', phase: 0, speed: 1 });
+  people.push({ ...at.at(-18.8, -5), ry: at.turn(0), wears: 'samurai', shirt: '#4a4038' });
+  // those who think nobody sees them, by the gate and among the trees
+  for (const [x, z] of [[-9.5, d + 1.6], [9.8, d + 2.4], [w + 3, 12], [-w - 3, 16]]) ninja(x, z, 0, 0);
+  for (const [x, z, x1] of [[30, 20, 12], [-6, 6, 14]]) ninja(x, z, 0, 0, { to: at.at(x1, z), speed: 3.4 });
+  stage.people(people, 1602);
+
+  return throwing(stage);
+}
+const CONE8 = new THREE.ConeGeometry(0.5, 1, 7).translate(0, 0.5, 0);
+
+const THROWERS = 5;
+/** Across the road stars fly from a row of ninjas to a row of targets, away from the road. */
+function throwing(stage: JadeStage): Move {
+  const { low, dusk } = stage.o;
+  const at = yard(stage, 'range');
+  const set = kits(stage);
+  const people: Person[] = [];
+  const lanes = Array.from({ length: THROWERS }, (_, i) => -14 + i * 7);
+  const FROM = 9;
+  const TO = -13;
+  set.in(at, at.ry, () => {
+    const { k, g } = set;
+    for (const x of lanes) {
+      target(k, x, 0, TO, 0);
+      people.push({ ...at.at(x, FROM), ry: at.turn(Math.PI), wears: 'ninja', shirt: '#262a35' });
+      // those that hit
+      for (let i = 0; i < 3; i++) star(k, x + Math.cos(i * 2.2 + x) * 0.35, 1.5 + Math.sin(i * 2.2 + x) * 0.35, TO + 0.16, 0.24);
+    }
+    for (let i = 0; i < 3; i++) {
+      k.push(-22 + i * 1.2, 0, FROM - 2 - i * 5, Math.PI / 2);
+      banner(k, 4.8, i % 2 ? '#a8322a' : '#262a35');
+      k.pop();
+    }
+    for (const s of [-1, 1]) {
+      k.add(LOG, LOGS[0], { x: s * 19, y: -0.5, z: FROM + 1, sx: 0.24, sy: 3, sz: 0.24 });
+      paperLantern(k, g, dusk, s * 19, 2.9, FROM + 1.3, 0.9);
+    }
+    for (let x = -18; x < 18; x += 3) k.add(LOG, LOGS[1], { x, y: 0.25, z: FROM - 1.2, rz: -Math.PI / 2, sx: 0.24, sy: 3, sz: 0.24 });
+  });
+  people.push({ ...at.at(18.4, 5), ry: at.turn(-2), wears: 'retainer', shirt: '#4a4038' });
+  set.done();
+  stage.people(people, 1612);
+
+  const one = new Kit();
+  star(one, 0, 0, 0, 0.42);
+  const stars = moves(new THREE.InstancedMesh(one.build(stage.solid)!.geometry, stage.solid, THROWERS));
+  stars.frustumCulled = false;
+  stage.group.add(stars);
+  const [m, q, e, s] = [new THREE.Matrix4(), new THREE.Quaternion(), new THREE.Euler(0, 0, 0, 'YXZ'), new THREE.Vector3()];
+  const p = new THREE.Vector3();
+  const fly = (t: number) => {
+    lanes.forEach((x, i) => {
+      // each throws in turn
+      const u = ((t * 0.75 + i * 0.37) % 1) / 0.42;
+      const spot = at.at(x, FROM - 0.6 + (TO + 0.3 - FROM + 0.6) * Math.min(1, u), 1.1 + Math.sin(Math.min(1, u) * Math.PI) * 0.7 + Math.min(1, u) * 0.4);
+      const size = u < 1 ? 1 : 0;
+      stars.setMatrixAt(i, m.compose(p.set(spot.x, spot.y, spot.z), q.setFromEuler(e.set(Math.PI / 2 - 0.2, at.ry, t * 24)), s.setScalar(size)));
+    });
+    stars.instanceMatrix.needsUpdate = true;
+  };
+  fly(0);
+  return (time, x, z) => {
+    stars.visible = !low && Math.hypot(at.x - x, at.z - z) < 200;
+    if (stars.visible) fly(time);
+  };
+}
+
+/** a throwing star, flat in x and y */
+function star(k: Kit, x: number, y: number, z: number, size: number, color: Col = '#aeb8c0') {
+  for (let i = 0; i < 4; i++) k.add(CONE4, color, { x: x + Math.sin((i * Math.PI) / 2) * size * 0.1, y: y + Math.cos((i * Math.PI) / 2) * size * 0.1, z, rz: (-i * Math.PI) / 2, sx: size * 0.32, sy: size * 0.5, sz: 0.03 });
+}

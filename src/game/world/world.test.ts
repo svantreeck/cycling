@@ -100,7 +100,7 @@ describe('the roads of the world', () => {
   });
 
   it('is gentle between them', () => {
-    for (const id of ['lakeToMountain', 'mountainToValley', 'valleyToLake', 'lakeToValley'] as const) for (const g of roads[id].route.grades) expect(Math.abs(g), id).toBeLessThan(4);
+    for (const id of ['lakeToMountain', 'mountainToValley', 'valleyToLake', 'lakeToValley', 'lakeToJade', 'jadeToLake'] as const) for (const g of roads[id].route.grades) expect(Math.abs(g), id).toBeLessThan(4);
   });
 
   it('has no way off or on in the middle of a climb or a sprint', () => {
@@ -116,6 +116,7 @@ describe('a trip', () => {
     expect(rounds(trip('town'))).toEqual(['lake']);
     expect(rounds(trip('mountain'))).toEqual(['mountain']);
     expect(rounds(trip('valley'))).toEqual(['valley']);
+    expect(rounds(trip('jade'))).toEqual(['jade']);
     expect(rounds(trip('hills'), 30_000)).toEqual(['lake', 'hills', 'lake', 'hills']);
   });
 
@@ -142,12 +143,12 @@ describe('a trip', () => {
     expect(Math.hypot(routeAt(r, -100).x - routeAt(roads.lake.route, -100).x)).toBeLessThan(0.1);
   });
 
-  it('can visit all four lands in one go', () => {
-    // stay by the lake at the hills' road, up to the mountain, down to the valley, back to the lake
-    const t = [1, 2, 3].reduce(switchTurn, trip('town'));
-    expect(rounds(t).slice(0, 7)).toEqual(['lake', 'lakeToMountain', 'mountain', 'mountainToValley', 'valley', 'valleyToLake', 'lake']);
+  it('can visit all five lands in one go', () => {
+    // stay by the lake at the hills' road, over to Jadewater and back, up to the mountain, down to the valley, back to the lake
+    const t = [1, 2, 3, 4, 5].reduce(switchTurn, trip('town'));
+    expect(rounds(t).slice(0, 11)).toEqual(['lake', 'lakeToJade', 'jade', 'jadeToLake', 'lake', 'lakeToMountain', 'mountain', 'mountainToValley', 'valley', 'valleyToLake', 'lake']);
     const r = tripRoute(t);
-    const town = r.turns.find((x) => x.nth > 3 && x.exit.to === 'hills')!;
+    const town = r.turns.find((x) => x.nth > 5 && x.exit.to === 'hills')!;
     const hills = tripRoute(switchTurn(t, town.nth));
     expect(legAt(hills, town.at + 10)).toMatchObject({ road: 'hills', round: 'hills' });
   });
@@ -168,7 +169,7 @@ describe('a trip', () => {
     expect(hills.laps![0]).toMatchObject({ startM: 0, id: roads.hills.route.lap.id });
     expect(hills.laps![0].endM).toBeCloseTo(roundFacts('hills').lengthM, 0);
     // up the mountain halfway round: no lap of the lake
-    const away = tripRoute(trip('town', 1));
+    const away = tripRoute(trip('town', 2));
     expect(away.laps![0].id).toBe(roads.mountain.route.lap.id);
   });
 

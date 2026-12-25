@@ -1,7 +1,7 @@
 import { FIRST_SPIN, RAMP_TEST, WORKOUTS, challengeById, isRetired, isTest, roman, totalDurationSec, type Challenge, type Step, type WorkoutCategory } from './challenges';
 import { coachInsights, isCadenceInsight, rideFeel, TIRED_FORM, type Insight } from './insights';
 import type { RideMetrics } from './rideMetrics';
-import { getRoute, routeName, segmentsOf, type LandId, type RouteId } from './routes';
+import { getRoute, routeName, segmentsOf, type SoloId, type RouteId } from './routes';
 import type { SegmentKind } from './segments';
 import { worldId } from './world/roads';
 import { ZONES } from './zones';
@@ -169,7 +169,7 @@ export interface Suggestion {
 }
 
 export interface FreeRide {
-  routeId: LandId;
+  routeId: SoloId;
   /** it comes before the workout today */
   leads: boolean;
   text: string;
@@ -441,8 +441,8 @@ export function coachNotes(p: CoachProfile, now = Date.now()): Insight[] {
 const SPIN_UPS = 'wk-z2-cadence';
 
 /** the route with the long climb, and the flattest */
-const MOUNTAIN: LandId = 'emberwood';
-const FLATS: LandId = 'valley';
+const MOUNTAIN: SoloId = 'emberwood';
+const FLATS: SoloId = 'valley';
 /** there's time to warm up, climb the mountain and roll home with this long (min) */
 const MOUNTAIN_MIN = 60;
 /** the first few rides are for finding your feet */

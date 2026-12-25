@@ -6,7 +6,7 @@
  * the modeled ground, so they can never rise through the road.
  */
 import * as THREE from 'three/webgpu';
-import { facingAt, ROUTE_DEFS, routeAt, type LandId, type Route } from '../game/routes';
+import { facingAt, LAND_DEFS, routeAt, type LandId, type Route } from '../game/routes';
 import { isTrip, roadAt } from '../game/world/trip';
 import { worldRoads } from '../game/world/roads';
 import type { CameraMode, SkyTheme } from '../settings';
@@ -273,7 +273,7 @@ export class World {
       if (!low) place.buildMeadow();
       yield;
     }
-    this.show(buildHorizon(CHARACTER[this.home].horizon, terrain, ROUTE_DEFS[this.home].scenery.hills, t.far, rng(99)));
+    this.show(buildHorizon(CHARACTER[this.home].horizon, terrain, LAND_DEFS[this.home].scenery.hills, t.far, rng(99)));
     for (const [i, { place }] of this.places.entries()) {
       progress(0.7 + (0.2 * i) / this.places.length, 'Adding the landmarks');
       yield;
@@ -504,6 +504,7 @@ export class World {
     const { route, terrain } = this;
     const own = terrain.water(x, z)?.level ?? null;
     if (isTrip(route) && ['valley', 'valleyToLake'].includes(roadAt(route, d).road)) return own ?? terrain.lake!.level;
+    if (isTrip(route) && roadAt(route, d).road === 'jade') return terrain.jade!.level;
     return terrain.lake?.level ?? own;
   }
 

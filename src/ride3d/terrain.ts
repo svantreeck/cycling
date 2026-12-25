@@ -5,8 +5,9 @@
  * mountains a kilometer away. Far from the road, the base height blends the heights of the nearby road (so the
  * middle of a loop doesn't jump between a summit on one side and a valley on the other).
  */
-import { ROUTE_DEFS, routeAt, type LandId, type Route } from '../game/routes';
+import { LAND_DEFS, routeAt, type LandId, type Route } from '../game/routes';
 import { emberFor, type EmberLand } from './ember/land';
+import { jadeFor, type JadeLand } from './jade/land';
 import { FALLS_HALF_M, lakeFor, type LakeLand } from './lake/land';
 import { moraineFor, type Moraine } from './moraine';
 import { Near } from './near';
@@ -111,7 +112,9 @@ export interface Nearest {
 }
 
 /** the lands in the order their shares of the ground are kept in */
-export const LANDS: LandId[] = ['lake', 'emberwood', 'valley', 'rolling'];
+export const LANDS: LandId[] = ['lake', 'emberwood', 'valley', 'rolling', 'jade'];
+/** a picture has room for this many of their shares: the last land has what's left */
+const IN_PICTURE = 4;
 
 export class Terrain {
   readonly minX: number;
@@ -148,6 +151,8 @@ export class Terrain {
   readonly lake: LakeLand | null;
   /** the mountain it goes over, if it's Emberwood's */
   readonly ember: EmberLand | null;
+  /** the river and the level ground there is, if it's Jadewater */
+  readonly jade: JadeLand | null;
   /** the hills a glacier left round it, if it's Hollowbrook */
   readonly moraine: Moraine | null;
   /** where the road goes over water on a bridge, by distance along the road */
@@ -261,6 +266,8 @@ export class Terrain {
     const ember = one(emberFor);
     this.lake = lake?.it ?? null;
     this.ember = ember?.it ?? null;
+    const jade = one(jadeFor);
+    this.jade = jade?.it ?? null;
     this.moraine = one(moraineFor)?.it ?? null;
     if (lake) this.spans.push({ on: lake.on, span: [lake.it.fallsD - FALLS_HALF_M - FALLS_BANK_M, lake.it.fallsD + FALLS_HALF_M + FALLS_BANK_M] });
     this.rail = one(railFor)?.it ?? null;
@@ -276,7 +283,11 @@ export class Terrain {
     }
     const river = one(riverFor);
     this.river = river?.it ?? null;
-    const over = [...(river?.it.crossings.map((c) => ({ d: c.d, on: c.on ?? river.on })) ?? []), ...(ember ? [{ d: ember.it.gorgeD, on: ember.on }] : [])];
+    const over = [
+      ...(river?.it.crossings.map((c) => ({ d: c.d, on: c.on ?? river.on, river: true })) ?? []),
+      ...(ember ? [{ d: ember.it.gorgeD, on: ember.on, river: false }] : []),
+      ...(jade ? [{ d: jade.it.bridgeD, on: jade.on, river: false }] : []),
+    ];
     for (const c of over) {
       const high = (d: number) => {
         const p = routeAt(c.on, d);
@@ -286,7 +297,7 @@ export class Terrain {
       while (high(a)) a -= 1;
       while (high(b)) b += 1;
       this.spans.push({ on: c.on, span: [a, b] });
-      if (c.on !== ember?.on) this.overRiver.push([a, b]);
+      if (c.river) this.overRiver.push([a, b]);
     }
     this.bridges = this.spans.map((o) => o.span);
   }
@@ -434,6 +445,7 @@ export class Terrain {
     let h = this.groundAt(x, z, road);
     if (this.lake) h = this.lake.ground(x, z, h, road);
     if (this.ember) h = this.ember.ground(x, z, h, road.dist);
+    if (this.jade) h = this.jade.ground(x, z, h, road);
     if (this.rail) h = this.railGround(this.rail, x, z, h);
     if (this.river) h = this.riverGround(this.river, x, z, h);
     h = this.terraced(x, z, h, road);
@@ -525,10 +537,14 @@ export class Terrain {
     return this.lake && out > h ? h + (out - h) * smooth(this.lake.edge(x, z) / 14) : out;
   }
 
-  /** The nearest water of the river or the lake, if it has one and it's anywhere near. */
+  /** The nearest water, if it has any and it's anywhere near. */
   water(x: number, z: number): Water | null {
-    const [a, b] = [this.river?.water(x, z), this.lake?.water(x, z)];
-    return a && b ? (a.edge < b.edge ? a : b) : (a ?? b ?? null);
+    let near: Water | null = null;
+    for (const of of [this.river, this.lake, this.jade]) {
+      const w = of?.water(x, z);
+      if (w && (!near || w.edge < near.edge)) near = w;
+    }
+    return near;
   }
 
   /** on the slope between the legs of a zigzag, where the ground is steep right beside the road */
@@ -538,7 +554,7 @@ export class Terrain {
 
   /** Should the ground here be drawn finer than the rest, for the river's banks, a zigzag, or cliffs? */
   fineAt(x: number, z: number, margin: number) {
-    if (this.lake?.isFine(x, z, margin) || this.ember?.isFine(x, z, margin)) return true;
+    if (this.lake?.isFine(x, z, margin) || this.ember?.isFine(x, z, margin) || this.jade?.isFine(x, z, margin)) return true;
     if (!this.river) return false;
     const w = this.river.water(x, z);
     return !!w && (w.edge < FINE_EDGE_M + margin || this.river.bridgeDist(x, z) < FINE_BRIDGE_M + margin);
@@ -558,20 +574,23 @@ export class Terrain {
     return LANDS.map((_, l) => (f[k + l] * (1 - tx) + f[k + n + l] * tx) * (1 - tz) + (f[below + l] * (1 - tx) + f[below + n + l] * tx) * tz);
   }
 
-  /** The same everywhere, as a picture with a byte for each land's share, and the ground it lies over: where it begins, and how far it goes (m). */
+  /** The same everywhere, as a picture with a byte for each land's share, but for the last one's, and the ground it lies over: where it begins, and how far it goes (m). */
   sharesPicture() {
     const f = this.coarseShares!;
-    const data = Uint8Array.from(f, (s) => Math.round(s * 255));
+    const spots = this.cw * this.ch;
+    const data = new Uint8Array(spots * IN_PICTURE);
+    for (let k = 0; k < spots; k++) for (let l = 0; l < IN_PICTURE; l++) data[k * IN_PICTURE + l] = Math.round(f[k * LANDS.length + l] * 255);
     return { data, wide: this.cw, tall: this.ch, from: [this.minX - COARSE / 2, this.minZ - COARSE / 2] as [number, number], size: [this.cw * COARSE, this.ch * COARSE] as [number, number] };
   }
 
   /** What its hills are like: how high right here, and how high in this whole land, and how much a glacier's drumlins count. */
   private characterAt(x: number, z: number) {
-    if (!this.coarseShares) return { hills: this.ember?.hills(x, z) ?? this.moraine?.hills ?? 1, size: this.route.def.scenery.hills, glacial: this.moraine ? 1 : 0 };
-    const [lake, ember, valley, rolling] = this.sharesAt(x, z);
+    if (!this.coarseShares) return { hills: (this.ember ?? this.jade)?.hills(x, z) ?? this.moraine?.hills ?? 1, size: this.route.def.scenery.hills, glacial: this.moraine ? 1 : 0 };
+    const shares = this.sharesAt(x, z);
+    const [lake, ember, valley, rolling, jade] = shares;
     return {
-      hills: lake + valley + (ember > 0.01 ? ember * (this.ember?.hills(x, z) ?? 1) : ember) + rolling * (this.moraine?.hills ?? 1),
-      size: LANDS.reduce((sum, l, i) => sum + [lake, ember, valley, rolling][i] * ROUTE_DEFS[l].scenery.hills, 0),
+      hills: lake + valley + (ember > 0.01 ? ember * (this.ember?.hills(x, z) ?? 1) : ember) + rolling * (this.moraine?.hills ?? 1) + (jade > 0.01 ? jade * (this.jade?.hills(x, z) ?? 1) : jade),
+      size: LANDS.reduce((sum, l, i) => sum + shares[i] * LAND_DEFS[l].scenery.hills, 0),
       glacial: this.moraine && rolling > 0.02 ? rolling : 0,
     };
   }
@@ -644,7 +663,7 @@ export class Terrain {
 
   /** Is it on the paving of a town? */
   paved(x: number, z: number) {
-    return this.lake?.town(x, z) === 0;
+    return this.lake?.town(x, z) === 0 || !!this.jade?.paved(x, z);
   }
   /** Is this spot nearer this road than any other? Always, but for the world's (worldTerrain.ts). */
   mine(_x: number, _z: number) {
@@ -699,7 +718,7 @@ export function* gridInSteps(t: Terrain, step: number): Steps<TerrainGrid> {
     }
   }
   const grid: TerrainGrid = { minX: t.minX, minZ: t.minZ, step, cols, rows, heights, dists, fine: new Map() };
-  if (!t.river && !t.lake && !t.ember) return grid;
+  if (!t.river && !t.lake && !t.ember && !t.jade) return grid;
   const isFine = new Set<number>();
   for (let j = 0; j < rows - 1; j++) {
     yield;

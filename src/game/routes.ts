@@ -11,6 +11,7 @@
  */
 
 import { EMBER_AT, EMBER_LINE, emberDescent, emberGrade } from './emberLoop';
+import { JADE_DEF } from './jadeLoop';
 import { BIGGEST, rollerGrade } from './rollers';
 import { LAKE_AT, LAKE_LINE, lakeDescent, lakeGrade } from './lakeLoop';
 import { resample, type RoadLine } from './roadLine';
@@ -19,10 +20,12 @@ import type { Segment, SegmentKind } from './segments';
 /** the road's points are this far apart, unless a route has corners too tight for it (m) */
 const STEP_M = 5;
 
-/** the lands there are, each with scenery of its own */
-export type LandId = 'valley' | 'rolling' | 'emberwood' | 'lake';
+/** the lands that have a route of their own */
+export type SoloId = 'valley' | 'rolling' | 'emberwood' | 'lake';
+/** the lands there are, each with scenery of its own: Jadewater is only in the world */
+export type LandId = SoloId | 'jade';
 /** what can be ridden: a loop round one of them, or all of them joined up (game/world) */
-export type RouteId = LandId | 'world';
+export type RouteId = SoloId | 'world';
 
 /** `timesAs`: the name its saved times are filed under, for one that has been renamed since */
 type SegmentDef = Omit<Segment, 'id'> & { timesAs?: string };
@@ -87,7 +90,7 @@ export interface Route {
   ascentM: number;
 }
 
-export const ROUTE_DEFS: Record<LandId, RouteDef> = {
+export const ROUTE_DEFS: Record<SoloId, RouteDef> = {
   valley: {
     id: 'valley',
     name: 'Willow Valley Flats',
@@ -177,14 +180,16 @@ export const ROUTE_DEFS: Record<LandId, RouteDef> = {
 };
 
 /** in the order they're offered: the easiest first */
-export const ROUTE_IDS = Object.keys(ROUTE_DEFS) as LandId[];
+export const ROUTE_IDS = Object.keys(ROUTE_DEFS) as SoloId[];
+/** every land's road */
+export const LAND_DEFS: Record<LandId, RouteDef> = { ...ROUTE_DEFS, jade: JADE_DEF };
 export const DEFAULT_ROUTE: RouteId = 'valley';
-export const isLandId = (x: unknown): x is LandId => typeof x === 'string' && x in ROUTE_DEFS;
-export const isRouteId = (x: unknown): x is RouteId => x === 'world' || isLandId(x);
+export const isSoloId = (x: unknown): x is SoloId => typeof x === 'string' && x in ROUTE_DEFS;
+export const isRouteId = (x: unknown): x is RouteId => x === 'world' || isSoloId(x);
 
 /** Build a route's path and elevation. Cached: routes never change. */
-const cache = new Map<LandId, Route>();
-export function getRoute(id: LandId): Route {
+const cache = new Map<SoloId, Route>();
+export function getRoute(id: SoloId): Route {
   let r = cache.get(id);
   if (!r) cache.set(id, (r = buildRoute(ROUTE_DEFS[id])));
   return r;
@@ -267,7 +272,7 @@ export function buildRoute(def: RouteDef): Route {
 
   return {
     def,
-    id: def.id,
+    id: def.id === 'jade' ? 'world' : def.id,
     land: def.id,
     name: def.name,
     region: def.region,

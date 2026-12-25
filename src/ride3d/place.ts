@@ -6,6 +6,7 @@ import * as THREE from 'three/webgpu';
 import { lapPos, routeAt, segmentsOf, type Route } from '../game/routes';
 import { SEGMENT_KINDS } from '../game/segments';
 import { WOODS_AT } from './ember/land';
+import { BAMBOO_AT } from './jade/land';
 import { onPath, type DoorPath } from './pathPlan';
 import { buildPaths, pathsFor } from './paths';
 import { Stage, type StageBase } from './stage';
@@ -15,6 +16,7 @@ import { Landmarks } from './landmarks';
 import { BOATHOUSE_R, planBoathouses, type Boathouse } from './lake/boathouses';
 import { crosswalksOf, onCrosswalk, stripes } from './lake/crosswalks';
 import { LakeScene } from './lake/scene';
+import { JadeScene } from './jade/scene';
 import { CHARACTER, evergreen, LEAVES_TO, snowiness, treeHeight, treeShare, type SceneLook } from './looks';
 import { rng } from './kit';
 import { scatteredStones } from './rocks';
@@ -35,7 +37,7 @@ import { gatesFor, Signs } from './signs';
 import { SNOW } from './snowline';
 import type { Steps } from './steps';
 import { DIP_FULL_M, gridHeightAt, type Terrain, type TerrainGrid } from './terrain';
-import { canopy, Forest, isEvergreen, pickWood, Thicket, WOODS, type TreeSpec } from './trees';
+import { canopy, Forest, isEvergreen, JADE_WOODS, pickWood, Thicket, WOODS, type TreeSpec } from './trees';
 import type { Wind } from './wind';
 
 export const ROAD_HALF = 3.5;
@@ -130,6 +132,7 @@ export class Place {
   private fields: Field[] = [];
   private farmland!: Farmland;
   private emberScene?: EmberScene;
+  private jadeScene?: JadeScene;
   /** from the road to the doors beside it */
   private pathStage?: Stage<StageBase>;
   private paths: DoorPath[] = [];
@@ -174,7 +177,7 @@ export class Place {
       yield;
     }
 
-    const { river, lake, ember } = terrain;
+    const { river, lake, ember, jade } = terrain;
     const ground = (x: number, z: number) => gridHeightAt(grid, x, z);
     if (river) {
       this.riverScene = new RiverScene({ route, terrain, river, plan, riverside: this.riverside, dusk, low, reflections, ground });
@@ -193,6 +196,12 @@ export class Place {
       show(this.emberScene.group);
       yield;
     }
+    if (jade) {
+      this.jadeScene = new JadeScene({ route, terrain, jade, dusk, low, reflections, ground });
+      yield* this.jadeScene.build();
+      show(this.jadeScene.group);
+      yield;
+    }
   }
 
   /** what moves by itself, too often to be recorded with the rest */
@@ -208,7 +217,7 @@ export class Place {
   settle() {
     this.movers = [];
     const ball = new THREE.Sphere();
-    for (const o of [this.landmarks, this.roadside, this.farmland, this.pathStage, this.railway, this.riverScene, this.lakeScene, this.emberScene])
+    for (const o of [this.landmarks, this.roadside, this.farmland, this.pathStage, this.railway, this.riverScene, this.lakeScene, this.emberScene, this.jadeScene])
       o?.group.traverse((x) => {
         const m = x as THREE.Mesh;
         if (!m.isMesh || m.children.length || m.material instanceof THREE.Material === false || (m.material as THREE.Material).userData.water) return;
@@ -240,6 +249,7 @@ export class Place {
     this.farmland.update(x, z);
     this.lakeScene?.update(time, x, z);
     this.emberScene?.update(time, x, z);
+    this.jadeScene?.update(time, x, z);
   }
 
   /** What depends on where the camera is; `level` is the height of water that mirrors the trees, if any, and `hazeM` how far off the haze hides them. */
@@ -256,6 +266,7 @@ export class Place {
     this.pathStage?.setLow();
     this.lakeScene?.setLow();
     this.emberScene?.setLow();
+    this.jadeScene?.setLow();
   }
   showMeadow(on: boolean) {
     if (this.meadow) this.meadow.group.visible = on;
@@ -270,6 +281,7 @@ export class Place {
     this.pathStage?.dispose();
     this.lakeScene?.dispose();
     this.emberScene?.dispose();
+    this.jadeScene?.dispose();
   }
 
   /** world position `l` meters to the right of the road at distance d, `up` above the road surface */
@@ -490,7 +502,7 @@ export class Place {
       // nor on the pavement between two roads
       const mid = this.side(d, 0);
       if (Math.abs(l) < ROAD_HALF + PAVED_M && tr.offOthers(p.x, p.z) < Math.min(ROAD_HALF + PAVED_M, tr.offOthers(mid.x, mid.z))) return null;
-      if (tr.lake?.noGrass(p.x, p.z) || tr.ember?.isKept(p.x, p.z) || tr.taken(p.x, p.z) || onPath(this.paths, p.x, p.z)) return null;
+      if (tr.lake?.noGrass(p.x, p.z) || tr.ember?.isKept(p.x, p.z) || tr.jade?.isKept(p.x, p.z) || tr.taken(p.x, p.z) || onPath(this.paths, p.x, p.z)) return null;
       if (blocked(this.standing.at(p.x, p.z), p.x, p.z) || (tr.rail?.nearest(p.x, p.z)?.dist ?? Infinity) < 9) return null;
       if ((tr.water(p.x, p.z)?.edge ?? Infinity) < 2.2) return null;
       // on the shoulder, or the ground where that's higher
@@ -549,7 +561,7 @@ export class Place {
     if ((tr.rail?.nearest(x, z)?.dist ?? Infinity) < 12 + margin || (tr.water(x, z)?.edge ?? Infinity) < 2.5 + margin) return false;
     if (tr.river && tr.river.bridgeDist(x, z) < 26) return false;
     if (tr.lake && (tr.lake.noGrass(x, z) || tr.lake.town(x, z) < 14 || tr.lake.isResort(x, z, 10))) return false;
-    if (tr.ember?.isKept(x, z, 6 + margin) || onPath(this.paths, x, z, margin) || this.onBridge(d, 14)) return false;
+    if ((tr.ember ?? tr.jade)?.isKept(x, z, 6 + margin) || onPath(this.paths, x, z, margin) || this.onBridge(d, 14)) return false;
     // not on the edge of a steep bank
     return Math.abs(tr.vergeAt(d, l) - tr.vergeAt(d, l + Math.sign(l) * 2)) < 1.1;
   }
@@ -559,13 +571,13 @@ export class Place {
     const { terrain: tr, route: r } = this.o;
     const { x, z } = this.side(d, l);
     // on a loop, or round a bend, it may be nearer another stretch of the road
-    if (tr.nearest(x, z).dist < Math.abs(l) - 1.5 || tr.isZigzag(x, z) || (this.alpine && this.zoneAt(d))) return false;
+    if ((tr.jade && !tr.jade.isFarmed(d)) || tr.nearest(x, z).dist < Math.abs(l) - 1.5 || tr.isZigzag(x, z) || (this.alpine && this.zoneAt(d))) return false;
     if (this.boathouses.some((b) => Math.hypot(b.x - x, b.z - z) < BOATHOUSE_R + 3) || onPath(this.paths, x, z, 1)) return false;
     if (blocked(this.standing.at(x, z), x, z, 3) || tr.taken(x, z, 4) || sceneryOf(r).avenues.some(([a, b]) => d > a - 20 && d < b + 20)) return false;
     if ((tr.rail?.nearest(x, z)?.dist ?? Infinity) < 13 || (tr.water(x, z)?.edge ?? Infinity) < 6) return false;
     if (tr.river && tr.river.bridgeDist(x, z) < 40) return false;
     if (tr.lake && (tr.lake.noGrass(x, z) || tr.lake.town(x, z) < 20 || tr.lake.isResort(x, z, 14))) return false;
-    if (tr.ember?.isKept(x, z, 8) || this.onBridge(d, 20)) return false;
+    if ((tr.ember ?? tr.jade)?.isKept(x, z, 8) || this.onBridge(d, 20)) return false;
     const [y, out, on] = [tr.heightAt(x, z), this.side(d, l + Math.sign(l) * 5), this.side(d + 5, l)];
     return Math.abs(tr.heightAt(out.x, out.z) - y) < 1.1 && Math.abs(tr.heightAt(on.x, on.z) - y) < 0.9;
   }
@@ -579,8 +591,9 @@ export class Place {
     const tr = this.o.terrain;
     const rand = rng(42);
     // a long lap needs more
-    const N = Math.round((this.o.low ? 2800 : 6400) * (tr.ember ? 1.35 : 1) * this.share);
+    const N = Math.round((this.o.low ? 2800 : 6400) * (tr.ember ? 1.35 : tr.jade ? 1.2 : 1) * this.share);
     const woods = WOODS[r.land];
+    const woodsAt = (d: number) => (tr.jade ? JADE_WOODS[tr.jade.part(d)] : woods);
     const evergreens = woods.filter((w) => isEvergreen(w.kind));
     const snow = new THREE.Color(SNOW);
     const trees: TreeSpec[] = [];
@@ -589,10 +602,10 @@ export class Place {
       const { x, z } = this.side(d, l);
       thicket.add(x, z, POPLAR_R, false);
     }
-    const plant = (d: number, l: number, wood = pickWood(woods, rand())) => {
+    const plant = (d: number, l: number, wood = pickWood(woodsAt(d), rand())) => {
       if (hidesLandmark(r, this.o.plan, d, l)) return;
       const { x, z } = this.side(d, l);
-      if ((tr.lake ?? tr.ember)?.noTrees(x, z, rand())) return;
+      if ((tr.lake ?? tr.ember ?? tr.jade)?.noTrees(x, z, rand())) return;
       if (!tr.mine(x, z) || tr.taken(x, z, 6)) return;
       const y = tr.heightAt(x, z);
       const up = this.alpine ? this.climbed(y) : 0;
@@ -613,7 +626,7 @@ export class Place {
         if (water.edge < 5 || (road + water.edge < 115 && road < 105 && rand() < 0.88)) return;
         if (tr.river && tr.river.bridgeDist(x, z) < 45) return;
       }
-      let h = (5 + rand() * 9) * treeHeight(up);
+      let h = (wood.kind === 'bamboo' ? 8.5 + rand() * 6 : 5 + rand() * 9) * treeHeight(up);
       const girth = 0.9 + rand() * 0.25;
       const pointed = isEvergreen(wood.kind);
       // smaller beside a tree of the other sort, or not here at all
@@ -636,8 +649,16 @@ export class Place {
         plant(a + rand() * (b - a), (rand() < 0.5 ? -1 : 1) * (9 + rand() ** 1.5 * 75));
       }
     }
+    // the bamboo stands close, right up to the road
+    if (tr.jade) {
+      const n = N * 0.24;
+      for (let tries = 0; trees.length < n && tries < n * 4; tries++) {
+        if (tries % 100 === 0) yield;
+        plant(BAMBOO_AT[0] + rand() * (BAMBOO_AT[1] - BAMBOO_AT[0]), (rand() < 0.5 ? -1 : 1) * (6 + rand() ** 1.5 * 70));
+      }
+    }
     // half stand anywhere, thinning out away from the road; the rest grow in groves near it, between the landmarks
-    for (let tries = 0; trees.length < N * (tr.ember ? 0.68 : 0.5) && tries < N * 2; tries++) {
+    for (let tries = 0; trees.length < N * (tr.ember ? 0.68 : tr.jade ? 0.62 : 0.5) && tries < N * 2; tries++) {
       if (tries % 100 === 0) yield;
       plant(rand() * r.lengthM, (rand() < 0.5 ? -1 : 1) * (9 + rand() ** 1.6 * 320));
     }
@@ -648,7 +669,7 @@ export class Place {
       const l = side * (16 + rand() ** 1.4 * 110);
       const size = 8 + rand() * 18;
       // mostly one kind of tree to a grove
-      const main = pickWood(woods, rand());
+      const main = pickWood(woodsAt(d), rand());
       for (let n = 4 + Math.floor(rand() * 9); n > 0 && trees.length < N; n--) {
         const a = rand() * Math.PI * 2;
         const out = Math.sqrt(rand()) * size;
@@ -700,7 +721,7 @@ export class Place {
       q.setFromEuler(new THREE.Euler(rand() * 3, rand() * 3, rand() * 3));
       if ((tr.rail?.nearest(p.x, p.z)?.dist ?? Infinity) < 11 + s) continue;
       if ((tr.water(p.x, p.z)?.edge ?? Infinity) < s) continue;
-      if (tr.ember?.isKept(p.x, p.z, s) || onPath(this.paths, p.x, p.z, s) || inField(this.fields, d, l, s)) continue;
+      if ((tr.ember ?? tr.jade)?.isKept(p.x, p.z, s) || onPath(this.paths, p.x, p.z, s) || inField(this.fields, d, l, s)) continue;
       if (tr.lake && (tr.lake.town(p.x, p.z) < 6 || tr.lake.isResort(p.x, p.z, 6))) continue;
       const y = tr.heightAt(p.x, p.z);
       m.compose(new THREE.Vector3(p.x, y, p.z), q, new THREE.Vector3(s, s * 0.7, s));

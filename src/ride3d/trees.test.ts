@@ -116,6 +116,6 @@ describe.each(ROUTE_IDS)('%s woods', (id) => {
       const got = Array.from({ length: 1000 }, (_, i) => pickWood(woods, i / 1000)).filter((x) => x === w).length;
       expect(Math.abs(got - w.share * 10)).toBeLessThanOrEqual(1);
     }
-    expect(woods.map((w) => w.kind).sort()).toEqual([...TREE_KINDS].sort());
+    expect(woods.map((w) => w.kind).sort()).toEqual(TREE_KINDS.filter((k) => k !== 'bamboo').sort());
   });
 });

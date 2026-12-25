@@ -4,6 +4,7 @@ import { routeAt, type Route } from '../game/routes';
 import { lit, type Facing } from './coverings';
 import { BLOB, BOX, CONE4, CONE8, cyl, CYL12, CYL8, DOME, Kit, LEAFY, pick, PRISM, rng, shade, SLAB, type Col } from './kit';
 import { Folk } from './folk';
+import { DARK_WOOD, gardenPine, paperLantern, stoneLantern } from './jade/parts';
 import { rowingBoat, netPile } from './lake/boats';
 import { asLight } from './lights';
 import { LOCALS_SEEN, LOCAL_SIZE } from './locals';
@@ -229,6 +230,26 @@ function rough(line: Line, outline: [number, number][], step: number, by: number
 }
 
 const RUNS: Record<Run['kind'], (k: Kit, line: Line) => void> = {
+  /** split bamboo tied to rails with black cord */
+  bambooFence(k, line) {
+    const { at, rand, heading, low } = line;
+    const greens = ['#c9b566', '#b8aa58', '#d6c47c', '#a9a653'];
+    const ds = every(line, 2);
+    ds.forEach((d, i) => {
+      const p = at(d);
+      k.add(POST, '#8f7a45', { x: p.x, y: p.y - 0.35, z: p.z, sx: 0.15, sy: 1.6, sz: 0.15 });
+      if (!i) return;
+      for (const up of [0.22, 0.98]) k.tube(LOG, '#a89550', at(ds[i - 1], 0, up), at(d, 0, up), 0.08);
+      const n = low ? 4 : 9;
+      for (let j = 0; j < n; j++) {
+        const q = at(ds[i - 1] + ((j + 0.5) / n) * (d - ds[i - 1]), -0.07);
+        k.add(BOX, pick(rand, greens), { x: q.x, y: q.y + 0.02, z: q.z, ry: heading(d), sx: 0.035, sy: 1.12 + rand() * 0.06, sz: (2 / n) * 0.72 });
+      }
+      const knot = at(d, -0.09, 0.98);
+      k.add(BOX, '#26221f', { x: knot.x, y: knot.y - 0.07, z: knot.z, ry: heading(d), sx: 0.05, sy: 0.14, sz: 0.14 });
+    });
+  },
+
   /** a clipped hedgerow with dog roses in it */
   hedge(_, line) {
     const { at, rand, low, flowers } = line;
@@ -420,6 +441,51 @@ function board(k: Kit, w: number, h: number, y: number, back: Col, ink: Col, lin
 }
 
 const FINDS: Record<FindKind, (s: Scene) => void> = {
+  // ------------------------------ Jadewater
+  stoneLantern({ k, g, dusk, rand, ground }) {
+    stoneLantern(k, g, dusk, { size: 1.15 });
+    for (let i = 0; i < 6; i++) boulder(k, pick(rand, ['#a19a8c', '#8f8a80']), { x: Math.cos(i * 1.1) * 0.85, y: ground(0, 0) + 0.03, z: Math.sin(i * 1.1) * 0.7, ry: i, sx: 0.45, sy: 0.28, sz: 0.36 }, 0.4);
+  },
+  teaTable({ k, g, dusk, rand }) {
+    // a low bench in red cloth under a big paper umbrella, with the tea on a tray
+    k.add(BOX, DARK_WOOD, { y: -0.3, sx: 2.1, sy: 0.72, sz: 0.9 });
+    k.add(BOX, '#c8382c', { y: 0.42, sx: 2.3, sy: 0.06, sz: 1.05 });
+    k.add(BOX, '#26221f', { x: 0.3, y: 0.48, sx: 0.7, sy: 0.04, sz: 0.5 });
+    k.add(BLOB, '#3f7f6d', { x: 0.42, y: 0.62, sx: 0.28, sy: 0.24, sz: 0.24 });
+    for (const x of [0.12, 0.22]) k.add(cyl(8, 0.6), '#f1ead8', { x, y: 0.52, z: x - 0.1, sx: 0.12, sy: 0.1, sz: 0.12 });
+    k.add(POST, DARK_WOOD, { x: -1.35, y: -0.3, z: -0.4, sx: 0.09, sy: 2.95, sz: 0.09 });
+    k.add(cyl(14, 0.04), (_x, _y, z) => (z > -0.12 && z < 0.12 ? '#f3ead6' : '#c8382c'), { x: -1.35, y: 2.3, z: -0.4, sx: 3.1, sy: 0.6, sz: 3.1 });
+    paperLantern(k, g, dusk, 1.1, 1.5, -0.3, 0.6);
+    k.tube(LOG, DARK_WOOD, new THREE.Vector3(1.1, -0.3, -0.45), new THREE.Vector3(1.1, 1.62, -0.45), 0.07);
+    k.add(SLAB, DARK_WOOD, { x: 1.1, y: 1.55, z: -0.36, sx: 0.06, sy: 0.06, sz: 0.3 });
+    k.add(CONE8, pick(rand, ['#dcb95f', '#e6c876']), { x: -0.6, y: 0.48, sx: 0.62, sy: 0.24, sz: 0.62 });
+  },
+  bonsai({ k, rand }) {
+    // three of them on a shelf
+    for (const [x, y, w] of [[-0.85, 0.5, 1.1], [0.3, 0.85, 1.1]]) {
+      k.add(SLAB, '#8a6a4a', { x, y, sx: w, sy: 0.08, sz: 0.7 });
+      for (const e of [-1, 1]) k.add(BOX, '#6b4a33', { x: x + e * w * 0.42, y: -0.3, sx: 0.09, sy: y + 0.3, sz: 0.6 });
+    }
+    for (const [x, y, s] of [[-1.05, 0.54, 0.9], [-0.55, 0.54, 0.7], [0.3, 0.89, 1.15]]) {
+      k.add(cyl(4, 0.66), pick(rand, ['#3f6f8a', '#8a4a34', '#4f7a5a']), { x, y, ry: Math.PI / 4, sx: 0.52 * s, sy: 0.17 * s, sz: 0.4 * s });
+      gardenPine(k, rand, x, y + 0.13 * s, 0, s);
+    }
+  },
+  riceSacks({ k, rand }) {
+    // straw sacks piled up, tied with cord
+    for (const [x, y, z] of [[-0.75, 0.32, 0], [0, 0.32, 0.05], [0.75, 0.32, 0], [-0.38, 0.86, 0], [0.38, 0.86, 0], [0, 1.4, 0]]) {
+      k.add(CYL12, pick(rand, ['#dcc07a', '#e6cd8c', '#cfb06a']), { x, y, z: z - 0.62, rx: Math.PI / 2, sx: 0.68, sy: 1.24, sz: 0.68 });
+      for (const e of [-0.36, 0, 0.36]) k.add(CYL12, '#a8854a', { x, y, z: z + e - 0.03, rx: Math.PI / 2, sx: 0.71, sy: 0.05, sz: 0.71 });
+    }
+  },
+  gong({ k }) {
+    for (const s of [-1, 1]) k.add(BOX, '#b8382c', { x: s * 0.95, y: -0.4, sx: 0.16, sy: 2.7, sz: 0.16 });
+    k.add(SLAB, '#b8382c', { y: 2.25, sx: 2.5, sy: 0.18, sz: 0.2 });
+    for (const s of [-1, 1]) k.add(SLAB, '#3a2a24', { x: s * 0.42, y: 1.92, sx: 0.04, sy: 0.6, sz: 0.04 });
+    k.add(CYL12, '#c99a3c', { y: 1.12, z: -0.05, rx: Math.PI / 2, sx: 1.3, sy: 0.1, sz: 1.3 });
+    k.add(CYL12, '#e2b955', { y: 1.12, z: 0.03, rx: Math.PI / 2, sx: 0.42, sy: 0.08, sz: 0.42 });
+  },
+
   // ------------------------------ Willow Valley
   churns({ k }) {
     // the stand the milk was collected from

@@ -7,20 +7,20 @@
  * Doing nothing keeps you on your loop, so the road ahead is always known, as far as anyone looks. Choosing another way
  * makes it the loop you're on from there.
  */
-import { WORLD_NAME, getRoute, type LandId, type Route, type RouteId } from '../routes';
+import { WORLD_NAME, getRoute, type Route, type RouteId, type SoloId } from '../routes';
 import type { Segment } from '../segments';
 import { worldRoads, type Exit, type LoopId, type Road, type RoadId } from './roads';
 
 /** what a rider goes round: one of the loops, or the hills with the beach and the town between their two ends */
 export type RoundId = LoopId | 'hills';
 
-export type StartId = 'town' | 'mountain' | 'valley' | 'hills';
+export type StartId = 'town' | 'mountain' | 'valley' | 'hills' | 'jade';
 export interface Start {
   name: string;
   /** what riding round from there is like, in a word or two */
   about: string;
-  /** the route by itself that's most like it */
-  land: LandId;
+  /** the route by itself that's most like it, if there is one */
+  land?: SoloId;
   road: RoadId;
   d: number;
   round: RoundId;
@@ -31,9 +31,10 @@ export const STARTS: Record<StartId, Start> = {
   mountain: { name: 'Emberpeak', about: 'Big climb', land: 'emberwood', road: 'mountain', d: 2500, round: 'mountain' },
   valley: { name: 'Willow Valley', about: 'Flat', land: 'valley', road: 'valley', d: 0, round: 'valley' },
   hills: { name: 'Hollowbrook', about: 'Rolling hills', land: 'rolling', road: 'lake', d: 0, round: 'hills' },
+  jade: { name: 'Jadewater', about: 'Flat & one hill', road: 'jade', d: 0, round: 'jade' },
 };
 export const START_IDS = Object.keys(STARTS) as StartId[];
-export const startIn = (land: LandId) => START_IDS.find((id) => STARTS[id].land === land)!;
+export const startIn = (land: SoloId) => START_IDS.find((id) => STARTS[id].land === land)!;
 export const isStartId = (x: unknown): x is StartId => typeof x === 'string' && x in STARTS;
 
 export interface Trip {
@@ -219,7 +220,7 @@ export interface Way {
   climbM: number;
 }
 /** what each round is called on a sign, and a way into it */
-export const ROUND_NAMES: Record<RoundId, string> = { lake: 'Silvermere', mountain: 'Emberpeak', valley: 'Willow Valley', hills: 'Hollowbrook' };
+export const ROUND_NAMES: Record<RoundId, string> = { lake: 'Silvermere', mountain: 'Emberpeak', valley: 'Willow Valley', hills: 'Hollowbrook', jade: 'Jadewater' };
 
 const climbing = (r: Route, from: number, to: number) => {
   let up = 0;
@@ -257,10 +258,10 @@ export function placeOf(id: RouteId): { name: string; region: string; segments: 
     return { name, region, segments, laps: [lap] };
   }
   const { roads } = worldRoads();
-  const rounds = (['lake', 'mountain', 'valley', 'hills'] as const).map((r) => ({ id: r, route: roads[r].route }));
+  const rounds = (['lake', 'mountain', 'valley', 'hills', 'jade'] as const).map((r) => ({ id: r, route: roads[r].route }));
   return {
     name: WORLD_NAME,
-    region: 'All four lands',
+    region: 'All five lands',
     segments: rounds.flatMap(({ route }) => route.segments),
     laps: rounds.map(({ id: r, route }) => ({ ...route.lap, name: `Lap: ${ROUND_NAMES[r]}`, startM: 0, endM: roundFacts(r).lengthM })),
   };

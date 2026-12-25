@@ -6,7 +6,7 @@
 import * as THREE from 'three/webgpu';
 import type { SceneLook } from './looks';
 import { extend } from './shaders';
-import { abs, attribute, cameraPosition, clamp, cross, dFdx, dFdy, diffuseColor, distance, float, min, mix, normalize, positionWorld, property, select, smoothstep, texture, turned, varying, vec2, vec3, paint, type Val } from './tsl';
+import { abs, attribute, cameraPosition, clamp, cross, dFdx, dFdy, diffuseColor, distance, dot, float, max, min, mix, normalize, positionWorld, property, select, smoothstep, texture, turned, varying, vec2, vec3, vec4, paint, type Val } from './tsl';
 
 /** the picture's side in pixels */
 const PX = 512;
@@ -169,18 +169,19 @@ function sandAt(spot: Val, lakeY: number, { near, wide, far }: Record<'near' | '
 export interface Blend {
   looks: SceneLook[];
   lowYs: number[];
-  /** a picture with a share for each land, laid over the ground from (minX, minZ), and how many meters each way it covers */
+  /** a picture with a share for each land but the last, which has the rest, laid over the ground from (minX, minZ), and how many meters each way it covers */
   shares: THREE.Texture;
   from: [number, number];
   size: [number, number];
 }
-/** how much of the ground at a place is each land's */
+/** how much of the ground at a place is each land's: the first four */
 export const sharesAt = ({ shares, from, size }: Blend, spot: Val): Val => texture(shares, spot.xz.sub(vec2(...from)).div(vec2(...size))).level(0);
 
 /** The colors and numbers of a look, one land's or a blend of several. */
 export function tones(look: SceneLook, blend: Blend | undefined, spot: Val) {
   const lands = blend && sharesAt(blend, spot).toVar();
-  const each = (of: (l: SceneLook, i: number) => Val) => blend!.looks.map((l, i) => of(l, i).mul([lands.x, lands.y, lands.z, lands.w][i])).reduce((a, b) => a.add(b));
+  const share = lands && [lands.x, lands.y, lands.z, lands.w, max(dot(lands, vec4(1)).oneMinus(), 0).toVar()];
+  const each = (of: (l: SceneLook, i: number) => Val) => blend!.looks.map((l, i) => of(l, i).mul(share![i])).reduce((a, b) => a.add(b));
   return {
     color: (key: 'grass' | 'high' | 'patch' | 'shoulder' | 'earth' | 'gravel' | 'plain') => (blend ? each((l) => paint(l[key])).toVar() : paint(look[key])),
     number: (of: (l: SceneLook, i: number) => number) => (blend ? each((l, i) => float(of(l, i))).toVar() : of(look, 0)),

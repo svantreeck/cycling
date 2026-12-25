@@ -2,12 +2,13 @@
 import type { LandId } from '../game/routes';
 import { rng } from './kit';
 
-export type RunKind = 'hedge' | 'rails' | 'drystone' | 'splitRail' | 'hydrangeas' | 'parapet' | 'snowFence';
+export type RunKind = 'hedge' | 'rails' | 'drystone' | 'splitRail' | 'bambooFence' | 'hydrangeas' | 'parapet' | 'snowFence';
 export type FindKind =
   | 'churns' | 'hayCart' | 'beehives' | 'stall' | 'flowerCart' | 'bales'
   | 'milestone' | 'cairn' | 'stile' | 'trough' | 'peat' | 'trigPoint'
   | 'pumpkins' | 'scarecrow' | 'leafPile' | 'logPile' | 'trailhead' | 'harvestCart'
   | 'shrine' | 'beachedBoat' | 'nets' | 'barrels' | 'bench' | 'mooredSign'
+  | 'stoneLantern' | 'teaTable' | 'bonsai' | 'riceSacks' | 'gong'
   | 'snowman' | 'skis' | 'sleds' | 'igloo' | 'pisteSign' | 'snowyLogs';
 
 export interface Theme {
@@ -24,6 +25,8 @@ export const THEMES: Record<LandId, Theme> = {
   emberwood: { runs: ['splitRail'], finds: ['pumpkins', 'scarecrow', 'leafPile', 'logPile', 'trailhead', 'harvestCart'] },
   // villas and vineyards
   lake: { runs: ['hydrangeas', 'parapet', 'parapet'], finds: ['shrine', 'flowerCart', 'bench', 'stall', 'barrels'] },
+  // bamboo fences, and stone lanterns by the way
+  jade: { runs: ['bambooFence', 'bambooFence', 'hydrangeas'], finds: ['stoneLantern', 'bonsai', 'stoneLantern', 'teaTable', 'stoneLantern', 'riceSacks', 'gong'] },
 };
 /** where a stretch of road is unlike the rest: Emberwood's bare mountainside, then snow; Silvermere by its harbor, and up on the cliffs */
 export type Zone = 'bare' | 'snow' | 'harbor' | 'cliffs';

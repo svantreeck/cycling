@@ -3,7 +3,7 @@ import { challengeById, fmtDur, isTest, riddenName, timeText, type Challenge } f
 import { coachNotes, suggestToday, swapsFor, trainingLoad } from '../game/coach';
 import { BONUS_FACTOR } from '../game/rewards';
 import { localDate } from '../dates';
-import { routeName, type LandId } from '../game/routes';
+import { routeName, type SoloId } from '../game/routes';
 import { startIn, STARTS } from '../game/world/trip';
 import { freeRideRoute, leadingFreeRide, todayBonusClaimed, todayBonusId, todayWorkoutId } from '../game/todayBonus';
 import { useGame, type WaitingRide } from '../store/gameStore';
@@ -48,7 +48,7 @@ function TodayInner({ suggestion, load, note }: { suggestion: ReturnType<typeof 
   const free = ride ? undefined : leadingFreeRide(suggestion, todayPick);
   const swaps = swapsFor(workout);
   /** a way to the part of the country the coach means, when somewhere else is picked */
-  const goThere = (to: LandId) =>
+  const goThere = (to: SoloId) =>
     (inWorld ? STARTS[tripStart].land : routeId) !== to && (
       <button className="link" onClick={() => goTo(to)}>
         {inWorld ? `Start at ${STARTS[startIn(to)].name}` : 'Go there'}

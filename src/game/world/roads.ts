@@ -1,9 +1,10 @@
 /**
- * The world: all four lands joined up. Silvermere is in the middle. At the top of its short climb a road goes off to
- * Emberwood's mountain, which comes down to Willow Valley; the valley's roads and river meet the lake at its low spot,
- * before the beach; and Hollowbrook's hills start in the town and come back to the lake there too.
+ * The world: all the lands joined up, like the petals of a flower. Silvermere is in the middle. At the top of its short
+ * climb a road goes off to Emberwood's mountain, which comes down to Willow Valley; the valley's roads and river meet the
+ * lake at its low spot, before the beach; Hollowbrook's hills start in the town and come back to the lake there too; and
+ * where the lake's road turns east, one goes straight on to Jadewater, and another comes back down to the north shore.
  *
- * Every road is one-way. The lake, the mountain and the valley each come round to their own start, so any of them can be
+ * Every road is one-way. The lake, the mountain, the valley and Jadewater each come round to their own start, so any of them can be
  * ridden lap after lap; the hills come round by way of the beach and the town. Where one road leaves another is in
  * EXITS, and which way a ride goes at each is up to trip.ts.
  *
@@ -14,12 +15,13 @@ import { plateau, smooth } from '../ease';
 import { LAKE_AT } from '../lakeLoop';
 import { drawLine, resampleOpen, type Corner, type RoadLine } from '../roadLine';
 import { firstRollerGrade, rollerGrade } from '../rollers';
-import { buildRoute, ROUTE_DEFS, routeAt, type LandId, type Route } from '../routes';
+import { JADE_AT } from '../jadeLoop';
+import { buildRoute, LAND_DEFS, ROUTE_DEFS, routeAt, type LandId, type Route } from '../routes';
 
 /** the roads that come round to their own start */
-export type LoopId = 'lake' | 'mountain' | 'valley';
+export type LoopId = 'lake' | 'mountain' | 'valley' | 'jade';
 /** and those that go from one to another; the hills are one of them, though much the longest */
-export type LinkId = 'hills' | 'lakeToMountain' | 'mountainToValley' | 'valleyToLake' | 'lakeToValley' | 'hillsToValley';
+export type LinkId = 'hills' | 'lakeToMountain' | 'mountainToValley' | 'valleyToLake' | 'lakeToValley' | 'hillsToValley' | 'lakeToJade' | 'jadeToLake';
 export type RoadId = LoopId | LinkId;
 
 export interface Road {
@@ -230,7 +232,7 @@ function linkRoute({ land, line, name, region, from, to }: LinkSpec): Route {
   });
   lieOn(xs, zs, ys, from.on, from.d, false);
   lieOn(xs, zs, ys, to.on, to.d, true);
-  return { ...openRoute(land, name, region, xs, zs, ys, { blurb: '', scenery: ROUTE_DEFS[land].scenery, baseAltM: from.y }), link: true };
+  return { ...openRoute(land, name, region, xs, zs, ys, { blurb: '', scenery: LAND_DEFS[land].scenery, baseAltM: from.y }), link: true };
 }
 
 /** The hills, as high at each end as the lake's road there. */
@@ -289,6 +291,8 @@ function build() {
   loop('lake', lake);
   loop('mountain', mountain);
   loop('valley', valley);
+  const jade = asWorld(buildRoute(LAND_DEFS.jade));
+  loop('jade', jade);
   const exits: Exit[] = [];
   const link = (id: LinkId, route: Route, at: { from: RoadId; d: number; side: 1 | -1 }, into: { road: RoadId; d: number }) => {
     roads[id] = { id, route, into };
@@ -319,11 +323,17 @@ function build() {
   // which the hills' road reaches too
   between('hillsToValley', 'hills', HILLS_OFF_M, 1, 'lakeToValley', along(roads.lakeToValley.route, 1150, 1440), [[640, 1150, 70]], { out: 110, back: 150, r: 70, r2: 130 }, named('rolling', 'The Cut', 'The Hollowbrook Moraine'));
 
+  // straight on where the lake's road bends round to the north shore, and in at the head of the lantern street
+  between('lakeToJade', 'lake', along(lake, -2100, -285), -1, 'jade', along(jade, -2900, -1775), [[-2030, -760, 300], [-2520, -1010, 260]], { out: 110, back: 330, r: 420, r2: 300 }, named('jade', 'The Lantern Road', 'The Lantern Hills'));
+  // and from past the palace down to it again
+  between('jadeToLake', 'jade', Math.round((JADE_AT.palace + 560) / STEP_M) * STEP_M, -1, 'lake', along(lake, -330, -767), [], { out: 190, back: 190, r: 330, r2: 330 }, named('jade', 'The Shore Road', 'The Lantern Hills'));
+
   // times ridden here are kept apart from those on the routes by themselves
   const rename = (r: Route, from: Route = r): Route => ({ ...r, segments: from.segments.map((s) => ({ ...s, id: worldId(s.id) })), lap: { ...from.lap, id: worldId(from.lap.id) }, waystones: from.waystones });
   roads.lake.route = rename(lake);
   roads.mountain.route = rename(mountain);
   roads.valley.route = rename(valley);
+  roads.jade.route = rename(jade);
   const rolling = buildRoute(ROUTE_DEFS.rolling);
   // times from before it left the town by a street of its own were for a shorter lap
   roads.hills.route = { ...rename(roads.hills.route, rolling), lap: { ...rolling.lap, id: worldId(`${rolling.lap.id}:street`) } };
@@ -337,4 +347,4 @@ export interface WorldRoads {
 let made: WorldRoads | undefined;
 /** All of them. Cached: they never change. */
 export const worldRoads = (): WorldRoads => (made ??= build());
-export const ROAD_IDS: RoadId[] = ['lake', 'mountain', 'valley', 'hills', 'lakeToMountain', 'mountainToValley', 'valleyToLake', 'lakeToValley', 'hillsToValley'];
+export const ROAD_IDS: RoadId[] = ['lake', 'mountain', 'valley', 'jade', 'hills', 'lakeToMountain', 'mountainToValley', 'valleyToLake', 'lakeToValley', 'hillsToValley', 'lakeToJade', 'jadeToLake'];

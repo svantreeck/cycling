@@ -109,6 +109,14 @@ const LOOKS: Record<LandId, Look> = {
     stone: '#a39c90',
     wood: '#6b4a33',
   },
+  jade: {
+    walls: ['#f2ead8', '#e9dcc2'],
+    roofs: [{ of: 'slate', color: '#4c5a66' }],
+    accents: ['#b23a2e'],
+    mill: '#ece6d6',
+    stone: '#a09a8e',
+    wood: '#6b4632',
+  },
 };
 /** churches, chapels and towers */
 const SLATE: Roof = { of: 'slate', color: '#5b6274' };

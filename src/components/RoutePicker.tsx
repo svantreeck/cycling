@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { worldOffered } from '../beta';
-import { climbStats, getRoute, ROUTE_IDS, routeName, segmentsOf, WORLD_NAME, type LandId } from '../game/routes';
+import { climbStats, getRoute, ROUTE_IDS, routeName, segmentsOf, WORLD_NAME, type SoloId } from '../game/routes';
 import { roundFacts, START_IDS, startIn, STARTS, type StartId } from '../game/world/trip';
 import { useGame } from '../store/gameStore';
 import { fmtClimb } from '../units';
@@ -8,7 +8,7 @@ import { dist } from './ride/parts';
 import { StartMap } from './ride/WorldMap';
 
 /** One line of route facts: loop length, climbing, and the main climb or hardest hill. */
-function facts(id: LandId, unit: 'kmh' | 'mph') {
+function facts(id: SoloId, unit: 'kmh' | 'mph') {
   const r = getRoute(id);
   const climb = segmentsOf(r, 'climb')[0] ?? segmentsOf(r, 'hill').at(-1);
   const cs = climb ? climbStats(r, climb) : null;
@@ -44,11 +44,11 @@ export function RoutePicker() {
     <div className="route-pick">
       {offered && (
         <div className="segmented" role="radiogroup" aria-label="Where to ride">
-          {/* either way you're still in the same part of the world */}
+          {/* either way you're still in the same part of the world, or by the lake for a land that's only in there */}
           <button role="radio" aria-checked={world} className={world ? 'active' : ''} title={WORLD_BLURB} onClick={() => !world && (setTripStart(startIn(routeId)), setRoute('world'))}>
             {WORLD_NAME} <span className="route-beta">Beta</span>
           </button>
-          <button role="radio" aria-checked={!world} className={world ? '' : 'active'} onClick={() => world && setRoute(STARTS[start].land)}>
+          <button role="radio" aria-checked={!world} className={world ? '' : 'active'} onClick={() => world && setRoute(STARTS[start].land ?? 'lake')}>
             Single routes
           </button>
         </div>
@@ -98,4 +98,4 @@ function roundLine(start: StartId, unit: 'kmh' | 'mph') {
   return `${dist(lengthM, unit)} loop · ↑ ${fmtClimb(climbM, unit)} · choose your way at each junction`;
 }
 
-const WORLD_BLURB = 'All four routes joined up. Choose your way at each junction.';
+const WORLD_BLURB = 'All the routes joined up, with Jadewater besides. Choose your way at each junction.';
