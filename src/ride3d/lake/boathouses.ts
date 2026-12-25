@@ -15,6 +15,8 @@ import { HULLS, rowingBoat } from './boats';
 /** the shore has to be this near the road for one to be worth seeing, and there's at least so much between them (m) */
 const SHORE_L = [24, 60];
 const APART_M = 640;
+/** from a road higher above the lake than this, only a roof could be seen (m) */
+const HIGH_M = 9;
 const MOST = 12;
 /** the ground each takes up, round its middle (m) */
 export const BOATHOUSE_R = 11;
@@ -46,7 +48,7 @@ export function planBoathouses(route: Route, terrain: Terrain, plan: Placed[]): 
       if (lake.town(x, z) < 45 || lake.isResort(x, z, 45) || lake.isCliff(x, z) || lake.isSand(x, z) || lake.isZigzag(x, z)) continue;
       if (plan.some((o) => Math.hypot(o.x - x, o.z - z) < BOATHOUSE_R + 16)) continue;
       const water = lake.water(x, z);
-      if (!water) continue;
+      if (!water || p.y - water.level > HIGH_M) continue;
       // straight out from the shore
       const [ex, ez] = [lake.edge(x + 2, z) - lake.edge(x - 2, z), lake.edge(x, z + 2) - lake.edge(x, z - 2)];
       const ry = Math.atan2(-ex, -ez);

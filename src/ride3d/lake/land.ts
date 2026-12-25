@@ -33,6 +33,9 @@ const PAVED_M = 0.25;
 const SHOULDER_M = 1.2;
 const SHOULDER_OUT_M = 14;
 const HILLSIDE = 0.62;
+/** with the shore this close to a road no higher above the lake than this, the ground is one even slope down to it (m) */
+const VIEW_M = 90;
+const VIEW_HIGH_M = 14;
 /** the lake's floor (m) */
 const DEEP_M = 3.5;
 /** half the length of the beach, and of the row of hotels across the road from it (m) */
@@ -50,6 +53,8 @@ const FAR_M = 160;
 const CELL = 40;
 /** points of the shoreline are no further apart than this (m) */
 const SHORE_STEP_M = 14;
+
+type NearRoad = { dist: number; roadY: number; right?: boolean };
 
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 
@@ -269,7 +274,7 @@ export class LakeLand {
   }
 
   /** The height of the ground, where without any of this it would be `h`. `road` is the nearest road. */
-  ground(x: number, z: number, h: number, road: { dist: number; roadY: number }) {
+  ground(x: number, z: number, h: number, road: NearRoad) {
     const town = this.town(x, z);
     if (town < 170) h = mix(h, this.townY - PAVED_M, 1 - smooth((town - 8) / 162));
     h = this.beachGround(x, z, h, road);
@@ -277,7 +282,7 @@ export class LakeLand {
   }
 
   /** down to the shore, over cliffs, banks and the beach, and under the lake */
-  private beachGround(x: number, z: number, h: number, road: { dist: number; roadY: number }) {
+  private beachGround(x: number, z: number, h: number, road: NearRoad) {
     const { along, out } = this.atBeach(x, z);
     // level ground for the hotels
     if (out < 0 && out > -90) h = mix(h, road.roadY - PAVED_M, smooth((190 - Math.abs(along)) / 50) * (1 - smooth((-out - 36) / 50)));
@@ -293,7 +298,14 @@ export class LakeLand {
     const bank = Math.min(h, shore + Math.max(0, edge - 70) * 0.3);
     // the road's own shoulder is never cut away, and a hillside runs down from it
     const shoulder = road.roadY - SHOULDER_M - Math.max(0, road.dist - SHOULDER_OUT_M) * (HILLSIDE + 1.2 * cliff + 60 * sheer);
-    return Math.min(h, Math.max(bank, shoulder));
+    const land = Math.min(h, Math.max(bank, shoulder));
+    // nothing rises between the road and the water: the shore and what stands on it stay in view
+    const gap = road.dist + edge;
+    const open = road.right ? smooth((VIEW_M - gap) / 30) * smooth((VIEW_HIGH_M - road.roadY + this.level) / 5) * smooth((this.town(x, z) - 10) / 50) * (1 - beach) * (1 - cliff) : 0;
+    if (!open || road.dist <= SHOULDER_OUT_M) return land;
+    const t = Math.min(1, (road.dist - SHOULDER_OUT_M) / Math.max(1, gap - SHOULDER_OUT_M - 3));
+    const even = mix(road.roadY - SHOULDER_M, this.level + 0.9, t);
+    return land > even ? mix(land, even, open) : land;
   }
 
   /** the valley the river comes down, and the gap it falls through */

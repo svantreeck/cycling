@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { getRoute } from '../../game/routes';
+import { getRoute, routeAt } from '../../game/routes';
 import { planLandmarks } from '../landmarkPlan';
 import { Terrain } from '../terrain';
 import { BOATHOUSE_R, planBoathouses } from './boathouses';
@@ -34,5 +34,25 @@ it('keeps them off the road, out of the town and off the beach, and away from th
     expect(lake.town(h.x, h.z)).toBeGreaterThan(40);
     expect(lake.isResort(h.x, h.z)).toBe(false);
     for (const m of marks) expect(Math.hypot(m.x - h.x, m.z - h.z), m.kind).toBeGreaterThan(BOATHOUSE_R + 10);
+  }
+});
+
+it('hides no more than the foot of one behind the ground, seen from the road', () => {
+  for (const h of houses) {
+    let [near, at] = [Infinity, 0];
+    for (let d = 0; d < route.lengthM; d += 5) {
+      const p = routeAt(route, d);
+      const dist = Math.hypot(p.x - h.x, p.z - h.z);
+      if (dist < near) [near, at] = [dist, d];
+    }
+    for (const back of [80, 40, 0]) {
+      const eye = routeAt(route, at - back);
+      const from = eye.y + 2.6;
+      for (let u = 0.1; u < 0.94; u += 0.02) {
+        const ground = terrain.heightAt(eye.x + (h.x - eye.x) * u, eye.z + (h.z - eye.z) * u);
+        // how high up the house the line over the ground here comes out
+        expect(from + (ground - from) / u - h.y, `at ${at - back} m`).toBeLessThan(1.6);
+      }
+    }
   }
 });

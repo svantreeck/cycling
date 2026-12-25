@@ -90,6 +90,8 @@ export interface Nearest {
   dist: number;
   /** the road's height there */
   roadY: number;
+  /** is the spot to the right of it? Only known where the distance is exact */
+  right?: boolean;
 }
 
 export class Terrain {
@@ -282,7 +284,9 @@ export class Terrain {
     // hand the distance over smoothly to the coarse field before the exact search runs out (heightAt has already
     // moved to the blended road height by then, so the exact road height doesn't matter out there)
     const t = smooth((dist - FAR_FROM) / (CELL * 3 - FAR_FROM));
-    return { dist: dist + (far.dist - dist) * t, roadY };
+    const [from, to] = [(bi + n - 1) % n, (bi + 1) % n];
+    const right = (xs[to] - xs[from]) * (z - zs[bi]) - (zs[to] - zs[from]) * (x - xs[bi]) > 0;
+    return { dist: dist + (far.dist - dist) * t, roadY, right };
   }
 
   /** Dig a pond's hollow. Ponds stand well away from the road (landmarkPlan.ts), so this never touches it. */
@@ -304,7 +308,7 @@ export class Terrain {
       weights += w;
       sum += w * ys[k];
     }
-    return { dist: near.dist, roadY: weights ? sum / weights : near.roadY };
+    return { ...near, roadY: weights ? sum / weights : near.roadY };
   }
 
   /** Ground height at a point. */
