@@ -228,6 +228,8 @@ export class World {
     // low graphics has little to light
     this.far = new FarParts(!low);
     this.camera.layers.enable(FIRST_LAYER);
+    // it's drawn a few times a frame, and once is enough to work out where everything in it is
+    this.scene.matrixWorldAutoUpdate = false;
     this.crowds = crowdZones(route);
     this.alpine = CHARACTER[route.id].alpine;
     const t = (this.look = LOOK[route.id][opts.theme]);
@@ -1066,6 +1068,8 @@ export class World {
     this.ghostUpdate(dt, s);
     const pacing = this.pacerUpdate(dt, s);
     this.wind.update(this.time);
+    // everything is in its place now
+    this.scene.updateMatrixWorld();
     this.sky.shadow?.draw(this.renderer, this.camera, this.time);
     this.riderShadow.draw(this.renderer, [1, pacing]);
     this.reflections?.draw(this.renderer, this.scene, this.camera, { sky: this.sky, time: this.time, level, hide: this.unreflected, coarser: (tall) => leaveOut(pixelOf(tall)) });
