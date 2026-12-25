@@ -16,6 +16,8 @@ import { Train } from './train';
 import { TrainRun } from './trainRun';
 
 /** the line is built in lengths of about this (m), so the graphics card can skip those out of view */
+/** the track is left out from as far off as a thing this big would be (m) */
+const TRACK_M = 1.5;
 const PIECE_M = 400;
 /** half the iron bridge's length: enough to clear the road, which it crosses at a slant (m) */
 const SPAN_M = 18;
@@ -73,7 +75,7 @@ export class Railway {
     this.group.add(moves(this.train.group), ...this.stations.map((x) => x.group), this.lineside.group);
   }
 
-  private add(t: Sweep, shadows = true, mat: THREE.Material = this.mat) {
+  private add(t: Sweep, shadows = true, mat: THREE.Material = this.mat, each?: number) {
     const m = t.build(mat);
     if (!m) return;
     m.traverse((x) => {
@@ -81,6 +83,7 @@ export class Railway {
       x.receiveShadow = !this.o.low;
       x.castShadow = shadows && !this.o.low;
       thick(x);
+      x.userData.each = each;
     });
     this.group.add(m);
   }
@@ -107,7 +110,7 @@ export class Railway {
         t.face(t.point(x, -1.35, y), t.point(x + 0.42, -1.35, y), t.point(x, 1.35, y), t.point(x + 0.42, 1.35, y), SLEEPER);
       }
       for (const l of [-0.78, 0.78]) t.carry(from, to, [[l - 0.07, -0.18], [l - 0.07, 0], [l + 0.07, 0], [l + 0.07, -0.18]], [STEEL]);
-      this.add(t, false);
+      this.add(t, false, this.mat, TRACK_M);
       this.add(turf, false, this.o.turf);
     }
   }

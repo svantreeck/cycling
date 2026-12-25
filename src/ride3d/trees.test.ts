@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { ROUTE_IDS } from '../game/routes';
-import { Forest, FULL_LOW_M, FULL_M, pickWood, Thicket, TREE_KINDS, WOODS, type TreeSpec } from './trees';
+import { FAR_M, Forest, FULL_LOW_M, FULL_M, pickWood, Thicket, TREE_KINDS, WOODS, type TreeSpec } from './trees';
 
 // a pen that takes any stroke
 const pen: object = new Proxy({}, { get: () => () => {}, set: () => true });
@@ -80,6 +80,18 @@ it('keeps the simple versions cheap: there are thousands of them', () => {
     (f.group.children as THREE.InstancedMesh[]).filter((m) => m.castShadow === full).map((m) => m.geometry.getAttribute('position').count / 3);
   expect(Math.max(...tris(false))).toBeLessThanOrEqual(80);
   expect(Math.max(...tris(true))).toBeLessThanOrEqual(560);
+});
+
+it('draws the farthest without a trunk, in fewer triangles still, and none beyond the haze', () => {
+  const f = new Forest(row(400), false);
+  const c = camera(-10);
+  f.update(c, null);
+  const meshes = () => (f.group.children as THREE.InstancedMesh[]).filter((m) => m.visible);
+  const [trees, trunks] = [true, false].map((crown) => meshes().filter((m) => !!m.instanceColor === crown).reduce((n, m) => n + m.count, 0));
+  expect(trees).toBe(400);
+  expect(trunks).toBe(row(400).filter((t) => t.x + 10 < FAR_M).length);
+  f.update(c, null, 1000);
+  expect(all(f).at(-1)).toBeLessThan(1100);
 });
 
 it('keeps round tops and evergreens out of each other, but lets a wood of one sort grow together', () => {

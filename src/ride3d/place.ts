@@ -74,8 +74,16 @@ export interface PlaceOpts {
   show: (...things: THREE.Object3D[]) => void;
 }
 
+/** things that move are drawn from afar if they're this big (m, from the middle) */
+const LARGE_M = 6;
+/** a waystone's light shines through the haze, this far (m) */
+const BEACON_SEEN_M = 3000;
+
 export class Place {
-  private beacons: THREE.Mesh[] = [];
+  private beacons: { mesh: THREE.Object3D; gem: THREE.Object3D }[] = [];
+  /** the small things that move here, and those of them put away while nobody's near */
+  private movers: THREE.Object3D[] = [];
+  private away: THREE.Object3D[] = [];
   private crowds: [number, number][];
   /** all the landmarks anywhere near */
   private standing: Placed[];
@@ -107,6 +115,9 @@ export class Place {
     this.share = o.route.link ? o.route.lengthM / FULL_M : 1;
     this.alpine = CHARACTER[o.route.land].alpine;
   }
+
+  /** does it move: are you near enough? It's asked once, wherever you are, to put away what's too far off to be seen */
+  lively = true;
 
   /** What stands along the road, once there's the road itself and its trees. */
   *buildSights(): Steps {
@@ -157,16 +168,42 @@ export class Place {
 
   /** what moves by itself, too often to be recorded with the rest */
   get living(): (THREE.Object3D | undefined)[] {
-    return [this.forest.group, ...this.beacons];
+    return [this.forest.group, ...this.beacons.map((b) => b.gem)];
   }
   /** too small to matter in the water's reflection */
   get tiny(): (THREE.Object3D | undefined)[] {
     return [this.meadow?.group];
   }
 
+  /** Once what keeps still has been taken out of the scene (scenery.ts): what's left moves. */
+  settle() {
+    this.movers = [];
+    const ball = new THREE.Sphere();
+    for (const o of [this.landmarks, this.roadside, this.farmland, this.pathStage, this.railway, this.riverScene, this.lakeScene, this.emberScene])
+      o?.group.traverse((x) => {
+        const m = x as THREE.Mesh;
+        if (!m.isMesh || m.children.length || m.material instanceof THREE.Material === false || (m.material as THREE.Material).userData.water) return;
+        if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere();
+        if (ball.copy(m.geometry.boundingSphere!).applyMatrix4(m.matrixWorld).radius < LARGE_M) this.movers.push(m);
+      });
+  }
+
+  /** Is anybody near? While not, the small things that move aren't drawn: they'd be too small to see, and each takes time. */
+  wake(near: boolean) {
+    if (near === this.lively) return;
+    this.lively = near;
+    if (near) {
+      for (const o of this.away) o.visible = true;
+      this.away = [];
+    } else {
+      this.away = this.movers.filter((o) => o.visible);
+      for (const o of this.away) o.visible = false;
+    }
+  }
+
   /** Move everything on, with the rider at d along the road, going at `v`, and at (x, z). */
   update(dt: number, time: number, d: number, v: number, x: number, z: number) {
-    for (const b of this.beacons) b.rotation.y += dt * 1.2;
+    for (const { gem } of this.beacons) gem.rotation.y += dt * 1.2;
     this.landmarks.update(dt, time, d);
     this.railway?.update(dt, d, v);
     this.riverScene?.update(time, x, z);
@@ -176,10 +213,11 @@ export class Place {
     this.emberScene?.update(time, x, z);
   }
 
-  /** What depends on where the camera is; `level` is the height of water that mirrors the trees, if any. */
-  see(camera: THREE.PerspectiveCamera, level: number | null) {
+  /** What depends on where the camera is; `level` is the height of water that mirrors the trees, if any, and `hazeM` how far off the haze hides them. */
+  see(camera: THREE.PerspectiveCamera, level: number | null, hazeM: number) {
     this.meadow?.update(camera.position.x, camera.position.z);
-    this.forest.update(camera, level);
+    for (const { mesh } of this.beacons) mesh.visible = mesh.position.distanceTo(camera.position) < BEACON_SEEN_M;
+    this.forest.update(camera, level, hazeM);
   }
 
   setLow() {
@@ -642,7 +680,7 @@ export class Place {
     gem.position.y = -h / 2 + 2.2;
     m.add(gem);
     this.o.show(m);
-    this.beacons.push(gem);
+    this.beacons.push({ mesh: m, gem });
   }
 
   buildMarkers() {

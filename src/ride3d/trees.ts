@@ -230,9 +230,9 @@ function leafy(seed: number, blobs: Blob[]) {
  * The same crown from far off: a single skin stretched over all its blobs, so the outline is as round for far fewer triangles.
  * It's stretched from a line up the middle, reaching `spine` each way: longer for a tall crown, or its top comes to a point.
  */
-function leafySkin(blobs: Blob[], spine: number) {
+function leafySkin(blobs: Blob[], spine: number, detail = 1) {
   const s = new Shape();
-  const ball = new THREE.IcosahedronGeometry(1, 1);
+  const ball = new THREE.IcosahedronGeometry(1, detail);
   const pos = ball.getAttribute('position');
   const at = (i: number): [Vec, number] => {
     const [px, py, pz] = [pos.getX(i), pos.getY(i) * 0.6, pos.getZ(i)];
@@ -310,16 +310,28 @@ function dressed(kind: TreeKind) {
   return { crowns: crowns.map((c) => downhill(c, [across, h * USUAL_M, across])), trunk: downhill(trunk, [USUAL_M, (base + h * 0.45) * USUAL_M, USUAL_M]) };
 }
 
+/** a kind from so far off that it's a few pixels wide, and its trunk less than one */
+const FAR_SHAPES: Record<TreeKind, () => THREE.BufferGeometry[]> = {
+  pine: () => [3, 8].map((seed) => conifer(seed, 2, 4, false)),
+  spruce: () => [conifer(5, 2, 4, false)],
+  broadleaf: () => BROAD.map((blobs) => leafySkin(blobs, 0.05, 0)),
+  birch: () => [leafySkin(SLIM, 0.32, 0)],
+};
+
 // ------------------------------------------------------------------ the forest
 
 /** trees nearer the camera than this are the full version (m): past the shadows (world.ts SHADOW_FAR_M), corners of the view included */
 export const FULL_M = 245;
 /** the same on low graphics, which has no shadows to cover for */
 export const FULL_LOW_M = 90;
+/** trees farther off than this are the simplest (m) */
+export const FAR_M = 1300;
 /** look for trees to swap each time the camera has moved this far (m) */
 const STEP_M = 4;
 /** they're looked at together, in squares of land this wide (m), to see whether any are in view */
 const LOT_M = 48;
+
+type Version = 'full' | 'simple' | 'far';
 
 interface Lot {
   trees: Tree[];
@@ -336,8 +348,8 @@ interface Tree {
   crownAt: THREE.Matrix4;
   trunkAt: THREE.Matrix4;
   color: THREE.Color;
-  shape: { full: Stand; simple: Stand };
-  /** which of the two it's in now, while it's in view, and where */
+  shape: Record<Version, Stand>;
+  /** which of them it's in now, while it's in view, and where */
   stand: Stand | null;
   slot: number;
 }
@@ -346,40 +358,51 @@ interface Tree {
 class Stand {
   private trees: Tree[] = [];
   readonly crowns: THREE.InstancedMesh;
-  readonly trunks: THREE.InstancedMesh;
+  /** none from far off */
+  readonly trunks?: THREE.InstancedMesh;
+  readonly meshes: THREE.InstancedMesh[];
 
-  constructor(crown: THREE.BufferGeometry, trunkShape: THREE.BufferGeometry, crownMat: THREE.Material, mat: THREE.Material, room: number) {
+  constructor(crown: THREE.BufferGeometry, trunkShape: THREE.BufferGeometry | null, crownMat: THREE.Material, mat: THREE.Material, room: number) {
     this.crowns = new THREE.InstancedMesh(crown, crownMat, room);
-    this.trunks = new THREE.InstancedMesh(trunkShape, mat, room);
+    if (trunkShape) this.trunks = new THREE.InstancedMesh(trunkShape, mat, room);
+    this.meshes = this.trunks ? [this.crowns, this.trunks] : [this.crowns];
     this.crowns.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(room * 3), 3);
-    for (const m of [this.crowns, this.trunks]) {
-      m.count = 0;
+    for (const m of this.meshes) {
       // the forest looks at what's in view itself
       m.frustumCulled = false;
     }
+    this.counted();
   }
 
   add(t: Tree) {
     t.stand = this;
     this.put(t, this.trees.length);
-    this.crowns.count = this.trunks.count = this.trees.length;
+    this.counted();
   }
 
   remove(t: Tree) {
     t.stand = null;
     const last = this.trees.pop()!;
     if (last !== t) this.put(last, t.slot);
-    this.crowns.count = this.trunks.count = this.trees.length;
+    this.counted();
+  }
+
+  /** nor is it looked through for every picture when it has none */
+  private counted() {
+    for (const m of this.meshes) {
+      m.count = this.trees.length;
+      m.visible = m.count > 0;
+    }
   }
 
   private put(t: Tree, slot: number) {
     this.trees[slot] = t;
     t.slot = slot;
     this.crowns.setMatrixAt(slot, t.crownAt);
-    this.trunks.setMatrixAt(slot, t.trunkAt);
+    this.trunks?.setMatrixAt(slot, t.trunkAt);
     this.crowns.setColorAt(slot, t.color);
     // send the graphics card only what changed
-    for (const a of [this.crowns.instanceMatrix, this.trunks.instanceMatrix, this.crowns.instanceColor!]) {
+    for (const a of [...this.meshes.map((m) => m.instanceMatrix), this.crowns.instanceColor!]) {
       a.addUpdateRange(slot * a.itemSize, a.itemSize);
       a.needsUpdate = true;
     }
@@ -417,13 +440,13 @@ export class Forest {
     for (const kind of TREE_KINDS) {
       const mine = specs.filter((s) => s.kind === kind);
       if (!mine.length) continue;
-      const [full, simple] = [dressed(kind), SHAPES[kind](false)];
+      const [full, simple, far] = [dressed(kind), SHAPES[kind](false), FAR_SHAPES[kind]()];
       const n = full.crowns.length;
       const shapes = full.crowns.map((crown, i) => {
         const room = Math.ceil((mine.length - i) / n);
-        const shape = { full: new Stand(crown, full.trunk, isEvergreen(kind) ? needles : leaves, bark, room), simple: new Stand(simple.crowns[i], simple.trunk, mat, mat, room) };
-        shape.full.crowns.castShadow = shape.full.trunks.castShadow = !low;
-        for (const s of [shape.full, shape.simple]) this.group.add(s.crowns, s.trunks);
+        const shape = { full: new Stand(crown, full.trunk, isEvergreen(kind) ? needles : leaves, bark, room), simple: new Stand(simple.crowns[i], simple.trunk, mat, mat, room), far: new Stand(far[i], null, mat, mat, room) };
+        for (const m of shape.full.meshes) m.castShadow = !low;
+        for (const s of Object.values(shape)) this.group.add(...s.meshes);
         return shape;
       });
       const size = SIZE[kind];
@@ -450,20 +473,21 @@ export class Forest {
 
   /**
    * Draw the trees this camera sees, each full or simple by how far off it is. `level` is the height of the water, if it
-   * shows reflections.
+   * shows reflections. Beyond `hazeM` the haze hides them all.
    */
-  update(camera: THREE.PerspectiveCamera, level: number | null) {
+  update(camera: THREE.PerspectiveCamera, level: number | null, hazeM = Infinity) {
     const { x, z } = camera.position;
     const moved = !this.seenFrom || Math.hypot(x - this.seenFrom.x, z - this.seenFrom.z) >= STEP_M;
     if (moved) this.seenFrom = { x, z };
     this.view.look(camera, level);
     for (const lot of this.lots) {
-      const near = lot.ball.center.distanceTo(camera.position) - lot.ball.radius < this.fullM;
-      const seen = this.view.sees(lot.ball, near ? lot.shadow : null);
+      const away = lot.ball.center.distanceTo(camera.position) - lot.ball.radius;
+      const seen = away < hazeM && this.view.sees(lot.ball, away < this.fullM ? lot.shadow : null);
       if (seen === lot.seen && !(seen && moved)) continue;
       lot.seen = seen;
       for (const t of lot.trees) {
-        const want = !seen ? null : (t.x - x) ** 2 + (t.z - z) ** 2 < this.fullM ** 2 ? t.shape.full : t.shape.simple;
+        const m2 = (t.x - x) ** 2 + (t.z - z) ** 2;
+        const want = !seen ? null : t.shape[m2 < this.fullM ** 2 ? 'full' : m2 < FAR_M ** 2 ? 'simple' : 'far'];
         if (want === t.stand) continue;
         t.stand?.remove(t);
         want?.add(t);

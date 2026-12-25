@@ -297,6 +297,7 @@ export class World {
     this.reflections?.find(this.scene);
     this.unreflected = [...this.places.flatMap(({ place }) => place.tiny), this.paint.mesh, this.marker];
     this.scenery.take(this.scene, [this.rider.group, this.ghost.group, this.pacer.group, this.crowd.group, this.sky.mesh, this.paint.mesh, this.marker, ...this.places.flatMap(({ place }) => place.living)], this.unreflected, { first: !low, mirrored: !!this.reflections?.mirrored });
+    for (const { place } of this.places) place.settle();
     // three.js asks this before it draws from any camera
     this.scene.onBeforeRender = (_r, _s, camera) => this.scenery.seenBy(camera, camera === this.camera ? 'view' : this.shadow.has(camera) ? 'sun' : 'mirror');
   }
@@ -417,7 +418,11 @@ export class World {
     if (this.changing) this.lightAt(p.x, p.z, dt, Math.hypot(p.x - this.lastRider.x, p.z - this.lastRider.z) > ELSEWHERE_M);
     for (const { along, place } of this.places) {
       const { d, off, on } = whereOn(along, this.route, s.d, p.x, p.z);
-      if (off < LIVELY_M) place.update(dt, this.time, d, on ? s.v : 0, p.x, p.z);
+      // once more after you've left, to put away what's only seen from near
+      const near = off < LIVELY_M;
+      if (near) place.wake(true);
+      if (near || place.lively) place.update(dt, this.time, d, on ? s.v : 0, p.x, p.z);
+      if (!near) place.wake(false);
     }
 
     const tgt = shotFor(this.opts.camera, this.route, (x, z) => this.terrain.heightAt(x, z), s.d);
@@ -443,7 +448,8 @@ export class World {
     }
     // the river falls along its course, so its mirror lies as high as the water by the rider
     const level = this.levelBy(s.d, p.x, p.z);
-    for (const { place } of this.places) place.see(this.camera, this.reflections?.mirrored ? level : null);
+    const hazeM = (this.scene.fog as THREE.Fog).far;
+    for (const { place } of this.places) place.see(this.camera, this.reflections?.mirrored ? level : null, hazeM);
     // how big something 1 m away has to be to cover a pixel
     const pixelOf = (tall: number) => (2 * Math.tan((this.camera.fov * Math.PI) / 360)) / tall;
     const pixel = pixelOf(this.renderer.domElement.height * this.detail.share);
@@ -454,7 +460,7 @@ export class World {
     const smallest = (px: number) => ({ least: px * LEAVE_OUT_PX[this.detail.quality], lit: pixel * LEAVE_OUT_PX[this.detail.quality] });
     // what's recorded holds on to the picture the water had
     if (this.reflections?.fit(this.renderer)) this.scenery.again();
-    this.scenery.update(this.camera.position, { view: smallest(pixel), mirror: this.reflections?.mirrored ? smallest(pixelOf(this.reflections.tall(this.renderer))) : undefined });
+    this.scenery.update(this.camera.position, { view: smallest(pixel), mirror: this.reflections?.mirrored ? smallest(pixelOf(this.reflections.tall(this.renderer))) : undefined, hazeM });
     // everything is in its place now
     this.scene.updateMatrixWorld();
     this.sky.shadow?.draw(this.renderer, this.camera, this.time);

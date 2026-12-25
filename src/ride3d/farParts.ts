@@ -53,6 +53,36 @@ export function endFor(ends: Ends, size: number): number | undefined {
   return step < 0 ? undefined : ends[step];
 }
 
+const sizes = new WeakMap<THREE.BufferGeometry, number>();
+/** How big one of a shape drawn many times is, the largest of them, as a part's size (sizeOf). */
+export function itemSize(many: THREE.InstancedMesh) {
+  const { geometry: g, count } = many;
+  let size = sizes.get(g);
+  if (size === undefined) sizes.set(g, (size = sizeOf(g.index ? g.toNonIndexed() : g)));
+  const m = new THREE.Matrix4();
+  let scale = 0;
+  // some of them say enough
+  for (let i = 0; i < count; i += Math.ceil(count / 64)) {
+    many.getMatrixAt(i, m);
+    scale = Math.max(scale, m.getMaxScaleOnAxis());
+  }
+  return size * scale * many.matrixWorld.getMaxScaleOnAxis();
+}
+
+/**
+ * The same ground in squares of several sizes, the largest first: which of its corners to draw for each, how far off its shape
+ * is from the real one (m), and how near it may be drawn (m), as its light and shade change with it.
+ */
+export type Levels = { start: number; count: number; error: number; from: number }[];
+/** a level may be this far off, in pixels */
+const OFF_PX = 0.7;
+
+/** Which level will do at a distance, counting from 1. The last one always does. */
+export function levelFor(levels: Levels, away: number, least: number) {
+  const i = levels.findIndex((l) => away >= l.from && l.error <= away * least * OFF_PX);
+  return i < 0 ? levels.length : i + 1;
+}
+
 /** Parts have to look this many times as big as the smallest drawn to be worth drawing first, and nearer than this (m) */
 export const BIG = 40;
 export const FIRST_M = 400;

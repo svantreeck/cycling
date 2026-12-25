@@ -5,7 +5,7 @@
  * only when what's to be drawn in it changes: how small a part of a house shows, or whether a thing is near enough at all.
  */
 import * as THREE from 'three/webgpu';
-import { endFor, FIRST_M, solid, BIG, type Ends } from './farParts';
+import { endFor, FIRST_M, itemSize, levelFor, solid, BIG, type Ends, type Levels } from './farParts';
 
 /** the smallest cells are this big, and things too big for them go in bigger ones (m) */
 const CELL_M = 140;
@@ -15,6 +15,8 @@ const FARTHER = 1.6;
 /** no more cells than this are recorded in a frame, unless you've been put somewhere else */
 const AT_ONCE = 3;
 const ELSEWHERE_M = 15;
+/** in the thick of the haze only outlines are left, against the sky: things have to be this many times as big to be drawn there */
+const HAZY = 4;
 
 /** How small things may look before they're left out, as a size (m) for each meter off: most things, and lamps and lit windows. */
 export interface Smallest {
@@ -24,7 +26,7 @@ export interface Smallest {
 
 interface Part {
   mesh: THREE.Mesh;
-  /** the number of its corners to draw as recorded, and at most */
+  /** the number of its corners to draw as recorded, and at most; for the ground, which of its levels, from 1 */
   drawn: number;
 }
 interface Thing {
@@ -32,6 +34,12 @@ interface Thing {
   own: THREE.Mesh;
   above: THREE.Object3D[];
   ends?: Ends;
+  /** the ground: coarser and coarser */
+  levels?: Levels;
+  /** many of the same: how big one is (m), and they're all left out at once when that's too small. The same goes for what says so itself (`userData.each`) */
+  each?: number;
+  /** does it fade into the haze? */
+  fades: boolean;
   count: number;
   scale: number;
   ball: THREE.Sphere;
@@ -51,6 +59,8 @@ class Cell {
   readonly groups = { color: new THREE.BundleGroup(), first: new THREE.BundleGroup(), mirrored: new THREE.BundleGroup() };
   /** where the camera was when its detail was last looked at */
   at?: THREE.Vector3;
+  /** is anything left to draw in each? */
+  readonly some = { color: true, first: true, mirrored: true };
 }
 
 const drawable = (o: THREE.Object3D): o is THREE.Mesh => {
@@ -118,6 +128,9 @@ export class Scenery {
         own,
         above,
         ends: many.isInstancedMesh ? undefined : (own.userData.ends as Ends | undefined),
+        levels: own.userData.levels as Levels | undefined,
+        each: many.isInstancedMesh ? itemSize(many) : (own.userData.each as number | undefined),
+        fades: (mat as unknown as { fog?: boolean }).fog !== false,
         count: g.index?.count ?? g.getAttribute('position').count,
         scale: own.matrixWorld.getMaxScaleOnAxis(),
         ball,
@@ -172,7 +185,7 @@ export class Scenery {
   }
 
   /** Before each frame: see to it that what's near enough is drawn in enough detail, seen from `from`. */
-  update(from: THREE.Vector3, sizes: { view: Smallest; mirror?: Smallest }) {
+  update(from: THREE.Vector3, sizes: { view: Smallest; mirror?: Smallest; /** how far off the haze hides everything but outlines (m) */ hazeM?: number }) {
     let left = from.distanceTo(this.from) > ELSEWHERE_M ? Infinity : AT_ONCE;
     this.from.copy(from);
     for (const cell of this.cells.values()) {
@@ -186,13 +199,20 @@ export class Scenery {
   }
 
   /** Record a cell again if it has to be. */
-  private fit(cell: Cell, from: THREE.Vector3, { view, mirror }: { view: Smallest; mirror?: Smallest }) {
+  private fit(cell: Cell, from: THREE.Vector3, { view, mirror, hazeM = Infinity }: { view: Smallest; mirror?: Smallest; hazeM?: number }) {
     const stale = { color: false, first: false, mirrored: false };
     for (const t of cell.things) {
       const seen = t.own.visible && t.above.every((o) => o.visible);
       const away = Math.max(0, t.ball.center.distanceTo(from) - t.ball.radius);
       /** how much of it to draw with nothing left out that's bigger than `least` for each meter off */
-      const upTo = (m: number, least: number) => (!seen ? 0 : t.ends ? (endFor(t.ends, (m * least) / t.scale) ?? t.count) : t.count);
+      const upTo = (m: number, least: number) => {
+        if (!seen) return 0;
+        const hazy = t.fades && m > hazeM ? HAZY : 1;
+        if (t.levels) return levelFor(t.levels, m, least * hazy);
+        const small = m * least * hazy;
+        if (t.each !== undefined) return t.each < small ? 0 : t.count;
+        return t.ends ? (endFor(t.ends, small / t.scale) ?? t.count) : t.count;
+      };
       const set = (which: View, much: (m: number) => number) => {
         const part = t[which];
         if (!part) return;
@@ -201,7 +221,9 @@ export class Scenery {
         const drawn = much(away * NEARER);
         if (drawn === part.drawn) return;
         part.drawn = drawn;
-        part.mesh.geometry.setDrawRange(0, drawn);
+        const level = drawn ? t.levels?.[drawn - 1] : undefined;
+        if (level) part.mesh.geometry.setDrawRange(level.start, level.count);
+        else part.mesh.geometry.setDrawRange(0, drawn);
         part.mesh.visible = drawn > 0;
         stale[which] = true;
       };
@@ -211,7 +233,11 @@ export class Scenery {
       set('first', (m) => (away < FIRST_M ? upTo(Math.max(m, 10), view.least * BIG) : 0));
       if (mirror) set('mirrored', (m) => upTo(m, least(mirror)));
     }
-    for (const v of VIEWS) if (stale[v]) cell.groups[v].needsUpdate = true;
+    for (const v of VIEWS)
+      if (stale[v]) {
+        cell.groups[v].needsUpdate = true;
+        cell.some[v] = cell.things.some((t) => t[v]?.mesh.visible);
+      }
     return stale.color || stale.first || stale.mirrored;
   }
 
@@ -219,11 +245,11 @@ export class Scenery {
   seenBy(camera: THREE.Camera, as: 'view' | 'sun' | 'mirror') {
     this.view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     this.frustum.setFromProjectionMatrix(this.view, camera.coordinateSystem);
-    for (const { box, groups } of this.cells.values()) {
+    for (const { box, groups, some } of this.cells.values()) {
       const seen = this.frustum.intersectsBox(box);
-      groups.color.visible = seen && as !== 'mirror';
-      groups.first.visible = seen && as === 'view';
-      groups.mirrored.visible = seen && as === 'mirror';
+      groups.color.visible = seen && some.color && as !== 'mirror';
+      groups.first.visible = seen && some.first && as === 'view';
+      groups.mirrored.visible = seen && some.mirrored && as === 'mirror';
     }
   }
 

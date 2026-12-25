@@ -88,3 +88,33 @@ it('leaves what moves in the scene, and what is see-through, and says what moves
   turns.rotation.z = forgotten.rotation.z = 1;
   expect(scenery.astray()).toEqual([forgotten]);
 });
+
+/** `n` posts `size` m big, in one place */
+function posts(size: number, n = 3) {
+  const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(size, size, size), new THREE.MeshLambertMaterial(), n);
+  for (let i = 0; i < n; i++) mesh.setMatrixAt(i, new THREE.Matrix4());
+  return mesh;
+}
+
+it('leaves out many of the same at once, when one of them would be too small to see', () => {
+  const { from, scenery } = recorded(posts(1));
+  expect(from(100)[0]).toBeGreaterThan(0);
+  expect(from(5000)[0]).toBe(0);
+  // nor is there then anything to look through
+  const camera = new THREE.PerspectiveCamera(60, 1, 1, 10_000);
+  camera.position.x = 5000;
+  camera.lookAt(0, 0, 0);
+  camera.updateMatrixWorld();
+  scenery.seenBy(camera, 'view');
+  expect(scenery.group.children.some((g) => g.visible)).toBe(false);
+});
+
+it('draws only what is large in the thick of the haze', () => {
+  const { scenery } = recorded(posts(4));
+  const seen = (hazeM: number) => {
+    scenery.update(at(0), { view: { least: PIXEL, lit: PIXEL }, hazeM });
+    scenery.update(at(3000), { view: { least: PIXEL, lit: PIXEL }, hazeM });
+    return scenery.group.children[0].children[0].visible;
+  };
+  expect([seen(4000), seen(1000)]).toEqual([true, false]);
+});

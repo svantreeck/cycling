@@ -1,6 +1,7 @@
 /** The land a scene stands on, as it's drawn: what it's covered with, and its shapes. */
 import * as THREE from 'three/webgpu';
 import type { Route } from '../game/routes';
+import type { Levels } from './farParts';
 import { groundCover, SANDY, tones, type Blend, type GroundKind } from './groundCover';
 import { pick, rng } from './kit';
 import { CHARACTER, type SceneLook } from './looks';
@@ -66,6 +67,43 @@ export interface LandOpts {
 const STEEP = 0.72;
 const CLIFF = ['#8b8377', '#7f786d', '#968d80', '#746e65'];
 
+/** the ground's squares, this many times as wide, and drawn from this many of their own widths away */
+const COARSER = [8, 4, 2];
+const COARSE_FROM = 40;
+
+/**
+ * The corners of a piece of ground of `w` by `h` points, `step` m apart, in squares of each size (farParts.ts). Where there's
+ * finer ground instead (`gap`), the squares round it stay small.
+ */
+export function squaresOf(w: number, h: number, step: number, high: (i: number, j: number) => number, gap: (i: number, j: number) => boolean) {
+  const idx: number[] = [];
+  const levels: Levels = [];
+  for (const n of [...COARSER, 1]) {
+    const start = idx.length;
+    let error = 0;
+    const square = (i: number, j: number, n: number) => {
+      const [i1, j1] = [Math.min(w - 1, i + n), Math.min(h - 1, j + n)];
+      idx.push(j * w + i, j1 * w + i, j * w + i1, j * w + i1, j1 * w + i, j1 * w + i1);
+      for (let b = j; n > 1 && b <= j1; b++)
+        for (let a = i; a <= i1; a++) {
+          const [u, v] = [(a - i) / (i1 - i), (b - j) / (j1 - j)];
+          const flat = u + v <= 1 ? high(i, j) * (1 - u - v) + high(i1, j) * u + high(i, j1) * v : high(i1, j1) * (u + v - 1) + high(i, j1) * (1 - u) + high(i1, j) * (1 - v);
+          error = Math.max(error, Math.abs(high(a, b) - flat));
+        }
+    };
+    for (let j = 0; j < h - 1; j += n)
+      for (let i = 0; i < w - 1; i += n) {
+        const all: [number, number][] = [];
+        for (let b = j; b < Math.min(h - 1, j + n); b++) for (let a = i; a < Math.min(w - 1, i + n); a++) if (!gap(a, b)) all.push([a, b]);
+        if (all.length === (Math.min(h - 1, j + n) - j) * (Math.min(w - 1, i + n) - i)) square(i, j, n);
+        else for (const [a, b] of all) square(a, b, 1);
+      }
+    levels.push({ start, count: idx.length - start, error, from: n > 1 ? n * step * COARSE_FROM : 0 });
+  }
+  // round a gap the squares stay small, and a coarser level may have more of them
+  return { idx, levels: levels.filter((l, k) => levels.slice(k + 1).every((finer) => finer.count > l.count)) };
+}
+
 /** The land itself, and the plain beyond it. */
 export function* buildLand({ terrain: tr, grid, cover, shaded, show }: LandOpts): Steps {
   const { cols, rows, heights, step: STEP } = grid;
@@ -85,13 +123,7 @@ export function* buildLand({ terrain: tr, grid, cover, shaded, show }: LandOpts)
           pos.set([tr.minX + (ti + i) * STEP, heights[(tj + j) * cols + ti + i], tr.minZ + (tj + j) * STEP], (j * w + i) * 3);
           if (steep) steep[j * w + i] = Math.hypot(high(ti + i + 1, tj + j) - high(ti + i - 1, tj + j), high(ti + i, tj + j + 1) - high(ti + i, tj + j - 1)) / (2 * STEP);
         }
-      const idx: number[] = [];
-      for (let j = 0; j < h - 1; j++)
-        for (let i = 0; i < w - 1; i++) {
-          const a = j * w + i;
-          if (grid.fine.has((tj + j) * cols + ti + i)) continue;
-          idx.push(a, a + w, a + 1, a + 1, a + w, a + w + 1);
-        }
+      const { idx, levels } = squaresOf(w, h, STEP, (i, j) => pos[(j * w + i) * 3 + 1], (i, j) => grid.fine.has((tj + j) * cols + ti + i));
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
       if (steep) g.setAttribute('steep', new THREE.BufferAttribute(steep, 1));
@@ -99,6 +131,7 @@ export function* buildLand({ terrain: tr, grid, cover, shaded, show }: LandOpts)
       g.computeBoundingSphere();
       const mesh = new THREE.Mesh(g, mat);
       mesh.receiveShadow = shaded;
+      mesh.userData.levels = levels;
       show(mesh);
     }
   if (grid.fine.size) yield* buildBanks({ terrain: tr, grid, cover, shaded, show });
