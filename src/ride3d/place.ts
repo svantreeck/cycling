@@ -1,0 +1,570 @@
+/**
+ * One road and everything along it: its surface and verges, the trees, what stands beside it, and whatever its land is
+ * known for. A route's scene has one of these; the world's has one for each of its roads.
+ */
+import * as THREE from 'three/webgpu';
+import { lapPos, routeAt, segmentsOf, type Route } from '../game/routes';
+import { SEGMENT_KINDS } from '../game/segments';
+import { WOODS_AT } from './ember/land';
+import { onPath, type DoorPath } from './pathPlan';
+import { buildPaths, pathsFor } from './paths';
+import { Stage, type StageBase } from './stage';
+import { EmberScene } from './ember/scene';
+import { avenueRows, avenueSpots, blocked, crowdZones, hidesLandmark, POPLAR_R, sceneryOf, type Placed } from './landmarkPlan';
+import { Landmarks } from './landmarks';
+import { BOATHOUSE_R, planBoathouses, type Boathouse } from './lake/boathouses';
+import { crosswalksOf, onCrosswalk, stripes } from './lake/crosswalks';
+import { LakeScene } from './lake/scene';
+import { CHARACTER, evergreen, LEAVES_TO, snowiness, treeHeight, treeShare, type SceneLook } from './looks';
+import { rng } from './kit';
+import { scatteredStones } from './rocks';
+import { Farmland, inField, planFields, type Field } from './farmland';
+import { Roadside } from './roadside';
+import { FIND_R, planRoadside, RUN_L, type RoadsidePlan, type Zone } from './roadsidePlan';
+import { asphalt, wornPaint } from './asphalt';
+import type { Cover } from './ground';
+import { Meadow } from './meadow';
+import { asLight } from './lights';
+import { RAIL_OFF_M } from './rail';
+import { Railway } from './railway';
+import { inStation } from './station';
+import type { Reflections } from './reflections';
+import { onRiverside, planRiverside, type Riverside } from './riverside';
+import { RiverScene } from './riverScene';
+import { gatesFor, Signs } from './signs';
+import { SNOW } from './snowline';
+import type { Steps } from './steps';
+import { DIP_FULL_M, gridHeightAt, type Terrain, type TerrainGrid } from './terrain';
+import { canopy, Forest, isEvergreen, pickWood, Thicket, WOODS, type TreeSpec } from './trees';
+import type { Wind } from './wind';
+
+export const ROAD_HALF = 3.5;
+/** what lies beside the road is a fisherman's this near Silvermere's town, and a walker's this far above its lake (m) */
+const HARBOR_M = 450;
+const CLIFFS_UP_M = 14;
+/** the roadside grass ends here where there's a boardwalk, under it (m from the middle of the road) */
+const VERGE_BY_BOARDWALK_M = 8;
+
+export interface PlaceOpts {
+  route: Route;
+  terrain: Terrain;
+  plan: Placed[];
+  /** the ground as drawn */
+  grid: TerrainGrid;
+  cover: Cover;
+  look: SceneLook;
+  /** the lowest and the highest the road goes: an alpine land's woods and snow are by how far up it is between them */
+  heights: { minY: number; maxY: number };
+  dusk: boolean;
+  low: boolean;
+  wind: Wind;
+  sunDir: THREE.Vector3;
+  reflections?: Reflections;
+  /** put things in the scene */
+  show: (...things: THREE.Object3D[]) => void;
+}
+
+export class Place {
+  private beacons: THREE.Mesh[] = [];
+  private crowds: [number, number][];
+  private landmarks!: Landmarks;
+  private signs!: Signs;
+  private railway?: Railway;
+  private riverScene?: RiverScene;
+  private riverside: Riverside[] = [];
+  private boathouses: Boathouse[] = [];
+  private lakeScene?: LakeScene;
+  private roadside!: Roadside;
+  private alongRoad!: RoadsidePlan;
+  private fields: Field[] = [];
+  private farmland!: Farmland;
+  private emberScene?: EmberScene;
+  /** from the road to the doors beside it */
+  private pathStage?: Stage<StageBase>;
+  private paths: DoorPath[] = [];
+  private forest!: Forest;
+  private meadow?: Meadow;
+  /** does the land change with height, from forest to snow (looks.ts)? */
+  private alpine: boolean;
+
+  constructor(readonly o: PlaceOpts) {
+    this.crowds = crowdZones(o.route);
+    this.alpine = CHARACTER[o.route.land].alpine;
+  }
+
+  /** What stands along the road, once there's the road itself and its trees. */
+  *buildSights(): Steps {
+    const { route, terrain, plan, grid, cover, dusk, low, reflections, show } = this.o;
+    this.landmarks = new Landmarks({ route, terrain, grid, plan, paths: this.paths, dusk, low, reflections });
+    yield* this.landmarks.build();
+    show(this.landmarks.group);
+    yield;
+    this.roadside = new Roadside({ route, terrain, plan: this.alongRoad, dusk, low });
+    yield* this.roadside.build();
+    show(this.roadside.group);
+    yield;
+    this.farmland = new Farmland({ route, fields: this.fields, low, ground: (x, z) => gridHeightAt(grid, x, z) });
+    yield* this.farmland.build();
+    show(this.farmland.group);
+    yield;
+    this.pathStage = new Stage({ route, terrain, dusk, low, ground: (x, z) => gridHeightAt(grid, x, z) });
+    buildPaths(this.pathStage, this.paths);
+    show(this.pathStage.group);
+    yield;
+    const { rail } = terrain;
+    if (rail) {
+      this.railway = new Railway({ route, terrain, rail, turf: cover.on(new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, flatShading: true })), dusk, low });
+      show(this.railway.group);
+      yield;
+    }
+
+    const { river, lake, ember } = terrain;
+    const ground = (x: number, z: number) => gridHeightAt(grid, x, z);
+    if (river) {
+      this.riverScene = new RiverScene({ route, terrain, river, plan, riverside: this.riverside, dusk, low, reflections, ground });
+      show(this.riverScene.group);
+      yield;
+    }
+    if (lake) {
+      this.lakeScene = new LakeScene({ route, terrain, lake, boathouses: this.boathouses, waterPark: plan.find((p) => p.kind === 'waterpark'), dusk, low, reflections, ground });
+      yield* this.lakeScene.build();
+      show(this.lakeScene.group);
+      yield;
+    }
+    if (ember) {
+      this.emberScene = new EmberScene({ route, terrain, ember, paths: this.paths, dusk, low, reflections, ground });
+      yield* this.emberScene.build();
+      show(this.emberScene.group);
+      yield;
+    }
+  }
+
+  /** what moves by itself, too often to be recorded with the rest */
+  get living(): (THREE.Object3D | undefined)[] {
+    return [this.forest.group, ...this.beacons];
+  }
+  /** too small to matter in the water's reflection */
+  get tiny(): (THREE.Object3D | undefined)[] {
+    return [this.meadow?.group];
+  }
+
+  /** Move everything on, with the rider at d along the road, going at `v`, and at (x, z). */
+  update(dt: number, time: number, d: number, v: number, x: number, z: number) {
+    for (const b of this.beacons) b.rotation.y += dt * 1.2;
+    this.landmarks.update(dt, time, d);
+    this.railway?.update(dt, d, v);
+    this.riverScene?.update(time, x, z);
+    this.roadside.update(time, x, z);
+    this.farmland.update(x, z);
+    this.lakeScene?.update(time, x, z);
+    this.emberScene?.update(time, x, z);
+  }
+
+  /** What depends on where the camera is; `level` is the height of water that mirrors the trees, if any. */
+  see(camera: THREE.PerspectiveCamera, level: number | null) {
+    this.meadow?.update(camera.position.x, camera.position.z);
+    this.forest.update(camera, level);
+  }
+
+  setLow() {
+    this.forest.setLow();
+    this.landmarks.setLow();
+    this.roadside.setLow();
+    this.pathStage?.setLow();
+    this.lakeScene?.setLow();
+    this.emberScene?.setLow();
+  }
+  showMeadow(on: boolean) {
+    if (this.meadow) this.meadow.group.visible = on;
+  }
+
+  /** It may be only half built. */
+  dispose() {
+    this.forest?.dispose();
+    this.signs?.dispose();
+    this.railway?.dispose();
+    this.riverScene?.dispose();
+    this.pathStage?.dispose();
+    this.lakeScene?.dispose();
+    this.emberScene?.dispose();
+  }
+
+  /** world position `l` meters to the right of the road at distance d, `up` above the road surface */
+  private side(d: number, l: number, up = 0) {
+    const p = routeAt(this.o.route, d);
+    return new THREE.Vector3(p.x - p.dz * l, p.y + up, p.z + p.dx * l);
+  }
+
+  /** A strip along the whole loop between two lateral offsets, `lift` above the road; closed, so it has no seam. `lay` is where
+   * each point is across the road and along it. */
+  private loopStrip(l0: number, l1: number, lift: number, skip?: (d: number) => boolean) {
+    const { lengthM, stepM: step } = this.o.route;
+    const n = Math.round(lengthM / step);
+    const pos = new Float32Array((n + 1) * 2 * 3);
+    const lay = new Float32Array((n + 1) * 2 * 2);
+    const idx: number[] = [];
+    // the last points are in the same places as the first
+    for (let i = 0; i <= n; i++) {
+      const a = this.side((i % n) * step, l0, lift);
+      const b = this.side((i % n) * step, l1, lift);
+      pos.set([a.x, a.y, a.z, b.x, b.y, b.z], i * 6);
+      lay.set([l0, i * step, l1, i * step], i * 4);
+      if (i === n || skip?.(i * step) || skip?.((i + 1) * step)) continue;
+      const j = i + 1;
+      idx.push(i * 2, i * 2 + 1, j * 2, i * 2 + 1, j * 2 + 1, j * 2);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    g.setAttribute('lay', new THREE.BufferAttribute(lay, 2));
+    g.setIndex(idx);
+    g.computeVertexNormals();
+    return g;
+  }
+
+  /** is the road on a bridge at d, give or take `margin` meters? */
+  private onBridge(d: number, margin = 0) {
+    return this.o.terrain.bridges.some(([a, b]) => d > a - margin && d < b + margin);
+  }
+
+  /** is it a street in a town at d, paved right up to the road? */
+  private inTown(d: number) {
+    const { x, z } = this.side(d, 0);
+    return this.o.terrain.lake?.town(x, z) === 0;
+  }
+
+  /** how far up a height is between the lowest point of the road (0) and the highest (1); it can go past both */
+  private climbed(y: number) {
+    return (y - this.o.heights.minY) / (this.o.heights.maxY - this.o.heights.minY);
+  }
+
+  buildRoad() {
+    const t = this.o.look;
+    // verges: from the road edge down to the ground, which dips beside the road (terrain.ts), tucked just under it
+    const vergeMat = this.o.cover.on(new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, flatShading: true }), { of: 'verge', wide: DIP_FULL_M - ROAD_HALF });
+    for (const sgn of [-1, 1]) {
+      const g = this.loopStrip(sgn * ROAD_HALF, sgn * DIP_FULL_M, 0.03, (d) => this.onBridge(d) || this.inTown(d));
+      const pos = g.getAttribute('position') as THREE.BufferAttribute;
+      for (let i = 1; i < pos.count; i += 2) pos.setY(i, this.o.terrain.heightAt(pos.getX(i), pos.getZ(i)) - 0.25);
+      const out = Float32Array.from({ length: pos.count }, (_, i) => i % 2);
+      const short = (VERGE_BY_BOARDWALK_M - ROAD_HALF) / (DIP_FULL_M - ROAD_HALF);
+      const [near, far] = [new THREE.Vector3(), new THREE.Vector3()];
+      for (let i = 1; i < pos.count; i += 2) {
+        near.fromBufferAttribute(pos, i - 1);
+        if (!this.o.terrain.lake?.byBoardwalk(near.x, near.z)) continue;
+        out[i] = short;
+        far.fromBufferAttribute(pos, i).lerpVectors(near, far, short).toArray(pos.array, i * 3);
+      }
+      g.computeVertexNormals();
+      g.setAttribute('verge', new THREE.BufferAttribute(out.map((k) => 1 - k), 1));
+      this.o.cover.dress(g);
+      const verge = new THREE.Mesh(g, vergeMat);
+      verge.receiveShadow = !this.o.low;
+      this.o.show(verge);
+    }
+    const road = new THREE.Mesh(this.loopStrip(-ROAD_HALF, ROAD_HALF, 0.05), asphalt(new THREE.MeshLambertMaterial({ color: t.road, side: THREE.DoubleSide }), ROAD_HALF, t.gravel));
+    road.receiveShadow = !this.o.low;
+    this.o.show(road);
+    const lineMat = wornPaint(new THREE.MeshBasicMaterial({ color: t.line, side: THREE.DoubleSide }));
+    this.o.show(new THREE.Mesh(this.loopStrip(3.1, 3.25, 0.08), lineMat), new THREE.Mesh(this.loopStrip(-3.25, -3.1, 0.08), lineMat));
+    // center dashes and crosswalks in one geometry (one draw call)
+    const pos: number[] = [];
+    const L = this.o.route.lengthM;
+    for (let d = 0; d < L - 6; d += 12) {
+      const pts = [this.side(d, -0.07, 0.085), this.side(d, 0.07, 0.085), this.side(d + 5, -0.07, 0.085), this.side(d + 5, 0.07, 0.085)];
+      for (const k of [0, 1, 2, 1, 3, 2]) pos.push(pts[k].x, pts[k].y, pts[k].z);
+    }
+    for (const c of crosswalksOf(this.o.route))
+      for (const { from, to, left, right } of stripes(c)) {
+        const pts = [this.side(from, left, 0.087), this.side(from, right, 0.087), this.side(to, left, 0.087), this.side(to, right, 0.087)];
+        for (const k of [0, 1, 2, 1, 3, 2]) pos.push(pts[k].x, pts[k].y, pts[k].z);
+      }
+    const dg = new THREE.BufferGeometry();
+    dg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    this.o.show(new THREE.Mesh(dg, lineMat));
+    if (this.alpine) this.buildLeaves();
+  }
+
+  /** Grass and flowers by the road, clear of the crowds, the landmarks and the railway. */
+  buildMeadow() {
+    const tr = this.o.terrain;
+    const ground = (d: number, l: number) => {
+      const p = this.side(d, l);
+      if (!tr.clearOfRoad(p.x, p.z, ROAD_HALF + 0.5) || this.inCrowd(d, l) || inField(this.fields, d, l, 0.4)) return null;
+      if (Math.abs(l) < 6 && onCrosswalk(this.o.route, d, 0.4)) return null;
+      if (tr.lake?.noGrass(p.x, p.z) || tr.ember?.isKept(p.x, p.z) || onPath(this.paths, p.x, p.z)) return null;
+      if (blocked(this.o.plan, p.x, p.z) || (tr.rail?.nearest(p.x, p.z)?.dist ?? Infinity) < 9) return null;
+      if ((tr.water(p.x, p.z)?.edge ?? Infinity) < 2.2) return null;
+      // on the shoulder, or the ground where that's higher
+      const y = gridHeightAt(this.o.grid, p.x, p.z);
+      const edge = this.side(d, Math.sign(l) * DIP_FULL_M);
+      const out = (Math.abs(l) - ROAD_HALF) / (DIP_FULL_M - ROAD_HALF);
+      p.y = out < 1 && !this.onBridge(d, 5) ? Math.max(y, p.y + (tr.heightAt(edge.x, edge.z) - 0.25 - p.y) * out) : y;
+      return p;
+    };
+    this.meadow = new Meadow({ id: this.o.route.land, lengthM: this.o.route.lengthM, ground, climbed: this.alpine ? (y) => this.climbed(y) : undefined, wind: this.o.wind });
+    this.o.show(this.meadow.group);
+  }
+
+  /** Fallen leaves along both edges of the road, as far up as the autumn trees go. */
+  private buildLeaves() {
+    const rand = rng(61);
+    const N = this.o.low ? 3500 : 9000;
+    const leaves = new THREE.InstancedMesh(new THREE.CircleGeometry(0.13, 4).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }), N);
+    const tones = ['#c8612f', '#d98c2b', '#a8432c', '#e0a03a'].map((h) => new THREE.Color(h));
+    const m = new THREE.Matrix4();
+    let n = 0;
+    for (let i = 0; i < N; i++) {
+      // thickest at the very edge
+      const p = this.side(rand() * this.o.route.lengthM, (rand() < 0.5 ? -1 : 1) * (ROAD_HALF - 0.05 - rand() ** 2 * 1.3), 0.1);
+      const [turn, tone] = [rand() * Math.PI * 2, tones[Math.floor(rand() * tones.length)]];
+      if (this.climbed(p.y) > LEAVES_TO) continue;
+      leaves.setMatrixAt(n, m.makeRotationY(turn).setPosition(p));
+      leaves.setColorAt(n++, tone);
+    }
+    leaves.count = n;
+    this.o.show(leaves);
+  }
+
+  /** where the crowds stand (landmarks.ts), which trees and rocks keep clear of */
+  private inCrowd(d: number, l: number) {
+    if (Math.abs(l) > 9) return false;
+    const L = this.o.route.lengthM;
+    return this.crowds.some(([a, b]) => {
+      const at = lapPos(this.o.route, d - a);
+      return at < b - a + 3 || at > L - 3;
+    });
+  }
+
+  /** has the road at d climbed out of the autumn woods, or into the snow? Or is it near the harbor, or up on the cliffs? */
+  private zoneAt(d: number): Zone | null {
+    const { lake } = this.o.terrain;
+    const { x, y, z } = routeAt(this.o.route, d);
+    if (lake) return lake.town(x, z) < HARBOR_M ? 'harbor' : y - lake.level > CLIFFS_UP_M ? 'cliffs' : null;
+    const up = this.alpine ? this.climbed(y) : 0;
+    return snowiness(up) > 0.4 ? 'snow' : up > LEAVES_TO ? 'bare' : null;
+  }
+
+  /** Is there room beside the road, `l` meters to the right at d, for a wall or whatever else goes there (roadside.ts)? */
+  private roomBeside(d: number, l: number, margin: number) {
+    const { terrain: tr, route: r } = this.o;
+    const { x, z } = this.side(d, l);
+    if (!tr.clearOfRoad(x, z, Math.min(Math.abs(l), 9) - 0.6) || tr.isZigzag(x, z)) return false;
+    if (blocked(this.o.plan, x, z, margin) || this.crowds.some(([a, b]) => lapPos(r, d - a + 12) < b - a + 24)) return false;
+    if (sceneryOf(r).avenues.some(([a, b]) => d > a - 12 && d < b + 12) || gatesFor(r).some((g) => Math.abs(lapPos(r, d - g.d + 40) - 40) < 8)) return false;
+    if ((tr.rail?.nearest(x, z)?.dist ?? Infinity) < 12 + margin || (tr.water(x, z)?.edge ?? Infinity) < 2.5 + margin) return false;
+    if (tr.river && tr.river.bridgeDist(x, z) < 26) return false;
+    if (tr.lake && (tr.lake.noGrass(x, z) || tr.lake.town(x, z) < 14 || tr.lake.isResort(x, z, 10))) return false;
+    if (tr.ember?.isKept(x, z, 6 + margin) || onPath(this.paths, x, z, margin) || this.onBridge(d, 14)) return false;
+    // not on the edge of a steep bank
+    return Math.abs(tr.vergeAt(d, l) - tr.vergeAt(d, l + Math.sign(l) * 2)) < 1.1;
+  }
+
+  /** Could crops grow there, `l` meters right of the road at d? Only on level ground, off everything else there is. */
+  private roomForField(d: number, l: number) {
+    const { terrain: tr, route: r } = this.o;
+    const { x, z } = this.side(d, l);
+    // on a loop, or round a bend, it may be nearer another stretch of the road
+    if (tr.nearest(x, z).dist < Math.abs(l) - 1.5 || tr.isZigzag(x, z) || (this.alpine && this.zoneAt(d))) return false;
+    if (this.boathouses.some((b) => Math.hypot(b.x - x, b.z - z) < BOATHOUSE_R + 3) || onPath(this.paths, x, z, 1)) return false;
+    if (blocked(this.o.plan, x, z, 3) || sceneryOf(r).avenues.some(([a, b]) => d > a - 20 && d < b + 20)) return false;
+    if ((tr.rail?.nearest(x, z)?.dist ?? Infinity) < 13 || (tr.water(x, z)?.edge ?? Infinity) < 6) return false;
+    if (tr.river && tr.river.bridgeDist(x, z) < 40) return false;
+    if (tr.lake && (tr.lake.noGrass(x, z) || tr.lake.town(x, z) < 20 || tr.lake.isResort(x, z, 14))) return false;
+    if (tr.ember?.isKept(x, z, 8) || this.onBridge(d, 20)) return false;
+    const [y, out, on] = [tr.heightAt(x, z), this.side(d, l + Math.sign(l) * 5), this.side(d + 5, l)];
+    return Math.abs(tr.heightAt(out.x, out.z) - y) < 1.1 && Math.abs(tr.heightAt(on.x, on.z) - y) < 0.9;
+  }
+
+  *buildTrees(): Steps {
+    this.boathouses = planBoathouses(this.o.route, this.o.terrain, this.o.plan);
+    this.paths = pathsFor(this.o.route, this.o.terrain, this.o.plan, this.boathouses);
+    this.alongRoad = planRoadside(this.o.route.land, this.o.route.lengthM, (d, l, margin) => this.roomBeside(d, l, margin), (d) => this.zoneAt(d));
+    this.fields = planFields(this.o.route.land, this.o.route.lengthM, (d, l) => this.roomForField(d, l));
+    const r = this.o.route;
+    const tr = this.o.terrain;
+    const rand = rng(42);
+    // a long lap needs more
+    const N = Math.round((this.o.low ? 2800 : 6400) * (tr.ember ? 1.35 : 1));
+    const woods = WOODS[r.land];
+    const evergreens = woods.filter((w) => isEvergreen(w.kind));
+    const snow = new THREE.Color(SNOW);
+    const trees: TreeSpec[] = [];
+    const thicket = new Thicket();
+    for (const { d, l } of avenueSpots(r)) {
+      const { x, z } = this.side(d, l);
+      thicket.add(x, z, POPLAR_R, false);
+    }
+    const plant = (d: number, l: number, wood = pickWood(woods, rand())) => {
+      if (hidesLandmark(r, this.o.plan, d, l)) return;
+      const { x, z } = this.side(d, l);
+      if ((tr.lake ?? tr.ember)?.noTrees(x, z, rand())) return;
+      const y = tr.heightAt(x, z);
+      const up = this.alpine ? this.climbed(y) : 0;
+      if (this.alpine) {
+        if (rand() > treeShare(up)) return;
+        if (!evergreens.includes(wood) && rand() < evergreen(up)) wood = pickWood(evergreens, rand());
+      }
+      const line = tr.rail?.nearest(x, z);
+      if (line) {
+        // off the railway, and few between it and the road, so the train can be seen
+        const between = tr.nearest(x, z).dist + line.dist < RAIL_OFF_M + 6;
+        if (line.dist < 14 || (between && rand() < 0.75)) return;
+      }
+      const water = tr.water(x, z);
+      if (water) {
+        // none in the river, and few between it and the road, so the water can be seen
+        const road = tr.nearest(x, z).dist;
+        if (water.edge < 5 || (road + water.edge < 115 && road < 105 && rand() < 0.88)) return;
+        if (tr.river && tr.river.bridgeDist(x, z) < 45) return;
+      }
+      let h = (5 + rand() * 9) * treeHeight(up);
+      const girth = 0.9 + rand() * 0.25;
+      const pointed = isEvergreen(wood.kind);
+      // smaller beside a tree of the other sort, or not here at all
+      h *= thicket.fit(x, z, canopy(wood.kind, h, girth), pointed);
+      if (!h) return;
+      const w = canopy(wood.kind, h, girth);
+      // keep the whole canopy off the road (and on a loop, off every stretch of it, not just the one it was placed by)
+      if (!tr.clearOfRoad(x, z, ROAD_HALF + 1 + w)) return;
+      if (blocked(this.o.plan, x, z, w + 2) || this.inCrowd(d, l - Math.sign(l) * w)) return;
+      const color = new THREE.Color(wood.colors[Math.floor(rand() ** 1.4 * wood.colors.length)]);
+      color.lerp(snow, snowiness(up) * 0.7);
+      thicket.add(x, z, w, pointed);
+      trees.push({ kind: wood.kind, x, y, z, h, girth, rot: rand() * Math.PI * 2, color });
+    };
+    if (tr.ember) {
+      const n = N * 0.36;
+      for (let tries = 0; trees.length < n && tries < n * 4; tries++) {
+        if (tries % 100 === 0) yield;
+        const [a, b] = WOODS_AT[rand() < 0.5 ? 0 : 1];
+        plant(a + rand() * (b - a), (rand() < 0.5 ? -1 : 1) * (9 + rand() ** 1.5 * 75));
+      }
+    }
+    // half stand anywhere, thinning out away from the road; the rest grow in groves near it, between the landmarks
+    for (let tries = 0; trees.length < N * (tr.ember ? 0.68 : 0.5) && tries < N * 2; tries++) {
+      if (tries % 100 === 0) yield;
+      plant(rand() * r.lengthM, (rand() < 0.5 ? -1 : 1) * (9 + rand() ** 1.6 * 320));
+    }
+    for (let tries = 0; trees.length < N && tries < N; tries++) {
+      if (tries % 20 === 0) yield;
+      const d = rand() * r.lengthM;
+      const side = rand() < 0.5 ? -1 : 1;
+      const l = side * (16 + rand() ** 1.4 * 110);
+      const size = 8 + rand() * 18;
+      // mostly one kind of tree to a grove
+      const main = pickWood(woods, rand());
+      for (let n = 4 + Math.floor(rand() * 9); n > 0 && trees.length < N; n--) {
+        const a = rand() * Math.PI * 2;
+        const out = Math.sqrt(rand()) * size;
+        plant(d + Math.cos(a) * out, side * Math.max(9, Math.abs(l + Math.sin(a) * out)), rand() < 0.65 ? main : undefined);
+      }
+    }
+    if (tr.river) this.riverside = planRiverside(tr.river);
+    // none in a wall, or in front of what's by the road
+    const crops = this.fields.flatMap((f) => {
+      // a spot every few meters, close enough together that no trunk fits between
+      const spots: { x: number; z: number }[] = [];
+      for (let d = f.from; d <= f.to; d += 4) for (let l = f.near; l <= f.far; l += 4) spots.push(this.side(d, f.side * l));
+      return spots;
+    });
+    const kept = [
+      ...this.alongRoad.runs.flatMap((o) => Array.from({ length: Math.ceil((o.to - o.from) / 1.5) + 1 }, (_, i) => ({ ...this.side(Math.min(o.to, o.from + i * 1.5), o.side * RUN_L), r: 0.6 }))),
+      ...this.alongRoad.finds.map((o) => ({ ...this.side(o.d, o.l), r: FIND_R })),
+    ];
+    const rows = avenueRows(r).map(({ d, l }) => this.side(d, l));
+    const inWay = (t: TreeSpec) => {
+      const w = isEvergreen(t.kind) ? canopy(t.kind, t.h, t.girth) * 0.8 : 0.7;
+      if (this.boathouses.some((b) => Math.hypot(b.x - t.x, b.z - t.z) < BOATHOUSE_R + w) || onPath(this.paths, t.x, t.z, w)) return true;
+      if (tr.rail && inStation(tr.rail, t.x, t.z, canopy(t.kind, t.h, t.girth))) return true;
+      if (tr.river && onRiverside(tr.river, this.riverside, t.x, t.z, canopy(t.kind, t.h, t.girth))) return true;
+      const out = tr.nearest(t.x, t.z).dist;
+      const reach = canopy(t.kind, t.h, t.girth) + POPLAR_R + 0.4;
+      if (out < 9 + reach && rows.some((o) => (o.x - t.x) ** 2 + (o.z - t.z) ** 2 < reach ** 2)) return true;
+      if (out < 70 && crops.some((o) => (o.x - t.x) ** 2 + (o.z - t.z) ** 2 < (3 + w) ** 2)) return true;
+      return out < 18 && kept.some((o) => (o.x - t.x) ** 2 + (o.z - t.z) ** 2 < (o.r + w) ** 2);
+    };
+    this.forest = new Forest(trees.filter((t) => !inWay(t)), this.o.low, { sun: this.o.sunDir, ground: (x, z) => tr.heightAt(x, z) }, this.o.low ? undefined : this.o.wind);
+    this.o.show(this.forest.group);
+    yield;
+
+    const m = new THREE.Matrix4();
+    const q = new THREE.Quaternion();
+    const R = 520;
+    const rocks = scatteredStones(R, this.o.low);
+    const [stone, c] = [new THREE.Color('#8d877c'), new THREE.Color()];
+    let nr = 0;
+    for (let tries = 0; nr < R && tries < R * 3; tries++) {
+      const d = rand() * r.lengthM;
+      const l = (rand() < 0.5 ? -1 : 1) * (7 + rand() * 120);
+      const p = this.side(d, l);
+      const s = 0.4 + rand() ** 2 * 3;
+      if (!tr.clearOfRoad(p.x, p.z, 5 + s)) continue;
+      if (blocked(this.o.plan, p.x, p.z, s + 1) || this.inCrowd(d, l - Math.sign(l) * s)) continue;
+      q.setFromEuler(new THREE.Euler(rand() * 3, rand() * 3, rand() * 3));
+      if ((tr.rail?.nearest(p.x, p.z)?.dist ?? Infinity) < 11 + s) continue;
+      if ((tr.water(p.x, p.z)?.edge ?? Infinity) < s) continue;
+      if (tr.ember?.isKept(p.x, p.z, s) || onPath(this.paths, p.x, p.z, s) || inField(this.fields, d, l, s)) continue;
+      if (tr.lake && (tr.lake.town(p.x, p.z) < 6 || tr.lake.isResort(p.x, p.z, 6))) continue;
+      const y = tr.heightAt(p.x, p.z);
+      m.compose(new THREE.Vector3(p.x, y, p.z), q, new THREE.Vector3(s, s * 0.7, s));
+      rocks.setColorAt(nr, c.copy(stone).lerp(snow, this.alpine ? snowiness(this.climbed(y)) * 0.6 : 0));
+      rocks.setMatrixAt(nr++, m);
+    }
+    rocks.count = nr;
+    rocks.castShadow = !this.o.low;
+    this.o.show(rocks);
+  }
+
+  /** A sprint on the road: a green start line, green edge lines through it, and a checkered finish line. */
+  private buildSprintPaint() {
+    const pos: number[] = [];
+    const col: number[] = [];
+    const c = new THREE.Color();
+    const quad = (d0: number, d1: number, l0: number, l1: number, color: string) => {
+      c.set(color);
+      const p = [this.side(d0, l0, 0.09), this.side(d0, l1, 0.09), this.side(d1, l0, 0.09), this.side(d1, l1, 0.09)];
+      for (const k of [0, 1, 2, 1, 3, 2]) {
+        pos.push(p[k].x, p[k].y, p[k].z);
+        col.push(c.r, c.g, c.b);
+      }
+    };
+    for (const s of segmentsOf(this.o.route, 'sprint')) {
+      quad(s.startM - 0.4, s.startM + 0.4, -ROAD_HALF, ROAD_HALF, '#2ecc71');
+      for (let d = s.startM; d < s.endM; d += 5) for (const sg of [-1, 1]) quad(d, Math.min(s.endM, d + 5), sg * 3.1, sg * 3.25, '#2ecc71');
+      // two rows of squares across the road
+      const n = 10;
+      const w = (2 * ROAD_HALF) / n;
+      for (let row = 0; row < 2; row++)
+        for (let i = 0; i < n; i++) quad(s.endM - 0.7 + row * 0.7, s.endM + row * 0.7, -ROAD_HALF + i * w, -ROAD_HALF + (i + 1) * w, (i + row) % 2 ? '#f5f5f0' : '#151515');
+    }
+    if (!pos.length) return;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    this.o.show(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide })));
+  }
+
+  /** A column of light beside the road: the waystones. */
+  private beacon(d: number, color: string, h: number) {
+    const p = this.side(d, 6.5);
+    const m = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.6, 1.1, h, 12, 1, true),
+      new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.35, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }),
+    );
+    m.position.set(p.x, p.y + h / 2, p.z);
+    const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.7, 0), asLight(new THREE.MeshBasicMaterial({ color, fog: false })));
+    gem.position.y = -h / 2 + 2.2;
+    m.add(gem);
+    this.o.show(m);
+    this.beacons.push(gem);
+  }
+
+  buildMarkers() {
+    const r = this.o.route;
+    for (const s of r.segments) if (SEGMENT_KINDS[s.kind].uphill) this.beacon(s.endM, SEGMENT_KINDS[s.kind].color, 60);
+    this.buildSprintPaint();
+    for (const w of r.waystones) this.beacon(w, '#ffd54f', 16);
+    this.signs = new Signs({ route: r, terrain: this.o.terrain, dusk: this.o.dusk, low: this.o.low, snowy: (y) => this.alpine && snowiness(this.climbed(y)) > 0.5 });
+    this.o.show(this.signs.group);
+  }
+}
