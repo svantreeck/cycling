@@ -16,7 +16,7 @@ import { useGame } from '../store/gameStore';
 import { frameLog } from './frameRate';
 import { Ghost } from './ghost';
 import { PacerView } from './pacerView';
-import { cheaper, slowFrameSec, typicalFrame, type Quality } from './quality';
+import { cheaper, Pace, type Quality } from './quality';
 import { World } from './world';
 import { gradeAhead, GuideEaser, guideAhead } from './guide';
 
@@ -24,9 +24,8 @@ import { gradeAhead, GuideEaser, guideAhead } from './guide';
 const lastDrawn = new Map<RouteId, number>();
 /** predict at most this far past the last sample (s), in case they stop coming */
 const PREDICT_MAX_S = 1.5;
-/** Auto graphics: wait this long before judging the frames, while things settle, then judge this many at a time */
+/** Auto graphics: wait this long before judging the frames, while things settle */
 const SETTLE_MS = 4000;
-const JUDGED = 240;
 /** the lighting effects were too slow on this device: scenes built later, for another route or sky, go without */
 let effectsTooSlow = false;
 const startAt = (g: GraphicsQuality): Quality => (g !== 'auto' ? g : effectsTooSlow ? 'high' : 'ultra');
@@ -119,8 +118,8 @@ export default function RideScene({ routeId, active, onFail }: Props) {
     const easer = new GuideEaser();
     // a steady speed for laying out the workout ahead: a second's wobble shouldn't move a step change 150 s away
     let layoutV = (useGame.getState().virtualKph ?? 0) / 3.6;
-    // Auto graphics: watch a few seconds of frames once things have settled
-    let frames: number[] = [];
+    // Auto graphics: watch the frames once things have settled
+    const pace = new Pace();
     let settleFrom = 0;
     let first = true;
     // the frame rate only counts from one riding frame to the next: not pauses, nor while the browser tab was hidden
@@ -209,16 +208,11 @@ export default function RideScene({ routeId, active, onFail }: Props) {
 
       // skipping the first few seconds, and idle frames, slow on purpose
       if (!idle && s.profile.settings.graphics === 'auto' && now - settleFrom > SETTLE_MS) {
-        frames.push(dt);
-        if (frames.length === JUDGED) {
-          const { quality } = world.detail;
-          const next = typicalFrame(frames) > slowFrameSec(quality) ? cheaper(world.detail, window.devicePixelRatio) : null;
-          if (next) {
-            if (quality === 'ultra') effectsTooSlow = true;
-            world.setDetail(next);
-            settleFrom = now;
-          }
-          frames = [];
+        const next = pace.add(dt) ? cheaper(world.detail, window.devicePixelRatio) : null;
+        if (next) {
+          if (world.detail.quality === 'ultra') effectsTooSlow = true;
+          world.setDetail(next);
+          settleFrom = now;
         }
       }
     };

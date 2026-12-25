@@ -17,8 +17,28 @@ export const detailFor = (quality: Quality): Detail => ({ quality, maxRatio: qua
  */
 export const typicalFrame = (secs: number[]) => [...secs].sort((a, b) => a - b)[secs.length >> 1];
 
-/** Frames that typically take longer than this (s) are too slow. The effects are only worth having near 60 a second. */
-export const slowFrameSec = (q: Quality) => (q === 'ultra' ? 1 / 50 : 1 / 28);
+/** Frames that typically take longer than this (s) are too slow: under 30 a second, but not where a screen or battery saver holds it to just that. */
+export const SLOW_FRAME_S = 1 / 29;
+/** they're judged this many at a time, and have to be too slow so many times in a row */
+const JUDGED = 120;
+const IN_A_ROW = 3;
+
+/** Watches the frames for Auto graphics. */
+export class Pace {
+  private frames: number[] = [];
+  private slow = 0;
+
+  /** Count one that took `sec`. Has it been too slow for a while now? If so it starts over. */
+  add(sec: number) {
+    this.frames.push(sec);
+    if (this.frames.length < JUDGED) return false;
+    this.slow = typicalFrame(this.frames) > SLOW_FRAME_S ? this.slow + 1 : 0;
+    this.frames = [];
+    if (this.slow < IN_A_ROW) return false;
+    this.slow = 0;
+    return true;
+  }
+}
 
 /** The next step down, or null at the bottom. Effects go first, then sharpness; shadows and grass last. */
 export function cheaper({ quality, maxRatio }: Detail, deviceRatio: number): Detail | null {
