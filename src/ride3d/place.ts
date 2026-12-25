@@ -3,6 +3,7 @@
  * known for. A route's scene has one of these; the world's has one for each of its roads.
  */
 import * as THREE from 'three/webgpu';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { lapPos, routeAt, segmentsOf, type Route } from '../game/routes';
 import { SEGMENT_KINDS } from '../game/segments';
 import { WOODS_AT } from './ember/land';
@@ -36,8 +37,9 @@ import { RiverScene } from './riverScene';
 import { gatesFor, Signs } from './signs';
 import { SNOW } from './snowline';
 import type { Steps } from './steps';
+import { stretches } from './stretches';
 import { DIP_FULL_M, gridHeightAt, type Terrain, type TerrainGrid } from './terrain';
-import { canopy, Forest, isEvergreen, JADE_WOODS, pickWood, Thicket, WOODS, type TreeSpec } from './trees';
+import { canopy, isEvergreen, JADE_WOODS, pickWood, Thicket, WOODS, type TreeSpec } from './trees';
 import type { Wind } from './wind';
 
 export const ROAD_HALF = 3.5;
@@ -54,6 +56,8 @@ const SAME_M = 0.1;
 const TUCK = { in: 0.07, down: 0.03 };
 /** the dashes down the middle of a road stop where that's this near one it leaves or joins (m) */
 const DASH_OFF_M = 3.7;
+/** its lines are left out where something this big would be too small to see (m): a kilometer off, where they'd be a small part of a pixel wide */
+const LINES_SEEN_AS_M = 0.9;
 
 /** the roadside grass ends here where there's a boardwalk, under it (m from the middle of the road) */
 const VERGE_BY_BOARDWALK_M = 8;
@@ -75,7 +79,6 @@ export interface PlaceOpts {
   dusk: boolean;
   low: boolean;
   wind: Wind;
-  sunDir: THREE.Vector3;
   reflections?: Reflections;
   /** put things in the scene */
   show: (...things: THREE.Object3D[]) => void;
@@ -136,7 +139,8 @@ export class Place {
   /** from the road to the doors beside it */
   private pathStage?: Stage<StageBase>;
   private paths: DoorPath[] = [];
-  private forest!: Forest;
+  /** the trees by the road: the world draws all there are together (trees.ts) */
+  trees: TreeSpec[] = [];
   private meadow?: Meadow;
   /** does the land change with height, from forest to snow (looks.ts)? */
   private alpine: boolean;
@@ -206,19 +210,24 @@ export class Place {
 
   /** what moves by itself, too often to be recorded with the rest */
   get living(): (THREE.Object3D | undefined)[] {
-    return [this.forest.group, this.meadow?.group, ...this.beacons.map((b) => b.gem)];
+    return [this.meadow?.group, ...this.beacons.map((b) => b.gem)];
   }
   /** too small to matter in the water's reflection */
   get tiny(): (THREE.Object3D | undefined)[] {
     return [this.meadow?.group];
   }
 
+  /** all that stands along the road */
+  private get groups() {
+    return [this.landmarks, this.roadside, this.farmland, this.pathStage, this.railway, this.riverScene, this.lakeScene, this.emberScene, this.jadeScene].flatMap((o) => (o ? [o.group] : []));
+  }
+
   /** Once what keeps still has been taken out of the scene (scenery.ts): what's left moves. */
   settle() {
     this.movers = [];
     const ball = new THREE.Sphere();
-    for (const o of [this.landmarks, this.roadside, this.farmland, this.pathStage, this.railway, this.riverScene, this.lakeScene, this.emberScene, this.jadeScene])
-      o?.group.traverse((x) => {
+    for (const g of this.groups)
+      g.traverse((x) => {
         const m = x as THREE.Mesh;
         if (!m.isMesh || m.children.length || m.material instanceof THREE.Material === false || (m.material as THREE.Material).userData.water) return;
         if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere();
@@ -237,6 +246,13 @@ export class Place {
       this.away = this.movers.filter((o) => o.visible);
       for (const o of this.away) o.visible = false;
     }
+    // nothing moves until somebody's near again, so nor does three.js have to work out where it all is
+    for (const g of this.groups) {
+      delete (g as Partial<THREE.Group>).updateMatrixWorld;
+      if (near) continue;
+      g.updateMatrixWorld();
+      g.updateMatrixWorld = () => {};
+    }
   }
 
   /** Move everything on, with the rider at d along the road, going at `v`, and at (x, z). */
@@ -252,16 +268,14 @@ export class Place {
     this.jadeScene?.update(time, x, z);
   }
 
-  /** What depends on where the camera is; `level` is the height of water that mirrors the trees, if any, and `hazeM` how far off the haze hides them. */
-  see(camera: THREE.PerspectiveCamera, level: number | null, hazeM: number) {
+  /** What depends on where the camera is. */
+  see(camera: THREE.PerspectiveCamera) {
     this.meadow?.update(camera.position.x, camera.position.z);
     for (const { mesh } of this.beacons) mesh.visible = mesh.position.distanceTo(camera.position) < BEACON_SEEN_M;
     this.signs.see(camera.position.x, camera.position.z);
-    this.forest.update(camera, level, hazeM);
   }
 
   setLow() {
-    this.forest.setLow();
     this.landmarks.setLow();
     this.roadside.setLow();
     this.pathStage?.setLow();
@@ -275,7 +289,6 @@ export class Place {
 
   /** It may be only half built. */
   dispose() {
-    this.forest?.dispose();
     this.signs?.dispose();
     this.railway?.dispose();
     this.riverScene?.dispose();
@@ -426,12 +439,23 @@ export class Place {
     return (y - this.o.heights.minY) / (this.o.heights.maxY - this.o.heights.minY);
   }
 
+  /** Put part of the road in the scene, in stretches. `seen`: it's left out where something this big would be too small to see (m). */
+  private lay(strip: THREE.BufferGeometry, mat: THREE.Material, { shaded = false, seen }: { shaded?: boolean; seen?: number }) {
+    for (const g of stretches(strip, this.o.route.lengthM)) {
+      if (seen) g.deleteAttribute('normal').deleteAttribute('lay');
+      const mesh = new THREE.Mesh(g, mat);
+      mesh.receiveShadow = shaded && !this.o.low;
+      mesh.userData.each = seen;
+      this.o.show(mesh);
+    }
+  }
+
   buildRoad() {
     const t = this.o.look;
     const { route, terrain, roadColor } = this.o;
     // verges: from the road edge down to the ground, which dips beside the road (terrain.ts), tucked just under it
     const vergeMat = this.o.cover.on(new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, flatShading: true }), { of: 'verge', wide: DIP_FULL_M - ROAD_HALF });
-    for (const sgn of [-1, 1]) {
+    const verges = [-1, 1].map((sgn) => {
       const g = this.loopStrip(sgn * ROAD_HALF, sgn * DIP_FULL_M, 0.03, { skip: (d) => this.onBridge(d) || this.inTown(d), cut: roadColor ? (d) => this.joins(d, sgn) === 1 : undefined });
       const pos = g.getAttribute('position') as THREE.BufferAttribute;
       const lay = g.getAttribute('lay');
@@ -450,10 +474,9 @@ export class Place {
       g.computeVertexNormals();
       g.setAttribute('verge', new THREE.BufferAttribute(out.map((k) => 1 - k), 1));
       this.o.cover.dress(g);
-      const verge = new THREE.Mesh(g, vergeMat);
-      verge.receiveShadow = !this.o.low;
-      this.o.show(verge);
-    }
+      return g;
+    });
+    this.lay(mergeGeometries(verges), vergeMat, { shaded: true });
     const surface = route.open && roadColor ? this.besideMain(0.05) : this.loopStrip(-ROAD_HALF, ROAD_HALF, 0.05);
     // in the world roads change color from land to land, and meet
     if (roadColor) {
@@ -464,32 +487,32 @@ export class Place {
       surface.setAttribute('color', new THREE.Float32BufferAttribute(each((i) => roadColor(at.getX(i), at.getZ(i)).toArray()).flat(), 3));
     }
     const paved = asphalt(new THREE.MeshLambertMaterial({ color: roadColor ? '#ffffff' : t.road, vertexColors: !!roadColor, side: THREE.DoubleSide }), ROAD_HALF, t.gravel, !!roadColor);
-    const road = new THREE.Mesh(surface, paved);
-    road.receiveShadow = !this.o.low;
-    this.o.show(road);
+    this.lay(surface, paved, { shaded: true });
     const lineMat = wornPaint(new THREE.MeshBasicMaterial({ color: t.line, side: THREE.DoubleSide }));
     // both roads' edge lines stop where the pavement goes on into the other
-    for (const [l0, l1] of [[3.1, 3.25], [-3.25, -3.1]]) this.o.show(new THREE.Mesh(this.loopStrip(l0, l1, 0.08, { cut: roadColor ? (d) => this.joins(d, Math.sign(l0)) > 0 : undefined }), lineMat));
+    const edges = [[3.1, 3.25], [-3.25, -3.1]].map(([l0, l1]) => this.loopStrip(l0, l1, 0.08, { cut: roadColor ? (d) => this.joins(d, Math.sign(l0)) > 0 : undefined }));
     const onMain = (d: number) => {
       const { x, z } = this.side(d, 0);
       return terrain.mainRoad(x, z).off < DASH_OFF_M;
     };
-    // center dashes and crosswalks in one geometry (one draw call)
-    const pos: number[] = [];
+    const [pos, lay, idx]: number[][] = [[], [], []];
     const L = this.o.route.lengthM;
-    for (let d = 0; d < L - 6; d += 12) {
-      if (onMain(d) || onMain(d + 5)) continue;
-      const pts = [this.side(d, -0.07, 0.085), this.side(d, 0.07, 0.085), this.side(d + 5, -0.07, 0.085), this.side(d + 5, 0.07, 0.085)];
-      for (const k of [0, 1, 2, 1, 3, 2]) pos.push(pts[k].x, pts[k].y, pts[k].z);
-    }
-    for (const c of crosswalksOf(this.o.route))
-      for (const { from, to, left, right } of stripes(c)) {
-        const pts = [this.side(from, left, 0.087), this.side(from, right, 0.087), this.side(to, left, 0.087), this.side(to, right, 0.087)];
-        for (const k of [0, 1, 2, 1, 3, 2]) pos.push(pts[k].x, pts[k].y, pts[k].z);
-      }
-    const dg = new THREE.BufferGeometry();
-    dg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    this.o.show(new THREE.Mesh(dg, lineMat));
+    /** a patch of paint from `from` to `to` along the road and `left` to `right` across it */
+    const patch = (from: number, to: number, left: number, right: number, lift: number) => {
+      const n = pos.length / 3;
+      for (const d of [from, to])
+        for (const l of [left, right]) {
+          const { x, y, z } = this.side(d, l, lift);
+          pos.push(x, y, z);
+          lay.push(l, d);
+        }
+      idx.push(n, n + 1, n + 2, n + 1, n + 3, n + 2);
+    };
+    // center dashes and crosswalks
+    for (let d = 0; d < L - 6; d += 12) if (!onMain(d) && !onMain(d + 5)) patch(d, d + 5, -0.07, 0.07, 0.085);
+    for (const c of crosswalksOf(this.o.route)) for (const { from, to, left, right } of stripes(c)) patch(from, to, left, right, 0.087);
+    const lines = mergeGeometries([...edges, ...(idx.length ? [shaped(Float32Array.from(pos), Float32Array.from(lay), idx)] : [])]);
+    this.lay(lines, lineMat, { seen: LINES_SEEN_AS_M });
     if (this.alpine) this.buildLeaves();
   }
 
@@ -702,8 +725,7 @@ export class Place {
       if (out < 70 && cropsBy.at(t.x, t.z).some((o) => (o.x - t.x) ** 2 + (o.z - t.z) ** 2 < (3 + w) ** 2)) return true;
       return out < 18 && keptBy.at(t.x, t.z).some((o) => (o.x - t.x) ** 2 + (o.z - t.z) ** 2 < (o.r + w) ** 2);
     };
-    this.forest = new Forest(trees.filter((t) => !inWay(t)), this.o.low, { sun: this.o.sunDir, ground: (x, z) => gridHeightAt(this.o.grid, x, z) }, this.o.low ? undefined : this.o.wind);
-    this.o.show(this.forest.group);
+    this.trees = trees.filter((t) => !inWay(t));
     yield;
 
     const m = new THREE.Matrix4();

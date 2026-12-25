@@ -592,6 +592,8 @@ export class Forest {
     this.view.look(camera, level);
     for (const lot of this.lots) {
       const away = lot.ball.center.distanceTo(camera.position) - lot.ball.radius;
+      // most of the world's are
+      if (away >= hazeM && !lot.seen) continue;
       if (away < this.fullM && lot.shadow === undefined) lot.shadow = this.light ? shadowEnd(lot.ball, this.light.sun, this.light.ground) : null;
       const seen = away < hazeM && this.view.sees(lot.ball, away < this.fullM ? lot.shadow! : null);
       if (seen === lot.seen && !(seen && moved)) continue;
@@ -612,9 +614,5 @@ export class Forest {
     this.light = undefined;
     for (const lot of this.lots) lot.shadow = null;
     this.seenFrom = null;
-  }
-
-  /** the meshes' own materials go with the world's scene */
-  dispose() {
   }
 }

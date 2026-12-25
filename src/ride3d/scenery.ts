@@ -99,7 +99,7 @@ export function moves<O extends THREE.Object3D>(o: O) {
 }
 
 export class Scenery {
-  /** what's drawn */
+  /** what's drawn, as whoever's looking now sees it (seenBy) */
   readonly group = new THREE.Group();
   /** what was in the scene before, whose materials and shapes are still in use */
   readonly kept = new THREE.Group();
@@ -320,13 +320,17 @@ export class Scenery {
     if (this.guest) this.guest.mesh.visible = this.guest.as.at(-1) === as;
     this.view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     this.frustum.setFromProjectionMatrix(this.view, camera.coordinateSystem);
+    const which = as === 'mirror' ? 'mirrored' : 'color';
+    const [before, seen]: THREE.Object3D[][] = [[], []];
     for (const cell of this.cells.values()) {
       const { box, groups, some } = cell;
-      const seen = this.frustum.intersectsBox(box) && this.admit(cell, camera, as === 'mirror' ? groups.mirrored : groups.color);
-      groups.color.visible = seen && some.color && as !== 'mirror';
-      groups.first.visible = seen && some.first && as === 'view';
-      groups.mirrored.visible = seen && some.mirrored && as === 'mirror';
+      // most have nothing in them that's big enough to be seen from here
+      if (!some[which] || !this.frustum.intersectsBox(box) || !this.admit(cell, camera, groups[which])) continue;
+      if (as === 'view' && some.first) before.push(groups.first);
+      seen.push(groups[which]);
     }
+    // three.js looks through all there is for every picture, seen or not, so that's all it gets. What's drawn first goes before everything else
+    this.group.children = [...before, ...seen];
   }
 
   /** Record it all again: something's changed about how it's drawn. */
@@ -360,6 +364,11 @@ export class Scenery {
   /** the materials and shapes in `kept` are the world's to throw away */
   dispose() {
     for (const d of this.depths) d.dispose();
-    for (const { things } of this.cells.values()) for (const t of things) for (const v of VIEWS) t[v]?.mesh.geometry.dispose();
+    for (const { things } of this.cells.values()) for (const t of things)
+        for (const v of VIEWS) {
+          const mesh = t[v]?.mesh;
+          mesh?.geometry.dispose();
+          if (mesh instanceof THREE.InstancedMesh) mesh.dispose();
+        }
   }
 }

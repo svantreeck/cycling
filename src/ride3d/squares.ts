@@ -52,7 +52,13 @@ export class View {
   /** Is any of what's inside `ball` in the picture? Or of its shadow, all the way to `shadow` (shadowEnd), if it casts one. */
   sees(ball: THREE.Sphere, shadow: THREE.Vector3 | null) {
     const { center, radius } = ball;
-    if (this.frustum.planes.every((p) => p.distanceToPoint(center) >= -radius || (shadow && p.distanceToPoint(shadow) >= -radius))) return true;
+    // written out: it's asked of every wood there is, for every frame
+    let seen = true;
+    for (const p of this.frustum.planes) if (p.distanceToPoint(center) < -radius && !(shadow && p.distanceToPoint(shadow) >= -radius)) {
+      seen = false;
+      break;
+    }
+    if (seen) return true;
     if (this.level === null) return false;
     // what water shows of a thing is where the thing would be upside down below it
     const b = this.ball.copy(ball);

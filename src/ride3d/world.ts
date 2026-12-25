@@ -37,9 +37,10 @@ import { ChangingSky, Sky, skyDir } from './sky';
 import { Scenery } from './scenery';
 import { standAside } from './shaders';
 import { breathe, inSlices, type Steps } from './steps';
-import type { Terrain } from './terrain';
+import { gridHeightAt, type Terrain } from './terrain';
 import { buildLand, Cover } from './ground';
 import { Place } from './place';
+import { Forest } from './trees';
 import { Wind } from './wind';
 import type { GradeSeg, GuideSeg } from './guide';
 
@@ -140,6 +141,7 @@ export class World {
   private wind = new Wind();
   private reflections?: Reflections;
   /** too small to matter in the water's reflection */
+  private forest!: Forest;
   private unreflected: (THREE.Object3D | undefined)[] = [];
   readonly scenery = new Scenery();
   private later?: Later;
@@ -261,7 +263,7 @@ export class World {
       const others = along.filter((o) => o !== a).flatMap((o) => o.plan);
       // the world's mountain road belongs to the mountain, whose snow is by its own height
       const heights = CHARACTER[a.route.land].alpine ? ground : a.route;
-      this.places.push({ along: a, place: new Place({ ...a, others, grid, cover, look, roadColor, heights, dusk: opts.theme === 'dusk', low, wind: this.wind, sunDir, reflections, show }) });
+      this.places.push({ along: a, place: new Place({ ...a, others, grid, cover, look, roadColor, heights, dusk: opts.theme === 'dusk', low, wind: this.wind, reflections, show }) });
     }
     for (const { place } of this.places) {
       place.buildRoad();
@@ -273,6 +275,11 @@ export class World {
       if (!low) place.buildMeadow();
       yield;
     }
+    // all the woods together: a few kinds of tree, drawn once each however many roads they stand by
+    this.forest = new Forest(this.places.flatMap(({ place }) => place.trees), low, { sun: sunDir, ground: (x, z) => gridHeightAt(grid, x, z) }, low ? undefined : this.wind);
+    this.show(this.forest.group);
+    for (const { place } of this.places) place.trees = [];
+    yield;
     this.show(buildHorizon(CHARACTER[this.home].horizon, terrain, LAND_DEFS[this.home].scenery.hills, t.far, rng(99)));
     for (const [i, { place }] of this.places.entries()) {
       progress(0.7 + (0.2 * i) / this.places.length, 'Adding the landmarks');
@@ -303,7 +310,7 @@ export class World {
 
     this.reflections?.find(this.scene);
     this.unreflected = [...this.places.flatMap(({ place }) => place.tiny), this.paint.mesh, this.marker];
-    this.scenery.take(this.scene, [this.rider.group, this.ghost.group, this.pacer.group, this.crowd.group, this.sky.mesh, this.paint.mesh, this.marker, ...this.places.flatMap(({ place }) => place.living)], this.unreflected, { first: !low, mirrored: !!this.reflections?.mirrored });
+    this.scenery.take(this.scene, [this.rider.group, this.ghost.group, this.pacer.group, this.crowd.group, this.sky.mesh, this.paint.mesh, this.marker, this.forest.group, ...this.places.flatMap(({ place }) => place.living)], this.unreflected, { first: !low, mirrored: !!this.reflections?.mirrored });
     for (const { place } of this.places) place.settle();
     // three.js asks this before it draws from any camera
     this.scene.onBeforeRender = (_r, _s, camera) => this.scenery.seenBy(camera, camera === this.camera ? 'view' : this.shadow.has(camera) ? 'sun' : 'mirror');
@@ -414,12 +421,14 @@ export class World {
       this.rider.calm();
       for (const x of [this.wind, this.reflections, this.sky.shadow]) if (x) x.live.on = false;
       for (const { place } of this.places) place.setLow();
+      this.forest.setLow();
     }
     for (const { place } of this.places) place.showMeadow(q !== 'low');
-    this.scene.traverse((o) => {
-      const m = o as THREE.Mesh;
-      if (m.material) (Array.isArray(m.material) ? m.material : [m.material]).forEach((x) => (x.needsUpdate = true));
-    });
+    for (const all of [this.scene, this.scenery.kept])
+      all.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (m.material) (Array.isArray(m.material) ? m.material : [m.material]).forEach((x) => (x.needsUpdate = true));
+      });
     this.scenery.again();
     // they're all drawn another way now
     this.rehearsed = false;
@@ -471,7 +480,8 @@ export class World {
     // the river falls along its course, so its mirror lies as high as the water by the rider
     const level = this.levelBy(s.d, p.x, p.z);
     const hazeM = (this.scene.fog as THREE.Fog).far;
-    for (const { place } of this.places) place.see(this.camera, this.reflections?.mirrored ? level : null, hazeM);
+    for (const { place } of this.places) place.see(this.camera);
+    this.forest.update(this.camera, this.reflections?.mirrored ? level : null, hazeM);
     // how big something 1 m away has to be to cover a pixel
     const pixelOf = (tall: number) => (2 * Math.tan((this.camera.fov * Math.PI) / 360)) / tall;
     const pixel = pixelOf(this.renderer.domElement.height * this.detail.share);

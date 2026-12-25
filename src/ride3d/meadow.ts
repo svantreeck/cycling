@@ -179,10 +179,10 @@ class Growth {
 
   constructor(geometry: THREE.BufferGeometry, mat: THREE.Material, readonly most: number, beds: number) {
     this.mesh = manyLater(geometry, mat, most * beds, true);
-    this.mesh.count = 0;
     this.mesh.receiveShadow = true;
     // only what's near is there at all
     this.mesh.frustumCulled = false;
+    this.counted();
   }
 
   /** Send the graphics card what's in a bed now. */
