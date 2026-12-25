@@ -14,13 +14,13 @@
   "dependencies": {
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
-    "three": "^0.187.0",
+    "three": "^0.188.0",
     "zustand": "^5.0.16"
   },
   "devDependencies": {
     "@types/react": "^18.3.31",
     "@types/react-dom": "^18.3.7",
-    "@types/three": "^0.187.0",
+    "@types/three": "^0.188.0",
     "@types/web-bluetooth": "^0.0.22",
     "@vitejs/plugin-react": "^6.2.1",
     "typescript": "^7.0.2",

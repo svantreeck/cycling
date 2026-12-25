@@ -209,12 +209,12 @@ export function buildGate(k: Kit, kind: GateKind, snowy: boolean) {
   covered(k, 'planks', st.board, slab(outline(kind), 0.16), { z: BOARD_Z - 0.16 }, 1);
   const edge = 0.03;
   const frame = outline(kind, FRAME.out - edge);
-  frame.holes = [outline(kind, edge - FRAME.over)];
+  frame.holes.push(outline(kind, edge - FRAME.over));
   k.add(planed(frame, 0.3, edge), st.trim, { z: -0.08 });
   if (stone) {
     // a thinner, darker strip round the inside
     const inner = outline(kind, -FRAME.over + 0.01);
-    inner.holes = [outline(kind, -FRAME.over - 0.035)];
+    inner.holes.push(outline(kind, -FRAME.over - 0.035));
     k.add(slab(inner, 0.06), GOLD_DARK, { z: BOARD_Z });
   } else for (const y of [BOARD.y0 + 0.1, BOARD.ends - 0.2]) beam(k, TIMBER, [-POST_M - 0.5, y], [POST_M + 0.5, y], 0.23, -0.17);
 

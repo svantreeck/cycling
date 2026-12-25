@@ -29,7 +29,7 @@ function archPath(w: number, y0: number, spring: number) {
 /** A wall that faces +z, `t` thick, with this outline and pointed or round openings through it. */
 function pierced(k: Kit, color: Col, outline: [number, number][], holes: THREE.Vector2[][], t: number, at: Spot = {}) {
   const s = new THREE.Shape(outline.map(([x, y]) => new THREE.Vector2(x, y)));
-  s.holes = holes.map((h) => new THREE.Path(h));
+  s.holes.push(...holes.map((h) => new THREE.Path(h)));
   face(k, { of: 'stone', color }, fitted(new THREE.ExtrudeGeometry(s, { depth: t, bevelEnabled: false }).translate(0, 0, -t / 2)), at);
 }
 
