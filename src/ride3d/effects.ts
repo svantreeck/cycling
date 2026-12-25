@@ -1,6 +1,8 @@
 /**
  * The lighting effects of ultra graphics: soft shade where things meet, a glow around lights, and no harsh cut-off
- * where colors get brighter than white. three.js draws the scene into a buffer that holds colors brighter than white, then runs these.
+ * where colors get brighter than white. The scene is drawn into a buffer that holds colors brighter than white, the shade
+ * and the glow are worked out from it at half its size, and then one last step puts it all on the page: each picture of
+ * the full size takes time to write and to read back.
  */
 import * as THREE from 'three';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
@@ -244,8 +246,6 @@ if (abs(here.w) > ${SHADE_FADE_M[1].toFixed(1)}) {
 
 /** Ambient occlusion from the depth of the scene as drawn, so nothing is drawn twice. */
 class ShadePass extends GTAOPass {
-  /** asks three.js for the scene's depth */
-  readonly needsDepthTexture = true;
   /** the middle of the rider, as the camera sees it */
   private rider = { value: new THREE.Vector3() };
   readonly steadyMaterial = new THREE.ShaderMaterial({
@@ -274,7 +274,7 @@ class ShadePass extends GTAOPass {
   riderAt = new THREE.Vector3();
   private riderWas = new THREE.Vector3();
 
-  constructor(scene: THREE.Scene, camera: THREE.Camera, strength: number) {
+  constructor(scene: THREE.Scene, camera: THREE.Camera) {
     super(scene, camera, 1, 1);
     this.updateGtaoMaterial({ radius: SHADE_M, thickness: SHADE_M * 1.5, distanceExponent: 2, distanceFallOff: 0.2, scale: 1.27, samples: 9 });
     // the raw shade is grainy in a pattern five pixels across: smooth over a little more than that
@@ -284,23 +284,6 @@ class ShadePass extends GTAOPass {
     this.gtaoMaterial.uniforms.uTurn = { value: 0 };
     this.gtaoMaterial.uniforms.uOut = { value: 0 };
     this.gtaoMaterial.uniforms.uRider = this.rider;
-    // lamps and lit windows, brighter than white, take no shade
-    this.blendMaterial.uniforms.tScene = { value: null };
-    this.blendMaterial.uniforms.intensity.value = strength;
-    this.blendMaterial.blending = THREE.NoBlending;
-    this.blendMaterial.transparent = false;
-    this.blendMaterial.fragmentShader = `
-uniform float intensity;
-uniform sampler2D tDiffuse;
-uniform sampler2D tScene;
-varying vec2 vUv;
-void main() {
-  vec4 seen = texture2D( tScene, vUv );
-  vec3 c = seen.rgb;
-  float lit = smoothstep( 0.98, 1.03, max( c.r, max( c.g, c.b ) ) );
-  // nor do lively things, right up to their edges
-  gl_FragColor = vec4( c * mix( 1.0, texture2D( tDiffuse, vUv ).r, intensity * ( 1.0 - lit ) * ( 1.0 - clamp( - seen.a, 0.0, 1.0 ) ) ), 1.0 );
-}`;
     this.gtaoMaterial.uniforms.tScene = { value: null };
     this.gtaoMaterial.fragmentShader = shadeShader(this.gtaoMaterial.fragmentShader);
     this.pdMaterial.fragmentShader = smoothShader(this.pdMaterial.fragmentShader);
@@ -322,12 +305,12 @@ void main() {
     for (const m of [this.gtaoMaterial, this.pdMaterial]) m.defines.NORMAL_VECTOR_TYPE = 2;
   }
 
-  override render(...args: Parameters<GTAOPass['render']>) {
-    const [renderer, to, scene] = args;
-    const { camera, past, was, steadyMaterial, blendMaterial, gtaoMaterial } = this;
+  /** Work out the shade on the scene as just drawn: a picture of how much light is left at each spot. */
+  shadeOf(renderer: THREE.WebGLRenderer, scene: THREE.WebGLRenderTarget) {
+    const { camera, past, was, steadyMaterial, gtaoMaterial } = this;
     const { near, far, projectionMatrix, projectionMatrixInverse, matrixWorld, matrixWorldInverse } = camera as THREE.PerspectiveCamera;
     this.rider.value.copy(this.riderAt).applyMatrix4(matrixWorldInverse);
-    for (const m of [blendMaterial, gtaoMaterial, steadyMaterial]) m.uniforms.tScene.value = scene.texture;
+    for (const m of [gtaoMaterial, steadyMaterial]) m.uniforms.tScene.value = scene.texture;
     // turns that never repeat, and leave no gaps
     gtaoMaterial.uniforms.uTurn.value = (gtaoMaterial.uniforms.uTurn.value + Math.PI * 0.618034) % (Math.PI * 2);
     gtaoMaterial.uniforms.uOut.value = (gtaoMaterial.uniforms.uOut.value + 0.754878) % 1;
@@ -335,7 +318,7 @@ void main() {
     gtaoMaterial.uniforms.cameraFar.value = far;
     gtaoMaterial.uniforms.cameraProjectionMatrixInverse.value.copy(projectionMatrixInverse);
     this.draw(renderer, this.facingMaterial, this.facing);
-    super.render(...args);
+    super.render(renderer, scene, scene, 0, false);
 
     past.reverse();
     const u = steadyMaterial.uniforms;
@@ -351,9 +334,8 @@ void main() {
     u.uReach.value.set(near, far);
     u.uShare.value = 1 - Math.exp(-this.dt / STEADY_S);
     was.multiplyMatrices(projectionMatrix, matrixWorldInverse);
-    blendMaterial.uniforms.tDiffuse.value = past[0].texture;
     this.draw(renderer, steadyMaterial, past[0]);
-    this.draw(renderer, blendMaterial, to);
+    return past[0].texture;
   }
 
   private draw(renderer: THREE.WebGLRenderer, mat: THREE.Material, to: THREE.WebGLRenderTarget) {
@@ -381,25 +363,19 @@ void main() {
   }
 }
 
-/** Can this device draw into a buffer that holds colors brighter than white? */
-export const canDrawEffects = (r: THREE.WebGLRenderer) => r.extensions.has('EXT_color_buffer_float') || r.extensions.has('EXT_color_buffer_half_float');
+/** the ways the glow is spread, one after the other */
+const ACROSS = new THREE.Vector2(1, 0);
+const DOWN = new THREE.Vector2(0, 1);
 
-/** The effects, running on `renderer` (made with a HalfFloatType output buffer) until stopped. */
-export class Effects {
-  private shade: ShadePass;
-  private bloom: UnrealBloomPass;
+/** three.js's glow, but for adding it to the scene. */
+class GlowPass extends UnrealBloomPass {
+  private quad = new FullScreenQuad();
 
-  constructor(
-    private renderer: THREE.WebGLRenderer,
-    scene: THREE.Scene,
-    camera: THREE.Camera,
-    look: EffectsLook,
-  ) {
-    this.shade = new ShadePass(scene, camera, look.shade);
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), look.glow, 0.5, 1);
+  constructor(strength: number) {
+    super(new THREE.Vector2(1, 1), strength, 0.5, 1);
     // Only the light past white spreads, so what's just over it hardly glows. It goes by the brightest channel, not the
     // luminance: a red light glows as readily as a yellow one.
-    this.bloom.materialHighPassFilter.fragmentShader = `
+    this.materialHighPassFilter.fragmentShader = `
 uniform sampler2D tDiffuse;
 varying vec2 vUv;
 void main() {
@@ -407,29 +383,159 @@ void main() {
   float peak = max( c.r, max( c.g, c.b ) );
   gl_FragColor = vec4( c * max( peak - 1.0, 0.0 ) / max( peak, 1.0 ), 1.0 );
 }`;
+    this.compositeMaterial.uniforms.bloomRadius.value = this.radius;
+  }
+
+  /** The glow of the lights in the scene as just drawn. */
+  glowOf(renderer: THREE.WebGLRenderer, scene: THREE.WebGLRenderTarget) {
+    const { renderTargetsHorizontal: across, renderTargetsVertical: down } = this;
+    this.materialHighPassFilter.uniforms.tDiffuse.value = scene.texture;
+    this.draw(renderer, this.materialHighPassFilter, this.renderTargetBright);
+    let from = this.renderTargetBright;
+    this.separableBlurMaterials.forEach((blur, i) => {
+      const { colorTexture, direction } = blur.uniforms;
+      colorTexture.value = from.texture;
+      direction.value = ACROSS;
+      this.draw(renderer, blur, across[i]);
+      colorTexture.value = across[i].texture;
+      direction.value = DOWN;
+      this.draw(renderer, blur, (from = down[i]));
+    });
+    this.draw(renderer, this.compositeMaterial, across[0]);
+    return across[0].texture;
+  }
+
+  private draw(renderer: THREE.WebGLRenderer, mat: THREE.Material, to: THREE.WebGLRenderTarget) {
+    this.quad.material = mat;
+    renderer.setRenderTarget(to);
+    this.quad.render(renderer);
+  }
+
+  override dispose() {
+    super.dispose();
+    // the one three.js leaves behind
+    this.materialHighPassFilter.dispose();
+    this.quad.dispose();
+  }
+}
+
+/** Puts the scene on the page, with its shade and glow, or once they've stopped without. */
+const LAST = {
+  vertexShader: STEADY.vertexShader,
+  fragmentShader: /* glsl */ `
+uniform sampler2D tScene;
+uniform sampler2D tShade;
+uniform sampler2D tGlow;
+uniform float uShade;
+varying vec2 vUv;
+void main() {
+  vec4 seen = texture2D( tScene, vUv );
+  vec3 c = seen.rgb;
+  #ifdef EFFECTS
+    // lamps and lit windows, brighter than white, take no shade, nor do lively things, right up to their edges
+    float lit = smoothstep( 0.98, 1.03, max( c.r, max( c.g, c.b ) ) );
+    c *= mix( 1.0, texture2D( tShade, vUv ).r, uShade * ( 1.0 - lit ) * ( 1.0 - clamp( - seen.a, 0.0, 1.0 ) ) );
+    c += texture2D( tGlow, vUv ).rgb;
+  #endif
+  gl_FragColor = vec4( c, 1.0 );
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}`,
+};
+
+/** Can this device draw into a buffer that holds colors brighter than white? */
+export const canDrawEffects = (r: THREE.WebGLRenderer) => r.extensions.has('EXT_color_buffer_float') || r.extensions.has('EXT_color_buffer_half_float');
+
+/** Draws the scene to the page by way of a buffer that smooths its edges, so the page itself needn't; with the effects until they're stopped. */
+export class Effects {
+  private shade?: ShadePass;
+  private glow?: GlowPass;
+  private scene = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
+  private quad = new FullScreenQuad();
+  private lastMaterial: THREE.ShaderMaterial;
+  private size = new THREE.Vector2();
+
+  constructor(
+    private renderer: THREE.WebGLRenderer,
+    scene: THREE.Scene,
+    camera: THREE.Camera,
+    look: EffectsLook,
+  ) {
+    this.shade = new ShadePass(scene, camera);
+    this.glow = new GlowPass(look.glow);
+    this.scene.depthTexture = new THREE.DepthTexture(1, 1);
+    this.shade.setDepthTexture(this.scene.depthTexture);
+    this.lastMaterial = new THREE.ShaderMaterial({
+      ...LAST,
+      defines: { EFFECTS: '' },
+      uniforms: { tScene: { value: this.scene.texture }, tShade: { value: null }, tGlow: { value: null }, uShade: { value: look.shade } },
+      blending: THREE.NoBlending,
+      depthTest: false,
+      depthWrite: false,
+    });
     renderer.toneMapping = THREE.CustomToneMapping;
     renderer.toneMappingExposure = look.exposure;
-    renderer.setEffects([this.shade, this.bloom]);
+  }
+
+  /** are they still running? */
+  get on() {
+    return !!this.shade;
   }
 
   /** what the effects are drawn with, to have their shaders ready */
   get passes() {
-    const { shade, bloom } = this;
-    const mats = [shade.facingMaterial, shade.gtaoMaterial, shade.pdMaterial, shade.steadyMaterial, shade.blendMaterial, bloom.materialHighPassFilter, ...bloom.separableBlurMaterials, bloom.compositeMaterial, bloom.blendMaterial];
+    const { shade, glow } = this;
+    if (!shade || !glow) return [];
+    const mats = [shade.facingMaterial, shade.gtaoMaterial, shade.pdMaterial, shade.steadyMaterial, glow.materialHighPassFilter, ...glow.separableBlurMaterials, glow.compositeMaterial];
     return mats.map(pictureOf);
   }
 
-  /** Before each frame: how long since the last one (s), and where's the rider? */
-  step(dt: number, { x, y, z }: THREE.Vector3) {
-    this.shade.dt = dt;
-    this.shade.riderAt.set(x, y + MIDDLE_M, z);
+  /** and the last of them, which draws to the page */
+  get last() {
+    return pictureOf(this.lastMaterial);
   }
 
-  /** Back to drawing straight to the screen. */
+  /** Draw a frame, `dt` seconds after the last one. Where's the rider? */
+  draw(scene: THREE.Scene, camera: THREE.Camera, dt: number, { x, y, z }: THREE.Vector3) {
+    const { renderer, shade, glow, quad, lastMaterial } = this;
+    this.fit();
+    renderer.setRenderTarget(this.scene);
+    renderer.render(scene, camera);
+    if (shade && glow) {
+      shade.dt = dt;
+      shade.riderAt.set(x, y + MIDDLE_M, z);
+      lastMaterial.uniforms.tShade.value = shade.shadeOf(renderer, this.scene);
+      lastMaterial.uniforms.tGlow.value = glow.glowOf(renderer, this.scene);
+    }
+    renderer.setRenderTarget(null);
+    quad.material = lastMaterial;
+    quad.render(renderer);
+  }
+
+  /** as big as the page */
+  private fit() {
+    const { x: w, y: h } = this.renderer.getDrawingBufferSize(this.size);
+    if (this.scene.width === w && this.scene.height === h) return;
+    for (const p of [this.scene, this.shade, this.glow]) p?.setSize(w, h);
+  }
+
+  /** No more shade or glow, nor colors brighter than white. */
   stop() {
-    this.renderer.setEffects([]);
+    this.shade?.dispose();
+    this.glow?.dispose();
+    this.shade = this.glow = undefined;
+    // it's made again without
+    this.scene.dispose();
+    this.scene.depthTexture?.dispose();
+    this.scene.depthTexture = null;
+    this.lastMaterial.defines = {};
+    this.lastMaterial.needsUpdate = true;
     this.renderer.toneMapping = THREE.NoToneMapping;
-    this.shade.dispose();
-    this.bloom.dispose();
+  }
+
+  dispose() {
+    this.stop();
+    this.lastMaterial.dispose();
+    this.quad.dispose();
   }
 }

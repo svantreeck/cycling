@@ -226,7 +226,8 @@ export class World {
     this.alpine = CHARACTER[route.id].alpine;
     const t = (this.look = LOOK[route.id][opts.theme]);
     const effects = opts.quality === 'ultra' ? t.effects : undefined;
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: !low, powerPreference: 'high-performance', outputBufferType: effects ? THREE.HalfFloatType : THREE.UnsignedByteType });
+    // they smooth the edges themselves; the page doing it as well would take several times its memory
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: !low && !effects, powerPreference: 'high-performance' });
     // reading back each shader's errors holds up the page, and is only of use while working on them
     this.renderer.debug.checkShaderErrors = import.meta.env.DEV;
     // without effects to draw, ultra is the same as high
@@ -289,7 +290,10 @@ export class World {
     const low = opts.quality === 'low';
     const t = this.look;
     progress(0, 'Shaping the land');
-    if (this.effects) this.compile(this.effects.passes, true, null);
+    if (this.effects) {
+      this.compile(this.effects.passes, true, null);
+      this.compile([this.effects.last], false, null);
+    }
     const g = yield* groundOf(route, low ? GRID_LOW_M : GRID_HIGH_M);
     this.terrain = g.terrain;
     this.plan = g.plan;
@@ -968,9 +972,8 @@ export class World {
     const was = this.detail;
     const q = detail.quality;
     this.detail = detail;
-    if (q !== 'ultra' && this.effects) {
+    if (q !== 'ultra' && this.effects?.on) {
       this.effects.stop();
-      this.effects = undefined;
       this.tags.on = false;
       setLights(this.scene, false);
     }
@@ -1007,7 +1010,7 @@ export class World {
     this.face(this.rider.group, s.d);
     this.rider.update(dt, s.cadence, s.v);
 
-    this.paint.update(dt, { ...s, camera: this.opts.camera }, !!this.effects);
+    this.paint.update(dt, { ...s, camera: this.opts.camera }, !!this.effects?.on);
     for (const b of this.beacons) b.rotation.y += dt * 1.2;
     this.marker.visible = this.opts.camera === 'heli';
     this.marker.position.set(p.x, p.y + 4.2 + Math.sin(this.time * 3) * 0.3, p.z);
@@ -1053,8 +1056,8 @@ export class World {
     this.riderShadow.draw(this.renderer, [1, pacing]);
     this.reflections?.draw(this.renderer, this.scene, this.camera, { sky: this.sky, time: this.time, level, hide: this.unreflected });
     this.sky.draw(this.renderer, this.camera, this.time);
-    this.effects?.step(dt, riderPos);
-    this.renderer.render(this.scene, this.camera);
+    if (this.effects) this.effects.draw(this.scene, this.camera, dt, riderPos);
+    else this.renderer.render(this.scene, this.camera);
   }
 
   /** Turn someone riding at distance d the way the road goes. */
@@ -1109,7 +1112,7 @@ export class World {
   /** It may be only half built. */
   dispose() {
     this.finishCompiling();
-    this.effects?.stop();
+    this.effects?.dispose();
     this.sky?.dispose();
     this.reflections?.dispose();
     this.forest?.dispose();
