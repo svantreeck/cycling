@@ -12,11 +12,14 @@ import { SEGMENT_KINDS } from '../game/segments';
 import type { CameraMode, SkyTheme } from '../settings';
 import { shotFor } from './chase';
 import { WOODS_AT } from './ember/land';
+import { hutDoors } from './ember/heights';
+import { onPath, planPaths, type SnowPath } from './ember/pathPlan';
 import { EmberScene } from './ember/scene';
+import { bankShare } from './ember/snow';
 import { canDrawEffects, Effects, lively, small, tagSmall } from './effects';
 import { FarParts } from './farParts';
 import { avenueSpots, blocked, crowdZones, hidesLandmark, makeRoom, planLandmarks, POPLAR_R, SCENERY, type Placed } from './landmarkPlan';
-import { Landmarks } from './landmarks';
+import { doorOf, Landmarks } from './landmarks';
 import { buildHorizon } from './horizon';
 import { BOATHOUSE_R, planBoathouses, type Boathouse } from './lake/boathouses';
 import { LakeScene } from './lake/scene';
@@ -190,6 +193,8 @@ export class World {
   private fields: Field[] = [];
   private farmland!: Farmland;
   private emberScene?: EmberScene;
+  /** the ways through the snow to the doors */
+  private paths: SnowPath[] = [];
   private forest!: Forest;
   private meadow?: Meadow;
   /** the ground as drawn */
@@ -328,7 +333,7 @@ export class World {
     this.show(buildHorizon(horizon, this.terrain, route.def.scenery.hills, t.far, rng(99)));
     this.buildMarkers();
     yield;
-    this.landmarks = new Landmarks({ route, terrain: this.terrain, grid: this.grid, plan: this.plan, dusk: opts.theme === 'dusk', low, reflections });
+    this.landmarks = new Landmarks({ route, terrain: this.terrain, grid: this.grid, plan: this.plan, paths: this.paths, dusk: opts.theme === 'dusk', low, reflections });
     yield* this.landmarks.build();
     this.show(this.landmarks.group);
     yield;
@@ -361,7 +366,7 @@ export class World {
       yield;
     }
     if (ember) {
-      this.emberScene = new EmberScene({ route, terrain: this.terrain, ember, dusk: opts.theme === 'dusk', low, reflections, ground });
+      this.emberScene = new EmberScene({ route, terrain: this.terrain, ember, paths: this.paths, dusk: opts.theme === 'dusk', low, reflections, ground });
       yield* this.emberScene.build();
       this.show(this.emberScene.group);
       yield;
@@ -636,7 +641,7 @@ export class World {
     const ground = (d: number, l: number) => {
       const p = this.side(d, l);
       if (!tr.clearOfRoad(p.x, p.z, ROAD_HALF + 0.5) || this.inCrowd(d, l) || inField(this.fields, d, l, 0.4)) return null;
-      if (tr.lake?.noGrass(p.x, p.z) || tr.ember?.isKept(p.x, p.z)) return null;
+      if (tr.lake?.noGrass(p.x, p.z) || tr.ember?.isKept(p.x, p.z) || onPath(this.paths, p.x, p.z)) return null;
       if (blocked(this.plan, p.x, p.z) || (tr.rail?.nearest(p.x, p.z)?.dist ?? Infinity) < 9) return null;
       if ((tr.water(p.x, p.z)?.edge ?? Infinity) < 2.2) return null;
       // on the shoulder, or the ground where that's higher
@@ -699,7 +704,7 @@ export class World {
     if ((tr.rail?.nearest(x, z)?.dist ?? Infinity) < 12 + margin || (tr.water(x, z)?.edge ?? Infinity) < 2.5 + margin) return false;
     if (tr.river && tr.river.bridgeDist(x, z) < 26) return false;
     if (tr.lake && (tr.lake.noGrass(x, z) || tr.lake.town(x, z) < 14 || tr.lake.isResort(x, z, 10))) return false;
-    if (tr.ember?.isKept(x, z, 6 + margin) || this.onBridge(d, 14)) return false;
+    if (tr.ember?.isKept(x, z, 6 + margin) || onPath(this.paths, x, z, margin) || this.onBridge(d, 14)) return false;
     // not on the edge of a steep bank
     return Math.abs(tr.vergeAt(d, l) - tr.vergeAt(d, l + Math.sign(l) * 2)) < 1.1;
   }
@@ -721,6 +726,14 @@ export class World {
   }
 
   private *buildTrees(): Steps {
+    const { ember } = this.terrain;
+    if (ember) {
+      const doors = this.plan.flatMap((p) => {
+        const door = doorOf(p);
+        return door ? [{ ...door, d: p.d }] : [];
+      });
+      this.paths = planPaths(this.route, [...doors, ...hutDoors(this.route)], bankShare(this.route, ember));
+    }
     this.alongRoad = planRoadside(this.route.id, this.route.lengthM, (d, l, margin) => this.roomBeside(d, l, margin), (d) => this.zoneAt(d));
     this.boathouses = planBoathouses(this.route, this.terrain, this.plan);
     this.fields = planFields(this.route.id, this.route.lengthM, (d, l) => this.roomForField(d, l));
@@ -817,7 +830,7 @@ export class World {
     ];
     const inWay = (t: TreeSpec) => {
       const w = isEvergreen(t.kind) ? canopy(t.kind, t.h, t.girth) * 0.8 : 0.7;
-      if (this.boathouses.some((b) => Math.hypot(b.x - t.x, b.z - t.z) < BOATHOUSE_R + w)) return true;
+      if (this.boathouses.some((b) => Math.hypot(b.x - t.x, b.z - t.z) < BOATHOUSE_R + w) || onPath(this.paths, t.x, t.z, w)) return true;
       if (tr.rail && inStation(tr.rail, t.x, t.z, canopy(t.kind, t.h, t.girth))) return true;
       if (tr.river && onRiverside(tr.river, this.riverside, t.x, t.z, canopy(t.kind, t.h, t.girth))) return true;
       const out = tr.nearest(t.x, t.z).dist;
@@ -844,7 +857,7 @@ export class World {
       q.setFromEuler(new THREE.Euler(rand() * 3, rand() * 3, rand() * 3));
       if ((tr.rail?.nearest(p.x, p.z)?.dist ?? Infinity) < 11 + s) continue;
       if ((tr.water(p.x, p.z)?.edge ?? Infinity) < s) continue;
-      if (tr.ember?.isKept(p.x, p.z, s) || inField(this.fields, d, l, s)) continue;
+      if (tr.ember?.isKept(p.x, p.z, s) || onPath(this.paths, p.x, p.z, s) || inField(this.fields, d, l, s)) continue;
       if (tr.lake && (tr.lake.town(p.x, p.z) < 6 || tr.lake.isResort(p.x, p.z, 6))) continue;
       const y = tr.heightAt(p.x, p.z);
       m.compose(new THREE.Vector3(p.x, y, p.z), q, new THREE.Vector3(s, s * 0.7, s));

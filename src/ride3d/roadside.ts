@@ -496,7 +496,7 @@ const FINDS: Record<FindKind, (s: Scene) => void> = {
     }
     for (let i = 0; i < 16; i++) {
       const [x, z] = [(rand() - 0.5) * 4.6, (rand() - 0.5) * 2.8];
-      k.add(CONE8, pick(rand, ['#7a8a3c', '#8f8f42', '#66803a']), { x, y: ground(x, z) + 0.16, z, rx: Math.PI + (rand() - 0.5) * 0.5, sx: 0.6, sy: 0.16, sz: 0.6 });
+      k.add(CONE8, pick(rand, ['#94843f', '#a38d45', '#7f8440']), { x, y: ground(x, z) + 0.16, z, rx: Math.PI + (rand() - 0.5) * 0.5, sx: 0.6, sy: 0.16, sz: 0.6 });
     }
     k.push(1.9, ground(1.9, -1.1), -1.1, -0.2);
     k.add(BOX, WOOD, { y: -0.3, z: -0.05, sx: 0.12, sy: 1.6, sz: 0.1 });

@@ -7,9 +7,25 @@ import { boulder } from '../rocks';
 import { Houses } from '../lake/houses';
 import { HUTS } from './land';
 import type { EmberStage } from './stage';
-import { chalet } from './village';
+import { chalet, doorX, type Chalet } from './village';
+import type { Door } from './pathPlan';
+import { routeAt, type Route } from '../../game/routes';
 
 const STONES = ['#8d877c', '#9c958a', '#7d776d', '#a8a195'];
+
+const hut = (i: number): Chalet => ({ wide: 8 + (i % 2) * 1.5, deep: 8, floors: 1 + (i % 2) });
+/** they're turned this much from facing the road */
+const TURN = 0.2;
+
+/** just outside each hut's door, for the paths */
+export const hutDoors = (route: Route): (Door & { d: number })[] =>
+  HUTS.map(([d, l], i) => {
+    const p = routeAt(route, d);
+    const ry = Math.atan2(p.dz * l, -p.dx * l) + TURN;
+    const [c, s] = [Math.cos(ry), Math.sin(ry)];
+    const [x, z] = [doorX(hut(i).wide), 1.1];
+    return { d, x: p.x - p.dz * l + x * c + z * s, z: p.z + p.dx * l - x * s + z * c, dx: s, dz: c };
+  });
 
 export function buildHeights(stage: EmberStage) {
   const { ground, dusk, terrain, low } = stage.o;
@@ -27,7 +43,7 @@ export function buildHeights(stage: EmberStage) {
     chalet(h, rand, dusk, { wide: 8 + (i % 2) * 1.5, deep: 8, floors: 1 + (i % 2) });
     h.pop();
     // a bench by the door, a trough, and a flag
-    k.push(p.x, p.y, p.z, p.ry + 0.2);
+    k.push(p.x, p.y, p.z, p.ry + TURN);
     k.add(BOX, '#7a5236', { x: 2, y: 0.42, z: 0.6, sx: 2, sy: 0.1, sz: 0.5 });
     for (const x of [1.2, 2.8]) k.add(BOX, '#7a5236', { x, y: -0.4, z: 0.6, sx: 0.12, sy: 0.85, sz: 0.4 });
     k.add(BOX, '#6b4a33', { x: -6.6, y: -0.3, z: 2, sx: 2.4, sy: 0.9, sz: 0.8 });

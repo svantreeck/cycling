@@ -33,6 +33,10 @@ export interface Chalet {
   floors: number;
 }
 
+const colsFor = (wide: number) => Math.max(2, Math.round(wide / 3.6));
+/** how far along its front a chalet's door is */
+export const doorX = (wide: number) => -(colsFor(wide) - 1) * (wide / colsFor(wide)) * 0.5;
+
 /** A timber chalet on a stone ground floor, its gable to the front (+z), with a balcony and deep snow on the roof. */
 export function chalet(h: Houses, rand: () => number, dusk: boolean, { wide, deep, floors }: Chalet) {
   const { solid, lit, fine } = h;
@@ -50,7 +54,7 @@ export function chalet(h: Houses, rand: () => number, dusk: boolean, { wide, dee
   block(solid, pick(rand, STONE), 1.1, roof + 1.6, 1.1, { x: cx, y: high + 0.6, z: cz });
   solid.add(BOX, FRESH, { x: cx, y: high + roof + 2.2, z: cz, sx: 1.3, sy: 0.3, sz: 1.3 });
 
-  const cols = Math.max(2, Math.round(wide / 3.6));
+  const cols = colsFor(wide);
   const shutter = pick(rand, SHUTTERS);
   for (let floor = 0; floor < floors; floor++)
     for (let c = 0; c < cols; c++) {
@@ -66,7 +70,7 @@ export function chalet(h: Houses, rand: () => number, dusk: boolean, { wide, dee
   h.push(0, high + roof * 0.25 + 0.55, 1.6, 0);
   pane(fine, dusk || rand() < 0.4 ? lit : fine, 1.2, 1.1, { window: dusk ? LIT : PANE, trim: '#d9c39a' });
   h.pop();
-  fine.push(-(cols - 1) * (wide / cols) * 0.5, 0.05, 0);
+  fine.push(doorX(wide), 0.05, 0);
   door(fine, 1.1, 2.2, shutter, STONE[1], '#d9c39a');
   fine.pop();
   if (floors > 1) {

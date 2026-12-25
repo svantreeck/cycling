@@ -9,6 +9,7 @@
  * (sails, rotors, balloons, birds, smoke, crowds) are kept apart and animated in update().
  */
 import * as THREE from 'three';
+import { onPath, type SnowPath } from './ember/pathPlan';
 import { lapPos, routeAt, segmentsOf, type Route, type RouteId } from '../game/routes';
 import { cow, deer, horse, sheep, type Beast, type SheepPose } from './animals';
 import { cafeTable, camperVan, chalkboard, domeTent, lampLine, picnicTable, ridgeTent, woodpile } from './camp';
@@ -132,6 +133,8 @@ function scatter(rand: () => number, n: number, hx: number, hz: number, gap: num
 }
 
 export interface LandmarkOpts {
+  /** paths dug through the snow */
+  paths?: SnowPath[];
   route: Route;
   terrain: Terrain;
   grid: TerrainGrid;
@@ -1290,7 +1293,9 @@ export class Landmarks {
         for (let d = c.startM + 40; d < c.endM - 20; d += 55, i++) {
           if (signs.some((s) => d > s - 34 && d < s + 6)) continue;
           const l = i % 2 ? 5.2 : -5.2;
-          const v = this.verge(d, l);
+          // where a path through the snow comes out, it's a little further on
+          const at = this.verge(d, l);
+          const v = this.o.paths && onPath(this.o.paths, at.x, at.z, 0.6) ? this.verge(d + 4, l) : at;
           k.push(v.x, v.y, v.z, v.ry);
           k.add(BOX, '#2b2e36', { y: -0.3, sx: 0.14, sy: 3.1, sz: 0.14 });
           // local +x points across the road from the right-hand side (see verge), so the arm reaches over the verge
@@ -1621,6 +1626,20 @@ const SCALE: Record<Placed['kind'], number> = {
   sawmill: 1.2,
   waterpark: 1,
 };
+/** a spot in front of each kind's door or gate, in its own measures, and which way it faces there */
+const DOORS: Partial<Record<Placed['kind'], [x: number, z: number, ry: number]>> = {
+  observatory: [0, 4.9, 0],
+  chapel: [0, 4, 0],
+  castle: [7.7, 14.6, 0.54],
+};
+/** Just outside a landmark's door, and the way out from it. */
+export function doorOf({ kind, x, z, rot }: Placed) {
+  const door = DOORS[kind];
+  if (!door) return null;
+  const [lx, lz] = [door[0] * SCALE[kind], door[1] * SCALE[kind]];
+  const [c, s] = [Math.cos(rot), Math.sin(rot)];
+  return { x: x + lx * c + lz * s, z: z - lx * s + lz * c, dx: Math.sin(rot + door[2]), dz: Math.cos(rot + door[2]) };
+}
 /** a wind turbine's blade, 1 m long up y: round at its root, widest a fifth of the way out, turning flatter to the tip */
 const BLADE = (() => {
   const g = new THREE.CylinderGeometry(0.5, 0.5, 1, 6, 12).translate(0, 0.5, 0);

@@ -8,6 +8,7 @@ import type { Steps } from '../steps';
 import { buildClimbBoards } from './boards';
 import { buildGorge } from './gorge';
 import { buildHeights } from './heights';
+import { buildPaths } from './paths';
 import { buildSlopes } from './slopes';
 import { buildSnowbanks } from './snow';
 import type { EmberStage } from './stage';
@@ -27,7 +28,7 @@ export class EmberScene {
 
   /** Everything on the stage, a part at a time. */
   *build(): Steps {
-    const parts: ((s: EmberStage) => void | ((time: number, x: number, z: number) => void))[] = [buildSwitchbacks, buildClimbBoards, (s) => buildGorge(s, this.bridges), buildHeights, buildVillage, buildSlopes, buildSnowbanks];
+    const parts: ((s: EmberStage) => void | ((time: number, x: number, z: number) => void))[] = [buildSwitchbacks, buildClimbBoards, (s) => buildGorge(s, this.bridges), buildHeights, buildVillage, buildSlopes, buildSnowbanks, buildPaths];
     for (const part of parts) {
       yield;
       const move = part(this.stage);
