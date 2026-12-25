@@ -1,8 +1,8 @@
 import { getRoute, routeAt, ROUTE_IDS } from '../game/routes';
-import { blocked, crowdZones, hidesLandmark, planBalloons, planLandmarks, POND_BANK_M, ROAD_CLEAR_M, SCENERY } from './landmarkPlan';
+import { blocked, crowdZones, hidesLandmark, makeRoom, planBalloons, planLandmarks, ROAD_CLEAR_M, SCENERY } from './landmarkPlan';
 import { snowiness } from './looks';
 import { gridHeightAt, Terrain, terrainGrid } from './terrain';
-import { GRID_LOW_M } from './world';
+import { GRID_HIGH_M, GRID_LOW_M } from './world';
 
 describe.each(ROUTE_IDS)('%s landmarks', (id) => {
   const route = getRoute(id);
@@ -71,10 +71,34 @@ describe.each(ROUTE_IDS)('%s landmarks', (id) => {
     expect(hidesLandmark(route, [first], first.d - 40, side * 200)).toBe(false);
   });
 
+  it.each([GRID_HIGH_M, GRID_LOW_M])('stands what is near the road up where you can see it, on ground that holds it (a %i m mesh)', (step) => {
+    const ready = new Terrain(route);
+    makeRoom(ready, plan);
+    const grid = terrainGrid(ready, step);
+    for (const p of plan) {
+      const road = routeAt(route, p.d);
+      if (p.kind === 'pond' || Math.hypot(p.x - road.x, p.z - road.z) > 75) continue;
+      expect(road.y - p.y, `${p.kind} at ${p.d} m`).toBeLessThan(2.6);
+      if (!p.terrace) continue;
+      for (let a = 0; a < 16; a++)
+        for (const k of [0, 0.5, 0.8]) {
+          const gap = gridHeightAt(grid, p.x + Math.cos((a / 8) * Math.PI) * p.r * k, p.z + Math.sin((a / 8) * Math.PI) * p.r * k) - p.y;
+          expect(Math.abs(gap), `${p.kind} at ${p.d} m, ${k} of the way out`).toBeLessThan(1.6);
+        }
+    }
+    // and it goes down from there no steeper than a mountain's own banks
+    for (const p of plan.filter((q) => q.terrace))
+      for (let a = 0; a < 16; a++)
+        for (let out = 0; out < 150; out += 10) {
+          const at = (r: number) => ready.heightAt(p.x + Math.cos((a / 8) * Math.PI) * r, p.z + Math.sin((a / 8) * Math.PI) * r);
+          expect(Math.abs(at(out + 10) - at(out)), `${p.kind} at ${p.d} m, ${out} m out`).toBeLessThan(11.5);
+        }
+  });
+
   it('digs each pond below its water, with a bank that never reaches over the road', () => {
     const dug = new Terrain(route);
     const ponds = plan.filter((p) => p.kind === 'pond');
-    for (const p of ponds) dug.addBasin({ x: p.x, z: p.z, r: p.size!, level: p.level!, bank: POND_BANK_M });
+    makeRoom(dug, plan);
     for (const p of ponds) {
       expect(dug.heightAt(p.x, p.z)).toBeLessThan(p.level! - 1);
       // the water's edge meets ground at or above it all round

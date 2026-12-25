@@ -15,7 +15,7 @@ import { WOODS_AT } from './ember/land';
 import { EmberScene } from './ember/scene';
 import { canDrawEffects, Effects, lively, small, tagSmall } from './effects';
 import { FarParts } from './farParts';
-import { avenueSpots, blocked, crowdZones, hidesLandmark, planLandmarks, POND_BANK_M, POPLAR_R, SCENERY, type Placed } from './landmarkPlan';
+import { avenueSpots, blocked, crowdZones, hidesLandmark, makeRoom, planLandmarks, POPLAR_R, SCENERY, type Placed } from './landmarkPlan';
 import { Landmarks } from './landmarks';
 import { buildHorizon } from './horizon';
 import { BOATHOUSE_R, planBoathouses, type Boathouse } from './lake/boathouses';
@@ -126,7 +126,7 @@ function* groundOf(route: Route, step: number): Steps<Ground> {
   yield;
   // landmarks are placed first: ponds dig into the ground, and trees keep off them all
   const plan = planLandmarks(route, terrain);
-  for (const p of plan) if (p.kind === 'pond') terrain.addBasin({ x: p.x, z: p.z, r: p.size!, level: p.level!, bank: POND_BANK_M });
+  makeRoom(terrain, plan);
   yield;
   const ground = { terrain, plan, grid: yield* gridInSteps(terrain, step) };
   grounds.set(key, ground);

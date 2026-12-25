@@ -85,6 +85,17 @@ export interface Basin {
   bank: number;
 }
 
+/** Level ground for a building where the hillside drops away from the road: at `y` inside radius r, easing back into the slope. */
+export interface Terrace {
+  x: number;
+  z: number;
+  r: number;
+  y: number;
+}
+/** past its edge a terrace follows the road's height from here, and has eased back into the hillside by here (m) */
+const TERRACE_TURN_M = 30;
+const TERRACE_EASE_M = 85;
+
 export interface Nearest {
   /** distance to the road center line (m) */
   dist: number;
@@ -111,6 +122,7 @@ export class Terrain {
   private coarseDist: Float32Array;
   private coarseBase: Float32Array;
   private basins: Basin[] = [];
+  private terraces: Terrace[] = [];
   /** the route's railway, if it has one */
   readonly rail: Rail | null;
   /** where it stands on arches, by distance along it */
@@ -294,6 +306,26 @@ export class Terrain {
     this.basins.push(b);
   }
 
+  /** Level the ground for something that stands beside the road. */
+  addTerrace(t: Terrace) {
+    this.terraces.push(t);
+  }
+
+  private terraced(x: number, z: number, h: number, { dist, roadY }: Nearest) {
+    // the verges come down to the ground as it is, and a river keeps its banks
+    if (dist < DIP_FULL_M) return h;
+    for (const t of this.terraces) {
+      const out = Math.hypot(x - t.x, z - t.z) - t.r;
+      if (out > TERRACE_EASE_M) continue;
+      const level = t.y + (roadY - ROAD_DIP_M - t.y) * smooth(out / TERRACE_TURN_M);
+      const far = Math.max(0, out / TERRACE_EASE_M);
+      // rounded off less than smooth() would, for a hillside that isn't steepest halfway
+      const w = (1 - (smooth(far) + far) / 2) * smooth((dist - DIP_FULL_M) / 8) * smooth(((this.water(x, z)?.edge ?? Infinity) - 3) / 9);
+      h += (level - h) * w;
+    }
+    return h;
+  }
+
   /**
    * The nearest road, but at the height of all the road around, the nearest counting by far the most: between two legs
    * of a zigzag the ground is a slope, not a step halfway.
@@ -319,6 +351,7 @@ export class Terrain {
     if (this.ember) h = this.ember.ground(x, z, h, road.dist);
     if (this.rail) h = this.railGround(this.rail, x, z, h);
     if (this.river) h = this.riverGround(this.river, x, z, h);
+    if (this.terraces.length) h = this.terraced(x, z, h, road);
     for (const b of this.basins) {
       const dist = Math.hypot(x - b.x, z - b.z);
       const gap = road.dist + dist - b.r;

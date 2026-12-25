@@ -396,6 +396,8 @@ export interface Placed {
   /** a pond's radius and water level */
   size?: number;
   level?: number;
+  /** the hillside is leveled for it, at `y` */
+  terrace?: boolean;
 }
 
 /** room between a landmark and the road's edge (m) */
@@ -408,6 +410,18 @@ const BRIDGE_CLEAR_M = 34;
 export const RIVER_CLEAR_M = 7;
 /** trees leave this much of the roadside open before a landmark, so it's seen coming (m) */
 const SIGHT_M = 70;
+/**
+ * What stands this near the road is meant to be seen from it. It gets a terrace where the lowest ground under it is
+ * further below the road than this, or, for a building, where the ground rises more than this under it: it stands on the
+ * lowest, so the hill would bury the rest (m)
+ */
+const NEAR_ROAD_M = 75;
+const TOO_LOW_M = 2.5;
+const TOO_STEEP_M = 1.8;
+/** the terrace is as high as the ground in its middle, but no further below the road or above it than this, and this much wider than what's on it (m) */
+const TERRACE_FROM_ROAD_M = [-1, 0.4];
+const TERRACE_ROUND_M = 6;
+const BUILT: LandmarkKind[] = ['farm', 'windmill', 'village', 'castle', 'lookout', 'cabins', 'cafe', 'chapel', 'abbey', 'observatory', 'campsite', 'sawmill', 'stones'];
 /** stay this far inside the modeled ground, before it flattens into the plain (m) */
 const EDGE_M = 700;
 
@@ -425,7 +439,7 @@ export function planLandmarks(route: Route, terrain: Terrain, specs = SCENERY[ro
     const pond = s.kind === 'pond';
     const offs = [0, 15, 30, 45, 65, 90];
     const shifts = [0, 30, -30, 60, -60, 100, -100];
-    let best: { x: number; z: number; d: number; y: number; cost: number } | null = null;
+    let best: { x: number; z: number; d: number; y: number; rise: number; cost: number } | null = null;
     search: for (const shift of shifts)
       for (const extra of offs) {
         const d = s.d + shift;
@@ -451,11 +465,15 @@ export function planLandmarks(route: Route, terrain: Terrain, specs = SCENERY[ro
         // the first spot that fits will do, but a pond looks for the flattest ground nearby, so its banks stay gentle; a
         // glacier's has its own hollow, and stays near enough to the road to be seen from it
         const cost = pond ? ring[ring.length - 1] - ring[0] + Math.abs(shift) * 0.02 + extra * (terrain.moraine ? 1 : 0.02) : 0;
-        if (!best || cost < best.cost) best = { x, z, d, y, cost };
+        if (!best || cost < best.cost) best = { x, z, d, y, rise: ring[ring.length - 1] - ring[0], cost };
         if (!pond) break search;
       }
     if (!best) return;
-    const { x, z, d, y } = best;
+    const { x, z, d } = best;
+    const road = routeAt(route, d);
+    const terrace = !pond && Math.hypot(x - road.x, z - road.z) < NEAR_ROAD_M && (road.y - best.y > TOO_LOW_M || (BUILT.includes(s.kind) && best.rise > TOO_STEEP_M));
+    const [low, high] = TERRACE_FROM_ROAD_M.map((up) => road.y + up);
+    const y = terrace ? Math.min(high, Math.max(low, terrain.heightAt(x, z))) : best.y;
     const face = routeAt(route, d - 80);
     out.push({
       kind: s.kind,
@@ -468,9 +486,18 @@ export function planLandmarks(route: Route, terrain: Terrain, specs = SCENERY[ro
       d,
       seed: 1000 + i * 7919,
       ...(pond ? { size: s.size, level: y } : {}),
+      ...(terrace ? { terrace } : {}),
     });
   });
   return out;
+}
+
+/** Shape the ground for the landmarks: hollows for the ponds, and terraces on the hillsides. */
+export function makeRoom(terrain: Terrain, plan: Placed[]) {
+  for (const { kind, x, z, y, r, size, level, terrace } of plan) {
+    if (kind === 'pond') terrain.addBasin({ x, z, r: size!, level: level!, bank: POND_BANK_M });
+    if (terrace) terrain.addTerrace({ x, z, r: r + TERRACE_ROUND_M, y });
+  }
 }
 
 /** Where a route's hot-air balloons float, before the wind moves them about. */
