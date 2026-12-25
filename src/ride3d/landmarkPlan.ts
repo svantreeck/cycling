@@ -10,6 +10,7 @@ import { BENDS, EMBER_AT, KM_BOARDS } from '../game/emberLoop';
 import { LAKE_AT, LAKE_LINE } from '../game/lakeLoop';
 import { lapPos, routeAt, segmentsOf, type Route, type RouteId } from '../game/routes';
 import { KIND_ORDER, SEGMENT_KINDS } from '../game/segments';
+import { PARK } from './lake/land';
 import type { Terrain } from './terrain';
 
 export type LandmarkKind =
@@ -35,7 +36,8 @@ export type LandmarkKind =
   | 'abbey'
   | 'observatory'
   | 'campsite'
-  | 'sawmill';
+  | 'sawmill'
+  | 'waterpark';
 
 export interface LandmarkSpec {
   kind: LandmarkKind;
@@ -77,6 +79,7 @@ const RADIUS: Record<LandmarkKind, number> = {
   observatory: 14,
   campsite: 26,
   sawmill: 22,
+  waterpark: 28,
 };
 /** the bank around a pond's water, where the ground eases back to its own height */
 export const POND_BANK_M = 30;
@@ -357,7 +360,8 @@ export const SCENERY: Record<RouteId, RouteScenery> = {
       { kind: 'sheep', d: 7700, side: -1, off: 44 },
       { kind: 'chapel', d: 8100, side: -1, off: 30 },
       { kind: 'vineyard', d: 8500, side: -1, off: 42 },
-      { kind: 'castle', d: 8950, side: -1, off: 60 },
+      { kind: 'orchard', d: 8830, side: -1, off: 44 },
+      { kind: 'waterpark', d: PARK.d, side: -1, off: PARK.out },
       { kind: 'farm', d: 9350, side: -1, off: 44 },
       { kind: 'orchard', d: 10_170, side: -1, off: 44 },
       { kind: 'cafe', d: 10_450, side: -1, off: 28 },

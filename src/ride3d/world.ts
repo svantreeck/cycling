@@ -355,7 +355,7 @@ export class World {
       yield;
     }
     if (lake) {
-      this.lakeScene = new LakeScene({ route, terrain: this.terrain, lake, boathouses: this.boathouses, dusk: opts.theme === 'dusk', low, reflections, ground });
+      this.lakeScene = new LakeScene({ route, terrain: this.terrain, lake, boathouses: this.boathouses, waterPark: this.plan.find((p) => p.kind === 'waterpark'), dusk: opts.theme === 'dusk', low, reflections, ground });
       yield* this.lakeScene.build();
       this.show(this.lakeScene.group);
       yield;

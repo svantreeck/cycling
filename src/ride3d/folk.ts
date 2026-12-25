@@ -28,6 +28,8 @@ export interface Person {
   round?: { x: number; z: number; r: number; dir: 1 | -1 };
   /** how high the ground is along that way, at even steps from one end to the other (or once round, from +x), if it isn't level */
   ups?: number[];
+  /** goes down a slide in `secs`, again after `every`, resting at the end of it in between */
+  slide?: { path: { x: number; y: number; z: number }[]; secs: number; every: number };
   /** jumps about, or cheers when the rider comes by */
   does?: 'jump' | 'cheer';
   /** 1 for a grown-up */
@@ -44,7 +46,7 @@ function upAt(ups: number[], f: number) {
   return ups[i] + (ups[i + 1] - ups[i]) * (at - i);
 }
 
-const moves = (p: Person) => !!(p.to || p.round || p.does || p.pose === 'swim');
+const moves = (p: Person) => !!(p.to || p.round || p.slide || p.does || p.pose === 'swim');
 
 export class Folk {
   readonly people: Person[];
@@ -117,6 +119,14 @@ export class Folk {
       const a = ((t * speed) / r) * dir;
       const turn = a / (Math.PI * 2);
       return { x: x + Math.cos(a) * r, y: (p.ups ? upAt(p.ups, turn - Math.floor(turn)) : p.y) + step, z: z + Math.sin(a) * r, ry: Math.atan2(-Math.sin(a) * dir, Math.cos(a) * dir), roll };
+    }
+    if (p.slide) {
+      const { path, secs, every } = p.slide;
+      const u = Math.min(1, (t % every) / secs) * (path.length - 1);
+      const i = Math.min(path.length - 2, Math.floor(u));
+      const [a, b] = [path[i], path[i + 1]];
+      const at = (n: number, m: number) => n + (m - n) * (u - i);
+      return { x: at(a.x, b.x), y: at(a.y, b.y), z: at(a.z, b.z), ry: Math.atan2(b.x - a.x, b.z - a.z), roll: 0 };
     }
     let up = 0;
     let sway = 0;

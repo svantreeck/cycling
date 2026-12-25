@@ -43,6 +43,9 @@ export const BEACH_HALF_M = 236;
 export const HOTELS_HALF_M = 128;
 /** half the length of the boardwalk, and where it runs, right of the road (m) */
 export const BOARDWALK = { half: 225, from: 5.6, to: 10.6 };
+/** the water park: where along the road, how far left of it, and the level ground it has round its middle (m) */
+export const PARK = { d: 9170, out: 42, flat: 34 };
+const PARK_EASE_M = 58;
 /** the water's edge at the beach, from the road (m) */
 const BEACH_WIDE_M = 62;
 /** along the clifftop it's straight down from this far from the road, so the falls are seen from it (m) */
@@ -71,6 +74,7 @@ export class LakeLand {
   /** where the road crosses the falls, and at the middle of the beach, which it runs straight along */
   private falls: RoutePoint;
   private beach: RoutePoint;
+  private park: { x: number; y: number; z: number };
   /** the pieces of the shoreline by the square they start in, and by the bands of z they cross */
   private hash = new Map<number, number[]>();
   private bands = new Map<number, number[]>();
@@ -86,6 +90,8 @@ export class LakeLand {
     this.falls = routeAt(route, this.fallsD);
     this.beach = routeAt(route, this.beachD);
     this.riverY = this.falls.y - RIVER_BELOW_M;
+    const by = routeAt(route, PARK.d);
+    this.park = { x: by.x + by.dz * PARK.out, y: by.y - 0.9, z: by.z - by.dx * PARK.out };
     this.shoreline = this.trace(route);
     const file = (to: Map<number, number[]>, key: number, i: number) => {
       const list = to.get(key);
@@ -278,6 +284,8 @@ export class LakeLand {
     const town = this.town(x, z);
     if (town < 170) h = mix(h, this.townY - PAVED_M, 1 - smooth((town - 8) / 162));
     h = this.beachGround(x, z, h, road);
+    const park = Math.hypot(x - this.park.x, z - this.park.z);
+    if (!road.right && park < PARK.flat + PARK_EASE_M) h = mix(h, this.park.y, (1 - smooth((park - PARK.flat) / PARK_EASE_M)) * smooth((road.dist - 9) / 8));
     return this.riverGround(x, z, h);
   }
 

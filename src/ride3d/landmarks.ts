@@ -194,6 +194,8 @@ export class Landmarks {
       observatory: (k, g, p, r, grp) => this.observatory(k, g, p, r, grp),
       campsite: (k, g, p, r, grp) => this.campsite(k, g, p, r, grp),
       sawmill: (k, g, p, r) => this.sawmill(k, g, p, r),
+      // part of the lake's own scenery (lake/waterPark.ts)
+      waterpark: () => {},
     };
     for (const p of o.plan) {
       const grp = new THREE.Group();
@@ -1617,6 +1619,7 @@ const SCALE: Record<Placed['kind'], number> = {
   observatory: 1.3,
   campsite: 1.3,
   sawmill: 1.2,
+  waterpark: 1,
 };
 /** a wind turbine's blade, 1 m long up y: round at its root, widest a fifth of the way out, turning flatter to the tip */
 const BLADE = (() => {

@@ -17,7 +17,7 @@ import { BOARDWALK, HOTELS_HALF_M } from './land';
 import { planter } from './town';
 import type { Stage } from '../stage';
 
-const BRIGHT = ['#e8483f', '#2f7fd0', '#f2b632', '#2fb0a8', '#e87aa4', '#f08a3c'];
+export const BRIGHT = ['#e8483f', '#2f7fd0', '#f2b632', '#2fb0a8', '#e87aa4', '#f08a3c'];
 const PASTEL = ['#f6d9c0', '#f4e3b4', '#cfe3df', '#f2c9c4', '#dfe6c8', '#fbf3e2'];
 const WHITE = '#f6f1e4';
 const PLANK = '#c79f6d';
@@ -164,7 +164,7 @@ function steps({ kit, paved, sand, lakeward }: Shore, along: number) {
 }
 
 /** a parasol's panels: one color, or white by turns */
-const panels = (color: Col, striped: boolean) => (striped ? (x: number, _: number, z: number) => (Math.floor((Math.atan2(x, z) / TURN + 1) * 8) % 2 ? '#fff8ea' : color) : color);
+export const panels = (color: Col, striped: boolean) => (striped ? (x: number, _: number, z: number) => (Math.floor((Math.atan2(x, z) / TURN + 1) * 8) % 2 ? '#fff8ea' : color) : color);
 
 /** Parasols in loose rows, with towels, loungers and people under them. */
 function sunbathers({ stage, sand, rand, lakeward, list }: Shore) {
@@ -202,7 +202,7 @@ function sunbathers({ stage, sand, rand, lakeward, list }: Shore) {
 }
 
 /** a slatted wooden one, with a towel over the head of it */
-function lounger(k: Kit, color: Col) {
+export function lounger(k: Kit, color: Col) {
   for (const x of [-0.36, 0.36]) for (const z of [-0.8, 0.8]) k.add(BOX, BEAM, { x, y: -0.15, z, sx: 0.09, sy: 0.34, sz: 0.09 });
   block(k, '#d9b98a', 0.85, 0.12, 2, { y: 0.18 }, 'planks');
   k.add(BOX, color, { y: 0.2, z: -0.72, sx: 0.88, sy: 0.12, sz: 0.5 });
@@ -334,7 +334,7 @@ function kiosk({ stage, kit, lights, lakeward }: Shore, { x, y, z }: Spot) {
 }
 
 /** a painted board with a word on it, `wide` meters, facing `ry` */
-function board(stage: Stage, says: string, back: string, ink: string, wide: number, { x, y, z }: Spot, ry: number) {
+export function board(stage: Stage, says: string, back: string, ink: string, wide: number, { x, y, z }: Spot, ry: number) {
   const map = stage.picture(1024, 256, (g) => {
     g.fillStyle = back;
     g.fillRect(0, 0, 1024, 256);
@@ -653,7 +653,7 @@ const PALM_LEAN_M = 1.3;
 const BARK: Facing = { of: 'shake', color: '#a5845c' };
 
 /** A palm `high` meters tall, leaning a little, with a crown of fronds. */
-function palm(k: Kit, rand: () => number, { x, y, z }: Spot, high: number) {
+export function palm(k: Kit, rand: () => number, { x, y, z }: Spot, high: number) {
   const lean = rand() * TURN;
   k.push(x, y - 0.2, z, -lean);
   k.cover(BARK.of, trunk(high), lit(BARK));
