@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { SunLight } from 'three/addons/lights/SunLight.js';
+import './shaders';
 import { SunShadow, tellSharp } from './sunShadow';
 
 const view = new THREE.PerspectiveCamera(64, 1.9, 0.6, 6000);
@@ -56,4 +57,12 @@ it('tells materials how many pictures there are, in a place three.js has for it'
   expect(mesh.material).toHaveProperty('defines.SUN_LIGHT_CASCADES', 3);
   tellSharp(mesh, false);
   expect(mesh.material).toHaveProperty('defines', defines ?? {});
+});
+
+it("has lit pixels work out where to look for shadows and how thick the fog is, not every corner of every triangle", () => {
+  const { shadowmap_pars_vertex, shadowmap_vertex, shadowmap_pars_fragment, lights_fragment_begin, fog_vertex, fog_pars_vertex, fog_pars_fragment } = THREE.ShaderChunk;
+  for (const chunk of [shadowmap_pars_vertex, shadowmap_vertex]) expect(chunk).not.toContain('vSunShadow');
+  expect(shadowmap_pars_fragment).not.toMatch(/varying \w+ vSunShadow/);
+  expect(lights_fragment_begin).toMatch(/vSunShadowWorldPosition = [^]*vSunShadowWorldNormal = [^]*getSunShadow\(/);
+  for (const chunk of [fog_vertex, fog_pars_vertex, fog_pars_fragment]) expect(chunk).toContain('defined( LAMBERT )');
 });

@@ -19,6 +19,29 @@ THREE.ShaderChunk.shadowmap_pars_fragment = THREE.ShaderChunk.shadowmap_pars_fra
   // the nearest is seen so close up that its pixels show, so blur it over a few more of them: it's still the sharpest
   .replace(/sunLightShadow\.shadowRadius(?=,\s*sunShadowMatrix)/, `$& * ( SUN_LIGHT_CASCADES == 3 && i == 0 ? ${BLUR.toFixed(1)} : 1.0 )`);
 
+/**
+ * three.js works out where to look for the shadows from where each corner of a triangle is and which way it faces, and has the
+ * graphics card carry that from the corners to every pixel: seven numbers for each of millions of corners. A lit pixel
+ * can tell both by itself, so this leaves them out.
+ */
+const CARRIED = /varying vec4 vSunShadowWorldPosition;\s*varying vec3 vSunShadowWorldNormal;/;
+const swap = (chunk: 'shadowmap_pars_vertex' | 'shadowmap_vertex' | 'shadowmap_pars_fragment' | 'lights_fragment_begin', from: RegExp, to: string) =>
+  (THREE.ShaderChunk[chunk] = THREE.ShaderChunk[chunk].replace(from, to));
+swap('shadowmap_pars_vertex', CARRIED, '');
+swap('shadowmap_vertex', /vSunShadowWorldPosition = [^;]*;\s*vSunShadowWorldNormal = [^;]*;/, '');
+swap('shadowmap_pars_fragment', CARRIED, 'vec4 vSunShadowWorldPosition;\nvec3 vSunShadowWorldNormal;');
+swap(
+  'lights_fragment_begin',
+  /sunLightShadow = sunLightShadows\[ i \];/,
+  /* glsl */ `$&
+		vSunShadowWorldPosition = vec4( ( ( vec4( geometryPosition, 1.0 ) - viewMatrix[ 3 ] ) * viewMatrix ).xyz, vViewPosition.z );
+		vSunShadowWorldNormal = nonPerturbedNormal * mat3( viewMatrix );
+		// the way its front faces, even seen from behind
+		#if defined( FLAT_SHADED ) || defined( DOUBLE_SIDED )
+			vSunShadowWorldNormal *= faceDirection;
+		#endif`,
+);
+
 /** the parts of three.js's class it keeps to itself */
 interface Inside {
   _cascadeData: THREE.Vector4[];

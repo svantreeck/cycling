@@ -3,6 +3,12 @@ import * as THREE from 'three';
 
 export type Shader = THREE.WebGLProgramParametersWithUniforms;
 
+// how far off a pixel is, for the fog: lit materials know already, so there's no need to carry it from every corner as well
+const LIT = 'defined( LAMBERT ) || defined( PHONG )';
+for (const chunk of ['fog_pars_vertex', 'fog_pars_fragment'] as const)
+  THREE.ShaderChunk[chunk] = THREE.ShaderChunk[chunk].replace('varying float vFogDepth;', `#if ${LIT}\n#define vFogDepth vViewPosition.z\n#else\nvarying float vFogDepth;\n#endif`);
+THREE.ShaderChunk.fog_vertex = THREE.ShaderChunk.fog_vertex.replace('vFogDepth = - mvPosition.z;', `#if !( ${LIT} )\nvFogDepth = - mvPosition.z;\n#endif`);
+
 /** What three.js's full-screen passes draw: compiling for anything with more to it, such as normals, makes another shader. */
 const PICTURE = new THREE.PlaneGeometry().deleteAttribute('normal');
 
