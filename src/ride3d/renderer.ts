@@ -18,6 +18,17 @@ export function makeRenderer(how: ConstructorParameters<typeof THREE.WebGPURende
 /** Get hold of the graphics card, by way of WebGL 2 where there's no WebGPU. */
 export async function start(renderer: THREE.WebGPURenderer) {
   await renderer.init();
+  tellSent(renderer);
+}
+
+/** Have three.js say when the graphics card has been given an attribute, as its older renderer did: see `slim`. */
+function tellSent(renderer: THREE.WebGPURenderer) {
+  const backend = renderer.backend as unknown as { createAttribute(a: THREE.BufferAttribute): void };
+  const { createAttribute } = backend;
+  backend.createAttribute = function (a) {
+    createAttribute.call(this, a);
+    a.onUploadCallback?.();
+  };
 }
 
 interface Pass {

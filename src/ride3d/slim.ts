@@ -29,5 +29,11 @@ export function slim(o: THREE.Object3D) {
     if ([material].flat().every(flat)) g.deleteAttribute('normal');
     const color = g.getAttribute('color') as THREE.BufferAttribute;
     if (color.itemSize === 3) g.setAttribute('color', new THREE.BufferAttribute(packed(color.array), 4, true));
+    // once the graphics card has them, nobody here needs them
+    for (const a of Object.values(g.attributes) as THREE.BufferAttribute[]) a.onUpload(forget);
   });
+}
+
+function forget(this: THREE.BufferAttribute) {
+  this.array = this.array.slice(0, 0);
 }
