@@ -21,7 +21,7 @@ function outline(id: RouteId, start: StartId) {
 
 /** building a route takes two or three seconds, and up to ten on an old tablet; past this (ms) something's holding it up */
 const FAR_TOO_LONG_MS = 12_000;
-/** the world has all four in it */
+/** the world has all of them in it, and a land more */
 const WORLD_TOO_LONG_MS = 25_000;
 
 /**

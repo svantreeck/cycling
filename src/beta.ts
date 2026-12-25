@@ -2,7 +2,7 @@
 const WORLD_KEY = 'cyclingquest.world';
 
 /**
- * The four routes joined up (game/world) is offered only where the app was once opened with `?world` at the end of its
+ * The four routes joined up, with a fifth land (game/world), is offered only where the app was once opened with `?world` at the end of its
  * address; `?world=0` puts it away again.
  */
 export function worldOffered(): boolean {

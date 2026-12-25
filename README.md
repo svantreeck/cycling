@@ -136,16 +136,18 @@ recorded once and played back every frame, so it costs next to nothing. A few th
   `userData.each` (m), so they're left out once they're too far off to see (`scenery.ts`).
 - **A new kind of thing** is drawn a moment after it first comes into view, once the graphics card is ready for it
   (`Later` in `renderer.ts`). Full-screen steps (`passes.ts`) are waited for.
+- **Something along a whole road** is cut into `stretches(...)` (`stretches.ts`), so only what's in view is drawn.
+- **Hundreds of the same thing** in different places: `manyLater(...)` (`late.ts`), filled in when you come near.
 - **Asking what's near a spot**, for every tree or square of ground: put it in a `Near` (`near.ts`) rather than going
-  through a list. The world is four routes big.
+  through a list. The world is five lands big.
 - **Changes to three.js itself** belong in `renderer.ts`, so there's one place to look when it's updated.
 
 `everyRoute.test.ts` builds and draws every route on a pretend graphics card, and fails if a shader can't be written,
 something recorded moves after all, or anything stands on a road. `written(...)` gives a test the shaders of a single material. To look around a route
 with `npm run dev` running, open `/route-check.html?route=lake&quality=ultra&d=450`; add `&gl` to draw it with WebGL 2.
 
-All four routes joined up, with junctions (`src/game/world/`), is a beta: open the app once with `?world` to be offered
-it, and with `?world=0` to put it away again.
+All four routes joined up, with junctions (`src/game/world/`) and a fifth land that's only there, Jadewater Gardens
+(`src/ride3d/jade/`), is a beta: open the app once with `?world` to be offered it, and with `?world=0` to put it away again.
 
 ## Disclaimers
 
