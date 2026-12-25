@@ -256,6 +256,7 @@ export class Place {
   see(camera: THREE.PerspectiveCamera, level: number | null, hazeM: number) {
     this.meadow?.update(camera.position.x, camera.position.z);
     for (const { mesh } of this.beacons) mesh.visible = mesh.position.distanceTo(camera.position) < BEACON_SEEN_M;
+    this.signs.see(camera.position.x, camera.position.z);
     this.forest.update(camera, level, hazeM);
   }
 

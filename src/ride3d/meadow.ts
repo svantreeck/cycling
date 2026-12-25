@@ -3,6 +3,7 @@ import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { LandId } from '../game/routes';
 import { small } from './effects';
+import { manyLater } from './late';
 import { onBeach } from './groundCover';
 import { rng } from './kit';
 import { bareness, flowerShare, grassHeight, grassShare, snowiness } from './looks';
@@ -177,9 +178,7 @@ class Growth {
   readonly beds: (Bed | undefined)[] = [];
 
   constructor(geometry: THREE.BufferGeometry, mat: THREE.Material, readonly most: number, beds: number) {
-    this.mesh = new THREE.InstancedMesh(geometry, mat, most * beds);
-    this.mesh.instanceMatrix.array.fill(0);
-    this.mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(most * beds * 3), 3);
+    this.mesh = manyLater(geometry, mat, most * beds, true);
     this.mesh.count = 0;
     this.mesh.receiveShadow = true;
     // only what's near is there at all

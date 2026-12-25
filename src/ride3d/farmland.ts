@@ -6,7 +6,9 @@
 import * as THREE from 'three/webgpu';
 import { routeAt, type Route, type LandId } from '../game/routes';
 import type { Facing } from './coverings';
+import { shapeSize } from './farParts';
 import { pick, rng } from './kit';
+import { late } from './late';
 import type { Steps } from './steps';
 import { Sweep } from './sweep';
 
@@ -156,7 +158,7 @@ export class Farmland {
     const n = Math.floor((f.to - f.from) / every);
     const wide = row.wide * (low ? 1.6 : 1);
     const leafy = (color: string): Facing => ({ of: 'leaves', color, across: true });
-    const spots: THREE.Vector3[] = [];
+    const plants: Planted[] = [];
     for (let i = 0; i <= n; i++) {
       const mid = f.from + i * every;
       // the ends aren't all in line
@@ -191,7 +193,7 @@ export class Farmland {
         const at = (d: number, j: number) => spot(d, l0 + ((l1 - l0) * j) / m, 0.07);
         for (let j = 0; j < m; j++) line.face(at(mid + wide / 2, j), at(mid + wide / 2, j + 1), at(mid + every - wide / 2, j), at(mid + every - wide / 2, j + 1), row.soil);
       }
-      if (!low) spots.push(...this.along(f, row, mid, a, b, rand, spot));
+      plants.push({ mid, a, b });
     }
     const c = spot((f.from + f.to) / 2, (f.near + f.far) / 2, 0);
     const show = (mesh: THREE.Object3D | null, within: number) => {
@@ -204,35 +206,70 @@ export class Farmland {
       m.receiveShadow = !low;
     });
     show(mesh, SEEN_M);
-    show(this.details(f, spots, rand), DETAIL_M);
+    if (!low) show(this.details(f, plants), DETAIL_M);
   }
 
-  /** where the flower heads, the stalks or the pumpkins of one row go: thick by the road, fewer further back */
-  private along({ crop }: Field, row: Row, mid: number, a: number, b: number, rand: () => number, spot: (d: number, out: number, up: number) => THREE.Vector3) {
-    const at: THREE.Vector3[] = [];
-    const [step, reach] = DETAIL[crop];
+  /** The flower heads, the stalks or the pumpkins. There are half a million of them in the world, so where each stands is worked out when you come near (late.ts). */
+  private details(f: Field, rows: Planted[]) {
+    const { crop, seed } = f;
+    // not the one above, which holds on to all that the field was built from
+    const { route, ground } = this.o;
+    const spot = (d: number, out: number, up: number) => {
+      const p = routeAt(route, d);
+      const [x, z] = [p.x - p.dz * f.side * out, p.z + p.dx * f.side * out];
+      return new THREE.Vector3(x, ground(x, z) + up, z);
+    };
+    const row = ROWS[crop];
+    const all = () => plants(crop, row, rows, rng(seed + 1));
+    let n = 0;
+    for (const _ of all()) n++;
+    if (!n) return null;
+    const matrices = (to: Float32Array) => {
+      const [m, q, e, size, rand] = [new THREE.Matrix4(), new THREE.Quaternion(), new THREE.Euler(), new THREE.Vector3(), rng(seed + 2)];
+      let i = 0;
+      for (const { d, out, up } of all()) {
+        const s = LEAST_SIZE + rand() * (MOST_SIZE - LEAST_SIZE);
+        q.setFromEuler(e.set((rand() - 0.5) * 0.25, rand() * 6.3, (rand() - 0.5) * 0.25, 'YXZ'));
+        m.compose(spot(d, out, up), q, size.set(s, s * (0.85 + rand() * 0.3), s)).toArray(to, i++ * 16);
+      }
+    };
+    const tints = (to: Float32Array) => {
+      const rand = rng(seed + 3);
+      for (let i = 0; i < n; i++) to.fill(0.86 + rand() * 0.2, i * 3, i * 3 + 3);
+    };
+    const mesh = new THREE.InstancedMesh(DRAWN[crop](), crop === 'pumpkins' ? this.solid : this.stalks, 0);
+    [mesh.instanceMatrix, mesh.instanceColor, mesh.count] = [late(n, 16, { fill: matrices, once: true }), late(n, 3, { fill: tints, once: true }), n];
+    mesh.receiveShadow = true;
+    // what would ask for all of it: how large one is, and what they all fit in
+    mesh.userData.each = shapeSize(mesh.geometry) * MOST_SIZE;
+    const deep = Math.min(f.far, f.near + DETAIL[crop][1]);
+    const corners = [f.from, (f.from + f.to) / 2, f.to].flatMap((d) => [f.near, (f.near + deep) / 2, deep].map((out) => spot(d, out, 0)));
+    mesh.boundingSphere = new THREE.Box3().setFromPoints(corners).expandByScalar(MOST_TALL_M).getBoundingSphere(new THREE.Sphere());
+    return mesh;
+  }
+}
+
+/** a row of a field: where it is along the road, and where it begins and ends across it */
+interface Planted {
+  mid: number;
+  a: number;
+  b: number;
+}
+
+/** how large they are, out of 1, and as high as any stands (m) */
+const [LEAST_SIZE, MOST_SIZE] = [0.8, 1.25];
+const MOST_TALL_M = 3.5;
+
+/** where they go: thick by the road, fewer further back */
+function* plants(crop: Crop, row: Row, rows: Planted[], rand: () => number) {
+  const [step, reach] = DETAIL[crop];
+  for (const { mid, a, b } of rows) {
     for (let out = a + rand() * 0.4; out < Math.min(b, a + reach); out += step * (1 + ((out - a) / reach) * 1.2) * (0.75 + rand() * 0.5)) {
       const across = (rand() - 0.5) * row.wide * (crop === 'pumpkins' ? 2 : row.root < 0.2 ? 1.15 : 0.6);
-      at.push(spot(mid + across, out, row.root));
+      yield { d: mid + across, out, up: row.root };
     }
     // and more at the end by the road, from the ground up
-    if (crop !== 'pumpkins' && crop !== 'turnips') for (let i = 0; i < 6; i++) at.push(spot(mid + ((i + rand()) / 6 - 0.5) * row.every, a - 0.15 + rand() * 0.5, row.root < 0.2 ? row.root : row.high * (0.05 + (i % 3) * 0.24)));
-    return at;
-  }
-
-  private details({ crop }: Field, spots: THREE.Vector3[], rand: () => number) {
-    if (!spots.length) return null;
-    const mesh = new THREE.InstancedMesh(DRAWN[crop](), crop === 'pumpkins' ? this.solid : this.stalks, spots.length);
-    const [m, q, e, size, tint] = [new THREE.Matrix4(), new THREE.Quaternion(), new THREE.Euler(), new THREE.Vector3(), new THREE.Color()];
-    spots.forEach((at, i) => {
-      const s = 0.8 + rand() * 0.45;
-      q.setFromEuler(e.set((rand() - 0.5) * 0.25, rand() * 6.3, (rand() - 0.5) * 0.25, 'YXZ'));
-      mesh.setMatrixAt(i, m.compose(at, q, size.set(s, s * (0.85 + rand() * 0.3), s)));
-      mesh.setColorAt(i, tint.setScalar(0.86 + rand() * 0.2));
-    });
-    mesh.receiveShadow = true;
-    mesh.computeBoundingSphere();
-    return mesh;
+    if (crop !== 'pumpkins' && crop !== 'turnips') for (let i = 0; i < 6; i++) yield { d: mid + ((i + rand()) / 6 - 0.5) * row.every, out: a - 0.15 + rand() * 0.5, up: row.root < 0.2 ? row.root : row.high * (0.05 + (i % 3) * 0.24) };
   }
 }
 

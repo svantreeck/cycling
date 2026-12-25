@@ -70,11 +70,16 @@ export function endFor(ends: Ends, size: number): number | undefined {
 }
 
 const sizes = new WeakMap<THREE.BufferGeometry, number>();
-/** How big one of a shape drawn many times is, the largest of them, as a part's size (sizeOf). */
-export function itemSize(many: THREE.InstancedMesh) {
-  const { geometry: g, count } = many;
+/** How big a shape is, as a part's size (sizeOf). */
+export function shapeSize(g: THREE.BufferGeometry) {
   let size = sizes.get(g);
   if (size === undefined) sizes.set(g, (size = sizeOf(g.getAttribute('position').array, g.index?.array)));
+  return size;
+}
+/** How big one of a shape drawn many times is, the largest of them, as a part's size (sizeOf). */
+export function itemSize(many: THREE.InstancedMesh) {
+  const { geometry, count } = many;
+  const size = shapeSize(geometry);
   const m = new THREE.Matrix4();
   let scale = 0;
   // some of them say enough

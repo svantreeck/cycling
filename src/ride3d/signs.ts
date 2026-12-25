@@ -80,16 +80,26 @@ export function picture(wide: number, high: number, draw: (g: CanvasRenderingCon
       return painted;
     },
   });
-  tex.onUpdate = () => {
-    gone = true;
+  const forget = () => {
     // it would only be let go of some time later otherwise
     if (painted) painted.width = 0;
     painted = undefined;
   };
+  tex.onUpdate = () => {
+    gone = true;
+    forget();
+  };
   tex.colorSpace = THREE.SRGBColorSpace;
   // read at a slant, and from far off
   tex.anisotropy = 8;
-  return tex;
+  /** Have the graphics card forget it too, to be painted again when it's next drawn. Nothing recorded may still be using it. */
+  const release = () => {
+    if (!gone) return;
+    gone = false;
+    tex.dispose();
+    tex.needsUpdate = true;
+  };
+  return Object.assign(tex, { release });
 }
 
 /** Write a line as big as `px`, or smaller if it wouldn't fit in `w`. */
@@ -249,8 +259,15 @@ export interface SignsOpts {
   snowy: (y: number) => boolean;
 }
 
+/** What's painted on a gate shows from this near, and is blank boards from further off; the graphics card forgets it from this far off (m) */
+const READ_M = 900;
+const FORGET_M = 1200;
+/** and only once it's been out of the picture for so many frames */
+const FORGET_FRAMES = 90;
+
 export class Signs {
   readonly group = new THREE.Group();
+  private far: { face: THREE.Object3D; map: { release(): void }; x: number; z: number; hidden: number }[] = [];
   private textures: THREE.Texture[] = [];
   private solid = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
 
@@ -278,6 +295,7 @@ export class Signs {
     const map = picture(BOARD.half * 2 * PX, high * PX, (c) => paint(c, gate, r, high));
     const board = new THREE.Mesh(face(outline(gate.kind), -BOARD.half, BOARD.y0, BOARD.half * 2, high), this.painted(map));
     board.position.z = BOARD_Z + 0.004;
+    this.far.push({ face: board, map, x: p.x, z: p.z, hidden: 0 });
     g.add(frame, board);
     g.position.set(p.x, p.y, p.z);
     // it faces the riders coming up to it
@@ -308,6 +326,7 @@ export class Signs {
       const front = new THREE.Mesh(face(shape, side > 0 ? -0.12 : -long, 0, long + 0.12, tall), this.painted(map));
       front.position.set(0, ARM.up[i], 0).add(new THREE.Vector3(0, 0, 0.119).applyAxisAngle(THREE.Object3D.DEFAULT_UP, away));
       front.rotation.y = away;
+      this.far.push({ face: front, map, x, z, hidden: 0 });
       g.add(front);
     });
     const post = k.build(this.solid)!;
@@ -383,6 +402,16 @@ export class Signs {
     const numbers = faces.build(this.painted(map), { inOrder: true })!;
     numbers.geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
     this.group.add(stones, numbers);
+  }
+
+  /** Each frame, seen from (x, z): keep only what's painted on those near enough to be read. A gate's takes 2 MB, and the world has dozens. */
+  see(x: number, z: number) {
+    for (const s of this.far) {
+      const away = Math.hypot(s.x - x, s.z - z);
+      s.face.visible = away < READ_M;
+      s.hidden = away < FORGET_M ? 0 : s.hidden + 1;
+      if (s.hidden === FORGET_FRAMES) s.map.release();
+    }
   }
 
   dispose() {

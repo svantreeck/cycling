@@ -137,7 +137,7 @@ export class Scenery {
         above,
         ends: many.isInstancedMesh ? undefined : (own.userData.ends as Ends | undefined),
         levels: own.userData.levels as Levels | undefined,
-        each: many.isInstancedMesh ? itemSize(many) : (own.userData.each as number | undefined),
+        each: (own.userData.each as number | undefined) ?? (many.isInstancedMesh ? itemSize(many) : undefined),
         fades: (mat as unknown as { fog?: boolean }).fog !== false,
         count: g.index?.count ?? g.getAttribute('position').count,
         scale: own.matrixWorld.getMaxScaleOnAxis(),

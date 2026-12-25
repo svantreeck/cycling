@@ -9,6 +9,7 @@ import * as THREE from 'three/webgpu';
 import type { LandId } from '../game/routes';
 import type { JadePart } from './jade/land';
 import { clad } from './coverings';
+import { manyLater } from './late';
 import { downhill } from './foliage';
 import { bySquare, shadowEnd, View } from './squares';
 import type { Wind } from './wind';
@@ -487,10 +488,9 @@ class Stand {
   readonly meshes: THREE.InstancedMesh[];
 
   constructor(crown: THREE.BufferGeometry, trunkShape: THREE.BufferGeometry | null, crownMat: THREE.Material, mat: THREE.Material, room: number) {
-    this.crowns = new THREE.InstancedMesh(crown, crownMat, room);
-    if (trunkShape) this.trunks = new THREE.InstancedMesh(trunkShape, mat, room);
+    this.crowns = manyLater(crown, crownMat, room, true);
+    if (trunkShape) this.trunks = manyLater(trunkShape, mat, room);
     this.meshes = this.trunks ? [this.crowns, this.trunks] : [this.crowns];
-    this.crowns.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(room * 3), 3);
     for (const m of this.meshes) {
       // the forest looks at what's in view itself
       m.frustumCulled = false;
