@@ -1,6 +1,7 @@
 import { getRoute, routeAt, type RouteId } from '../game/routes';
 import { planBoathouses } from './lake/boathouses';
 import { makeRoom, planLandmarks } from './landmarkPlan';
+import { FARM_GATE, SCALE } from './landmarks';
 import { onPath, type DoorPath } from './pathPlan';
 import { pathsFor } from './paths';
 import { Terrain } from './terrain';
@@ -44,6 +45,19 @@ describe.each(['valley', 'rolling', 'emberwood', 'lake'] as const)('%s paths', (
         expect(terrain.rail?.nearest(p.x, p.z)?.dist ?? Infinity, `${d} m`).toBeGreaterThan(8);
         for (const o of plan) if (Math.hypot(o.x - end.x, o.z - end.z) > o.r + 8) expect(Math.hypot(o.x - p.x, o.z - p.z), `${d} m, by the ${o.kind}`).toBeGreaterThan(o.r);
       }
+    }
+  });
+
+  it('go square through the middle of a farm\'s gate', () => {
+    for (const farm of plan.filter((p) => p.kind === 'farm')) {
+      const tracks = near(paths, farm.d).filter((p) => p.paving === 'track');
+      if (!tracks.length) continue;
+      const [c, s] = [Math.cos(farm.rot), Math.sin(farm.rot)];
+      const [gx, gz] = [FARM_GATE.x * SCALE.farm, FARM_GATE.z * SCALE.farm];
+      const gate = { x: farm.x + gx * c + gz * s, z: farm.z - gx * s + gz * c };
+      const by = tracks.flatMap((p) => p.line).reduce((a, b) => (Math.hypot(b.x - gate.x, b.z - gate.z) < Math.hypot(a.x - gate.x, a.z - gate.z) ? b : a));
+      expect(Math.hypot(by.x - gate.x, by.z - gate.z), `farm at ${farm.d}`).toBeLessThan(0.3);
+      expect(by.dx * s + by.dz * c, `farm at ${farm.d}`).toBeLessThan(-0.99);
     }
   });
 

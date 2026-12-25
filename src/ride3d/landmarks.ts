@@ -422,15 +422,15 @@ export class Landmarks {
       k.pop();
     }
     // the gate stands open for the track
-    const { x: gx, wide } = FARM_GATE;
-    this.fence(k, p, -24, 18, gx - wide / 2, 18);
-    this.fence(k, p, gx + wide / 2, 18, 24, 18);
-    k.push(gx - wide / 2, this.ground(p, gx - wide / 2, 18), 18, 1.25);
+    const { x: gx, z: gz, wide } = FARM_GATE;
+    this.fence(k, p, -24, gz, gx - wide / 2, gz);
+    this.fence(k, p, gx + wide / 2, gz, 24, gz);
+    k.push(gx - wide / 2, this.ground(p, gx - wide / 2, gz), gz, 1.25);
     for (const x of [0.08, wide - 0.35]) k.add(BOX, '#f1ece0', { x, y: 0.12, sx: 0.1, sy: 1.2, sz: 0.08 });
     for (let i = 0; i < 5; i++) k.add(SLAB, '#f1ece0', { x: (wide - 0.3) / 2, y: 0.26 + i * 0.24, sx: wide - 0.3, sy: 0.09, sz: 0.05 });
     k.tube(BOX, '#f1ece0', new THREE.Vector3(0.1, 0.24, 0), new THREE.Vector3(wide - 0.4, 1.2, 0), 0.07);
     k.pop();
-    for (const e of [-1, 1]) k.add(BOX, '#6a4f38', { x: gx + (e * wide) / 2, y: this.ground(p, gx + (e * wide) / 2, 18) - 0.4, z: 18, sx: 0.3, sy: 2, sz: 0.3 });
+    for (const e of [-1, 1]) k.add(BOX, '#6a4f38', { x: gx + (e * wide) / 2, y: this.ground(p, gx + (e * wide) / 2, gz) - 0.4, z: gz, sx: 0.3, sy: 2, sz: 0.3 });
     this.fence(k, p, 24, 18, 24, -20);
     this.tractor(k, p, -1.5, 5.5, 0.5);
     // rows of vegetables beside the yard, and hens in it
@@ -1642,7 +1642,7 @@ const CROWD_SEEN_M = 800;
 
 /** the people at a landmark move while the rider is this near, and are drawn from no further than this (m); a little bigger, like the buildings */
 /** the gap in a farm's front fence, in the farm's own measures */
-const FARM_GATE = { x: 3.2, wide: 3.6 };
+export const FARM_GATE = { x: 3.2, z: 18, wide: 3.8 };
 const LOCALS_SEEN = { move: 170, draw: 320 };
 const LOCAL_SIZE = 1.35;
 
@@ -1662,7 +1662,7 @@ const ROUND = new THREE.CylinderGeometry(0.5, 0.5, 1, 14).rotateX(Math.PI / 2);
  * Buildings are drawn larger than life, to stand up to the stylized trees (5–14 m) and read from the road. The plan's
  * footprints (landmarkPlan.ts RADIUS) allow for it.
  */
-const SCALE: Record<Placed['kind'], number> = {
+export const SCALE: Record<Placed['kind'], number> = {
   farm: 1.35,
   windmill: 1.5,
   village: 1.35,
@@ -1699,7 +1699,7 @@ const DOORS: Partial<Record<Placed['kind'], { at: [x: number, z: number, ry?: nu
   windmill: { at: [0, 4.2], paving: 'cobbles' },
   cafe: { at: [1.6, 6.6], paving: 'brick' },
   // into the yard, through the gap in the fence
-  farm: { at: [FARM_GATE.x, 9], paving: 'track' },
+  farm: { at: [FARM_GATE.x, FARM_GATE.z + 1.5], paving: 'track', on: 10 },
   sawmill: { at: [4.6, 5], paving: 'track' },
   cabins: { at: [0, 8.8], paving: 'steps' },
   lookout: { at: [0, 4], paving: 'steps' },

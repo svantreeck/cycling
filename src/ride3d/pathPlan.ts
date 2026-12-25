@@ -13,8 +13,9 @@ export interface Door {
   dx: number;
   dz: number;
   paving: Paving;
-  /** the path ends in a paved round this wide from its middle, and one goes on from there `on` this far: a village's well and its church (m) */
+  /** the path ends in a paved round this wide from its middle, such as a village's well (m) */
   round?: number;
+  /** it goes straight on from here, or from the round, this far: through a farm's gate, or to the village church (m) */
   on?: number;
 }
 
@@ -96,6 +97,10 @@ export function planPaths(route: Route, doors: (Door & { d: number })[], bank: (
       const len = Math.hypot(b.x - a.x, b.z - a.z);
       return { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t, dx: (b.x - a.x) / len, dz: (b.z - a.z) / len };
     });
+    if (door.on && !door.round) {
+      const m = Math.round(door.on / STEP_M);
+      for (let i = 1; i <= m; i++) line.push({ x: door.x - (door.dx * door.on * i) / m, z: door.z - (door.dz * door.on * i) / m, dx: -door.dx, dz: -door.dz });
+    }
     if (line.some((p) => !open(p.x, p.z, door))) return [];
     const { paving, round, on } = door;
     const snow = bank(d) >= BANK_FROM;
