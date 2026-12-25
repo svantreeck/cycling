@@ -16,7 +16,7 @@ import { boulder } from './rocks';
 import { moves } from './scenery';
 import type { Terrain } from './terrain';
 import { face, fitted } from './walls';
-import { waterMaterial, waterSurface } from './water';
+import { lakeSurface, waterMaterial, waterSurface } from './water';
 
 /** things along the banks are drawn in lengths of about this (m), so the graphics card can skip those out of view */
 const PIECE_M = 480;
@@ -53,7 +53,7 @@ export class RiverScene {
   constructor(private o: RiverSceneOpts) {
     this.buildWater();
     this.bridges = new RoadBridges(o);
-    o.river.crossings.forEach((c, i) => this.group.add(this.bridges.build({ span: o.terrain.bridges[i], over: c.d, kind: c.kind, waterY: o.river.at(c.s).y })));
+    o.river.crossings.forEach((c, i) => this.group.add((c.on ? new RoadBridges({ ...o, route: c.on }) : this.bridges).build({ span: o.terrain.overRiver[i], over: c.d, kind: c.kind, waterY: o.river.at(c.s).y })));
     this.buildWillows();
     this.buildReeds();
     this.buildStones();
@@ -70,8 +70,8 @@ export class RiverScene {
     const add = (pos: number[], flow: number[], idx: number[], mat: THREE.Material) => this.group.add(waterSurface(pos, flow, idx, mat, !low));
     const stream = waterMaterial({ speed: 1.5, dusk, clock: this.clock, reflections });
     const STEP = 6;
-    // from a little way into one lake to a little way into the other
-    const [from, to] = [river.lakes[0].r * 0.8, river.lengthM - river.lakes[1].r * 0.8];
+    // from a little way into one lake to a little way into the other, if that's its own
+    const [from, to] = [river.lakes[0].r * 0.8, river.lengthM - (river.lakes[1]?.r ?? 0) * 0.8];
     const n = Math.ceil((to - from) / PIECE_M);
     for (let k = 0; k < n; k++) {
       const [pos, flow, idx]: number[][] = [[], [], []];
@@ -95,22 +95,7 @@ export class RiverScene {
       add(pos, flow, idx, stream);
     }
     const still = waterMaterial({ speed: 0.25, dusk, clock: this.clock, reflections });
-    for (const l of river.lakes) {
-      const [pos, flow, idx]: number[][] = [[l.x, l.level, l.z], [l.x, l.z, 0], []];
-      const N = 48;
-      for (let i = 0; i < N; i++)
-        for (const [r, e] of [[0.7, 0.3], [1.28, 1]]) {
-          const a = (i / N) * Math.PI * 2;
-          const [x, z] = [l.x + Math.cos(a) * l.r * r, l.z + Math.sin(a) * l.r * r];
-          pos.push(x, l.level, z);
-          flow.push(x, z, e);
-        }
-      for (let i = 0; i < N; i++) {
-        const [a, b] = [1 + i * 2, 1 + ((i + 1) % N) * 2];
-        idx.push(0, b, a, a, b, a + 1, b, b + 1, a + 1);
-      }
-      add(pos, flow, idx, still);
-    }
+    for (const l of river.lakes) this.group.add(lakeSurface(l, still, !low));
   }
 
   // ------------------------------------------------------------ along the banks

@@ -153,6 +153,8 @@ export class Terrain {
   readonly bridges: [number, number][];
   /** the same, with the road each is on */
   readonly spans: { on: Route; span: [number, number] }[] = [];
+  /** those over the river, in the order it goes under them */
+  readonly overRiver: [number, number][] = [];
 
   /** `roads` is all there are on it: one of its own for a route, and the world's for the world, with its lake's first. */
   constructor(
@@ -273,6 +275,7 @@ export class Terrain {
       while (high(a)) a -= 1;
       while (high(b)) b += 1;
       this.spans.push({ on: c.on, span: [a, b] });
+      if (c.on !== ember?.on) this.overRiver.push([a, b]);
     }
     this.bridges = this.spans.map((o) => o.span);
   }
@@ -501,7 +504,9 @@ export class Terrain {
     const valley = bank + Math.max(0, h - bank) * smooth((edge - 4) / BANK_EASE_M);
     const flat = BRIDGE_BANK_M + (ROAD_BANK_M - BRIDGE_BANK_M) * smooth((river.bridgeDist(x, z) - 30) / 35);
     const fill = Math.min(h, road.roadY - ROAD_DIP_M - Math.max(0, road.dist - flat) * ROAD_BANK_SLOPE);
-    return valley + Math.max(0, fill - valley) * smooth((edge - 1.5) / 5);
+    const out = valley + Math.max(0, fill - valley) * smooth((edge - 1.5) / 5);
+    // where it runs out into a lake it has no banks
+    return this.lake && out > h ? h + (out - h) * smooth(this.lake.edge(x, z) / 14) : out;
   }
 
   /** The nearest water of the river or the lake, if it has one and it's anywhere near. */

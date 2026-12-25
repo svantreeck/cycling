@@ -94,3 +94,21 @@ export function waterSurface(pos: number[], flow: number[], idx: number[], mat: 
   m.receiveShadow = shadows;
   return m;
 }
+
+/** A small round lake of it, drawn out to well under its banks. */
+export function lakeSurface(l: { x: number; z: number; r: number; level: number }, mat: THREE.Material, shadows: boolean) {
+  const [pos, flow, idx]: number[][] = [[l.x, l.level, l.z], [l.x, l.z, 0], []];
+  const N = 48;
+  for (let i = 0; i < N; i++)
+    for (const [r, e] of [[0.7, 0.3], [1.28, 1]]) {
+      const a = (i / N) * Math.PI * 2;
+      const [x, z] = [l.x + Math.cos(a) * l.r * r, l.z + Math.sin(a) * l.r * r];
+      pos.push(x, l.level, z);
+      flow.push(x, z, e);
+    }
+  for (let i = 0; i < N; i++) {
+    const [a, b] = [1 + i * 2, 1 + ((i + 1) % N) * 2];
+    idx.push(0, b, a, a, b, a + 1, b, b + 1, a + 1);
+  }
+  return waterSurface(pos, flow, idx, mat, shadows);
+}

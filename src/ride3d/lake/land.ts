@@ -8,7 +8,7 @@
 import { smooth } from '../../game/ease';
 import { FOOT, LAKE_AT, lakeD, SQUARE, TOP } from '../../game/lakeLoop';
 import { perRoute, routeAt, type Route, type RoutePoint } from '../../game/routes';
-import type { Water } from '../river';
+import { offLake, softMin, type Lake, type Water } from '../river';
 
 /** the lake lies this far below the town's streets (m) */
 const QUAY_M = 4.8;
@@ -18,7 +18,11 @@ export const FALLS_HALF_M = 22;
 const RIVER_BELOW_M = 4;
 const RIVER_SLOPE = 0.012;
 /** how far upstream there is a river (m) */
-export const RIVER_M = 850;
+const RIVER_M = 850;
+/** in the world, where there's more to see from further off, it comes out of a lake up among the hills instead: how far upstream, how far along the road from the falls, and its size (m) */
+const TARN = { up: 880, along: -130, r: 105 };
+/** the hills stand back from that river and its lake over this distance (m) */
+const DALE_M = 230;
 /** the river's bed ends this far from the middle of the road, and its banks this far (m) */
 const LIP_M = 9;
 const BANKS_OUT_M = 24;
@@ -69,6 +73,9 @@ export class LakeLand {
   readonly riverY: number;
   /** the water's edge, all the way round */
   readonly shoreline: [number, number][];
+  /** how far upstream there is a river, and the lake it comes from, if that's anywhere */
+  readonly riverM: number;
+  readonly tarn: Lake | null = null;
   readonly fallsD = LAKE_AT.falls;
   readonly beachD = LAKE_AT.beach;
   /** where the road crosses the falls, and at the middle of the beach, which it runs straight along */
@@ -90,6 +97,11 @@ export class LakeLand {
     this.falls = routeAt(route, this.fallsD);
     this.beach = routeAt(route, this.beachD);
     this.riverY = this.falls.y - RIVER_BELOW_M;
+    this.riverM = route.id === 'world' ? TARN.up - TARN.r * 0.6 : RIVER_M;
+    if (route.id === 'world') {
+      const { x, z, dx, dz } = this.falls;
+      this.tarn = { x: x + dx * TARN.along + dz * TARN.up, z: z + dz * TARN.along - dx * TARN.up, r: TARN.r, level: this.riverHeight(TARN.up) };
+    }
     const by = routeAt(route, PARK.d);
     this.park = { x: by.x + by.dz * PARK.out, y: by.y - 0.9, z: by.z - by.dx * PARK.out };
     this.shoreline = this.trace(route);
@@ -210,11 +222,20 @@ export class LakeLand {
 
   /** the middle of the river `up` meters upstream, along the road from the middle of the bridge */
   riverBend(up: number) {
-    return 40 * Math.sin(up / 130) * smooth(up / 160);
+    const wind = 40 * Math.sin(up / 130) * smooth(up / 160);
+    return this.tarn ? mix(wind, TARN.along, smooth((up - 330) / 420)) : wind;
   }
 
   riverHeight(up: number) {
-    return this.riverY + Math.max(0, up) * RIVER_SLOPE;
+    // level from where it leaves its lake
+    return this.riverY + Math.min(Math.max(0, up), this.tarn ? TARN.up - TARN.r * 1.3 : Infinity) * RIVER_SLOPE;
+  }
+
+  /** The river above the falls, and the lake it comes from: how far this spot is from the edge of either. */
+  private upstream(x: number, z: number, up: number, along: number) {
+    const river = Math.abs(along - this.riverBend(up)) - FALLS_HALF_M;
+    if (!this.tarn) return river;
+    return softMin(Math.max(river, up - TARN.up), offLake(this.tarn, x, z), 16);
   }
 
   /** A spot by the beach: `along` the road from its middle, `out` meters right of the road. */
@@ -260,7 +281,10 @@ export class LakeLand {
   /** The nearest water, of the lake or of the river above the falls: null far from any. */
   water(x: number, z: number): Water | null {
     const { up, along } = this.atFalls(x, z);
-    if (up > -8 && up < RIVER_M && Math.abs(along) < 220) return { edge: Math.abs(along - this.riverBend(up)) - FALLS_HALF_M, level: this.riverHeight(up) };
+    if (up > -8 && (this.tarn ? up < TARN.up + 400 && Math.abs(along) < 500 : up < RIVER_M && Math.abs(along) < 220)) {
+      const water = { edge: this.upstream(x, z, up, along), level: this.riverHeight(up) };
+      if (!this.tarn || water.edge < 200) return water;
+    }
     const edge = this.edge(x, z);
     return edge < FAR_M - 1 ? { edge, level: this.level } : null;
   }
@@ -320,11 +344,12 @@ export class LakeLand {
   private riverGround(x: number, z: number, h: number) {
     const { up, along } = this.atFalls(x, z);
     // its banks run right out to the edge of the cliff
-    if (up < -BANKS_OUT_M || up > RIVER_M || Math.abs(along) > 260) return h;
-    const edge = Math.abs(along - this.riverBend(up)) - FALLS_HALF_M;
+    if (up < -BANKS_OUT_M || (this.tarn ? up > TARN.up + 400 || Math.abs(along) > 500 : up > RIVER_M || Math.abs(along) > 260)) return h;
+    const edge = this.upstream(x, z, up, along);
     // the rock drops away behind the falling water, or it would stick out through it
     if (up < -LIP_M && edge < 1) return Math.min(h, this.level - 1);
     const bank = edge < 0 ? Math.max(-1.4, edge * 0.6) : edge * mix(0.9, 0.35, smooth(up / 40));
+    if (this.tarn) return mix(h, Math.min(h, this.riverHeight(up) + bank), smooth((DALE_M - edge) / 110));
     return mix(h, Math.min(h, this.riverHeight(up) + bank), smooth((RIVER_M - up) / 350) * smooth((260 - Math.abs(along)) / 110));
   }
 

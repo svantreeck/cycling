@@ -6,6 +6,8 @@
  * channel, riverScene.ts builds the water, the bridges and what grows on the banks.
  */
 import { perRoute, routeAt, type LandId, type Route } from '../game/routes';
+import { worldRoads } from '../game/world/roads';
+import { tripRoute } from '../game/world/trip';
 import { SidePath, sideOf } from './sidePath';
 
 /** what carries the road over: a low timber bridge, or stone arches */
@@ -19,8 +21,10 @@ interface LakeDef {
 }
 
 interface RiverDef {
-  /** it runs from the middle of the first lake to the middle of the second */
-  lakes: [LakeDef, LakeDef];
+  /** it runs from the middle of the first lake to the middle of the second, or out into a much bigger one that isn't its own */
+  lakes: [LakeDef] | [LakeDef, LakeDef];
+  /** how: leaving the road from here on, it's this far to the side of it at the end (m) */
+  mouth?: { fromD: number; toD: number; off: number };
   /** the height of the water in each (m) */
   levels: [number, number];
   crossings: number[];
@@ -42,6 +46,21 @@ const RIVERS: Partial<Record<LandId, RiverDef>> = {
   },
 };
 
+/**
+ * The world's (game/world/roads.ts): along the valley, then beside the road out of it, and under the lake's road into the
+ * lake. It keeps left of the road until the mountain's has come in from the right.
+ */
+const WORLD_RIVER: RiverDef = {
+  lakes: [{ d: 2480, off: 118, r: 60 }],
+  mouth: { fromD: 6900, toD: 7082, off: 200 },
+  levels: [197.7, 195.2],
+  crossings: [4300, 5100, 5930],
+  bridges: ['timber', 'stone', 'timber', 'stone'],
+  side: -1,
+};
+/** it goes under the lake's road between these (m along that) */
+const LAKE_ROAD_M = [8250, 8500];
+
 /** how far the middle of the river keeps from the road (m): close enough to see the water */
 const RIVER_OFF_M = 35;
 /** where the road is high above the water it runs further out, for the bank to have room: this much per meter over DROP_M */
@@ -54,7 +73,7 @@ const LAKE_SWING_M = 280;
 
 const smooth = (x: number) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
 /** the smaller of two, rounded off where they meet over about k */
-const softMin = (a: number, b: number, k: number) => {
+export const softMin = (a: number, b: number, k: number) => {
   const h = Math.max(0, k - Math.abs(a - b)) / k;
   return Math.min(a, b) - (h * h * k) / 4;
 };
@@ -73,6 +92,13 @@ export interface Water {
   level: number;
 }
 
+/** How far from a lake's shore, which has bays in it: negative in the water (m). */
+export function offLake(l: { x: number; z: number; r: number }, x: number, z: number) {
+  const [dx, dz] = [x - l.x, z - l.z];
+  const a = Math.atan2(dz, dx);
+  return Math.hypot(dx, dz) - l.r * (1 + 0.09 * Math.sin(a * 2 + l.r) + 0.06 * Math.sin(a * 3 + 1) + 0.03 * Math.sin(a * 5));
+}
+
 export class River extends SidePath {
   readonly lakes: Lake[];
   /** where it goes under the road, by distance along the road (d) and the river (s) */
@@ -81,8 +107,13 @@ export class River extends SidePath {
   constructor(
     route: Route,
     private def: RiverDef,
+    /** another road it goes under on the way to its mouth */
+    last?: Route,
   ) {
-    const [a, b] = def.lakes;
+    const [a] = def.lakes;
+    const { mouth } = def;
+    const b = def.lakes[1] ?? { d: mouth!.toD, off: mouth!.off, r: 0 };
+    const swing = mouth ? mouth.toD - mouth.fromD : LAKE_SWING_M;
     const level = (d: number) => {
       // the lakes are flat: all the fall is between them
       const t = Math.min(1, Math.max(0, (d - a.d - LAKE_SWING_M / 2) / (b.d - a.d - LAKE_SWING_M)));
@@ -95,7 +126,7 @@ export class River extends SidePath {
       // straight under the bridges, winding a little elsewhere
       const calm = Math.min(...def.crossings.map((c) => smooth((Math.abs(d - c) - 60) / 120)));
       const wind = calm * (5 * Math.sin(d / 88) + 2.5 * Math.sin(d / 37 + 1));
-      const [toA, toB] = [1 - smooth((d - a.d) / LAKE_SWING_M), 1 - smooth((b.d - d) / LAKE_SWING_M)];
+      const [toA, toB] = [1 - smooth((d - a.d) / LAKE_SWING_M), 1 - smooth((b.d - d) / swing)];
       return sideOf(def, d, SWING_M) * (off + (a.off - off) * toA + (b.off - off) * toB + wind * (1 - toA) * (1 - toB));
     };
     super(route, { fromD: a.d, toD: b.d, lateral, height: level });
@@ -103,10 +134,22 @@ export class River extends SidePath {
       const { x, z } = routeAt(route, d);
       return { d, s: this.sAt(d), x, z, kind: def.bridges[i] };
     });
-    this.lakes = [0, this.lengthM].map((s, i) => {
+    if (last) this.crossings.push({ ...this.under(last), on: last, kind: def.bridges[def.crossings.length] });
+    this.lakes = def.lakes.map((_, i) => (i ? this.lengthM : 0)).map((s, i) => {
       const { x, z } = this.at(s);
       return { x, z, r: def.lakes[i].r, level: def.levels[i] };
     });
+  }
+
+  /** Where it goes under another road. */
+  private under(road: Route) {
+    let best = { off: Infinity, d: 0, s: 0, x: 0, z: 0 };
+    for (let d = LAKE_ROAD_M[0]; d < LAKE_ROAD_M[1]; d += 1) {
+      const { x, z } = routeAt(road, d);
+      const near = this.nearest(x, z);
+      if (near && near.dist < best.off) best = { off: near.dist, d, s: near.s, x, z };
+    }
+    return best;
   }
 
   /** which side of the road it's on beside distance d: 1 right, -1 left, in between while it goes under */
@@ -124,13 +167,7 @@ export class River extends SidePath {
     const near = this.nearest(x, z);
     if (!near) return null;
     let edge = near.dist - this.half(near.s);
-    for (const l of this.lakes) {
-      const [dx, dz] = [x - l.x, z - l.z];
-      const a = Math.atan2(dz, dx);
-      // a shore with bays in it
-      const r = l.r * (1 + 0.09 * Math.sin(a * 2 + l.r) + 0.06 * Math.sin(a * 3 + 1) + 0.03 * Math.sin(a * 5));
-      edge = softMin(edge, Math.hypot(dx, dz) - r, 16);
-    }
+    for (const l of this.lakes) edge = softMin(edge, offLake(l, x, z), 16);
     return { edge, level: near.y };
   }
 
@@ -147,4 +184,9 @@ export class River extends SidePath {
 }
 
 /** The route's river, if it has one. */
-export const riverFor = perRoute((route) => (route.id !== 'world' && RIVERS[route.land] ? new River(route, RIVERS[route.land]!) : null));
+export const riverFor = perRoute((route) => {
+  if (route.link || !RIVERS[route.land]) return null;
+  if (route.id !== 'world') return new River(route, RIVERS[route.land]!);
+  // round the valley as far as the way out of it, and along that
+  return new River(tripRoute({ start: 'valley', switched: [0] }), WORLD_RIVER, worldRoads().roads.lake.route);
+});

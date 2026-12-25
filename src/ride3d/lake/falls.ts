@@ -7,8 +7,8 @@ import type { RoadBridges } from '../roadBridges';
 import { sliding } from '../shaders';
 import { Sweep } from '../sweep';
 import { shared } from '../tsl';
-import { waterMaterial, waterSurface } from '../water';
-import { FALLS_HALF_M, RIVER_M } from './land';
+import { lakeSurface, waterMaterial, waterSurface } from '../water';
+import { FALLS_HALF_M } from './land';
 import type { Stage } from '../stage';
 
 /** the lake's water is drawn this far past its edge, into the bank (m) */
@@ -62,10 +62,10 @@ export function buildWater(stage: Stage, bridges: RoadBridges) {
   // the river, from under the bridge upstream
   const p = routeAt(route, lake.fallsD);
   const [rp, rf, ri]: number[][] = [[], [], []];
-  const ROWS = 90;
+  const ROWS = Math.round((90 * lake.riverM) / 850);
   const ACROSS = [-1.3, -0.5, 0.5, 1.3];
   for (let i = 0; i <= ROWS; i++) {
-    const t = -FRONT[0][0] - 0.5 + (i / ROWS) * RIVER_M;
+    const t = -FRONT[0][0] - 0.5 + (i / ROWS) * lake.riverM;
     for (const u of ACROSS) {
       // narrowing to the width of the falls at the lip, and paler there, where it starts to break up
       const lip = i === 0;
@@ -81,6 +81,7 @@ export function buildWater(stage: Stage, bridges: RoadBridges) {
     }
   }
   stage.group.add(waterSurface(rp, rf, ri, waterMaterial({ speed: 1.5, dusk, clock, reflections }), !low));
+  if (lake.tarn) stage.group.add(lakeSurface(lake.tarn, still, !low));
   stage.group.add(bridges.build({ span: terrain.bridges[0], over: lake.fallsD, kind: 'stone', waterY: lake.riverY }));
 }
 
