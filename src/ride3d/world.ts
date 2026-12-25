@@ -140,11 +140,6 @@ function* groundOf(route: Route, step: number): Steps<Ground> {
   return ground;
 }
 
-/** loading draws the route from places this far apart (m): near enough together to have everything in view from one or another */
-const LOOK_EVERY_M = 250;
-/** how much of loading is building, rather than drawing it all once */
-const BUILD_SHARE = 0.5;
-
 /** how far along loading is, 0…1, and what it's doing */
 export type Progress = (share: number, doing: string) => void;
 
@@ -244,8 +239,7 @@ export class World {
   }
 
   /**
-   * Build it without holding up the page, and get it all ready to draw. False if `stopped` said to give up (and dispose
-   * of it) on the way.
+   * Build it without holding up the page. False if `stopped` said to give up (and dispose of it) on the way.
    */
   async load(progress: Progress, stopped: () => boolean): Promise<boolean> {
     // it may not be wanted after all: React makes everything twice while developing, and throws the first away at once
@@ -253,8 +247,7 @@ export class World {
     if (stopped()) return false;
     await this.start();
     if (stopped()) return false;
-    await inSlices(this.build((share, doing) => progress(share * BUILD_SHARE, doing)), stopped);
-    await this.lookRound(progress, stopped);
+    await inSlices(this.build(progress), stopped);
     return !stopped();
   }
 
@@ -264,34 +257,6 @@ export class World {
     // three.js would do it when it first draws, but the picture in the water is worked out before then
     this.camera.coordinateSystem = this.renderer.coordinateSystem;
     this.camera.updateProjectionMatrix();
-  }
-
-  /**
-   * Draw the whole lap once, unseen. The first time anything is drawn, its shape goes to the graphics card and its
-   * shaders are fitted to how it's drawn, or in Firefox compiled at all, which would hold up the ride wherever new
-   * things come into view. No time passes, so everything is where it was afterward.
-   */
-  private async lookRound(progress: Progress, stopped: () => boolean) {
-    const { lengthM } = this.route;
-    for (let d = 0; d < lengthM && !stopped(); d += LOOK_EVERY_M) {
-      progress(BUILD_SHARE + (1 - BUILD_SHARE) * (d / lengthM), 'Riding a lap ahead of you');
-      this.camInit = false;
-      this.frame(0, { d, v: 0, cadence: 0, powerFrac: 0, target: null, grades: [], guide: [] });
-      await this.drawn(stopped);
-    }
-    this.camInit = false;
-  }
-
-  /** Wait for the graphics card to finish what it's been given, or frames would pile up. */
-  private async drawn(stopped: () => boolean) {
-    const { device } = this.renderer.backend as { device?: GPUDevice };
-    if (device) return device.queue.onSubmittedWorkDone();
-    const gl = this.renderer.getContext() as unknown as WebGL2RenderingContext;
-    const done = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
-    gl.flush();
-    do await breathe();
-    while (done && !stopped() && gl.clientWaitSync(done, 0, 0) === gl.TIMEOUT_EXPIRED);
-    gl.deleteSync(done);
   }
 
   /** Everything in the scene, a piece at a time. */
