@@ -1,0 +1,51 @@
+import { getRoute } from '../game/routes';
+import { planLandmarks } from './landmarkPlan';
+import { riverFor } from './river';
+import { onRiverside, planRiverside } from './riverside';
+import { across } from './sidePath';
+import { Terrain } from './terrain';
+
+const route = getRoute('valley');
+const river = riverFor(route)!;
+const terrain = new Terrain(route);
+const plan = planRiverside(river);
+
+it('has a mill, boats and people fishing, each with room to itself', () => {
+  expect(plan.filter((p) => p.kind === 'mill')).toHaveLength(1);
+  expect(plan.filter((p) => p.kind === 'boat').length).toBeGreaterThan(8);
+  expect(plan.filter((p) => p.kind === 'stage').length).toBeGreaterThan(4);
+  for (const a of plan) for (const b of plan) if (a !== b) expect(Math.abs(a.s - b.s), `${a.kind} at ${a.s}, ${b.kind} at ${b.s}`).toBeGreaterThan(a.half + b.half);
+});
+
+it('is all on the bank across from the road, away from the bridges, the lakes and the landmarks', () => {
+  const marks = planLandmarks(route, terrain);
+  for (const p of plan) {
+    const what = `${p.kind} at ${p.s}`;
+    const [far, near] = [1, -1].map((g) => across(river, p.s, (p.side * g) as 1 | -1, river.half(p.s) + 3));
+    expect(terrain.nearest(far.x, far.z).dist, what).toBeGreaterThan(terrain.nearest(near.x, near.z).dist);
+    for (const e of [-1, 0, 1]) {
+      const spot = across(river, p.s + e * p.half, p.side, river.half(p.s) + 1);
+      expect(river.bridgeDist(spot.x, spot.z), what).toBeGreaterThan(30);
+      expect(Math.min(...marks.map((m) => Math.hypot(m.x - spot.x, m.z - spot.z))), what).toBeGreaterThan(14);
+    }
+    expect(Math.min(p.s, river.lengthM - p.s), what).toBeGreaterThan(150);
+  }
+});
+
+it('stands at the water, with firm ground behind it', () => {
+  for (const p of plan) {
+    const out = river.half(p.s);
+    const [wet, dry] = [across(river, p.s, p.side, out - 2), across(river, p.s, p.side, out + 4)];
+    expect(terrain.heightAt(wet.x, wet.z), `${p.kind} at ${p.s}`).toBeLessThan(wet.y);
+    expect(terrain.heightAt(dry.x, dry.z), `${p.kind} at ${p.s}`).toBeGreaterThan(dry.y);
+    expect(terrain.heightAt(dry.x, dry.z) - dry.y).toBeLessThan(2.5);
+  }
+});
+
+it('keeps trees off, but only on its own bank', () => {
+  const mill = plan[0];
+  const [on, over, past] = [across(river, mill.s, mill.side, river.half(mill.s) + 4), across(river, mill.s, -mill.side as 1 | -1, river.half(mill.s) + 4), across(river, mill.s + 60, mill.side, 14)];
+  expect(onRiverside(river, plan, on.x, on.z, 2)).toBe(true);
+  expect(onRiverside(river, plan, over.x, over.z, 2)).toBe(false);
+  expect(onRiverside(river, plan, past.x, past.z, 2)).toBe(false);
+});

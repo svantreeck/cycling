@@ -5,12 +5,16 @@
 import * as THREE from 'three';
 import { routeAt, type Route } from '../game/routes';
 import { boughs } from './foliage';
-import { BLOB, BOX, CONE4, CYL8, Kit, LEAFY, pick, rng, ROCK } from './kit';
+import { BLOB, BOX, CONE4, CYL8, Kit, LEAFY, pick, rng } from './kit';
+import { rowingBoat } from './lake/boats';
 import { blocked, type Placed } from './landmarkPlan';
 import type { Lake, River } from './river';
 import type { Reflections } from './reflections';
+import { onRiverside, RiversideScene, type Riverside } from './riverside';
 import { RoadBridges } from './roadBridges';
+import { boulder } from './rocks';
 import type { Terrain } from './terrain';
+import { face, fitted } from './walls';
 import { waterMaterial, waterSurface } from './water';
 
 /** things along the banks are drawn in lengths of about this (m), so the graphics card can skip those out of view */
@@ -26,6 +30,8 @@ export interface RiverSceneOpts {
   terrain: Terrain;
   river: River;
   plan: Placed[];
+  /** the boats, the mill and so on */
+  riverside: Riverside[];
   dusk: boolean;
   low: boolean;
   reflections?: Reflections;
@@ -38,6 +44,7 @@ export class RiverScene {
   private clock = { value: 0 };
   private solid = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
   private bridges: RoadBridges;
+  private life: RiversideScene;
   private ducks?: { mesh: THREE.InstancedMesh; at: { lake: Lake; r: number; a: number; turn: number; bob: number }[] };
 
   constructor(private o: RiverSceneOpts) {
@@ -48,6 +55,8 @@ export class RiverScene {
     this.buildReeds();
     this.buildStones();
     this.buildLakesides();
+    this.life = new RiversideScene(o, o.riverside);
+    this.group.add(this.life.group);
     if (!o.low) this.buildDucks();
   }
 
@@ -152,6 +161,7 @@ export class RiverScene {
       if (!p || river.bridgeDist(p.x, p.z) < 32 || blocked(plan, p.x, p.z, 4)) continue;
       if (taken.some((o) => Math.hypot(o.x - p.x, o.z - p.z) < 13)) continue;
       taken.push(p);
+      if (onRiverside(river, this.o.riverside, p.x, p.z, 4)) continue;
       const size = 0.8 + rand() * 0.45;
       const m = new THREE.Matrix4().compose(new THREE.Vector3(p.x, ground(p.x, p.z) - 0.3, p.z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), rand() * 6.3), new THREE.Vector3(size, size * (0.9 + rand() * 0.2), size));
       at.push({ s: p.s, m, c: pick(rand, tones) });
@@ -181,7 +191,7 @@ export class RiverScene {
         const l = g * (river.half(sj) - 1.4 + rand() * 1.6);
         const [x, z] = [p.x - p.dz * l, p.z + p.dx * l];
         const w = river.water(x, z)!;
-        if (w.edge < -2 || river.bridgeDist(x, z) < 16) continue;
+        if (w.edge < -2 || river.bridgeDist(x, z) < 16 || onRiverside(river, this.o.riverside, x, z, 0)) continue;
         const size = 0.75 + rand() * 0.6;
         at.push({ s: sj, m: new THREE.Matrix4().compose(new THREE.Vector3(x, Math.max(w.level - 0.25, this.o.ground(x, z) - 0.1), z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), rand() * 6.3), new THREE.Vector3(size, size, size)) });
       }
@@ -204,7 +214,7 @@ export class RiverScene {
     const rand = rng(227);
     const { river, low } = this.o;
     const k = new Kit();
-    k.add(ROCK, '#ffffff', { sy: 0.7 });
+    boulder(k, '#ffffff', { sy: 0.7 });
     const at: { s: number; m: THREE.Matrix4; c: THREE.Color }[] = [];
     const tones = ['#8f8a80', '#a39d90', '#7d786f'].map((h) => new THREE.Color(h));
     for (let i = 0; i < (low ? 90 : 220); i++) {
@@ -213,6 +223,7 @@ export class RiverScene {
       const l = (rand() < 0.5 ? -1 : 1) * (river.half(s) + (rand() - 0.55) * 3);
       const size = 0.4 + rand() ** 2 * 1.7;
       const [x, z] = [p.x - p.dz * l, p.z + p.dx * l];
+      if (onRiverside(river, this.o.riverside, x, z, 0)) continue;
       at.push({ s, m: new THREE.Matrix4().compose(new THREE.Vector3(x, this.o.ground(x, z) + size * 0.12, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, rand() * 6, (rand() - 0.5) * 0.5)), new THREE.Vector3(size, size, size * (0.7 + rand() * 0.5))), c: pick(rand, tones) });
     }
     this.plant(k, at);
@@ -230,17 +241,13 @@ export class RiverScene {
       while (terrain.water(lake.x + Math.sin(to) * r, lake.z + Math.cos(to) * r)!.edge < 1.5) r += 0.5;
       k.push(lake.x, lake.level, lake.z, to);
       const [z0, z1] = [r - 13, r + 2];
-      k.add(BOX, WOOD[1], { y: 0.55, z: (z0 + z1) / 2, sx: 2, sy: 0.16, sz: z1 - z0 });
-      for (let z = z0 + 0.4; z < z1; z += 3) for (const s of [-1, 1]) k.add(BOX, WOOD_DARK, { x: s * 0.95, y: -2.4, z, sx: 0.24, sy: 3.5, sz: 0.24 });
-      // the boat: a hull that narrows at both ends, with two thwarts
-      k.push(2.5, -0.12, z0 + 4, 0.12);
-      for (const s of [-1, 1]) {
-        k.add(BOX, '#a8432c', { x: s * 0.62, y: 0, sx: 0.12, sy: 0.55, sz: 2.4 });
-        for (const e of [-1, 1]) k.add(BOX, '#a8432c', { x: s * 0.33, y: 0, z: e * 1.62, ry: -s * e * 0.68, sx: 0.12, sy: 0.6, sz: 1 });
-      }
-      k.add(BOX, WOOD[2], { y: 0, sx: 1.2, sy: 0.12, sz: 2.8 });
-      for (const z of [-0.7, 0.6]) k.add(BOX, '#d8c39a', { y: 0.36, z, sx: 1.2, sy: 0.08, sz: 0.32 });
-      k.pop();
+      face(k, { of: 'planks', color: '#a08462' }, fitted(new THREE.BoxGeometry(2.2, 0.14, z1 - z0)), { y: 0.63, z: (z0 + z1) / 2 });
+      for (const x of [-0.8, 0.8]) k.add(BOX, WOOD[1], { x, y: 0.36, z: (z0 + z1) / 2, sx: 0.16, sy: 0.2, sz: z1 - z0 });
+      for (let z = z0 + 0.4; z < z1; z += 3) for (const e of [-1, 1]) k.add(CYL8, WOOD_DARK, { x: e * 1.12, y: -2.4, z, sx: 0.26, sy: z < z0 + 4 ? 4.1 : 3.5, sz: 0.26 });
+      // a lifebelt on the last post, and a boat each side
+      k.add(new THREE.TorusGeometry(0.3, 0.09, 6, 14), '#e8743a', { x: 1.3, y: 1.3, z: z0 + 0.4, ry: Math.PI / 2 });
+      rowingBoat(k, { x: 2.5, y: -0.05, z: z0 + 4, ry: 0.12, long: 4.6, hull: '#b8432f' });
+      rowingBoat(k, { x: -2.4, y: -0.05, z: z0 + 7, ry: Math.PI - 0.1, long: 4.6, hull: '#3f7a68' });
       for (let n = 0; n < 34; n++) {
         // in drifts near the shore, away from the jetty
         const a = Math.PI * (0.55 + Math.floor(rand() * 3) * 0.42) + rand() * 0.35;
@@ -276,11 +283,17 @@ export class RiverScene {
     // they never leave the lakes, but those are far apart
     this.ducks.mesh.frustumCulled = false;
     this.group.add(this.ducks.mesh);
-    this.update(0);
+    this.moveDucks(0);
   }
 
-  update(time: number) {
+  /** `x`, `z` is where the rider is */
+  update(time: number, x: number, z: number) {
     this.clock.value = time;
+    this.life.update(time, x, z);
+    this.moveDucks(time);
+  }
+
+  private moveDucks(time: number) {
     if (!this.ducks) return;
     const m = new THREE.Matrix4();
     this.ducks.at.forEach((d, i) => {

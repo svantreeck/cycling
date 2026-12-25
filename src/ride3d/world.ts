@@ -41,6 +41,7 @@ import { PacerModel } from './pacerModel';
 import type { PacerState } from './pacerView';
 import { RiderShadow } from './riderShadow';
 import { disposeTree } from './riderParts';
+import { onRiverside, planRiverside, type Riverside } from './riverside';
 import { RiverScene } from './riverScene';
 import { gatesFor, Signs } from './signs';
 import { RoadPaint } from './roadPaint';
@@ -176,6 +177,7 @@ export class World {
   private signs!: Signs;
   private railway?: Railway;
   private riverScene?: RiverScene;
+  private riverside: Riverside[] = [];
   private lakeScene?: LakeScene;
   private roadside!: Roadside;
   private alongRoad!: RoadsidePlan;
@@ -336,7 +338,7 @@ export class World {
     const { river, lake, ember } = this.terrain;
     const ground = (x: number, z: number) => gridHeightAt(this.grid, x, z);
     if (river) {
-      this.riverScene = new RiverScene({ route, terrain: this.terrain, river, plan: this.plan, dusk: opts.theme === 'dusk', low, reflections, ground });
+      this.riverScene = new RiverScene({ route, terrain: this.terrain, river, plan: this.plan, riverside: this.riverside, dusk: opts.theme === 'dusk', low, reflections, ground });
       this.show(this.riverScene.group);
       yield;
     }
@@ -763,6 +765,7 @@ export class World {
         plant(d + Math.cos(a) * out, side * Math.max(9, Math.abs(l + Math.sin(a) * out)), rand() < 0.65 ? main : undefined);
       }
     }
+    if (tr.river) this.riverside = planRiverside(tr.river);
     // none in a wall, or in front of what's by the road
     const kept = [
       ...this.alongRoad.runs.flatMap((o) => Array.from({ length: Math.ceil((o.to - o.from) / 1.5) + 1 }, (_, i) => ({ ...this.side(Math.min(o.to, o.from + i * 1.5), o.side * RUN_L), r: 0.6 }))),
@@ -771,6 +774,7 @@ export class World {
     const inWay = (t: TreeSpec) => {
       const w = isEvergreen(t.kind) ? canopy(t.kind, t.h, t.girth) * 0.8 : 0.7;
       if (tr.rail && inStation(tr.rail, t.x, t.z, canopy(t.kind, t.h, t.girth))) return true;
+      if (tr.river && onRiverside(tr.river, this.riverside, t.x, t.z, canopy(t.kind, t.h, t.girth))) return true;
       return tr.nearest(t.x, t.z).dist < 18 && kept.some((o) => (o.x - t.x) ** 2 + (o.z - t.z) ** 2 < (o.r + w) ** 2);
     };
     this.forest = new Forest(trees.filter((t) => !inWay(t)), this.opts.quality === 'low', { sun: this.sunDir, ground: (x, z) => tr.heightAt(x, z) }, this.opts.quality === 'low' ? undefined : this.wind);
@@ -950,7 +954,7 @@ export class World {
     this.marker.rotation.y += dt * 2;
     this.landmarks.update(dt, this.time, s.d);
     this.railway?.update(dt, s.d, s.v);
-    this.riverScene?.update(this.time);
+    this.riverScene?.update(this.time, p.x, p.z);
     this.roadside.update(p.x, p.z);
     this.lakeScene?.update(this.time, p.x, p.z);
     this.emberScene?.update(this.time, p.x, p.z);
