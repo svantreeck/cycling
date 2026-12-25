@@ -10,6 +10,7 @@ import { JunctionCard } from './JunctionCard';
 import { SegmentCue } from './SegmentCue';
 import { HeartRate } from './HeartRate';
 import { PacerCue } from './PacerCue';
+import { QuestToasts } from './QuestToasts';
 import { useRunPosition } from './useRunPosition';
 
 const RING_R = 46;
@@ -75,9 +76,10 @@ export function PowerCenter() {
       )}
       {snap?.paused && <div className="rv-paused">{snap.manualPause ? '⏸ Paused' : '⏸ Paused: start pedaling to continue'}</div>}
       {!iv && ride.paused && <div className="rv-paused">⏸ Paused: start pedaling to continue</div>}
-      {/* last in the column, so it sits under whatever the readout shows (a workout's is taller) */}
+      {/* last in the column, so they sit under whatever the readout shows (a workout's is taller), and never on each other */}
       <SegmentCue route={routeOf(ride)} compact={!!iv} />
-      <JunctionCard route={routeOf(ride)} />
+      <QuestToasts />
+      <JunctionCard route={routeOf(ride)} compact={!!iv} />
     </div>
   );
 }

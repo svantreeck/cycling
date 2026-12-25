@@ -3,17 +3,23 @@ import { legAt, turnToChoose, waysAt, type TripRoute, type Way } from '../../gam
 import { useGame } from '../../store/gameStore';
 import { convertDistance, convertHeight, distanceLabel, fmtClimb, type SpeedUnit } from '../../units';
 import { ClickHint, useClickSides } from '../ClickHint';
+import { useNotice } from './QuestToasts';
 
 /**
  * Coming up to a junction: the two ways, the one you'll take lit. Leave it and you stay on your loop; A, or a tap on the
  * other one, takes that instead, and you can change your mind until you're there.
+ *
+ * There's one big thing on the screen at a time: while something else is, a climb or a sprint being timed or how you did
+ * on one, this is a single line about the road that goes off. It's that in a workout as well (`compact`), whose readout comes first.
  */
-export function JunctionCard({ route }: { route: Route }) {
+export function JunctionCard({ route, compact }: { route: Route; compact: boolean }) {
   const d = useGame((s) => s.ride!.routeD);
   const kph = useGame((s) => s.virtualKph) ?? 0;
   const unit = useGame((s) => s.profile.settings.speedUnit);
   const takeTurn = useGame((s) => s.takeTurn);
   const sides = useClickSides();
+  const timed = useGame((s) => !!s.ride!.quests.attempt);
+  const notice = useNotice();
   const turn = turnToChoose(route, d, kph / 3.6);
   if (!turn) return null;
   // what the rider goes round on the way there
@@ -34,6 +40,18 @@ export function JunctionCard({ route }: { route: Route }) {
       </span>
     </button>
   );
+  if (compact || timed || notice)
+    return (
+      <button className={`rv-turn ${turn.takes ? 'on' : ''}`} aria-pressed={turn.takes} onClick={takeTurn}>
+        <Arrow side={turn.exit.side} />
+        <span>
+          <strong>{turning.name}</strong> in {near(turn.at - d, unit)}
+        </span>
+        <span className="rv-turn-do">
+          <ClickHint action="select" sides={sides} /> {turn.takes ? 'Turning · tap to stay' : 'Tap to turn'}
+        </span>
+      </button>
+    );
   const turnOff = way(turning, turn.exit.side, turn.takes);
   const carryOn = way(on, 0, !turn.takes);
   return (

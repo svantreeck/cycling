@@ -51,9 +51,9 @@ function text(e: Exclude<QuestNotice, { kind: 'waystone' }>, unit: SpeedUnit): {
   }
 }
 
-export function QuestToasts() {
+/** The one that's up now, if any. */
+export function useNotice() {
   const feed = useGame((s) => s.questFeed);
-  const unit = useGame((s) => s.profile.settings.speedUnit);
   // in a workout or ramp test, the line under its readout already says a climb or sprint has started
   const inRun = useGame((s) => !!s.run);
   const [now, setNow] = useState(Date.now());
@@ -66,7 +66,13 @@ export function QuestToasts() {
     return () => clearTimeout(t);
   }, [latest, life]);
   if (!latest || now - latest.at > life) return null;
-  if (inRun && latest.kind === 'segmentStart') return null;
+  return inRun && latest.kind === 'segmentStart' ? null : latest;
+}
+
+export function QuestToasts() {
+  const latest = useNotice();
+  const unit = useGame((s) => s.profile.settings.speedUnit);
+  if (!latest) return null;
   const t = text(latest, unit);
   return (
     <div key={latest.id} className={`rv-toast ${t.big ? 'big' : ''}`} role="status">

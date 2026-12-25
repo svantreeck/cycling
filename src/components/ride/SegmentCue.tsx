@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { climbLeft, lapPos, nextSegment, segmentOf, type Route } from '../../game/routes';
 import { gapToBest, SEGMENT_KINDS, type Segment } from '../../game/segments';
+import { turnToChoose } from '../../game/world/trip';
 import { useGame } from '../../store/gameStore';
 import { fmtClimb } from '../../units';
 import { dist, gradeLabel, segClock, segGap } from './parts';
@@ -96,6 +97,8 @@ export function SegmentCue({ route, compact }: { route: Route; compact: boolean 
         </div>
       </div>
     );
+  // a turn to choose comes first: there's still the countdown for this
+  if (turnToChoose(route, ride.routeD, kph / 3.6)) return null;
   const { uphill } = SEGMENT_KINDS[s.kind];
   const climb = climbLeft(route, s, s.startM);
   return (

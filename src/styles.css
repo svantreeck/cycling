@@ -569,7 +569,7 @@ input[type='range'] { padding: 0; }
 .rv-flat { position: absolute; inset: 0; display: grid; place-items: center; padding-top: 10vh; }
 .rv-hud { position: absolute; inset: 0; pointer-events: none; font-variant-numeric: tabular-nums; }
 .rv-hud > * { pointer-events: auto; }
-.rv-hud > .rv-top, .rv-hud > .rv-progress, .rv-hud > .rv-toast { pointer-events: none; }
+.rv-hud > .rv-top, .rv-hud > .rv-progress { pointer-events: none; }
 /* the quest log and the readout each have a corner of their own, but for phones, where one sits under the other */
 .rv-top { display: contents; }
 .rv-top > .rv-quests { pointer-events: auto; }
@@ -694,8 +694,8 @@ input[type='range'] { padding: 0; }
 .rv-menu hr { border: 0; border-top: 1px solid var(--edge); margin: 6px 4px; width: auto; }
 
 /* toasts, banners, overlays */
-.rv-toast { position: absolute; top: 38%; left: 50%; transform: translateX(-50%); color: #fff; padding: 8px 16px; text-align: center; animation: rv-pop 0.35s ease-out; white-space: nowrap; text-shadow: var(--rv-edge); }
-.rv-toast.big { padding: 12px 22px; }
+.rv-toast { margin-top: 10px; color: #fff; padding: 8px 16px; text-align: center; animation: rv-pop 0.35s ease-out; white-space: nowrap; text-shadow: var(--rv-edge); }
+.rv-toast.big { padding: 8px 22px; }
 /* step tips (First Spin, ramp test warm-up): bottom center, between the character sheet and the minimap */
 .rv-tip { position: absolute; bottom: 16px; left: 452px; right: 212px; max-width: 520px; margin: 0 auto; display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; animation: rv-in 0.3s ease-out; }
 .rv-tip p { margin: 0; font-size: 0.92rem; line-height: 1.4; }
@@ -706,7 +706,7 @@ input[type='range'] { padding: 0; }
 .rv-toast.big .rv-toast-title { font-size: 1.7rem; color: var(--gold); text-shadow: var(--rv-edge-big); }
 /* small words over the horizon, sometimes snow: the edge twice over */
 .rv-toast-sub { font-size: 0.95rem; font-weight: 700; margin-top: 2px; text-shadow: 0 0 2px rgba(14, 9, 26, 0.8), var(--rv-edge); }
-@keyframes rv-pop { from { transform: translateX(-50%) scale(0.85); opacity: 0; } }
+@keyframes rv-pop { from { transform: scale(0.85); opacity: 0; } }
 .rv-banner { position: absolute; top: 16px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; background: #3a1822; border: 1px solid #7a2e3e; color: #ffd0d0; padding: 8px 8px 8px 16px; border-radius: 12px; font-weight: 700; z-index: 2; }
 .rv-overlay { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(10, 6, 20, 0.45); padding: 16px; overflow: auto; z-index: 3; }
 .rv-overlay .card { max-width: 480px; width: 100%; }
@@ -795,6 +795,11 @@ input[type='range'] { padding: 0; }
 .rv-way-arrow { width: 64px; height: 64px; filter: drop-shadow(0 1px 3px rgba(14, 9, 26, 0.8)); }
 .rv-way-name { font-size: 2.1rem; line-height: 1.15; font-weight: 900; white-space: nowrap; }
 .rv-way-facts { margin-top: 2px; font-size: 1.2rem; font-weight: 700; white-space: nowrap; color: #fff; }
+.rv-turn { pointer-events: auto; display: flex; align-items: center; gap: 8px; min-height: 44px; margin-top: 8px; padding: 4px 12px; background: none; border: 0; font: inherit; font-size: 1.05rem; font-weight: 600; white-space: nowrap; color: #fff; cursor: pointer; font-variant-numeric: tabular-nums; text-shadow: 0 1px 3px rgba(14, 9, 26, 0.9), 0 2px 14px rgba(14, 9, 26, 0.7); }
+.rv-turn.on { color: var(--gold); }
+.rv-turn strong { font-weight: 800; }
+.rv-turn .rv-way-arrow { width: 26px; height: 26px; }
+.rv-turn-do { display: flex; align-items: center; gap: 5px; margin-left: 4px; font-size: 0.9rem; font-weight: 700; opacity: 0.85; }
 .rv-way-do { display: flex; align-items: center; gap: 6px; margin-top: 4px; font-size: 1rem; font-weight: 700; }
 .best-times { display: flex; flex-direction: column; gap: 10px; }
 .best-route-name { margin-bottom: 2px; }
@@ -904,7 +909,7 @@ input[type='range'] { padding: 0; }
   .rv-mode { grid-column: 2; grid-row: 1 / 3; }
   .rv-mode button { height: 36px; }
   .rv-fps { top: 10px; right: 72px; }
-  .rv-toast { top: 40%; width: min(420px, 56vw); white-space: normal; }
+  .rv-toast { margin-top: 4px; width: min(420px, 56vw); white-space: normal; }
   .rv-toast.big { padding: 4px; }
   .rv-toast.big .rv-toast-title { font-size: 1.2rem; }
   .rv-toast-sub { font-size: 0.8rem; }

@@ -14,7 +14,6 @@ import { FrameRate } from './FrameRate';
 import { MiniMap } from './parts';
 import { PowerCenter } from './PowerCenter';
 import { QuestLog } from './QuestLog';
-import { QuestToasts } from './QuestToasts';
 import { Rail } from './Rail';
 import { StepTip } from './StepTip';
 import { useRunPosition } from './useRunPosition';
@@ -49,7 +48,6 @@ export function RideHud() {
       <Rail />
       <CornerMenu />
       <FrameRate ride={ride.startedAt} />
-      <QuestToasts />
       <StepTip />
       {(conn === 'lost' || conn === 'disconnected') && (
         <div className="rv-banner" role="alert">
