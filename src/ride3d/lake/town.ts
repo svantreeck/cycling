@@ -17,7 +17,7 @@ import { block, face, fitted } from '../walls';
 import type { Person } from '../folk';
 import { hillHouse, house, Houses, TOWN_WALLS } from './houses';
 import { HARBOR, PROMENADE } from './land';
-import { streetLamp } from './harbor';
+import { streetLamp } from '../camp';
 import type { Stage } from '../stage';
 
 const PAVING = '#b3a998';

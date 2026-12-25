@@ -175,3 +175,9 @@ export class SidePath {
     return { dist, s: f * STEP_M, y: this.ys[i] + (this.ys[i + 1] - this.ys[i]) * (f - i) };
   }
 }
+
+/** Beside a line at s, `out` meters from its middle on the `side` given, and the turn (`ry`) that looks straight back across it. */
+export function across(line: { at: (s: number) => { x: number; y: number; z: number; dx: number; dz: number } }, s: number, side: 1 | -1, out: number) {
+  const p = line.at(s);
+  return { x: p.x - p.dz * side * out, y: p.y, z: p.z + p.dx * side * out, ry: Math.atan2(p.dz * side, -p.dx * side) };
+}

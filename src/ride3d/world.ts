@@ -33,6 +33,7 @@ import { asLight, setLights } from './lights';
 import { detailFor, type Detail, type Quality } from './quality';
 import { RAIL_OFF_M } from './rail';
 import { Railway } from './railway';
+import { inStation } from './station';
 import { Reflections } from './reflections';
 import type { Look } from '../game/look';
 import { RiderModel } from './rider';
@@ -769,6 +770,7 @@ export class World {
     ];
     const inWay = (t: TreeSpec) => {
       const w = isEvergreen(t.kind) ? canopy(t.kind, t.h, t.girth) * 0.8 : 0.7;
+      if (tr.rail && inStation(tr.rail, t.x, t.z, canopy(t.kind, t.h, t.girth))) return true;
       return tr.nearest(t.x, t.z).dist < 18 && kept.some((o) => (o.x - t.x) ** 2 + (o.z - t.z) ** 2 < (o.r + w) ** 2);
     };
     this.forest = new Forest(trees.filter((t) => !inWay(t)), this.opts.quality === 'low', { sun: this.sunDir, ground: (x, z) => tr.heightAt(x, z) }, this.opts.quality === 'low' ? undefined : this.wind);

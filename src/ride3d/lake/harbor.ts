@@ -1,6 +1,7 @@
 /** The harbor: jetties with the boats that lie at them, a mole of rough stone with the lighthouse on its end, and what stands on the quay. */
 import * as THREE from 'three';
 import { routeAt } from '../../game/routes';
+import { streetLamp } from '../camp';
 import { lit as litColor } from '../coverings';
 import { BLOB, BOX, CYL12, cyl, CYL8, DOME, Kit, pick, rng, shade, SLAB, WHEEL } from '../kit';
 import { boulder } from '../rocks';
@@ -218,16 +219,4 @@ function quay(stage: Stage, k: Kit) {
     else if (what < 0.85) netPile(k, rand, x, y, at, 0.9);
     else coil(k, x, y, at);
   }
-}
-
-const POST = cyl(8, 0.32);
-/** An iron lamppost with a glass lantern. `glow` is the kit its glass goes into. */
-export function streetLamp(k: Kit, glow: Kit, x: number, y: number, z: number, dusk: boolean) {
-  k.add(cyl(8, 0.4), IRON, { x, y, z, sx: 0.36, sy: 0.7, sz: 0.36 });
-  k.add(POST, IRON, { x, y: y + 0.7, z, sx: 0.17, sy: 2.95, sz: 0.17 });
-  k.add(SLAB, IRON, { x, y: y + 3.2, z, sx: 0.62, sy: 0.05, sz: 0.05 });
-  k.add(cyl(4, 0.62), IRON, { x, y: y + 3.62, z, sx: 0.24, sy: 0.1, sz: 0.24 });
-  glow.add(cyl(4, 0.72), dusk ? '#ffd98a' : '#f7f0d8', { x, y: y + 3.72, z, sx: 0.34, sy: 0.55, sz: 0.34 });
-  k.add(new THREE.ConeGeometry(0.5, 1, 4).translate(0, 0.5, 0), IRON, { x, y: y + 4.27, z, sx: 0.66, sy: 0.3, sz: 0.66 });
-  k.add(BLOB, IRON, { x, y: y + 4.6, z, sx: 0.12, sy: 0.12, sz: 0.12 });
 }

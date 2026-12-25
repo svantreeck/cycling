@@ -1,4 +1,4 @@
-/** What stands round a campfire: tents, a camper van and a picnic table. Each is drawn in the kit's current frame, on y = 0. */
+/** Outdoor furniture: tents, a camper van and picnic tables, café tables, and lamps. Each is drawn in the kit's current frame, on y = 0. */
 import * as THREE from 'three';
 import { BLOB, BOX, CYL12, CYL8, cyl, DOME, pick, shade, SLAB, type Col, type Kit } from './kit';
 import { face, fitted } from './walls';
@@ -6,7 +6,9 @@ import { face, fitted } from './walls';
 const DARK = '#23262d';
 const ROPE = '#e9e2cf';
 const POLE = '#c9ced3';
-const LINE = new THREE.CylinderGeometry(0.5, 0.5, 1, 3).translate(0, 0.5, 0);
+const IRON = '#2b2e36';
+/** a rope or a wire: three-sided */
+export const LINE = new THREE.CylinderGeometry(0.5, 0.5, 1, 3).translate(0, 0.5, 0);
 
 /** flat faces from corner to corner, seen from both sides */
 function cloth(k: Kit, color: Col, ...faces: [number, number, number][][]) {
@@ -201,4 +203,16 @@ export function chalkboard(k: Kit) {
     for (const [y, w, c] of [[0.32, 0.4, '#f2d27a'], [0.16, 0.46, '#f4f1e8'], [0.03, 0.36, '#f4f1e8'], [-0.1, 0.42, '#f4f1e8'], [-0.25, 0.24, '#e98bb0']] as const) k.add(SLAB, c, { y, z: s * 0.022, sx: w, sy: 0.05, sz: 0.05 });
     k.pop();
   }
+}
+
+const POST = cyl(8, 0.32);
+/** An iron lamppost with a glass lantern. `glow` is the kit its glass goes into. */
+export function streetLamp(k: Kit, glow: Kit, x: number, y: number, z: number, dusk: boolean) {
+  k.add(cyl(8, 0.4), IRON, { x, y, z, sx: 0.36, sy: 0.7, sz: 0.36 });
+  k.add(POST, IRON, { x, y: y + 0.7, z, sx: 0.17, sy: 2.95, sz: 0.17 });
+  k.add(SLAB, IRON, { x, y: y + 3.2, z, sx: 0.62, sy: 0.05, sz: 0.05 });
+  k.add(cyl(4, 0.62), IRON, { x, y: y + 3.62, z, sx: 0.24, sy: 0.1, sz: 0.24 });
+  glow.add(cyl(4, 0.72), dusk ? '#ffd98a' : '#f7f0d8', { x, y: y + 3.72, z, sx: 0.34, sy: 0.55, sz: 0.34 });
+  k.add(new THREE.ConeGeometry(0.5, 1, 4).translate(0, 0.5, 0), IRON, { x, y: y + 4.27, z, sx: 0.66, sy: 0.3, sz: 0.66 });
+  k.add(BLOB, IRON, { x, y: y + 4.6, z, sx: 0.12, sy: 0.12, sz: 0.12 });
 }

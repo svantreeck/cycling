@@ -16,10 +16,12 @@ interface RailDef {
   crossings: number[];
   /** the side it starts on: +1 right of the road, -1 left */
   side: 1 | -1;
+  /** where the station is */
+  station: number;
 }
 
 const RAILS: Partial<Record<RouteId, RailDef>> = {
-  rolling: { fromD: -380, toD: 11_080, crossings: [3330, 6720, 10_130], side: 1 },
+  rolling: { fromD: -380, toD: 11_080, crossings: [3330, 6720, 10_130], side: 1, station: 345 },
 };
 
 /** how far the line keeps from the road (m): behind the small landmarks and in front of the big ones */
@@ -68,6 +70,8 @@ export class Rail extends SidePath {
   readonly mouths: [number, number];
   /** where it crosses the road, by distance along the road (d) and the line (s) */
   readonly crossings: { d: number; s: number }[];
+  /** the middle of the station's platform, and the side of the line it's on: across it from the road */
+  readonly station: { s: number; side: 1 | -1 };
 
   constructor(
     private route: Route,
@@ -76,6 +80,7 @@ export class Rail extends SidePath {
     super(route, { fromD: def.fromD - TUNNEL_M, toD: def.toD + TUNNEL_M, lateral: (d) => lateral(def, d), height: (d) => height(route, def, d) });
     this.mouths = [this.sAt(def.fromD), this.sAt(def.toD)];
     this.crossings = def.crossings.map((d) => ({ d, s: this.sAt(d) }));
+    this.station = { s: this.sAt(def.station), side: this.sideAt(def.station) > 0 ? 1 : -1 };
   }
 
   /** which side of the road it's on beside distance d: 1 right, -1 left, in between while it swings across */

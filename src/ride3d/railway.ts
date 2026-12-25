@@ -3,10 +3,11 @@
  * bridge over the road, a tunnel mouth at each end, and the steam train that runs on it (trainRun.ts says when).
  */
 import * as THREE from 'three';
-import type { Route } from '../game/routes';
+import { routeAt, type Route } from '../game/routes';
 import type { Facing } from './coverings';
 import type { Col } from './kit';
 import { trainNow, type Rail } from './rail';
+import { Station } from './station';
 import { Sweep } from './sweep';
 import { MOUND_FROM_M, MOUND_M, type Terrain } from './terrain';
 import { Train } from './train';
@@ -53,6 +54,8 @@ export class Railway {
   private shade = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 3, polygonOffsetUnits: 8 });
   private run: TrainRun;
   private train: Train;
+  private station: Station;
+  private time = 0;
 
   constructor(private o: RailwayOpts) {
     this.run = new TrainRun(o.route, o.rail);
@@ -61,7 +64,8 @@ export class Railway {
     for (const [i, c] of o.rail.crossings.entries()) this.buildViaduct(o.terrain.viaducts[i], c.s);
     this.buildMouth(o.rail.mouths[0], -1);
     this.buildMouth(o.rail.mouths[1], 1);
-    this.group.add(this.train.group);
+    this.station = new Station(o);
+    this.group.add(this.train.group, this.station.group);
   }
 
   private add(t: Sweep, shadows = true, mat: THREE.Material = this.mat) {
@@ -273,10 +277,14 @@ export class Railway {
     this.train.place(dt, at);
     const [a, b] = this.o.rail.mouths;
     trainNow.s = at && at.s > a && at.s < b ? at.s : null;
+    this.time += dt;
+    const p = routeAt(this.o.route, d);
+    this.station.update(dt, this.time, p.x, p.z, trainNow.s);
   }
 
   dispose() {
     this.shade.dispose();
+    this.station.dispose();
     trainNow.s = null;
   }
 }
