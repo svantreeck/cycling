@@ -12,9 +12,10 @@ import { house as building } from '../houses';
 import { BLOB, BOX, CYL8, Kit, pick, rng, shade, SLAB } from '../kit';
 import { belfry, clock, pane, portal, rose } from '../openings';
 import { spire } from '../roofs';
-import { Sweep } from '../sweep';
+import { Sweep, type Place } from '../sweep';
 import { block, face, fitted } from '../walls';
 import type { Person } from '../folk';
+import { CROSSWALK_M, crosswalksOf } from './crosswalks';
 import { hillHouse, house, Houses, TOWN_WALLS } from './houses';
 import { HARBOR, PROMENADE } from './land';
 import { streetLamp } from '../camp';
@@ -26,6 +27,8 @@ const CURB = '#c3baa8';
 const CURB_TOP = '#d6cdbb';
 /** the curbs beside the road stand this far above it (m) */
 const CURB_UP_M = 0.13;
+/** they're level with the road for so much of it at a crosswalk (m) */
+const DIP_M = CROSSWALK_M + 0.4;
 const SOIL = '#5b4231';
 const BLOOMS = ['#e0584f', '#f0c04a', '#e98bb0', '#f4f0e4'];
 /** the stone round the top of a planter is this wide (m) */
@@ -143,16 +146,23 @@ export function buildTown(stage: Stage) {
   stage.people(Array.from({ length: 22 }, () => stroll(rand() < 0.5 ? 2208 : 2184.5 + rand() * 7, -470 + rand() * 300, 0, 40 + rand() * 50)), 73);
 }
 
-/** Low curbstones along both sides of the road, wherever it's a street. */
+type Corners = [Place, Place, Place, Place];
+
+/** Low curbstones along both sides of the road, wherever it's a street, level with it at the crosswalks. */
 function curbs(stage: Stage) {
   const { route, lake } = stage.o;
   const sweep = new Sweep({ at: (d) => routeAt(route, d) });
   const STEP = 3;
-  for (let d = 0; d < route.lengthM; d += STEP) {
-    const to = Math.min(route.lengthM, d + STEP);
-    if ([d, to].some((at) => lake.town(stage.side(at, 0).x, stage.side(at, 0).z) > 0)) continue;
-    for (const g of [-1, 1]) sweep.carry(d, to, [[g * 3.5, 0.03], [g * 3.53, CURB_UP_M], [g * 3.86, CURB_UP_M], [g * 3.88, -0.1]], [CURB, CURB_TOP, CURB], STEP);
-  }
+  const dips = crosswalksOf(route).filter((c) => c.at === 'town').map(({ d }) => [d - DIP_M / 2, d + DIP_M / 2]);
+  const stops = [...Array.from({ length: Math.ceil(route.lengthM / STEP) }, (_, i) => i * STEP), ...dips.flat(), route.lengthM].sort((a, b) => a - b);
+  stops.slice(1).forEach((to, i) => {
+    const d = stops[i];
+    if ([d, to].some((at) => lake.town(stage.side(at, 0).x, stage.side(at, 0).z) > 0)) return;
+    const up = dips.some(([a, b]) => d >= a && to <= b) ? 0.03 : CURB_UP_M;
+    for (const g of [-1, 1]) sweep.carry(d, to, [[g * 3.5, 0.03], [g * 3.53, up], [g * 3.86, up], [g * 3.88, -0.1]], [CURB, CURB_TOP, CURB], STEP);
+  });
+  // the ends of the curbs on either side of a dip
+  for (const d of dips.flat()) for (const g of [-1, 1]) sweep.face(...([[3.53, 0.02], [3.86, 0.02], [3.53, CURB_UP_M], [3.86, CURB_UP_M]].map(([l, up]) => sweep.point(d, g * l, lake.townY + up)) as Corners), CURB);
   stage.put(sweep.build(stage.solid), { casts: false });
 }
 

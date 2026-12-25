@@ -21,6 +21,7 @@ import { avenueRows, avenueSpots, blocked, crowdZones, hidesLandmark, makeRoom, 
 import { Landmarks } from './landmarks';
 import { buildHorizon, FAR_M } from './horizon';
 import { BOATHOUSE_R, planBoathouses, type Boathouse } from './lake/boathouses';
+import { crosswalksOf, onCrosswalk, stripes } from './lake/crosswalks';
 import { LakeScene } from './lake/scene';
 import { CHARACTER, evergreen, LEAVES_TO, LOOK, snowiness, treeHeight, treeShare, type SceneLook } from './looks';
 import { ghostCadence, type GhostState } from './ghost';
@@ -590,13 +591,18 @@ export class World {
     this.show(road);
     const lineMat = wornPaint(new THREE.MeshBasicMaterial({ color: t.line, side: THREE.DoubleSide }));
     this.show(new THREE.Mesh(this.loopStrip(3.1, 3.25, 0.08), lineMat), new THREE.Mesh(this.loopStrip(-3.25, -3.1, 0.08), lineMat));
-    // center dashes in one geometry (one draw call)
+    // center dashes and crosswalks in one geometry (one draw call)
     const pos: number[] = [];
     const L = this.route.lengthM;
     for (let d = 0; d < L - 6; d += 12) {
       const pts = [this.side(d, -0.07, 0.085), this.side(d, 0.07, 0.085), this.side(d + 5, -0.07, 0.085), this.side(d + 5, 0.07, 0.085)];
       for (const k of [0, 1, 2, 1, 3, 2]) pos.push(pts[k].x, pts[k].y, pts[k].z);
     }
+    for (const c of crosswalksOf(this.route))
+      for (const { from, to, left, right } of stripes(c)) {
+        const pts = [this.side(from, left, 0.087), this.side(from, right, 0.087), this.side(to, left, 0.087), this.side(to, right, 0.087)];
+        for (const k of [0, 1, 2, 1, 3, 2]) pos.push(pts[k].x, pts[k].y, pts[k].z);
+      }
     const dg = new THREE.BufferGeometry();
     dg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     this.show(new THREE.Mesh(dg, lineMat));
@@ -609,6 +615,7 @@ export class World {
     const ground = (d: number, l: number) => {
       const p = this.side(d, l);
       if (!tr.clearOfRoad(p.x, p.z, ROAD_HALF + 0.5) || this.inCrowd(d, l) || inField(this.fields, d, l, 0.4)) return null;
+      if (Math.abs(l) < 6 && onCrosswalk(this.route, d, 0.4)) return null;
       if (tr.lake?.noGrass(p.x, p.z) || tr.ember?.isKept(p.x, p.z) || onPath(this.paths, p.x, p.z)) return null;
       if (blocked(this.plan, p.x, p.z) || (tr.rail?.nearest(p.x, p.z)?.dist ?? Infinity) < 9) return null;
       if ((tr.water(p.x, p.z)?.edge ?? Infinity) < 2.2) return null;

@@ -30,6 +30,8 @@ export interface Person {
   round?: { x: number; z: number; r: number; dir: 1 | -1 };
   /** how high the ground is along that way, at even steps from one end to the other (or once round, from +x), if it isn't level */
   ups?: number[];
+  /** crosses the road to here while the rider is still coming: sets out with them `from` meters off, and is over `long` meters later */
+  over?: { x: number; y: number; z: number; from: number; long: number };
   /** goes down a slide in `secs`, again after `every`, resting at the end of it in between */
   slide?: { path: { x: number; y: number; z: number }[]; secs: number; every: number };
   /** jumps about, or cheers when the rider comes by */
@@ -38,6 +40,8 @@ export interface Person {
   size?: number;
   /** m/s */
   speed?: number;
+  /** how far into their walk they start (s): those with the same one and the same way to go keep together */
+  phase?: number;
   shirt?: string;
   /** what they wear for their work */
   wears?: Outfit;
@@ -50,7 +54,7 @@ function upAt(ups: number[], f: number) {
   return ups[i] + (ups[i + 1] - ups[i]) * (at - i);
 }
 
-const moves = (p: Person) => !!(p.to || p.round || p.slide || p.does || p.pose === 'swim');
+const moves = (p: Person) => !!(p.to || p.round || p.over || p.slide || p.does || p.pose === 'swim');
 
 export class Folk {
   readonly people: Person[];
@@ -58,6 +62,8 @@ export class Folk {
   /** those who move, and how far into it each one starts (s) */
   private movers: number[];
   private phase: number[];
+  /** how far over the road those who cross are, 0…1, and whether they're on their way back */
+  private over = new Map<Person, { f: number; back: boolean }>();
   private center = new THREE.Vector3();
 
   constructor(
@@ -69,13 +75,13 @@ export class Folk {
     const n = people.length;
     // every other one first, so that drawing only the first half thins them out everywhere
     this.people = [...people.filter((_, i) => i % 2 === 0), ...people.filter((_, i) => i % 2)];
-    this.phase = this.people.map(() => rand() * 100);
+    this.phase = this.people.map((p) => ((r) => p.phase ?? r)(rand() * 100));
     this.movers = this.people.flatMap((p, i) => (moves(p) ? [i] : []));
     this.weebles = new Weebles(this.people.map((p) => p.shirt ?? pick(rand, SHIRTS)), seed + 1, this.people.map((p) => p.wears));
     this.people.forEach((p, i) => {
       this.center.x += p.x / n;
       this.center.z += p.z / n;
-      this.place(i, this.phase[i], false);
+      this.place(i, this.phase[i], Infinity);
     });
   }
 
@@ -101,13 +107,14 @@ export class Folk {
     if (far > this.see.move) return 0;
     for (const i of this.movers) {
       const p = this.people[i];
-      this.place(i, time + this.phase[i], Math.hypot(p.x - x, p.z - z) < CHEER_M);
+      this.place(i, time + this.phase[i], Math.hypot(p.x - x, p.z - z));
     }
     return this.movers.length;
   }
 
-  /** where someone is after `t` seconds, which way they face, and how far they've rocked over */
-  private spot(p: Person, t: number, near: boolean) {
+  /** where someone is after `t` seconds with the rider `away` meters off, which way they face, and how far they've rocked over */
+  private spot(p: Person, t: number, away: number) {
+    const near = away < CHEER_M;
     const speed = p.speed ?? 1.2;
     // they walk by rocking from side to side
     const roll = Math.sin(t * 6) * 0.13;
@@ -125,6 +132,17 @@ export class Folk {
       const turn = a / (Math.PI * 2);
       return { x: x + Math.cos(a) * r, y: (p.ups ? upAt(p.ups, turn - Math.floor(turn)) : p.y) + step, z: z + Math.sin(a) * r, ry: Math.atan2(-Math.sin(a) * dir, Math.cos(a) * dir), roll };
     }
+    if (p.over) {
+      const { x, y, z, from, long } = p.over;
+      const f = Math.min(1, Math.max(0, (from - away) / long));
+      const was = this.over.get(p) ?? { f: 0, back: true };
+      const back = f === was.f ? was.back : f < was.f;
+      this.over.set(p, { f, back });
+      const walking = f > 0 && f < 1;
+      // once there, they turn round to see you go by
+      const out = Math.atan2(x - p.x, z - p.z);
+      return { x: p.x + (x - p.x) * f, y: p.y + (y - p.y) * f + (walking ? step : 0), z: p.z + (z - p.z) * f, ry: out + ((walking ? back : f === 1) ? Math.PI : 0), roll: walking ? roll : 0 };
+    }
     if (p.slide) {
       const { path, secs, every } = p.slide;
       const u = Math.min(1, (t % every) / secs) * (path.length - 1);
@@ -141,9 +159,9 @@ export class Folk {
     return { x: p.x, y: p.y + up, z: p.z, ry: p.ry, roll: sway };
   }
 
-  private place(i: number, t: number, near: boolean) {
+  private place(i: number, t: number, away: number) {
     const person = this.people[i];
-    const { x, y, z, ry, roll } = this.spot(person, t, near);
+    const { x, y, z, ry, roll } = this.spot(person, t, away);
     const tall = TALL_M * (person.size ?? 1);
     if (person.pose === 'lie') {
       // on their back, head at x, z and the rest the way they face
