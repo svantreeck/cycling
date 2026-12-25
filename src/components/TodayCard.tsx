@@ -3,9 +3,8 @@ import { challengeById, fmtDur, isTest, riddenName, timeText, type Challenge } f
 import { coachNotes, suggestToday, swapsFor, trainingLoad } from '../game/coach';
 import { BONUS_FACTOR } from '../game/rewards';
 import { localDate } from '../dates';
-import { routeName, type SoloId } from '../game/routes';
-import { startIn, STARTS } from '../game/world/trip';
-import { freeRideRoute, leadingFreeRide, todayBonusClaimed, todayBonusId, todayWorkoutId } from '../game/todayBonus';
+import { STARTS, type StartId } from '../game/world/trip';
+import { leadingFreeRide, todayBonusClaimed, todayBonusId, todayWorkoutId } from '../game/todayBonus';
 import { useGame, type WaitingRide } from '../store/gameStore';
 import { ClickHint, useClickSides } from './ClickHint';
 import { dayLabel, KIND_LABEL, suggestionLine, useForecast } from './ComingUp';
@@ -38,8 +37,7 @@ export function TodayCard() {
 }
 
 function TodayInner({ suggestion, load, note }: { suggestion: ReturnType<typeof suggestToday>; load: ReturnType<typeof trainingLoad>; note?: ReturnType<typeof coachNotes>[number] }) {
-  const { conn, run, ride, startChallenge, startRide, setScreen, todayPick, setTodayPick, profile, routeId, tripStart, goTo } = useGame();
-  const inWorld = routeId === 'world';
+  const { conn, run, ride, startChallenge, startRide, setScreen, todayPick, setTodayPick, profile, tripStart, setTripStart } = useGame();
   const chosenId = todayWorkoutId(suggestion.workout.id, todayPick);
   const setChosenId = (id: string | null) => setTodayPick(id ? { suggestionId: suggestion.workout.id, workoutId: id } : null);
   const workout: Challenge = challengeById(chosenId) ?? suggestion.workout;
@@ -47,11 +45,11 @@ function TodayInner({ suggestion, load, note }: { suggestion: ReturnType<typeof 
   // the coach would rather have you ride free today: that button comes first, and the workout after it
   const free = ride ? undefined : leadingFreeRide(suggestion, todayPick);
   const swaps = swapsFor(workout);
-  /** a way to the part of the country the coach means, when somewhere else is picked */
-  const goThere = (to: SoloId) =>
-    (inWorld ? STARTS[tripStart].land : routeId) !== to && (
-      <button className="link" onClick={() => goTo(to)}>
-        {inWorld ? `Start at ${STARTS[startIn(to)].name}` : 'Go there'}
+  /** a way to where the coach means, when somewhere else is picked */
+  const goThere = (to: StartId) =>
+    tripStart !== to && (
+      <button className="link" onClick={() => setTripStart(to)}>
+        Start at {STARTS[to].name}
       </button>
     );
   const connected = conn === 'connected';
@@ -92,7 +90,7 @@ function TodayInner({ suggestion, load, note }: { suggestion: ReturnType<typeof 
       ) : (
         <>
           <p className="today-reason">
-            {free ? free.text : suggestion.reason} {free && inWorld && goThere(free.routeId)}
+            {free ? free.text : suggestion.reason} {free && goThere(free.start)}
           </p>
           {suggestion.insight && <FtpNudge insight={suggestion.insight} />}
           {note && (
@@ -127,7 +125,7 @@ function TodayInner({ suggestion, load, note }: { suggestion: ReturnType<typeof 
 
           {!ride && suggestion.free && !suggestion.free.leads && (
             <p className="today-or muted small">
-              {suggestion.free.text} {goThere(suggestion.free.routeId)}
+              {suggestion.free.text} {goThere(suggestion.free.start)}
             </p>
           )}
           <RoutePicker />
@@ -135,9 +133,9 @@ function TodayInner({ suggestion, load, note }: { suggestion: ReturnType<typeof 
           <div className="today-actions">
             <div className="today-start">
               {free && (
-                <button className="btn primary big" disabled={!connected} onClick={() => startRide(freeRideRoute(free, routeId))}>
+                <button className="btn primary big" disabled={!connected} onClick={() => startRide()}>
                   <ClickHint action="select" sides={sides} />
-                  Ride {inWorld ? STARTS[tripStart].name : routeName(free.routeId)}
+                  Ride {STARTS[tripStart].name}
                 </button>
               )}
               <button className={`btn big ${free ? '' : 'primary'}`} disabled={!connected || !!run} onClick={() => startChallenge(workout.id)}>
@@ -162,12 +160,6 @@ function TodayInner({ suggestion, load, note }: { suggestion: ReturnType<typeof 
               {swapBtn('Shorter', swaps.shorter)}
               {swapBtn('Easier', swaps.easier)}
               {swapBtn('Harder', swaps.harder)}
-              {/* in the world the big button already goes where you picked */}
-              {free && !inWorld && (
-                <button className="chip small" disabled={!connected} title="Ride free on the route picked above" onClick={() => startRide()}>
-                  Free ride
-                </button>
-              )}
               <button className="link small" onClick={() => setScreen('challenges')}>
                 Choose another workout →
               </button>

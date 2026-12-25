@@ -1,5 +1,5 @@
 /**
- * The 3D scene behind the ride view: one World for the route, drawn every frame from the store.
+ * The 3D scene behind the ride view: the World, drawn every frame from the store.
  *
  * Loaded lazily (it brings three.js with it). Samples arrive a few times a second, so the rider's position is
  * predicted between them at the current speed and eased onto each new one; nothing jumps.
@@ -9,7 +9,6 @@ import { bikeSetupFor } from '../game/equipment';
 import { lookOf } from '../game/look';
 import { useLook } from '../store/useLook';
 import { wheelWatts } from '../game/pacer';
-import type { RouteId } from '../game/routes';
 import { routeOf, START_IDS, STARTS, type StartId, type Trip } from '../game/world/trip';
 import { WorldLoading } from '../components/ride/WorldLoading';
 import type { GraphicsQuality } from '../settings';
@@ -21,9 +20,9 @@ import { Pace, type Quality } from './quality';
 import { World } from './world';
 import { gradeAhead, GuideEaser, guideAhead } from './guide';
 
-/** where the rider was last drawn on each route, so the finish panel shows the scene where the ride ended */
-const lastDrawn = new Map<RouteId, number>();
-/** and the way they went to get there, in the world (game/world/trip.ts) */
+/** where the rider was last drawn, so the finish panel shows the scene where the ride ended */
+let lastDrawn = 0;
+/** and the way they went to get there (game/world/trip.ts) */
 let lastTrip: Trip | undefined;
 /** with no ride on, the world is seen from where the next one starts */
 const FROM = Object.fromEntries(START_IDS.map((start) => [start, { start, switched: [] }])) as unknown as Record<StartId, Trip>;
@@ -33,7 +32,7 @@ const PREDICT_MAX_S = 1.5;
 const READY_MS = 15_000;
 /** Auto graphics: wait this long before judging the frames, while things settle */
 const SETTLE_MS = 4000;
-/** the lighting effects were too slow on this device: scenes built later, for another route or sky, go without */
+/** the lighting effects were too slow on this device: scenes built later, for another sky, go without */
 let effectsTooSlow = false;
 /** and are drawn this much smaller, if that's what it took (quality.ts) */
 let share = 1;
@@ -47,14 +46,13 @@ const RIDE_FRAME_MS = 10;
 const LAYOUT_SPEED_SEC = 4;
 
 interface Props {
-  routeId: RouteId;
   /** false while another tab is showing: the scene stops drawing */
   active: boolean;
   /** It failed: show the flat backdrop instead */
   onFail: () => void;
 }
 
-export default function RideScene({ routeId, active, onFail }: Props) {
+export default function RideScene({ active, onFail }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [world, setWorld] = useState<World | null>(null);
   const [loading, setLoading] = useState({ share: 0, doing: '', done: false });
@@ -65,7 +63,7 @@ export default function RideScene({ routeId, active, onFail }: Props) {
   const failRef = useRef(onFail);
   failRef.current = onFail;
 
-  // the world is rebuilt only for a new route, sky or level of detail; everything else changes on the live one
+  // the world is rebuilt only for a new sky or level of detail; everything else changes on the live one
   useEffect(() => {
     const canvas = canvasRef.current!;
     const { settings, cosmetics, levels } = useGame.getState().profile;
@@ -78,7 +76,7 @@ export default function RideScene({ routeId, active, onFail }: Props) {
     setLoading({ share: 0, doing: '', done: false });
     let w: World;
     try {
-      w = new World(canvas, routeOf({ routeId, trip: useGame.getState().ride?.trip ?? lastTrip ?? FROM[useGame.getState().tripStart] }), {
+      w = new World(canvas, routeOf({ routeId: 'world', trip: useGame.getState().ride?.trip ?? lastTrip ?? FROM[useGame.getState().tripStart] }), {
         theme: settings.sky,
         camera: settings.camera,
         look: lookOf(cosmetics, levels.level),
@@ -101,7 +99,7 @@ export default function RideScene({ routeId, active, onFail }: Props) {
       setWorld(null);
       w.dispose();
     };
-  }, [routeId, sky, graphics]);
+  }, [sky, graphics]);
 
   useEffect(() => world?.setCamera(camera), [world, camera]);
   useEffect(() => world?.setRider(look), [world, look]);
@@ -114,7 +112,7 @@ export default function RideScene({ routeId, active, onFail }: Props) {
     let last = performance.now();
     let from = useGame.getState().tripStart;
     const start = useGame.getState().ride;
-    let d = start?.routeId === routeId ? start.routeD : lastDrawn.get(routeId) ?? 0;
+    let d = start?.routeD ?? lastDrawn;
     let seenD = start?.routeD ?? null;
     // the ride clock as drawn: eased exactly like the distance, so the ghost and the rider line up
     let sec = start?.elapsedSec ?? 0;
@@ -139,7 +137,7 @@ export default function RideScene({ routeId, active, onFail }: Props) {
     const loop = (now: number) => {
       raf = requestAnimationFrame(loop);
       const s = useGame.getState();
-      const ride = s.ride?.routeId === routeId ? s.ride : null;
+      const { ride } = s;
       const idle = !ride || ride.paused;
       if (now - last < (idle && !first ? IDLE_FRAME_MS : RIDE_FRAME_MS)) return;
       const gap = now - last;
@@ -179,22 +177,22 @@ export default function RideScene({ routeId, active, onFail }: Props) {
           d = Math.max(d, d + (predicted - d) * ease);
           sec = Math.max(sec, sec + (predictedSec - sec) * ease);
         }
-        lastDrawn.set(routeId, d);
+        lastDrawn = d;
         lastTrip = ride.trip;
       } else if (!s.lastRide && (d !== 0 || lastTrip)) {
         // the finish panel is closed: back to the start line for the next ride
         d = 0;
-        lastDrawn.set(routeId, 0);
+        lastDrawn = 0;
         lastTrip = undefined;
       }
       // the road ahead changes when you choose another way at a junction, and is laid out further as you go
-      const route = routeOf({ routeId, trip: ride?.trip ?? lastTrip ?? FROM[s.tripStart], routeD: d });
+      const route = routeOf({ routeId: 'world', trip: ride?.trip ?? lastTrip ?? FROM[s.tripStart], routeD: d });
       if (route !== world.route) world.setRoute(route);
       // another start is somewhere else altogether: it fades in once it's all there
       if (!ride && s.tripStart !== from) {
         const [a, b] = [STARTS[from], STARTS[s.tripStart]];
         from = s.tripStart;
-        if (routeId === 'world' && (a.road !== b.road || a.d !== b.d)) canvas.classList.add('moving');
+        if (a.road !== b.road || a.d !== b.d) canvas.classList.add('moving');
       } else if (world.ready) canvas.classList.remove('moving');
 
       layoutV += (v - layoutV) * (1 - Math.exp(-dt / LAYOUT_SPEED_SEC));
@@ -245,13 +243,13 @@ export default function RideScene({ routeId, active, onFail }: Props) {
       cancelAnimationFrame(raf);
       document.removeEventListener('visibilitychange', hid);
     };
-  }, [world, active, routeId]);
+  }, [world, active]);
 
   return (
     <>
       {/* what it last drew shouldn't show behind the loading card */}
       <canvas ref={canvasRef} className="rv-canvas" style={{ visibility: loading.done ? undefined : 'hidden' }} />
-      <WorldLoading routeId={routeId} {...loading} />
+      <WorldLoading {...loading} />
     </>
   );
 }

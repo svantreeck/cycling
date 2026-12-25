@@ -1,13 +1,11 @@
 /** The part of the store that holds the ride: starting, advancing and finishing it, and the workout ridden in it. */
-import { worldOffered } from '../beta';
 import type { TrainerSample } from '../ble/trainer';
 import { localDate } from '../dates';
 import { ChallengeRun, type RunSnapshot, type TrainerCommand } from '../game/challengeEngine';
 import { challengeById, isTest } from '../game/challenges';
 import type { Feel } from '../game/coach';
 import type { QuestEvent } from '../game/quests';
-import { DEFAULT_ROUTE, type SoloId, type RouteId } from '../game/routes';
-import { routeOf, startIn, switchTurn, turnToChoose, type StartId } from '../game/world/trip';
+import { routeOf, switchTurn, turnToChoose, type StartId } from '../game/world/trip';
 import { todayBonusId, type TodayPick } from '../game/todayBonus';
 import { saveTrack, TrackRecorder } from '../strava/track';
 import { keepScreenAwake } from '../wakeLock';
@@ -66,26 +64,20 @@ export interface RideSlice {
   virtualKph: number | null;
   /** the trainer is in free-ride simulation, so the virtual gear sets the resistance */
   shifting: boolean;
-  /** the route the next ride starts on */
-  routeId: RouteId;
-  /** and where in the world, when that's the route */
+  /** where in the world the next ride begins */
   tripStart: StartId;
   /** recent quest events (waystones, climbs, laps), newest last */
   questFeed: QuestNotice[];
   todayPick: TodayPick | null;
 
-  /** Pick the route for the next ride. */
-  setRoute(id: RouteId): void;
-  /** Ride in this land next: on its own route, or from there in the world if that's what's picked. */
-  goTo(land: SoloId): void;
   /** Pick where in the world the next ride begins. */
   setTripStart(id: StartId): void;
   /** Go the other way at the junction ahead, or the first way after all. */
   takeTurn(): void;
-  /** Start a ride, on `routeId` or the selected route. */
-  startRide(routeId?: RouteId): void;
+  /** Start a ride, from the start that's picked. */
+  startRide(): void;
   endRide(): void;
-  startChallenge(id: string, routeId?: RouteId): void;
+  startChallenge(id: string): void;
   abortChallenge(): void;
   /** Turn free-ride ERG on/off or change its target. Ignored while a workout controls the trainer. */
   setFreeErg(patch: Partial<FreeErg>): void;
@@ -211,20 +203,13 @@ export function createRideSlice(set: SetState, get: GetState, profile: Profile, 
     pace: { on: false, watts: share(profile.ftp, PACE_SHARE) },
     virtualKph: null,
     shifting: false,
-    routeId: profile.lastRoute === 'world' && !worldOffered() ? DEFAULT_ROUTE : profile.lastRoute ?? DEFAULT_ROUTE,
     tripStart: profile.lastStart ?? 'town',
     questFeed: [],
     todayPick: null,
 
-    setRoute: (routeId) => {
-      if (!get().ride) set({ routeId });
-    },
-
     setTripStart: (tripStart) => {
       if (!get().ride) set({ tripStart });
     },
-
-    goTo: (land) => (get().routeId === 'world' ? get().setTripStart(startIn(land)) : get().setRoute(land)),
 
     takeTurn: () => {
       const { ride, virtualKph } = get();
@@ -232,13 +217,13 @@ export function createRideSlice(set: SetState, get: GetState, profile: Profile, 
       if (turn) set({ ride: { ...ride, trip: switchTurn(ride.trip!, turn.nth) } });
     },
 
-    startRide: (picked) => {
+    startRide: () => {
       if (get().ride) return;
-      const routeId = picked ?? get().routeId;
+      const { tripStart } = get();
       keepScreenAwake(true);
       track = new TrackRecorder();
       rolling = { ...rolling, mps: 0 };
-      change({ ...get().profile, lastRoute: routeId, ...(routeId === 'world' && { lastStart: get().tripStart }) }, { routeId, questFeed: [], ride: newRide(routeId, Date.now(), get().tripStart), lastRide: null, recovered: false, screen: 'ride' });
+      change({ ...get().profile, lastStart: tripStart }, { questFeed: [], ride: newRide('world', Date.now(), tripStart), lastRide: null, recovered: false, screen: 'ride' });
     },
 
     endRide: () => {
@@ -257,7 +242,7 @@ export function createRideSlice(set: SetState, get: GetState, profile: Profile, 
       void get().protectStorage();
     },
 
-    startChallenge: (id, routeId) => {
+    startChallenge: (id) => {
       const { trainer, conn, profile, run, todayPick } = get();
       const challenge = challengeById(id);
       if (!challenge) return;
@@ -269,7 +254,7 @@ export function createRideSlice(set: SetState, get: GetState, profile: Profile, 
             "This trainer isn't letting the app set its resistance (ERG), which workouts need. Close any other app connected to it, update its firmware in the maker's app, then connect again. Free rides work without it.",
         });
       }
-      get().startRide(routeId);
+      get().startRide();
       // The workout takes over the trainer; free-ride ERG and the pacer stay off afterward.
       rideAlone();
       const next = new ChallengeRun(challenge, profile.ftp);

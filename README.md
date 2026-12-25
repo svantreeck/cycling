@@ -25,8 +25,9 @@ or a subscription.
   FTP ramp test. Passing it promotes you to the next rank.
 - **Over 40 structured workouts:** Zone 2, tempo, sweet spot, threshold, VO₂max, anaerobic and sprint sessions, plus
   an FTP ramp test. The trainer holds the target watts (ERG mode). Workouts adapt to how hard you say they felt.
-- **Four 3D routes:** flat river valley, rolling hills, a lake with a short steep climb, and a 6 km mountain. Climbs,
-  sprints and laps are timed, with a ghost of your best to chase.
+- **The Grand Tour, a 3D world to ride:** a lake with a short steep climb in the middle, and round it a 6 km mountain, a
+  flat river valley, rolling hills, and gardens with bamboo woods and a palace. Pick where to start, and choose your way
+  at each junction. Climbs, sprints and laps are timed, with a ghost of your best to chase.
 - **Free ride with virtual gears:** 24 virtual gears that behave like a real cassette. Each shift changes how hard
   each pedal stroke is. Shift them with a Zwift Click or the keyboard.
 - **A pacer to follow:** in a free ride, tap PACE and someone your size rides ahead at the watts you pick. Sitting in
@@ -146,8 +147,10 @@ recorded once and played back every frame, so it costs next to nothing. A few th
 something recorded moves after all, or anything stands on a road. `written(...)` gives a test the shaders of a single material. To look around a route
 with `npm run dev` running, open `/route-check.html?route=lake&quality=ultra&d=450`; add `&gl` to draw it with WebGL 2.
 
-All four routes joined up, with junctions (`src/game/world/`) and a fifth land that's only there, Jadewater Gardens
-(`src/ride3d/jade/`), is a beta: open the app once with `?world` to be offered it, and with `?world=0` to put it away again.
+Everyone rides in the world, the Grand Tour (`src/game/world/`): four routes joined up with junctions, and a fifth land
+that's only there, Jadewater Gardens (`src/ride3d/jade/`). The four are still routes of their own (`src/game/routes.ts`):
+the world is made of them, rides from before it was there are on them, and they're quicker to build while working on one
+land. To look around the world, open `/route-check.html?route=world&start=valley&d=6300`.
 
 ## Disclaimers
 

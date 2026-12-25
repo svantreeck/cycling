@@ -1,9 +1,9 @@
 import type { AchievementId } from '../game/achievements';
-import { totalsOf, type Totals } from '../game/totals';
+import { totalsOf, withWorld, type Totals } from '../game/totals';
 import { cleanCosmetics, defaultCosmetics, type Cosmetics } from '../game/look';
 import type { CoachState, Feel, Promotion, TrainingPlan } from '../game/coach';
-import { isRouteId, type RouteId } from '../game/routes';
-import { isStartId, type StartId, type Trip } from '../game/world/trip';
+import { isSoloId, type RouteId } from '../game/routes';
+import { isStartId, startIn, type StartId, type Trip } from '../game/world/trip';
 import type { SegmentKind, SegmentRecords } from '../game/segments';
 import type { RideMetrics } from '../game/rideMetrics';
 import { emptyStats, type Stats } from '../game/stats';
@@ -95,9 +95,7 @@ export interface Profile {
   coach?: CoachState;
   /** best times and daily completions for each climb, sprint and full lap, by segment id */
   segments: SegmentRecords;
-  /** the route last ridden; free rides start there */
-  lastRoute?: RouteId;
-  /** and where in the world */
+  /** where in the world the last ride began */
   lastStart?: StartId;
 }
 
@@ -135,6 +133,8 @@ type OldResult = Omit<RideRoute['segments'][number], 'kind'>;
 interface OldProfile extends Partial<Profile> {
   climbs?: SegmentRecords;
   sprints?: SegmentRecords;
+  /** before the world, a ride was on a route of its own */
+  lastRoute?: unknown;
 }
 type OldRoute = RideRoute & { climbs?: OldResult[]; sprints?: OldResult[] };
 
@@ -151,7 +151,7 @@ const orEmpty = <T extends object>(x: T | undefined): Partial<T> => (x && typeof
 /** Read a saved profile of any version, filling any missing fields with defaults. */
 export function migrate(raw: unknown): Profile {
   if (!raw || typeof raw !== 'object') return defaultProfile();
-  const { climbs, sprints, ...p } = raw as OldProfile;
+  const { climbs, sprints, lastRoute, ...p } = raw as OldProfile;
   const base = defaultProfile();
   const rides = (p.rides ?? []).map(withSegments);
   const levels = { ...base.levels, ...(p.levels ?? {}) };
@@ -164,11 +164,11 @@ export function migrate(raw: unknown): Profile {
     stats: { ...base.stats, ...(p.stats ?? {}) },
     rides,
     // rides from before there were totals count too
-    totals: p.totals ? { ...base.totals, ...p.totals } : totalsOf(rides),
+    totals: p.totals ? withWorld({ ...base.totals, ...p.totals }, rides) : totalsOf(rides),
     achievements: { ...orEmpty(p.achievements) },
     segments: { ...orEmpty(climbs), ...orEmpty(sprints), ...orEmpty(p.segments) } as SegmentRecords,
-    lastRoute: isRouteId(p.lastRoute) ? p.lastRoute : undefined,
-    lastStart: isStartId(p.lastStart) ? p.lastStart : undefined,
+    // who last rode one of the routes from before the world starts in the same land
+    lastStart: isStartId(p.lastStart) ? p.lastStart : isSoloId(lastRoute) ? startIn(lastRoute) : undefined,
     schemaVersion: SCHEMA_VERSION,
   };
 }

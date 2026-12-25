@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { routeName, WORLD_NAME, type RouteId } from '../../game/routes';
+import { WORLD_NAME } from '../../game/routes';
 import { roundFacts, routeOf, STARTS, type StartId } from '../../game/world/trip';
 import { useGame } from '../../store/gameStore';
 
@@ -7,9 +7,9 @@ const W = 320;
 const H = 72;
 
 /** The shape of the loop you'd ride, start to start. */
-function outline(id: RouteId, start: StartId) {
-  const route = routeOf({ routeId: id, trip: { start, switched: [] } });
-  const n = Math.round((id === 'world' ? roundFacts(STARTS[start].round).lengthM : route.lengthM) / route.stepM);
+function outline(start: StartId) {
+  const route = routeOf({ routeId: 'world', trip: { start, switched: [] } });
+  const n = Math.round(roundFacts(STARTS[start].round).lengthM / route.stepM);
   const ys = Array.from(route.ys.subarray(0, n + 1));
   const [minY, maxY] = ys.reduce(([lo, hi], y) => [Math.min(lo, y), Math.max(hi, y)], [Infinity, -Infinity]);
   const N = 120;
@@ -19,41 +19,38 @@ function outline(id: RouteId, start: StartId) {
   return `0,${H} ${pts.join(' ')} ${W},${H}`;
 }
 
-/** building a route takes two or three seconds, and up to ten on an old tablet; past this (ms) something's holding it up */
-const FAR_TOO_LONG_MS = 12_000;
-/** the world has all of them in it, and a land more */
-const WORLD_TOO_LONG_MS = 25_000;
+/** building the world takes three or four seconds, and up to fifteen on an old tablet; past this (ms) something's holding it up */
+const FAR_TOO_LONG_MS = 25_000;
 
 /**
  * Has building taken far too long, in Safari? Content blockers and Lockdown Mode can turn off its JavaScript compiler,
  * and then all of this takes over ten times as long. Every browser on an iPhone or iPad is Safari underneath, and says so.
  */
-function useHeldUp(building: boolean, tooLongMs: number) {
+function useHeldUp(building: boolean) {
   const [heldUp, setHeldUp] = useState(false);
   useEffect(() => {
     if (!building || !navigator.vendor.startsWith('Apple')) return;
     // tabs you aren't looking at are slow anyway
-    const t = setTimeout(() => setHeldUp(!document.hidden), tooLongMs);
+    const t = setTimeout(() => setHeldUp(!document.hidden), FAR_TOO_LONG_MS);
     return () => {
       clearTimeout(t);
       setHeldUp(false);
     };
-  }, [building, tooLongMs]);
+  }, [building]);
   return heldUp;
 }
 
 /**
- * Over the 3D view while a route's world is built: the route's own profile, filling with gold from the start line as it
+ * Over the 3D view while the world is built: the profile of the loop you start on, filling with gold from the start line as it
  * goes. The fill only ever slides, which browsers keep up even while the page is busy.
  */
-export function WorldLoading({ routeId, share, doing, done }: { routeId: RouteId; /** 0…1 */ share: number; doing: string; done: boolean }) {
-  const world = routeId === 'world';
+export function WorldLoading({ share, doing, done }: { /** 0…1 */ share: number; doing: string; done: boolean }) {
   const start = useGame((s) => s.tripStart);
-  const shape = useMemo(() => outline(routeId, start), [routeId, start]);
-  const name = world ? STARTS[start].name : routeName(routeId);
+  const shape = useMemo(() => outline(start), [start]);
+  const { name } = STARTS[start];
   const pct = Math.round(share * 100);
   // before that it's still being downloaded
-  const heldUp = useHeldUp(!!doing && !done, world ? WORLD_TOO_LONG_MS : FAR_TOO_LONG_MS);
+  const heldUp = useHeldUp(!!doing && !done);
   const profile = (
     <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden="true">
       <polygon points={shape} />
@@ -61,8 +58,8 @@ export function WorldLoading({ routeId, share, doing, done }: { routeId: RouteId
   );
   return (
     <div className={`rv-loading ${done ? 'done' : ''}`} aria-hidden={done}>
-      <div className="rv-loading-card" key={routeId}>
-        <div className="kicker">Loading {world ? WORLD_NAME : 'route'}</div>
+      <div className="rv-loading-card">
+        <div className="kicker">Loading {WORLD_NAME}</div>
         <div className="rv-loading-name">{name}</div>
         <div className="rv-loading-road" role="progressbar" aria-label={`Loading ${name}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
           {profile}

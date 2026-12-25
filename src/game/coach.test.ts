@@ -440,9 +440,9 @@ describe('riding free', () => {
   it('offers the mountain on a hard day for rested legs, with the workout still there', () => {
     const s = suggestToday(tested(easyWeek(WED)), WED);
     expect(s.kind).toBe('hard');
-    expect(s.free).toMatchObject({ routeId: 'emberwood', leads: true });
+    expect(s.free).toMatchObject({ start: 'mountain', leads: true });
     expect(s.free!.text).toContain('start near 250 W');
-    expect(suggestionName(s)).toBe('Emberwood Peaks, riding free');
+    expect(suggestionName(s)).toBe('Emberpeak, riding free');
   });
 
   it('once a week, but one on the simulator is no ride', () => {
@@ -461,7 +461,7 @@ describe('riding free', () => {
     const tired = Array.from({ length: 10 }, (_, i) => ride(WED, i + 1, { tss: 120 }));
     const s = suggestToday(tested(tired), WED);
     expect(s.kind).toBe('recovery');
-    expect(s.free).toMatchObject({ routeId: 'valley', leads: false });
+    expect(s.free).toMatchObject({ start: 'valley', leads: false });
     expect(s.free!.text).toContain('under 190 W');
     expect(suggestionName(s)).toBe(s.workout.name);
   });

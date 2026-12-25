@@ -259,13 +259,14 @@ export function framePaint(look: Look): THREE.Material {
         { envMap: sky('pearl'), combine: THREE.MixOperation, reflectivity: 0.12 },
       );
     case 'routes':
-      // meadow, moraine, lake and ember, from the back wheel to the front
+      // meadow, moraine, lake, cherry blossom and ember, from the back wheel to the front
       return flat((g, w, h) => {
-        ['#6fae4b', '#d9a441', '#3b8fc4', '#c8482f'].forEach((c, i) => {
+        ['#6fae4b', '#d9a441', '#3b8fc4', '#e79ab8', '#c8482f'].forEach((c, i, all) => {
+          const wide = w / all.length;
           g.fillStyle = c;
-          g.fillRect((i * w) / 4, 0, w / 4, h);
+          g.fillRect(i * wide, 0, wide, h);
           g.fillStyle = '#ffffff';
-          if (i) g.fillRect((i * w) / 4 - 2, 0, 4, h);
+          if (i) g.fillRect(i * wide - 2, 0, 4, h);
         });
       });
     default:

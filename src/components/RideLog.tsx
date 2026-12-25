@@ -62,25 +62,30 @@ function History() {
   );
 }
 
-/** Your best time on every climb and sprint, and for a whole lap, route by route. */
+/** Your best time on every climb and sprint, and for a whole lap. */
 function BestTimes() {
-  // the world's are kept apart, and there once you've ridden there
-  const world = useGame((s) => placeOf('world').segments.concat(placeOf('world').laps).some((x) => s.profile.segments[x.id]));
-  const shown: RouteId[] = world ? [...ROUTE_IDS, 'world'] : ROUTE_IDS;
+  const records = useGame((s) => s.profile.segments);
+  const timed = (id: RouteId) => {
+    const { segments, laps } = placeOf(id);
+    return [...segments, ...laps].filter((x) => segmentTimes(records[x.id]).length);
+  };
+  // the routes ridden before there was a world have times of their own, for whoever has any: their roads weren't quite the same
+  const before = ROUTE_IDS.filter((id) => timed(id).length);
   return (
     <div className="card best-times">
       <h3>Best times</h3>
       <p className="muted small">Climbs and hills count from the start arch to the top, sprints from the green banner to the line, and laps from the start line around to it again, stops included. Beat a best for bonus XP. Your three fastest times are kept.</p>
-      {shown.map((id) => {
+      {(['world', ...before] as const).map((id, i) => {
         const route = placeOf(id);
         return (
           <div key={id} className="best-route">
+            {i === 1 && <p className="muted small">From before the Grand Tour, when each route was ridden by itself:</p>}
             <div className="best-route-name">
               <span className="kicker">{route.region}</span> <strong>{route.name}</strong>
             </div>
             <table className="history">
               <tbody>
-                {[...route.segments, ...route.laps].map((s) => (
+                {(i ? timed(id) : [...route.segments, ...route.laps]).map((s) => (
                   <SegmentRows key={s.id} seg={s} />
                 ))}
               </tbody>

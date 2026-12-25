@@ -180,7 +180,7 @@ export const SLOTS: { [S in Slot]: SlotInfo<Gear[S]> } = {
       { id: 'night', name: 'Night sky', level: 90, swatch: NIGHT },
       { id: 'marble', name: 'Marble', level: 92, swatch: 'linear-gradient(125deg, #f4f5f7 40%, #8b8f99 45%, #f4f5f7 50%, #f4f5f7 70%, #b9a15a 74%, #f4f5f7 78%)' },
       { id: 'ivory', name: 'White and gold', level: 100, swatch: 'linear-gradient(115deg, #fff 45%, #d9a92f 46% 58%, #fff 59%)' },
-      { id: 'routes', name: 'Four routes', earn: 'explorer', swatch: 'linear-gradient(90deg, #6fae4b 25%, #d9a441 25% 50%, #3b8fc4 50% 75%, #c8482f 75%)' },
+      { id: 'routes', name: 'Five lands', earn: 'explorer', swatch: 'linear-gradient(90deg, #6fae4b 20%, #d9a441 20% 40%, #3b8fc4 40% 60%, #e79ab8 60% 80%, #c8482f 80%)' },
     ],
   },
   tape: {

@@ -26,18 +26,16 @@ const RideScene = lazy(() => import('../../ride3d/RideScene'));
 export function RideView({ hidden }: { hidden: boolean }) {
   const ride = useGame((s) => s.ride);
   const lastRide = useGame((s) => s.lastRide);
-  const routeId = useGame((s) => s.routeId);
   const [able] = useState(has3D);
   const [failed, setFailed] = useState(false);
-  const shown = ride?.routeId ?? (lastRide?.route?.id && !ride ? lastRide.route.id : routeId);
 
   return (
     <div className={`rideview ${ride ? 'riding' : ''}`} hidden={hidden}>
       {able && !failed ? (
         // a scene that breaks, or can't be fetched, mustn't end the ride
         <Guard fallback={<FlatStage />} onError={() => setFailed(true)}>
-          <Suspense fallback={<WorldLoading routeId={shown} share={0} doing="" done={false} />}>
-            <RideScene routeId={shown} active={!hidden} onFail={() => setFailed(true)} />
+          <Suspense fallback={<WorldLoading share={0} doing="" done={false} />}>
+            <RideScene active={!hidden} onFail={() => setFailed(true)} />
           </Suspense>
         </Guard>
       ) : (

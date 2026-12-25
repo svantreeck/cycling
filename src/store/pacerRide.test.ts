@@ -48,8 +48,9 @@ describe('riding with the pacer', () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date(2026, 11, 24, 18, 0));
     await s().connectMock();
+    s().setTripStart('valley');
   });
-  beforeEach(() => s().startRide('valley'));
+  beforeEach(() => s().startRide());
   afterEach(() => s().endRide());
 
   it('starts at an easy share of FTP, and follows you from a standstill', () => {
@@ -66,7 +67,7 @@ describe('riding with the pacer', () => {
     pedal(300, 168);
     const alone = s().ride!.routeD;
     s().endRide();
-    s().startRide('valley');
+    s().startRide();
     s().setPace({ on: true, watts: 180 });
     pedal(300, 168);
     expect(s().ride!.routeD).toBeGreaterThan(alone * 1.015);
@@ -116,7 +117,7 @@ describe('riding with the pacer', () => {
     s().setPace({ on: true });
     expect(s().pace.on).toBe(false);
     s().endRide();
-    s().startRide('valley');
+    s().startRide();
     s().setPace({ on: true });
     s().endRide();
     expect(s().pace.on).toBe(false);

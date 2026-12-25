@@ -738,19 +738,13 @@ input[type='range'] { padding: 0; }
 @media (orientation: portrait) and (min-width: 700px) { .rv-finish { width: min(620px, calc(100% - 32px)); } }
 .rv-startside > .card { margin: 0; }
 .rv-startline { padding: 0 4px; text-shadow: 0 1px 4px rgba(0, 0, 0, 0.6); }
-/* the route the next ride goes on (Today's ride, Train): one tap to pick; two by two, or all in a row where there's room */
+/* where the next ride starts (Today's ride, Train): one tap to pick, on a map or by name */
 .route-pick { container-type: inline-size; display: flex; flex-direction: column; gap: 6px; }
-.route-chips { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
-@container (min-width: 620px) { .route-chips { grid-template-columns: repeat(4, 1fr); } }
 .route-chip { display: flex; flex-direction: column; justify-content: center; gap: 1px; min-height: 48px; padding: 6px 8px; border-radius: 10px; text-align: center; font: inherit; color: var(--text); cursor: pointer; background: rgba(20, 15, 10, 0.45); border: 1px solid rgba(255, 213, 79, 0.18); }
 .route-chip-name { font-weight: 800; font-size: 0.92rem; line-height: 1.15; }
 .route-chip-tag { font-size: 0.72rem; color: var(--muted); }
 .route-chip.on { border-color: var(--gold); background: rgba(255, 213, 79, 0.12); box-shadow: 0 0 0 1px var(--gold) inset; }
 .route-chip.on .route-chip-tag { color: var(--gold); }
-/* who's trying out the world: that or a single route, then where in it to start, on a map and by name */
-.route-pick > .segmented { display: flex; margin: 0; }
-.route-pick > .segmented button { flex: 1; min-height: 38px; padding: 6px 8px; font: inherit; font-size: 0.92rem; font-weight: 700; }
-.route-beta { margin-left: 2px; font-size: 0.68rem; font-weight: 800; opacity: 0.7; }
 .start-pick { display: flex; align-items: stretch; gap: 10px; }
 .start-map { flex: 1 1 0; min-width: 0; align-self: center; max-width: 240px; aspect-ratio: 1; margin: 0 auto; cursor: pointer; }
 .start-list { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
@@ -758,7 +752,10 @@ input[type='range'] { padding: 0; }
 .start-list .route-chip-name { white-space: nowrap; }
 @container (min-width: 620px) {
   .start-map { flex: 0 0 150px; }
-  .start-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: center; }
+  /* three over two: five starts fill both rows */
+  .start-list { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); align-content: center; }
+  .start-list .route-chip { grid-column: span 2; }
+  .start-list .route-chip:nth-last-child(-n + 2) { grid-column: span 3; }
   .start-list .kicker { grid-column: 1 / -1; }
 }
 .board-route { margin: 0 0 10px; max-width: 720px; }

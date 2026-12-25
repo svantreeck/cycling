@@ -58,11 +58,11 @@ describe('persistence', () => {
     expect(defaultProfile().settings).toMatchObject({ climbFeel: 0.5, graphics: 'auto', sky: 'dusk' });
     const kept = migrate({ settings: { climbFeel: 0.75, graphics: 'low', sky: 'day' } });
     expect(kept.settings).toMatchObject({ climbFeel: 0.75, graphics: 'low', sky: 'day' });
-    const bad = migrate({ settings: { climbFeel: 3, graphics: 'max', sky: 'night', camera: 'tv' }, lastRoute: 'moon' });
+    const bad = migrate({ settings: { climbFeel: 3, graphics: 'max', sky: 'night', camera: 'tv' }, lastStart: 'moon' as never });
     expect(bad.settings).toMatchObject({ climbFeel: 0.5, graphics: 'auto', sky: 'dusk', camera: 'flow' });
     // a camera that's since been removed
     expect(migrate({ settings: { camera: 'diorama' } }).settings.camera).toBe('flow');
-    expect(bad.lastRoute).toBeUndefined();
+    expect(bad.lastStart).toBeUndefined();
     expect(bad.segments).toEqual({});
     // the ghost is on unless it's been turned off
     expect(bad.settings.ghost).toBe(true);
@@ -70,7 +70,10 @@ describe('persistence', () => {
     // and the frame rate off unless it's been turned on
     expect(migrate({ settings: { fps: 'yes' } }).settings.fps).toBe(false);
     expect(migrate({ settings: { fps: true } }).settings.fps).toBe(true);
-    expect(migrate({ lastRoute: 'emberwood' }).lastRoute).toBe('emberwood');
+    // who last rode a single route, before the world was the only way, starts in that land
+    expect(migrate({ lastRoute: 'emberwood' })).toMatchObject({ lastStart: 'mountain' });
+    expect(migrate({ lastRoute: 'emberwood', lastStart: 'jade' })).toMatchObject({ lastStart: 'jade' });
+    expect(migrate({ lastRoute: 'emberwood' })).not.toHaveProperty('lastRoute');
   });
 
   describe('profiles from before climbs and sprints were kept together', () => {

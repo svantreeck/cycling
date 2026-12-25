@@ -1,9 +1,11 @@
 import { FIRST_SPIN, RAMP_TEST, WORKOUTS, challengeById, isRetired, isTest, roman, totalDurationSec, type Challenge, type Step, type WorkoutCategory } from './challenges';
 import { coachInsights, isCadenceInsight, rideFeel, TIRED_FORM, type Insight } from './insights';
 import type { RideMetrics } from './rideMetrics';
-import { getRoute, routeName, segmentsOf, type SoloId, type RouteId } from './routes';
+import { getRoute, segmentsOf, type RouteId } from './routes';
+import { summitsOf } from './totals';
 import type { SegmentKind } from './segments';
 import { worldId } from './world/roads';
+import { STARTS, type StartId } from './world/trip';
 import { ZONES } from './zones';
 
 /**
@@ -169,7 +171,8 @@ export interface Suggestion {
 }
 
 export interface FreeRide {
-  routeId: SoloId;
+  /** where in the world it begins */
+  start: StartId;
   /** it comes before the workout today */
   leads: boolean;
   text: string;
@@ -440,9 +443,9 @@ export function coachNotes(p: CoachProfile, now = Date.now()): Insight[] {
 
 const SPIN_UPS = 'wk-z2-cadence';
 
-/** the route with the long climb, and the flattest */
-const MOUNTAIN: SoloId = 'emberwood';
-const FLATS: SoloId = 'valley';
+/** where the long climb begins, and the flattest riding */
+const MOUNTAIN: StartId = 'mountain';
+const FLATS: StartId = 'valley';
 /** there's time to warm up, climb the mountain and roll home with this long (min) */
 const MOUNTAIN_MIN = 60;
 /** the first few rides are for finding your feet */
@@ -456,18 +459,14 @@ const EASY_MAX = 0.75;
  */
 function freeRide(p: CoachProfile, s: Suggestion, now: number): FreeRide | undefined {
   if (s.kind === 'recovery' || s.kind === 'endurance') {
-    const text = `Rather ride free? Keep to ${routeName(FLATS)} and stay under ${Math.round((p.ftp * EASY_MAX) / 5) * 5} W, so it's still an easy day.`;
-    return { routeId: FLATS, leads: false, text };
+    const text = `Rather ride free? Keep to ${STARTS[FLATS].name} and stay under ${Math.round((p.ftp * EASY_MAX) / 5) * 5} W, so it's still an easy day.`;
+    return { start: FLATS, leads: false, text };
   }
   if (s.kind !== 'hard' || p.rides.length < MOUNTAIN_AFTER_RIDES) return undefined;
   const today = dayIndex(now);
   const minutesToday = p.plan ? p.plan.minutesByDay[weekday(today)] : WEEKDAY_MAX_MIN;
   const { form, formLabel } = trainingLoad(p.rides, now);
-  const route = getRoute(MOUNTAIN);
-  const [climb] = segmentsOf(route, 'climb');
-  // up the same climb in the world counts too
-  const upTheMountain = (r: NonNullable<RideLog['route']>) => (r.id === MOUNTAIN ? r.segments.some((x) => x.kind === 'climb') : r.segments.some((x) => x.id === worldId(climb.id)));
-  const climbed = p.rides.some((r) => !r.simulated && dayIndex(r.startedAt) > today - 7 && r.route && upTheMountain(r.route));
+  const climbed = p.rides.some((r) => !r.simulated && dayIndex(r.startedAt) > today - 7 && r.route && summitsOf(r.route) > 0);
   const last = [...p.rides].sort((a, b) => a.startedAt - b.startedAt).at(-1)!;
   if (climbed || minutesToday < MOUNTAIN_MIN || form < TIRED_FORM || rideFeel(last) === 'hard') return undefined;
   if (p.plan && blockInfo(p.plan, now).recovery) return undefined;
@@ -475,14 +474,14 @@ function freeRide(p: CoachProfile, s: Suggestion, now: number): FreeRide | undef
   const toEvent = daysToEvent(p.plan, now);
   if (toEvent != null && toEvent > 0 && toEvent <= TAPER_DAYS) return undefined;
   return {
-    routeId: MOUNTAIN,
+    start: MOUNTAIN,
     leads: true,
-    text: `You're ${formLabel === 'Fresh' ? 'fresh' : 'rested enough'}, so it's a good day for this week's mountain ride. Ride free on ${route.name} and hold one steady effort all the way up ${climb.name}: start near ${p.ftp} W, and build if it feels good. Afterward the coach checks whether your FTP has gone up.`,
+    text: `You're ${formLabel === 'Fresh' ? 'fresh' : 'rested enough'}, so it's a good day for this week's mountain ride. Ride free from ${STARTS[MOUNTAIN].name} and hold one steady effort all the way up the climb: start near ${p.ftp} W, and build if it feels good. Afterward the coach checks whether your FTP has gone up.`,
   };
 }
 
 /** What to call the day's ride. */
-export const suggestionName = (s: Suggestion) => (s.free?.leads ? `${routeName(s.free.routeId)}, riding free` : s.workout.name);
+export const suggestionName = (s: Suggestion) => (s.free?.leads ? `${STARTS[s.free.start].name}, riding free` : s.workout.name);
 
 export function suggestToday(p: CoachProfile, now = Date.now()): Suggestion {
   const s = workoutToday(p, now);
@@ -720,10 +719,9 @@ export function forecastDays(p: CoachProfile, days = 6, now = Date.now()): Forec
   const ride = (s: Suggestion, at: number) => {
     if (s.kind === 'rest') return;
     if (s.free?.leads) {
-      const { routeId } = s.free;
-      const segments = segmentsOf(getRoute(routeId), 'climb').map((c) => ({ id: c.id, kind: c.kind, sec: MOUNTAIN_CLIMB_SEC }));
+      const segments = segmentsOf(getRoute('emberwood'), 'climb').map((c) => ({ id: worldId(c.id), kind: c.kind, sec: MOUNTAIN_CLIMB_SEC }));
       const zoneSec = ZONES.map((_, i) => (i === 1 ? MOUNTAIN_MIN * 60 - MOUNTAIN_CLIMB_SEC : i === 3 ? MOUNTAIN_CLIMB_SEC : 0));
-      sim.rides.push({ startedAt: at, durationSec: MOUNTAIN_MIN * 60, zoneSec, challenges: [], feel: 'right', route: { id: routeId, segments } });
+      sim.rides.push({ startedAt: at, durationSec: MOUNTAIN_MIN * 60, zoneSec, challenges: [], feel: 'right', route: { id: 'world', segments } });
       return;
     }
     const w = s.workout;

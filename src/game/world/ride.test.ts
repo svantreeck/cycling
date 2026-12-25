@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { advanceQuests, emptyQuests, type QuestEvent } from '../quests';
-import type { SegmentRecords } from '../segments';
-import { addRide, totalsOf } from '../totals';
-import { getRoute } from '../routes';
+import type { Segment, SegmentRecords } from '../segments';
+import { addRide, totalsOf, withWorld } from '../totals';
+import { getRoute, LAND_IDS, type Route } from '../routes';
 import { worldRoads } from './roads';
 import { aroundHere, roundFacts, routeOf, switchTurn, tripRoute, turnToChoose, type Trip } from './trip';
 
@@ -75,12 +75,30 @@ describe('riding through the world', () => {
     expect(here.segments[0].startM).toBeGreaterThan(0);
   });
 
-  it('counts toward the distance and the climbing, but not the four routes', () => {
+  it('counts toward the distance, the climbing, the lands lapped and the summits', () => {
     const none = totalsOf([]);
-    const t = addRide(none, { id: '1', startedAt: 1, durationSec: 1, kj: 1, avgPower: 1, maxPower: 1, zoneSec: [], xpEarned: 1, challenges: [], distanceM: 12_000, route: { id: 'world', trip: { start: 'town', switched: [] }, laps: 1, waystones: 3, segments: [], questXp: 0 } });
-    expect(t.lapped).toEqual([]);
+    const { roads } = worldRoads();
+    const seg = ({ id, kind }: Segment) => ({ id, kind, sec: 60, best: false });
+    const climb = (r: Route) => r.segments.find((s) => s.kind === 'climb')!;
+    // the lake's own climb is no summit
+    const done = [roads.lake.route.lap, climb(roads.lake.route), climb(roads.mountain.route)].map(seg);
+    const t = addRide(none, { id: '1', startedAt: 1, durationSec: 1, kj: 1, avgPower: 1, maxPower: 1, zoneSec: [], xpEarned: 1, challenges: [], distanceM: 12_000, route: { id: 'world', trip: { start: 'town', switched: [] }, laps: 1, waystones: 3, segments: done, questXp: 0 } });
+    expect(t.lapped).toEqual(['lake']);
+    expect(t.summits).toBe(1);
     expect(t.climbM).toBeGreaterThan(40);
     expect(t.distanceM).toBe(12_000);
+  });
+
+  it('knows a lap of every land when it has been ridden', () => {
+    const { roads } = worldRoads();
+    const laps = (['valley', 'hills', 'mountain', 'lake', 'jade'] as const).map((r) => roads[r].route.lap.id);
+    const rides = laps.map((id, i) => ({ id: `${i}`, startedAt: i, durationSec: 1, kj: 1, avgPower: 1, maxPower: 1, zoneSec: [], xpEarned: 1, challenges: [], distanceM: 0, route: { id: 'world' as const, trip: { start: 'town' as const, switched: [] }, laps: 1, waystones: 0, segments: [{ id, kind: 'lap' as const, sec: 60, best: false }], questXp: 0 } }));
+    expect(new Set(totalsOf(rides).lapped)).toEqual(new Set(LAND_IDS));
+    // rides from before they counted do too, once and not again
+    const before = { ...totalsOf([]), lapped: ['lake' as const] };
+    const now = withWorld(before, rides);
+    expect(new Set(now.lapped)).toEqual(new Set(LAND_IDS));
+    expect(withWorld(now, rides)).toEqual(now);
   });
 
   it('gives a loop as itself', () => {

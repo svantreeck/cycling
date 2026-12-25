@@ -3,7 +3,7 @@
  * sheet with the road ahead, the minimap, the control rail and the corner menu.
  */
 import { useEffect } from 'react';
-import { aroundHere, routeOf } from '../../game/world/trip';
+import { aroundHere, isTrip, routeOf } from '../../game/world/trip';
 import { useLook } from '../../store/useLook';
 import { useGame } from '../../store/gameStore';
 import { OutcomeCard } from '../OutcomeCard';
@@ -11,13 +11,13 @@ import { nextCamera } from './camera';
 import { CharacterSheet } from './CharacterSheet';
 import { CornerMenu } from './CornerMenu';
 import { FrameRate } from './FrameRate';
-import { MiniMap } from './parts';
 import { PowerCenter } from './PowerCenter';
 import { QuestLog } from './QuestLog';
 import { Rail } from './Rail';
 import { StepTip } from './StepTip';
 import { useRunPosition } from './useRunPosition';
 import { WorkoutMap } from './WorkoutMap';
+import { WorldMap } from './WorldMap';
 
 export function RideHud() {
   const ride = useGame((s) => s.ride)!;
@@ -43,7 +43,7 @@ export function RideHud() {
       </div>
       <CharacterSheet route={route} />
       <div className="rv-panel rv-map">
-        <MiniMap route={route} d={ride.routeD} kitColor={kit} />
+        {isTrip(route) && <WorldMap route={route} d={ride.routeD} kitColor={kit} size={160} />}
       </div>
       <Rail />
       <CornerMenu />

@@ -179,11 +179,11 @@ export const ROUTE_DEFS: Record<SoloId, RouteDef> = {
   },
 };
 
-/** in the order they're offered: the easiest first */
+/** the easiest first */
 export const ROUTE_IDS = Object.keys(ROUTE_DEFS) as SoloId[];
 /** every land's road */
 export const LAND_DEFS: Record<LandId, RouteDef> = { ...ROUTE_DEFS, jade: JADE_DEF };
-export const DEFAULT_ROUTE: RouteId = 'valley';
+export const LAND_IDS = Object.keys(LAND_DEFS) as LandId[];
 export const isSoloId = (x: unknown): x is SoloId => typeof x === 'string' && x in ROUTE_DEFS;
 export const isRouteId = (x: unknown): x is RouteId => x === 'world' || isSoloId(x);
 
@@ -195,12 +195,11 @@ export function getRoute(id: SoloId): Route {
   return r;
 }
 
-/** The world's name, wherever a route's would be. */
+/** The world's name: all the lands joined up (game/world), and since then the only way to ride them. */
 export const WORLD_NAME = 'The Grand Tour';
-export const routeName = (id: RouteId) => (id === 'world' ? WORLD_NAME : ROUTE_DEFS[id].name);
 
 /** Saved times are filed under these ids, so they can't change. (Climbs came first, and have no kind in theirs.) */
-const timesUnder = ({ id, edition }: RouteDef) => (edition ? `${id}-${edition}` : id);
+export const timesUnder = ({ id, edition }: RouteDef) => (edition ? `${id}-${edition}` : id);
 function segmentId(def: RouteDef, { kind, name, timesAs = name }: SegmentDef) {
   const route = timesUnder(def);
   const slug = timesAs.toLowerCase().replace(/\s+/g, '-');

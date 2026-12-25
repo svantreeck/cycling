@@ -1,7 +1,8 @@
 import { vi } from 'vitest';
 import type { TrainerSample } from '../ble/trainer';
 import { suggestToday } from '../game/coach';
-import { getRoute } from '../game/routes';
+import { routeAt } from '../game/routes';
+import { tripRoute } from '../game/world/trip';
 import { SEGMENT_KINDS } from '../game/segments';
 
 /** A trainer the test drives by hand: it records what it was told and emits the samples we give it. */
@@ -33,8 +34,8 @@ vi.mock('../ble/mockTrainer', () => ({ MockTrainer: fake.FakeTrainer }));
 
 const { useGame } = await import('./gameStore');
 
-const ember = getRoute('emberwood');
-const peak = ember.segments[0];
+const road = tripRoute({ start: 'mountain', switched: [] });
+const peak = road.segments.find((s) => s.kind === 'climb')!;
 let t = 0;
 /** Ride `sec` seconds at `power`, one sample a second. */
 function pedal(sec: number, power: number) {
@@ -52,22 +53,12 @@ describe('riding a route', () => {
     useGame.getState().updateProfile({ settings: { ...useGame.getState().profile.settings, onboarded: true, climbFeel: 0.5 } });
   });
 
-  it('goes to a land by its own route, or from its start in the world when that is picked', () => {
-    const { setRoute, goTo } = useGame.getState();
-    setRoute('lake');
-    goTo('emberwood');
-    expect(useGame.getState().routeId).toBe('emberwood');
-    setRoute('world');
-    goTo('rolling');
-    expect(useGame.getState()).toMatchObject({ routeId: 'world', tripStart: 'hills' });
-  });
-
-  it('starts on the chosen route and remembers it for next time', () => {
-    useGame.getState().setRoute('emberwood');
+  it('starts from the place picked and remembers it for next time', () => {
+    useGame.getState().setTripStart('mountain');
     useGame.getState().startRide();
     const s = useGame.getState();
-    expect(s.ride?.routeId).toBe('emberwood');
-    expect(s.profile.lastRoute).toBe('emberwood');
+    expect(s.ride).toMatchObject({ routeId: 'world', trip: { start: 'mountain' } });
+    expect(s.profile.lastStart).toBe('mountain');
   });
 
   it('moves along the road at the physics speed, slower uphill', () => {
@@ -83,10 +74,10 @@ describe('riding a route', () => {
   it('in Sim mode the trainer feels half the gradient (Climb feel 50%) in the 1:1 gear', () => {
     pedal(3, 250);
     // the grade is re-sent only when it changes, so compare the last one sent with the road where we are now
-    const road = ember.grades[Math.floor((useGame.getState().ride!.routeD % ember.lengthM) / ember.stepM)];
+    const { grade } = routeAt(road, useGame.getState().ride!.routeD);
     const sent = fake.state.grades.at(-1)!;
-    expect(sent).toBeGreaterThan(road * 0.5 - 1);
-    expect(sent).toBeLessThan(road * 0.5 + 1);
+    expect(sent).toBeGreaterThan(grade * 0.5 - 1);
+    expect(sent).toBeLessThan(grade * 0.5 + 1);
   });
 
   it('a climb started at the arch and ridden to the summit earns climb XP and a best time', () => {
@@ -102,7 +93,7 @@ describe('riding a route', () => {
   it('the ride summary records the route, waystones and climbs', () => {
     useGame.getState().endRide();
     const r = useGame.getState().lastRide!;
-    expect(r.route).toMatchObject({ id: 'emberwood', laps: 0 });
+    expect(r.route).toMatchObject({ id: 'world', laps: 0 });
     expect(r.route!.waystones).toBeGreaterThan(5);
     expect(r.route!.segments[0]).toMatchObject({ id: peak.id, kind: 'climb' });
     expect(r.xpEarned).toBeGreaterThanOrEqual(r.route!.questXp);
@@ -118,22 +109,15 @@ describe('riding a route', () => {
     expect(after.rides).toEqual(before.rides);
   });
 
-  it("on the coach's mountain day, A rides from the start picked in the world, and the mountain by itself otherwise", () => {
-    const { profile, setRoute, setTripStart, dismissSummary, controllerAction, endRide } = useGame.getState();
+  it("on the coach's mountain day, A rides from the start that's picked", () => {
+    const { profile, setTripStart, dismissSummary, controllerAction } = useGame.getState();
     dismissSummary();
     // three easy rides, the last two days ago: rested, and due a hard day
     const easy = (days: number) => ({ ...profile.rides[0], id: `easy${days}`, startedAt: Date.now() - days * 86400000, durationSec: 2700, zoneSec: [0, 2700, 0, 0, 0, 0, 0], tss: 30, simulated: false, route: undefined, challenges: [], feel: 'right' as const });
     useGame.setState({ celebrations: [], profile: { ...profile, rides: [easy(9), easy(6), easy(2)], ftpHistory: [{ at: Date.now() - 20 * 86400000, ftp: profile.ftp }] } });
-    expect(suggestToday(useGame.getState().profile).free).toMatchObject({ routeId: 'emberwood', leads: true });
-    setRoute('world');
+    expect(suggestToday(useGame.getState().profile).free).toMatchObject({ start: 'mountain', leads: true });
     setTripStart('valley');
     controllerAction('select');
     expect(useGame.getState().ride).toMatchObject({ routeId: 'world', trip: { start: 'valley' } });
-    endRide();
-    dismissSummary();
-    useGame.setState({ celebrations: [] });
-    setRoute('lake');
-    controllerAction('select');
-    expect(useGame.getState().ride?.routeId).toBe('emberwood');
   });
 });
