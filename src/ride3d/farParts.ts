@@ -21,13 +21,14 @@ const stepFor = (size: number) => Math.floor(Math.log(Math.max(size, 1e-6) / SMA
 /** Where to stop drawing: after vertex `ends[i]`, to leave out the parts smaller than step i. */
 export type Ends = Uint32Array;
 
-/** a part's size, as the side of a square that covers as much of the view, on average over the ways it can face (m) */
-export function sizeOf(g: THREE.BufferGeometry) {
-  const p = g.getAttribute('position').array;
+/** A part's size, as the side of a square that covers as much of the view, on average over the ways it can face (m): `at` has its corners, and `of` which of them each triangle has. */
+export function sizeOf(at: ArrayLike<number>, of?: ArrayLike<number>) {
+  const n = of?.length ?? at.length / 3;
   let area = 0;
-  for (let i = 0; i + 8 < p.length; i += 9) {
-    const [ax, ay, az] = [p[i + 3] - p[i], p[i + 4] - p[i + 1], p[i + 5] - p[i + 2]];
-    const [bx, by, bz] = [p[i + 6] - p[i], p[i + 7] - p[i + 1], p[i + 8] - p[i + 2]];
+  for (let i = 0; i + 2 < n; i += 3) {
+    const [a, b, c] = of ? [of[i] * 3, of[i + 1] * 3, of[i + 2] * 3] : [i * 3, i * 3 + 3, i * 3 + 6];
+    const [ax, ay, az] = [at[b] - at[a], at[b + 1] - at[a + 1], at[b + 2] - at[a + 2]];
+    const [bx, by, bz] = [at[c] - at[a], at[c + 1] - at[a + 1], at[c + 2] - at[a + 2]];
     area += Math.hypot(ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx) / 2;
   }
   // a closed shape shows a quarter of its surface
@@ -36,15 +37,20 @@ export function sizeOf(g: THREE.BufferGeometry) {
 
 /** Puts parts in order, the largest first, and says where each size ends. */
 export function largestFirst(geos: THREE.BufferGeometry[]): { geos: THREE.BufferGeometry[]; ends: Ends } {
-  const parts = geos.map((g) => ({ g, size: sizeOf(g) })).sort((a, b) => b.size - a.size);
+  const parts = geos.map((g) => ({ g, size: sizeOf(g.getAttribute('position').array), count: g.getAttribute('position').count })).sort((a, b) => b.size - a.size);
+  return { geos: parts.map((p) => p.g), ends: endsOf(parts) };
+}
+
+/** Where each size ends, in parts with the largest first. */
+export function endsOf(parts: { size: number; count: number }[]): Ends {
   const ends = new Uint32Array(STEPS);
   let [n, i] = [0, 0];
   for (let s = STEPS - 1; s >= 0; s--) {
     const least = SMALLEST_M * STEP ** s;
-    while (i < parts.length && parts[i].size >= least) n += parts[i++].g.getAttribute('position').count;
+    while (i < parts.length && parts[i].size >= least) n += parts[i++].count;
     ends[s] = n;
   }
-  return { geos: parts.map((p) => p.g), ends };
+  return ends;
 }
 
 /** Where to stop drawing to leave out parts smaller than `size`; undefined to draw them all. */
@@ -58,7 +64,7 @@ const sizes = new WeakMap<THREE.BufferGeometry, number>();
 export function itemSize(many: THREE.InstancedMesh) {
   const { geometry: g, count } = many;
   let size = sizes.get(g);
-  if (size === undefined) sizes.set(g, (size = sizeOf(g.index ? g.toNonIndexed() : g)));
+  if (size === undefined) sizes.set(g, (size = sizeOf(g.getAttribute('position').array, g.index?.array)));
   const m = new THREE.Matrix4();
   let scale = 0;
   // some of them say enough

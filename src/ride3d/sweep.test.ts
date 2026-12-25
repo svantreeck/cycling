@@ -20,7 +20,8 @@ describe('shapes along a line', () => {
     expect(new Kit().build(mat())).toBeNull();
     const sweep = new Sweep(line);
     sweep.carry(0, 40, [[3, 0], [3, 2]], [BRICK]);
-    expect(sweep.build(mat())!.geometry.attributes.position.count).toBe(10 * 6);
+    const { index, attributes } = sweep.build(mat())!.geometry;
+    expect([index!.count, attributes.position.count]).toEqual([10 * 6, 10 * 4]);
   });
 
   it('hangs what is covered from what is plain', () => {

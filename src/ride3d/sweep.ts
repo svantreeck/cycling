@@ -2,6 +2,7 @@
 import * as THREE from 'three/webgpu';
 import { coveringFor, lit, SPAN_M, type Covering, type Facing } from './coverings';
 import { hung, type Col } from './kit';
+import { flat, packed } from './slim';
 
 /** a point that knows where it is by the line: how far along it, and how far right */
 export class Place extends THREE.Vector3 {
@@ -19,8 +20,10 @@ interface Faces {
   pos: number[];
   col: number[];
   uv: number[];
+  /** which corners each triangle has */
+  of: number[];
 }
-const none = (): Faces => ({ pos: [], col: [], uv: [] });
+const none = (): Faces => ({ pos: [], col: [], uv: [], of: [] });
 
 /**
  * Colored four-sided faces laid along a line (a railway, a river or the road): every corner is a distance along it, how far right, and a
@@ -49,7 +52,9 @@ export class Sweep {
     }
     this.c.set(of ? lit(color as Facing) : (color as Col));
     const flat = of && layOut([a, b, c, d] as Place[], (color as Facing).across);
-    for (const v of [a, b, c, b, d, c]) {
+    const n = to.pos.length / 3;
+    to.of.push(n, n + 1, n + 2, n + 1, n + 3, n + 2);
+    for (const v of [a, b, c, d]) {
       to.pos.push(v.x, v.y, v.z);
       to.col.push(this.c.r, this.c.g, this.c.b);
       if (flat) to.uv.push(...flat(v as Place));
@@ -82,20 +87,27 @@ export class Sweep {
 
   /** One mesh, with what's covered hung from it. */
   build(mat: THREE.Material): THREE.Mesh | null {
-    const meshes = this.plain.pos.length ? [new THREE.Mesh(shape(this.plain), mat)] : [];
+    const meshes = this.plain.pos.length ? [shape(this.plain, mat)] : [];
     // the faces are wound either way round
-    for (const [of, faces] of this.covered) meshes.push(new THREE.Mesh(shape(faces), coveringFor(mat, of, THREE.DoubleSide)));
+    for (const [of, faces] of this.covered) meshes.push(shape(faces, coveringFor(mat, of, THREE.DoubleSide)));
     return hung(meshes);
   }
 }
 
-function shape({ pos, col, uv }: Faces) {
-  const g = new THREE.BufferGeometry();
+function shape({ pos, col, uv, of }: Faces, mat: THREE.Material) {
+  let g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setAttribute('color', flat(mat) ? new THREE.BufferAttribute(packed(col), 4, true) : new THREE.Float32BufferAttribute(col, 3));
   if (uv.length) g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  g.computeVertexNormals();
-  return g;
+  g.setIndex(of);
+  if (!flat(mat)) {
+    // each triangle looks its own way
+    g = g.toNonIndexed();
+    g.computeVertexNormals();
+  }
+  const mesh = new THREE.Mesh(g, mat);
+  mesh.userData.swept = true;
+  return mesh;
 }
 
 /** Where a face's points are on its picture, in the line's own measures: the face is seen from the side it looks to most. */

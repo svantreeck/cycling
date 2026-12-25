@@ -23,10 +23,11 @@ it('drops which way faces look only where nothing asks, and what the graphics ca
   slim(new THREE.Group().add(plain, smooth, loose));
   expect(plain.geometry.hasAttribute('normal')).toBe(false);
   expect(smooth.geometry.hasAttribute('normal')).toBe(true);
-  expect(plain.geometry.getAttribute('color')).toMatchObject({ itemSize: 4, normalized: true, count: 36 });
+  expect(plain.geometry.getAttribute('color')).toMatchObject({ itemSize: 4, normalized: true, count: 8 });
+  expect(plain.geometry.index!.count).toBe(36);
   expect(loose.geometry.hasAttribute('normal')).toBe(true);
   for (const m of [plain, loose]) (m.geometry.getAttribute('position') as THREE.BufferAttribute).onUploadCallback();
   expect(plain.geometry.getAttribute('position').array).toHaveLength(0);
-  expect(plain.geometry.getAttribute('position').count).toBe(36);
+  expect(plain.geometry.getAttribute('position').count).toBe(8);
   expect(loose.geometry.getAttribute('position').array.length).toBeGreaterThan(0);
 });

@@ -4,12 +4,16 @@ import { largestFirst, sizeOf } from './farParts';
 import { Kit } from './kit';
 
 const box = (side: number) => new THREE.BoxGeometry(side, side, side).toNonIndexed();
+const corners = (side: number) => box(side).getAttribute('position').array;
 const VERTICES = 36;
 
 describe('leaving out what is too small to see', () => {
   it('tells the size of a part from how much of it shows', () => {
-    expect(sizeOf(box(1))).toBeCloseTo(Math.sqrt(6 / 4));
-    expect(sizeOf(box(3))).toBeCloseTo(3 * sizeOf(box(1)));
+    expect(sizeOf(corners(1))).toBeCloseTo(Math.sqrt(6 / 4));
+    // however its corners are kept
+    const { index, attributes } = new THREE.BoxGeometry(1, 1, 1);
+    expect(sizeOf(attributes.position.array, index!.array)).toBeCloseTo(Math.sqrt(6 / 4));
+    expect(sizeOf(corners(3))).toBeCloseTo(3 * sizeOf(corners(1)));
   });
 
   it('puts the largest parts first, and leaves out more the bigger they have to be', () => {

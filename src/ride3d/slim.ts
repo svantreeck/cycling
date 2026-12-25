@@ -1,6 +1,7 @@
 /**
- * Makes the shapes of a world take less memory. They're built with 36 bytes for each corner, and Silvermere has
- * millions: on a phone, which gives a page only so much, the ride stutters once that runs out. 16 will do.
+ * Makes the shapes of a world take less memory. With all there is to say about a corner it takes 36 bytes, and Silvermere has
+ * millions: on a phone, which gives a page only so much, the ride stutters once that runs out. 16 will do, and most are
+ * shared by the triangles that meet there (kit.ts, sweep.ts).
  */
 import * as THREE from 'three/webgpu';
 
@@ -18,19 +19,29 @@ export function packed(colors: ArrayLike<number>) {
   return out;
 }
 
+/** The same for the few colors of one thing: 4 bytes for each 3. */
+const lately = new Map<string, Uint8Array>();
+export function packedColor(colors: Float32Array) {
+  if (colors.length > 3) return packed(colors);
+  const key = `${colors[0]} ${colors[1]} ${colors[2]}`;
+  let out = lately.get(key);
+  if (!out) lately.set(key, (out = packed(colors)));
+  return out;
+}
+
 /** Does it work out for itself which way its faces look, or not care? */
-const flat = (m: THREE.Material) => !!(m as THREE.MeshLambertMaterial).flatShading || !!(m as THREE.MeshBasicMaterial).isMeshBasicMaterial;
+export const flat = (m: THREE.Material) => !!(m as THREE.MeshLambertMaterial).flatShading || !!(m as THREE.MeshBasicMaterial).isMeshBasicMaterial;
 
 /** Slim down what kits have built in `o`, before it's first drawn. The rest may be drawn from shapes that others share. */
 export function slim(o: THREE.Object3D) {
   o.traverse((x) => {
     const { geometry: g, material, isMesh, userData } = x as THREE.Mesh;
-    if (!isMesh || !userData.ends) return;
+    if (!isMesh || !(userData.ends || userData.swept)) return;
     if ([material].flat().every(flat)) g.deleteAttribute('normal');
     const color = g.getAttribute('color') as THREE.BufferAttribute;
     if (color.itemSize === 3) g.setAttribute('color', new THREE.BufferAttribute(packed(color.array), 4, true));
     // once the graphics card has them, nobody here needs them
-    for (const a of Object.values(g.attributes) as THREE.BufferAttribute[]) a.onUpload(forget);
+    for (const a of [...Object.values(g.attributes), g.index] as (THREE.BufferAttribute | null)[]) a?.onUpload(forget);
   });
 }
 

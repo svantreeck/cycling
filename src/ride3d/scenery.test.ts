@@ -51,7 +51,7 @@ it('draws less of it in the water, and only the largest parts before anything el
 
 it('never leaves out a part bigger than asked', () => {
   const { from } = recorded(house());
-  const small = sizeOf(new THREE.BoxGeometry(0.1, 0.1, 0.1).toNonIndexed());
+  const small = sizeOf(new THREE.BoxGeometry(0.1, 0.1, 0.1).toNonIndexed().getAttribute('position').array);
   for (let x = 20; x < 3000; x *= 1.1) {
     const n = color(from(x));
     if (small > x * PIXEL) expect(n).toBe(3);
