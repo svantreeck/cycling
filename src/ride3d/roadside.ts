@@ -2,13 +2,14 @@
 import * as THREE from 'three';
 import { routeAt, type Route } from '../game/routes';
 import { lit, type Facing } from './coverings';
-import { BLOB, BOX, CONE4, CONE8, cyl, CYL12, CYL8, Kit, pick, PRISM, rng, shade, SLAB, type Col } from './kit';
+import { BLOB, BOX, CONE4, CONE8, cyl, CYL12, CYL8, DOME, Kit, LEAFY, pick, PRISM, rng, shade, SLAB, type Col } from './kit';
 import { rowingBoat, netPile } from './lake/boats';
 import { asLight } from './lights';
 import { BLOOMS } from './openings';
 import { FIND_R, RUN_L, RUN_STEP_M, type Find, type FindKind, type RoadsidePlan, type Run } from './roadsidePlan';
 import { boulder, monolith } from './rocks';
 import { gable } from './roofs';
+import { SNOW } from './snowline';
 import type { Steps } from './steps';
 import { Sweep } from './sweep';
 import type { Terrain } from './terrain';
@@ -36,6 +37,8 @@ const CORD = new THREE.CylinderGeometry(0.5, 0.5, 1, 3).translate(0, 0.5, 0);
 export class Roadside {
   readonly group = new THREE.Group();
   private solid = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide });
+  /** its faces are seen from both sides, so their shadows are cast from a little further back, or they'd speckle themselves */
+  private shade = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 3, polygonOffsetUnits: 8 });
   private glow = asLight(new THREE.MeshBasicMaterial({ vertexColors: true }));
   private parts: { mesh: THREE.Object3D; x: number; z: number; within: number }[] = [];
 
@@ -62,6 +65,7 @@ export class Roadside {
     if (!mesh) return;
     mesh.traverse((m) => {
       m.castShadow = m.receiveShadow = !this.o.low;
+      m.customDepthMaterial = this.shade;
     });
     this.group.add(mesh);
     this.parts.push({ mesh, x, z, within });
@@ -187,6 +191,23 @@ const RUNS: Record<Run['kind'], (k: Kit, line: Line) => void> = {
       const p = at(d, 0, 0.94);
       k.add(SLAB, pick(rand, stones), { x: p.x, y: p.y + 0.1, z: p.z, ry: heading(d) + (rand() - 0.5) * 0.3, rx: (rand() - 0.5) * 0.35, sx: 0.5 + rand() * 0.12, sy: 0.26 + rand() * 0.16, sz: 0.5 + rand() * 0.36 });
     }
+  },
+
+  /** slats wired together, leaning away from the wind to catch the snow */
+  snowFence(k, line) {
+    const { at, rand, heading, low } = line;
+    const posts = every(line, 2.6);
+    posts.forEach((d, i) => {
+      const p = at(d);
+      k.add(BOX, '#6f5a47', { x: p.x, y: p.y - 0.4, z: p.z, ry: heading(d), sx: 0.12, sy: 1.75, sz: 0.12 });
+      if (!i) return;
+      for (const up of [0.35, 1.1]) k.tube(LOG, IRON, at(posts[i - 1], 0.07, up), at(d, 0.07, up), 0.035);
+      const n = low ? 6 : 11;
+      for (let j = 0; j < n; j++) {
+        const q = at(posts[i - 1] + ((j + 0.5) / n) * (d - posts[i - 1]), 0.1);
+        k.add(BOX, shade('#b5583a', 0.82 + rand() * 0.3), { x: q.x, y: q.y + 0.08 + rand() * 0.06, z: q.z, ry: heading(d), rz: (rand() - 0.5) * 0.06, sx: 0.035, sy: 1.2, sz: 0.1 });
+      }
+    });
   },
 
   /** split logs laid zigzag, their ends crossed one on another */
@@ -691,6 +712,159 @@ const FINDS: Record<FindKind, (s: Scene) => void> = {
       const [x, z] = [-1.4 + rand() * 2.4, 0.35 + rand() * 0.4];
       k.add(BLOB, i % 2 ? '#4d8a48' : pick(rand, ['#7f9be8', '#a9b8f2', '#ffffff']), { x, y: ground(x, z) + 0.14 + (i % 2 ? 0 : 0.1), z, sx: 0.36, sy: 0.34, sz: 0.36 });
     }
+  },
+
+  // ------------------------------ Emberwood, up on the mountain
+  snowman({ k, rand, ground }) {
+    // one that took all afternoon, with a small one that didn't
+    const scarf = pick(rand, ['#c8402f', '#2f6fb0', '#3f8f5a']);
+    const balls = (sizes: number[]) => {
+      let y = 0;
+      for (const s of sizes) {
+        k.add(LEAFY, SNOW, { y: y + s * 0.42, ry: s * 7, sx: s, sy: s * 0.92, sz: s });
+        y += s * 0.74;
+      }
+      return y;
+    };
+    balls([1.35, 1, 0.68]);
+    const head = 1.99;
+    for (const x of [-0.12, 0.12]) k.add(BLOB, '#22252a', { x, y: head + 0.12, z: 0.3, sx: 0.08, sy: 0.08, sz: 0.06 });
+    k.add(cyl(6, 0.1), '#e8803a', { y: head + 0.01, z: 0.3, rx: Math.PI / 2 + 0.08, sx: 0.12, sy: 0.42, sz: 0.12 });
+    for (let i = -2; i <= 2; i++) k.add(BLOB, '#22252a', { x: i * 0.07, y: head - 0.15 + Math.abs(i) * 0.025, z: 0.3, sx: 0.045, sy: 0.045, sz: 0.04 });
+    for (const y of [1.1, 1.36]) k.add(BLOB, '#22252a', { y, z: 0.49 - (y - 1.1) * 0.2, sx: 0.09, sy: 0.09, sz: 0.06 });
+    k.add(new THREE.TorusGeometry(0.3, 0.085, 5, 12), scarf, { y: head - 0.28, rx: Math.PI / 2 });
+    k.add(SLAB, scarf, { x: 0.2, y: head - 0.6, z: 0.4, rx: -0.12, rz: 0.12, sx: 0.17, sy: 0.6, sz: 0.05 });
+    k.add(CYL12, '#2a2d34', { y: head + 0.27, sx: 0.72, sy: 0.05, sz: 0.72 });
+    k.add(cyl(12, 0.54), '#2a2d34', { y: head + 0.3, sx: 0.44, sy: 0.42, sz: 0.44 });
+    k.add(CYL12, scarf, { y: head + 0.32, sx: 0.47, sy: 0.09, sz: 0.47 });
+    for (const e of [-1, 1]) {
+      const hand = new THREE.Vector3(e * 1.05, 1.75, 0.15);
+      k.tube(LOG, '#5a3d2a', new THREE.Vector3(e * 0.4, 1.25, 0.05), hand, 0.06);
+      for (const [dx, dy] of [[0.2, 0.1], [0.08, 0.24], [0.22, -0.06]]) k.tube(LOG, '#5a3d2a', hand, hand.clone().add(new THREE.Vector3(e * dx, dy, 0)), 0.035);
+    }
+    const x = -1.5;
+    k.push(x, ground(x, 0.3), 0.3, 0.25);
+    balls([0.75, 0.5]);
+    for (const e of [-0.09, 0.09]) k.add(BLOB, '#22252a', { x: e, y: 0.82, z: 0.21, sx: 0.06, sy: 0.06, sz: 0.05 });
+    k.add(cyl(6, 0.1), '#e8803a', { y: 0.74, z: 0.22, rx: Math.PI / 2, sx: 0.08, sy: 0.24, sz: 0.08 });
+    k.add(DOME, '#e0a63a', { y: 0.88, sx: 0.44, sy: 0.4, sz: 0.44 });
+    k.add(BLOB, '#f6f1e4', { y: 1.12, sx: 0.15, sy: 0.15, sz: 0.15 });
+    k.pop();
+  },
+  skis({ k, rand, ground }) {
+    // left standing in the snow while their owners have lunch
+    const colors = ['#d9382c', '#2f7fd0', '#f2b632', '#3f9d5b', '#e87aa4', '#24425f'];
+    k.add(BOX, '#7a5a40', { y: 0.95, sx: 3.6, sy: 0.12, sz: 0.12 });
+    for (const e of [-1.6, 1.6]) for (const z of [-1, 1]) k.tube(BOX, '#7a5a40', new THREE.Vector3(e, ground(e, z * 0.6) - 0.3, z * 0.6), new THREE.Vector3(e, 1.02, 0), 0.1);
+    for (let i = 0; i < 5; i++) {
+      const x = -1.35 + i * 0.66 + rand() * 0.12;
+      const color = colors[(i + Math.floor(rand() * 2)) % colors.length];
+      for (const e of [-0.07, 0.07]) {
+        k.push(x + e, -0.1, 0.32, 0, -0.27);
+        k.add(BOX, color, { sx: 0.1, sy: 1.75, sz: 0.035 });
+        k.add(BOX, '#f6f1e4', { y: 1.05, sx: 0.102, sy: 0.22, sz: 0.04 });
+        k.add(SLAB, color, { y: 1.83, z: 0.05, rx: 0.5, sx: 0.09, sy: 0.24, sz: 0.035 });
+        k.add(BOX, IRON, { y: 0.72, z: 0.04, sx: 0.09, sy: 0.3, sz: 0.06 });
+        k.pop();
+      }
+      if (i % 2) continue;
+      for (const e of [0.2, 0.32]) {
+        k.tube(LOG, '#c9ced3', new THREE.Vector3(x + e, 0, 0.36), new THREE.Vector3(x + e, 1.25, 0.02), 0.03);
+        k.add(CYL8, IRON, { x: x + e, y: 1.16, z: 0.03, sx: 0.06, sy: 0.16, sz: 0.06 });
+      }
+    }
+  },
+  sleds({ k }) {
+    // a wooden one pulled up by its rope, another stood on end, and a round one, on a hump that shows them over the bank
+    k.add(DOME, SNOW, { y: -0.3, sx: 5.2, sy: 1.5, sz: 3.4 });
+    k.push(0, 0.42, 0);
+    const wood = '#b98f5c';
+    const sled = (red: Col) => {
+      for (const x of [-0.28, 0.28]) {
+        k.add(SLAB, red, { x, y: 0.05, z: -0.1, sx: 0.06, sy: 0.06, sz: 1.35 });
+        k.add(new THREE.TorusGeometry(0.2, 0.03, 4, 8, Math.PI * 0.75).rotateY(-Math.PI / 2), red, { x, y: 0.22, z: 0.56, rx: 0.9 });
+        for (const z of [-0.5, 0.25]) k.add(BOX, red, { x, y: 0.05, z, sx: 0.05, sy: 0.25, sz: 0.05 });
+      }
+      for (const x of [-0.24, -0.08, 0.08, 0.24]) k.add(SLAB, wood, { x, y: 0.32, z: -0.1, sx: 0.13, sy: 0.035, sz: 1.3 });
+    };
+    k.push(-1, -0.02, 0.2, 0.9);
+    sled('#c8382c');
+    k.tube(CORD, '#e9e2cf', new THREE.Vector3(0, 0.3, 0.6), new THREE.Vector3(0.2, 0.02, 1.5), 0.04);
+    k.pop();
+    k.add(BOX, '#7a5a40', { x: 0.75, y: -0.4, z: -0.35, sx: 0.14, sy: 1.8, sz: 0.14 });
+    k.push(0.75, 0.72, -0.12, 0, -Math.PI / 2 - 0.16);
+    sled('#2f6fb0');
+    k.pop();
+    k.add(cyl(14, 0.36), '#f2b632', { x: 1.45, y: 0.05, z: 0.35, rx: 0.9, rz: -0.25, sx: 0.95, sy: 0.14, sz: 0.95 });
+    k.pop();
+  },
+  igloo({ k, rand }) {
+    // courses of blocks, each set a little further in, and a tunnel to crawl in by
+    const R = 1.75;
+    k.add(DOME, SNOW, { y: -0.5, sx: 6.4, sy: 2, sz: 6 });
+    k.push(0, 0.42, 0);
+    for (let r = 0; r < 6; r++) {
+      const [a, b] = [(r / 6) * Math.PI * 0.46, ((r + 1) / 6) * Math.PI * 0.46];
+      const [y, out] = [Math.sin((a + b) / 2) * R, Math.cos((a + b) / 2) * R];
+      const n = Math.max(5, Math.round((out * Math.PI * 2) / 0.72));
+      for (let i = 0; i < n; i++) {
+        const turn = ((i + (r % 2) / 2) / n) * Math.PI * 2;
+        if (r < 2 && Math.cos(turn) > 0.94) continue;
+        k.push(Math.sin(turn) * out, y - 0.12, Math.cos(turn) * out, turn, -(a + b) / 2);
+        k.add(SLAB, shade(SNOW, 0.86 + rand() * 0.14), { sx: ((out * Math.PI * 2) / n) * 0.96, sy: 0.47, sz: 0.24 });
+        k.pop();
+      }
+    }
+    k.add(DOME, shade(SNOW, 0.95), { y: R * 0.86, sx: 1.1, sy: 0.42, sz: 1.1 });
+    k.add(DOME, '#7d92b8', { y: -0.2, sx: R * 1.86, sy: R * 1.8, sz: R * 1.86 });
+    for (const z of [1.7, 2.1]) for (let i = 0; i < 7; i++) {
+      const turn = ((i + 0.5) / 7 - 0.5) * Math.PI;
+      k.push(Math.sin(turn) * 0.62, Math.cos(turn) * 0.8 - 0.05, z);
+      k.add(SLAB, shade(SNOW, 0.86 + rand() * 0.14), { rz: -turn, sx: 0.36, sy: 0.24, sz: 0.38 });
+      k.pop();
+    }
+    k.add(BOX, '#2f3d5a', { y: -0.2, z: 1.55, sx: 0.98, sy: 0.85, sz: 0.1 });
+    // someone's shovel
+    k.push(1.75, -0.1, 1.2, -0.4, 0.12);
+    k.add(BOX, '#b98f5c', { y: 0.35, sx: 0.05, sy: 1, sz: 0.05 });
+    k.add(BOX, '#c8382c', { sx: 0.32, sy: 0.42, sz: 0.04 });
+    k.add(SLAB, '#b98f5c', { y: 1.35, sx: 0.24, sy: 0.05, sz: 0.05 });
+    k.pop();
+    k.pop();
+  },
+  pisteSign({ k, rand }) {
+    // which way the runs go, how hard each is, and a cap of snow on the post
+    k.add(CYL8, '#6b4a33', { y: -0.4, sx: 0.2, sy: 3.3, sz: 0.2 });
+    k.add(BLOB, SNOW, { y: 2.92, sx: 0.36, sy: 0.24, sz: 0.36 });
+    ['#2f9d5b', '#2f7fd0', '#c8382c', '#22252a'].slice(rand() < 0.5 ? 0 : 1).forEach((color, i) => {
+      const e = i % 2 ? -1 : 1;
+      k.push(0, 2.5 - i * 0.42, 0.1, -e * 0.18);
+      k.add(BOX, '#e9d9b4', { x: e * 0.52, sx: 1.25, sy: 0.32, sz: 0.06 });
+      k.add(cyl(3), '#e9d9b4', { x: e * 1.2, y: 0.16, z: -0.03, rx: Math.PI / 2, ry: e * Math.PI / 2, sx: 0.37, sy: 0.06, sz: 0.3 });
+      k.add(CYL12, color, { x: e * 0.08, y: 0.16, z: 0.02, rx: Math.PI / 2, sx: 0.23, sy: 0.03, sz: 0.23 });
+      k.add(BOX, '#4a3324', { x: e * 0.64, y: 0.12, z: 0.02, sx: 0.7 - (i % 3) * 0.14, sy: 0.08, sz: 0.04 });
+      k.add(BOX, SNOW, { x: e * 0.52, y: 0.31, sx: 1.22, sy: 0.07, sz: 0.11 });
+      k.pop();
+    });
+  },
+  snowyLogs({ k, rand }) {
+    // firewood under a little roof, for the hut higher up
+    for (const x of [-1.35, 1.35]) for (const z of [-0.45, 0.45]) k.add(BOX, '#5a3d2a', { x, y: -0.4, z, sx: 0.12, sy: z > 0 ? 2.15 : 1.9, sz: 0.12 });
+    for (let r = 0; r < 6; r++)
+      for (let i = 0; i < 9 - (r % 2); i++) {
+        const [x, y] = [(i - 4 + (r % 2) / 2) * 0.28, 0.13 + r * 0.235];
+        const size = 0.25 + rand() * 0.03;
+        k.add(CYL8, pick(rand, ['#6b4a33', '#5e4330', '#76543a']), { x, y, z: -0.4, rx: Math.PI / 2, sx: size, sy: 0.8, sz: size });
+        k.add(CYL8, pick(rand, ['#d9b98a', '#cda976']), { x, y, z: 0.39, rx: Math.PI / 2, sx: size * 0.8, sy: 0.03, sz: size * 0.8 });
+      }
+    k.push(0, 1.7, 0, 0, -0.24);
+    k.add(BOX, '#7a5a40', { sx: 3.2, sy: 0.08, sz: 1.5 });
+    k.add(BOX, SNOW, { y: 0.07, sx: 3.24, sy: 0.17, sz: 1.52 });
+    k.pop();
+    k.add(cyl(9), '#6b4a33', { x: 1.95, y: -0.2, z: 0.6, sx: 0.56, sy: 0.6, sz: 0.56 });
+    k.add(cyl(9), '#d9b98a', { x: 1.95, y: 0.4, z: 0.6, sx: 0.5, sy: 0.02, sz: 0.5 });
+    k.add(SLAB, '#b98f5c', { x: 2.1, y: 0.74, z: 0.6, rz: -0.6, sx: 0.05, sy: 0.72, sz: 0.05 });
+    k.add(SLAB, '#aab2b8', { x: 1.92, y: 0.48, z: 0.6, rz: -0.6, sx: 0.27, sy: 0.13, sz: 0.05 });
   },
 };
 

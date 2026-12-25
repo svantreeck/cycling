@@ -25,7 +25,7 @@ import { GhostModel } from './ghostModel';
 import { pick, rng } from './kit';
 import { scatteredStones } from './rocks';
 import { Roadside } from './roadside';
-import { FIND_R, planRoadside, RUN_L, type RoadsidePlan } from './roadsidePlan';
+import { FIND_R, planRoadside, RUN_L, type RoadsidePlan, type Zone } from './roadsidePlan';
 import { asphalt, wornPaint } from './asphalt';
 import { groundCover, type GroundKind, SANDY } from './groundCover';
 import { Meadow, shoreline } from './meadow';
@@ -668,6 +668,12 @@ export class World {
     });
   }
 
+  /** has the road at d climbed out of the autumn woods, or into the snow? */
+  private zoneAt(d: number): Zone | null {
+    const up = this.alpine ? this.climbed(routeAt(this.route, d).y) : 0;
+    return snowiness(up) > 0.4 ? 'snow' : up > LEAVES_TO ? 'bare' : null;
+  }
+
   /** Is there room beside the road, `l` meters to the right at d, for a wall or whatever else goes there (roadside.ts)? */
   private roomBeside(d: number, l: number, margin: number) {
     const { terrain: tr, route: r } = this;
@@ -679,13 +685,12 @@ export class World {
     if (tr.river && tr.river.bridgeDist(x, z) < 26) return false;
     if (tr.lake && (tr.lake.noGrass(x, z) || tr.lake.town(x, z) < 14 || tr.lake.isResort(x, z, 10))) return false;
     if (tr.ember?.isKept(x, z, 6 + margin) || this.onBridge(d, 14)) return false;
-    // no higher than the autumn trees go, and not on the edge of a steep bank
-    if (this.alpine && this.climbed(tr.heightAt(x, z)) > LEAVES_TO) return false;
+    // not on the edge of a steep bank
     return Math.abs(tr.vergeAt(d, l) - tr.vergeAt(d, l + Math.sign(l) * 2)) < 1.1;
   }
 
   private *buildTrees(): Steps {
-    this.alongRoad = planRoadside(this.route.id, this.route.lengthM, (d, l, margin) => this.roomBeside(d, l, margin));
+    this.alongRoad = planRoadside(this.route.id, this.route.lengthM, (d, l, margin) => this.roomBeside(d, l, margin), (d) => this.zoneAt(d));
     const r = this.route;
     const tr = this.terrain;
     const rand = rng(42);
