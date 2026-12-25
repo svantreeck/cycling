@@ -2,7 +2,7 @@
  * People (weeble.ts) in one place, like the square or the beach. Only those who do something, near enough to see it, are
  * moved.
  */
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { pick, rng } from './kit';
 import { WIDE } from './egg';
 import type { Outfit } from './outfits';

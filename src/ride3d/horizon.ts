@@ -1,5 +1,5 @@
 /** What stands on the horizon beyond the modeled ground: green hills, bare ridges or snowy mountains. */
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import type { HorizonKind } from './looks';
 import { snowcapped } from './snowline';
 import { peaksFor, type Terrain } from './terrain';

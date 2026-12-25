@@ -1,5 +1,5 @@
 /** Up the switchbacks: a stone wall round the outside of each bend, white posts along the edge between them, and rocks on the banks. */
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { BENDS, fromSwitchbacks, LOWER, SWITCHBACKS_AT, switchbacksUp, UPPER } from '../../game/emberLoop';
 import { routeAt } from '../../game/routes';
 import { downhill } from '../downhill';

@@ -2,7 +2,7 @@
  * Where on the screen the water is. From a town by a lake that may be no more than a strip along the horizon, and only
  * what shows in that strip has to be drawn again for the reflection.
  */
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 
 /** a stretch of water, as triangles in the world: three numbers for each corner, three corners for each triangle */
 interface Stretch {

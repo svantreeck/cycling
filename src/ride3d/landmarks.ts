@@ -8,7 +8,7 @@
  * merged into one mesh (and its lit windows into a second), so a whole village is two draw calls; things that move
  * (sails, rotors, balloons, birds, smoke, crowds) are kept apart and animated in update().
  */
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { onPath, type Door, type DoorPath, type Paving } from './pathPlan';
 import { lapPos, routeAt, segmentsOf, type Route, type RouteId } from '../game/routes';
 import { cow, deer, horse, sheep, type Beast, type SheepPose } from './animals';
@@ -39,6 +39,7 @@ import { Folk, type Person } from './folk';
 import { LOCALS, LOG_OUT_M, LOGS, type Local } from './locals';
 import { TALL_M, Weebles } from './weeble';
 import { WIDE } from './egg';
+import { moves } from './scenery';
 
 interface Look {
   walls: string[];
@@ -522,7 +523,7 @@ export class Landmarks {
     m.position.set(0, y + 1 + H + 0.6, 3.1);
     m.rotation.z = rand() * 3;
     grp.add(m);
-    this.spinners.push({ obj: m, speed: 0.45 + rand() * 0.2 });
+    this.spinners.push({ obj: moves(m), speed: 0.45 + rand() * 0.2 });
   }
 
   private village(k: Kit, g: Kit, p: Placed, rand: () => number) {
@@ -698,7 +699,7 @@ export class Landmarks {
     m.position.set(0, y + H + 0.6, 2.4);
     m.rotation.z = rand() * 3;
     grp.add(m);
-    this.spinners.push({ obj: m, speed: 0.7 + rand() * 0.25 });
+    this.spinners.push({ obj: moves(m), speed: 0.7 + rand() * 0.25 });
   }
 
   /** a wall of `h` from a to b (local), on the lowest ground along it */
@@ -862,7 +863,7 @@ export class Landmarks {
     const f = flame.build(this.glowMat)!;
     f.position.set(x, fy + 0.2, z);
     grp.add(f);
-    this.flames.push({ obj: f, phase: rand() * 10 });
+    this.flames.push({ obj: moves(f), phase: rand() * 10 });
     for (const a of LOGS) {
       const [bx, bz] = [x + Math.cos(a) * LOG_OUT_M, z + Math.sin(a) * LOG_OUT_M];
       const [tx, tz] = [-Math.sin(a) * 1.2, Math.cos(a) * 1.2];
@@ -1040,7 +1041,7 @@ export class Landmarks {
     m.position.set(0, y + 5, 0);
     m.rotation.y = rand() * 6;
     grp.add(m);
-    this.spinners.push({ obj: m, speed: 0.04, y: true });
+    this.spinners.push({ obj: moves(m), speed: 0.04, y: true });
   }
 
   /** tents round a campfire, a camper van and a picnic table */
@@ -1513,7 +1514,7 @@ export class Landmarks {
       obj.add(burner);
       obj.position.set(x, y, z);
       this.group.add(obj);
-      this.balloons.push({ obj, base: obj.position.clone(), phase: rand() * 100, burner });
+      this.balloons.push({ obj: moves(obj), base: obj.position.clone(), phase: rand() * 100, burner });
     });
   }
 
@@ -1541,7 +1542,7 @@ export class Landmarks {
     const right = new THREE.InstancedMesh(wing, mat, total);
     left.frustumCulled = right.frustumCulled = false;
     this.birds = { left, right, flocks };
-    this.group.add(left, right);
+    this.group.add(moves(left), moves(right));
   }
 
   private buildSmoke() {

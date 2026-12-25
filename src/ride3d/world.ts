@@ -5,8 +5,7 @@
  * heightfield from terrain.ts, cut into tiles so the GPU skips what's off screen. Background mountains stand outside
  * the modeled ground, so they can never rise through the road.
  */
-import * as THREE from 'three';
-import { SunLight } from 'three/addons/lights/SunLight.js';
+import * as THREE from 'three/webgpu';
 import { facingAt, lapPos, routeAt, segmentsOf, type Route } from '../game/routes';
 import { SEGMENT_KINDS } from '../game/segments';
 import type { CameraMode, SkyTheme } from '../settings';
@@ -16,7 +15,7 @@ import { onPath, type DoorPath } from './pathPlan';
 import { buildPaths, pathsFor } from './paths';
 import { Stage, type StageBase } from './stage';
 import { EmberScene } from './ember/scene';
-import { canDrawEffects, Effects, lively, small, tagSmall } from './effects';
+import { Effects, lively, small, tagSmall } from './effects';
 import { Crowd } from './crowd';
 import { FarParts, FIRST_LAYER } from './farParts';
 import { avenueSpots, blocked, crowdZones, hidesLandmark, makeRoom, planLandmarks, POPLAR_R, SCENERY, type Placed } from './landmarkPlan';
@@ -51,11 +50,12 @@ import { onRiverside, planRiverside, type Riverside } from './riverside';
 import { RiverScene } from './riverScene';
 import { gatesFor, Signs } from './signs';
 import { RoadPaint } from './roadPaint';
-import { SunShadow, tellSharp } from './sunShadow';
+import { Sun, SunShadow, tellSharp } from './sunShadow';
 import { slim } from './slim';
 import { Sky, skyDir } from './sky';
 import { mountainside, SNOW } from './snowline';
-import { depthMaterials, shadowsOf } from './shaders';
+import { Scenery } from './scenery';
+import { drawChanges, standAside } from './shaders';
 import { breathe, inSlices, type Steps } from './steps';
 import { DIP_FULL_M, FINE, gridHeightAt, gridInSteps, smooth, Terrain, type TerrainGrid } from './terrain';
 import { canopy, Forest, isEvergreen, pickWood, Thicket, WOODS, type TreeSpec } from './trees';
@@ -75,6 +75,8 @@ const SHADOW_MAP_PX = 2048;
 const SHARP_M: Record<CameraMode, number> = { flow: 18, low: 15, heli: 46 };
 
 export interface WorldOpts {
+  /** draw with WebGL 2 even where there is WebGPU, to see that it still works */
+  oldGraphics?: boolean;
   theme: SkyTheme;
   camera: CameraMode;
   look: Look;
@@ -143,12 +145,6 @@ const LOOK_EVERY_M = 250;
 /** how much of loading is building, rather than drawing it all once */
 const BUILD_SHARE = 0.5;
 
-/** the parts of three.js's shader programs that its types leave out */
-interface Program {
-  isReady(): boolean;
-  destroy(): void;
-}
-
 /** how far along loading is, 0…1, and what it's doing */
 export type Progress = (share: number, doing: string) => void;
 
@@ -160,7 +156,7 @@ const LEAVE_OUT_PX = { low: 1.5, high: 1, ultra: 1 };
  * all at once.
  */
 export class World {
-  readonly renderer: THREE.WebGLRenderer;
+  readonly renderer: THREE.WebGPURenderer;
   readonly scene = new THREE.Scene();
   private far: FarParts;
   readonly camera = new THREE.PerspectiveCamera(60, 1, NEAR_M, FAR_M);
@@ -169,7 +165,7 @@ export class World {
   private rider!: RiderModel;
   private ghost!: GhostModel;
   private pacer!: PacerModel;
-  private sun!: SunLight;
+  private sun!: Sun;
   /** the way to it */
   private sunDir!: THREE.Vector3;
   private shadow = new SunShadow();
@@ -214,9 +210,9 @@ export class World {
   private reflections?: Reflections;
   /** too small to matter in the water's reflection */
   private unreflected: (THREE.Object3D | undefined)[] = [];
-  /** never drawn to: it only tells compile() what for */
-  private offscreen = new THREE.WebGLRenderTarget(1, 1);
-  private depths = depthMaterials();
+  private scenery = new Scenery();
+  /** is everything there, and the scenery recorded? */
+  private built = false;
   detail: Detail;
 
   constructor(
@@ -235,11 +231,8 @@ export class World {
     const t = (this.look = LOOK[route.id][opts.theme]);
     const effects = opts.quality === 'ultra' ? t.effects : undefined;
     // they smooth the edges themselves; the page doing it as well would take several times its memory
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: !low && !effects, powerPreference: 'high-performance' });
-    // reading back each shader's errors holds up the page, and is only of use while working on them
-    this.renderer.debug.checkShaderErrors = import.meta.env.DEV;
-    // without effects to draw, ultra is the same as high
-    const withEffects = effects && canDrawEffects(this.renderer);
+    this.renderer = drawChanges(new THREE.WebGPURenderer({ canvas, antialias: !low && !effects, powerPreference: 'high-performance', forceWebGL: opts.oldGraphics }));
+    const withEffects = effects;
     this.detail = detailFor(opts.quality === 'ultra' && !withEffects ? 'high' : opts.quality);
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, this.detail.maxRatio));
     this.renderer.shadowMap.enabled = !low;
@@ -258,12 +251,19 @@ export class World {
     // it may not be wanted after all: React makes everything twice while developing, and throws the first away at once
     await breathe();
     if (stopped()) return false;
+    await this.start();
+    if (stopped()) return false;
     await inSlices(this.build((share, doing) => progress(share * BUILD_SHARE, doing)), stopped);
-    // the browser compiles them in the background; drawing with one that isn't ready would make everything wait for it
-    const { programs } = this;
-    while (!stopped() && !programs.every((p) => p.isReady())) await breathe(8);
     await this.lookRound(progress, stopped);
     return !stopped();
+  }
+
+  /** Get hold of the graphics card, before anything else. */
+  async start() {
+    await this.renderer.init();
+    // three.js would do it when it first draws, but the picture in the water is worked out before then
+    this.camera.coordinateSystem = this.renderer.coordinateSystem;
+    this.camera.updateProjectionMatrix();
   }
 
   /**
@@ -284,7 +284,9 @@ export class World {
 
   /** Wait for the graphics card to finish what it's been given, or frames would pile up. */
   private async drawn(stopped: () => boolean) {
-    const gl = this.renderer.getContext() as WebGL2RenderingContext;
+    const { device } = this.renderer.backend as { device?: GPUDevice };
+    if (device) return device.queue.onSubmittedWorkDone();
+    const gl = this.renderer.getContext() as unknown as WebGL2RenderingContext;
     const done = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
     gl.flush();
     do await breathe();
@@ -298,10 +300,6 @@ export class World {
     const low = opts.quality === 'low';
     const t = this.look;
     progress(0, 'Shaping the land');
-    if (this.effects) {
-      this.compile(this.effects.passes, true, null);
-      this.compile([this.effects.last], false, null);
-    }
     const g = yield* groundOf(route, low ? GRID_LOW_M : GRID_HIGH_M);
     this.terrain = g.terrain;
     this.plan = g.plan;
@@ -316,7 +314,7 @@ export class World {
     this.scene.fog = new THREE.Fog(t.fog, t.fogNear, t.fogFar);
     this.scene.add(new THREE.HemisphereLight(t.hemiSky, t.hemiGround, t.hemiI));
     // two shadow maps fitted to the view, a sharp one up close and a wide one beyond it, fading out at SHADOW_FAR_M
-    this.sun = new SunLight(t.sun, t.sunI);
+    this.sun = new Sun(t.sun, t.sunI);
     const sunDir = (this.sunDir = skyDir(t.sunAz, t.sunEl));
     this.sun.position.copy(sunDir);
     this.sun.castShadow = !low;
@@ -327,10 +325,8 @@ export class World {
     this.shadow.sharp = this.detail.quality === 'ultra';
     this.scene.add(this.sun);
     this.riderShadow = new RiderShadow(sunDir);
-    this.compile([new THREE.Mesh(new THREE.PlaneGeometry(), this.riderShadow.material)], true, null);
-    // from here on the lights are all there, as the shaders depend on how many there are
+    this.sun.dimmers = [...(this.sky.shadow ? [{ by: this.sky.shadow }] : []), { by: this.riderShadow, aside: true }];
     this.show(this.sky.mesh);
-    this.compile(this.sky.passes, true, null);
     yield;
 
     yield* this.buildTerrain();
@@ -410,6 +406,11 @@ export class World {
 
     this.reflections?.find(this.scene);
     this.unreflected = [this.meadow?.group, this.paint.mesh, this.marker];
+    this.scenery.take(this.scene, [this.rider.group, this.ghost.group, this.pacer.group, this.forest.group, this.crowd.group, this.sky.mesh, this.paint.mesh, this.marker, ...this.beacons], this.unreflected, { first: !low, mirrored: !!this.reflections?.mirrored });
+    this.far.add(this.scene);
+    this.built = true;
+    // three.js asks this before it draws from any camera
+    this.scene.onBeforeRender = (_r, _s, camera) => this.scenery.seenBy(camera, camera === this.camera ? 'view' : this.shadow.has(camera) ? 'sun' : 'mirror');
   }
 
   /** Put things in the scene, with all their materials need, and start on their shaders. */
@@ -417,35 +418,15 @@ export class World {
     for (const o of things) {
       slim(o);
       this.scene.add(o);
-      this.far.add(o);
+      if (this.built) this.far.add(o);
       this.crowd.take(o);
-      this.sky.shadow?.fallOn(o);
-      if (![this.rider?.group, this.ghost?.group, this.pacer?.group].includes(o as THREE.Group)) this.riderShadow.fallOn(o);
+      if ([this.rider?.group, this.ghost?.group, this.pacer?.group].includes(o as THREE.Group)) standAside(o);
       if (this.shadow.sharp) tellSharp(o, true);
       if (this.effects) {
         tagSmall(o, this.tags);
         setLights(o, true);
       }
     }
-    this.compile(things, !!this.effects);
-    if (!this.renderer.shadowMap.enabled) return;
-    // no fog lies over the shadows
-    const { fog } = this.scene;
-    this.scene.fog = null;
-    this.compile(things.flatMap((o) => shadowsOf(o, this.depths)), true);
-    this.scene.fog = fog;
-  }
-
-  /**
-   * Have the browser start on what `things` need to be drawn, `offscreen` or straight to the page, and `within` the
-   * scene's lights or on their own: the shaders differ.
-   */
-  private compile(things: THREE.Object3D[], offscreen: boolean, within: THREE.Scene | null = this.scene) {
-    const { renderer } = this;
-    const was = renderer.getRenderTarget();
-    if (offscreen) renderer.setRenderTarget(this.offscreen);
-    for (const o of things) renderer.compile(o, this.camera, within);
-    renderer.setRenderTarget(was);
   }
 
   /** world position `l` meters to the right of the road at distance d, `up` above the road surface */
@@ -996,7 +977,9 @@ export class World {
     if (q === was.quality) return;
     if (this.shadow.sharp && q !== 'ultra') {
       this.shadow.sharp = false;
-      tellSharp(this.scene, false);
+      this.sun.reshade();
+      for (const o of [this.scene, this.scenery.kept]) tellSharp(o, false);
+      this.scenery.recast();
     }
     this.sky.setQuality(q);
     this.renderer.shadowMap.enabled = q !== 'low';
@@ -1015,6 +998,7 @@ export class World {
       const m = o as THREE.Mesh;
       if (m.material) (Array.isArray(m.material) ? m.material : [m.material]).forEach((x) => (x.needsUpdate = true));
     });
+    this.scenery.again();
   }
 
   frame(dt: number, s: FrameState) {
@@ -1068,11 +1052,15 @@ export class World {
     this.ghostUpdate(dt, s);
     const pacing = this.pacerUpdate(dt, s);
     this.wind.update(this.time);
+    const smallest = (px: number) => ({ least: px * LEAVE_OUT_PX[this.detail.quality], lit: pixel * LEAVE_OUT_PX[this.detail.quality] });
+    // what's recorded holds on to the picture the water had
+    if (this.reflections?.fit(this.renderer)) this.scenery.again();
+    this.scenery.update(this.camera.position, { view: smallest(pixel), mirror: this.reflections?.mirrored ? smallest(pixelOf(this.reflections.tall(this.renderer))) : undefined });
     // everything is in its place now
     this.scene.updateMatrixWorld();
     this.sky.shadow?.draw(this.renderer, this.camera, this.time);
     this.riderShadow.draw(this.renderer, [1, pacing]);
-    this.reflections?.draw(this.renderer, this.scene, this.camera, { sky: this.sky, time: this.time, level, hide: this.unreflected, coarser: (tall) => leaveOut(pixelOf(tall)) });
+    this.reflections?.draw(this.renderer, this.scene, this.camera, { sky: this.sky, sun: this.sun, time: this.time, level, hide: this.unreflected, coarser: (tall) => leaveOut(pixelOf(tall)) });
     leaveOut(pixel);
     this.sky.draw(this.renderer, this.camera, this.time);
     if (this.effects) this.effects.draw(this.scene, this.camera, dt, riderPos);
@@ -1111,34 +1099,15 @@ export class World {
     return there;
   }
 
-  private get programs() {
-    return this.renderer.info.programs as unknown as Program[];
-  }
-
-  /** Shaders deleted while the browser is still compiling them make it complain, so those go once they're done. */
-  private finishCompiling() {
-    const late = this.programs.filter((p) => !p.isReady());
-    if (!late.length) return;
-    const done = (async () => {
-      while (!late.every((p) => p.isReady())) await breathe(50);
-    })();
-    for (const p of late) {
-      const destroy = p.destroy.bind(p);
-      p.destroy = () => void done.then(destroy);
-    }
-  }
-
   /** It may be only half built. */
   dispose() {
-    this.finishCompiling();
     this.effects?.dispose();
     this.far.dispose();
-    this.crowd.dispose();
+    this.scenery.dispose();
     this.sky?.dispose();
     this.reflections?.dispose();
     this.forest?.dispose();
     this.signs?.dispose();
-    for (const m of this.depths) m.dispose();
     this.sun?.dispose();
     this.riderShadow?.dispose();
     this.railway?.dispose();
@@ -1146,7 +1115,7 @@ export class World {
     this.pathStage?.dispose();
     this.lakeScene?.dispose();
     this.emberScene?.dispose();
-    this.scene.traverse((o) => {
+    const away = (o: THREE.Object3D) => {
       const m = o as THREE.Mesh;
       m.geometry?.dispose();
       // where each copy stands, and its color, aren't part of the shape
@@ -1154,9 +1123,9 @@ export class World {
       const mat = m.material as THREE.Material | THREE.Material[] | undefined;
       if (Array.isArray(mat)) mat.forEach((x) => x.dispose());
       else mat?.dispose();
-    });
-    // the next world uses the same canvas, and three.js expects to find it with nothing set
-    this.renderer.resetState();
+    };
+    this.scene.traverse(away);
+    this.scenery.kept.traverse(away);
     this.renderer.dispose();
   }
 }

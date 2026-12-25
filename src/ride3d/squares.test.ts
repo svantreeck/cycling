@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { bySquare, shadowEnd, View } from './squares';
 
 const ball = (x: number, y: number, z: number, r = 5) => new THREE.Sphere(new THREE.Vector3(x, y, z), r);

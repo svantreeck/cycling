@@ -1,5 +1,5 @@
 /** Outdoor furniture: tents, a camper van and picnic tables, café tables, and lamps. Each is drawn in the kit's current frame, on y = 0. */
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { BLOB, BOX, CYL12, CYL8, cyl, DOME, pick, shade, SLAB, type Col, type Kit } from './kit';
 import { face, fitted } from './walls';
 

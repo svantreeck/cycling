@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { asLight, setLights, shine, WINDOW } from './lights';
 
 it('brightens lights only, and puts them back exactly', () => {

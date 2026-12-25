@@ -2,7 +2,7 @@
  * The beach on the south shore, and the row of hotels and cafés across the road from it. Everything is placed by how
  * far `along` the road from the middle of the beach it is, and how far `out` right of it, toward the water.
  */
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { routeAt } from '../../game/routes';
 import { lit, SPAN_M, type Facing } from '../coverings';
 import { BLOB, BOX, CONE8, CYL8, Kit, LEAFY, pick, rng, SLAB, type Col } from '../kit';

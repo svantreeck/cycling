@@ -2,12 +2,14 @@
  * Hollowbrook's railway, built along the line rail.ts lays out: the track on its bed, brick viaducts with an iron
  * bridge over the road, a tunnel mouth at each end, and the steam train that runs on it (trainRun.ts says when).
  */
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { routeAt, type Route } from '../game/routes';
 import type { Facing } from './coverings';
 import type { Col } from './kit';
 import { trainNow, type Rail } from './rail';
+import { moves } from './scenery';
 import { Station } from './station';
+import { thick } from './sunShadow';
 import { Sweep } from './sweep';
 import { MOUND_FROM_M, MOUND_M, type Terrain } from './terrain';
 import { Train } from './train';
@@ -51,7 +53,6 @@ export class Railway {
   readonly group = new THREE.Group();
   private mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide });
   /** its faces are seen from both sides, so their shadows are cast from a little further back, or they'd speckle themselves */
-  private shade = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 3, polygonOffsetUnits: 8 });
   private run: TrainRun;
   private train: Train;
   private station: Station;
@@ -65,7 +66,7 @@ export class Railway {
     this.buildMouth(o.rail.mouths[0], -1);
     this.buildMouth(o.rail.mouths[1], 1);
     this.station = new Station(o);
-    this.group.add(this.train.group, this.station.group);
+    this.group.add(moves(this.train.group), this.station.group);
   }
 
   private add(t: Sweep, shadows = true, mat: THREE.Material = this.mat) {
@@ -74,7 +75,7 @@ export class Railway {
     m.traverse((x) => {
       x.receiveShadow = !this.o.low;
       x.castShadow = shadows && !this.o.low;
-      x.customDepthMaterial = this.shade;
+      thick(x);
     });
     this.group.add(m);
   }
@@ -283,7 +284,6 @@ export class Railway {
   }
 
   dispose() {
-    this.shade.dispose();
     this.station.dispose();
     trainNow.s = null;
   }

@@ -1,5 +1,5 @@
 /** Roofs for the buildings along the road: gables, a barn's bent roof, spires and lean-tos, in any covering. */
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { lit, SPAN_M, type Facing } from './coverings';
 import { cyl, PRISM, shade, SLAB, type Col, type Kit } from './kit';
 import { face, fitted } from './walls';

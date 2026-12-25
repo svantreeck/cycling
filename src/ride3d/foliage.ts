@@ -1,5 +1,5 @@
 /** Needles, leaves and bark over trees of every sort. */
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { lit, SPAN_M } from './coverings';
 import { LEAFY, type Col, type Kit, type Xf } from './kit';
 

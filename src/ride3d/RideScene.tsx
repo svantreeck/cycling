@@ -85,16 +85,12 @@ export default function RideScene({ routeId, active, onFail }: Props) {
     resize();
     const ro = new ResizeObserver(resize);
     ro.observe(canvas);
-    const lost = (e: Event) => {
-      e.preventDefault();
-      failRef.current();
-    };
-    canvas.addEventListener('webglcontextlost', lost);
+    // the graphics card can be taken away, by the phone or by a driver that restarts
+    w.renderer.onDeviceLost = () => !gone && failRef.current();
     w.load((share, doing) => !gone && setLoading({ share, doing, done: false }), () => gone).then((ready) => ready && setWorld(w), fail);
     return () => {
       gone = true;
       ro.disconnect();
-      canvas.removeEventListener('webglcontextlost', lost);
       setWorld(null);
       w.dispose();
     };
@@ -142,6 +138,7 @@ export default function RideScene({ routeId, active, onFail }: Props) {
       last = now;
       if (ride && riding) frameLog.add(ride.startedAt, gap);
       frameLog.detail = world.detail;
+      frameLog.by = (world.renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend ? 'WebGPU' : 'WebGL';
       riding = !idle;
       const ftp = s.run?.ftp ?? s.profile.ftp;
       const v = ride && !ride.paused ? (s.virtualKph ?? 0) / 3.6 : 0;

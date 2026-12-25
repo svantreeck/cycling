@@ -5,7 +5,7 @@
  * for the start line, ember with a mountain on top for climbs and hills, green and striped for sprints. What they say
  * comes from the route (`gatesFor`).
  */
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { climbStats, elevationAhead, routeAt, type Route } from '../game/routes';
 import { SEGMENT_KINDS, type Segment } from '../game/segments';
 import { BOARD, BOARD_Z, buildGate, covered, INK, MIDDLE, outline, slab, STONE_DARK, STYLE, TIMBER_DARK, WHITE, type GateKind } from './gates';

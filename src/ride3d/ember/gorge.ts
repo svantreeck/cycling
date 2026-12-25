@@ -1,9 +1,11 @@
 /** The gorge on the way up: a stone bridge high over a stream, with a waterfall at the head of it. */
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { BLOB, Kit, pick, rng } from '../kit';
 import { boulder } from '../rocks';
 import type { RoadBridges } from '../roadBridges';
+import { sliding } from '../shaders';
 import { Sweep } from '../sweep';
+import { shared } from '../tsl';
 import { waterMaterial, waterSurface } from '../water';
 import { FALL_HIGH_M, FALL_UP_M, STREAM_HALF_M } from './land';
 import type { EmberStage } from './stage';
@@ -75,7 +77,8 @@ export function buildGorge(stage: EmberStage, bridges: RoadBridges): (time: numb
     }
   });
   streaks.wrapS = streaks.wrapT = THREE.RepeatWrapping;
-  const curtain = fall.build(new THREE.MeshLambertMaterial({ vertexColors: true, map: streaks, flatShading: true, side: THREE.DoubleSide, emissive: dusk ? '#40304a' : '#3a5460' }))!;
+  const fallen = shared(new THREE.Vector2());
+  const curtain = fall.build(sliding(new THREE.MeshLambertMaterial({ vertexColors: true, map: streaks, flatShading: true, side: THREE.DoubleSide, emissive: dusk ? '#40304a' : '#3a5460' }), fallen))!;
   const v = curtain.geometry.getAttribute('position');
   const uv = Array.from({ length: v.count }, (_, i) => [ember.atGorge(v.getX(i), v.getZ(i)).along / 6, (v.getY(i) - top) / 16]);
   curtain.geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv.flat(), 2));
@@ -110,6 +113,6 @@ export function buildGorge(stage: EmberStage, bridges: RoadBridges): (time: numb
   stage.put(k.build(stage.closed));
 
   return (time) => {
-    streaks.offset.y = (time * FALLING) % 1;
+    fallen.value.y = (time * FALLING) % 1;
   };
 }

@@ -1,9 +1,8 @@
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { AVATAR_TIERS } from '../game/avatarTiers';
 import { defaultCosmetics, lookOf } from '../game/look';
 import { RiderModel } from './rider';
 import { MIDDLE_M, REACH_M, RiderShadow } from './riderShadow';
-import type { Shader } from './shaders';
 
 // pictures are painted on a canvas: one that takes any call will do here
 const pen: unknown = new Proxy(() => pen, { get: (_, k) => (k === Symbol.toPrimitive ? () => 0 : pen), set: () => true });
@@ -31,24 +30,16 @@ it.each(AVATAR_TIERS.map((t) => t.minLevel))('has room for the whole rider at le
   expect(far).toBeLessThan(REACH_M);
 });
 
-it("falls on what the sun lights, along with the clouds' shadows", () => {
-  const mesh = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshLambertMaterial());
-  new RiderShadow(sun).fallOn(mesh);
-  const sh = { uniforms: {}, vertexShader: '', fragmentShader: THREE.ShaderLib.lambert.fragmentShader } as Shader;
-  mesh.material.onBeforeCompile(sh, null as unknown as THREE.WebGLRenderer);
-  expect(sh.fragmentShader).toMatch(/float pastRider[^]*directLight\.color \*= pastRider/);
-});
-
 it('draws one shadow each for the rider and the pacer, side by side, and none for a pacer who is not there', () => {
   const shadow = new RiderShadow(sun);
   shadow.cast(new THREE.Group(), new THREE.Group());
   const slots: number[] = [];
-  let target: THREE.WebGLRenderTarget | null = null;
+  let target: THREE.RenderTarget | null = null;
   const renderer = {
     getRenderTarget: () => null,
-    setRenderTarget: (t: THREE.WebGLRenderTarget | null) => void (target = t),
+    setRenderTarget: (t: THREE.RenderTarget | null) => void (target = t),
     render: () => void slots.push(target!.viewport.x / target!.viewport.width),
-  } as unknown as THREE.WebGLRenderer;
+  } as unknown as THREE.WebGPURenderer;
   shadow.draw(renderer, [1, 0]);
   expect(slots).toEqual([0]);
   shadow.draw(renderer, [1, 0.5]);

@@ -1,0 +1,263 @@
+/**
+ * Scenery that stays where it is. Telling the graphics card to draw something takes a few steps each time, and a town has
+ * hundreds of things in it, drawn again for every shadow and reflection. So the land is split into cells, and the steps
+ * for everything in one are recorded once (three.js's BundleGroup) and played back every frame. A cell is recorded again
+ * only when what's to be drawn in it changes: how small a part of a house shows, or whether a thing is near enough at all.
+ */
+import * as THREE from 'three/webgpu';
+import { endFor, FIRST_M, solid, BIG, type Ends } from './farParts';
+
+/** the smallest cells are this big, and things too big for them go in bigger ones (m) */
+const CELL_M = 140;
+/** detail is recorded for this much nearer than it is, and again once that's this much nearer than it need be */
+const NEARER = 0.85;
+const FARTHER = 1.6;
+/** no more cells than this are recorded in a frame, unless you've been put somewhere else */
+const AT_ONCE = 3;
+const ELSEWHERE_M = 15;
+
+/** How small things may look before they're left out, as a size (m) for each meter off: most things, and lamps and lit windows. */
+export interface Smallest {
+  least: number;
+  lit: number;
+}
+
+interface Part {
+  mesh: THREE.Mesh;
+  /** the number of its corners to draw as recorded, and at most */
+  drawn: number;
+}
+interface Thing {
+  /** what it was made as, which isn't in the scene any more, and what that was in: those say if it's to be seen */
+  own: THREE.Mesh;
+  above: THREE.Object3D[];
+  ends?: Ends;
+  count: number;
+  scale: number;
+  ball: THREE.Sphere;
+  lit: boolean;
+  color: Part;
+  /** its largest parts, drawn before anything else, only for how far off they are (farParts.ts) */
+  first?: Part;
+  mirrored?: Part;
+}
+/** the same cell as the camera and the sun see it, what's drawn of it before anything else, and as the water does */
+const VIEWS = ['color', 'first', 'mirrored'] as const;
+type View = (typeof VIEWS)[number];
+
+class Cell {
+  readonly box = new THREE.Box3();
+  readonly things: Thing[] = [];
+  readonly groups = { color: new THREE.BundleGroup(), first: new THREE.BundleGroup(), mirrored: new THREE.BundleGroup() };
+  /** where the camera was when its detail was last looked at */
+  at?: THREE.Vector3;
+}
+
+const drawable = (o: THREE.Object3D): o is THREE.Mesh => {
+  const { isMesh, material } = o as THREE.Mesh;
+  return !!isMesh && !Array.isArray(material) && !material.transparent && !material.userData.lively;
+};
+
+/** The same mesh, but with its own say in how much of it is drawn. */
+function copyOf(own: THREE.Mesh, mat = own.material as THREE.Material, only?: string[]) {
+  const from = own.geometry;
+  const g = new THREE.BufferGeometry();
+  for (const [name, a] of Object.entries(from.attributes)) if (!only || only.includes(name)) g.setAttribute(name, a as THREE.BufferAttribute);
+  g.setIndex(from.index);
+  g.boundingSphere = from.boundingSphere;
+  const many = own as THREE.InstancedMesh;
+  const o = many.isInstancedMesh ? new THREE.InstancedMesh(g, mat, 0) : new THREE.Mesh(g, mat);
+  if (many.isInstancedMesh) Object.assign(o, { instanceMatrix: many.instanceMatrix, instanceColor: many.instanceColor, count: many.count });
+  o.matrixWorld.copy(own.matrixWorld);
+  o.matrixAutoUpdate = o.matrixWorldAutoUpdate = false;
+  Object.assign(o, { castShadow: own.castShadow, receiveShadow: own.receiveShadow, renderOrder: own.renderOrder, frustumCulled: false });
+  return o;
+}
+
+/** Mark something as moving: it isn't recorded, nor is anything in it. */
+export function moves<O extends THREE.Object3D>(o: O) {
+  o.userData.moves = true;
+  return o;
+}
+
+export class Scenery {
+  /** what's drawn */
+  readonly group = new THREE.Group();
+  /** what was in the scene before, whose materials and shapes are still in use */
+  readonly kept = new THREE.Group();
+  private cells = new Map<string, Cell>();
+  private from = new THREE.Vector3(Infinity, 0, 0);
+  private frustum = new THREE.Frustum();
+  private view = new THREE.Matrix4();
+  private depths = [THREE.FrontSide, THREE.BackSide, THREE.DoubleSide].map((side) => new THREE.MeshBasicMaterial({ colorWrite: false, fog: false, side, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 4 }));
+
+  constructor() {
+    // it's all in its place already
+    this.group.updateMatrixWorld = () => {};
+  }
+
+  /** Take everything that keeps still out of `scene`, but for what's in `moving`. What's in `unmirrored` doesn't show in the water. */
+  take(scene: THREE.Scene, moving: (THREE.Object3D | undefined)[], unmirrored: (THREE.Object3D | undefined)[], { first, mirrored }: { first: boolean; mirrored: boolean }) {
+    scene.updateMatrixWorld();
+    const found: { own: THREE.Mesh; above: THREE.Object3D[] }[] = [];
+    const look = (o: THREE.Object3D, above: THREE.Object3D[]) => {
+      if (moving.includes(o) || o.userData.moves) return;
+      if (drawable(o)) found.push({ own: o, above });
+      for (const c of o.children) look(c, [...above, o]);
+    };
+    for (const c of scene.children) look(c, []);
+    for (const { own, above } of found) {
+      const g = own.geometry;
+      const many = own as THREE.InstancedMesh;
+      if (many.isInstancedMesh && !many.boundingSphere) many.computeBoundingSphere();
+      if (!g.boundingSphere) g.computeBoundingSphere();
+      const ball = (many.isInstancedMesh ? many.boundingSphere! : g.boundingSphere!).clone().applyMatrix4(own.matrixWorld);
+      const cell = this.cellFor(ball);
+      const mat = own.material as THREE.MeshLambertMaterial;
+      const thing: Thing = {
+        own,
+        above,
+        ends: many.isInstancedMesh ? undefined : (own.userData.ends as Ends | undefined),
+        count: g.index?.count ?? g.getAttribute('position').count,
+        scale: own.matrixWorld.getMaxScaleOnAxis(),
+        ball,
+        lit: !!(mat as unknown as THREE.MeshBasicMaterial).isMeshBasicMaterial,
+        color: { mesh: copyOf(own), drawn: -1 },
+      };
+      if (first && thing.ends && solid(own)) thing.first = { mesh: copyOf(own, this.depths.find((d) => d.side === mat.side), ['position']), drawn: -1 };
+      if (thing.first) thing.first.mesh.castShadow = false;
+      if (mirrored && !mat.userData.water && ![own, ...above].some((o) => unmirrored.includes(o))) thing.mirrored = { mesh: copyOf(own), drawn: -1 };
+      for (const v of VIEWS) if (thing[v]) cell.groups[v].add(thing[v].mesh);
+      cell.things.push(thing);
+      cell.box.union(ball.getBoundingBox(new THREE.Box3()));
+    }
+    for (const { own } of found) {
+      // it may hold others that move
+      if (own.children.length) this.standIn(own);
+      own.removeFromParent();
+      this.kept.add(own);
+    }
+    for (const c of [...scene.children]) this.clear(c);
+    // what's drawn first goes before everything else
+    for (const v of ['first', 'color', 'mirrored'] as const) for (const c of this.cells.values()) if (c.groups[v].children.length) this.group.add(c.groups[v]);
+    scene.add(this.group);
+  }
+
+  /** Take out what has nothing to draw left in it, or it would still be looked through for every picture. Is there anything? */
+  private clear(o: THREE.Object3D): boolean {
+    const some = o.children.length ? [...o.children].map((c) => this.clear(c)).some((x) => x) : false;
+    const { isMesh, isLight, isLine, isPoints, isSprite } = o as unknown as Record<string, boolean | undefined>;
+    if (some || isMesh || isLight || isLine || isPoints || isSprite || o.userData.weebles) return true;
+    o.removeFromParent();
+    return false;
+  }
+
+  /** Put something empty in the place of a mesh with others in it. */
+  private standIn(own: THREE.Mesh) {
+    const o = new THREE.Group();
+    o.position.copy(own.position);
+    o.quaternion.copy(own.quaternion);
+    o.scale.copy(own.scale);
+    o.visible = own.visible;
+    o.add(...own.children);
+    own.parent!.add(o);
+  }
+
+  private cellFor({ center: { x, z }, radius }: THREE.Sphere) {
+    const size = CELL_M * 2 ** Math.max(0, Math.ceil(Math.log2((2 * radius) / CELL_M)));
+    const key = `${size} ${Math.floor(x / size)} ${Math.floor(z / size)}`;
+    const cell = this.cells.get(key) ?? new Cell();
+    this.cells.set(key, cell);
+    return cell;
+  }
+
+  /** Before each frame: see to it that what's near enough is drawn in enough detail, seen from `from`. */
+  update(from: THREE.Vector3, sizes: { view: Smallest; mirror?: Smallest }) {
+    let left = from.distanceTo(this.from) > ELSEWHERE_M ? Infinity : AT_ONCE;
+    this.from.copy(from);
+    for (const cell of this.cells.values()) {
+      const away = cell.box.distanceToPoint(from);
+      // the further off, the less it matters how far exactly
+      if (cell.at && cell.at.distanceTo(from) < 1 + away * 0.05) continue;
+      if (!left) break;
+      if (this.fit(cell, from, sizes)) left--;
+      (cell.at ??= new THREE.Vector3()).copy(from);
+    }
+  }
+
+  /** Record a cell again if it has to be. */
+  private fit(cell: Cell, from: THREE.Vector3, { view, mirror }: { view: Smallest; mirror?: Smallest }) {
+    const stale = { color: false, first: false, mirrored: false };
+    for (const t of cell.things) {
+      const seen = t.own.visible && t.above.every((o) => o.visible);
+      const away = Math.max(0, t.ball.center.distanceTo(from) - t.ball.radius);
+      /** how much of it to draw with nothing left out that's bigger than `least` for each meter off */
+      const upTo = (m: number, least: number) => (!seen ? 0 : t.ends ? (endFor(t.ends, (m * least) / t.scale) ?? t.count) : t.count);
+      const set = (which: View, much: (m: number) => number) => {
+        const part = t[which];
+        if (!part) return;
+        // enough, and not far too much
+        if (part.drawn >= much(away) && part.drawn <= much(away / FARTHER)) return;
+        const drawn = much(away * NEARER);
+        if (drawn === part.drawn) return;
+        part.drawn = drawn;
+        part.mesh.geometry.setDrawRange(0, drawn);
+        part.mesh.visible = drawn > 0;
+        stale[which] = true;
+      };
+      const least = (s: Smallest) => (t.lit ? s.lit : s.least);
+      set('color', (m) => upTo(m, least(view)));
+      // up close, whatever is as big as it would have to be a few meters away
+      set('first', (m) => (away < FIRST_M ? upTo(Math.max(m, 10), view.least * BIG) : 0));
+      if (mirror) set('mirrored', (m) => upTo(m, least(mirror)));
+    }
+    for (const v of VIEWS) if (stale[v]) cell.groups[v].needsUpdate = true;
+    return stale.color || stale.first || stale.mirrored;
+  }
+
+  /** Before anything is drawn from a camera: leave out the cells it doesn't see. */
+  seenBy(camera: THREE.Camera, as: 'view' | 'sun' | 'mirror') {
+    this.view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    this.frustum.setFromProjectionMatrix(this.view, camera.coordinateSystem);
+    for (const { box, groups } of this.cells.values()) {
+      const seen = this.frustum.intersectsBox(box);
+      groups.color.visible = seen && as !== 'mirror';
+      groups.first.visible = seen && as === 'view';
+      groups.mirrored.visible = seen && as === 'mirror';
+    }
+  }
+
+  /** Record it all again: something's changed about how it's drawn. */
+  again() {
+    for (const { groups } of this.cells.values()) for (const v of VIEWS) groups[v].needsUpdate = true;
+  }
+
+  /** Whether each thing casts a shadow may have changed. */
+  recast() {
+    for (const { things } of this.cells.values()) for (const t of things) t.color.mesh.castShadow = t.own.castShadow;
+    this.again();
+  }
+
+  /** For checking: what has moved after all, and so stands still where it shouldn't. */
+  astray() {
+    const out: THREE.Mesh[] = [];
+    for (const { things } of this.cells.values())
+      for (const { own, above, color } of things) {
+        const at = new THREE.Matrix4();
+        for (const o of [...above, own]) {
+          o.updateMatrix();
+          at.multiply(o.matrix);
+        }
+        const [a, b] = [at.elements, color.mesh.matrixWorld.elements];
+        if (a.some((x, i) => Math.abs(x - b[i]) > 0.002)) out.push(own);
+        else if ((own as THREE.InstancedMesh).isInstancedMesh && (own as THREE.InstancedMesh).count !== (color.mesh as THREE.InstancedMesh).count) out.push(own);
+      }
+    return out;
+  }
+
+  /** the materials and shapes in `kept` are the world's to throw away */
+  dispose() {
+    for (const d of this.depths) d.dispose();
+    for (const { things } of this.cells.values()) for (const t of things) for (const v of VIEWS) t[v]?.mesh.geometry.dispose();
+  }
+}

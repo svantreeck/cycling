@@ -1,5 +1,5 @@
 /** The land in squares, and which of them the camera can see: what stands in the others needn't be drawn. */
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 
 /** Things sorted by the square of land they stand on, `wide` across (m). */
 export function bySquare<T extends { x: number; z: number }>(things: T[], wide: number): T[][] {

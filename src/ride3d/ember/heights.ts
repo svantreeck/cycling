@@ -1,5 +1,5 @@
 /** Above the trees: stone huts, cairns, ibex on the rocks, and fences that hold the snow on the slope above the road. */
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { fromSwitchbacks, UPPER } from '../../game/emberLoop';
 import { ibex, type Beast } from '../animals';
 import { BOX, CYL8, Kit, pick, rng } from '../kit';

@@ -1,5 +1,5 @@
 /** The front of the ski lodge's middle gable: a wall of glass up to the roof, the big warm room behind it, and a balcony. */
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { lit } from '../coverings';
 import { BLOB, BOX, PRISM, shade, SLAB, type Col, type Kit } from '../kit';
 import type { Houses } from '../lake/houses';

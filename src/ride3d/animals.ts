@@ -1,5 +1,5 @@
 /** The cows, horses and deer beside the road, and the ibex up on the climb, standing or with their heads down to graze. */
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { BLOB, CONE4, CONE8, cyl, shade, type Col, type Kit, type Paint } from './kit';
 import { loft, v } from './riderParts';
 

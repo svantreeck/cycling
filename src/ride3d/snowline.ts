@@ -5,9 +5,11 @@
  * instead of following its squares. The heights match `bareness` and `snowiness` in looks.ts, which the trees, rocks
  * and roadside grass go by.
  */
-import * as THREE from 'three';
-import { COVER, coverUniform } from './groundCover';
+import * as THREE from 'three/webgpu';
+import { cover, driftAt, rockAt } from './groundCover';
 import { crisp } from './meadow';
+import { extend } from './shaders';
+import { attribute, diffuseColor, dot, float, floor, Fn, fract, If, max, mix, paint, positionGeometry, positionView, positionWorld, smoothstep, varying, vec2, vec3, type Val } from './tsl';
 
 /** heath and scree, crags, and snow, blue enough to look white in the warm light */
 export const BARE = '#8b8680';
@@ -15,35 +17,20 @@ const CRAG = '#77716c';
 export const SNOW = '#dde9ff';
 
 /** smooth noise, 0…1, and three sizes of it together, about -0.5…0.5; the smallest goes where it would only shimmer */
-const NOISE = /* glsl */ `
-float snowHash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
-float snowNoise(vec2 p) {
-  vec2 i = floor(p), f = fract(p);
-  f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(snowHash(i), snowHash(i + vec2(1, 0)), f.x), mix(snowHash(i + vec2(0, 1)), snowHash(i + vec2(1, 1)), f.x), f.y);
-}
-float ragged(vec2 p, float size, float away) {
-  float near = 1.0 - smoothstep(size * 6.0, size * 16.0, away);
-  return snowNoise(p / size) * 0.5 + snowNoise(p.yx / (size * 0.31) + 7.3) * 0.32 + mix(0.5, snowNoise(p / (size * 0.09) + 3.1), near) * 0.18 - 0.5;
-}`;
-
-/** the point's place in the world, for the noise */
-const WHERE = /* glsl */ `
-vec4 whereAt = vec4(transformed, 1.0);
-#ifdef USE_INSTANCING
-whereAt = instanceMatrix * whereAt;
-#endif
-vWhere = (modelMatrix * whereAt).xyz;`;
-
-function patch(mat: THREE.Material, key: string, uniforms: () => Record<string, THREE.IUniform>, vertex: [string, string], fragment: [string, string]) {
-  const base = mat.onBeforeCompile;
-  mat.onBeforeCompile = (sh, renderer) => {
-    base.call(mat, sh, renderer);
-    Object.assign(sh.uniforms, uniforms());
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\nvarying vec3 vWhere;\n${vertex[0]}`).replace('#include <begin_vertex>', `#include <begin_vertex>\n${WHERE}\n${vertex[1]}`);
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vWhere;\n${NOISE}\n${fragment[0]}`).replace('#include <color_fragment>', `#include <color_fragment>\n${fragment[1]}`);
-  };
-  mat.customProgramCacheKey = () => key;
+const hash = Fn(([p]: Val[]) => {
+  const q = fract(vec3(p.x, p.y, p.x).mul(0.1031)).toVar();
+  q.addAssign(dot(q, q.yzx.add(33.33)));
+  return fract(q.x.add(q.y).mul(q.z));
+});
+const noise = Fn(([p]: Val[]) => {
+  const i = floor(p).toVar();
+  const f = p.sub(i).toVar();
+  const u = f.mul(f).mul(f.mul(-2).add(3)).toVar();
+  return mix(mix(hash(i), hash(i.add(vec2(1, 0))), u.x), mix(hash(i.add(vec2(0, 1))), hash(i.add(vec2(1, 1))), u.x), u.y);
+});
+function ragged(p: Val, size: number, away: Val): Val {
+  const near = smoothstep(size * 6, size * 16, away).oneMinus();
+  return noise(p.div(size)).mul(0.5).add(noise(p.yx.div(size * 0.31).add(7.3)).mul(0.32)).add(mix(0.5, noise(p.div(size * 0.09).add(3.1)), near).mul(0.18)).sub(0.5);
 }
 
 /**
@@ -52,50 +39,41 @@ function patch(mat: THREE.Material, key: string, uniforms: () => Record<string, 
  */
 export function mountainside<M extends THREE.Material>(mat: M, minY: number, maxY: number): M {
   if (mat.vertexColors) crisp(mat);
-  const color = (c: string) => ({ value: new THREE.Color(c) });
-  patch(
-    mat,
-    'mountainside',
-    () => ({ ...coverUniform(), uLowY: { value: minY }, uSpanY: { value: maxY - minY }, uBare: color(BARE), uCrag: color(CRAG), uSnow: color(SNOW) }),
-    ['attribute float steep;\nvarying float vSteep;', 'vSteep = steep;'],
-    [
-      `varying float vSteep;\nuniform float uLowY;\nuniform float uSpanY;\nuniform vec3 uBare;\nuniform vec3 uCrag;\nuniform vec3 uSnow;\n${COVER}`,
-      /* glsl */ `
-float up = (vWhere.y - uLowY) / uSpanY;
-if (up > 0.35) {
-  float away = length(vViewPosition);
-  float wob = ragged(vWhere.xz, 70.0, away);
-  float wob2 = ragged(vWhere.zx + 311.0, 38.0, away);
-  // heath creeps into the grass in patches, and thickens, with stones lying in it
-  vec4 grit = texture2D(uCover, vWhere.xz / 4.3);
-  diffuseColor.rgb = mix(diffuseColor.rgb, uBare * (0.94 + 0.3 * wob2) * (1.0 + 0.75 * (grit.b - 0.5) + 0.45 * (grit.g - 0.5)), 0.86 * smoothstep(0.49, 0.68, up + wob * 0.3));
-  float crag = smoothstep(0.56, 0.68, vSteep + wob2 * 0.7) * smoothstep(0.56, 0.84, up);
-  diffuseColor.rgb = mix(diffuseColor.rgb, uCrag * (0.95 + 0.4 * wob) * rockAt(vWhere), crag);
-  // crisper close by, where a soft edge would look out of focus
-  float soft = mix(0.004, 0.02, smoothstep(20.0, 500.0, away));
-  // snow lies in the hollows first, with a clean edge, and only thinly on the crags
-  float lies = smoothstep(0.8 - soft, 0.8 + soft, up + wob * 0.24 + wob2 * 0.08 - 0.3 * max(0.0, vSteep - 0.3) * (1.0 - smoothstep(1.2, 1.8, up)));
-  // the ripples in it are bright on the side the light comes from, and blue on the other
-  float drift = driftAt(vWhere.xz);
-  vec3 snow = uSnow * (1.0 + 0.55 * max(0.0, drift) - vec3(1.5, 1.15, 0.6) * max(0.0, -drift)) * (0.985 + 0.03 * grit.r);
-  diffuseColor.rgb = mix(diffuseColor.rgb, snow, lies * (1.0 - 0.8 * crag * (1.0 - smoothstep(1.15, 1.75, up + wob * 1.6))) * 0.97);
-}`,
-    ],
-  );
-  return mat;
+  return extend(mat, 'mountainside', {
+    colored() {
+      const at = positionWorld;
+      const steep = varying(attribute('steep', 'float'));
+      const up = at.y.sub(minY).div(maxY - minY).toVar();
+      If(up.greaterThan(0.35), () => {
+        const away = positionView.length().toVar();
+        const wob = ragged(at.xz, 70, away).toVar();
+        const wob2 = ragged(at.zx.add(311), 38, away).toVar();
+        const lay = (color: Val, much: Val) => diffuseColor.rgb.assign(mix(diffuseColor.rgb, color, much));
+        // heath creeps into the grass in patches, and thickens, with stones lying in it
+        const grit = cover(at.xz.div(4.3)).toVar();
+        lay(paint(BARE).mul(wob2.mul(0.3).add(0.94)).mul(grit.b.sub(0.5).mul(0.75).add(grit.g.sub(0.5).mul(0.45)).add(1)), smoothstep(0.49, 0.68, up.add(wob.mul(0.3))).mul(0.86));
+        const crag = smoothstep(0.56, 0.68, steep.add(wob2.mul(0.7))).mul(smoothstep(0.56, 0.84, up)).toVar();
+        lay(paint(CRAG).mul(wob.mul(0.4).add(0.95)).mul(rockAt(at)), crag);
+        // crisper close by, where a soft edge would look out of focus
+        const soft = mix(0.004, 0.02, smoothstep(20, 500, away)).toVar();
+        // snow lies in the hollows first, with a clean edge, and only thinly on the crags
+        const lies = smoothstep(soft.oneMinus().sub(0.2), soft.add(0.8), up.add(wob.mul(0.24)).add(wob2.mul(0.08)).sub(max(0, steep.sub(0.3)).mul(0.3).mul(smoothstep(1.2, 1.8, up).oneMinus())));
+        // the ripples in it are bright on the side the light comes from, and blue on the other
+        const drift = driftAt(at.xz).toVar();
+        const snow = paint(SNOW).mul(max(0, drift).mul(0.55).add(1).sub(vec3(1.5, 1.15, 0.6).mul(max(0, drift.negate())))).mul(grit.r.mul(0.03).add(0.985));
+        lay(snow, lies.mul(crag.mul(0.8).mul(smoothstep(1.15, 1.75, up.add(wob.mul(1.6))).oneMinus()).oneMinus()).mul(0.97));
+      });
+    },
+  });
 }
 
 /** A far mountain, modeled 1 high, whose top `snow` of it is white, with tongues of snow running down from there. */
 export function snowcapped<M extends THREE.Material>(mat: M, snow: number, white: string): M {
-  patch(
-    mat,
-    'snowcapped',
-    () => ({ uFrom: { value: 1 - snow }, uSnow: { value: new THREE.Color(white) } }),
-    ['varying float vTall;', 'vTall = position.y;'],
-    [
-      'varying float vTall;\nuniform float uFrom;\nuniform vec3 uSnow;',
-      'float lies = smoothstep(-0.02, 0.02, vTall - uFrom + ragged(vWhere.xz, 130.0, 0.0) * 0.42);\ndiffuseColor.rgb = mix(diffuseColor.rgb, uSnow, lies);',
-    ],
-  );
-  return mat;
+  return extend(mat, `snowcapped ${snow} ${white}`, {
+    colored() {
+      const tall = varying(positionGeometry.y);
+      const lies = smoothstep(-0.02, 0.02, tall.sub(1 - snow).add(ragged(positionWorld.xz, 130, float(0)).mul(0.42)));
+      diffuseColor.rgb.assign(mix(diffuseColor.rgb, paint(white), lies));
+    },
+  });
 }

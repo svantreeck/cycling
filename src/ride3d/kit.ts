@@ -1,5 +1,5 @@
 /** What the landmarks and the railway are built from: unit shapes, and a kit that merges colored parts into one mesh. */
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { coveringFor, type Covering } from './coverings';
 import { largestFirst } from './farParts';

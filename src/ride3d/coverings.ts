@@ -3,8 +3,9 @@
  * that it takes on the color of what it's on. Tiles and stones are larger than life, like the buildings, to read from
  * the road.
  */
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { extend } from './shaders';
+import { length, materialReference, mix, positionView, smoothstep, texture, uv, vec3, vec4 } from './tsl';
 
 export type Covering = 'clay' | 'slate' | 'asphalt' | 'shake' | 'thatch' | 'metal' | 'stone' | 'brick' | 'plaster' | 'planks' | 'setts' | 'flags' | 'snow' | 'needles' | 'leaves' | 'bark' | 'timber' | 'rock';
 /** a covering in a color */
@@ -492,19 +493,13 @@ function picture(of: Covering) {
 
 /** how far off leaves begin to blend into the plain color of the tree, and where they're gone (m): small and thick as they are, they'd turn to speckles */
 const LEAVES_FADE_M = [10, 100];
-const MULTIPLY = 'diffuseColor *= sampledDiffuseColor;';
 /** a material with a covering's picture on it */
 function pictured(of: Covering, how: THREE.MeshLambertMaterialParameters) {
   const mat = new THREE.MeshLambertMaterial({ map: picture(of), flatShading: true, ...how });
   if (of !== 'leaves') return mat;
-  const [from, to] = LEAVES_FADE_M.map((m) => m.toFixed(1));
-  const plain = (1 / LIFT.leaves!).toFixed(4);
-  return extend(mat, 'leaves fade', (sh) => {
-    sh.fragmentShader = sh.fragmentShader.replace(
-      '#include <map_fragment>',
-      THREE.ShaderChunk.map_fragment.replace(MULTIPLY, `sampledDiffuseColor.rgb = mix( sampledDiffuseColor.rgb, vec3( ${plain} ), smoothstep( ${from}, ${to}, length( vViewPosition ) ) );\n\t${MULTIPLY}`),
-    );
-  });
+  const plain = vec3(1 / LIFT.leaves!);
+  const leaf = mix(texture(picture(of), uv()).rgb, plain, smoothstep(LEAVES_FADE_M[0], LEAVES_FADE_M[1], length(positionView)));
+  return Object.assign(extend(mat, 'leaves fade', {}), { colorNode: vec4(materialReference('color', 'color').rgb.mul(leaf), 1) });
 }
 
 /** a material of its own with a covering's picture on it, over the colors a thing already has */

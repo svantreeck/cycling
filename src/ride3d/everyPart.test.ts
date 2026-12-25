@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { defaultCosmetics, lookOf, SLOTS, type Option, type Slot } from '../game/look';
 import { RiderModel } from './rider';
 import { MIDDLE_M, REACH_M } from './riderShadow';

@@ -1,5 +1,5 @@
 /** The egg that people (weeble.ts) and their clothes (outfits.ts) are made from: one unit tall, on y = 0. */
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 
 /** how far out everyone's widest part reaches, of their height: no wider than the rider's bars */
 export const WIDE = 0.25;

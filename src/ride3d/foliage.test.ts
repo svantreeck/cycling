@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { SPAN_M } from './coverings';
 import { downhill } from './foliage';
 

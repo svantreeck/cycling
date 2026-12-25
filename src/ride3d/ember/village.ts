@@ -1,5 +1,5 @@
 /** The ski village at the top of Emberpeak: a lodge with a terrace, timber chalets, a tree with lights on, and people out in the snow. */
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { EMBER_AT } from '../../game/emberLoop';
 import { routeAt } from '../../game/routes';
 import { Houses } from '../lake/houses';

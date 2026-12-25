@@ -1,3 +1,4 @@
+import './fastArrays';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { keepAddress } from './address';

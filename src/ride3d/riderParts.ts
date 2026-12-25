@@ -1,5 +1,5 @@
 /** What the rider and bike are built from: rounded shapes made of rings, and a batch that merges parts by material. */
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 const X = new THREE.Vector3(1, 0, 0);
@@ -159,6 +159,46 @@ export class Batch {
     this.parts.clear();
     return parent;
   }
+}
+
+/** Nothing about how it's drawn but its color, whether it shines by itself, and whether its faces show. */
+const plain = (o: THREE.Object3D): o is THREE.Mesh<THREE.BufferGeometry, THREE.MeshLambertMaterial> => {
+  const { material: m, geometry: g } = o as THREE.Mesh<THREE.BufferGeometry, THREE.MeshLambertMaterial>;
+  if (!m?.isMeshLambertMaterial || m.map || m.vertexColors || m.side !== THREE.FrontSide || Object.keys(m.userData).length) return false;
+  o.updateMatrix();
+  return !g.index && !o.children.length && o.matrix.equals(STILL);
+};
+const STILL = new THREE.Matrix4();
+
+/**
+ * Merge the plain meshes that move together, by giving their shapes the colors of their materials: a rider is dozens
+ * of them, and each has to be drawn by itself, again for their shadow. Do it once the materials have their last colors.
+ */
+export function fuse(root: THREE.Object3D) {
+  const mats = new Map<string, THREE.MeshLambertMaterial>();
+  const old = new Set<THREE.Material>();
+  const nodes: THREE.Object3D[] = [];
+  root.traverse((o) => void nodes.push(o));
+  for (const node of nodes) {
+    const alike = new Map<THREE.Material, THREE.BufferGeometry[]>();
+    for (const o of node.children.filter(plain)) {
+      const { emissive, color, flatShading, transparent, opacity } = o.material;
+      const key = `${emissive.getHexString()} ${transparent} ${opacity}`;
+      const mat = mats.get(key) ?? new THREE.MeshLambertMaterial({ emissive, transparent, opacity, vertexColors: true });
+      mats.set(key, mat);
+      const g = new THREE.BufferGeometry().setAttribute('position', o.geometry.getAttribute('position'));
+      // flat faces have normals of their own, so that they can go with the smooth ones
+      if (flatShading) g.computeVertexNormals();
+      else g.setAttribute('normal', o.geometry.getAttribute('normal'));
+      const n = g.getAttribute('position').count;
+      g.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: n * 3 }, (_, i) => [color.r, color.g, color.b][i % 3]), 3));
+      alike.set(mat, [...(alike.get(mat) ?? []), g]);
+      old.add(o.material);
+      o.removeFromParent();
+    }
+    for (const [mat, geos] of alike) node.add(new THREE.Mesh(mergeGeometries(geos), mat));
+  }
+  for (const m of old) m.dispose();
 }
 
 /** Free the shapes, materials and pictures of a thing that's no longer drawn. */

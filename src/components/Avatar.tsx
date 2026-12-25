@@ -26,7 +26,7 @@ function RiderPortrait({ look, idleSpin = false, turnable = false, inRoom = fals
   const fail = useRef(onFail);
   /** how far they've been turned (radians), kept while they change clothes */
   const turn = useRef(0);
-  const shown = useRef<{ turn: number; draw(dt: number, cadence: number, kph: number): void } | null>(null);
+  const shown = useRef<{ turn: number; draw(dt: number, cadence: number, kph: number): Promise<void> } | null>(null);
   // looks are often made fresh for each render
   const key = JSON.stringify(look);
   fail.current = onFail;
@@ -36,20 +36,21 @@ function RiderPortrait({ look, idleSpin = false, turnable = false, inRoom = fals
     let stop = () => {};
     let gone = false;
     import('../ride3d/portrait')
-      .then(({ Portrait }) => {
+      .then(async ({ Portrait }) => {
         if (gone || !ref.current) return;
         const portrait = new Portrait(ref.current, { look, mood, inRoom });
         shown.current = portrait;
         portrait.turn = turn.current;
         stop = () => portrait.dispose();
-        portrait.draw(0, 0, 0);
+        await portrait.draw(0, 0, 0);
+        if (gone) return;
         setReady(true);
         if (!idleSpin || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
         let last = performance.now();
         const loop = (now: number) => {
           raf = requestAnimationFrame(loop);
           if (now - last < FRAME_MS) return;
-          portrait.draw(Math.min(0.1, (now - last) / 1000), IDLE.cadence, IDLE.kph);
+          void portrait.draw(Math.min(0.1, (now - last) / 1000), IDLE.cadence, IDLE.kph);
           last = now;
         };
         raf = requestAnimationFrame(loop);
@@ -67,7 +68,7 @@ function RiderPortrait({ look, idleSpin = false, turnable = false, inRoom = fals
     turn.current += angle;
     if (!shown.current) return;
     shown.current.turn = turn.current;
-    shown.current.draw(0, 0, 0);
+    void shown.current.draw(0, 0, 0);
   };
   const turning = turnable && {
     tabIndex: 0,

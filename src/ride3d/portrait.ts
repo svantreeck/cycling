@@ -1,14 +1,15 @@
 /**
  * The 3D rider as a small picture on a clear background, for the menus and popups.
  *
- * One WebGL renderer draws every portrait and each is copied onto its own plain canvas: browsers allow only a few
- * WebGL canvases at once, and the title gallery alone has seven.
+ * One renderer draws every portrait and each is copied onto its own plain canvas, or each would hold on to the graphics
+ * card by itself, and the title gallery alone has seven.
  */
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import type { Look, Slot } from '../game/look';
 import type { Mood } from '../components/FlatAvatar';
 import { RiderModel } from './rider';
 import { disposeTree } from './riderParts';
+import { drawChanges } from './shaders';
 import { workshop } from './workshop';
 
 /** how far the head hangs, by how fresh the rider is (radians) */
@@ -27,7 +28,10 @@ const STILL_CRANK = Math.PI * 0.42;
 const RUSH_MPS = 4;
 
 class Studio {
-  readonly renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
+  readonly renderer = drawChanges(new THREE.WebGPURenderer({ alpha: true, antialias: true }));
+  /** what's still to be drawn, by the canvas it's for */
+  private waiting = new Map<HTMLCanvasElement, { shoot: () => void; done: Promise<void>; finish: () => void }>();
+  private busy = false;
   readonly scene = new THREE.Scene();
   private floor = contactShadow();
   /** made when it's first needed */
@@ -44,6 +48,43 @@ class Studio {
     const rim = new THREE.DirectionalLight('#b9c8ff', 1.5);
     rim.position.set(3, 3, -5);
     this.scene.add(new THREE.HemisphereLight('#e6e9ff', '#6b5a78', 1.3), key, rim, this.floor);
+  }
+
+  /**
+   * Have a picture for a canvas drawn, in place of any still waiting for it. One at each refresh of the screen: some
+   * browsers copy only the first that's drawn in one. Resolves once it's there, and throws if there's no 3D after all.
+   */
+  async shootLater(to: HTMLCanvasElement, shoot: () => void) {
+    const was = this.waiting.get(to);
+    if (was) {
+      was.shoot = shoot;
+      return was.done;
+    }
+    let finish = () => {};
+    const done = new Promise<void>((yes) => (finish = yes));
+    this.waiting.set(to, { shoot, done, finish });
+    await this.renderer.init();
+    void this.work();
+    return done;
+  }
+
+  forget(to: HTMLCanvasElement) {
+    this.waiting.get(to)?.finish();
+    this.waiting.delete(to);
+  }
+
+  private async work() {
+    if (this.busy) return;
+    this.busy = true;
+    while (this.waiting.size) {
+      await new Promise(requestAnimationFrame);
+      const [next] = this.waiting;
+      if (!next) break;
+      this.waiting.delete(next[0]);
+      next[1].shoot();
+      next[1].finish();
+    }
+    this.busy = false;
   }
 
   /** Draw one rider, `w` × `h` pixels, onto a canvas of that size: `half` the height in view (m), round `at`. `inRoom` puts them in the workshop. */
@@ -67,8 +108,7 @@ class Studio {
     this.scene.remove(rider);
     if (inRoom) this.scene.remove(this.room!);
     to.clearRect(0, 0, w, h);
-    // the viewport starts at the bottom left
-    to.drawImage(this.renderer.domElement, 0, this.renderer.domElement.height - h, w, h, 0, 0, w, h);
+    to.drawImage(this.renderer.domElement, 0, 0, w, h, 0, 0, w, h);
   }
 }
 
@@ -128,14 +168,15 @@ const CLOSEUPS: Record<Slot, Closeup> = {
 };
 
 /** Draw a close-up of one part of a look, once. */
-export function drawPart(canvas: HTMLCanvasElement, look: Look, slot: Slot) {
+export async function drawPart(canvas: HTMLCanvasElement, look: Look, slot: Slot) {
   studio ??= new Studio();
   const { spot, at, half = halfFor(look), turn = 0, bike } = CLOSEUPS[slot];
   const rider = new RiderModel(look);
   rider.update(2, (STILL_CRANK / (Math.PI * 4)) * 60, 0, RUSH_MPS);
   if (bike) rider.dismount();
   const to = spot ? rider.spot(spot) : at ? new THREE.Vector3(...at) : LOOK_AT.clone();
-  studio.shoot(rider.group, turn, half, canvas.getContext('2d')!, canvas.width, canvas.height, { at: spot || at ? to.applyAxisAngle(new THREE.Vector3(0, 1, 0), turn) : to });
+  if (spot || at) to.applyAxisAngle(new THREE.Vector3(0, 1, 0), turn);
+  await studio.shootLater(canvas, () => studio!.shoot(rider.group, turn, half, canvas.getContext('2d')!, canvas.width, canvas.height, { at: to }));
   disposeTree(rider.group);
 }
 
@@ -147,7 +188,6 @@ export class Portrait {
   /** how far the rider is turned from the usual view (radians) */
   turn = 0;
 
-  /** Throws if there's no WebGL after all. */
   constructor(
     private canvas: HTMLCanvasElement,
     { look, mood, inRoom = false }: { look: Look; mood: Mood; inRoom?: boolean },
@@ -162,13 +202,14 @@ export class Portrait {
     this.rider.update(2, (STILL_CRANK / (Math.PI * 4)) * 60, 0, RUSH_MPS);
   }
 
-  /** `dt` seconds on, at a cadence (rpm) and a speed (km/h) */
+  /** `dt` seconds on, at a cadence (rpm) and a speed (km/h). Resolves once it's drawn; throws if there's no 3D after all. */
   draw(dt: number, cadence: number, kph: number) {
     this.rider.update(dt, cadence, kph / 3.6, RUSH_MPS);
-    studio!.shoot(this.rider.group, this.turn, this.half, this.to, this.canvas.width, this.canvas.height, { inRoom: this.inRoom });
+    return studio!.shootLater(this.canvas, () => studio!.shoot(this.rider.group, this.turn, this.half, this.to, this.canvas.width, this.canvas.height, { inRoom: this.inRoom }));
   }
 
   dispose() {
+    studio?.forget(this.canvas);
     disposeTree(this.rider.group);
   }
 }

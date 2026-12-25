@@ -1,90 +1,116 @@
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { asphalt, wornPaint } from './asphalt';
-import { CloudShadow } from './cloudShadow';
 import { clad } from './coverings';
 import { lively, small, tagSmall } from './effects';
 import { LOOK } from './looks';
 import { Reflections } from './reflections';
-import { extend, type Shader } from './shaders';
+import { RiderShadow } from './riderShadow';
+import { extend, sliding, standAside } from './shaders';
+import { Sun } from './sunShadow';
+import { diffuseColor, shared } from './tsl';
 import { waterMaterial } from './water';
 import { Wind } from './wind';
+import { written } from './written';
 
-/** a material's shader, as three.js would hand it over and get it back */
-function shaderOf(mat: THREE.Material, lib: { vertexShader: string; fragmentShader: string }) {
-  const sh = { uniforms: {}, vertexShader: lib.vertexShader, fragmentShader: lib.fragmentShader } as Shader;
-  mat.onBeforeCompile(sh, null as unknown as THREE.WebGLRenderer);
-  return sh;
-}
+const pictures = (code: string) => code.match(/texture_(depth_)?2d\b/g)?.length ?? 0;
 
-it('changes a shader on top of earlier changes, and can leave one out again', () => {
+it('changes a shader on top of earlier changes, the last first, and can leave one out again', async () => {
   const live = { on: true };
-  const mat = new THREE.MeshLambertMaterial();
-  const plain = mat.customProgramCacheKey();
-  extend(mat, 'one', (sh) => (sh.vertexShader += ' one'));
-  extend(mat, 'two', (sh) => (sh.vertexShader += ' two'), live);
-  const both = mat.customProgramCacheKey();
-  expect(shaderOf(mat, { vertexShader: 'v', fragmentShader: 'f' }).vertexShader).toBe('v one two');
+  const by = (n: number) => ({ colored: () => diffuseColor.rgb.mulAssign(n) });
+  const make = () => extend(extend(new THREE.MeshLambertMaterial(), 'one', by(0.111)), 'two', by(0.222), live);
+  const [plain, both] = [new THREE.MeshLambertMaterial().customProgramCacheKey(), make()];
+  const { fragment } = await written(both);
+  expect(fragment.indexOf('0.222')).toBeGreaterThan(-1);
+  expect(fragment.indexOf('0.222')).toBeLessThan(fragment.indexOf('0.111'));
+  const key = both.customProgramCacheKey();
   live.on = false;
-  expect(shaderOf(mat, { vertexShader: 'v', fragmentShader: 'f' }).vertexShader).toBe('v one');
+  const one = (await written(make())).fragment;
+  expect(one).toContain('0.111');
+  expect(one).not.toContain('0.222');
   // three.js would mix up the shaders of materials with the same key
-  expect(new Set([plain, both, mat.customProgramCacheKey()]).size).toBe(3);
+  expect(new Set([plain, key, both.customProgramCacheKey()]).size).toBe(3);
 });
 
-// these are written into three.js's own shaders, whose text may change when it's updated
-describe('what we add to the shaders of three.js', () => {
-  it('has a place for the shadows of the clouds', () => {
-    const shadow = new CloudShadow({ glsl: '', uniforms: {}, base: 700, thick: 600 }, new THREE.Vector3(0, 0.5, 0.86));
+it('reads colors packed into 4 bytes, and as they are where the fourth says how much shows', async () => {
+  const squared = /color\.xyz \* \w*\.?color\.xyz/;
+  const drawn = async (mat: THREE.Material, n: number) => Object.values(await written(mat, { says: { color: n } })).join();
+  expect(await drawn(new THREE.MeshLambertMaterial({ vertexColors: true }), 4)).toMatch(squared);
+  expect(await drawn(new THREE.MeshLambertMaterial({ vertexColors: true }), 3)).not.toMatch(squared);
+  const paint = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true });
+  paint.userData.trueAlpha = true;
+  expect(await drawn(paint, 4)).not.toMatch(squared);
+});
+
+it("has the riders' shadows dim the sun, but not on the riders themselves", async () => {
+  const lit = async (dimmers: Sun['dimmers'], aside = false) => {
+    const sun = new Sun('#fff', 2);
+    sun.dimmers = dimmers;
     const mesh = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshLambertMaterial());
-    shadow.fallOn(mesh);
-    // once is enough
-    const key = mesh.material.customProgramCacheKey();
-    shadow.fallOn(mesh);
-    expect(mesh.material.customProgramCacheKey()).toBe(key);
-    expect(shaderOf(mesh.material, THREE.ShaderLib.lambert).fragmentShader).toMatch(/float sunThrough[^]*directLight\.color \*= sunThrough/);
-  });
+    if (aside) standAside(mesh);
+    return pictures((await written(mesh.material, { light: sun })).fragment);
+  };
+  const to = new THREE.Vector3(0.1, 0.5, 0.86).normalize();
+  const rider = { by: new RiderShadow(to), aside: true };
+  const plain = await lit([]);
+  expect(await lit([rider])).toBeGreaterThan(plain);
+  expect(await lit([rider], true)).toBe(plain);
+});
 
-  it('has a place for the wind, in the shadows of the trees too', () => {
-    const wind = new Wind();
-    expect(shaderOf(wind.tree(new THREE.MeshLambertMaterial()), THREE.ShaderLib.lambert).vertexShader).toMatch(/vec2 breeze[^]*breeze\( instanceMatrix/);
-    expect(shaderOf(wind.tree(new THREE.MeshDepthMaterial()), THREE.ShaderLib.depth).vertexShader).toMatch(/vec2 breeze[^]*breeze\( instanceMatrix/);
-  });
+it('bends trees and grass in the wind, each copy where it stands', async () => {
+  const wind = new Wind();
+  for (const mat of [wind.tree(new THREE.MeshLambertMaterial()), wind.grass(new THREE.MeshLambertMaterial())]) {
+    const { vertex } = await written(mat, { many: true });
+    expect(vertex).toMatch(/-0\.94\b[^]*positionLocal/);
+  }
+  expect((await written(new THREE.MeshLambertMaterial(), { many: true })).vertex).not.toMatch(/-0\.94\b/);
+});
 
-  it('has a place for leaves to blend into the tree far off, but not needles', () => {
-    vi.stubGlobal('document', { createElement: () => ({ getContext: () => new Proxy({}, { get: () => () => {}, set: () => true }) }) });
-    const drawn = (of: 'leaves' | 'needles') => shaderOf(clad(of), THREE.ShaderLib.lambert).fragmentShader;
-    expect(drawn('leaves')).toMatch(/sampledDiffuseColor\.rgb = mix\([^]*vViewPosition[^]*diffuseColor \*= sampledDiffuseColor/);
-    expect(drawn('needles')).toBe(THREE.ShaderLib.lambert.fragmentShader);
-    vi.unstubAllGlobals();
-  });
+it('blends leaves into the tree far off, but not needles', async () => {
+  const pen = new Proxy({}, { get: () => () => {}, set: () => true });
+  vi.stubGlobal('document', { createElement: () => ({ getContext: () => pen }) });
+  const [leaves, needles] = [clad('leaves'), clad('needles')];
+  vi.unstubAllGlobals();
+  const says = { color: 3 };
+  expect((await written(leaves, { says })).fragment).toContain('smoothstep( 10.0, 100.0');
+  expect((await written(needles, { says })).fragment).not.toContain('smoothstep( 10.0, 100.0');
+});
 
-  it('has a place for the surface of the road, and for wear on its paint', () => {
-    const image = (_x: number, _y: number, w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) });
-    vi.stubGlobal('document', { createElement: () => ({ getContext: () => new Proxy({}, { get: (_, k) => (k === 'getImageData' ? image : () => {}), set: () => true }) }) });
-    const road = shaderOf(asphalt(new THREE.MeshLambertMaterial(), 3.5, '#998877'), THREE.ShaderLib.lambert);
-    expect(road.vertexShader).toMatch(/attribute vec2 lay;[^]*vLay = lay;/);
-    expect(road.fragmentShader).toMatch(/uniform sampler2D uCover;[^]*diffuseColor\.rgb \*= light;/);
-    const paint = shaderOf(wornPaint(new THREE.MeshBasicMaterial()), THREE.ShaderLib.basic);
-    expect(paint.vertexShader).toMatch(/vRoad = \(/);
-    expect(paint.fragmentShader).toMatch(/diffuseColor\.rgb \*= 1\.0 - 0\.5/);
-    vi.unstubAllGlobals();
-  });
+it('lays the surface of the road by how far along and across it is, and wears its paint', async () => {
+  const road = await written(asphalt(new THREE.MeshLambertMaterial(), 3.5, '#998877'), { says: { lay: 2 } });
+  expect(road.vertex).toMatch(/\blay : vec2<f32>/);
+  expect(pictures(road.fragment)).toBe(1);
+  expect(pictures((await written(wornPaint(new THREE.MeshBasicMaterial()))).fragment)).toBe(1);
+});
 
-  it('has a place for reflections in water, but none on low graphics', () => {
-    const water = { speed: 1, dusk: false, clock: { value: 0 } };
-    const shining = shaderOf(waterMaterial({ ...water, reflections: new Reflections(LOOK.lake.day, false) }), THREE.ShaderLib.phong);
-    expect(shining.vertexShader).toMatch(/vAt = /);
-    expect(shining.fragmentShader).toMatch(/vec3 reflected\([^]*outgoingLight = mix\([^]*reflected\( ?vAt/);
-    expect(shaderOf(waterMaterial(water), THREE.ShaderLib.phong).fragmentShader).not.toMatch(/reflected\( ?vAt/);
-  });
+it('slides the pictures on a waterfall', async () => {
+  const mat = () => new THREE.MeshLambertMaterial({ map: new THREE.Texture() });
+  const by = shared(new THREE.Vector2());
+  const [still, slides] = [await written(mat()), await written(sliding(mat(), by))];
+  // the numbers shared by the whole picture have one more: how far
+  const told = (code: string) => code.match(/struct renderStruct \{[^}]*\}/)?.[0].split('\n').length ?? 0;
+  expect(told(slides.fragment)).toBe(told(still.fragment) + 1);
+});
 
-  it('says where small and lively things are drawn that they are, for the shade to read', () => {
-    const live = { on: true };
-    const [grass, person, tree] = [small(new THREE.MeshLambertMaterial()), lively(new THREE.MeshLambertMaterial()), new THREE.MeshLambertMaterial()];
-    for (const m of [grass, person, tree]) tagSmall(new THREE.Mesh(new THREE.BufferGeometry(), m), live);
-    const alpha = (m: THREE.Material) => shaderOf(m, THREE.ShaderLib.lambert).fragmentShader.match(/gl_FragColor\.a = ([-\d.]+)/)?.[1];
-    expect([grass, person, tree].map(alpha)).toEqual(['0.0', '-7.0', undefined]);
-    // with the effects off nothing puts it back, and the page would show through
-    live.on = false;
-    expect([grass, person].map(alpha)).toEqual([undefined, undefined]);
-  });
+it('reflects the sky in water, but not on low graphics', async () => {
+  const water = { speed: 1, dusk: false, clock: { value: 0 } };
+  const says = { flow: 3 };
+  const reflections = new Reflections(LOOK.lake.day, false);
+  const drawn = async (r?: Reflections) => (await written(waterMaterial({ ...water, reflections: r }), { says, light: new Sun('#fff', 2) })).fragment;
+  const [shining, plain] = [await drawn(reflections), await drawn()];
+  expect(shining).toContain('reflect(');
+  expect(shining.length).toBeGreaterThan(plain.length * 1.2);
+});
+
+it('says where small and lively things are drawn that they are, for the shade to read', async () => {
+  const live = { on: true };
+  const make = () => [small(new THREE.MeshLambertMaterial()), lively(new THREE.MeshLambertMaterial()), new THREE.MeshLambertMaterial()];
+  const alphas = async () => {
+    const mats = make();
+    for (const m of mats) tagSmall(new THREE.Mesh(new THREE.BufferGeometry(), m), live);
+    return Promise.all(mats.map(async (m) => (await written(m)).fragment.match(/output\.color = [^;]*, ([-\d.]+) \);/)?.[1]));
+  };
+  expect(await alphas()).toEqual(['0.0', '-7.0', undefined]);
+  // with the effects off nothing puts it back, and the page would show through
+  live.on = false;
+  expect(await alphas()).toEqual([undefined, undefined, undefined]);
 });

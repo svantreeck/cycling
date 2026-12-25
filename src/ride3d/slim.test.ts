@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { Kit } from './kit';
 import { packed, slim } from './slim';
 
@@ -12,11 +12,7 @@ it('keeps colors to within what a screen can show, brighter than white too', () 
   }
 });
 
-it('has a place in the shaders of three.js to unpack them', () => {
-  expect(THREE.ShaderChunk.color_vertex).toMatch(/TRUE_ALPHA\s+vColor \*= color;\s+#else\s+vColor\.rgb \*= color\.rgb/);
-});
-
-it('drops which way faces look only where nothing asks, and what the graphics card has, but not from shared shapes', () => {
+it('drops which way faces look only where nothing asks, but not from shared shapes', () => {
   const make = (mat: THREE.Material) => {
     const k = new Kit();
     k.add(new THREE.BoxGeometry(1, 1, 1), '#f00');
@@ -29,8 +25,4 @@ it('drops which way faces look only where nothing asks, and what the graphics ca
   expect(smooth.geometry.hasAttribute('normal')).toBe(true);
   expect(plain.geometry.getAttribute('color')).toMatchObject({ itemSize: 4, normalized: true, count: 36 });
   expect(loose.geometry.hasAttribute('normal')).toBe(true);
-  for (const m of [plain, loose]) (m.geometry.getAttribute('position') as THREE.BufferAttribute).onUploadCallback();
-  expect(plain.geometry.getAttribute('position').array).toHaveLength(0);
-  expect(plain.geometry.getAttribute('position').count).toBe(36);
-  expect(loose.geometry.getAttribute('position').array.length).toBeGreaterThan(0);
 });

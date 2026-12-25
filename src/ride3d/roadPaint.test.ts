@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { getRoute, ROUTE_IDS, routeAt } from '../game/routes';
 import { ZONES } from '../game/zones';
 import { AHEAD_M, gradeAhead, type GuideSeg } from './guide';

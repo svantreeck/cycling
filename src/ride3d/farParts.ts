@@ -7,7 +7,7 @@
  * before anything else the largest parts, walls and roofs, are drawn without color, only for how far off they are: then
  * the graphics card can pass over what's behind them.
  */
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 
 /** sizes go up by this much from one step to the next, from the smallest (m) */
 const STEP = 1.15;
@@ -53,12 +53,12 @@ export function endFor(ends: Ends, size: number): number | undefined {
 }
 
 /** Parts have to look this many times as big as the smallest drawn to be worth drawing first, and nearer than this (m) */
-const BIG = 40;
-const FIRST_M = 400;
+export const BIG = 40;
+export const FIRST_M = 400;
 /** What's drawn first is on this layer: only a camera that sees it bothers. */
 export const FIRST_LAYER = 6;
 
-const solid = (o: THREE.Object3D) => {
+export const solid = (o: THREE.Object3D) => {
   const { material: m, isInstancedMesh } = o as THREE.InstancedMesh<THREE.BufferGeometry, THREE.MeshLambertMaterial>;
   return !!m?.isMeshLambertMaterial && !isInstancedMesh && !m.transparent && !m.alphaTest;
 };

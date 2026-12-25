@@ -2,7 +2,7 @@
  * What the gates over the road are built of: turned stone and gold for the start line, timber, iron and painted cutouts
  * for climbs and sprints. What's written on them is in signs.ts.
  */
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { lit, type Covering } from './coverings';
 import { BOX, cyl, CYL8, CYL12, DOME, shade, SLAB, type Col, type Kit, type Xf } from './kit';
 import { fitted } from './walls';

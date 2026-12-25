@@ -4,106 +4,94 @@
  * and another sharpens. Adapted from https://github.com/GPUOpen-Effects/FidelityFX-FSR, copyright 2021 Advanced Micro
  * Devices, Inc., under the MIT license.
  */
-import * as THREE from 'three';
-import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
+import * as THREE from 'three/webgpu';
+import { drawPass, passMaterial } from './passes';
+import { abs, clamp, dot, float, floor, Fn, fract, int, inverseSqrt, ivec2, max, min, screenCoordinate, screenUV, select, texture, textureSize, vec2, vec4, type Val } from './tsl';
 
-const VERTEX = 'varying vec2 vUv;\nvoid main() { vUv = uv; gl_Position = vec4( position.xy, 0.0, 1.0 ); }';
+/** never divide by nothing */
+const TINY = 1 / 65536;
 
-const STRETCH = /* glsl */ `
-uniform sampler2D tSmall;
-varying vec2 vUv;
-vec2 dir = vec2( 0.0 );
-float len = 0.0;
-float bright( vec3 c ) { return c.g + 0.5 * ( c.r + c.b ); }
-/** how the light changes round one of the four nearest pixels: above, left of, at, right of and below it */
-void edge( float w, float up, float left, float at, float right, float down ) {
-  vec2 d = vec2( right - left, down - up );
-  vec2 most = max( vec2( abs( right - at ), abs( down - at ) ), vec2( abs( at - left ), abs( at - up ) ) );
-  vec2 s = clamp( abs( d ) / max( most, 1.0 / 65536.0 ), 0.0, 1.0 );
-  dir += d * w;
-  len += dot( s, s ) * w;
-}
-vec2 size;
-float lob, clip;
-vec4 sum = vec4( 0.0 );
-void add( vec2 off, vec3 c ) {
-  vec2 v = vec2( dot( off, dir ), dot( off, vec2( - dir.y, dir.x ) ) ) * size;
-  float d2 = min( dot( v, v ), clip );
-  float b = 0.4 * d2 - 1.0, a = lob * d2 - 1.0;
-  float w = ( 1.5625 * b * b - 0.5625 ) * a * a;
-  sum += vec4( c * w, w );
-}
-void main() {
-  ivec2 last = textureSize( tSmall, 0 ) - 1;
-  vec2 at = vUv * vec2( last + 1 ) - 0.5;
-  ivec2 p = ivec2( floor( at ) );
-  vec2 f = fract( at );
-  #define TAP( x, y ) texelFetch( tSmall, clamp( p + ivec2( x, y ), ivec2( 0 ), last ), 0 ).rgb
-  vec3 sb = TAP( 0, - 1 ), sc = TAP( 1, - 1 );
-  vec3 se = TAP( - 1, 0 ), sf = TAP( 0, 0 ), sg = TAP( 1, 0 ), sh = TAP( 2, 0 );
-  vec3 si = TAP( - 1, 1 ), sj = TAP( 0, 1 ), sk = TAP( 1, 1 ), sl = TAP( 2, 1 );
-  vec3 sn = TAP( 0, 2 ), so = TAP( 1, 2 );
-  float b = bright( sb ), c = bright( sc ), e = bright( se ), g = bright( sg ), h = bright( sh ), i = bright( si );
-  float ff = bright( sf ), j = bright( sj ), k = bright( sk ), l = bright( sl ), n = bright( sn ), o = bright( so );
-  edge( ( 1.0 - f.x ) * ( 1.0 - f.y ), b, e, ff, g, j );
-  edge( f.x * ( 1.0 - f.y ), c, ff, g, h, k );
-  edge( ( 1.0 - f.x ) * f.y, ff, i, j, k, n );
-  edge( f.x * f.y, g, j, k, l, o );
-  float d = dot( dir, dir );
-  dir = d < 1.0 / 32768.0 ? vec2( 1.0, 0.0 ) : dir * inversesqrt( d );
-  len = 0.25 * len * len;
-  size = vec2( 1.0 + ( 1.0 / max( abs( dir.x ), abs( dir.y ) ) - 1.0 ) * len, 1.0 - 0.5 * len );
-  lob = 0.5 - 0.29 * len;
-  clip = 1.0 / lob;
-  add( vec2( 0.0, - 1.0 ) - f, sb );
-  add( vec2( 1.0, - 1.0 ) - f, sc );
-  add( vec2( - 1.0, 0.0 ) - f, se );
-  add( - f, sf );
-  add( vec2( 1.0, 0.0 ) - f, sg );
-  add( vec2( 2.0, 0.0 ) - f, sh );
-  add( vec2( - 1.0, 1.0 ) - f, si );
-  add( vec2( 0.0, 1.0 ) - f, sj );
-  add( vec2( 1.0, 1.0 ) - f, sk );
-  add( vec2( 2.0, 1.0 ) - f, sl );
-  add( vec2( 0.0, 2.0 ) - f, sn );
-  add( vec2( 1.0, 2.0 ) - f, so );
-  // nothing brighter or darker than the four nearest: no halos
-  gl_FragColor = vec4( clamp( sum.rgb / sum.w, min( min( sf, sg ), min( sj, sk ) ), max( max( sf, sg ), max( sj, sk ) ) ), 1.0 );
-}`;
+const least = (all: Val[]): Val => all.reduce((a, b) => min(a, b));
+const most = (all: Val[]): Val => all.reduce((a, b) => max(a, b));
 
-/** `SHARP`: 1 is as sharp as it goes */
-const SHARPEN = /* glsl */ `
-uniform sampler2D tBig;
-void main() {
-  ivec2 p = ivec2( gl_FragCoord.xy ), last = textureSize( tBig, 0 ) - 1;
-  #define TAP( x, y ) texelFetch( tBig, clamp( p + ivec2( x, y ), ivec2( 0 ), last ), 0 ).rgb
-  vec3 e = TAP( 0, 0 ), b = TAP( 0, - 1 ), d = TAP( - 1, 0 ), f = TAP( 1, 0 ), h = TAP( 0, 1 );
-  vec3 low = min( min( b, d ), min( f, h ) ), high = max( max( b, d ), max( f, h ) );
-  // as much as won't push anything past black or white
-  vec3 most = max( - min( low, e ) / max( 4.0 * high, 1.0 / 65536.0 ), ( 1.0 - max( high, e ) ) / min( 4.0 * low - 4.0, - 1.0 / 65536.0 ) );
-  float lobe = max( - 0.1875, min( max( most.r, max( most.g, most.b ) ), 0.0 ) ) * SHARP;
-  gl_FragColor = vec4( ( lobe * ( b + d + f + h ) + e ) / ( 4.0 * lobe + 1.0 ), 1.0 );
-}`;
+const stretched = (small: Val) =>
+  Fn(() => {
+    const size = ivec2(textureSize(small, 0)).toVar();
+    const at = screenUV.mul(vec2(size)).sub(0.5).toVar();
+    const p = ivec2(floor(at)).toVar();
+    const f = fract(at).toVar();
 
+    // the twelve nearest pixels: the four round this spot, and the two beyond each side of them
+    const near = new Map<string, { c: Val; light: Val; x: number; y: number }>();
+    for (const [x, y] of [[0, -1], [1, -1], [-1, 0], [0, 0], [1, 0], [2, 0], [-1, 1], [0, 1], [1, 1], [2, 1], [0, 2], [1, 2]]) {
+      const c = small.load(clamp(p.add(ivec2(x, y)), ivec2(0), size.sub(1))).rgb.toVar();
+      near.set(`${x} ${y}`, { c, light: c.g.add(c.r.add(c.b).mul(0.5)).toVar(), x, y });
+    }
+
+    // which way the light changes there, and how sharply
+    const [dir, len] = [vec2(0).toVar(), float(0).toVar()];
+    for (const [x, y] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
+      const lit = (dx: number, dy: number) => near.get(`${x + dx} ${y + dy}`)!.light;
+      const [here, left, right, up, down] = [lit(0, 0), lit(-1, 0), lit(1, 0), lit(0, -1), lit(0, 1)];
+      const w = (x ? f.x : f.x.oneMinus()).mul(y ? f.y : f.y.oneMinus()).toVar();
+      const d = vec2(right.sub(left), down.sub(up)).toVar();
+      const steepest = max(vec2(abs(right.sub(here)), abs(down.sub(here))), vec2(abs(here.sub(left)), abs(here.sub(up))));
+      const s = clamp(abs(d).div(max(steepest, TINY)), 0, 1).toVar();
+      dir.addAssign(d.mul(w));
+      len.addAssign(dot(s, s).mul(w));
+    }
+    const d = dot(dir, dir).toVar();
+    dir.assign(select(d.lessThan(1 / 32768), vec2(1, 0), dir.mul(inverseSqrt(max(d, TINY)))));
+    len.assign(len.mul(len).mul(0.25));
+
+    // so that's how far to stretch along it
+    const reach = vec2(float(1).div(max(abs(dir.x), abs(dir.y))).sub(1).mul(len).add(1), len.mul(0.5).oneMinus()).toVar();
+    const lobe = float(0.5).sub(len.mul(0.29)).toVar();
+    const clip = float(1).div(lobe).toVar();
+    const sum = vec4(0).toVar();
+    for (const { c, x, y } of near.values()) {
+      const off = vec2(x, y).sub(f).toVar();
+      const v = vec2(dot(off, dir), dot(off, vec2(dir.y.negate(), dir.x))).mul(reach).toVar();
+      const d2 = min(dot(v, v), clip).toVar();
+      const b = d2.mul(0.4).sub(1).toVar();
+      const a = lobe.mul(d2).sub(1).toVar();
+      const w = b.mul(b).mul(1.5625).sub(0.5625).mul(a).mul(a).toVar();
+      sum.addAssign(vec4(c.mul(w), w));
+    }
+    // nothing brighter or darker than the four nearest: no halos
+    const four = ['0 0', '1 0', '0 1', '1 1'].map((k) => near.get(k)!.c);
+    return vec4(clamp(sum.rgb.div(sum.w), least(four), most(four)), 1);
+  })();
+
+/** 1 is as sharp as it goes */
 const SHARP = 0.87;
 
-const step = (fragmentShader: string, uniforms: THREE.ShaderMaterialParameters['uniforms'], defines = {}) =>
-  new THREE.ShaderMaterial({ fragmentShader, uniforms, defines, vertexShader: VERTEX, blending: THREE.NoBlending, depthTest: false, depthWrite: false });
+const sharpened = (big: Val) =>
+  Fn(() => {
+    const last = ivec2(textureSize(big, 0)).sub(1).toVar();
+    const tap = (x: number, y: number) => big.load(clamp(ivec2(screenCoordinate.xy).add(ivec2(int(x), int(y))), ivec2(0), last)).rgb.toVar();
+    const here = tap(0, 0);
+    const round = [tap(0, -1), tap(-1, 0), tap(1, 0), tap(0, 1)];
+    const [low, high] = [least(round).toVar(), most(round).toVar()];
+    // as much as won't push anything past black or white
+    const all = max(min(low, here).negate().div(max(high.mul(4), TINY)), max(high, here).oneMinus().div(min(low.mul(4).sub(4), -TINY))).toVar();
+    const lobe = max(-0.1875, min(max(all.r, max(all.g, all.b)), 0)).mul(SHARP).toVar();
+    return vec4(round.reduce((a, b) => a.add(b)).mul(lobe).add(here).div(lobe.mul(4).add(1)), 1);
+  })();
+
+const picture = () => new THREE.RenderTarget(1, 1, { depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
 
 export class Upscale {
   /** the small picture, to be drawn into: finished colors, as they'd go on the page */
-  readonly small = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
-  private big = this.small.clone();
-  private quad = new FullScreenQuad();
-  readonly materials = [step(STRETCH, { tSmall: { value: this.small.texture } }), step(SHARPEN, { tBig: { value: this.big.texture } }, { SHARP: SHARP.toFixed(3) })];
+  readonly small = picture();
+  private big = picture();
+  private stretch = Object.assign(passMaterial(), { fragmentNode: stretched(texture(this.small.texture)) });
+  private sharpen = Object.assign(passMaterial(), { fragmentNode: sharpened(texture(this.big.texture)) });
 
   /** Draw it on the page. */
-  draw(renderer: THREE.WebGLRenderer) {
-    [this.big, null].forEach((to, i) => {
-      this.quad.material = this.materials[i];
-      renderer.setRenderTarget(to);
-      this.quad.render(renderer);
-    });
+  draw(renderer: THREE.WebGPURenderer) {
+    drawPass(renderer, this.stretch, this.big);
+    drawPass(renderer, this.sharpen, null);
   }
 
   /** from `w` by `h` pixels to `W` by `H` */
@@ -113,6 +101,6 @@ export class Upscale {
   }
 
   dispose() {
-    for (const x of [this.small, this.big, this.quad, ...this.materials]) x.dispose();
+    for (const x of [this.small, this.big, this.stretch, this.sharpen]) x.dispose();
   }
 }

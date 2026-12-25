@@ -3,9 +3,10 @@
  * along the road. It's worked out for every pixel from its place in the world, with one small repeating picture, so it
  * runs on across everything it's on (the land, the verges, a railway's banks) without a seam.
  */
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import type { SceneLook } from './looks';
 import { extend } from './shaders';
+import { abs, attribute, cameraPosition, clamp, cross, dFdx, dFdy, diffuseColor, distance, min, mix, normalize, positionWorld, property, select, smoothstep, texture, turned, varying, vec2, vec3, paint, type Val } from './tsl';
 
 /** the picture's side in pixels */
 const PX = 512;
@@ -123,26 +124,23 @@ function picture() {
   return made;
 }
 
-/** Reads the picture: for the ground here, and what lies on it (snowline.ts). A shader may have it from both. */
-export const COVER = /* glsl */ `
-#ifndef GROUND_COVER
-#define GROUND_COVER
-uniform sampler2D uCover;
+/** Reads the picture, at a place in it: for the ground here, and what lies on it (snowline.ts). */
+export const cover = (at: Val): Val => texture(picture(), at);
+
 /** how light bare rock is at a place in the world: layers one above another, broken by cracks, on whichever side it faces */
-float rockAt( vec3 p ) {
-  vec3 n = abs( cross( dFdx( p ), dFdy( p ) ) );
-  float h = n.x > n.z ? p.z : p.x;
-  float layers = texture2D( uCover, vec2( h * 0.018, p.y * 0.12 ) ).a;
-  float cracks = texture2D( uCover, vec2( h * 0.09, p.y * 0.022 + h * 0.01 ) ).a;
-  return ( 1.0 + 0.85 * ( layers - 0.5 ) ) * mix( 0.62, 1.03, smoothstep( 0.27, 0.36, cracks ) );
+export function rockAt(p: Val): Val {
+  const n = abs(cross(dFdx(p), dFdy(p))).toVar();
+  const h = select(n.x.greaterThan(n.z), p.z, p.x).toVar();
+  const layers = cover(vec2(h.mul(0.018), p.y.mul(0.12))).a;
+  const cracks = cover(vec2(h.mul(0.09), p.y.mul(0.022).add(h.mul(0.01)))).a;
+  return layers.sub(0.5).mul(0.85).add(1).mul(mix(0.62, 1.03, smoothstep(0.27, 0.36, cracks)));
 }
+
 /** which way snow leans at a place, packed into ripples by the wind: up to the light, or away from it */
-float driftAt( vec2 p ) {
-  vec2 q = mat2( 0.94, 0.34, -0.34, 0.94 ) * p / vec2( 17.0, 52.0 );
-  return texture2D( uCover, q ).a - texture2D( uCover, q + vec2( 0.018, 0.003 ) ).a;
+export function driftAt(p: Val): Val {
+  const q = turned(p, 0.94, 0.34, -0.34, 0.94).div(vec2(17, 52)).toVar();
+  return cover(q).a.sub(cover(q.add(vec2(0.018, 0.003))).a);
 }
-#endif`;
-export const coverUniform = () => ({ uCover: { value: picture() } });
 
 /**
  * What else a piece of ground says about itself, in an attribute of that name: a `verge` is 1 at the road's edge and 0 where it
@@ -151,87 +149,71 @@ export const coverUniform = () => ({ uCover: { value: picture() } });
  */
 export type GroundKind = { of: 'land' } | { of: 'verge'; wide: number } | { of: 'own'; lakeY?: number };
 export const SANDY = 2;
+/** is this pixel on a beach? For what's added before (meadow.ts, shoreline) */
+export const onBeach = property('bool', 'onBeach');
 const SAND = '#ecd6a2';
 
 /** sand: ripples across the wind, trodden here and there, and dark where the lake has wetted it */
-const BEACH = /* glsl */ `if ( vSays > 1.5 ) {
-    vec2 across = mat2( 0.96, 0.28, -0.28, 0.96 ) * vSpot.xz / vec2( 2.3, 5.5 );
-    float ripple = texture2D( uCover, across ).a - texture2D( uCover, across + vec2( 0.035, 0.0 ) ).a;
-    ripple *= 1.0 - smoothstep( 25.0, 140.0, distance( vSpot, cameraPosition ) );
-    float trodden = smoothstep( 0.42, 0.6, wide.a );
-    float up = vSpot.y - uLakeY + 0.35 * ( wide.a - 0.5 ) + 0.1 * ( near.a - 0.5 );
-    float wet = smoothstep( 1.25, 0.35, up + 0.5 * ( wide.b - 0.5 ) );
-    float light = 1.0 + 0.85 * ripple * ( 1.0 - 0.7 * trodden ) * ( 1.0 - 0.6 * wet ) + ( 0.2 + 0.3 * trodden ) * ( near.b - 0.5 ) + 0.13 * ( near.g - 0.5 );
-    vec3 sand = uSandy * mix( vec3( 1.04, 1.03, 1.02 ), vec3( 0.93, 0.9, 0.85 ), smoothstep( 0.35, 0.65, far * 0.5 + wide.a * 0.5 ) );
-    sand *= light * mix( vec3( 1.0 ), vec3( 0.6, 0.55, 0.5 ), wet );
-    land = sand;
-    // but for the mud on the lake's bed
-    beach = vSpot.y > uLakeY - 0.3;
-  }`;
+function sandAt(spot: Val, lakeY: number, { near, wide, far }: Record<'near' | 'wide' | 'far', Val>) {
+  const across = turned(spot.xz, 0.96, 0.28, -0.28, 0.96).div(vec2(2.3, 5.5)).toVar();
+  const ripple = cover(across).a.sub(cover(across.add(vec2(0.035, 0))).a).mul(smoothstep(25, 140, distance(spot, cameraPosition)).oneMinus());
+  const trodden = smoothstep(0.42, 0.6, wide.a).toVar();
+  const up = spot.y.sub(lakeY).add(wide.a.sub(0.5).mul(0.35)).add(near.a.sub(0.5).mul(0.1));
+  const wet = smoothstep(0.35, 1.25, up.add(wide.b.sub(0.5).mul(0.5))).oneMinus().toVar();
+  const light = ripple.mul(0.85).mul(trodden.mul(0.7).oneMinus()).mul(wet.mul(0.6).oneMinus()).add(1).add(trodden.mul(0.3).add(0.2).mul(near.b.sub(0.5))).add(near.g.sub(0.5).mul(0.13));
+  const sand = paint(SAND).mul(mix(vec3(1.04, 1.03, 1.02), vec3(0.93, 0.9, 0.85), smoothstep(0.35, 0.65, far.mul(0.5).add(wide.a.mul(0.5)))));
+  return sand.mul(light).mul(mix(vec3(1), vec3(0.6, 0.55, 0.5), wet));
+}
 
 /** Cover a material with a route's ground. Whatever is to lie on top of that (snow, sand) has to be added before. */
 export function groundCover<M extends THREE.Material>(mat: M, look: SceneLook, lowY: number, kind: GroundKind = { of: 'land' }): M {
-  const says = kind.of === 'land' ? null : kind.of;
   const lakeY = kind.of === 'own' ? kind.lakeY : undefined;
-  const color = (c: string) => ({ value: new THREE.Color(c) });
-  return extend(mat, `ground ${kind.of}${lakeY === undefined ? '' : ' beach'}`, (sh) => {
-    Object.assign(sh.uniforms, {
-      ...coverUniform(),
-      uGrass: color(look.grass),
-      uHigh: color(look.high),
-      uPatch: color(look.patch),
-      uShoulder: color(look.shoulder),
-      uGravel: color(look.gravel),
-      uEarth: color(look.earth),
-      // the more of it there is, the thinner the clouds need to be
-      uPatchFrom: { value: 0.63 - 0.3 * look.patchShare },
-      uLow: { value: lowY },
-      ...(lakeY === undefined ? {} : { uLakeY: { value: lakeY }, uSandy: color(SAND) }),
-    });
-    sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vSpot;${says ? `\nattribute float ${says};\nvarying float vSays;` : ''}`)
-      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvSpot = ( modelMatrix * vec4( position, 1.0 ) ).xyz;${says ? `\nvSays = ${says};` : ''}`);
-    sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vSpot;${says ? '\nvarying float vSays;' : ''}\n${COVER}\nuniform vec3 uGrass, uHigh, uPatch, uShoulder, uGravel, uEarth;\nuniform float uPatchFrom, uLow;${lakeY === undefined ? '' : '\nuniform float uLakeY;\nuniform vec3 uSandy;'}`)
-      .replace(
-        '#include <color_fragment>',
-        /* glsl */ `#include <color_fragment>
-{
-  vec2 turned = mat2( 0.8, 0.6, -0.6, 0.8 ) * vSpot.xz;
-  vec4 near = texture2D( uCover, vSpot.xz / ${NEAR_M.toFixed(1)} );
-  vec4 wide = texture2D( uCover, turned / ${WIDE_M.toFixed(1)} );
-  float hill = texture2D( uCover, mat2( 0.39, 0.92, -0.92, 0.39 ) * vSpot.xz / ${HILL_M.toFixed(1)} ).a;
-  float far = texture2D( uCover, turned.yx / ${FAR_M.toFixed(1)} + ${BEND} * ( hill - 0.5 ) * vec2( 1.0, -0.6 ) ).a;
-  far = 0.5 + 0.8 * ( far - 0.5 ) + 0.6 * ( hill - 0.5 );
-  wide.a = mix( wide.a, 0.5, smoothstep( ${WIDE_SEEN_M[0].toFixed(1)}, ${WIDE_SEEN_M[1].toFixed(1)}, distance( vSpot, cameraPosition ) ) );
-  float tuft = near.r - 0.5;
-  // greener in the hollows of the clouds, and a second color where they're thick
-  float lies = far * 0.62 + wide.a * 0.38;
-  vec3 grass = mix( uGrass, uHigh, clamp( ( vSpot.y - uLow ) / 250.0, 0.0, 1.0 ) * 0.8 + 0.45 * smoothstep( 0.5, 0.36, lies ) );
-  grass = mix( grass, uPatch, 0.55 * smoothstep( uPatchFrom, uPatchFrom + 0.07, lies + tuft * 0.12 ) );
-  ${says === 'verge' ? 'grass = mix( grass, uShoulder, 0.55 * smoothstep( 0.35, 1.0, vSays ) );' : ''}
-  float grit = 0.62 + 0.72 * near.b;
-  vec3 land = grass * ( 1.0 + tuft * 1.25 + ( wide.r - 0.5 ) * 0.5 );
-  land = mix( land, mix( uEarth, grass, 0.3 ) * grit, 0.7 * smoothstep( 0.8, 0.86, far * 0.45 + wide.a * 0.55 + tuft * 0.2 ) );
-  ${
-    kind.of === 'verge'
-      ? /* glsl */ `// gravel spilling out from the road, on to trodden earth
-  float out_ = ( 1.0 - vSays ) * ${kind.wide.toFixed(1)} + ( wide.a - 0.5 ) * 1.5 + ( near.a - 0.5 ) * 0.7;
-  land = mix( land, mix( uEarth, grass, 0.45 ) * grit, 0.75 * smoothstep( 1.6, 0.9, out_ ) );
-  land = mix( land, uGravel * ( 0.45 + 1.1 * near.g ), smoothstep( 0.95, 0.7, out_ ) );`
-      : ''
-  }
-  ${
-    says === 'own'
-      ? /* glsl */ `// rock where it's steep, sand and lush grass where it isn't
-  vec3 faces = normalize( cross( dFdx( vSpot ), dFdy( vSpot ) ) );
-  float rough = mix( rockAt( vSpot ), 1.0 + 0.6 * ( near.b - 0.5 ) + 0.4 * ( wide.b - 0.5 ), smoothstep( 0.72, 0.86, abs( faces.y ) ) );
-  land = mix( land, diffuseColor.rgb * rough, min( vSays, 1.0 ) );
-  ${lakeY === undefined ? '' : BEACH}`
-      : ''
-  }
-  diffuseColor.rgb = land;
-}`,
-      );
+  // the more of it there is, the thinner the clouds need to be
+  const patchFrom = 0.63 - 0.3 * look.patchShare;
+  // the look and the lake are the same all over a world, and each world has shaders of its own
+  const key = `ground ${kind.of}${kind.of === 'verge' ? ` ${kind.wide}` : ''}${lakeY === undefined ? '' : ' beach'}`;
+  return extend(mat, key, {
+    colored() {
+      const spot = positionWorld;
+      const says = kind.of === 'land' ? null : varying(attribute(kind.of, 'float'));
+      const at = turned(spot.xz, 0.8, 0.6, -0.6, 0.8).toVar();
+      const near = cover(spot.xz.div(NEAR_M)).toVar();
+      const wide = cover(at.div(WIDE_M)).toVar();
+      const hill = cover(turned(spot.xz, 0.39, 0.92, -0.92, 0.39).div(HILL_M)).a.sub(0.5).toVar();
+      const farther = cover(at.yx.div(FAR_M).add(vec2(1, -0.6).mul(hill.mul(BEND)))).a;
+      const far = farther.sub(0.5).mul(0.8).add(hill.mul(0.6)).add(0.5).toVar();
+      wide.a.assign(mix(wide.a, 0.5, smoothstep(WIDE_SEEN_M[0], WIDE_SEEN_M[1], distance(spot, cameraPosition))));
+      const tuft = near.r.sub(0.5).toVar();
+      // greener in the hollows of the clouds, and a second color where they're thick
+      const lies = far.mul(0.62).add(wide.a.mul(0.38)).toVar();
+      const high = clamp(spot.y.sub(lowY).div(250), 0, 1).mul(0.8);
+      const grass = mix(paint(look.grass), paint(look.high), high.add(smoothstep(0.36, 0.5, lies).oneMinus().mul(0.45))).toVar();
+      grass.assign(mix(grass, paint(look.patch), smoothstep(patchFrom, patchFrom + 0.07, lies.add(tuft.mul(0.12))).mul(0.55)));
+      if (kind.of === 'verge') grass.assign(mix(grass, paint(look.shoulder), smoothstep(0.35, 1, says).mul(0.55)));
+      const earth = paint(look.earth);
+      const grit = near.b.mul(0.72).add(0.62).toVar();
+      const land = grass.mul(tuft.mul(1.25).add(wide.r.sub(0.5).mul(0.5)).add(1)).toVar();
+      land.assign(mix(land, mix(earth, grass, 0.3).mul(grit), smoothstep(0.8, 0.86, far.mul(0.45).add(wide.a.mul(0.55)).add(tuft.mul(0.2))).mul(0.7)));
+      if (kind.of === 'verge') {
+        // gravel spilling out from the road, on to trodden earth
+        const out = says.oneMinus().mul(kind.wide).add(wide.a.sub(0.5).mul(1.5)).add(near.a.sub(0.5).mul(0.7)).toVar();
+        land.assign(mix(land, mix(earth, grass, 0.45).mul(grit), smoothstep(0.9, 1.6, out).oneMinus().mul(0.75)));
+        land.assign(mix(land, paint(look.gravel).mul(near.g.mul(1.1).add(0.45)), smoothstep(0.7, 0.95, out).oneMinus()));
+      }
+      if (kind.of === 'own') {
+        // rock where it's steep, sand and lush grass where it isn't
+        const faces = normalize(cross(dFdx(spot), dFdy(spot)));
+        const soft = near.b.sub(0.5).mul(0.6).add(wide.b.sub(0.5).mul(0.4)).add(1);
+        const rough = mix(rockAt(spot), soft, smoothstep(0.72, 0.86, abs(faces.y)));
+        land.assign(mix(land, diffuseColor.rgb.mul(rough), min(says, 1)));
+        if (lakeY !== undefined) {
+          const sand = says.greaterThan(1.5).toVar();
+          land.assign(select(sand, sandAt(spot, lakeY, { near, wide, far }), land));
+          // but for the mud on the lake's bed
+          onBeach.assign(sand.and(spot.y.greaterThan(lakeY - 0.3)));
+        } else onBeach.assign(false);
+      }
+      diffuseColor.rgb.assign(land);
+    },
   });
 }

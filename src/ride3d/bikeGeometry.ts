@@ -2,7 +2,7 @@
  * How each bike is laid out: where its wheels, saddle and head tube are, from its angles. Racy bikes are short and steep,
  * with low bars; relaxed ones are long and slack, which makes them steady. In meters, with the ground at y = 0.
  */
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import type { Gear } from '../game/look';
 import { v } from './riderParts';
 

@@ -1,5 +1,5 @@
 /** Boathouses along the shore between the town and the beach: painted timber on piles, each with a dock and its boats. */
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { routeAt, type Route } from '../../game/routes';
 import { streetLamp } from '../camp';
 import type { Person } from '../folk';

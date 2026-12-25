@@ -1,5 +1,5 @@
 /** Shapes that follow a line: the railway's track and viaducts, the river's bridges. */
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { coveringFor, lit, SPAN_M, type Covering, type Facing } from './coverings';
 import { hung, type Col } from './kit';
 

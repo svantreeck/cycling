@@ -1,5 +1,5 @@
 /** The workshop behind the rider in the garage: a bench with tools, wheels on the wall and a window on the hills. */
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { Batch, v } from './riderParts';
 
 /** how far behind the rider the wall is (m): a trail has to fit when they're turned round */

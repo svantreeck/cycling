@@ -1,10 +1,12 @@
 /** The lake's water, the river above it, and the falls between the two with the road's bridge over the top. */
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { routeAt } from '../../game/routes';
 import { BLOB, Kit, pick, rng } from '../kit';
 import { boulder } from '../rocks';
 import type { RoadBridges } from '../roadBridges';
+import { sliding } from '../shaders';
 import { Sweep } from '../sweep';
+import { shared } from '../tsl';
 import { waterMaterial, waterSurface } from '../water';
 import { FALLS_HALF_M, RIVER_M } from './land';
 import type { Stage } from '../stage';
@@ -122,7 +124,8 @@ export function buildFalls(stage: Stage): (time: number) => void {
     }
   });
   streaks.wrapS = streaks.wrapT = THREE.RepeatWrapping;
-  const curtain = sweep.build(new THREE.MeshLambertMaterial({ vertexColors: true, map: streaks, flatShading: true, side: THREE.DoubleSide, emissive: dusk ? '#40304a' : '#3a5460' }))!;
+  const fallen = shared(new THREE.Vector2());
+  const curtain = sweep.build(sliding(new THREE.MeshLambertMaterial({ vertexColors: true, map: streaks, flatShading: true, side: THREE.DoubleSide, emissive: dusk ? '#40304a' : '#3a5460' }), fallen))!;
   const v = curtain.geometry.getAttribute('position');
   const uv = Array.from({ length: v.count }, (_, i) => [((v.getX(i) - p.x) * p.dx + (v.getZ(i) - p.z) * p.dz) / 16, (v.getY(i) - top) / 34]);
   curtain.geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv.flat(), 2));
@@ -146,7 +149,7 @@ export function buildFalls(stage: Stage): (time: number) => void {
   stage.group.add(puffs);
 
   return (time) => {
-    streaks.offset.y = (time * FALLING) % 1;
+    fallen.value.y = (time * FALLING) % 1;
   };
 }
 

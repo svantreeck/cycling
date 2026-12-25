@@ -2,7 +2,7 @@
  * What a rider leaves behind them: ribbons of light, and bits that fly off the back wheel. It's short and low, so from
  * behind it never reaches the road ahead of the rider, where the power blocks are.
  */
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import type { Gear } from '../game/look';
 import { asLight } from './lights';
 

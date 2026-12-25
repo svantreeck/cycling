@@ -1,5 +1,5 @@
 /** A water park on the south shore: a tower with three slides into a pool, a splash pool for the children, and sunbeds under palms. */
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { streetLamp } from '../camp';
 import type { Person } from '../folk';
 import { BLOB, BOX, CONE8, cyl, CYL12, CYL8, DOME, Kit, pick, rng, SLAB, type Col } from '../kit';

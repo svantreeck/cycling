@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { mirrorCamera, narrow, pixelsOf } from './reflections';
 import { surfaceOf, waterView } from './waterView';
 

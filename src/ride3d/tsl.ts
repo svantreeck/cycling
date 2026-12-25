@@ -1,0 +1,41 @@
+/**
+ * three.js's language for shaders (TSL), without its types: they follow every number through every sum, which takes
+ * TypeScript minutes and still needs telling what things are.
+ */
+import * as THREE from 'three/webgpu';
+import * as TSL from 'three/tsl';
+
+/** some value in a shader */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export type Val = any;
+
+export const {
+  abs, acos, array, asin, attribute, Break, bool, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, clamp, cos, cross, degrees, dFdx, dFdy, diffuseColor, Discard, distance, dot, exp, float, floor, Fn, fract, getScreenPosition, getViewPosition,
+  fwidth, If, int, inverseSqrt, ivec2, length, Loop, mat3, materialReference, max, min, mix, mod, normalize, normalWorld, perspectiveDepthToViewZ, positionGeometry, positionLocal, positionView, positionWorld, pow, property, reflect,
+  referenceAttribute, renderGroup, screenCoordinate, screenSize, screenUV, select, sign, sin, smoothstep, sRGBTransferEOTF, sRGBTransferOETF, sqrt, step, texture, texture3D, textureSize, uniform, uniformArray, uv, varying, vec2, vec3, vec4,
+} = TSL as unknown as Record<string, Val>;
+
+// three.js's sprites look these up by number, which fastArrays.ts takes away
+const { modelWorldMatrix } = TSL as unknown as Record<string, Val>;
+for (const i of [0, 1]) modelWorldMatrix[i] = modelWorldMatrix.element(i);
+
+/** the highlights in the light that leaves something, as three.js calls them in its lights */
+export const totalSpecular: Val = TSL.property('vec3', 'totalSpecular');
+
+/**
+ * A number (or a few) that changes while riding, and is the same for everything in a picture. three.js looks at those once,
+ * where it would go through every single thing for others, which recorded scenery (scenery.ts) doesn't put up with.
+ */
+export const shared = (value: unknown, type?: string): Val => uniform(value, type).setGroup(renderGroup);
+
+/** a color that never changes, as light */
+export const paint = (c: THREE.ColorRepresentation) => {
+  const { r, g, b } = new THREE.Color(c);
+  return vec3(r, g, b);
+};
+
+/** v times a matrix of two columns, (a, b) and (c, d) */
+export const turned = (v: Val, a: number, b: number, c: number, d: number): Val => vec2(v.x.mul(a).add(v.y.mul(c)), v.x.mul(b).add(v.y.mul(d)));
+
+/** a different number for each pixel, 0…1, spread evenly over any few that lie together */
+export const speckle = (): Val => fract(fract(dot(screenCoordinate.xy, vec2(0.06711056, 0.00583715))).mul(52.9829189));

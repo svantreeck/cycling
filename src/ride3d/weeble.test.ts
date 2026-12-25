@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { Weebles } from './weeble';
 
 it('looks the way it is turned', () => {

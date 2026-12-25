@@ -1,5 +1,5 @@
 /** The harbor: jetties with the boats that lie at them, a mole of rough stone with the lighthouse on its end, and what stands on the quay. */
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { routeAt } from '../../game/routes';
 import { streetLamp } from '../camp';
 import { lit as litColor } from '../coverings';

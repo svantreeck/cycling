@@ -1,9 +1,11 @@
 /** The pacer's body: a plain road bike and helmet, the same whatever you ride, in a kit that isn't like yours. */
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { levelGear, type Look, type Self } from '../game/look';
 import { lively } from './effects';
 import { RiderModel } from './rider';
+import { fuse } from './riderParts';
 import { extend } from './shaders';
+import { Discard, speckle, uniform } from './tsl';
 
 /** bright enough to follow at dusk; the second is for riders whose own kit is much like the first */
 const KITS = ['#ff8a1f', '#19b5c9'];
@@ -22,28 +24,23 @@ export function pacerKit(kitColor: string): string {
 const PACER_LEVEL = 5;
 const PACER_SELF: Self = { skin: '#a86d42', hair: '#1c1613', hairStyle: 'short' };
 
-/** They come and go pixel by pixel rather than see-through, which would need shaders of its own. */
-const DISSOLVE = /* glsl */ `
-if ( uThere < 1.0 && fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ) >= uThere ) discard;`;
-
 export class PacerModel {
   private rider: RiderModel;
-  private there = { value: 0 };
+  private there = uniform(0);
   /** the first frame draws them, all dissolved, so nothing's left to get ready when they turn up */
   private warm = false;
 
   constructor(theirs: Look) {
     this.rider = new RiderModel({ ...levelGear(PACER_LEVEL, pacerKit(theirs.kit)), ...PACER_SELF }, true);
+    fuse(this.group);
     const done = new Set<THREE.Material>();
     this.group.traverse((o) => {
       const m = (o as THREE.Mesh).material as THREE.Material | undefined;
       if (!m || done.has(m)) return;
       done.add(m);
       lively(m);
-      extend(m, 'dissolve', (sh) => {
-        sh.uniforms.uThere = this.there;
-        sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uThere;').replace('void main() {', `void main() {${DISSOLVE}`);
-      });
+      // they come and go pixel by pixel rather than see-through, which would need shaders of its own
+      extend(m, 'dissolve', { colored: () => Discard(this.there.lessThan(1).and(speckle().greaterThanEqual(this.there))) });
     });
   }
 

@@ -3,44 +3,113 @@
  * those at your wheels are no sharper than those far up the road, and look blocky. This can add a third, of only what's
  * nearest the camera.
  */
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
+import { SunLight } from 'three/addons/lights/SunLight.js';
+import { SunLightNode } from 'three/addons/lights/SunLightNode.js';
 import { SunLightShadow } from 'three/addons/lights/SunLightShadow.js';
-
-// how many pictures there are is fixed in three.js's shader: let a material say otherwise
-const COUNT = '#define SUN_LIGHT_CASCADES 2';
+import { SunShadowNode } from 'three/addons/lights/SunShadowNode.js';
+import { unwatched } from './shaders';
+import { float, max, positionWorld, property, type Val } from './tsl';
 
 /** how far round each place to blur the nearest, in pixels */
 const BLUR = 2;
 /** each picture fades into the next over this much of its depth */
 const FADE = 0.1;
 
-THREE.ShaderChunk.shadowmap_pars_fragment = THREE.ShaderChunk.shadowmap_pars_fragment
-  .replace(COUNT, `#ifndef SUN_LIGHT_CASCADES\n${COUNT}\n#endif`)
-  // the nearest is seen so close up that its pixels show, so blur it over a few more of them: it's still the sharpest
-  .replace(/sunLightShadow\.shadowRadius(?=,\s*sunShadowMatrix)/, `$& * ( SUN_LIGHT_CASCADES == 3 && i == 0 ? ${BLUR.toFixed(1)} : 1.0 )`);
+/** Something in the sun's way that isn't in its shadows: the clouds, and the riders. */
+export interface Dimmer {
+  /** how much of the sun gets to a place in the world, 0…1 */
+  letsBy: Val;
+  live?: { on: boolean };
+}
+
+/** How much of the sun gets to this pixel, 0…1. Only worked out for water, which wants to know where not to glint. */
+export const sunReaches = property('float', 'sunReaches');
+
+/** The sun, with what's in its way. */
+export class Sun extends SunLight {
+  /** the riders' shadows fall on everything but themselves, which `aside` on their materials' userData says */
+  dimmers: { by: Dimmer; aside?: boolean }[] = [];
+
+  /** There are more or fewer pictures of its shadows now. */
+  reshade() {
+    this.dispatchEvent({ type: 'dispose' } as never);
+  }
+}
 
 /**
- * three.js works out where to look for the shadows from where each corner of a triangle is and which way it faces, and has the
- * graphics card carry that from the corners to every pixel: seven numbers for each of millions of corners. A lit pixel
- * can tell both by itself, so this leaves them out.
+ * Have something cast its shadow with both its sides, for shapes that are open at the back or thin. They're drawn a
+ * little further from the sun than they are, or their lit side would come out striped with its own shadow.
  */
-const CARRIED = /varying vec4 vSunShadowWorldPosition;\s*varying vec3 vSunShadowWorldNormal;/;
-const swap = (chunk: 'shadowmap_pars_vertex' | 'shadowmap_vertex' | 'shadowmap_pars_fragment' | 'lights_fragment_begin', from: RegExp, to: string) =>
-  (THREE.ShaderChunk[chunk] = THREE.ShaderChunk[chunk].replace(from, to));
-swap('shadowmap_pars_vertex', CARRIED, '');
-swap('shadowmap_vertex', /vSunShadowWorldPosition = [^;]*;\s*vSunShadowWorldNormal = [^;]*;/, '');
-swap('shadowmap_pars_fragment', CARRIED, 'vec4 vSunShadowWorldPosition;\nvec3 vSunShadowWorldNormal;');
-swap(
-  'lights_fragment_begin',
-  /sunLightShadow = sunLightShadows\[ i \];/,
-  /* glsl */ `$&
-		vSunShadowWorldPosition = vec4( ( ( vec4( geometryPosition, 1.0 ) - viewMatrix[ 3 ] ) * viewMatrix ).xyz, vViewPosition.z );
-		vSunShadowWorldNormal = nonPerturbedNormal * mat3( viewMatrix );
-		// the way its front faces, even seen from behind
-		#if defined( FLAT_SHADED ) || defined( DOUBLE_SIDED )
-			vSunShadowWorldNormal *= faceDirection;
-		#endif`,
-);
+export function thick(o: THREE.Object3D) {
+  const mat = (o as THREE.Mesh).material as THREE.Material | undefined;
+  if (mat) mat.shadowSide = THREE.DoubleSide;
+}
+
+/** The insides of three.js's shadows, as shaders. */
+class SunPictures extends SunShadowNode {
+  private at = 0;
+  // the nearest is seen so close up that its pixels show, so blur it over a few more of them: it's still the sharpest
+  private blurred;
+
+  constructor(light: THREE.Light) {
+    super(light as never);
+    const { _atlasSize: mapSize } = this as unknown as { _atlasSize: THREE.Vector2 };
+    const { shadow } = light as SunLight;
+    this.blurred = { mapSize, get radius() { return shadow.radius * BLUR; } };
+  }
+
+  /** what everything is drawn with in them */
+  getShadowMaterial() {
+    const mat = (SunShadowNode.prototype as unknown as { getShadowMaterial(): THREE.NodeMaterial & { setupObserver(b: THREE.NodeBuilder): object } }).getShadowMaterial.call(this);
+    const { setupObserver } = Object.getPrototypeOf(mat) as typeof mat;
+    mat.setupObserver = (b: THREE.NodeBuilder) => unwatched(setupObserver.call(mat, b)) as never;
+    // three.js sets which sides are drawn for each thing in turn: see `thick`
+    Object.defineProperty(mat, 'polygonOffset', { get: () => mat.side === THREE.DoubleSide });
+    mat.polygonOffsetFactor = 4;
+    mat.polygonOffsetUnits = 24;
+    return mat;
+  }
+
+  _setupCascades(b: THREE.NodeBuilder, filter: unknown) {
+    this.at = (this.shadow as SunShadow).getViewportCount();
+    // three.js would go through everything that takes a shadow each frame, in case the pictures changed size: they don't
+    const { observer } = b as unknown as { observer: { hasNode: boolean } };
+    const { hasNode } = observer;
+    const all = (SunShadowNode.prototype as unknown as { _setupCascades: (...a: unknown[]) => Val })._setupCascades.call(this, b, filter);
+    observer.hasNode = hasNode;
+    return all;
+  }
+
+  // @ts-expect-error: three.js's types leave out that it has one
+  override setupShadowFilter(b: THREE.NodeBuilder, how: object) {
+    const nearest = --this.at === 0 && (this.shadow as SunShadow).sharp;
+    // @ts-expect-error: the same
+    return super.setupShadowFilter(b, nearest ? { ...how, shadow: this.blurred } : how) as Val;
+  }
+}
+
+class SunNode extends SunLightNode {
+  setupShadowNode() {
+    return new SunPictures((this as unknown as { light: THREE.Light }).light) as never;
+  }
+
+  // @ts-expect-error: it's given the shader being made, which three.js's types leave out
+  setupDirect(b: THREE.NodeBuilder) {
+    const { light, colorNode, baseColorNode } = this as unknown as { light: Sun; colorNode: Val; baseColorNode: Val };
+    const how = super.setupDirect() as unknown as { lightColor: Val };
+    const { material } = b as unknown as { material: THREE.Material };
+    const by = light.dimmers.filter((d) => d.by.live?.on !== false && !(d.aside && material.userData.aside)).map((d) => d.by.letsBy(positionWorld));
+    const dim: Val = by.length ? by.reduce((a, x) => a.mul(x)).toVar() : null;
+    if (dim) how.lightColor = colorNode.mul(dim);
+    if (material.userData.water) {
+      const shadow = baseColorNode ? colorNode.g.div(max(baseColorNode.g, 0.0001)) : float(1);
+      sunReaches.assign(dim ? shadow.mul(dim) : shadow);
+    }
+    return how as never;
+  }
+}
+(Sun as unknown as { registerNode(n: unknown): void }).registerNode(SunNode);
 
 /** the parts of three.js's class it keeps to itself */
 interface Inside {
@@ -51,6 +120,11 @@ interface Inside {
 }
 
 export class SunShadow extends SunLightShadow {
+  /** Is it one of the cameras its pictures are drawn with? */
+  has(c: THREE.Camera) {
+    return Array.from({ length: this.getViewportCount() }, (_, i) => this.getCamera(i)).includes(c as THREE.OrthographicCamera);
+  }
+
   /** how far from the camera the sharpest picture reaches (m) */
   sharpM = 18;
   private on = false;
@@ -59,7 +133,7 @@ export class SunShadow extends SunLightShadow {
   private near = { camera: new THREE.OrthographicCamera(), matrix: new THREE.Matrix4(), frustum: new THREE.Frustum(), view: new THREE.Vector4(), depths: new THREE.Vector4() };
   private far = this.inside._cascadeData;
 
-  /** The third picture is there while this is on; every material the sun lights has to be told (tellSharp). */
+  /** The third picture is there while this is on; tell the sun (`reshade`) and the things that only cast into it (tellSharp). */
   get sharp() {
     return this.on;
   }
@@ -128,14 +202,9 @@ export function fineShadow(o: THREE.Object3D) {
   o.userData.fineShadow = true;
 }
 
-/** Tell everything in `o` whether there are the sharpest shadows. Materials drawn before need `needsUpdate`. */
+/** Tell everything in `o` whether there are the sharpest shadows. */
 export function tellSharp(o: THREE.Object3D, on: boolean) {
   o.traverse((x) => {
     if (x.userData.fineShadow) x.castShadow = on;
-    for (const m of [(x as THREE.Mesh).material ?? []].flat() as (THREE.Material & { defines?: Record<string, unknown> })[]) {
-      if ((m as THREE.ShaderMaterial).isShaderMaterial) continue;
-      const { SUN_LIGHT_CASCADES: _, ...rest } = m.defines ?? {};
-      m.defines = on ? { ...rest, SUN_LIGHT_CASCADES: 3 } : rest;
-    }
   });
 }

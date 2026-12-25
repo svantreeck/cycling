@@ -4,12 +4,12 @@
  * and the glow are worked out from it at half its size, and then one last step puts it all on the page: each picture of
  * the full size takes time to write and to read back.
  */
-import * as THREE from 'three';
-import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import * as THREE from 'three/webgpu';
+import { drawPass, passMaterial } from './passes';
 import { MIDDLE_M } from './riderShadow';
 import { Shade } from './shade';
-import { extend, pictureOf } from './shaders';
+import { extend } from './shaders';
+import { clamp, float, Fn, max, mix, pow, screenSize, screenUV, select, smoothstep, speckle, sRGBTransferOETF, texture, vec2, vec3, vec4, type Val } from './tsl';
 import { Upscale } from './upscale';
 
 /** what a look (looks.ts) sets for its effects */
@@ -28,16 +28,15 @@ export interface EffectsLook {
  * A little noise, half a shade either way, keeps the glow from showing as bands over dark ground.
  */
 const KNEE = 0.8;
-const EASED = /* glsl */ `vec3 easedIn( vec3 color ) {
-  float peak = max( color.r, max( color.g, color.b ) );
-  float noise = fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ) - 0.5;
+const easedIn = (light: Val): Val => {
+  const peak = max(light.r, max(light.g, light.b)).toVar();
   // even steps on the screen are smaller ones in light where it's dark
-  color = max( color + noise / 255.0 * 2.2 * pow( max( color, vec3( 0.0005 ) ), vec3( 0.55 ) ), 0.0 );
-  if ( peak <= ${KNEE} ) return color;
-  float room = 1.0 - ${KNEE};
-  float eased = 1.0 - room * room / ( peak - ${KNEE} + room );
-  return mix( color * ( eased / peak ), vec3( eased ), 1.0 - 1.0 / ( 0.15 * ( peak - eased ) + 1.0 ) );
-}`;
+  const color = max(light.add(speckle().sub(0.5).mul(2.2 / 255).mul(pow(max(light, vec3(0.0005)), vec3(0.55)))), 0).toVar();
+  const room = 1 - KNEE;
+  const eased = float(room * room).div(max(peak.sub(KNEE), 0).add(room)).oneMinus().toVar();
+  const bright = mix(color.mul(eased.div(max(peak, KNEE))), vec3(eased), float(1).div(peak.sub(eased).mul(0.15).add(1)).oneMinus());
+  return select(peak.lessThanEqual(KNEE), color, bright);
+};
 
 /** Mark a material as one for grass and other small or thin things that always move: they only shade what they nearly touch (shade.ts). */
 export function small<M extends THREE.Material>(mat: M) {
@@ -70,122 +69,115 @@ export function tagSmall(o: THREE.Object3D, live: { on: boolean }) {
       const { small, lively } = m.userData;
       if (!(small || lively) || m.transparent || tagged.has(m)) continue;
       tagged.add(m);
-      const a = (lively ? LIVELY : 0).toFixed(1);
-      extend(m, lively ? 'lively' : 'small', (sh) => (sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `#include <opaque_fragment>\ngl_FragColor.a = ${a};`)), live);
+      extend(m, lively ? 'lively' : 'small', { shown: (color) => vec4(color.rgb, lively ? LIVELY : 0) }, live);
     }
   });
 }
 
-/** the ways the glow is spread, one after the other */
-const ACROSS = new THREE.Vector2(1, 0);
-const DOWN = new THREE.Vector2(0, 1);
+/** How wide the glow spreads at each size of picture, every one half as big as the one before (px). */
+const SPREAD_PX = [6, 10, 14, 18, 22];
+/** how much of each there is in it */
+const OF_EACH = 1.8;
 
-/** three.js's glow, but for adding it to the scene. */
-class GlowPass extends UnrealBloomPass {
-  private quad = new FullScreenQuad();
+/**
+ * A glow round what's brighter than white: a picture of only that, spread out wider and wider in ever smaller ones.
+ * It's the look of three.js's bloom, whose way of spreading it is used here (BloomNode.js, MIT license).
+ */
+class Glow {
+  private bright = glowPicture();
+  private across = SPREAD_PX.map(glowPicture);
+  private down = SPREAD_PX.map(glowPicture);
+  private steps: [THREE.NodeMaterial, THREE.RenderTarget][] = [];
+  readonly texture: Val = texture(this.across[0].texture);
 
-  constructor(strength: number) {
-    super(new THREE.Vector2(1, 1), strength, 0.5, 1);
+  constructor(scene: THREE.Texture, strength: number) {
+    const add = (fragmentNode: Val, to: THREE.RenderTarget) => this.steps.push([Object.assign(passMaterial(), { fragmentNode }), to]);
     // Only the light past white spreads, so what's just over it hardly glows. It goes by the brightest channel, not the
     // luminance: a red light glows as readily as a yellow one.
-    this.materialHighPassFilter.fragmentShader = `
-uniform sampler2D tDiffuse;
-varying vec2 vUv;
-void main() {
-  vec3 c = texture2D( tDiffuse, vUv ).rgb;
-  float peak = max( c.r, max( c.g, c.b ) );
-  gl_FragColor = vec4( c * max( peak - 1.0, 0.0 ) / max( peak, 1.0 ), 1.0 );
-}`;
-    this.compositeMaterial.uniforms.bloomRadius.value = this.radius;
-  }
-
-  /** The glow of the lights in the scene as just drawn. */
-  glowOf(renderer: THREE.WebGLRenderer, scene: THREE.WebGLRenderTarget) {
-    const { renderTargetsHorizontal: across, renderTargetsVertical: down } = this;
-    this.materialHighPassFilter.uniforms.tDiffuse.value = scene.texture;
-    this.draw(renderer, this.materialHighPassFilter, this.renderTargetBright);
-    let from = this.renderTargetBright;
-    this.separableBlurMaterials.forEach((blur, i) => {
-      const { colorTexture, direction } = blur.uniforms;
-      colorTexture.value = from.texture;
-      direction.value = ACROSS;
-      this.draw(renderer, blur, across[i]);
-      colorTexture.value = across[i].texture;
-      direction.value = DOWN;
-      this.draw(renderer, blur, (from = down[i]));
+    const light = texture(scene);
+    add(
+      Fn(() => {
+        const c = light.sample(screenUV).level(0).rgb.toVar();
+        const peak = max(c.r, max(c.g, c.b)).toVar();
+        return vec4(c.mul(max(peak.sub(1), 0)).div(max(peak, 1)), 1);
+      })(),
+      this.bright,
+    );
+    SPREAD_PX.forEach((px, i) => {
+      add(spread(i ? this.down[i - 1] : this.bright, px, vec2(1, 0)), this.across[i]);
+      add(spread(this.across[i], px, vec2(0, 1)), this.down[i]);
     });
-    this.draw(renderer, this.compositeMaterial, across[0]);
-    return across[0].texture;
+    const all = this.down.map((p) => texture(p.texture).sample(screenUV).level(0).rgb).reduce((a, b) => a.add(b));
+    add(vec4(all.mul(strength * OF_EACH), 1), this.across[0]);
   }
 
-  private draw(renderer: THREE.WebGLRenderer, mat: THREE.Material, to: THREE.WebGLRenderTarget) {
-    this.quad.material = mat;
-    renderer.setRenderTarget(to);
-    this.quad.render(renderer);
+  /** Work it out for the scene as just drawn. */
+  draw(renderer: THREE.WebGPURenderer) {
+    for (const [mat, to] of this.steps) drawPass(renderer, mat, to);
   }
 
-  override dispose() {
-    super.dispose();
-    // the one three.js leaves behind
-    this.materialHighPassFilter.dispose();
-    this.quad.dispose();
+  /** `w` by `h` is the size of the scene */
+  setSize(w: number, h: number) {
+    const half = (n: number, times: number) => Math.max(1, Math.round(n / 2 ** times));
+    this.bright.setSize(half(w, 1), half(h, 1));
+    for (const all of [this.across, this.down]) all.forEach((p, i) => p.setSize(half(w, i + 1), half(h, i + 1)));
+  }
+
+  dispose() {
+    for (const x of [this.bright, ...this.across, ...this.down, ...this.steps.map(([mat]) => mat)]) x.dispose();
   }
 }
 
-/** Puts the scene on the page, with its shade and glow, or once they've stopped without. */
-const LAST = {
-  vertexShader: 'varying vec2 vUv;\nvoid main() { vUv = uv; gl_Position = vec4( position.xy, 0.0, 1.0 ); }',
-  fragmentShader: /* glsl */ `
-uniform sampler2D tScene;
-uniform sampler2D tShade;
-uniform sampler2D tGlow;
-uniform float uShade;
-uniform float uExposure;
-varying vec2 vUv;
-${EASED}
-void main() {
-  vec4 seen = texture2D( tScene, vUv );
-  vec3 c = seen.rgb;
-  #ifdef EFFECTS
-    // lamps and lit windows, brighter than white, take no shade, nor do lively things, right up to their edges
-    float lit = smoothstep( 0.98, 1.03, max( c.r, max( c.g, c.b ) ) );
-    c *= mix( 1.0, texture2D( tShade, vUv ).r, uShade * ( 1.0 - lit ) * ( 1.0 - clamp( - seen.a, 0.0, 1.0 ) ) );
-    c = easedIn( ( c + texture2D( tGlow, vUv ).rgb ) * uExposure );
-  #endif
-  gl_FragColor = sRGBTransferOETF( vec4( c, 1.0 ) );
-}`,
-};
+const glowPicture = () => new THREE.RenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false });
 
-/** Can this device draw into a buffer that holds colors brighter than white? */
-export const canDrawEffects = (r: THREE.WebGLRenderer) => r.extensions.has('EXT_color_buffer_float') || r.extensions.has('EXT_color_buffer_half_float');
+/** A picture spread out one way, so many pixels of the one it's drawn into. */
+function spread(from: THREE.RenderTarget, px: number, way: Val) {
+  const light = texture(from.texture);
+  const share = (i: number) => (0.39894 * Math.exp((-0.5 * i * i) / (px / 3) ** 2)) / (px / 3);
+  return Fn(() => {
+    const step = way.div(screenSize).toVar();
+    const at = (off: number) => light.sample(screenUV.add(step.mul(off))).level(0).rgb;
+    const sum = at(0).mul(share(0)).toVar();
+    // two pixels at a look: between them, the graphics card mixes them itself
+    for (let i = 1; i < px; i += 2) {
+      const [a, b] = [share(i), i + 1 < px ? share(i + 1) : 0];
+      const off = (i * a + (i + 1) * b) / (a + b);
+      sum.addAssign(at(off).add(at(-off)).mul(a + b));
+    }
+    return vec4(sum, 1);
+  })();
+}
 
 /** Draws the scene to the page by way of a buffer that smooths its edges, so the page itself needn't; with the effects until they're stopped. */
 export class Effects {
   private shade?: Shade;
-  private glow?: GlowPass;
-  private scene = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
-  private quad = new FullScreenQuad();
-  private lastMaterial: THREE.ShaderMaterial;
+  private glow?: Glow;
+  private scene = new THREE.RenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
+  private last = passMaterial();
   private size = new THREE.Vector2();
   private upscale = new Upscale();
   /** the scene is drawn at this share of the page's width and height, and then made bigger */
   share = 1;
 
   constructor(
-    private renderer: THREE.WebGLRenderer,
+    private renderer: THREE.WebGPURenderer,
     look: EffectsLook,
   ) {
-    this.shade = new Shade();
-    this.glow = new GlowPass(look.glow);
+    // the last step makes light into colors for the page itself: three.js would take another picture of the full size for it
+    renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
     this.scene.depthTexture = new THREE.DepthTexture(1, 1);
-    this.lastMaterial = new THREE.ShaderMaterial({
-      ...LAST,
-      defines: { EFFECTS: '' },
-      uniforms: { tScene: { value: this.scene.texture }, tShade: { value: null }, tGlow: { value: null }, uShade: { value: look.shade }, uExposure: { value: look.exposure } },
-      blending: THREE.NoBlending,
-      depthTest: false,
-      depthWrite: false,
-    });
+    this.shade = new Shade(this.scene);
+    this.glow = new Glow(this.scene.texture, look.glow);
+    const [scene, shade, glow] = [texture(this.scene.texture), this.shade.texture, this.glow.texture];
+    this.last.fragmentNode = Fn(() => {
+      const seen = scene.sample(screenUV).level(0).toVar();
+      const c = seen.rgb.toVar();
+      // lamps and lit windows, brighter than white, take no shade, nor do lively things, right up to their edges
+      const lit = smoothstep(0.98, 1.03, max(c.r, max(c.g, c.b)));
+      const takes = lit.oneMinus().mul(clamp(seen.a.negate(), 0, 1).oneMinus()).mul(look.shade);
+      c.mulAssign(mix(1, shade.sample(screenUV).level(0).r, takes));
+      return vec4(sRGBTransferOETF(easedIn(c.add(glow.sample(screenUV).level(0).rgb).mul(look.exposure).toVar())), 1);
+    })();
   }
 
   /** are they still running? */
@@ -193,33 +185,17 @@ export class Effects {
     return !!this.shade;
   }
 
-  /** what the effects are drawn with, to have their shaders ready */
-  get passes() {
-    const { shade, glow } = this;
-    if (!shade || !glow) return [];
-    const mats = [...shade.materials, glow.materialHighPassFilter, ...glow.separableBlurMaterials, glow.compositeMaterial, ...this.upscale.materials];
-    return mats.map(pictureOf);
-  }
-
-  /** and the last of them, which draws to the page */
-  get last() {
-    return pictureOf(this.lastMaterial);
-  }
-
   /** Draw a frame, `dt` seconds after the last one. Where's the rider? */
   draw(scene: THREE.Scene, camera: THREE.PerspectiveCamera, dt: number, { x, y, z }: THREE.Vector3) {
-    const { renderer, shade, glow, quad, lastMaterial } = this;
+    const { renderer } = this;
     this.fit();
     renderer.setRenderTarget(this.scene);
     renderer.render(scene, camera);
-    if (shade && glow) {
-      lastMaterial.uniforms.tShade.value = shade.draw(renderer, this.scene, camera, dt, new THREE.Vector3(x, y + MIDDLE_M, z));
-      lastMaterial.uniforms.tGlow.value = glow.glowOf(renderer, this.scene);
-    }
+    renderer.setRenderTarget(null);
+    this.shade?.draw(renderer, camera, dt, new THREE.Vector3(x, y + MIDDLE_M, z));
+    this.glow?.draw(renderer);
     const small = this.share < 1;
-    renderer.setRenderTarget(small ? this.upscale.small : null);
-    quad.material = lastMaterial;
-    quad.render(renderer);
+    drawPass(renderer, this.last, small ? this.upscale.small : null);
     if (small) this.upscale.draw(renderer);
   }
 
@@ -241,14 +217,15 @@ export class Effects {
     this.scene.dispose();
     this.scene.depthTexture?.dispose();
     this.scene.depthTexture = null;
-    this.lastMaterial.defines = {};
-    this.lastMaterial.needsUpdate = true;
+    const scene = texture(this.scene.texture);
+    this.last.dispose();
+    this.last = passMaterial();
+    this.last.fragmentNode = vec4(sRGBTransferOETF(clamp(scene.sample(screenUV).level(0).rgb, 0, 1)), 1);
   }
 
   dispose() {
     this.stop();
     this.upscale.dispose();
-    this.lastMaterial.dispose();
-    this.quad.dispose();
+    this.last.dispose();
   }
 }

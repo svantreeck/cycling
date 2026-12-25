@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { beforeAll, expect, it, vi } from 'vitest';
 import { Kit } from './kit';
 import { skirt } from './roofs';

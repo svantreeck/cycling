@@ -1,5 +1,5 @@
 /** What the parts of a route's own scenery (a town, a beach, a ski village) are built with, and put into. */
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { routeAt, type Route } from '../game/routes';
 import { asLight, WINDOW } from './lights';
 import type { Kit } from './kit';
@@ -8,6 +8,7 @@ import type { Terrain } from './terrain';
 import type { Clock } from './water';
 import { Folk, type Person } from './folk';
 import type { Placed } from './landmarkPlan';
+import { thick } from './sunShadow';
 import type { Boathouse } from './lake/boathouses';
 import type { Houses } from './lake/houses';
 import type { LakeLand } from './lake/land';
@@ -41,7 +42,6 @@ export class Stage<O extends StageBase = StageOpts> {
   readonly glow = asLight(new THREE.MeshBasicMaterial({ vertexColors: true }));
   private windows = asLight(new THREE.MeshBasicMaterial({ vertexColors: true }), WINDOW);
   /** shadows are cast from a little further back than the faces, or those would speckle themselves */
-  private shade = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 4, polygonOffsetUnits: 24 });
   private folk: Folk[] = [];
   /** things too small to make out from further than `within` */
   private small: { mesh: THREE.Object3D; x: number; z: number; within: number; fine: boolean }[] = [];
@@ -65,7 +65,7 @@ export class Stage<O extends StageBase = StageOpts> {
     mesh.traverse((o) => {
       o.castShadow = casts && !this.o.low;
       o.receiveShadow = !this.o.low;
-      o.customDepthMaterial = this.shade;
+      thick(o);
     });
     this.group.add(mesh);
     if (within) this.small.push({ mesh, x: within.x, z: within.z, within: within.m, fine: false });
@@ -135,7 +135,6 @@ export class Stage<O extends StageBase = StageOpts> {
 
   /** the meshes' own materials go with the world's scene */
   dispose() {
-    this.shade.dispose();
     this.textures.forEach((t) => t.dispose());
   }
 }

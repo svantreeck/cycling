@@ -1,5 +1,5 @@
 /** Hollowbrook's steam train: a green engine and its tender, and four carriages in crimson and cream. */
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { BOX, CYL12, CYL8, Kit } from './kit';
 import { asLight } from './lights';
 import type { Rail } from './rail';

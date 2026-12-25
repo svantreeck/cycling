@@ -1,46 +1,41 @@
 /** The ground up close: crisp color edges instead of smooth blends, and what grows and lies by the road. */
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { RouteId } from '../game/routes';
 import { small } from './effects';
+import { onBeach } from './groundCover';
 import { rng } from './kit';
 import { bareness, flowerShare, grassHeight, grassShare, snowiness } from './looks';
+import { extend } from './shaders';
+import { attribute, diffuseColor, paint, select, varying } from './tsl';
 import type { Wind } from './wind';
 
 /**
- * Give each triangle one flat color, from its last corner, instead of blending its three corners' colors: the same
- * faceted look as the trees and buildings, at no cost.
+ * Give each triangle one flat color, instead of blending its three corners' colors: the same faceted look as the trees
+ * and buildings, at no cost. Which corner it takes it from isn't the same everywhere, so they should all have the same.
  */
 export function crisp<M extends THREE.Material>(mat: M): M {
-  mat.onBeforeCompile = (sh) => {
-    // three.js passes vertex colors along in `vColor`, blended across the triangle unless it's declared flat
-    sh.vertexShader = sh.vertexShader.replace('#include <color_pars_vertex>', 'flat out vec4 vColor;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <color_pars_fragment>', 'flat in vec4 vColor;');
-  };
-  return mat;
+  mat.userData.crisp = true;
+  // three.js goes by the key to tell shaders apart, not by what's in userData
+  return extend(mat, 'crisp', {});
 }
 
 /**
  * Ground by water: crisp, with sand along the water's edge and mud under it, their edges following the height of the
  * ground (`above`, meters over the water at each corner) rather than its triangles. A beach has sand of its own
- * (groundCover.ts), and says so in `beach`.
+ * (groundCover.ts).
  */
 export function shoreline<M extends THREE.Material>(mat: M): M {
-  crisp(mat);
-  const base = mat.onBeforeCompile;
-  mat.onBeforeCompile = (sh, renderer) => {
-    base.call(mat, sh, renderer);
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float above;\nvarying float vAbove;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvAbove = above;');
-    sh.uniforms.uSand = { value: new THREE.Color('#cdbd8e') };
-    sh.uniforms.uMud = { value: new THREE.Color('#77754f') };
-    sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying float vAbove;\nuniform vec3 uSand;\nuniform vec3 uMud;\nbool beach = false;')
+  return extend(crisp(mat), 'shoreline', {
+    colored() {
+      const above = varying(attribute('above', 'float'));
       // each triangle's own shade carries on into its sand
-      .replace('#include <color_fragment>', '#include <color_fragment>\nif (vAbove < 0.34 && !beach) diffuseColor.rgb = (vAbove < -0.3 ? uMud : uSand) * (0.86 + 0.5 * vColor.g);');
-  };
-  // or it would share crisp's shader, which three.js tells apart by the function above
-  mat.customProgramCacheKey = () => 'shoreline';
-  return mat;
+      const shade = varying(attribute('color', 'vec4')).setInterpolation('flat');
+      const green = shade.g.mul(shade.g).div(shade.a.mul(shade.a));
+      const sand = select(above.lessThan(-0.3), paint('#77754f'), paint('#cdbd8e')).mul(green.mul(0.5).add(0.86));
+      diffuseColor.rgb.assign(select(above.lessThan(0.34).and(onBeach.not()), sand, diffuseColor.rgb));
+    },
+  });
 }
 
 interface Flora {

@@ -1,5 +1,5 @@
 /** Where the camera sits and what it looks at, for each camera view. */
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { routeAt, type Route } from '../game/routes';
 import type { CameraMode } from '../settings';
 

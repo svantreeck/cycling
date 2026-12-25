@@ -1,5 +1,5 @@
 /** Lamps, lit windows and other things that shine: painted as usual, and brighter than white when the effects (effects.ts) can make them glow. */
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 
 /** With the effects on, the brightest channel of a light's color is drawn this bright (1 = white): what's past white glows. */
 const LAMP = 1.7;

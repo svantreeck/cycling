@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { mirrorCamera } from './reflections';
 
 it('sees from under the water what the water shows you, the other way round', () => {

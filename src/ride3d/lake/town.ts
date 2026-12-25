@@ -4,7 +4,7 @@
  *
  * It's laid out square to the map: the harbor street runs along x into the square, the promenade along z out of it.
  */
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { SQUARE } from '../../game/lakeLoop';
 import { routeAt } from '../../game/routes';
 import { treetop } from '../foliage';

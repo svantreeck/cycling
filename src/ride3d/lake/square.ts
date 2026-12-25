@@ -1,5 +1,5 @@
 /** The town square the road goes round: a fountain in the middle, a market, café tables, and people everywhere. */
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { SQUARE } from '../../game/lakeLoop';
 import { BLOB, BOX, CONE8, cyl, CYL12, CYL8, Kit, pick, rng, type Paint } from '../kit';
 import type { Person } from '../folk';

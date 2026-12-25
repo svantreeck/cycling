@@ -1,5 +1,5 @@
 /** Walls, hedges and fences along the road, and the things to come across beside it (roadsidePlan.ts says what goes where). */
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { routeAt, type Route } from '../game/routes';
 import { lit, type Facing } from './coverings';
 import { BLOB, BOX, CONE4, CONE8, cyl, CYL12, CYL8, DOME, Kit, LEAFY, pick, PRISM, rng, shade, SLAB, type Col } from './kit';
@@ -11,6 +11,7 @@ import { boulder, monolith } from './rocks';
 import { gable } from './roofs';
 import { SNOW } from './snowline';
 import type { Steps } from './steps';
+import { thick } from './sunShadow';
 import { Sweep } from './sweep';
 import type { Terrain } from './terrain';
 import { block, face, fitted } from './walls';
@@ -43,7 +44,6 @@ export class Roadside {
   readonly group = new THREE.Group();
   private solid = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide });
   /** its faces are seen from both sides, so their shadows are cast from a little further back, or they'd speckle themselves */
-  private shade = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 3, polygonOffsetUnits: 8 });
   private glow = asLight(new THREE.MeshBasicMaterial({ vertexColors: true }));
   private parts: { mesh: THREE.Object3D; x: number; z: number; within: number; from?: number }[] = [];
 
@@ -73,7 +73,7 @@ export class Roadside {
     if (!mesh) return;
     mesh.traverse((m) => {
       m.castShadow = m.receiveShadow = !this.o.low;
-      m.customDepthMaterial = this.shade;
+      thick(m);
     });
     this.group.add(mesh);
     this.parts.push({ mesh, x, z, within });
@@ -120,7 +120,7 @@ export class Roadside {
     near.computeBoundingSphere();
     far.boundingSphere = near.boundingSphere;
     near.castShadow = near.receiveShadow = far.receiveShadow = !this.o.low;
-    near.customDepthMaterial = this.shade;
+    thick(near);
     this.group.add(near, far);
     this.parts.push({ mesh: near, x: mid.x, z: mid.z, within: half + FLOWER_NEAR_M }, { mesh: far, x: mid.x, z: mid.z, within: half + FLOWER_SEEN_M, from: half + FLOWER_NEAR_M });
   }

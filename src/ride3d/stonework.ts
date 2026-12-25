@@ -1,5 +1,5 @@
 /** Old stone: walls of coursed blocks, pointed arches, battlements and ivy, and the castle and abbey built of them. */
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { BOX, CONE4, CYL12, cyl, Kit, ROCK, shade, SLAB, type Col } from './kit';
 import { rose } from './openings';
 import { spire } from './roofs';

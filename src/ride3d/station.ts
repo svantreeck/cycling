@@ -2,7 +2,7 @@
  * What stands along Hollowbrook's railway: its station, with people waiting on the platform, a signal box and a water
  * tower, and all along the line the telegraph poles and signals.
  */
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { LINE, streetLamp } from './camp';
 import type { Facing } from './coverings';
 import { Folk, type Person } from './folk';
@@ -10,6 +10,7 @@ import { BLOB, BOX, CYL12, CYL8, cyl, Kit, pick, rng, SLAB, type Col } from './k
 import { BLOOMS, door, onWall, pane } from './openings';
 import type { Rail } from './rail';
 import { gable, lean, spire } from './roofs';
+import { moves } from './scenery';
 import { across } from './sidePath';
 import { boards, picture, write } from './signs';
 import { Sweep } from './sweep';
@@ -372,7 +373,7 @@ export class Station {
       a.position.set(x, p.y + 5.7, z);
       a.rotation.set(0, ry, 0, 'YXZ');
       a.castShadow = !this.o.low;
-      this.group.add(a);
+      this.group.add(moves(a));
       this.arms.push({ s, arm: a, up: 0 });
     }
     this.show(k);

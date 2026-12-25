@@ -5,7 +5,7 @@
  * camera moves on, trees swap between the two at FULL_M (Forest.update), beyond the reach of the shadows, so only the
  * full ones need to cast any. Those out of view aren't drawn at all: most of them, as they stand all round the loop.
  */
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import type { RouteId } from '../game/routes';
 import { clad } from './coverings';
 import { downhill } from './foliage';
@@ -404,7 +404,6 @@ export class Forest {
   private view = new View();
   private seenFrom: { x: number; z: number } | null = null;
   private fullM: number;
-  private shade?: THREE.Material;
 
   /** `light`: the way to the sun, 1 long, and the land shadows fall on, if there are any. The full trees sway in the wind, if there is one. */
   constructor(specs: TreeSpec[], low: boolean, light?: { sun: THREE.Vector3; ground: (x: number, z: number) => number }, wind?: Wind) {
@@ -413,8 +412,6 @@ export class Forest {
     const mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
     const [needles, leaves] = (['needles', 'leaves'] as const).map((of) => wind?.tree(clad(of)) ?? clad(of));
     const bark = clad('bark');
-    // their shadows sway with them, or the crowns would come out from under their own
-    this.shade = wind?.tree(new THREE.MeshDepthMaterial());
     const up = new THREE.Vector3(0, 1, 0);
     const q = new THREE.Quaternion();
     for (const kind of TREE_KINDS) {
@@ -425,7 +422,6 @@ export class Forest {
       const shapes = full.crowns.map((crown, i) => {
         const room = Math.ceil((mine.length - i) / n);
         const shape = { full: new Stand(crown, full.trunk, isEvergreen(kind) ? needles : leaves, bark, room), simple: new Stand(simple.crowns[i], simple.trunk, mat, mat, room) };
-        if (this.shade) shape.full.crowns.customDepthMaterial = this.shade;
         shape.full.crowns.castShadow = shape.full.trunks.castShadow = !low;
         for (const s of [shape.full, shape.simple]) this.group.add(s.crowns, s.trunks);
         return shape;
@@ -484,6 +480,5 @@ export class Forest {
 
   /** the meshes' own materials go with the world's scene */
   dispose() {
-    this.shade?.dispose();
   }
 }

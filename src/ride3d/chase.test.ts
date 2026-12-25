@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { getRoute, routeAt, ROUTE_IDS } from '../game/routes';
 import { follow, shotFor } from './chase';
 

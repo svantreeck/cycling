@@ -1,7 +1,7 @@
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { SunLight } from 'three/addons/lights/SunLight.js';
-import './shaders';
-import { SunShadow, tellSharp } from './sunShadow';
+import { fineShadow, Sun, SunShadow, tellSharp } from './sunShadow';
+import { written } from './written';
 
 const view = new THREE.PerspectiveCamera(64, 1.9, 0.6, 6000);
 view.position.set(120, 40, -300);
@@ -49,20 +49,23 @@ it('has a third picture, much sharper than the others, of all that is in view ne
       }
 });
 
-it('tells materials how many pictures there are, in a place three.js has for it', () => {
-  expect(THREE.ShaderChunk.shadowmap_pars_fragment).toMatch(/#ifndef SUN_LIGHT_CASCADES\n#define SUN_LIGHT_CASCADES 2\n#endif/);
-  const mesh = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshLambertMaterial());
-  const { defines } = mesh.material as THREE.Material & { defines?: object };
-  tellSharp(mesh, true);
-  expect(mesh.material).toHaveProperty('defines.SUN_LIGHT_CASCADES', 3);
-  tellSharp(mesh, false);
-  expect(mesh.material).toHaveProperty('defines', defines ?? {});
+it('has shaders look in as many pictures as there are', async () => {
+  const drawn = async (sharp: boolean) => {
+    const sun = new Sun('#fff', 2);
+    sun.castShadow = true;
+    sun.shadow = fitted(sharp);
+    return (await written(new THREE.MeshLambertMaterial(), { light: sun, shaded: true })).fragment.match(/textureSampleCompare/g)?.length ?? 0;
+  };
+  const [two, three] = [await drawn(false), await drawn(true)];
+  expect(two).toBeGreaterThan(0);
+  expect(three).toBe(two * 1.5);
 });
 
-it("has lit pixels work out where to look for shadows and how thick the fog is, not every corner of every triangle", () => {
-  const { shadowmap_pars_vertex, shadowmap_vertex, shadowmap_pars_fragment, lights_fragment_begin, fog_vertex, fog_pars_vertex, fog_pars_fragment } = THREE.ShaderChunk;
-  for (const chunk of [shadowmap_pars_vertex, shadowmap_vertex]) expect(chunk).not.toContain('vSunShadow');
-  expect(shadowmap_pars_fragment).not.toMatch(/varying \w+ vSunShadow/);
-  expect(lights_fragment_begin).toMatch(/vSunShadowWorldPosition = [^]*vSunShadowWorldNormal = [^]*getSunShadow\(/);
-  for (const chunk of [fog_vertex, fog_pars_vertex, fog_pars_fragment]) expect(chunk).toContain('defined( LAMBERT )');
+it('has small things cast a shadow only into the sharpest', () => {
+  const hat = new THREE.Mesh();
+  fineShadow(hat);
+  tellSharp(hat, true);
+  expect(hat.castShadow).toBe(true);
+  tellSharp(hat, false);
+  expect(hat.castShadow).toBe(false);
 });

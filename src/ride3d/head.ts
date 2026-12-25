@@ -1,5 +1,5 @@
 /** The rider's head: no eyes, nose or mouth, but a jaw, a chin and ears, so you can tell which way it faces. */
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 /** a bump of height 1 at `at`, about as wide as `w` either side */

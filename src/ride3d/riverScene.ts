@@ -2,7 +2,7 @@
  * Willow Valley's river as you see it, along the course river.ts lays out: the moving water (water.ts) and its two
  * lakes, the bridges that carry the road over it (roadBridges.ts), and the willows, reeds and ducks along its banks.
  */
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { routeAt, type Route } from '../game/routes';
 import { boughs } from './foliage';
 import { BLOB, BOX, CONE4, CYL8, Kit, LEAFY, pick, rng } from './kit';
@@ -13,6 +13,7 @@ import type { Reflections } from './reflections';
 import { onRiverside, RiversideScene, type Riverside } from './riverside';
 import { RoadBridges } from './roadBridges';
 import { boulder } from './rocks';
+import { moves } from './scenery';
 import type { Terrain } from './terrain';
 import { face, fitted } from './walls';
 import { waterMaterial, waterSurface } from './water';
@@ -285,7 +286,7 @@ export class RiverScene {
     this.ducks = { mesh: new THREE.InstancedMesh(k.build(this.solid)!.geometry, this.solid, at.length), at };
     // they never leave the lakes, but those are far apart
     this.ducks.mesh.frustumCulled = false;
-    this.group.add(this.ducks.mesh);
+    this.group.add(moves(this.ducks.mesh));
     this.moveDucks(0);
   }
 

@@ -1,7 +1,9 @@
 /** Paints, cloths and tapes that are more than a plain color: painted pictures, and shine from a small made-up sky. */
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { flatColor, type Look } from '../game/look';
 import { asLight } from './lights';
+import { sliding } from './shaders';
+import { shared } from './tsl';
 
 type Draw = (g: CanvasRenderingContext2D, w: number, h: number) => void;
 
@@ -129,12 +131,12 @@ export function skyCloth(which: keyof typeof SKY_PICTURES, drift: number) {
   const map = picture(512, 256, SKY_PICTURES[which]);
   const m = printed(map, { emissive: '#ffffff', emissiveMap: map, emissiveIntensity: 0.45 });
   m.userData.drift = drift;
-  return m;
+  return sliding(m, shared(new THREE.Vector2()));
 }
 /** Move a sky along, if this is one. */
 export function drift(m: THREE.Material, dt: number) {
-  const { map } = m as THREE.MeshLambertMaterial;
-  if (map && m.userData.drift) map.offset.x = (map.offset.x + m.userData.drift * dt) % 1;
+  const { slides, drift } = m.userData;
+  if (drift) slides.value.x = (slides.value.x + drift * dt) % 1;
 }
 
 /** mud thrown up from below: thick at the bottom, thinning to nothing at `top` (0 is the top of the picture) */

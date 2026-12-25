@@ -3,7 +3,7 @@
  * Valley, barley and turnips on Hollowbrook's downs, corn and pumpkins in Emberwood, lavender by the lake. The rows run
  * away from the road. (The small plots that are landmarks of their own are in fields.ts.)
  */
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { routeAt, type Route, type RouteId } from '../game/routes';
 import type { Facing } from './coverings';
 import { pick, rng } from './kit';

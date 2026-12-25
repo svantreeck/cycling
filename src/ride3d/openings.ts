@@ -2,7 +2,7 @@
  * Windows, doors, shop fronts and what else goes on the front of a building. Each is drawn in the kit's current frame,
  * on a wall that faces +z. `g` takes the glass: a kit that glows, or the same as `k` when nobody's home.
  */
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { BOX, CONE4, CYL12, cyl, ROCK, shade, SLAB, type Col, type Kit, type Paint } from './kit';
 
 export const TRIM = '#f1eadb';

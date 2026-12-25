@@ -1,5 +1,5 @@
 /** By the road over the top: banks of plowed snow, and tall poles to find the edge by. */
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { crowdZones } from '../landmarkPlan';
 import { snowiness } from '../looks';
 import { smooth } from '../terrain';

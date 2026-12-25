@@ -1,6 +1,7 @@
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { Crowd, shapeOf } from './crowd';
 import { TALL_M, Weebles } from './weeble';
+import { written } from './written';
 
 const size = (g: THREE.BufferGeometry) => new THREE.Box3().setFromBufferAttribute(g.getAttribute('position') as THREE.BufferAttribute);
 /** only what takes a person's shirt, skin, hair or hat color */
@@ -88,12 +89,9 @@ describe('drawing them all', () => {
     scene.visible = true;
   });
 
-  it('has a place in the shaders of three.js for what each person looks like', () => {
-    for (const [mat, lib] of [[far.material, THREE.ShaderLib.lambert], [far.customDepthMaterial!, THREE.ShaderLib.depth]] as [THREE.Material, { vertexShader: string; fragmentShader: string }][]) {
-      const sh = { uniforms: {}, ...lib } as THREE.WebGLProgramParametersWithUniforms;
-      mat.onBeforeCompile(sh, null as never);
-      expect(sh.vertexShader).toMatch(/attribute vec3 person_hat[^]*transformed = vec3\( 0\.0 \)/);
-      if (lib === THREE.ShaderLib.lambert) expect(sh.vertexShader).toMatch(/vColor\.rgb \*= takes/);
-    }
+  it('dresses each person in their own colors, and leaves out hats nobody wears', async () => {
+    const says = Object.fromEntries(Object.entries(near.geometry.attributes).map(([k, a]) => [k, a.itemSize]));
+    const { vertex } = await written(near.material as THREE.Material, { says, many: true });
+    for (const what of ['shirt', 'skin', 'hair', 'hat']) expect(vertex).toMatch(new RegExp(`person_?${what}`, 'i'));
   });
 });

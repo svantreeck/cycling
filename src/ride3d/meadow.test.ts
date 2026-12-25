@@ -1,14 +1,13 @@
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { describe, expect, it } from 'vitest';
 import { crisp, Meadow } from './meadow';
+import { written } from './written';
 
 describe('crisp', () => {
-  it("still finds what it replaces in three.js's shader", () => {
-    const { vertexShader, fragmentShader } = THREE.ShaderLib.lambert;
-    const sh = { vertexShader, fragmentShader };
-    crisp(new THREE.MeshLambertMaterial()).onBeforeCompile(sh as never, null as never);
-    expect(sh.vertexShader).toContain('flat out vec4 vColor;');
-    expect(sh.fragmentShader).toContain('flat in vec4 vColor;');
+  it('gives each triangle one color', async () => {
+    const says = { color: 3 };
+    expect((await written(crisp(new THREE.MeshLambertMaterial({ vertexColors: true })), { says })).fragment).toContain('@interpolate( flat');
+    expect((await written(new THREE.MeshLambertMaterial({ vertexColors: true }), { says })).fragment).not.toContain('@interpolate( flat');
   });
 });
 

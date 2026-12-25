@@ -17,6 +17,8 @@ export interface FrameRates {
 export class FrameLog {
   /** what it's being drawn with */
   detail?: Detail;
+  /** what draws it: the older one is for browsers without the newer */
+  by?: 'WebGPU' | 'WebGL';
   private ride: number | null = null;
   private counts = new Uint32Array(STEPS);
   private sums = new Float64Array(STEPS);

@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { getRoute, ROUTE_IDS } from '../game/routes';
 import { planLandmarks, type LandmarkKind } from './landmarkPlan';
 import { Terrain } from './terrain';

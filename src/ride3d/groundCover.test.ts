@@ -1,9 +1,10 @@
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { describe, expect, it } from 'vitest';
 import { clouds, groundCover, level, type GroundKind } from './groundCover';
 import { rng } from './kit';
 import { LOOK } from './looks';
-import { mountainside } from './snowline';
+import { mountainside, SNOW } from './snowline';
+import { written } from './written';
 
 describe('the ground picture', () => {
   it('repeats without a seam', () => {
@@ -25,45 +26,30 @@ describe('the ground picture', () => {
 });
 
 describe('groundCover', () => {
-  // the picture is drawn on a canvas, which there's none of here
-  const draws = (mat: THREE.Material) => {
-    const { vertexShader, fragmentShader } = THREE.ShaderLib.lambert;
-    const sh = { vertexShader, fragmentShader, uniforms: {} as Record<string, THREE.IUniform> };
-    const g = globalThis as { document?: unknown };
-    const pen = new Proxy({}, { get: (_, k) => (k === 'getImageData' ? (_x: number, _y: number, w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) }) : () => {}), set: () => true });
-    g.document = { createElement: () => ({ getContext: () => pen }) };
-    try {
-      mat.onBeforeCompile(sh as never, null as never);
-    } finally {
-      delete g.document;
-    }
-    return sh;
-  };
-
-  it("still finds what it replaces in three.js's shader, for every kind of ground", () => {
+  it('asks the ground what else it says about itself, with a shader for each kind', async () => {
     const kinds: GroundKind[] = [{ of: 'land' }, { of: 'verge', wide: 10 }, { of: 'own' }, { of: 'own', lakeY: 3 }];
-    const keys = kinds.map((kind) => {
-      const mat = groundCover(new THREE.MeshLambertMaterial(), LOOK.valley.day, 0, kind);
-      const sh = draws(mat);
-      expect(sh.vertexShader).toContain('vSpot =');
-      expect(sh.fragmentShader).toContain('diffuseColor.rgb = land;');
-      if (kind.of !== 'land') expect(sh.vertexShader).toContain(`attribute float ${kind.of};`);
-      return mat.customProgramCacheKey();
-    });
+    const keys = await Promise.all(
+      kinds.map(async (kind) => {
+        const mat = groundCover(new THREE.MeshLambertMaterial(), LOOK.valley.day, 0, kind);
+        const { vertex } = await written(mat, { says: { verge: 1, own: 1 } });
+        expect(['verge', 'own'].filter((x) => vertex.includes(`${x} : f32`))).toEqual(kind.of === 'land' ? [] : [kind.of]);
+        return mat.customProgramCacheKey();
+      }),
+    );
     expect(new Set(keys).size).toBe(kinds.length);
   });
 
-  it('has sand only where there is a beach, wet by the height of its lake', () => {
-    const [inland, beach] = [undefined, 3].map((lakeY) => draws(groundCover(new THREE.MeshLambertMaterial(), LOOK.lake.day, 0, { of: 'own', lakeY })));
-    expect(beach.fragmentShader).toMatch(/uniform float uLakeY;[^]*vSpot\.y - uLakeY/);
-    expect(beach.uniforms.uLakeY.value).toBe(3);
-    expect(inland.fragmentShader).not.toContain('uLakeY');
+  it('has sand only where there is a beach, wet by the height of its lake', async () => {
+    const drawn = async (lakeY?: number) => (await written(groundCover(new THREE.MeshLambertMaterial(), LOOK.lake.day, 0, { of: 'own', lakeY }), { says: { own: 1 } })).fragment;
+    expect(await drawn(123.5)).toContain('123.5');
+    expect(await drawn()).not.toContain('123.5');
   });
 
-  it('lies under the snow, not over it', () => {
-    const { fragmentShader } = draws(groundCover(mountainside(new THREE.MeshLambertMaterial(), 0, 100), LOOK.emberwood.day, 0));
-    expect(fragmentShader.indexOf('diffuseColor.rgb = land;')).toBeLessThan(fragmentShader.indexOf('snow, lies'));
-    // both of them read the picture, and it can only be declared once
-    expect(fragmentShader.split('#ifndef GROUND_COVER').length).toBe(3);
+  it('lies under the snow, not over it, and reads its picture once', async () => {
+    const { fragment } = await written(groundCover(mountainside(new THREE.MeshLambertMaterial(), 0, 100), LOOK.emberwood.day, 0));
+    const at = (color: string) => fragment.indexOf(new THREE.Color(color).r.toString().slice(0, 9));
+    expect(at(LOOK.emberwood.day.grass)).toBeGreaterThan(-1);
+    expect(at(SNOW)).toBeGreaterThan(at(LOOK.emberwood.day.grass));
+    expect(fragment.match(/texture_2d<f32>/g)).toHaveLength(1);
   });
 });

@@ -1,5 +1,5 @@
 /** Walls faced with stone, brick, plaster or boards, with the pattern to the same scale on all of them. */
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { lit, SPAN_M, type Covering, type Facing } from './coverings';
 import type { Col, Kit, Xf } from './kit';
 

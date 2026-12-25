@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { describe, expect, it, vi } from 'vitest';
 import { getRoute, ROUTE_IDS } from '../game/routes';
 import { CROPS, Farmland, inField, planFields, type Crop, type Field } from './farmland';

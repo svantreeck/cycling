@@ -1,5 +1,5 @@
 /** What grows in the fields beside the road: tulips, lavender, sunflowers, vines and fruit trees. */
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { BLOB, BOX, CYL12, CYL8, cyl, Kit, pick, rng, ROCK, shade, SLAB, type Col } from './kit';
 

@@ -5,8 +5,8 @@ import { hasWebGL } from '../webgl';
 /** on screen (CSS pixels) */
 const [W, H] = [112, 78];
 
-type Draw = (canvas: HTMLCanvasElement, look: Look, slot: Slot) => void;
-const waiting: { run: (draw: Draw) => void }[] = [];
+type Draw = (canvas: HTMLCanvasElement, look: Look, slot: Slot) => Promise<void>;
+const waiting: { run: (draw: Draw) => Promise<void> }[] = [];
 let busy = false;
 
 /** Pictures are drawn one a frame, so a row of them never holds up the page. */
@@ -16,8 +16,7 @@ async function work() {
   try {
     const { drawPart } = await import('../ride3d/portrait');
     while (waiting.length) {
-      await new Promise(requestAnimationFrame);
-      waiting.shift()?.run(drawPart);
+      await waiting.shift()!.run(drawPart);
     }
   } catch {
     // no pictures without 3D: the names are still there
@@ -35,9 +34,9 @@ export function PartPicture({ look, slot, swatch }: { look: Look; slot: Slot; sw
   useEffect(() => {
     if (!hasWebGL()) return;
     const job = {
-      run: (draw: Draw) => {
+      run: async (draw: Draw) => {
         if (!ref.current) return;
-        draw(ref.current, look, slot);
+        await draw(ref.current, look, slot);
         setReady(true);
       },
     };

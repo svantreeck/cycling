@@ -1,10 +1,11 @@
 /** The ski slope above the village: a chairlift that goes over the road, skiers on their way down, and a snow groomer at work. */
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { lively } from '../effects';
 import { BOX, CYL12, CYL8, Kit, pick, rng } from '../kit';
 import { asLight } from '../lights';
 import { TALL_M, Weebles } from '../weeble';
 import { PISTE } from './land';
+import { moves } from '../scenery';
 import type { EmberStage } from './stage';
 
 const STEEL = '#8d96a3';
@@ -285,7 +286,7 @@ function buildGroomer(stage: EmberStage) {
   body.receiveShadow = !stage.o.low;
   g.add(body, lamps, beacon);
   g.scale.setScalar(1.25);
-  stage.group.add(g);
+  stage.group.add(moves(g));
 
   // ribs in the snow where it's been, both ways
   const ribs = stage.picture(64, 8, (c) => {

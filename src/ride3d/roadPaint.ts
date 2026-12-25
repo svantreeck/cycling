@@ -9,12 +9,11 @@
  *
  * Everything is in one mesh, laid out afresh each frame.
  */
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { routeAt, type Route } from '../game/routes';
 import type { CameraMode } from '../settings';
 import { ZONES } from '../game/zones';
 import { AHEAD_M, isFlat, type GradeSeg, type GuideSeg } from './guide';
-import { TRUE_ALPHA } from './slim';
 
 /** how strong the paint is, 0…1 */
 const STRENGTH = 0.3;
@@ -99,7 +98,8 @@ export class RoadPaint {
     g.setDrawRange(0, 0);
     // drawn on top of the road's own lines
     const mat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
-    (mat as THREE.Material & { defines?: object }).defines = TRUE_ALPHA;
+    // the fourth part of its colors is how much of it shows (shaders.ts)
+    mat.userData.trueAlpha = true;
     this.mesh = new THREE.Mesh(g, mat);
     this.mesh.frustumCulled = false;
     // under everything else you can see through

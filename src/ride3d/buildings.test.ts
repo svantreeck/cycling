@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { cow, deer, horse, ibex } from './animals';
 import { FRUITS, lavender, orchard, sunflowers, tulips, vines } from './fields';

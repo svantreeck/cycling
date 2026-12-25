@@ -4,13 +4,13 @@
  *
  * x runs across the bike (the rider's right is −x, where the chain is), y up and z forwards.
  */
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { GLOWS, type Gear, type Look, type Self } from '../game/look';
 import { bikeGeometry, CRANK_R, TIRE_R, type BikeGeometry } from './bikeGeometry';
 import { DRESS, drift, framePaint, jerseyCloth, lightDisc, oilSlick, projectFrame, shiny, skyCloth, tapeOf, type Cloth } from './finishes';
 import { headShape } from './head';
 import { asLight } from './lights';
-import { Batch, limb, loft, placeLimb, v, type Ring } from './riderParts';
+import { Batch, limb, loft, placeLimb, v, type Ring, fuse } from './riderParts';
 import { Trail } from './trail';
 
 const X = v(1, 0, 0);
@@ -256,6 +256,7 @@ private bike: BikeGeometry;
       this.trail = new Trail(look.trail);
       this.group.add(this.trail.group);
     }
+    if (!plain) fuse(this.group);
     const skies = new Set<THREE.Material>();
     this.group.traverse((o) => {
       const m = (o as THREE.Mesh).material as THREE.Material | undefined;

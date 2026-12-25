@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { getRoute } from '../../game/routes';
 import { planLandmarks } from '../landmarkPlan';
 import { Terrain } from '../terrain';

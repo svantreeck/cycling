@@ -1,5 +1,5 @@
 /** The houses, cabins, barns and churches of the landmarks: each in its own frame, its front to +z, on its footing. */
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import type { Facing } from './coverings';
 import { BOX, CYL8, cyl, ROCK, shade, SLAB, type Col, type Kit } from './kit';
 import { BLOOMS, door, onWall, pane, TRIM } from './openings';

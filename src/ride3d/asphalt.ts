@@ -3,9 +3,10 @@
  * there, and dust along its edges. Like the ground (groundCover.ts, whose picture it reads), it's worked out for every
  * pixel, from how far along and across the road that is.
  */
-import * as THREE from 'three';
-import { COVER, coverUniform } from './groundCover';
+import * as THREE from 'three/webgpu';
+import { cover } from './groundCover';
 import { extend } from './shaders';
+import { abs, attribute, cameraPosition, diffuseColor, distance, exp, float, floor, fract, fwidth, max, mix, paint, positionWorld, sign, sin, smoothstep, step, turned, varying, vec2, vec3 } from './tsl';
 
 /** wheels run this far to either side of the road's middle (m) */
 const TRACKS_M = [0.95, 2.45];
@@ -20,59 +21,48 @@ const SEEN_M = [28, 110];
  * across the road and along it each point is (m).
  */
 export function asphalt<M extends THREE.Material>(mat: M, halfM: number, dust: string): M {
-  return extend(mat, 'asphalt', (sh) => {
-    Object.assign(sh.uniforms, coverUniform(), { uDust: { value: new THREE.Color(dust) } });
-    sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec2 lay;\nvarying vec2 vLay;\nvarying vec3 vRoad;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLay = lay;\nvRoad = ( modelMatrix * vec4( position, 1.0 ) ).xyz;');
-    sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec2 vLay;\nvarying vec3 vRoad;\nuniform vec3 uDust;\n${COVER}`)
-      .replace(
-        '#include <color_fragment>',
-        /* glsl */ `#include <color_fragment>
-{
-  float near = 1.0 - smoothstep( ${SEEN_M[0].toFixed(1)}, ${SEEN_M[1].toFixed(1)}, distance( vRoad, cameraPosition ) );
-  float out_ = abs( vLay.x );
-  vec4 fine = texture2D( uCover, vRoad.xz / 1.9 );
-  vec4 broad = texture2D( uCover, mat2( 0.8, 0.6, -0.6, 0.8 ) * vRoad.xz / 13.0 );
-  // darker where wheels have polished it, paler where it's weathered
-  vec2 fromTrack = ( vec2( out_ ) - vec2( ${TRACKS_M.map((m) => m.toFixed(2)).join(', ')} ) ) / 0.42;
-  float worn = exp( -fromTrack.x * fromTrack.x ) + exp( -fromTrack.y * fromTrack.y );
-  float light = 1.06 - 0.11 * worn + 0.34 * ( broad.a - 0.5 ) + near * 0.5 * ( fine.g - 0.5 );
-  // a newer, darker square of it, with tar round its edge
-  float cell = floor( vLay.y / ${REPAIR_EVERY_M.toFixed(1)} );
-  vec3 dice = fract( sin( vec3( cell * 12.99, cell * 78.23, cell * 37.72 ) + 1.7 ) * 4375.85 );
-  vec2 size = vec2( 0.7 + dice.y * 0.7, 1.4 + dice.z * 3.6 );
-  vec2 from = abs( vec2( vLay.x - ( dice.z - 0.5 ) * 2.6 - sign( dice.y - 0.5 ) * 0.9, mod( vLay.y, ${REPAIR_EVERY_M.toFixed(1)} ) - 8.0 - dice.y * 16.0 ) ) - size;
-  float inside = step( dice.x, ${REPAIRS.toFixed(2)} ) * step( max( from.x, from.y ), 0.0 );
-  float seam = inside * step( -0.05, max( from.x, from.y ) );
-  light = mix( light, 0.82 + 0.12 * ( broad.a - 0.5 ) + near * 0.34 * ( fine.g - 0.5 ), inside );
-  // cracks wander along where the clouds are of one height, where there are any
-  float wander = texture2D( uCover, vRoad.zx / 8.5 ).a - 0.5;
-  float width = 0.009 + fwidth( wander ) * 0.5;
-  float crack = ( 1.0 - smoothstep( width * 0.6, width, abs( wander ) ) ) * smoothstep( 0.56, 0.66, broad.a ) * ( 1.0 - inside );
-  light *= 1.0 - near * max( 0.3 * crack, 0.42 * seam );
-  diffuseColor.rgb *= light;
-  // grit blown in from the edge
-  float dusty = smoothstep( 0.55, 0.02, ${halfM.toFixed(2)} - out_ + 0.7 * ( broad.a - 0.5 ) + 0.25 * ( fine.a - 0.5 ) );
-  diffuseColor.rgb = mix( diffuseColor.rgb, uDust * ( 0.55 + 0.7 * fine.g ), 0.6 * dusty );
-}`,
-      );
+  return extend(mat, `asphalt ${halfM} ${dust}`, {
+    colored() {
+      const spot = positionWorld;
+      const lay = varying(attribute('lay', 'vec2'));
+      const near = smoothstep(SEEN_M[0], SEEN_M[1], distance(spot, cameraPosition)).oneMinus().toVar();
+      const out = abs(lay.x).toVar();
+      const fine = cover(spot.xz.div(1.9)).toVar();
+      const broad = cover(turned(spot.xz, 0.8, 0.6, -0.6, 0.8).div(13)).toVar();
+      // darker where wheels have polished it, paler where it's weathered
+      const fromTrack = vec2(out).sub(vec2(...TRACKS_M)).div(0.42).toVar();
+      const worn = exp(fromTrack.x.mul(fromTrack.x).negate()).add(exp(fromTrack.y.mul(fromTrack.y).negate()));
+      const light = float(1.06).sub(worn.mul(0.11)).add(broad.a.sub(0.5).mul(0.34)).add(near.mul(0.5).mul(fine.g.sub(0.5))).toVar();
+      // a newer, darker square of it, with tar round its edge
+      const cell = floor(lay.y.div(REPAIR_EVERY_M));
+      const dice = fract(sin(vec3(12.99, 78.23, 37.72).mul(cell).add(1.7)).mul(4375.85)).toVar();
+      const size = vec2(dice.y.mul(0.7).add(0.7), dice.z.mul(3.6).add(1.4));
+      const along = lay.y.sub(cell.mul(REPAIR_EVERY_M));
+      const from = abs(vec2(lay.x.sub(dice.z.sub(0.5).mul(2.6)).sub(sign(dice.y.sub(0.5)).mul(0.9)), along.sub(8).sub(dice.y.mul(16)))).sub(size).toVar();
+      const edge = max(from.x, from.y).toVar();
+      const inside = step(dice.x, REPAIRS).mul(step(edge, 0)).toVar();
+      const seam = inside.mul(step(-0.05, edge));
+      light.assign(mix(light, broad.a.sub(0.5).mul(0.12).add(near.mul(0.34).mul(fine.g.sub(0.5))).add(0.82), inside));
+      // cracks wander along where the clouds are of one height, where there are any
+      const wander = cover(spot.zx.div(8.5)).a.sub(0.5).toVar();
+      const width = fwidth(wander).mul(0.5).add(0.009).toVar();
+      const crack = smoothstep(width.mul(0.6), width, abs(wander)).oneMinus().mul(smoothstep(0.56, 0.66, broad.a)).mul(inside.oneMinus());
+      light.mulAssign(near.mul(max(crack.mul(0.3), seam.mul(0.42))).oneMinus());
+      diffuseColor.rgb.mulAssign(light);
+      // grit blown in from the edge
+      const dusty = smoothstep(0.02, 0.55, float(halfM).sub(out).add(broad.a.sub(0.5).mul(0.7)).add(fine.a.sub(0.5).mul(0.25))).oneMinus();
+      diffuseColor.rgb.assign(mix(diffuseColor.rgb, paint(dust).mul(fine.g.mul(0.7).add(0.55)), dusty.mul(0.6)));
+    },
   });
 }
 
 /** Paint that's been driven over: thinner here and there, down to the stones. */
 export function wornPaint<M extends THREE.Material>(mat: M): M {
-  return extend(mat, 'worn paint', (sh) => {
-    Object.assign(sh.uniforms, coverUniform());
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRoad;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRoad = ( modelMatrix * vec4( position, 1.0 ) ).xyz;');
-    sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vRoad;\n${COVER}`)
-      .replace('#include <color_fragment>', /* glsl */ `#include <color_fragment>
-{
-  vec4 fine = texture2D( uCover, vRoad.xz / 1.9 );
-  float broad = texture2D( uCover, vRoad.xz / 13.0 ).a;
-  diffuseColor.rgb *= 1.0 - 0.5 * smoothstep( 0.5, 0.8, fine.a * 0.5 + broad * 0.35 + fine.g * 0.25 );
-}`);
+  return extend(mat, 'worn paint', {
+    colored() {
+      const fine = cover(positionWorld.xz.div(1.9)).toVar();
+      const broad = cover(positionWorld.xz.div(13)).a;
+      diffuseColor.rgb.mulAssign(smoothstep(0.5, 0.8, fine.a.mul(0.5).add(broad.mul(0.35)).add(fine.g.mul(0.25))).mul(0.5).oneMinus());
+    },
   });
 }

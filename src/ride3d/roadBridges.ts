@@ -1,9 +1,10 @@
 /** Bridges that carry the road over water: low stone arches, or timber on piles. */
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { routeAt, type Route } from '../game/routes';
 import type { Facing } from './coverings';
 import type { Col } from './kit';
 import type { BridgeKind } from './river';
+import { thick } from './sunShadow';
 import { Sweep } from './sweep';
 
 const stone = (color: string): Facing => ({ of: 'stone', color });
@@ -26,7 +27,6 @@ export interface Crossing {
 export class RoadBridges {
   private masonry = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide });
   /** its faces are seen from both sides, so their shadows are cast from a little further back, or they'd speckle themselves */
-  private shade = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 3, polygonOffsetUnits: 8 });
 
   /** `ground` is the height of the ground as drawn */
   constructor(private o: { route: Route; low: boolean; ground: (x: number, z: number) => number }) {}
@@ -40,7 +40,7 @@ export class RoadBridges {
     const m = t.build(this.masonry)!;
     m.traverse((x) => {
       x.castShadow = x.receiveShadow = !this.o.low;
-      x.customDepthMaterial = this.shade;
+      thick(x);
     });
     return m;
   }
@@ -164,6 +164,5 @@ export class RoadBridges {
 
   dispose() {
     this.masonry.dispose();
-    this.shade.dispose();
   }
 }

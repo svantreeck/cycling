@@ -1,5 +1,5 @@
 /** Boulders, standing stones and fallen blocks: rough shapes with the grain of stone on them, and moss where they face the sky. */
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { clad, lit } from './coverings';
 import { ROCK, rng, type Col, type Kit, type Xf } from './kit';
 import { fitted } from './walls';

@@ -1,5 +1,5 @@
 /** What people wear and carry for their work, so you can tell a priest from a lumberjack. Drawn over the egg (egg.ts), one unit tall and facing +z. */
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { NECK, reach, slice } from './egg';
 import type { Ends } from './farParts';
 import { BLOB, CONE4, cyl, CYL12, CYL8, Kit, ROCK, SLAB, type Col } from './kit';

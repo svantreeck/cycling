@@ -1,5 +1,5 @@
 /** Painted boards beside the road up Emberpeak: one at every bend, and one at every kilometer with how far there is to go. */
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { BENDS, KM_BOARDS } from '../../game/emberLoop';
 import { climbLeft, routeAt, segmentsOf } from '../../game/routes';
 import { downhill } from '../downhill';

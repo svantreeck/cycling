@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { Houses } from '../lake/houses';
 import { lodgeFront, paneShape } from './lodge';
 

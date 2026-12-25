@@ -4,7 +4,7 @@
  * all the others, in a simpler shape, are another, and each kind of outfit one more. Shadows and reflections make do with
  * the simpler shape.
  */
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { lively } from './effects';
 import { NECK, reach, slice } from './egg';
@@ -12,6 +12,7 @@ import { endFor, type Ends } from './farParts';
 import { Kit, ROCK } from './kit';
 import { outfit, type Outfit } from './outfits';
 import { extend } from './shaders';
+import { attribute, diffuseColor, positionLocal, select, varying, vec3 } from './tsl';
 import { fineShadow } from './sunShadow';
 import { COLORS, type Weebles } from './weeble';
 
@@ -25,7 +26,6 @@ const BEHIND_M = 60;
 const ROOM_M = 2;
 
 /** which of a person's colors a part takes (weeble.ts) */
-const [SHIRT, SKIN, HAIR, HAT] = [0, 1, 2, 3];
 
 /** all the way round, and a shape of eight triangles */
 const ROUND: [number, number] = [0, Math.PI * 2];
@@ -94,19 +94,18 @@ export function shapeOf(detail: keyof typeof PARTS) {
 const NAMES = ['shirt', 'skin', 'hair', 'hat'].map((n) => `person_${n}`);
 
 /** Color each of them, and leave the hat off who hasn't one. */
-const dressed = <M extends THREE.Material>(mat: M) =>
-  extend(mat, 'person', (sh) => {
-    sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', `#include <common>\nattribute float takes;\n${NAMES.map((n) => `attribute vec3 ${n};`).join('\n')}`)
-      .replace('#include <color_vertex>', `#include <color_vertex>\nvColor.rgb *= takes < 0.5 ? ${NAMES[SHIRT]} : takes < 1.5 ? ${NAMES[SKIN]} : takes < 2.5 ? ${NAMES[HAIR]} : ${NAMES[HAT]};`)
-      .replace('#include <begin_vertex>', `#include <begin_vertex>\nif ( takes > 2.5 && ${NAMES[HAT]}.r < 0.0 ) transformed = vec3( 0.0 );`);
-  });
+const dressed = <M extends THREE.Material>(mat: M) => extend(mat, 'person', { colored: () => diffuseColor.rgb.mulAssign(varying(takenColor)), placed: hatOff });
+const takes = attribute('takes', 'float');
+const [shirt, skin, hair, hat] = NAMES.map((n) => attribute(n, 'vec3'));
+const takenColor = select(takes.lessThan(0.5), shirt, select(takes.lessThan(1.5), skin, select(takes.lessThan(2.5), hair, hat)));
+const hatOff = select(takes.greaterThan(2.5).and(hat.x.lessThan(0)), vec3(0), positionLocal);
 
 /** Some of the people, drawn at once: `order` is who. */
 class Draw {
   readonly mesh: THREE.InstancedMesh;
   private order: Int32Array;
-  private colors: THREE.InstancedBufferAttribute[] = [];
+  /** all of someone's colors lie together, as a shape can only have so many buffers */
+  private colors?: THREE.InstancedInterleavedBuffer;
   n = 0;
   private changed = true;
 
@@ -122,11 +121,8 @@ class Draw {
     // they're all over the place: crowd.update() has seen to who's in view
     this.mesh.frustumCulled = false;
     if (!colored) return;
-    this.colors = NAMES.map((name) => {
-      const a = new THREE.InstancedBufferAttribute(new Float32Array(room * 3), 3);
-      geometry.setAttribute(name, a);
-      return a;
-    });
+    const all = (this.colors = new THREE.InstancedInterleavedBuffer(new Float32Array(room * COLORS * 3), COLORS * 3));
+    NAMES.forEach((name, k) => geometry.setAttribute(name, new THREE.InterleavedBufferAttribute(all, 3, k * 3)));
   }
 
   start() {
@@ -147,19 +143,18 @@ class Draw {
   done() {
     this.mesh.visible = this.n > 0;
     if (!this.n) return;
-    send(this.mesh.instanceMatrix, this.n);
-    if (!this.changed) return;
+    send(this.mesh.instanceMatrix, this.n, 16);
+    if (!this.changed || !this.colors) return;
     const { colors } = this.people;
-    this.colors.forEach((a, k) => {
-      for (let i = 0; i < this.n; i++) for (let c = 0; c < 3; c++) a.array[i * 3 + c] = colors[(this.order[i] * COLORS + k) * 3 + c];
-      send(a, this.n);
-    });
+    const each = COLORS * 3;
+    for (let i = 0; i < this.n; i++) for (let c = 0; c < each; c++) this.colors.array[i * each + c] = colors[this.order[i] * each + c];
+    send(this.colors, this.n, each);
   }
 }
 
-function send(a: THREE.InstancedBufferAttribute, n: number) {
+function send(a: THREE.InstancedBufferAttribute | THREE.InterleavedBuffer, n: number, each: number) {
   a.clearUpdateRanges();
-  a.addUpdateRange(0, n * a.itemSize);
+  a.addUpdateRange(0, n * each);
   a.needsUpdate = true;
 }
 
@@ -218,7 +213,6 @@ export class Crowd {
     far.mesh.onBeforeRender = (_r, _s, by) => void (far.mesh.count = by === camera ? this.farInView : far.n);
     far.mesh.onBeforeShadow = () => void (far.mesh.count = far.n);
     far.mesh.castShadow = shadows;
-    far.mesh.customDepthMaterial = dressed(new THREE.MeshDepthMaterial());
     const plain = lively(new THREE.MeshLambertMaterial({ vertexColors: true }));
     this.outfits = kinds.map((o, k) => {
       const { geometry, ends } = outfit(o);
@@ -280,11 +274,6 @@ export class Crowd {
       o.draw.done();
       if (o.draw.n) o.draw.mesh.geometry.setDrawRange(0, endFor(o.ends, o.nearest * pixel) ?? Infinity);
     }
-  }
-
-  /** the rest goes with the world's scene */
-  dispose() {
-    this.far?.mesh.customDepthMaterial?.dispose();
   }
 }
 

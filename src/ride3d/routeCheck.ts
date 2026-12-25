@@ -6,6 +6,7 @@
  *
  * window.show(d, cam) moves the rider without rebuilding the world; window.ready is true once it's built.
  */
+import '../fastArrays';
 import { defaultCosmetics, lookOf, type Look } from '../game/look';
 import { getRoute, isRouteId, routeAt } from '../game/routes';
 import { CAMERA_MODES, type CameraMode } from '../settings';
@@ -23,8 +24,10 @@ const world = new World(canvas, route, {
   theme: q.get('sky') === 'day' ? 'day' : 'dusk',
   camera: 'flow',
   look: lookAt(+(q.get('level') ?? 14), q.get('kit') ?? '#e0573b'),
+  oldGraphics: q.has('gl'),
   quality: q.get('quality') === 'low' ? 'low' : q.get('quality') === 'ultra' ? 'ultra' : 'high',
 });
+await world.start();
 finish(world.build());
 const buildMs = Math.round(performance.now() - t0);
 world.resize(innerWidth, innerHeight);
@@ -38,11 +41,14 @@ function show(d: number, cam: CameraMode = 'flow', ghostM?: number, guide: Guide
   info.textContent = `${route.name} · d ${Math.round(d)} m (lap pos ${Math.round(lap)}) · ${cam} · built in ${buildMs} ms`;
 }
 
+/** The page takes a new picture once per refresh of the screen, and copying it gives the last one that was finished. */
+const refresh = () => new Promise(requestAnimationFrame);
+
 /**
  * Render many views into one contact sheet (a 2D canvas over the page), `cols` wide, each tile `w`×`h`, labeled.
  * Each view is copied out right after it's drawn, so the WebGL canvas needn't keep its buffer.
  */
-function sheet(views: [number, CameraMode, number?][], cols = 4, w = 400, h = 260) {
+async function sheet(views: [number, CameraMode, number?][], cols = 4, w = 400, h = 260) {
   const rows = Math.ceil(views.length / cols);
   let out = document.getElementById('sheet') as HTMLCanvasElement | null;
   if (!out) {
@@ -58,7 +64,8 @@ function sheet(views: [number, CameraMode, number?][], cols = 4, w = 400, h = 26
   canvas.style.height = `${h}px`;
   world.renderer.setPixelRatio(1);
   world.resize(w, h);
-  views.forEach(([d, cam, ghostM], i) => {
+  for (const [i, [d, cam, ghostM]] of views.entries()) {
+    await refresh();
     show(d, cam, ghostM);
     const x = (i % cols) * w;
     const y = Math.floor(i / cols) * h;
@@ -70,7 +77,7 @@ function sheet(views: [number, CameraMode, number?][], cols = 4, w = 400, h = 26
     g.fillText(`${Math.round(d)} m · ${cam}`, x + 6, y + 14);
     g.strokeStyle = '#000';
     g.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
-  });
+  }
   return [out.width, out.height];
 }
 
@@ -78,7 +85,7 @@ function sheet(views: [number, CameraMode, number?][], cols = 4, w = 400, h = 26
  * Close-ups of the rider at each level: one row per level, one column per angle (side, behind, three-quarter front),
  * on a flat stretch of road, pedaling.
  */
-function riderSheet(rows: { level: number; kit: string; label: string; own?: Partial<Look> }[], w = 360, h = 260) {
+async function riderSheet(rows: { level: number; kit: string; label: string; own?: Partial<Look> }[], w = 360, h = 260) {
   const angles: [string, number, number, number][] = [
     // name, meters along the road (+ ahead), meters to the side (+ right), height
     ['side', 0, 4.2, 1.2],
@@ -108,10 +115,12 @@ function riderSheet(rows: { level: number; kit: string; label: string; own?: Par
   const [ux, uz] = [fx / fl, fz / fl];
   // right of the direction of travel (y up)
   const [rx, rz] = [-uz, ux];
-  rows.forEach((r, j) => {
+  for (const [j, r] of rows.entries()) {
+    await refresh();
     world.setRider(lookAt(r.level, r.kit, r.own));
     for (let i = 0; i < 8; i++) world.frame(0.05, { d, v: 9, cadence: 90, powerFrac: null, target: null, grades: [], guide: [] });
-    angles.forEach(([name, along, side, up], i) => {
+    for (const [i, [name, along, side, up]] of angles.entries()) {
+      await refresh();
       world.camera.position.set(p.x + ux * along + rx * side, p.y + up, p.z + uz * along + rz * side);
       world.camera.fov = 40;
       world.camera.updateProjectionMatrix();
@@ -127,13 +136,13 @@ function riderSheet(rows: { level: number; kit: string; label: string; own?: Par
       g.fillText(`${r.label} · ${name}`, x + 6, y + 14);
       g.strokeStyle = '#000';
       g.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
-    });
-  });
+    }
+  }
   return [out.width, out.height];
 }
 
 /** A close-up of each landmark (or those of one kind), seen from above and in front, between it and the road. */
-function poiSheet(kind?: string, cols = 4, w = 400, h = 280) {
+async function poiSheet(kind?: string, cols = 4, w = 400, h = 280) {
   const items = world.plan.filter((p) => !kind || p.kind === kind);
   let out = document.getElementById('sheet') as HTMLCanvasElement | null;
   if (!out) {
@@ -149,7 +158,8 @@ function poiSheet(kind?: string, cols = 4, w = 400, h = 280) {
   canvas.style.height = `${h}px`;
   world.renderer.setPixelRatio(1);
   world.resize(w, h);
-  items.forEach((p, i) => {
+  for (const [i, p] of items.entries()) {
+    await refresh();
     show(p.d, 'flow');
     const fx = Math.sin(p.rot);
     const fz = Math.cos(p.rot);
@@ -167,7 +177,7 @@ function poiSheet(kind?: string, cols = 4, w = 400, h = 280) {
     g.fillStyle = '#fff';
     g.font = '600 12px system-ui';
     g.fillText(`${p.kind} · ${Math.round(p.d)} m`, x + 6, y + 14);
-  });
+  }
   return [out.width, out.height];
 }
 

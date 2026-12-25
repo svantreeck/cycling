@@ -1,7 +1,8 @@
 /** The ghost's body: your rider and bike, see-through, without the glow, wings, sparkles and trail. */
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import type { Look } from '../game/look';
 import { RiderModel } from './rider';
+import { fuse } from './riderParts';
 
 /** how solid the ghost is at its most visible */
 const GHOST_OPACITY = 0.5;
@@ -18,24 +19,27 @@ export class GhostModel {
 
   constructor(look: Look) {
     this.rider = new RiderModel(look, true);
-    const meshes: THREE.Mesh[] = [];
-    this.group.traverse((o) => {
-      if ((o as THREE.Mesh).isMesh) meshes.push(o as THREE.Mesh);
-    });
+    const meshes = () => {
+      const found: THREE.Mesh[] = [];
+      this.group.traverse((o) => {
+        if ((o as THREE.Mesh).isMesh) found.push(o as THREE.Mesh);
+      });
+      return found;
+    };
+    // materials are shared between parts: change each once
+    for (const mat of new Set(meshes().map((m) => m.material as THREE.MeshLambertMaterial))) {
+      mat.transparent = true;
+      mat.opacity = 0;
+      mat.color.lerp(PALE, PALE_SHARE);
+      // wheels of light are lit already
+      mat.emissive?.copy(GLOW);
+    }
+    fuse(this.group);
     // Its nearest surfaces are marked in the depth buffer first, then colored in: otherwise the far leg, the frame
     // and the inside of the body would all show through each other.
     const depth = new THREE.MeshBasicMaterial({ colorWrite: false, transparent: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
-    for (const m of meshes) {
-      // materials are shared between parts: change each once
-      const mat = m.material as THREE.MeshLambertMaterial;
-      if (!this.materials.has(mat)) {
-        mat.transparent = true;
-        mat.opacity = 0;
-        mat.color.lerp(PALE, PALE_SHARE);
-        // wheels of light are lit already
-        mat.emissive?.copy(GLOW);
-        this.materials.add(mat);
-      }
+    for (const m of meshes()) {
+      this.materials.add(m.material as THREE.Material);
       m.renderOrder = 2;
       const mask = new THREE.Mesh(m.geometry, depth);
       mask.renderOrder = 1;

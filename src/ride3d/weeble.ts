@@ -2,7 +2,7 @@
  * The people of the 3D world: egg-shaped, painted like wooden toys, with a face, hair and sometimes a bobble hat. They
  * have no legs: they rock. This says who they are and where they stand; crowd.ts draws them.
  */
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { pick, rng } from './kit';
 import { hasHat, type Outfit } from './outfits';
 

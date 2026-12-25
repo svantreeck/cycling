@@ -2,13 +2,14 @@
  * Life along Willow Valley's river: painted narrowboats moored to its far bank, a watermill with its wheel turning, and
  * people fishing from little stages. riverScene.ts draws the river itself.
  */
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { LINE } from './camp';
 import { Folk, type Person } from './folk';
 import { BLOB, BOX, CYL12, CYL8, cyl, Kit, pick, rng, SLAB, WHEEL, type Col } from './kit';
 import { BLOOMS, door, onWall, pane, TRIM } from './openings';
 import type { River } from './river';
 import { gable } from './roofs';
+import { moves } from './scenery';
 import { across } from './sidePath';
 import { block, face, fitted } from './walls';
 
@@ -265,7 +266,7 @@ export class RiversideScene {
     const ahead = place(0, hub, 1.75);
     this.wheel.rotation.y = Math.atan2(ahead.x - this.wheel.position.x, ahead.z - this.wheel.position.z);
     this.wheel.scale.setScalar(SIZE.mill);
-    this.wheel.add(m);
+    this.wheel.add(moves(m));
     this.group.add(this.wheel);
 
     const stand = (x: number, z: number, turn: number, more: Partial<Person> = {}) => someone(x, land(x, z), z, turn, more);

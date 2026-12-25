@@ -1,5 +1,5 @@
 /** Boats: sails out on the lake, those moored in the harbor (harbor.ts) and at the beach, and the steamer. */
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { FALLS, lakeD, SQUARE } from '../../game/lakeLoop';
 import { BLOB, BOX, CYL12, CYL8, Kit, pick, rng, shade, SLAB, WHEEL, type Col, type Xf } from '../kit';
 import type { Stage } from '../stage';

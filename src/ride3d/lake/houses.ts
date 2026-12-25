@@ -1,5 +1,5 @@
 /** The houses of the harbor town, and the guest houses across the road from the beach. */
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import type { Facing } from '../coverings';
 import { BLOB, BOX, cyl, CYL8, Kit, pick, rng, shade, SLAB, type Col } from '../kit';
 import { awning, balcony, door, hangingSign, lantern, pane, quoins, rose, shopFront, type Head } from '../openings';

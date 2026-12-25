@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { BOARD, BOARD_Z, buildGate, HEADROOM_M, MIDDLE, outline, POST_M, type GateKind } from './gates';
 import { Kit } from './kit';
 
