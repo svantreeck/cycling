@@ -1,10 +1,8 @@
 import * as THREE from 'three';
-import { GTAOShader } from 'three/addons/shaders/GTAOShader.js';
-import { PoissonDenoiseShader } from 'three/addons/shaders/PoissonDenoiseShader.js';
 import { asphalt, wornPaint } from './asphalt';
 import { CloudShadow } from './cloudShadow';
 import { clad } from './coverings';
-import { facingShader, lively, shadeShader, small, smoothShader, tagSmall } from './effects';
+import { lively, small, tagSmall } from './effects';
 import { LOOK } from './looks';
 import { Reflections } from './reflections';
 import { extend, type Shader } from './shaders';
@@ -79,23 +77,7 @@ describe('what we add to the shaders of three.js', () => {
     expect(shaderOf(waterMaterial(water), THREE.ShaderLib.phong).fragmentShader).not.toMatch(/reflected\( ?vAt/);
   });
 
-  it('has the shade read everything from one small picture, not the depth of the whole scene', () => {
-    const glsl = GTAOShader.fragmentShader;
-    expect(facingShader(glsl)).toMatch(/vec3 normal = computeNormalFromDepth\(vUv\);/);
-    const main = (s: string) => s.slice(s.indexOf('void main() {'));
-    expect(main(shadeShader(glsl))).toMatch(/facingOf\(here\)[^]*placeOf\(sampleSceneUvDepth/);
-    expect(main(shadeShader(glsl))).not.toMatch(/getViewNormal|getViewPosition\(sample/);
-    const smooth = smoothShader(PoissonDenoiseShader.fragmentShader);
-    expect(smooth).toMatch(/facingOf\(facing\)[^]*placeOf\(sampleUv[^]*facingOf\(here\)[^]*placeOf\(vUv/);
-    expect(smooth).not.toMatch(/= getDepth\(|= getViewNormal\(/);
-  });
-
-  it('has a place for small things to shade only what they nearly touch, on either side', () => {
-    expect(shadeShader(GTAOShader.fragmentShader).match(/(?<=cosHorizons\.)[xy](?=\) sampleCosHorizon = mix\()/g)).toEqual(['x', 'y']);
-    // and to look another way each frame, for the average
-    expect(shadeShader(GTAOShader.fragmentShader)).toMatch(/uniform float uTurn;[^]*tangent = normalize\(vec3\(mat2\(cos\(uTurn/);
-    // half the distances at a time, in turns
-    expect(shadeShader(GTAOShader.fragmentShader)).toMatch(/uniform float uOut;[^]*fract\(uOut[^]*\/ float\(STEPS\), distanceExponent/);
+  it('says where small and lively things are drawn that they are, for the shade to read', () => {
     const live = { on: true };
     const [grass, person, tree] = [small(new THREE.MeshLambertMaterial()), lively(new THREE.MeshLambertMaterial()), new THREE.MeshLambertMaterial()];
     for (const m of [grass, person, tree]) tagSmall(new THREE.Mesh(new THREE.BufferGeometry(), m), live);

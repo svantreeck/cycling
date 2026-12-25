@@ -243,7 +243,7 @@ export class World {
     this.renderer.shadowMap.enabled = !low;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     if (withEffects) {
-      this.effects = new Effects(this.renderer, this.scene, this.camera, effects);
+      this.effects = new Effects(this.renderer, effects);
       this.tags.on = true;
     }
   }
