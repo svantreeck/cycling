@@ -2,7 +2,9 @@ import { useEffect, useState } from 'react';
 import { frameLog, type FrameRates } from '../../ride3d/frameRate';
 import { useGame } from '../../store/gameStore';
 
-/** The frame rate of the 3D view, when it's turned on in Settings: now, and the average and 1% low of the whole ride. */
+const LEVEL = { ultra: 'Ultra', high: 'High', low: 'Low' };
+
+/** The frame rate of the 3D view, when it's turned on in Settings: now, and the average and 1% low of the whole ride; and the graphics it's drawn with. */
 export function FrameRate({ ride }: { ride: number }) {
   const on = useGame((s) => s.profile.settings.fps);
   const [rates, setRates] = useState<FrameRates | null>(null);
@@ -14,8 +16,9 @@ export function FrameRate({ ride }: { ride: number }) {
     return () => clearInterval(t);
   }, [on, ride]);
   if (!on || !rates) return null;
+  const { detail } = frameLog;
   return (
-    <div className="rv-fps" title="Frames drawn a second: now, and the average and the slowest 1% of the whole ride">
+    <div className="rv-fps" title="Frames drawn a second: now, and the average and the slowest 1% of the whole ride. Then the graphics, and how big the scene is drawn if that's less than full size">
       <span>
         fps <b>{Math.round(rates.now)}</b>
       </span>
@@ -25,6 +28,12 @@ export function FrameRate({ ride }: { ride: number }) {
       <span>
         1% low <b>{Math.round(rates.low)}</b>
       </span>
+      {detail && (
+        <span>
+          {LEVEL[detail.quality]}
+          {detail.share < 1 && ` ${Math.round(detail.share * 100)}%`}
+        </span>
+      )}
     </div>
   );
 }

@@ -1,4 +1,5 @@
 /** How smoothly the 3D view has been drawn over a ride: now, on average, and at its worst. */
+import type { Detail } from './quality';
 
 /** frame times are counted in steps this fine (ms), and anything over the last step counts there: an hour is 200,000 frames */
 const STEP_MS = 0.5;
@@ -14,6 +15,8 @@ export interface FrameRates {
 }
 
 export class FrameLog {
+  /** what it's being drawn with */
+  detail?: Detail;
   private ride: number | null = null;
   private counts = new Uint32Array(STEPS);
   private sums = new Float64Array(STEPS);

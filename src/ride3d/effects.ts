@@ -10,6 +10,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { MIDDLE_M } from './riderShadow';
 import { Shade } from './shade';
 import { extend, pictureOf } from './shaders';
+import { Upscale } from './upscale';
 
 /** what a look (looks.ts) sets for its effects */
 export interface EffectsLook {
@@ -27,10 +28,7 @@ export interface EffectsLook {
  * A little noise, half a shade either way, keeps the glow from showing as bands over dark ground.
  */
 const KNEE = 0.8;
-THREE.ShaderChunk.tonemapping_pars_fragment = THREE.ShaderChunk.tonemapping_pars_fragment.replace(
-  'vec3 CustomToneMapping( vec3 color ) { return color; }',
-  `vec3 CustomToneMapping( vec3 color ) {
-  color *= toneMappingExposure;
+const EASED = /* glsl */ `vec3 easedIn( vec3 color ) {
   float peak = max( color.r, max( color.g, color.b ) );
   float noise = fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ) - 0.5;
   // even steps on the screen are smaller ones in light where it's dark
@@ -39,8 +37,7 @@ THREE.ShaderChunk.tonemapping_pars_fragment = THREE.ShaderChunk.tonemapping_pars
   float room = 1.0 - ${KNEE};
   float eased = 1.0 - room * room / ( peak - ${KNEE} + room );
   return mix( color * ( eased / peak ), vec3( eased ), 1.0 - 1.0 / ( 0.15 * ( peak - eased ) + 1.0 ) );
-}`,
-);
+}`;
 
 /** Mark a material as one for grass and other small or thin things that always move: they only shade what they nearly touch (shade.ts). */
 export function small<M extends THREE.Material>(mat: M) {
@@ -143,7 +140,9 @@ uniform sampler2D tScene;
 uniform sampler2D tShade;
 uniform sampler2D tGlow;
 uniform float uShade;
+uniform float uExposure;
 varying vec2 vUv;
+${EASED}
 void main() {
   vec4 seen = texture2D( tScene, vUv );
   vec3 c = seen.rgb;
@@ -151,11 +150,9 @@ void main() {
     // lamps and lit windows, brighter than white, take no shade, nor do lively things, right up to their edges
     float lit = smoothstep( 0.98, 1.03, max( c.r, max( c.g, c.b ) ) );
     c *= mix( 1.0, texture2D( tShade, vUv ).r, uShade * ( 1.0 - lit ) * ( 1.0 - clamp( - seen.a, 0.0, 1.0 ) ) );
-    c += texture2D( tGlow, vUv ).rgb;
+    c = easedIn( ( c + texture2D( tGlow, vUv ).rgb ) * uExposure );
   #endif
-  gl_FragColor = vec4( c, 1.0 );
-  #include <tonemapping_fragment>
-  #include <colorspace_fragment>
+  gl_FragColor = sRGBTransferOETF( vec4( c, 1.0 ) );
 }`,
 };
 
@@ -170,6 +167,9 @@ export class Effects {
   private quad = new FullScreenQuad();
   private lastMaterial: THREE.ShaderMaterial;
   private size = new THREE.Vector2();
+  private upscale = new Upscale();
+  /** the scene is drawn at this share of the page's width and height, and then made bigger */
+  share = 1;
 
   constructor(
     private renderer: THREE.WebGLRenderer,
@@ -181,13 +181,11 @@ export class Effects {
     this.lastMaterial = new THREE.ShaderMaterial({
       ...LAST,
       defines: { EFFECTS: '' },
-      uniforms: { tScene: { value: this.scene.texture }, tShade: { value: null }, tGlow: { value: null }, uShade: { value: look.shade } },
+      uniforms: { tScene: { value: this.scene.texture }, tShade: { value: null }, tGlow: { value: null }, uShade: { value: look.shade }, uExposure: { value: look.exposure } },
       blending: THREE.NoBlending,
       depthTest: false,
       depthWrite: false,
     });
-    renderer.toneMapping = THREE.CustomToneMapping;
-    renderer.toneMappingExposure = look.exposure;
   }
 
   /** are they still running? */
@@ -199,7 +197,7 @@ export class Effects {
   get passes() {
     const { shade, glow } = this;
     if (!shade || !glow) return [];
-    const mats = [...shade.materials, glow.materialHighPassFilter, ...glow.separableBlurMaterials, glow.compositeMaterial];
+    const mats = [...shade.materials, glow.materialHighPassFilter, ...glow.separableBlurMaterials, glow.compositeMaterial, ...this.upscale.materials];
     return mats.map(pictureOf);
   }
 
@@ -218,16 +216,20 @@ export class Effects {
       lastMaterial.uniforms.tShade.value = shade.draw(renderer, this.scene, camera, dt, new THREE.Vector3(x, y + MIDDLE_M, z));
       lastMaterial.uniforms.tGlow.value = glow.glowOf(renderer, this.scene);
     }
-    renderer.setRenderTarget(null);
+    const small = this.share < 1;
+    renderer.setRenderTarget(small ? this.upscale.small : null);
     quad.material = lastMaterial;
     quad.render(renderer);
+    if (small) this.upscale.draw(renderer);
   }
 
   /** as big as the page */
   private fit() {
-    const { x: w, y: h } = this.renderer.getDrawingBufferSize(this.size);
+    const { x: W, y: H } = this.renderer.getDrawingBufferSize(this.size);
+    const [w, h] = [W, H].map((n) => Math.max(1, Math.round(n * this.share)));
     if (this.scene.width === w && this.scene.height === h) return;
     for (const p of [this.scene, this.shade, this.glow]) p?.setSize(w, h);
+    if (this.share < 1) this.upscale.setSize(w, h, W, H);
   }
 
   /** No more shade or glow, nor colors brighter than white. */
@@ -241,11 +243,11 @@ export class Effects {
     this.scene.depthTexture = null;
     this.lastMaterial.defines = {};
     this.lastMaterial.needsUpdate = true;
-    this.renderer.toneMapping = THREE.NoToneMapping;
   }
 
   dispose() {
     this.stop();
+    this.upscale.dispose();
     this.lastMaterial.dispose();
     this.quad.dispose();
   }

@@ -15,22 +15,43 @@ it('has no sharpness to give up on an ordinary screen', () => {
   expect(stepsDown(detailFor('ultra'), 1)).toEqual(['ultra 1', 'high 1', 'low 1']);
 });
 
-/** `n` frames, every `each`th of them held up for a tenth of a second */
-const framesOf = (sec: number, n: number, each = Infinity) => Array.from({ length: n }, (_, i) => (i % each === each - 1 ? 0.1 : sec));
-/** how often Auto would step down over these */
-const downs = (...frames: number[]) => {
+const framesOf = (sec: number, n: number) => new Array<number>(n).fill(sec);
+/** what Auto settles on, step by step, where a frame takes `sec` for the detail it's drawn with */
+function settles(sec: (d: Detail) => number, n = 6000) {
   const pace = new Pace();
-  return frames.filter((sec) => pace.add(sec)).length;
-};
+  let detail = detailFor('ultra');
+  const steps: string[] = [];
+  for (let i = 0; i < n; i++) {
+    const next = pace.add(sec(detail), detail, 2);
+    if (next) steps.push(`${(detail = next).quality} ${detail.share}`);
+  }
+  return steps;
+}
 
-it('leaves it be at 40 a second, or held to 30 by the screen, and through hitches', () => {
-  expect(downs(...framesOf(1 / 40, 2000))).toBe(0);
-  expect(downs(...framesOf(1 / 30 + 0.0003, 2000))).toBe(0);
-  expect(downs(...framesOf(1 / 45, 2000, 5))).toBe(0);
+it('leaves it be at 55 a second, and through hitches', () => {
+  expect(settles(() => 1 / 55)).toEqual([]);
+  let i = 0;
+  expect(settles(() => (i++ % 5 ? 1 / 55 : 0.1))).toEqual([]);
 });
 
-it('steps down where it stays under 30, but not for one slow stretch', () => {
+it('draws the scene smaller where it is not smooth, no more than it takes, and keeps everything in it', () => {
+  // most of the time goes into the pixels
+  const took = (full: number) => (d: Detail) => full * (0.35 + 0.65 * d.share ** 2);
+  expect(settles(took(1 / 45))).toEqual(['ultra 0.77']);
+  expect(settles(took(1 / 36))).toEqual(['ultra 0.77', 'ultra 0.67']);
+  expect(settles(took(1 / 31))).toEqual(['ultra 0.77', 'ultra 0.67']);
+});
+
+it('draws it full size again when the screen holds it to 30 whatever it does', () => {
+  expect(settles(() => 1 / 30 + 0.0003)).toEqual(['ultra 0.77', 'ultra 0.67', 'ultra 1']);
+});
+
+it('does without the effects only where it stays under 30 even then', () => {
+  expect(settles((d) => (d.quality === 'ultra' ? 0.03 + 0.02 * d.share : 1 / 55))).toEqual(['ultra 0.77', 'ultra 0.67', 'high 1']);
+});
+
+it('takes no notice of one slow stretch', () => {
+  const pace = new Pace();
   const slow = framesOf(1 / 25, 240);
-  expect(downs(...slow, ...framesOf(1 / 50, 120), ...slow)).toBe(0);
-  expect(downs(...slow, ...slow)).toBe(1);
+  expect([...slow, ...framesOf(1 / 55, 120), ...slow].map((sec) => pace.add(sec, detailFor('ultra'), 2)).filter(Boolean)).toEqual([]);
 });

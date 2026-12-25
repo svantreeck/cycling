@@ -16,7 +16,7 @@ import { useGame } from '../store/gameStore';
 import { frameLog } from './frameRate';
 import { Ghost } from './ghost';
 import { PacerView } from './pacerView';
-import { cheaper, Pace, type Quality } from './quality';
+import { Pace, type Quality } from './quality';
 import { World } from './world';
 import { gradeAhead, GuideEaser, guideAhead } from './guide';
 
@@ -28,6 +28,9 @@ const PREDICT_MAX_S = 1.5;
 const SETTLE_MS = 4000;
 /** the lighting effects were too slow on this device: scenes built later, for another route or sky, go without */
 let effectsTooSlow = false;
+/** and are drawn this much smaller, if that's what it took (quality.ts) */
+let share = 1;
+const pace = new Pace();
 const startAt = (g: GraphicsQuality): Quality => (g !== 'auto' ? g : effectsTooSlow ? 'high' : 'ultra');
 /** with no ride on, or paused, draw about 30 times a second: less heat and battery (just under 1/30 s, as frames never land exactly) */
 const IDLE_FRAME_MS = 30;
@@ -74,6 +77,7 @@ export default function RideScene({ routeId, active, onFail }: Props) {
         look: lookOf(cosmetics, levels.level),
         quality: startAt(settings.graphics),
       });
+      if (settings.graphics === 'auto') w.setDetail({ ...w.detail, share });
     } catch (e) {
       return fail(e);
     }
@@ -119,7 +123,7 @@ export default function RideScene({ routeId, active, onFail }: Props) {
     // a steady speed for laying out the workout ahead: a second's wobble shouldn't move a step change 150 s away
     let layoutV = (useGame.getState().virtualKph ?? 0) / 3.6;
     // Auto graphics: watch the frames once things have settled
-    const pace = new Pace();
+    pace.reset();
     let settleFrom = 0;
     let first = true;
     // the frame rate only counts from one riding frame to the next: not pauses, nor while the browser tab was hidden
@@ -137,6 +141,7 @@ export default function RideScene({ routeId, active, onFail }: Props) {
       const dt = Math.min(0.1, gap / 1000);
       last = now;
       if (ride && riding) frameLog.add(ride.startedAt, gap);
+      frameLog.detail = world.detail;
       riding = !idle;
       const ftp = s.run?.ftp ?? s.profile.ftp;
       const v = ride && !ride.paused ? (s.virtualKph ?? 0) / 3.6 : 0;
@@ -208,9 +213,10 @@ export default function RideScene({ routeId, active, onFail }: Props) {
 
       // skipping the first few seconds, and idle frames, slow on purpose
       if (!idle && s.profile.settings.graphics === 'auto' && now - settleFrom > SETTLE_MS) {
-        const next = pace.add(dt) ? cheaper(world.detail, window.devicePixelRatio) : null;
+        const next = pace.add(dt, world.detail, window.devicePixelRatio);
         if (next) {
-          if (world.detail.quality === 'ultra') effectsTooSlow = true;
+          if (next.quality !== 'ultra') effectsTooSlow = true;
+          share = next.share;
           world.setDetail(next);
           settleFrom = now;
         }

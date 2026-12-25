@@ -978,7 +978,7 @@ export class World {
     this.camInit = false;
   }
 
-  /** Drop to cheaper rendering (Auto graphics on a slow device). It only goes down: what's left out is never built. */
+  /** Drop to cheaper rendering (Auto graphics on a slow device). Only its size can go up again: what's left out is never built. */
   setDetail(detail: Detail) {
     const was = this.detail;
     const q = detail.quality;
@@ -989,6 +989,7 @@ export class World {
       setLights(this.scene, false);
     }
     if (q !== 'ultra') this.reflections?.stopMirror();
+    if (this.effects) this.effects.share = detail.share;
     if (detail.maxRatio !== was.maxRatio) this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, detail.maxRatio));
     if (q === was.quality) return;
     if (this.shadow.sharp && q !== 'ultra') {
@@ -1059,7 +1060,7 @@ export class World {
     this.forest.update(this.camera, this.reflections?.mirrored ? level : null);
     // how big something 1 m away has to be to cover a pixel
     const pixelOf = (tall: number) => (2 * Math.tan((this.camera.fov * Math.PI) / 360)) / tall;
-    const pixel = pixelOf(this.renderer.domElement.height);
+    const pixel = pixelOf(this.renderer.domElement.height * this.detail.share);
     const leaveOut = (size: number) => this.far.update(this.camera.position, size * LEAVE_OUT_PX[this.detail.quality], pixel * LEAVE_OUT_PX[this.detail.quality]);
     this.crowd.update(pixel);
     this.ghostUpdate(dt, s);
