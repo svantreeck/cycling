@@ -31,6 +31,8 @@ export interface Chalet {
   wide: number;
   deep: number;
   floors: number;
+  /** which of its long sides has windows: 1 the one at +x, -1 the other */
+  sides?: (1 | -1)[];
 }
 
 const colsFor = (wide: number) => Math.max(2, Math.round(wide / 3.6));
@@ -38,7 +40,7 @@ const colsFor = (wide: number) => Math.max(2, Math.round(wide / 3.6));
 export const doorX = (wide: number) => -(colsFor(wide) - 1) * (wide / colsFor(wide)) * 0.5;
 
 /** A timber chalet on a stone ground floor, its gable to the front (+z), with a balcony and deep snow on the roof. */
-export function chalet(h: Houses, rand: () => number, dusk: boolean, { wide, deep, floors }: Chalet) {
+export function chalet(h: Houses, rand: () => number, dusk: boolean, { wide, deep, floors, sides = [1, -1] }: Chalet) {
   const { solid, lit, fine } = h;
   const wood = pick(rand, TIMBERS);
   const high = floors * FLOOR_M;
@@ -73,6 +75,19 @@ export function chalet(h: Houses, rand: () => number, dusk: boolean, { wide, dee
   fine.push(doorX(wide), 0.05, 0);
   door(fine, 1.1, 2.2, shutter, STONE[1], '#d9c39a');
   fine.pop();
+  // and down its sides, with luck of their own, so that nothing else changes
+  const at = solid.point(0, 0, 0);
+  const own = rng(Math.abs(Math.round(at.x * 17 + at.z * 31)));
+  const rows = Math.max(2, Math.round(deep / 4.4));
+  for (const s of sides)
+    for (let floor = 0; floor < floors; floor++)
+      for (let c = 0; c < rows; c++) {
+        const on = own() < (dusk ? 0.55 : 0.15);
+        h.push(s * (wide / 2 + (floor ? 0.18 : 0.03)), 1.7 + floor * FLOOR_M, ((c + 0.5) / rows - 1) * deep, (s * Math.PI) / 2);
+        // small ones in the stone downstairs
+        pane(fine, on ? lit : fine, floor ? 1.1 : 0.9, floor ? 1.4 : 1, { window: on ? LIT : PANE, trim: '#d9c39a', ...(floor ? { shutters: shutter } : { head: 'lintel' }) });
+        h.pop();
+      }
   if (floors > 1) {
     solid.add(BOX, EAVES, { y: FLOOR_M - 0.1, z: 0.9, sx: wide + 0.2, sy: 0.2, sz: 1.7 });
     block(solid, wood, wide + 0.2, 0.85, 0.12, { y: FLOOR_M + 0.1, z: 1.68 }, 'planks');
@@ -133,9 +148,10 @@ export function buildVillage(stage: EmberStage) {
   const LODGE_D = middle - 45;
   const lodge = by(LODGE_D, 30);
   h.push(lodge.x, lodge.y, lodge.z, lodge.ry);
-  for (const s of [-1, 1]) {
+  for (const s of [-1, 1] as const) {
     h.push(s * 13, 0, -1.5, 0);
-    chalet(h, rand, dusk, { wide: 13, deep: 14, floors: 3 });
+    // its inner side is against the middle one
+    chalet(h, rand, dusk, { wide: 13, deep: 14, floors: 3, sides: [s] });
     h.pop();
   }
   block(h.solid, STONE[0], 13.4, 6.4, 16, { y: -3, z: -8 });
@@ -240,12 +256,14 @@ export function buildVillage(stage: EmberStage) {
     k.add(PRISM, EAVES, { y: 2.85, z: -2.2, sx: wide + 1.4, sy: 1.7, sz: 7 });
     snowRoof(k, [wide + 1.2, 1.7, 6.7], { y: 3.2, z: -2.2 });
     k.add(BOX, pick(rand, SHUTTERS), { x: -wide * 0.3, y: 0.05, z: 0.03, sx: 1.1, sy: 2.1, sz: 0.1 });
+    for (const s of [-1, 1]) k.add(BOX, '#d9c39a', { x: s * (wide / 2), y: 0.95, z: -2.4, sx: 0.08, sy: 1.4, sz: 1.8 });
     k.push(wide * 0.12, 0, 1.6, 0);
     rack(k, rand, 7);
     k.pop();
     k.pop();
     glow.push(p.x, p.y, p.z, p.ry);
     glow.add(BOX, LIT, { x: wide * 0.15, y: 1.05, z: 0.03, sx: wide * 0.45, sy: 1.2, sz: 0.1 });
+    for (const s of [-1, 1]) glow.add(BOX, LIT, { x: s * (wide / 2), y: 1.05, z: -2.4, sx: 0.14, sy: 1.2, sz: 1.6 });
     glow.pop();
     for (let i = 0; i < 5; i++) people.push({ ...by(middle + d - 3 + i * 1.3, l + 4.6), ry: p.ry + Math.PI + (rand() - 0.5) });
   }

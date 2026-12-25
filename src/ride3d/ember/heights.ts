@@ -35,13 +35,15 @@ export function buildHeights(stage: EmberStage) {
     const q = stage.side(d, 0);
     return { x: p.x, y: ground(p.x, p.z), z: p.z, ry: Math.atan2(q.x - p.x, q.z - p.z) };
   };
-  const h = new Houses();
   const k = new Kit();
   HUTS.forEach(([d, l], i) => {
     const p = by(d, l);
-    h.push(p.x, p.y, p.z, p.ry + 0.2);
-    chalet(h, rand, dusk, { wide: 8 + (i % 2) * 1.5, deep: 8, floors: 1 + (i % 2) });
+    // far apart, so each is put there on its own: its door and windows are only drawn from near by
+    const h = new Houses();
+    h.push(p.x, p.y, p.z, p.ry + TURN);
+    chalet(h, rand, dusk, hut(i));
     h.pop();
+    stage.putHouses(h, p.x, p.z);
     // a bench by the door, a trough, and a flag
     k.push(p.x, p.y, p.z, p.ry + TURN);
     k.add(BOX, '#7a5236', { x: 2, y: 0.42, z: 0.6, sx: 2, sy: 0.1, sz: 0.5 });
@@ -77,8 +79,6 @@ export function buildHeights(stage: EmberStage) {
       for (const y of [0.4, 1, 1.6, 2.2]) k.add(BOX, '#8a7660', { y, z: -0.25 * y, sx: 6.4, sy: 0.28, sz: 0.1 });
       k.pop();
     }
-  const at = stage.side(HUTS[2][0], 0);
-  stage.putHouses(h, at.x, at.z);
   stage.put(k.build(stage.closed));
 
   // ibex, about the upper switchbacks and by the snow
