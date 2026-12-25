@@ -247,7 +247,16 @@ export class World {
 
   /** Get hold of the graphics card, before anything else. */
   async start() {
-    await start(this.renderer);
+    const { renderer } = this;
+    await start(renderer);
+    // If a browser can't do one of the shaders, only what it's on should be missing. three.js leaves that out once it
+    // knows, but by then it's been recorded, and one bad thing in there leaves the whole picture black
+    let tries = 20;
+    const say = renderer.onError;
+    renderer.onError = (e) => {
+      say.call(renderer, e);
+      if (tries-- > 0) this.scenery.again();
+    };
     // three.js would do it when it first draws, but the picture in the water is worked out before then
     this.camera.coordinateSystem = this.renderer.coordinateSystem;
     this.camera.updateProjectionMatrix();
