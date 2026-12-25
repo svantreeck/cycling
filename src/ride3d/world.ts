@@ -52,6 +52,7 @@ import { RiverScene } from './riverScene';
 import { gatesFor, Signs } from './signs';
 import { RoadPaint } from './roadPaint';
 import { SunShadow, tellSharp } from './sunShadow';
+import { slim } from './slim';
 import { Sky, skyDir } from './sky';
 import { mountainside, SNOW } from './snowline';
 import { depthMaterials, shadowsOf } from './shaders';
@@ -412,6 +413,7 @@ export class World {
   /** Put things in the scene, with all their materials need, and start on their shaders. */
   private show(...things: THREE.Object3D[]) {
     for (const o of things) {
+      slim(o);
       this.scene.add(o);
       this.far.add(o);
       this.crowd.take(o);
