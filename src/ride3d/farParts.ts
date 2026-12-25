@@ -2,6 +2,10 @@
  * Buildings and other landmarks, simpler the farther off they are. Each is one mesh, merged from parts (kit.ts) with the
  * largest first, so to leave out what's too small to see, only the first so many need drawing. Nothing is modeled twice, and
  * the parts go one size at a time, when they're about a pixel big, so there's no moment when a whole house changes.
+ *
+ * A town has houses behind houses, and lighting a wall only to paint over it takes as long as lighting one you see. So
+ * before anything else the largest parts, walls and roofs, are drawn without color, only for how far off they are: then
+ * the graphics card can pass over what's behind them.
  */
 import * as THREE from 'three';
 
@@ -42,28 +46,74 @@ export function largestFirst(geos: THREE.BufferGeometry[]): { geos: THREE.Buffer
   return { geos: parts.map((p) => p.g), ends };
 }
 
+/** Parts have to look this many times as big as the smallest drawn to be worth drawing first, and nearer than this (m) */
+const BIG = 40;
+const FIRST_M = 400;
+/** What's drawn first is on this layer: only a camera that sees it bothers. */
+export const FIRST_LAYER = 6;
+
+const solid = (o: THREE.Object3D) => {
+  const { material: m, isInstancedMesh } = o as THREE.InstancedMesh<THREE.BufferGeometry, THREE.MeshLambertMaterial>;
+  return !!m?.isMeshLambertMaterial && !isInstancedMesh && !m.transparent && !m.alphaTest;
+};
+
 /** Everything in a scene that can be drawn without its smallest parts. */
 export class FarParts {
-  private all: { mesh: THREE.Mesh; ends: Ends; ball: THREE.Sphere; scale: number; count: number }[] = [];
+  private all: { mesh: THREE.Mesh; ends: Ends; ball: THREE.Sphere; scale: number; count: number; first?: THREE.Mesh; roofs: THREE.Mesh[] }[] = [];
   private at = new THREE.Vector3();
+  // a little further off than the real thing, which then always passes for being in front
+  private depths = [THREE.FrontSide, THREE.BackSide, THREE.DoubleSide].map((side) => new THREE.MeshBasicMaterial({ colorWrite: false, fog: false, side, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 4 }));
+
+  /** `hides`: draw the largest parts first? */
+  constructor(private hides = false) {}
+
+  /** a mesh's shape without its color, to draw first */
+  private firstOf(mesh: THREE.Mesh) {
+    const g = new THREE.BufferGeometry().setAttribute('position', mesh.geometry.getAttribute('position'));
+    g.boundingSphere = mesh.geometry.boundingSphere;
+    const first = new THREE.Mesh(g, this.depths.find((d) => d.side === (mesh.material as THREE.Material).side));
+    first.renderOrder = -1;
+    first.matrixAutoUpdate = false;
+    first.layers.set(FIRST_LAYER);
+    mesh.add(first);
+    return first;
+  }
 
   /** Take in what's been added to `o`, once it's in its place. */
   add(o: THREE.Object3D) {
-    o.updateMatrixWorld();
+    const found: THREE.Mesh[] = [];
     o.traverse((x) => {
-      const mesh = x as THREE.Mesh;
-      const ends = mesh.userData.ends as Ends | undefined;
-      if (!ends || (mesh as THREE.InstancedMesh).isInstancedMesh) return;
-      this.all.push({ mesh, ends, ball: mesh.geometry.boundingSphere!, scale: mesh.matrixWorld.getMaxScaleOnAxis(), count: mesh.geometry.getAttribute('position').count });
+      if (x.userData.ends && !(x as THREE.InstancedMesh).isInstancedMesh) found.push(x as THREE.Mesh);
     });
+    for (const mesh of found) {
+      const hides = this.hides && solid(mesh);
+      // what covers its roofs and walls are meshes of their own
+      const roofs = hides ? (mesh.children.filter(solid) as THREE.Mesh[]).map((r) => this.firstOf(r)) : [];
+      this.all.push({ mesh, ends: mesh.userData.ends as Ends, ball: mesh.geometry.boundingSphere!, scale: 1, count: mesh.geometry.getAttribute('position').count, first: hides ? this.firstOf(mesh) : undefined, roofs });
+    }
+    o.updateMatrixWorld();
+    for (const a of this.all) a.scale = a.mesh.matrixWorld.getMaxScaleOnAxis();
   }
 
   /** Leave out what looks smaller than `least`: a size (m) for each meter it's away. */
   update(from: THREE.Vector3, least: number) {
-    for (const { mesh, ends, ball, scale, count } of this.all) {
-      const away = this.at.copy(ball.center).applyMatrix4(mesh.matrixWorld).distanceTo(from) - ball.radius * scale;
-      const step = Math.min(STEPS - 1, stepFor((Math.max(0, away) * least) / scale));
-      mesh.geometry.setDrawRange(0, step < 0 ? count : ends[step]);
+    for (const { mesh, ends, ball, scale, count, first, roofs } of this.all) {
+      const away = Math.max(0, this.at.copy(ball.center).applyMatrix4(mesh.matrixWorld).distanceTo(from) - ball.radius * scale);
+      const upTo = (size: number) => {
+        const step = Math.min(STEPS - 1, stepFor(size / scale));
+        return step < 0 ? count : ends[step];
+      };
+      mesh.geometry.setDrawRange(0, upTo(away * least));
+      if (!first) continue;
+      // up close, whatever is as big as it would have to be a few meters away
+      const big = away < FIRST_M ? upTo(Math.max(away, 10) * least * BIG) : 0;
+      first.geometry.setDrawRange(0, big);
+      first.visible = big > 0;
+      for (const r of roofs) r.visible = big > 0;
     }
+  }
+
+  dispose() {
+    for (const d of this.depths) d.dispose();
   }
 }

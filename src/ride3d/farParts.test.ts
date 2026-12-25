@@ -68,4 +68,22 @@ describe('leaving out what is too small to see', () => {
     kit.add(new THREE.BoxGeometry(1, 1, 1), '#888');
     expect(kit.build(new THREE.MeshBasicMaterial(), { inOrder: true })!.userData.ends).toBeUndefined();
   });
+
+  it('draws the largest parts of what stands near first, just behind themselves, for the main camera alone', () => {
+    const kit = new Kit();
+    for (const side of [0.1, 1, 10]) kit.add(new THREE.BoxGeometry(side, side, side), '#888');
+    const mesh = kit.build(new THREE.MeshLambertMaterial())!;
+    const far = new FarParts(true);
+    far.add(mesh);
+    const first = mesh.children[0] as THREE.Mesh<THREE.BufferGeometry, THREE.Material>;
+    expect(first.geometry.getAttribute('position')).toBe(mesh.geometry.getAttribute('position'));
+    expect(first.material.colorWrite).toBe(false);
+    expect(first.material.polygonOffsetFactor).toBeGreaterThan(0);
+    expect(first.layers.test(new THREE.PerspectiveCamera().layers)).toBe(false);
+    far.update(new THREE.Vector3(60, 0, 0), 0.001);
+    expect(first.geometry.drawRange.count).toBe(VERTICES);
+    expect(first.visible).toBe(true);
+    far.update(new THREE.Vector3(3000, 0, 0), 0.001);
+    expect(first.visible).toBe(false);
+  });
 });

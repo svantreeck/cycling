@@ -17,7 +17,7 @@ import { buildPaths, pathsFor } from './paths';
 import { Stage, type StageBase } from './stage';
 import { EmberScene } from './ember/scene';
 import { canDrawEffects, Effects, lively, small, tagSmall } from './effects';
-import { FarParts } from './farParts';
+import { FarParts, FIRST_LAYER } from './farParts';
 import { avenueSpots, blocked, crowdZones, hidesLandmark, makeRoom, planLandmarks, POPLAR_R, SCENERY, type Placed } from './landmarkPlan';
 import { Landmarks } from './landmarks';
 import { buildHorizon } from './horizon';
@@ -160,7 +160,7 @@ const LEAVE_OUT_PX = { low: 1.5, high: 1, ultra: 1 };
 export class World {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
-  private far = new FarParts();
+  private far: FarParts;
   readonly camera = new THREE.PerspectiveCamera(60, 1, NEAR_M, 6000);
   terrain!: Terrain;
   private rider!: RiderModel;
@@ -222,6 +222,9 @@ export class World {
     public opts: WorldOpts,
   ) {
     const low = opts.quality === 'low';
+    // low graphics has little to light
+    this.far = new FarParts(!low);
+    this.camera.layers.enable(FIRST_LAYER);
     this.crowds = crowdZones(route);
     this.alpine = CHARACTER[route.id].alpine;
     const t = (this.look = LOOK[route.id][opts.theme]);
@@ -1113,6 +1116,7 @@ export class World {
   dispose() {
     this.finishCompiling();
     this.effects?.dispose();
+    this.far.dispose();
     this.sky?.dispose();
     this.reflections?.dispose();
     this.forest?.dispose();
