@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { getRoute, routeAt, type Route } from '../routes';
+import { FIRST_ROLLERS } from '../rollers';
+import { getRoute, ROUTE_DEFS, routeAt, type Route } from '../routes';
 import { ROAD_IDS, worldRoads, type RoadId } from './roads';
 import { legAt, nextTurn, roadAt, roundFacts, START_IDS, switchTurn, tripRoute, waysAt, type Trip } from './trip';
 
@@ -79,9 +80,23 @@ describe('the roads of the world', () => {
     for (const [road, land] of [['lake', 'lake'], ['mountain', 'emberwood'], ['valley', 'valley'], ['hills', 'rolling']] as const) {
       const [mine, own] = [roads[road].route, getRoute(land)];
       expect(Math.abs(mine.lengthM - own.lengthM)).toBeLessThan(5);
-      expect(Math.abs(mine.ascentM / own.ascentM - 1), road).toBeLessThan(0.06);
+      // but for the hills on the way out of Silvermere
+      const more = road === 'hills' ? FIRST_ROLLERS.reduce((sum, h) => sum + h.gainM, 0) : 0;
+      expect(Math.abs((mine.ascentM - more) / own.ascentM - 1), road).toBeLessThan(0.06);
       expect(mine.segments.map((s) => s.name)).toEqual(own.segments.map((s) => s.name));
     }
+  });
+
+  it('rolls from Silvermere on, with level road for the first sprint', () => {
+    const { ys, stepM } = roads.hills.route;
+    const [sprint] = ROUTE_DEFS.rolling.segments;
+    const at = (d: number) => ys[Math.round(d / stepM)];
+    for (const { foot, top, dip, gainM } of FIRST_ROLLERS) {
+      expect(at(top) - at(foot)).toBeGreaterThan(gainM * 0.8);
+      expect(at(top) - at(dip)).toBeGreaterThan(gainM * 0.8);
+      expect(dip).toBeLessThanOrEqual(sprint.startM - 40);
+    }
+    expect(Math.abs(at(sprint.endM) - at(sprint.startM))).toBeLessThan(1);
   });
 
   it('is gentle between them', () => {

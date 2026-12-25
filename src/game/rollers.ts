@@ -35,7 +35,7 @@ const ROUND_M = 80;
 /** how long a slope of `gradePct` is that climbs or falls `m` in all, with its rounded ends */
 const lengthOf = (m: number, gradePct: number) => (100 * m) / gradePct + ROUND_M;
 
-export const ROLLERS: Roller[] = RUNS.flatMap(({ from, hills }) => {
+function laidOut({ from, hills }: (typeof RUNS)[number]): Roller[] {
   let foot = from;
   return hills.map(([gainM, up, fallM, down]) => {
     const top = Math.round(foot + lengthOf(gainM, up));
@@ -44,7 +44,11 @@ export const ROLLERS: Roller[] = RUNS.flatMap(({ from, hills }) => {
     foot = dip + DIP_M;
     return h;
   });
-});
+}
+export const ROLLERS: Roller[] = RUNS.flatMap(laidOut);
+
+/** In the world the road comes out of Silvermere, and starts to roll right after it: small ones, each a little bigger, before the first sprint. */
+export const FIRST_ROLLERS = laidOut({ from: 170, hills: [[2.5, 2.6, 2.5, 2.6], [3.5, 3, 3.5, 3], [5, 3.4, 5, 3.4]] });
 
 /** the highest of each run, which are the ones that are timed */
 export const BIGGEST = RUNS.map(({ hills }, i) => {
@@ -52,8 +56,10 @@ export const BIGGEST = RUNS.map(({ hills }, i) => {
   return ROLLERS.slice(from, from + hills.length).reduce((a, b) => (b.gainM > a.gainM ? b : a));
 });
 
+const over = (hills: Roller[], d: number) => hills.reduce((sum, h) => sum + h.up * plateau(d, h.foot, h.top, ROUND_M) - h.down * plateau(d, h.top, h.dip, ROUND_M), 0);
+
 /** the gradient at d (%) */
 export const rollerGrade = (d: number) =>
   // hardly a ripple on the level stretches
-  0.2 * Math.sin((d / 15_000) * Math.PI * 2 * 21) +
-  ROLLERS.reduce((sum, h) => sum + h.up * plateau(d, h.foot, h.top, ROUND_M) - h.down * plateau(d, h.top, h.dip, ROUND_M), 0);
+  0.2 * Math.sin((d / 15_000) * Math.PI * 2 * 21) + over(ROLLERS, d);
+export const firstRollerGrade = (d: number) => over(FIRST_ROLLERS, d);

@@ -13,7 +13,7 @@
 import { plateau, smooth } from '../ease';
 import { LAKE_AT } from '../lakeLoop';
 import { drawLine, resampleOpen, type Corner, type RoadLine } from '../roadLine';
-import { rollerGrade } from '../rollers';
+import { firstRollerGrade, rollerGrade } from '../rollers';
 import { buildRoute, ROUTE_DEFS, routeAt, type LandId, type Route } from '../routes';
 
 /** the roads that come round to their own start */
@@ -232,7 +232,7 @@ function hillsRoute(line: RoadLine, from: LinkSpec['from'], to: LinkSpec['to']):
   const raw = Float64Array.from({ length: n }, (_, i) => {
     const d = (i + 0.5) * STEP_M;
     const own = plateau(d, 60, HILLS_M - 60, 100);
-    return ((rollerGrade(d) * own + (d < HILLS_M / 2 ? from : to).grade * (1 - own)) / 100) * STEP_M;
+    return (((rollerGrade(d) + firstRollerGrade(d)) * own + (d < HILLS_M / 2 ? from : to).grade * (1 - own)) / 100) * STEP_M;
   });
   const off = (to.y - from.y - raw.reduce((a, b) => a + b, 0)) / n;
   const ys = new Float32Array(n + 1);
