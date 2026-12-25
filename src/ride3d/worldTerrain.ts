@@ -18,7 +18,8 @@ export class WorldTerrain extends Terrain {
   /** how far the nearest of some of its roads is, and how high it is there */
   nearestOf(ids: RoadId[]) {
     const nths = ids.map((id) => ROAD_IDS.indexOf(id));
-    return (x: number, z: number) => this.toRoads(x, z, nths);
+    const known = new Map<number, Int32Array>();
+    return (x: number, z: number) => this.toRoads(x, z, nths, known);
   }
 }
 

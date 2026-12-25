@@ -609,12 +609,17 @@ export class Terrain {
     return from + (to - from) * Math.min(1, Math.max(0, (Math.abs(l) - ROAD_HALF_M) / (DIP_FULL_M - ROAD_HALF_M)));
   }
 
-  /** How far the nearest of those roads (by number) is, and how high it is there, if it's anywhere near (m). */
-  protected toRoads(x: number, z: number, nths: number[]) {
+  /**
+   * How far the nearest of those roads (by number) is, and how high it is there, if it's anywhere near (m). `known`
+   * remembers which of the points around are theirs: mostly none, and this gets asked all along every road.
+   */
+  protected toRoads(x: number, z: number, nths: number[], known: Map<number, Int32Array>) {
     const { xs, ys, zs, starts } = this;
     let [off, y] = [Infinity, 0];
-    for (const k of this.pointsAround(x, z)) {
-      if (!nths.some((n) => k >= starts[n] && k < starts[n + 1])) continue;
+    const key = this.key(Math.floor(x / CELL), Math.floor(z / CELL));
+    let theirs = known.get(key);
+    if (!theirs) known.set(key, (theirs = this.pointsAround(x, z).filter((k) => nths.some((n) => k >= starts[n] && k < starts[n + 1]))));
+    for (const k of theirs) {
       // even the piece of road from here to the next point comes no nearer
       if (Math.sqrt((xs[k] - x) ** 2 + (zs[k] - z) ** 2) - this.route.stepM * 1.5 > off) continue;
       const next = this.beside(k)[1];
