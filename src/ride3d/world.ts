@@ -24,6 +24,7 @@ import { ghostCadence, type GhostState } from './ghost';
 import { GhostModel } from './ghostModel';
 import { pick, rng } from './kit';
 import { scatteredStones } from './rocks';
+import { Farmland, inField, planFields, type Field } from './farmland';
 import { Roadside } from './roadside';
 import { FIND_R, planRoadside, RUN_L, type RoadsidePlan, type Zone } from './roadsidePlan';
 import { asphalt, wornPaint } from './asphalt';
@@ -181,6 +182,8 @@ export class World {
   private lakeScene?: LakeScene;
   private roadside!: Roadside;
   private alongRoad!: RoadsidePlan;
+  private fields: Field[] = [];
+  private farmland!: Farmland;
   private emberScene?: EmberScene;
   private forest!: Forest;
   private meadow?: Meadow;
@@ -327,6 +330,10 @@ export class World {
     this.roadside = new Roadside({ route, terrain: this.terrain, plan: this.alongRoad, dusk: opts.theme === 'dusk', low });
     yield* this.roadside.build();
     this.show(this.roadside.group);
+    yield;
+    this.farmland = new Farmland({ route, fields: this.fields, low, ground: (x, z) => gridHeightAt(this.grid, x, z) });
+    yield* this.farmland.build();
+    this.show(this.farmland.group);
     yield;
     const { rail } = this.terrain;
     if (rail) {
@@ -623,7 +630,7 @@ export class World {
     const tr = this.terrain;
     const ground = (d: number, l: number) => {
       const p = this.side(d, l);
-      if (!tr.clearOfRoad(p.x, p.z, ROAD_HALF + 0.5) || this.inCrowd(d, l)) return null;
+      if (!tr.clearOfRoad(p.x, p.z, ROAD_HALF + 0.5) || this.inCrowd(d, l) || inField(this.fields, d, l, 0.4)) return null;
       if (tr.lake?.noGrass(p.x, p.z) || tr.ember?.isKept(p.x, p.z)) return null;
       if (blocked(this.plan, p.x, p.z) || (tr.rail?.nearest(p.x, p.z)?.dist ?? Infinity) < 9) return null;
       if ((tr.water(p.x, p.z)?.edge ?? Infinity) < 2.2) return null;
@@ -689,8 +696,24 @@ export class World {
     return Math.abs(tr.vergeAt(d, l) - tr.vergeAt(d, l + Math.sign(l) * 2)) < 1.1;
   }
 
+  /** Could crops grow there, `l` meters right of the road at d? Only on level ground, off everything else there is. */
+  private roomForField(d: number, l: number) {
+    const { terrain: tr, route: r } = this;
+    const { x, z } = this.side(d, l);
+    // on a loop, or round a bend, it may be nearer another stretch of the road
+    if (tr.nearest(x, z).dist < Math.abs(l) - 1.5 || tr.isZigzag(x, z) || this.zoneAt(d)) return false;
+    if (blocked(this.plan, x, z, 3) || SCENERY[r.id].avenues.some(([a, b]) => d > a - 20 && d < b + 20)) return false;
+    if ((tr.rail?.nearest(x, z)?.dist ?? Infinity) < 13 || (tr.water(x, z)?.edge ?? Infinity) < 6) return false;
+    if (tr.river && tr.river.bridgeDist(x, z) < 40) return false;
+    if (tr.lake && (tr.lake.noGrass(x, z) || tr.lake.town(x, z) < 20 || tr.lake.isResort(x, z, 14))) return false;
+    if (tr.ember?.isKept(x, z, 8) || this.onBridge(d, 20)) return false;
+    const [y, out, on] = [tr.heightAt(x, z), this.side(d, l + Math.sign(l) * 5), this.side(d + 5, l)];
+    return Math.abs(tr.heightAt(out.x, out.z) - y) < 1.1 && Math.abs(tr.heightAt(on.x, on.z) - y) < 0.9;
+  }
+
   private *buildTrees(): Steps {
     this.alongRoad = planRoadside(this.route.id, this.route.lengthM, (d, l, margin) => this.roomBeside(d, l, margin), (d) => this.zoneAt(d));
+    this.fields = planFields(this.route.id, this.route.lengthM, (d, l) => this.roomForField(d, l));
     const r = this.route;
     const tr = this.terrain;
     const rand = rng(42);
@@ -772,6 +795,12 @@ export class World {
     }
     if (tr.river) this.riverside = planRiverside(tr.river);
     // none in a wall, or in front of what's by the road
+    const crops = this.fields.flatMap((f) => {
+      // a spot every few meters, close enough together that no trunk fits between
+      const spots: { x: number; z: number }[] = [];
+      for (let d = f.from; d <= f.to; d += 4) for (let l = f.near; l <= f.far; l += 4) spots.push(this.side(d, f.side * l));
+      return spots;
+    });
     const kept = [
       ...this.alongRoad.runs.flatMap((o) => Array.from({ length: Math.ceil((o.to - o.from) / 1.5) + 1 }, (_, i) => ({ ...this.side(Math.min(o.to, o.from + i * 1.5), o.side * RUN_L), r: 0.6 }))),
       ...this.alongRoad.finds.map((o) => ({ ...this.side(o.d, o.l), r: FIND_R })),
@@ -780,7 +809,9 @@ export class World {
       const w = isEvergreen(t.kind) ? canopy(t.kind, t.h, t.girth) * 0.8 : 0.7;
       if (tr.rail && inStation(tr.rail, t.x, t.z, canopy(t.kind, t.h, t.girth))) return true;
       if (tr.river && onRiverside(tr.river, this.riverside, t.x, t.z, canopy(t.kind, t.h, t.girth))) return true;
-      return tr.nearest(t.x, t.z).dist < 18 && kept.some((o) => (o.x - t.x) ** 2 + (o.z - t.z) ** 2 < (o.r + w) ** 2);
+      const out = tr.nearest(t.x, t.z).dist;
+      if (out < 70 && crops.some((o) => (o.x - t.x) ** 2 + (o.z - t.z) ** 2 < (3 + w) ** 2)) return true;
+      return out < 18 && kept.some((o) => (o.x - t.x) ** 2 + (o.z - t.z) ** 2 < (o.r + w) ** 2);
     };
     this.forest = new Forest(trees.filter((t) => !inWay(t)), this.opts.quality === 'low', { sun: this.sunDir, ground: (x, z) => tr.heightAt(x, z) }, this.opts.quality === 'low' ? undefined : this.wind);
     this.show(this.forest.group);
@@ -802,7 +833,7 @@ export class World {
       q.setFromEuler(new THREE.Euler(rand() * 3, rand() * 3, rand() * 3));
       if ((tr.rail?.nearest(p.x, p.z)?.dist ?? Infinity) < 11 + s) continue;
       if ((tr.water(p.x, p.z)?.edge ?? Infinity) < s) continue;
-      if (tr.ember?.isKept(p.x, p.z, s)) continue;
+      if (tr.ember?.isKept(p.x, p.z, s) || inField(this.fields, d, l, s)) continue;
       if (tr.lake && (tr.lake.town(p.x, p.z) < 6 || tr.lake.isResort(p.x, p.z, 6))) continue;
       const y = tr.heightAt(p.x, p.z);
       m.compose(new THREE.Vector3(p.x, y, p.z), q, new THREE.Vector3(s, s * 0.7, s));
@@ -961,6 +992,7 @@ export class World {
     this.railway?.update(dt, s.d, s.v);
     this.riverScene?.update(this.time, p.x, p.z);
     this.roadside.update(p.x, p.z);
+    this.farmland.update(p.x, p.z);
     this.lakeScene?.update(this.time, p.x, p.z);
     this.emberScene?.update(this.time, p.x, p.z);
 

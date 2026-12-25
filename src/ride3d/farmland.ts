@@ -1,0 +1,297 @@
+/**
+ * The farmland between the landmarks, with crops that suit each map: rapeseed and barley full of poppies in Willow
+ * Valley, barley and turnips on Hollowbrook's downs, corn and pumpkins in Emberwood, lavender by the lake. The rows run
+ * away from the road. (The small plots that are landmarks of their own are in fields.ts.)
+ */
+import * as THREE from 'three';
+import { routeAt, type Route, type RouteId } from '../game/routes';
+import type { Facing } from './coverings';
+import { pick, rng } from './kit';
+import type { Steps } from './steps';
+import { Sweep } from './sweep';
+
+export type Crop = 'rapeseed' | 'poppies' | 'barley' | 'turnips' | 'corn' | 'pumpkins' | 'lavender';
+/** the more often one is named, the more of it there is */
+export const CROPS: Record<RouteId, Crop[]> = {
+  valley: ['rapeseed', 'poppies', 'turnips', 'rapeseed', 'barley'],
+  rolling: ['barley', 'turnips', 'barley', 'rapeseed'],
+  emberwood: ['corn', 'pumpkins', 'corn', 'barley'],
+  lake: ['lavender', 'lavender', 'poppies'],
+};
+
+interface Row {
+  /** from one row to the next, how wide each is, and how high (m) */
+  every: number;
+  wide: number;
+  high: number;
+  sides: string[];
+  tops: string[];
+  soil: string;
+}
+const ROWS: Record<Crop, Row> = {
+  rapeseed: { every: 1.7, wide: 1.6, high: 1, sides: ['#8aa53c', '#94a83a'], tops: ['#ecd23a', '#e6c92f', '#f1da4c'], soil: '#7a7a3a' },
+  barley: { every: 1.6, wide: 1.5, high: 0.85, sides: ['#b9964a', '#b08c42'], tops: ['#dcbc6c', '#d6b35e', '#e3c679'], soil: '#a08248' },
+  poppies: { every: 1.6, wide: 1.5, high: 0.8, sides: ['#a3984a', '#998f45'], tops: ['#d3bd6c', '#c9b562', '#dcc87a'], soil: '#968248' },
+  turnips: { every: 1.7, wide: 0.95, high: 0.42, sides: ['#4f8a4a', '#588f4a'], tops: ['#6fae5a', '#7ab562', '#65a354'], soil: '#80654a' },
+  corn: { every: 1.8, wide: 0.85, high: 1.5, sides: ['#8f7d3c', '#857538'], tops: ['#b59a4c', '#a88f45', '#bfa656'], soil: '#6b5238' },
+  pumpkins: { every: 2.6, wide: 1.5, high: 0.3, sides: ['#54702f', '#5d7833'], tops: ['#6d8a3b', '#658236', '#789443'], soil: '#6b5238' },
+  lavender: { every: 1.9, wide: 1.15, high: 0.75, sides: ['#7c8f6a', '#76896a'], tops: ['#8f74c8', '#8468bf', '#9a80d2'], soil: '#a08a68' },
+};
+
+/** how far from the road a field begins, and how deep and long they are, and how far it is from one to the next: the downs are mostly grass (m) */
+const NEAR_L = 14.5;
+const DEEP_M = [24, 46];
+const LONG_M = [46, 105];
+const GAP_M: Record<RouteId, [number, number]> = { valley: [130, 420], rolling: [420, 1250], emberwood: [190, 620], lake: [130, 420] };
+/** where the room for it is measured (m) */
+const CHECK_M = 5;
+const LEAST = { long: 34, deep: 15 };
+
+export interface Field {
+  crop: Crop;
+  side: 1 | -1;
+  /** by distance along the road, and from it (m) */
+  from: number;
+  to: number;
+  near: number;
+  far: number;
+  seed: number;
+}
+
+/** `open` says whether a field can go `l` meters right of the road at d. */
+export function planFields(id: RouteId, lengthM: number, open: (d: number, l: number) => boolean): Field[] {
+  const crops = CROPS[id];
+  const rand = rng(1733);
+  const between = ([a, b]: number[]) => a + rand() * (b - a);
+  const fields: Field[] = [];
+  let n = 0;
+  for (const side of [1, -1] as const) {
+    let d = between(GAP_M[id]);
+    while (d < lengthM - 30) {
+      const [long, deep, seed] = [between(LONG_M), between(DEEP_M), Math.floor(rand() * 1e6)];
+      // how far back there's room at each step along the road: a field is as deep as the least of them
+      const room = (at: number) => {
+        let l = NEAR_L;
+        while (l <= NEAR_L + deep && open(at, side * l)) l += CHECK_M;
+        return l - CHECK_M - NEAR_L;
+      };
+      let [from, far] = [d, Infinity];
+      let to = d;
+      for (; to < Math.min(d + long, lengthM - 20); to += CHECK_M) {
+        const r = room(to);
+        if (r >= LEAST.deep) {
+          far = Math.min(far, r);
+          continue;
+        }
+        if (to - from >= LEAST.long) break;
+        // start again past whatever is in the way
+        [from, far] = [to + CHECK_M, Infinity];
+      }
+      if (to - from >= LEAST.long + CHECK_M) fields.push({ crop: crops[n++ % crops.length], side, from, to: to - CHECK_M, near: NEAR_L, far: NEAR_L + far, seed });
+      d = to + between(GAP_M[id]);
+    }
+  }
+  return fields;
+}
+
+/** Is d, l (as in planFields) in one of them, or within `margin` of it? */
+export const inField = (fields: Field[], d: number, l: number, margin = 0) =>
+  fields.some((f) => l * f.side > f.near - margin && l * f.side < f.far + margin && d > f.from - margin && d < f.to + margin);
+
+/** the flowers and so on are drawn within this of the middle of a field, and the field itself within the second (m) */
+const DETAIL_M = 230;
+const SEEN_M = 1500;
+/** along a row (m) */
+const STEP_M = 4;
+
+export interface FarmlandOpts {
+  route: Route;
+  fields: Field[];
+  low: boolean;
+  /** height of the ground as drawn */
+  ground: (x: number, z: number) => number;
+}
+
+export class Farmland {
+  readonly group = new THREE.Group();
+  private solid = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide });
+  /** lit from above on both sides, like the grass (meadow.ts) */
+  private stalks = new THREE.MeshLambertMaterial({ vertexColors: true });
+  private parts: { mesh: THREE.Object3D; x: number; z: number; within: number }[] = [];
+
+  constructor(private o: FarmlandOpts) {}
+
+  *build(): Steps {
+    for (const f of this.o.fields) {
+      this.field(f);
+      yield;
+    }
+  }
+
+  /** `x`, `z` is where the rider is */
+  update(x: number, z: number) {
+    for (const p of this.parts) p.mesh.visible = Math.hypot(p.x - x, p.z - z) < p.within;
+  }
+
+  private field(f: Field) {
+    const { route, low, ground } = this.o;
+    const rand = rng(f.seed);
+    const row = ROWS[f.crop];
+    const line = new Sweep({ at: (d) => routeAt(route, d) });
+    const spot = (d: number, out: number, up: number) => {
+      const p = line.point(d, f.side * out, 0);
+      p.y = ground(p.x, p.z) + up;
+      return p;
+    };
+    const every = row.every * (low ? 1.6 : 1);
+    const n = Math.floor((f.to - f.from) / every);
+    const wide = row.wide * (low ? 1.6 : 1);
+    const leafy = (color: string): Facing => ({ of: 'leaves', color, across: true });
+    const spots: THREE.Vector3[] = [];
+    for (let i = 0; i <= n; i++) {
+      const mid = f.from + i * every;
+      // the ends aren't all in line
+      const [a, b] = [f.near + rand() * 0.7, f.far - rand() * 1.2];
+      const steps = Math.max(4, Math.round((b - a) / STEP_M) + 2);
+      const [side, top] = [leafy(pick(rand, row.sides)), row.tops.map(leafy)];
+      let last: ReturnType<typeof section> | null = null;
+      // rounded off at the ends
+      const section = (out: number, end = false) => {
+        const h = row.high * (0.88 + rand() * 0.24) * (end ? 0.42 : 1);
+        const lean = (rand() - 0.5) * 0.12;
+        return [spot(mid - wide / 2, out, 0), spot(mid - wide * 0.32 + lean, out, h), spot(mid + wide * 0.32 + lean, out, h * (0.94 + rand() * 0.12)), spot(mid + wide / 2, out, 0)];
+      };
+      for (let j = 0; j <= steps; j++) {
+        const end = !j || j === steps;
+        // the first and the last step are short
+        const out = end ? (j ? b : a) : a + 0.55 + ((b - a - 1.1) * (j - 1)) / Math.max(1, steps - 2);
+        const now = section(out, end);
+        if (last) {
+          line.face(last[0], now[0], last[1], now[1], side);
+          line.face(last[1], now[1], last[2], now[2], pick(rand, top));
+          line.face(last[2], now[2], last[3], now[3], side);
+        }
+        if (end) line.face(now[0], now[3], now[1], now[2], side);
+        last = now;
+      }
+      // bare earth between this row and the next
+      if (i < n && every - wide > 0.25) {
+        const [l0, l1] = [f.near - 0.3, f.far - 0.6];
+        const m = Math.max(3, Math.round((l1 - l0) / 3));
+        const at = (d: number, j: number) => spot(d, l0 + ((l1 - l0) * j) / m, 0.07);
+        for (let j = 0; j < m; j++) line.face(at(mid + wide / 2, j), at(mid + wide / 2, j + 1), at(mid + every - wide / 2, j), at(mid + every - wide / 2, j + 1), row.soil);
+      }
+      if (!low) spots.push(...this.along(f, row, mid, a, b, rand, spot));
+    }
+    const c = spot((f.from + f.to) / 2, (f.near + f.far) / 2, 0);
+    const show = (mesh: THREE.Object3D | null, within: number) => {
+      if (!mesh) return;
+      this.group.add(mesh);
+      this.parts.push({ mesh, x: c.x, z: c.z, within });
+    };
+    const mesh = line.build(this.solid);
+    mesh?.traverse((m) => {
+      m.receiveShadow = !low;
+    });
+    show(mesh, SEEN_M);
+    show(this.details(f, spots, rand), DETAIL_M);
+  }
+
+  /** where the flower heads, the stalks or the pumpkins of one row go: thick by the road, fewer further back */
+  private along({ crop }: Field, row: Row, mid: number, a: number, b: number, rand: () => number, spot: (d: number, out: number, up: number) => THREE.Vector3) {
+    const at: THREE.Vector3[] = [];
+    const [step, reach] = DETAIL[crop];
+    for (let out = a + rand() * 0.4; out < Math.min(b, a + reach); out += step * (1 + ((out - a) / reach) * 1.2) * (0.75 + rand() * 0.5)) {
+      const across = (rand() - 0.5) * row.wide * (crop === 'pumpkins' ? 1.3 : 0.6);
+      at.push(spot(mid + across, out, crop === 'pumpkins' ? 0.2 : crop === 'corn' ? 0 : row.high * 0.86));
+    }
+    // and more at the end by the road, from the ground up
+    if (crop !== 'pumpkins' && crop !== 'turnips') for (let i = 0; i < 6; i++) at.push(spot(mid + ((i + rand()) / 6 - 0.5) * row.wide, a - 0.05 + rand() * 0.35, crop === 'corn' ? 0 : row.high * (0.05 + (i % 3) * 0.24)));
+    return at;
+  }
+
+  private details({ crop }: Field, spots: THREE.Vector3[], rand: () => number) {
+    if (!spots.length) return null;
+    const mesh = new THREE.InstancedMesh(DRAWN[crop](), crop === 'pumpkins' ? this.solid : this.stalks, spots.length);
+    const [m, q, e, size, tint] = [new THREE.Matrix4(), new THREE.Quaternion(), new THREE.Euler(), new THREE.Vector3(), new THREE.Color()];
+    spots.forEach((at, i) => {
+      const s = 0.8 + rand() * 0.45;
+      q.setFromEuler(e.set((rand() - 0.5) * 0.25, rand() * 6.3, (rand() - 0.5) * 0.25, 'YXZ'));
+      mesh.setMatrixAt(i, m.compose(at, q, size.set(s, s * (0.85 + rand() * 0.3), s)));
+      mesh.setColorAt(i, tint.setScalar(0.86 + rand() * 0.2));
+    });
+    mesh.receiveShadow = true;
+    mesh.computeBoundingSphere();
+    return mesh;
+  }
+}
+
+/** how close together along a row, and how far in from the road (m) */
+const DETAIL: Record<Crop, [number, number]> = { poppies: [0.6, 24], rapeseed: [0.7, 13], barley: [0.6, 12], turnips: [0.8, 14], corn: [0.62, 16], pumpkins: [2.1, 30], lavender: [0.5, 15] };
+
+/** a shape from triangles, each a color and three corners, seen from both sides and lit from above */
+function drawn(tris: [string, ...[number, number, number][]][]) {
+  const [pos, col]: number[][] = [[], []];
+  const c = new THREE.Color();
+  for (const [color, ...corners] of tris) {
+    c.set(color);
+    for (const p of [...corners, corners[0], corners[2], corners[1]]) {
+      pos.push(...p);
+      col.push(c.r, c.g, c.b);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(pos.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
+  return g;
+}
+type Tri = [string, ...[number, number, number][]];
+
+/** `n` blades from one root, each leaning its own way */
+const blades = (n: number, colors: string[], tall: number, out: number, wide: number): Tri[] =>
+  Array.from({ length: n }, (_, i) => {
+    const a = (i / n) * Math.PI * 2;
+    const [x, z] = [Math.cos(a), Math.sin(a)];
+    const h = tall * (0.75 + ((i * 7) % 4) * 0.09);
+    return [colors[i % colors.length], [-z * wide, 0, x * wide], [z * wide, 0, -x * wide], [x * out, h, z * out]];
+  });
+
+const DRAWN: Record<Crop, () => THREE.BufferGeometry> = {
+  poppies() {
+    // four red petals like a dish, dark in the middle, over the ears of the barley
+    const tris: Tri[] = [];
+    const y = 0.34;
+    for (let i = 0; i < 4; i++) {
+      const at = (turn: number, r: number, up: number): [number, number, number] => [Math.cos((i + turn) * (Math.PI / 2)) * r, y + up, Math.sin((i + turn) * (Math.PI / 2)) * r];
+      tris.push([i % 2 ? '#e23a26' : '#d42f20', [0, y, 0], at(-0.1, 0.2, 0.1), at(0.6, 0.2, 0.1)], [i % 2 ? '#e8432c' : '#dc3624', [0, y, 0], at(0.5, 0.2, 0.1), at(1.1, 0.2, 0.1)]);
+    }
+    return drawn([...tris, ['#2a1c1c', [-0.05, y + 0.05, -0.04], [0.05, y + 0.05, -0.04], [0, y + 0.05, 0.06]], ['#7d8a3f', [-0.02, -0.1, 0], [0.02, -0.1, 0], [0, y, 0]], ...blades(4, ['#e0c878', '#d2b862'], 0.3, 0.2, 0.04)]);
+  },
+  rapeseed: () => drawn(blades(6, ['#f3dc48', '#e8cb30', '#a9b23c'], 0.42, 0.26, 0.07)),
+  barley: () => drawn(blades(6, ['#e8cd84', '#d9b862', '#cba850'], 0.46, 0.2, 0.045)),
+  turnips: () => drawn(blades(7, ['#7dba62', '#69a854', '#8cc570'], 0.36, 0.36, 0.09)),
+  corn() {
+    // a stalk 2.2 m tall with long leaves that arch over, and its tassel
+    const tris: Tri[] = [['#a8924a', [-0.04, 0, 0], [0.04, 0, 0], [0, 2.1, 0]], ['#a8924a', [0, 0, -0.04], [0, 0, 0.04], [0, 2.1, 0]]];
+    for (let i = 0; i < 6; i++) {
+      const [a, y, long] = [i * 2.4, 0.45 + i * 0.24, 0.62 - i * 0.04];
+      const [x, z] = [Math.cos(a), Math.sin(a)];
+      const bend: [number, number, number] = [x * long * 0.6, y + 0.36, z * long * 0.6];
+      const c = ['#c4aa58', '#a99245', '#d0b868'][i % 3];
+      tris.push([c, [-z * 0.06, y, x * 0.06], [z * 0.06, y, -x * 0.06], bend], [c, [bend[0] - z * 0.07, bend[1], bend[2] + x * 0.07], [bend[0] + z * 0.07, bend[1], bend[2] - x * 0.07], [x * long * 1.15, y + 0.12, z * long * 1.15]]);
+    }
+    return drawn([...tris, ...blades(3, ['#e0ca84'], 0.4, 0.12, 0.03).map(([c, ...p]) => [c, ...p.map(([x, y, z]) => [x, y + 2, z])] as Tri)]);
+  },
+  pumpkins() {
+    const g = new THREE.IcosahedronGeometry(0.34, 1).scale(1, 0.72, 1).toNonIndexed();
+    g.deleteAttribute('uv');
+    const c = new THREE.Color();
+    const n = g.getAttribute('position').count;
+    const col = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) c.set(Math.floor(i / 3) % 3 ? '#e07a26' : '#d56c1e').toArray(col, i * 3);
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    return g;
+  },
+  lavender: () => drawn(blades(9, ['#a58bdc', '#8a6cc8', '#b7a0e6'], 0.44, 0.3, 0.05)),
+};
