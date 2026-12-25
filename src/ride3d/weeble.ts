@@ -1,47 +1,21 @@
 /**
  * The people of the 3D world: egg-shaped, painted like wooden toys, with a face, hair and sometimes a bobble hat. They
- * have no legs: they rock. A group of them is four draw calls, however many there are.
+ * have no legs: they rock. A group of them is four draw calls, however many there are, and one more for each kind of outfit.
  */
 import * as THREE from 'three';
 import { lively } from './effects';
+import { NECK, reach, slice } from './egg';
 import { Kit, pick, rng, ROCK } from './kit';
+import { hasHat, outfit, type Outfit } from './outfits';
 import { fineShadow } from './sunShadow';
 
-/** a grown-up's height (m), and how far out everyone's widest part reaches, of their height: no wider than the rider's bars */
+/** a grown-up's height (m) */
 export const TALL_M = 1.3;
-export const WIDE = 0.25;
-/** how far up the egg is widest, and where the clothes end and the face begins, of its height */
-const WAIST = 0.36;
-const NECK = 0.57;
 
 const SKINS = ['#f1c7a5', '#d9a47e', '#a86f4c', '#6b4530'];
 const HAIR = ['#2b1d16', '#5a3a22', '#8a5a2c', '#d9ab5a', '#a8452a', '#b9b4ad', '#1c1a22'];
 const HATS = ['#e8483f', '#2f7fd0', '#f2b632', '#3f9d5b', '#f6f1e4', '#8a4fb0'];
 const HAT_SHARE = 0.3;
-
-/** how far out the egg reaches at height `y` (0…1) */
-const reach = (y: number) => {
-  const u = y < WAIST ? (WAIST - y) / WAIST : (y - WAIST) / (1 - WAIST);
-  return WIDE * Math.sqrt(Math.max(0, 1 - u * u));
-};
-
-/** The part of the egg from `from` to `to`, `grow` times as wide, smooth all over. */
-function slice(from: number, to: number, rings: number, grow = 1) {
-  const pts = Array.from({ length: rings + 1 }, (_, i) => {
-    const y = from + ((to - from) * i) / rings;
-    return new THREE.Vector2(reach(y) * grow, y);
-  });
-  const g = new THREE.LatheGeometry(pts, 14);
-  const [pos, nor] = [g.getAttribute('position'), g.getAttribute('normal')];
-  const n = new THREE.Vector3();
-  for (let i = 0; i < pos.count; i++) {
-    const h = pos.getY(i) - WAIST;
-    // square to an egg, so slices meet without a crease
-    n.set(pos.getX(i) / WIDE ** 2, h / (h < 0 ? WAIST : 1 - WAIST) ** 2, pos.getZ(i) / WIDE ** 2).normalize();
-    nor.setXYZ(i, n.x, n.y, n.z);
-  }
-  return g;
-}
 
 /** Shapes one unit tall, on y = 0 and facing +z. What's white takes each person's own color; the rest is tinted by it. */
 function shapes() {
@@ -93,6 +67,8 @@ export class Weebles {
   readonly group = new THREE.Group();
   private parts: { body: THREE.InstancedMesh; head: THREE.InstancedMesh; hair: THREE.InstancedMesh; hat: THREE.InstancedMesh };
   private hatted: boolean[];
+  /** each kind of outfit, and who wears it */
+  private outfits: { mesh: THREE.InstancedMesh; of: number[] }[];
   private m = new THREE.Matrix4();
   private none = new THREE.Matrix4().makeScale(0, 0, 0);
   private q = new THREE.Quaternion();
@@ -101,7 +77,7 @@ export class Weebles {
   private s = new THREE.Vector3();
 
   /** one for each shirt; place() each of them, then settle() */
-  constructor(shirts: THREE.ColorRepresentation[], seed: number, shadows: boolean) {
+  constructor(shirts: THREE.ColorRepresentation[], seed: number, shadows: boolean, wears: (Outfit | undefined)[] = []) {
     const rand = rng(seed);
     const mat = lively(new THREE.MeshLambertMaterial({ vertexColors: true }));
     // each world throws its shapes away with everything else in it, so it gets copies
@@ -120,7 +96,16 @@ export class Weebles {
       this.parts.head.setColorAt(i, c.set(pick(rand, SKINS)));
       this.parts.hair.setColorAt(i, c.set(pick(rand, HAIR)));
       this.parts.hat.setColorAt(i, c.set(pick(rand, HATS)));
-      return rand() < HAT_SHARE;
+      const hat = rand() < HAT_SHARE;
+      return hat && !(wears[i] && hasHat(wears[i]));
+    });
+    this.outfits = [...new Set(wears)].flatMap((o) => {
+      if (!o) return [];
+      const of = wears.flatMap((w, i) => (w === o ? [i] : []));
+      const mesh = new THREE.InstancedMesh(outfit(o), mat, of.length);
+      this.group.add(mesh);
+      if (shadows) fineShadow(mesh);
+      return [{ mesh, of }];
     });
   }
 
@@ -130,6 +115,7 @@ export class Weebles {
   }
   set count(n: number) {
     for (const m of Object.values(this.parts)) m.count = n;
+    for (const { mesh, of } of this.outfits) mesh.count = of.filter((i) => i < n).length;
   }
 
   /** Stand person `i` with the bottom of the egg at x, y, z. */
@@ -139,16 +125,24 @@ export class Weebles {
     const { body, head, hair, hat } = this.parts;
     for (const mesh of [body, head, hair]) mesh.setMatrixAt(i, this.m);
     hat.setMatrixAt(i, this.hatted[i] ? this.m : this.none);
+    for (const { mesh, of } of this.outfits) {
+      const at = of.indexOf(i);
+      if (at >= 0) mesh.setMatrixAt(at, this.m);
+    }
+  }
+
+  private all() {
+    return [...Object.values(this.parts), ...this.outfits.map((o) => o.mesh)];
   }
 
   /** after placing some */
   moved() {
-    for (const m of Object.values(this.parts)) m.instanceMatrix.needsUpdate = true;
+    for (const m of this.all()) m.instanceMatrix.needsUpdate = true;
   }
 
   /** after placing all: work out where they are, for skipping them when out of view. They may stray `room` meters from there. */
   settle(room: number) {
-    const all = Object.values(this.parts);
+    const all = this.all();
     this.parts.body.computeBoundingSphere();
     const around = this.parts.body.boundingSphere!;
     around.radius += room + TALL_M;

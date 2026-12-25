@@ -4,7 +4,9 @@
  */
 import * as THREE from 'three';
 import { pick, rng } from './kit';
-import { TALL_M, Weebles, WIDE } from './weeble';
+import { WIDE } from './egg';
+import type { Outfit } from './outfits';
+import { TALL_M, Weebles } from './weeble';
 
 const SHIRTS = ['#e8483f', '#2f7fd0', '#f2b632', '#3f9d5b', '#f6f1e4', '#8a4fb0', '#f08a3c', '#2fb0a8', '#e87aa4', '#39435c'];
 
@@ -37,6 +39,8 @@ export interface Person {
   /** m/s */
   speed?: number;
   shirt?: string;
+  /** what they wear for their work */
+  wears?: Outfit;
 }
 
 /** how high it is a share `f` of the way along */
@@ -56,14 +60,19 @@ export class Folk {
   private phase: number[];
   private center = new THREE.Vector3();
 
-  constructor(people: Person[], seed: number, shadows: boolean) {
+  constructor(
+    people: Person[],
+    seed: number,
+    shadows: boolean,
+    private see = { move: MOVE_M, draw: SEE_M },
+  ) {
     const rand = rng(seed);
     const n = people.length;
     // every other one first, so that drawing only the first half thins them out everywhere
     this.people = [...people.filter((_, i) => i % 2 === 0), ...people.filter((_, i) => i % 2)];
     this.phase = this.people.map(() => rand() * 100);
     this.movers = this.people.flatMap((p, i) => (moves(p) ? [i] : []));
-    this.weebles = new Weebles(this.people.map((p) => p.shirt ?? pick(rand, SHIRTS)), seed + 1, shadows);
+    this.weebles = new Weebles(this.people.map((p) => p.shirt ?? pick(rand, SHIRTS)), seed + 1, shadows, this.people.map((p) => p.wears));
     this.people.forEach((p, i) => {
       this.center.x += p.x / n;
       this.center.z += p.z / n;
@@ -91,8 +100,8 @@ export class Folk {
   /** `x`, `z` is where the rider is. Says how many were moved. */
   update(time: number, x: number, z: number) {
     const far = Math.hypot(x - this.center.x, z - this.center.z);
-    this.group.visible = far < SEE_M;
-    if (far > MOVE_M) return 0;
+    this.group.visible = far < this.see.draw;
+    if (far > this.see.move) return 0;
     for (const i of this.movers) {
       const p = this.people[i];
       this.place(i, time + this.phase[i], Math.hypot(p.x - x, p.z - z) < CHEER_M);

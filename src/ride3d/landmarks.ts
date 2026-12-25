@@ -35,7 +35,10 @@ import { awning, belfry, BLOOMS, clock, door, onWall, pane, portal, rose } from 
 import { gable, spire, type Roof } from './roofs';
 import { abbey, castle } from './stonework';
 import { block, drum, face, fitted } from './walls';
-import { TALL_M, Weebles, WIDE } from './weeble';
+import { Folk, type Person } from './folk';
+import { LOCALS, LOG_OUT_M, LOGS, type Local } from './locals';
+import { TALL_M, Weebles } from './weeble';
+import { WIDE } from './egg';
 
 interface Look {
   walls: string[];
@@ -163,6 +166,8 @@ export class Landmarks {
   private birds?: { left: THREE.InstancedMesh; right: THREE.InstancedMesh; flocks: { c: THREE.Vector3; r: number; speed: number; n: number }[] };
   /** the crowd in each place, and where along the road it is */
   private crowds: { d: number; weebles: Weebles; flags?: THREE.InstancedMesh; people: Fan[]; cheering: boolean }[] = [];
+  /** those who live, work or call at each landmark */
+  private folk: Folk[] = [];
   private dummy = new THREE.Object3D();
 
   constructor(private o: LandmarkOpts) {
@@ -214,6 +219,7 @@ export class Landmarks {
       for (let i = smokeFrom; i < this.emitters.length; i++) grp.localToWorld(this.emitters[i]);
       this.addKits(grp, solid, glow);
       this.group.add(grp);
+      this.locals(p);
       yield;
     }
     this.buildAvenues();
@@ -245,6 +251,38 @@ export class Landmarks {
     const g = glow?.build(this.glowMat);
     if (g) parent.add(g);
     return s;
+  }
+
+  /** the height of each landmark's own floor, and those who are part of its building, noted as it's built */
+  private floors = new Map<Placed, number>();
+  private seated: Local[] = [];
+
+  /** The people there. */
+  private locals(p: Placed) {
+    const list = [...(LOCALS[p.kind] ?? []), ...this.seated.splice(0)];
+    if (!list.length) return;
+    const S = SCALE[p.kind];
+    const [c, s] = [Math.cos(p.rot), Math.sin(p.rot)];
+    /** a local spot in the world; the heights are the ground's, or the floor's */
+    const spot = (x: number, z: number, { up = 0, floor }: Local) => ({
+      x: p.x + (x * c + z * s) * S,
+      y: p.y + ((floor ? (this.floors.get(p) ?? 0) : this.ground(p, x, z)) + up) * S,
+      z: p.z + (-x * s + z * c) * S,
+    });
+    const people = list.map((o): Person => {
+      const { x, z, ry = 0, to, sits, does, size = 1, wears, shirt } = o;
+      const way = to && Array.from({ length: 9 }, (_, i) => spot(x + ((to[0] - x) * i) / 8, z + ((to[1] - z) * i) / 8, o));
+      return { ...spot(x, z, o), ry: p.rot + ry, pose: sits ? 'sit' : undefined, to: way?.[8], ups: way?.map((w) => w.y), does, size: size * LOCAL_SIZE, wears, shirt, speed: size < 1 ? 1.5 : 0.9 };
+    });
+    const folk = new Folk(people, p.seed + 11, !this.o.low, LOCALS_SEEN);
+    if (this.o.low) folk.setLow();
+    this.folk.push(folk);
+    this.group.add(folk.group);
+  }
+
+  /** drop to cheaper rendering, mid-ride */
+  setLow() {
+    this.folk.forEach((f) => f.setLow());
   }
 
   // ------------------------------------------------------------ ground
@@ -752,6 +790,7 @@ export class Landmarks {
     }
     // the cabin, windows all round it, and a walk round that with a railing
     const up = y + H;
+    this.floors.set(p, up + 0.24);
     face(k, { of: 'planks', color: '#8a6a4a' }, fitted(new THREE.BoxGeometry(6.4, 0.24, 6.4)), { y: up + 0.12 });
     block(k, '#7a5236', 4.2, 1.05, 4.2, { y: up + 0.24 }, 'planks');
     k.add(BOX, wood, { y: up + 2.35, sx: 4.3, sy: 0.38, sz: 4.3 });
@@ -815,10 +854,11 @@ export class Landmarks {
     f.position.set(x, fy + 0.2, z);
     grp.add(f);
     this.flames.push({ obj: f, phase: rand() * 10 });
-    for (const a of [0.6, 2.4, 4.3]) {
-      const bx = x + Math.cos(a) * 3;
-      const bz = z + Math.sin(a) * 3;
-      k.add(CYL8, '#6b4a33', { x: bx, y: this.ground(p, bx, bz) + 0.3, z: bz, ry: -a, rz: Math.PI / 2, sx: 0.6, sy: 2.4, sz: 0.6 });
+    for (const a of LOGS) {
+      const [bx, bz] = [x + Math.cos(a) * LOG_OUT_M, z + Math.sin(a) * LOG_OUT_M];
+      const [tx, tz] = [-Math.sin(a) * 1.2, Math.cos(a) * 1.2];
+      const y = this.ground(p, bx, bz) + 0.3;
+      k.tube(CYL8, '#6b4a33', new THREE.Vector3(bx - tx, y, bz - tz), new THREE.Vector3(bx + tx, y, bz + tz), 0.6);
     }
   }
 
@@ -830,6 +870,7 @@ export class Landmarks {
     // on the level of its terrace, which is as high as the ground gets there
     const deck = Math.max(...[-6, 0, 6].flatMap((x) => [1.2, 6].map((z) => this.ground(p, x, z)))) + 0.06;
     const by = deck - 0.3;
+    this.floors.set(p, deck);
     this.house(k, g, p, 0, -4, { y: by, w: 10, d: 6, h: 3.6, wall: pick(rand, L.walls), roof: pick(rand, L.roofs), accent: L.accents[1], bare: true, chimney: true, smoke: true });
     const [ca, cb] = this.variant('cafe', [
       ['#c0392b', '#f4efe6'],
@@ -847,8 +888,11 @@ export class Landmarks {
     // steps up to it
     for (let i = 1; i < 14 && deck - i * 0.2 > this.ground(p, 1.6, 6 + i * 0.32) - 0.1; i++) block(k, L.stone, 2.4, 1.2, 0.34, { x: 1.6, y: deck - i * 0.2 - 1.2, z: 5.93 + i * 0.32 });
     for (const x of [-3.8, 0, 3.8]) {
-      k.push(x, deck, 3.7, (rand() - 0.5) * 0.8);
+      const turn = (rand() - 0.5) * 0.8;
+      k.push(x, deck, 3.7, turn);
       cafeTable(k, rand, [ca, cb]);
+      // somebody on most of its chairs, which are at both ends
+      for (const s of [-1, 1]) if (x || s > 0) this.seated.push({ x: x + Math.cos(turn) * s * 0.92, z: 3.7 - Math.sin(turn) * s * 0.92, ry: turn - (s * Math.PI) / 2, up: 0.5, floor: true, sits: true });
       k.pop();
     }
     for (const [x, z] of [[-5.7, 5.6], [5.7, 5.6], [-5.7, 1.5], [5.7, 1.5]]) {
@@ -1037,6 +1081,7 @@ export class Landmarks {
     const bark = '#5e4330';
     const y = this.base(p, 0, -2, 15, 9);
     k.add(BOX, '#8f8a80', { y: y - 2, z: -2, sx: 15, sy: 2.25, sz: 9 });
+    this.floors.set(p, y + 0.25);
     for (const x of [-7, -2.33, 2.33, 7]) for (const z of [-6, 2]) k.add(BOX, wood, { x, y, z, sx: 0.4, sy: 5, sz: 0.4 });
     gable(k, { of: 'metal', color: '#8a5a48' }, { w: 14.8, d: 8.6, h: 2.4, y: y + 5, z: -2, trim: wood });
     block(k, '#7a5236', 14.4, 5, 0.25, { y, z: -6.1 }, 'planks');
@@ -1562,6 +1607,7 @@ export class Landmarks {
     const L = this.o.route.lengthM;
     const lap = lapPos(this.o.route, riderD);
     const at = routeAt(this.o.route, riderD);
+    for (const f of this.folk) f.update(time, at.x, at.z);
     for (const c of this.crowds) {
       const seen = Math.hypot(c.people[0].p.x - at.x, c.people[0].p.z - at.z) < CROWD_SEEN_M;
       c.weebles.group.visible = seen;
@@ -1583,6 +1629,10 @@ export const towardRoad = (along: number, side: number) => along + (side * Math.
 const CHEER_FROM_M = 220;
 /** and is a few dots beyond this, not worth drawing (m) */
 const CROWD_SEEN_M = 800;
+
+/** the people at a landmark move while the rider is this near, and are drawn from no further than this (m); a little bigger, like the buildings */
+const LOCALS_SEEN = { move: 170, draw: 320 };
+const LOCAL_SIZE = 1.35;
 
 /** one of the crowd */
 interface Fan {

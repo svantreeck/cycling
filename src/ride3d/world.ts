@@ -990,6 +990,7 @@ export class World {
       this.rider.calm();
       for (const x of [this.wind, this.reflections, this.sky.shadow]) if (x) x.live.on = false;
       this.forest.setLow();
+      this.landmarks.setLow();
       this.lakeScene?.setLow();
       this.emberScene?.setLow();
     }
