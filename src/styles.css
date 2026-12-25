@@ -553,6 +553,8 @@ input[type='range'] { padding: 0; }
 .rv-loading-fill, .rv-loading-fill > div { transition: transform 0.45s linear; will-change: transform; }
 .rv-loading-fill svg { fill: var(--gold); }
 .rv-loading-doing { margin-top: 12px; color: var(--muted); font-size: 0.9rem; }
+/* clear of the ride's buttons on a phone */
+.rv-loading-note { max-width: 256px; margin: 14px auto 0; font-size: 0.9rem; line-height: 1.45; text-wrap: balance; }
 /* clear of the start and finish panels, which take the left side, or on a phone nearly all of it */
 @media (min-width: 900px) { .rideview:not(.riding) .rv-loading { padding-left: 492px; } }
 @media (max-width: 899px) {

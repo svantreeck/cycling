@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { getRoute, type RouteId } from '../../game/routes';
 
 const W = 320;
@@ -14,6 +14,27 @@ function outline(id: RouteId) {
   return `0,${H} ${pts.join(' ')} ${W},${H}`;
 }
 
+/** building a route takes two or three seconds, and up to ten on an old tablet; past this (ms) something's holding it up */
+const FAR_TOO_LONG_MS = 12_000;
+
+/**
+ * Has building taken far too long, in Safari? Content blockers and Lockdown Mode can turn off its JavaScript compiler,
+ * and then all of this takes over ten times as long. Every browser on an iPhone or iPad is Safari underneath, and says so.
+ */
+function useHeldUp(building: boolean) {
+  const [heldUp, setHeldUp] = useState(false);
+  useEffect(() => {
+    if (!building || !navigator.vendor.startsWith('Apple')) return;
+    // tabs you aren't looking at are slow anyway
+    const t = setTimeout(() => setHeldUp(!document.hidden), FAR_TOO_LONG_MS);
+    return () => {
+      clearTimeout(t);
+      setHeldUp(false);
+    };
+  }, [building]);
+  return heldUp;
+}
+
 /**
  * Over the 3D view while a route's world is built: the route's own profile, filling with gold from the start line as it
  * goes. The fill only ever slides, which browsers keep up even while the page is busy.
@@ -21,6 +42,8 @@ function outline(id: RouteId) {
 export function WorldLoading({ routeId, share, doing, done }: { routeId: RouteId; /** 0…1 */ share: number; doing: string; done: boolean }) {
   const shape = useMemo(() => outline(routeId), [routeId]);
   const pct = Math.round(share * 100);
+  // before that it's still being downloaded
+  const heldUp = useHeldUp(!!doing && !done);
   const profile = (
     <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden="true">
       <polygon points={shape} />
@@ -38,6 +61,11 @@ export function WorldLoading({ routeId, share, doing, done }: { routeId: RouteId
           </div>
         </div>
         <div className="rv-loading-doing">{doing || 'Getting started'}</div>
+        {heldUp && (
+          <p className="rv-loading-note" role="status">
+            Slow? Try turning off your content blocker for this site.
+          </p>
+        )}
       </div>
     </div>
   );
