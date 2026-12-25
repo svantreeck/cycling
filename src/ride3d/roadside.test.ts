@@ -57,7 +57,9 @@ describe('beside the road', () => {
     let near = Infinity;
     const p = new THREE.Vector3();
     along.group.traverse((o) => {
-      const at = (o as THREE.Mesh).geometry?.getAttribute('position');
+      const { geometry, instanceMatrix, count } = o as THREE.InstancedMesh;
+      if (instanceMatrix) for (let i = 0; i < count; i++) near = Math.min(near, terrain.nearest(instanceMatrix.getComponent(i, 12), instanceMatrix.getComponent(i, 14)).dist);
+      const at = instanceMatrix ? undefined : geometry?.getAttribute('position');
       // every corner would take a while
       for (let i = 0; at && i < at.count; i += 7) near = Math.min(near, terrain.nearest(p.fromBufferAttribute(at, i).x, p.z).dist);
     });

@@ -18,6 +18,9 @@ import { block, face, fitted } from './walls';
 /** nothing's drawn that's further off than this (m) */
 const RUN_SEEN_M = 750;
 const FIND_SEEN_M = 420;
+/** a flower is a dot from this far off, and no shape at all from this far (m) */
+const FLOWER_NEAR_M = 80;
+const FLOWER_SEEN_M = 480;
 
 export interface RoadsideOpts {
   route: Route;
@@ -32,6 +35,8 @@ const OLD_WOOD = '#9a8b78';
 const IRON = '#2b2e36';
 const POST = cyl(6);
 const LOG = cyl(6);
+/** a flower, up close and from afar */
+const FLOWERS = [BLOB, new THREE.IcosahedronGeometry(0.5, 0)];
 const CORD = new THREE.CylinderGeometry(0.5, 0.5, 1, 3).translate(0, 0.5, 0);
 
 export class Roadside {
@@ -40,7 +45,7 @@ export class Roadside {
   /** its faces are seen from both sides, so their shadows are cast from a little further back, or they'd speckle themselves */
   private shade = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 3, polygonOffsetUnits: 8 });
   private glow = asLight(new THREE.MeshBasicMaterial({ vertexColors: true }));
-  private parts: { mesh: THREE.Object3D; x: number; z: number; within: number }[] = [];
+  private parts: { mesh: THREE.Object3D; x: number; z: number; within: number; from?: number }[] = [];
 
   constructor(private o: RoadsideOpts) {}
 
@@ -58,7 +63,10 @@ export class Roadside {
 
   /** `x`, `z` is where the rider is */
   update(x: number, z: number) {
-    for (const p of this.parts) p.mesh.visible = Math.hypot(p.x - x, p.z - z) < p.within;
+    for (const p of this.parts) {
+      const away = Math.hypot(p.x - x, p.z - z);
+      p.mesh.visible = away < p.within && away >= (p.from ?? 0);
+    }
   }
 
   private put(mesh: THREE.Mesh | null, x: number, z: number, within: number) {
@@ -84,12 +92,37 @@ export class Roadside {
       const p = this.spot(d, side * (RUN_L + l));
       return new THREE.Vector3(p.x, p.y + up, p.z);
     };
-    const line: Line = { from, to, at, rand: rng(seed), low: this.o.low, heading: (d) => Math.atan2(this.spot(d, 0).dx, this.spot(d, 0).dz), sweep: new Sweep({ at: (d) => this.spot(d, side * RUN_L) }), side };
+    const line: Line = { from, to, at, rand: rng(seed), low: this.o.low, heading: (d) => Math.atan2(this.spot(d, 0).dx, this.spot(d, 0).dz), sweep: new Sweep({ at: (d) => this.spot(d, side * RUN_L) }), side, flowers: [] };
     RUNS[kind](k, line);
     const mid = at((from + to) / 2);
     const within = RUN_SEEN_M + (to - from) / 2;
     this.put(line.sweep.build(this.solid), mid.x, mid.z, within);
     this.put(k.build(this.solid), mid.x, mid.z, within);
+    this.flowers(line.flowers, mid, (to - from) / 2);
+  }
+
+  /** There are tens of thousands along a road, so they're one shape, drawn over and over. */
+  private flowers(list: Flower[], mid: THREE.Vector3, half: number) {
+    if (!list.length) return;
+    const m = new THREE.Matrix4();
+    const c = new THREE.Color();
+    const [near, far] = FLOWERS.map((shape) => {
+      const k = new Kit();
+      k.add(shape, '#ffffff');
+      return new THREE.InstancedMesh(k.build(this.solid)!.geometry, this.solid, list.length);
+    });
+    list.forEach(({ color, x, y, z, wide, tall }, i) => {
+      near.setMatrixAt(i, m.makeScale(wide, tall, wide).setPosition(x, y, z));
+      near.setColorAt(i, c.set(color));
+    });
+    // both are in the same places
+    [far.instanceMatrix, far.instanceColor] = [near.instanceMatrix, near.instanceColor];
+    near.computeBoundingSphere();
+    far.boundingSphere = near.boundingSphere;
+    near.castShadow = near.receiveShadow = far.receiveShadow = !this.o.low;
+    near.customDepthMaterial = this.shade;
+    this.group.add(near, far);
+    this.parts.push({ mesh: near, x: mid.x, z: mid.z, within: half + FLOWER_NEAR_M }, { mesh: far, x: mid.x, z: mid.z, within: half + FLOWER_SEEN_M, from: half + FLOWER_NEAR_M });
   }
 
   private find({ kind, d, l, seed }: Find) {
@@ -116,6 +149,15 @@ export class Roadside {
 
 // ---------------------------------------------------------------- along the road
 
+interface Flower {
+  color: Col;
+  x: number;
+  y: number;
+  z: number;
+  wide: number;
+  tall: number;
+}
+
 interface Line {
   from: number;
   to: number;
@@ -125,6 +167,7 @@ interface Line {
   heading: (d: number) => number;
   sweep: Sweep;
   side: 1 | -1;
+  flowers: Flower[];
 }
 
 /** every so many meters from one end to the other, and the end itself */
@@ -154,8 +197,8 @@ function rough(line: Line, outline: [number, number][], step: number, by: number
 
 const RUNS: Record<Run['kind'], (k: Kit, line: Line) => void> = {
   /** a clipped hedgerow with dog roses in it */
-  hedge(k, line) {
-    const { at, rand, low } = line;
+  hedge(_, line) {
+    const { at, rand, low, flowers } = line;
     const greens = ['#4f8a3c', '#5a9643', '#478036'];
     rough(line, [[-0.62, -0.4], [-0.7, 0.45], [-0.6, 1.05], [-0.26, 1.42], [0.26, 1.42], [0.6, 1.05], [0.7, 0.45], [0.62, -0.4]], low ? 5 : 2.5, 0.2, () => ({ of: 'leaves', color: pick(rand, greens) }));
     if (low) return;
@@ -165,7 +208,7 @@ const RUNS: Record<Run['kind'], (k: Kit, line: Line) => void> = {
       const top = rand() < 0.5;
       const s = 0.12 + rand() * 0.1;
       const p = top ? at(d, (rand() - 0.5) * 0.7, 1.4) : at(d, -0.68, 0.4 + rand() * 0.6);
-      k.add(BLOB, bloom, { x: p.x, y: p.y, z: p.z, sx: s, sy: s, sz: s });
+      flowers.push({ color: bloom, x: p.x, y: p.y, z: p.z, wide: s, tall: s });
     }
   },
 
@@ -229,7 +272,7 @@ const RUNS: Record<Run['kind'], (k: Kit, line: Line) => void> = {
 
   /** hydrangeas in flower, one bush after another */
   hydrangeas(k, line) {
-    const { at, rand, low } = line;
+    const { at, rand, low, flowers } = line;
     const greens = ['#4d8a48', '#5b9850', '#437c40'];
     const colors = pick(rand, [['#7f9be8', '#9a8ce0', '#a9b8f2'], ['#ec9fc4', '#d987c0', '#f5c6da'], ['#ffffff', '#e6eedd', '#c6d6f5']]);
     for (const d of every(line, 1.9)) {
@@ -241,7 +284,7 @@ const RUNS: Record<Run['kind'], (k: Kit, line: Line) => void> = {
         const [a, up] = [rand() * Math.PI * 2, 0.15 + rand() * 0.8];
         const out = Math.sqrt(1 - up * up);
         const b = 0.24 + rand() * 0.14;
-        k.add(BLOB, pick(rand, colors), { x: p.x + Math.cos(a) * out * s * 0.58, y: p.y + s * (0.34 + up * 0.46), z: p.z + Math.sin(a) * out * s * 0.54, sx: b, sy: b * 0.8, sz: b });
+        flowers.push({ color: pick(rand, colors), x: p.x + Math.cos(a) * out * s * 0.58, y: p.y + s * (0.34 + up * 0.46), z: p.z + Math.sin(a) * out * s * 0.54, wide: b, tall: b * 0.8 });
       }
     }
   },
