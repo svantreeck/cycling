@@ -15,6 +15,68 @@ export function makeRenderer(how: ConstructorParameters<typeof THREE.WebGPURende
   return renderer;
 }
 
+/** what's ready within this long of each other is recorded together (ms) */
+const TOGETHER_MS = 150;
+
+/**
+ * The first time a device sees a new kind of thing, its graphics card has to work out how to draw it, which can take a
+ * few tenths of a second. three.js waits for that, so the picture stood still each time one came into view. This has it
+ * done on the side instead, several at once, and what isn't ready is left out until it is. That's hardly ever seen:
+ * things come into view far off.
+ */
+export class Later {
+  /** while it's off, a thing is waited for: when what's on the screen already is about to be drawn another way */
+  on = true;
+  private making = 0;
+  private done = false;
+  private at = 0;
+  /** the recorded scenery with something left out */
+  private lacking = new Set<{ version: number }>();
+
+  /** `renderer` has been started. */
+  constructor(renderer: THREE.WebGPURenderer) {
+    const inside = renderer as unknown as Inside;
+    if (!inside.backend.isWebGPUBackend) return;
+    const { _pipelines: pipelines } = inside;
+    pipelines.updateForRender = (o) => {
+      // a picture worked out from others covers all of it (passes.ts)
+      if (!this.on || (o.object as THREE.QuadMesh).isQuadMesh) return void pipelines.getForRender(o);
+      const made: Promise<void>[] = [];
+      pipelines.getForRender(o, made);
+      for (const p of made) {
+        this.making++;
+        p.then(() => {
+          this.making--;
+          this.done = true;
+        });
+      }
+    };
+    const { _renderBundle: play } = inside;
+    inside._renderBundle = (bundle, ...a) => {
+      play.call(inside, bundle, ...a);
+      const data = inside.backend.get(inside._bundles.get(bundle.bundleGroup, bundle.camera, inside._currentRenderContext)) as { version: number };
+      // three.js would record it again for every picture until it's all there
+      if (data.version !== -1) return;
+      data.version = bundle.bundleGroup.version;
+      this.lacking.add(data);
+    };
+  }
+
+  /** Before each frame: have what's ready by now drawn. Recording takes a moment too, so what comes one after another waits a little. */
+  update(now = performance.now()) {
+    if (!this.done || (this.making && now - this.at < TOGETHER_MS)) return;
+    this.at = now;
+    this.done = false;
+    for (const data of this.lacking) data.version = -1;
+    this.lacking.clear();
+  }
+
+  /** is everything drawn that should be? */
+  get ready() {
+    return !this.making && !this.done;
+  }
+}
+
 /** Get hold of the graphics card, by way of WebGL 2 where there's no WebGPU. */
 export async function start(renderer: THREE.WebGPURenderer) {
   await renderer.init();
@@ -51,6 +113,7 @@ interface Inside {
   _bundleNeedsUpdate(g: THREE.BundleGroup, data: object): boolean;
   _bundles: { get(g: THREE.BundleGroup, camera: THREE.Camera, context: object): object };
   _currentRenderContext: object;
+  _pipelines: { updateForRender(o: { object: THREE.Object3D }): void; getForRender(o: { object: THREE.Object3D }, making?: Promise<void>[]): void };
   backend: { get(o: object): object; isWebGPUBackend?: boolean };
 }
 

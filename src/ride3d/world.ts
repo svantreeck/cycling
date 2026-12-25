@@ -23,7 +23,7 @@ import { rng } from './kit';
 import { setLights } from './lights';
 import { detailFor, type Detail, type Quality } from './quality';
 import { Reflections } from './reflections';
-import { makeRenderer, start } from './renderer';
+import { Later, makeRenderer, start } from './renderer';
 import type { Look } from '../game/look';
 import { RiderModel } from './rider';
 import { PacerModel } from './pacerModel';
@@ -142,6 +142,7 @@ export class World {
   /** too small to matter in the water's reflection */
   private unreflected: (THREE.Object3D | undefined)[] = [];
   readonly scenery = new Scenery();
+  private later?: Later;
   detail: Detail;
 
   constructor(
@@ -189,6 +190,7 @@ export class World {
   async start() {
     const { renderer } = this;
     await start(renderer);
+    this.later = new Later(renderer);
     // If a browser can't do one of the shaders, only what it's on should be missing. three.js leaves that out once it
     // knows, but by then it's been recorded, and one bad thing in there leaves the whole picture black
     let tries = 20;
@@ -258,8 +260,10 @@ export class World {
       const heights = CHARACTER[a.route.land].alpine ? ground : a.route;
       this.places.push({ along: a, place: new Place({ ...a, others, grid, cover, look, roadColor, heights, dusk: opts.theme === 'dusk', low, wind: this.wind, sunDir, reflections, show }) });
     }
-    for (const { place } of this.places) place.buildRoad();
-    yield;
+    for (const { place } of this.places) {
+      place.buildRoad();
+      yield;
+    }
     for (const [i, { place }] of this.places.entries()) {
       progress(0.5 + (0.2 * i) / this.places.length, 'Planting the trees');
       yield* place.buildTrees();
@@ -333,10 +337,21 @@ export class World {
     this.camera.updateProjectionMatrix();
   }
 
+  /** Has everything in view been drawn? The first frames are without what the graphics card is still working on. */
+  get ready() {
+    return !this.later || this.later.ready;
+  }
+
+  /** What's in view is about to be drawn another way: wait for that, once, rather than have it all go missing for a moment. */
+  private atOnce() {
+    if (this.later) this.later.on = false;
+  }
+
   /** Change what the rider has on (a level-up mid-ride), without rebuilding the world. */
   setRider(look: Look) {
     if (JSON.stringify(look) === JSON.stringify(this.opts.look)) return;
     this.opts = { ...this.opts, look };
+    this.atOnce();
     const old = this.rider.group;
     this.rider = new RiderModel(look);
     this.rider.group.position.copy(old.position);
@@ -382,6 +397,7 @@ export class World {
     if (this.effects) this.effects.share = detail.share;
     if (detail.maxRatio !== was.maxRatio) this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, detail.maxRatio));
     if (q === was.quality) return;
+    this.atOnce();
     if (this.shadow.sharp && q !== 'ultra') {
       this.shadow.sharp = false;
       this.sun.reshade();
@@ -406,6 +422,7 @@ export class World {
 
   frame(dt: number, s: FrameState) {
     this.time += dt;
+    this.later?.update();
     const p = routeAt(this.route, s.d);
     this.rider.group.position.set(p.x, p.y + 0.05, p.z);
     this.face(this.rider.group, s.d);
@@ -469,6 +486,7 @@ export class World {
     this.sky.draw(this.renderer, this.camera, this.time);
     if (this.effects) this.effects.draw(this.scene, this.camera, dt, riderPos);
     else this.renderer.render(this.scene, this.camera);
+    if (this.later) this.later.on = true;
   }
 
   /** the height of the water by someone at d */

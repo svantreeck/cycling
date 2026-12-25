@@ -7,7 +7,7 @@ import { defaultCosmetics, lookOf } from '../game/look';
 import { ROUTE_IDS, type RouteId } from '../game/routes';
 import { routeOf } from '../game/world/trip';
 import { detailFor } from './quality';
-import { finish } from './steps';
+import { breathe, finish } from './steps';
 import { World } from './world';
 import { pretend, shaders } from './written';
 
@@ -22,7 +22,15 @@ it.each<RouteId>([...ROUTE_IDS, 'world'])('draws %s, with nothing recorded that 
     finish(world.build());
     world.resize(800, 500);
     const ride = (i: number) => world.frame(0.7, { d: (i / FRAMES) * world.route.lengthM, v: 8, cadence: 88, powerFrac: 0.8, target: null, grades: [], guide: [] });
-    for (let i = 0; i < FRAMES; i++) ride(i);
+    for (let i = 0; i < FRAMES; i++) {
+      ride(i);
+      // what the graphics card hadn't seen yet is only drawn once it's ready
+      for (let tries = 0; !world.ready && tries < 20; tries++) {
+        await breathe();
+        ride(i);
+      }
+      expect(world.ready).toBe(true);
+    }
     expect(world.scenery.astray().map((o) => o.parent)).toEqual([]);
     for (const q of ['high', 'low'] as const) {
       world.setDetail(detailFor(q));

@@ -29,6 +29,8 @@ let lastTrip: Trip | undefined;
 const FROM = Object.fromEntries(START_IDS.map((start) => [start, { start, switched: [] }])) as unknown as Record<StartId, Trip>;
 /** predict at most this far past the last sample (s), in case they stop coming */
 const PREDICT_MAX_S = 1.5;
+/** the scene is shown once everything in view is ready to be drawn, or after this long (ms) */
+const READY_MS = 15_000;
 /** Auto graphics: wait this long before judging the frames, while things settle */
 const SETTLE_MS = 4000;
 /** the lighting effects were too slow on this device: scenes built later, for another route or sky, go without */
@@ -126,6 +128,7 @@ export default function RideScene({ routeId, active, onFail }: Props) {
     pace.reset();
     let settleFrom = 0;
     let first = true;
+    const began = last;
     // the frame rate only counts from one riding frame to the next: not pauses, nor while the browser tab was hidden
     let riding = false;
     const hid = () => (riding = false);
@@ -136,7 +139,7 @@ export default function RideScene({ routeId, active, onFail }: Props) {
       const s = useGame.getState();
       const ride = s.ride?.routeId === routeId ? s.ride : null;
       const idle = !ride || ride.paused;
-      if (now - last < (idle ? IDLE_FRAME_MS : RIDE_FRAME_MS)) return;
+      if (now - last < (idle && !first ? IDLE_FRAME_MS : RIDE_FRAME_MS)) return;
       const gap = now - last;
       const dt = Math.min(0.1, gap / 1000);
       last = now;
@@ -210,7 +213,8 @@ export default function RideScene({ routeId, active, onFail }: Props) {
         pacer: ride ? pacer.step({ dt, d, pacer: ride.pacer ?? null, routeD: ride.routeD, paused: ride.paused }) : null,
       });
 
-      if (first) {
+      // the first frames are without what the graphics card isn't ready for, but don't wait for ever
+      if (first && (world.ready || now - began > READY_MS)) {
         first = false;
         // from once it's drawn, which can take a while itself
         settleFrom = performance.now();
@@ -218,7 +222,7 @@ export default function RideScene({ routeId, active, onFail }: Props) {
       }
 
       // skipping the first few seconds, and idle frames, slow on purpose
-      if (!idle && s.profile.settings.graphics === 'auto' && now - settleFrom > SETTLE_MS) {
+      if (!idle && !first && s.profile.settings.graphics === 'auto' && now - settleFrom > SETTLE_MS) {
         const next = pace.add(dt, world.detail, window.devicePixelRatio);
         if (next) {
           if (next.quality !== 'ultra') effectsTooSlow = true;
