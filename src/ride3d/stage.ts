@@ -7,6 +7,7 @@ import type { Reflections } from './reflections';
 import type { Terrain } from './terrain';
 import type { Clock } from './water';
 import { Folk, type Person } from './folk';
+import type { Boathouse } from './lake/boathouses';
 import type { Houses } from './lake/houses';
 import type { LakeLand } from './lake/land';
 
@@ -21,6 +22,7 @@ export interface StageBase {
 }
 export interface StageOpts extends StageBase {
   lake: LakeLand;
+  boathouses: Boathouse[];
 }
 
 /** windowsills, doors and shutters are left out beyond this, and on low graphics sooner (m) */

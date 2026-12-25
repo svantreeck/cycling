@@ -18,6 +18,7 @@ import { FarParts } from './farParts';
 import { avenueSpots, blocked, crowdZones, hidesLandmark, planLandmarks, POND_BANK_M, POPLAR_R, SCENERY, type Placed } from './landmarkPlan';
 import { Landmarks } from './landmarks';
 import { buildHorizon } from './horizon';
+import { BOATHOUSE_R, planBoathouses, type Boathouse } from './lake/boathouses';
 import { LakeScene } from './lake/scene';
 import { CHARACTER, evergreen, LEAVES_TO, LOOK, snowiness, treeHeight, treeShare, type SceneLook } from './looks';
 import { ghostCadence, type GhostState } from './ghost';
@@ -179,6 +180,7 @@ export class World {
   private railway?: Railway;
   private riverScene?: RiverScene;
   private riverside: Riverside[] = [];
+  private boathouses: Boathouse[] = [];
   private lakeScene?: LakeScene;
   private roadside!: Roadside;
   private alongRoad!: RoadsidePlan;
@@ -350,7 +352,7 @@ export class World {
       yield;
     }
     if (lake) {
-      this.lakeScene = new LakeScene({ route, terrain: this.terrain, lake, dusk: opts.theme === 'dusk', low, reflections, ground });
+      this.lakeScene = new LakeScene({ route, terrain: this.terrain, lake, boathouses: this.boathouses, dusk: opts.theme === 'dusk', low, reflections, ground });
       yield* this.lakeScene.build();
       this.show(this.lakeScene.group);
       yield;
@@ -702,6 +704,7 @@ export class World {
     const { x, z } = this.side(d, l);
     // on a loop, or round a bend, it may be nearer another stretch of the road
     if (tr.nearest(x, z).dist < Math.abs(l) - 1.5 || tr.isZigzag(x, z) || this.zoneAt(d)) return false;
+    if (this.boathouses.some((b) => Math.hypot(b.x - x, b.z - z) < BOATHOUSE_R + 3)) return false;
     if (blocked(this.plan, x, z, 3) || SCENERY[r.id].avenues.some(([a, b]) => d > a - 20 && d < b + 20)) return false;
     if ((tr.rail?.nearest(x, z)?.dist ?? Infinity) < 13 || (tr.water(x, z)?.edge ?? Infinity) < 6) return false;
     if (tr.river && tr.river.bridgeDist(x, z) < 40) return false;
@@ -713,6 +716,7 @@ export class World {
 
   private *buildTrees(): Steps {
     this.alongRoad = planRoadside(this.route.id, this.route.lengthM, (d, l, margin) => this.roomBeside(d, l, margin), (d) => this.zoneAt(d));
+    this.boathouses = planBoathouses(this.route, this.terrain, this.plan);
     this.fields = planFields(this.route.id, this.route.lengthM, (d, l) => this.roomForField(d, l));
     const r = this.route;
     const tr = this.terrain;
@@ -807,6 +811,7 @@ export class World {
     ];
     const inWay = (t: TreeSpec) => {
       const w = isEvergreen(t.kind) ? canopy(t.kind, t.h, t.girth) * 0.8 : 0.7;
+      if (this.boathouses.some((b) => Math.hypot(b.x - t.x, b.z - t.z) < BOATHOUSE_R + w)) return true;
       if (tr.rail && inStation(tr.rail, t.x, t.z, canopy(t.kind, t.h, t.girth))) return true;
       if (tr.river && onRiverside(tr.river, this.riverside, t.x, t.z, canopy(t.kind, t.h, t.girth))) return true;
       const out = tr.nearest(t.x, t.z).dist;

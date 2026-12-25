@@ -1,9 +1,10 @@
 /**
  * The lake route's own scenery, on the land land.ts lays out: the lake with its boats, the falls and their bridge, the
- * zigzag's walls, the harbor town with its square, and the beach.
+ * zigzag's walls, the harbor town with its square, the beach, and the boathouses along the shore.
  */
 import { RoadBridges } from '../roadBridges';
 import { buildBeach } from './beach';
+import { buildBoathouses } from './boathouses';
 import { buildBoats } from './boats';
 import { buildCliffs, buildFalls, buildWater } from './falls';
 import { buildHarbor } from './harbor';
@@ -27,7 +28,7 @@ export class LakeScene {
   *build(): Steps {
     buildWater(this.stage, this.bridges);
     this.fall = buildFalls(this.stage);
-    for (const part of [buildCliffs, buildZigzag, buildTown, buildSquare, buildBeach, buildHarbor, buildBoats]) {
+    for (const part of [buildCliffs, buildZigzag, buildTown, buildSquare, buildBeach, buildHarbor, buildBoats, (s: Stage) => buildBoathouses(s, s.o.boathouses)]) {
       yield;
       part(this.stage);
     }
