@@ -26,9 +26,9 @@ export interface Riverside {
 
 const MILL_S = 1180;
 /** two or three boats lie together, then none for a while */
-const BOATS_S = [330, 351, 640, 1300, 1321, 2110, 2131, 2152, 2930, 3290, 3311, 4180];
+const BOATS_S = [330, 361, 640, 1300, 1331, 2110, 2141, 2172, 2930, 3290, 3321, 4180];
 const STAGES_S = [470, 1420, 2010, 2560, 3080, 3900];
-const ROOM: Record<RiversideKind, [number, number]> = { boat: [9.5, 5], mill: [13, 15], stage: [5, 5] };
+const ROOM: Record<RiversideKind, [number, number]> = { boat: [14.5, 6], mill: [17, 19], stage: [6.5, 6] };
 
 /** What's where along the river. No trees or willows grow there. */
 export function planRiverside(river: River): Riverside[] {
@@ -66,6 +66,9 @@ const IRON = '#2b2e36';
 const STONE = '#c9bb9c';
 const WOOD = '#7a5a40';
 const WHEEL_R = 2.9;
+/** it's all seen from across the water, so it's built this much larger than it's measured here, and its people a little */
+const SIZE: Record<RiversideKind, number> = { boat: 1.5, mill: 1.3, stage: 1.3 };
+const FOLK_SIZE = 1.3;
 
 export class RiversideScene {
   readonly group = new THREE.Group();
@@ -81,7 +84,7 @@ export class RiversideScene {
     const rand = rng(601);
     plan.forEach((p, i) => {
       const people: Person[] = [];
-      this.at(p.s, p.side, o.river.half(p.s), (k, g, spot) => {
+      this.at(p.s, p.side, o.river.half(p.s), SIZE[p.kind], (k, g, spot) => {
         if (p.kind === 'mill') people.push(...this.mill(k, g, spot));
         else if (p.kind === 'boat') people.push(...this.boat(k, g, rand, LIVERIES[i % LIVERIES.length], spot));
         else people.push(...stage(k, rand, spot));
@@ -98,19 +101,19 @@ export class RiversideScene {
   }
 
   /** Build something in a frame at the water's edge (z = 0, y = 0 on the water) that looks across the river. */
-  private at(s: number, side: 1 | -1, out: number, draw: (k: Kit, g: Kit, spot: Spot) => void) {
+  private at(s: number, side: 1 | -1, out: number, size: number, draw: (k: Kit, g: Kit, spot: Spot) => void) {
     const f = across(this.o.river, s, side, out);
     const k = new Kit();
     const g = this.o.dusk ? new Kit() : k;
-    for (const kit of new Set([k, g])) kit.push(f.x, f.y, f.z, f.ry);
+    for (const kit of new Set([k, g])) kit.push(f.x, f.y, f.z, f.ry, 0, size);
     const place = (x: number, y: number, z: number) => k.point(x, y, z);
     draw(k, g, {
       place,
       land: (x, z) => {
         const p = place(x, 0, z);
-        return this.o.ground(p.x, p.z) - f.y;
+        return (this.o.ground(p.x, p.z) - f.y) / size;
       },
-      someone: (x, y, z, turn, more = {}) => ({ ...place(x, y, z), ry: f.ry + turn, ...more }),
+      someone: (x, y, z, turn, more = {}) => ({ ...place(x, y, z), ry: f.ry + turn, ...more, size: (more.size ?? 1) * FOLK_SIZE }),
     });
     for (const [kit, mat] of g === k ? [[k, this.solid] as const] : [[k, this.solid] as const, [g, this.lamps] as const]) {
       const m = kit.build(mat);
@@ -261,6 +264,7 @@ export class RiversideScene {
     this.wheel.position.copy(place(0, hub, 0.75));
     const ahead = place(0, hub, 1.75);
     this.wheel.rotation.y = Math.atan2(ahead.x - this.wheel.position.x, ahead.z - this.wheel.position.z);
+    this.wheel.scale.setScalar(SIZE.mill);
     this.wheel.add(m);
     this.group.add(this.wheel);
 

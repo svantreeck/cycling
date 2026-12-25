@@ -69,9 +69,9 @@ export class Kit {
   private m = new THREE.Matrix4();
   private c = new THREE.Color();
 
-  /** `rx` tips it forwards, after turning it by `ry` */
-  push(x: number, y: number, z: number, ry = 0, rx = 0) {
-    const f = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, 0, 'YXZ')).setPosition(x, y, z);
+  /** `rx` tips it forwards, after turning it by `ry`; `size` makes all in it larger */
+  push(x: number, y: number, z: number, ry = 0, rx = 0, size = 1) {
+    const f = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, 0, 'YXZ')).scale(new THREE.Vector3(size, size, size)).setPosition(x, y, z);
     this.frames.push(this.frame.clone().multiply(f));
   }
   pop() {

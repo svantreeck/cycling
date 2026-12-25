@@ -21,6 +21,8 @@ import { waterMaterial, waterSurface } from './water';
 const PIECE_M = 480;
 /** the water is drawn this far past its edge, into the bank (m) */
 const UNDER_BANK_M = 5;
+/** no willow on the road's side of the river within this distance along it of a boat, the mill or someone fishing (m) */
+const IN_VIEW_M = 110;
 
 const WOOD = ['#7a5a40', '#86654a', '#6e5039'];
 const WOOD_DARK = '#4d3828';
@@ -157,8 +159,9 @@ export class RiverScene {
     const tones = ['#ffffff', '#e9f2d2', '#f6f0c4', '#dcebd0'].map((h) => new THREE.Color(h));
     for (let tries = 0; tries < 1200 && at.length < (low ? 45 : 85); tries++) {
       // nearly all across the river, so the water stays in view
-      const p = this.spot(rand, 3 + rand() * 4, rand() < 0.9);
-      if (!p || river.bridgeDist(p.x, p.z) < 32 || blocked(plan, p.x, p.z, 4)) continue;
+      const far = rand() < 0.9;
+      const p = this.spot(rand, 3 + rand() * 4, far);
+      if (!p || (!far && this.o.riverside.some((r) => Math.abs(r.s - p.s) < IN_VIEW_M)) || river.bridgeDist(p.x, p.z) < 32 || blocked(plan, p.x, p.z, 4)) continue;
       if (taken.some((o) => Math.hypot(o.x - p.x, o.z - p.z) < 13)) continue;
       taken.push(p);
       if (onRiverside(river, this.o.riverside, p.x, p.z, 4)) continue;
@@ -246,8 +249,8 @@ export class RiverScene {
       for (let z = z0 + 0.4; z < z1; z += 3) for (const e of [-1, 1]) k.add(CYL8, WOOD_DARK, { x: e * 1.12, y: -2.4, z, sx: 0.26, sy: z < z0 + 4 ? 4.1 : 3.5, sz: 0.26 });
       // a lifebelt on the last post, and a boat each side
       k.add(new THREE.TorusGeometry(0.3, 0.09, 6, 14), '#e8743a', { x: 1.3, y: 1.3, z: z0 + 0.4, ry: Math.PI / 2 });
-      rowingBoat(k, { x: 2.5, y: -0.05, z: z0 + 4, ry: 0.12, long: 4.6, hull: '#b8432f' });
-      rowingBoat(k, { x: -2.4, y: -0.05, z: z0 + 7, ry: Math.PI - 0.1, long: 4.6, hull: '#3f7a68' });
+      rowingBoat(k, { x: 3, y: -0.05, z: z0 + 4.5, ry: 0.12, long: 6.4, hull: '#b8432f' });
+      rowingBoat(k, { x: -2.9, y: -0.05, z: z0 + 7.5, ry: Math.PI - 0.1, long: 6.4, hull: '#3f7a68' });
       for (let n = 0; n < 34; n++) {
         // in drifts near the shore, away from the jetty
         const a = Math.PI * (0.55 + Math.floor(rand() * 3) * 0.42) + rand() * 0.35;
@@ -298,7 +301,7 @@ export class RiverScene {
     const m = new THREE.Matrix4();
     this.ducks.at.forEach((d, i) => {
       const a = d.a + d.turn * time;
-      m.makeRotationY(-a + (d.turn > 0 ? 0 : Math.PI)).scale(new THREE.Vector3(1.5, 1.5, 1.5));
+      m.makeRotationY(-a + (d.turn > 0 ? 0 : Math.PI)).scale(new THREE.Vector3(2, 2, 2));
       m.setPosition(d.lake.x + Math.cos(a) * d.r, d.lake.level + 0.03 * Math.sin(time * 2 + d.bob), d.lake.z + Math.sin(a) * d.r);
       this.ducks!.mesh.setMatrixAt(i, m);
     });

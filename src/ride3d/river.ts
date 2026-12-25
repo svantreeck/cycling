@@ -43,7 +43,7 @@ const RIVERS: Partial<Record<RouteId, RiverDef>> = {
 };
 
 /** how far the middle of the river keeps from the road (m): close enough to see the water */
-const RIVER_OFF_M = 32;
+const RIVER_OFF_M = 35;
 /** where the road is high above the water it runs further out, for the bank to have room: this much per meter over DROP_M */
 const OUT_PER_M = 4.2;
 const DROP_M = 2.5;
@@ -116,7 +116,7 @@ export class River extends SidePath {
 
   /** half its width `s` meters along it (m) */
   half(s: number) {
-    return 8.6 + 1.3 * Math.sin(s / 71) + 0.6 * Math.sin(s / 29);
+    return 12.4 + 1.6 * Math.sin(s / 71) + 0.8 * Math.sin(s / 29);
   }
 
   /** The nearest water: null far from any. */
