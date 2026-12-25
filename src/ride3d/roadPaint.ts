@@ -88,7 +88,7 @@ export class RoadPaint {
   private road: THREE.Color;
 
   constructor(
-    private route: Route,
+    public route: Route,
     roadColor: string,
   ) {
     const idx = new Uint16Array(MAX_QUADS * 6);

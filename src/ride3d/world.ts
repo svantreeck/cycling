@@ -6,12 +6,15 @@
  * the modeled ground, so they can never rise through the road.
  */
 import * as THREE from 'three/webgpu';
-import { facingAt, routeAt, type Route } from '../game/routes';
+import { facingAt, ROUTE_DEFS, routeAt, type LandId, type Route } from '../game/routes';
+import { isTrip, roadAt } from '../game/world/trip';
+import { worldRoads } from '../game/world/roads';
 import type { CameraMode, SkyTheme } from '../settings';
 import { shotFor } from './chase';
 import { Effects, lively, small, tagSmall } from './effects';
 import { Crowd } from './crowd';
-import { makeRoom, planLandmarks, type Placed } from './landmarkPlan';
+import type { Placed } from './landmarkPlan';
+import { landsOf, Looks, whereOn, type Along } from './lands';
 import { buildHorizon, FAR_M } from './horizon';
 import { CHARACTER, LOOK, type SceneLook } from './looks';
 import { ghostCadence, type GhostState } from './ghost';
@@ -30,11 +33,11 @@ import { disposeTree } from './riderParts';
 import { RoadPaint } from './roadPaint';
 import { Sun, SunShadow, tellSharp } from './sunShadow';
 import { slim } from './slim';
-import { Sky, skyDir } from './sky';
+import { ChangingSky, Sky, skyDir } from './sky';
 import { Scenery } from './scenery';
 import { standAside } from './shaders';
 import { breathe, inSlices, type Steps } from './steps';
-import { gridInSteps, Terrain, type TerrainGrid } from './terrain';
+import type { Terrain } from './terrain';
 import { buildLand, Cover } from './ground';
 import { Place } from './place';
 import { Wind } from './wind';
@@ -85,29 +88,13 @@ const GHOST_L = 1.1;
 export const GRID_HIGH_M = 16;
 export const GRID_LOW_M = 24;
 
-interface Ground {
-  terrain: Terrain;
-  plan: Placed[];
-  grid: TerrainGrid;
-}
-
-/** the ground of every route seen so far, by route and mesh spacing: the same every time, and slow to work out */
-const grounds = new Map<string, Ground>();
-
-function* groundOf(route: Route, step: number): Steps<Ground> {
-  const key = `${route.id} ${step}`;
-  const known = grounds.get(key);
-  if (known) return known;
-  const terrain = new Terrain(route);
-  yield;
-  // landmarks are placed first: ponds dig into the ground, and trees keep off them all
-  const plan = planLandmarks(route, terrain);
-  makeRoom(terrain, plan);
-  yield;
-  const ground = { terrain, plan, grid: yield* gridInSteps(terrain, step) };
-  grounds.set(key, ground);
-  return ground;
-}
+/** the world is seen from one end to the other, so further than a route (m) */
+const WORLD_FAR_M = 21_000;
+/** things move along its other roads when they're this near (m) */
+const LIVELY_M = 2500;
+/** the light of one land gives way to the next's this quickly (s), but at once when you've been put somewhere else this far off (m) */
+const LIGHT_SEC = 5;
+const ELSEWHERE_M = 300;
 
 /** how far along loading is, 0…1, and what it's doing */
 export type Progress = (share: number, doing: string) => void;
@@ -116,7 +103,7 @@ export type Progress = (share: number, doing: string) => void;
 const LEAVE_OUT_PX = { low: 1.5, high: 1, ultra: 1 };
 
 /**
- * One route's scene. Making one only starts the renderer: `load` builds the rest a little at a time, or finish(build())
+ * One route's scene, or the whole world's. Making one only starts the renderer: `load` builds the rest a little at a time, or finish(build())
  * all at once.
  */
 export class World {
@@ -139,11 +126,11 @@ export class World {
   private marker!: THREE.Mesh;
   private sky!: Sky;
   plan!: Placed[];
-  /** the road, and all that's along it */
-  private place!: Place;
-  /** the ground as drawn */
-  private grid!: TerrainGrid;
+  /** the road, and all that's along it; the world has several */
+  private places: { along: Along; place: Place }[] = [];
   private look: SceneLook;
+  /** in the world the light changes on the way from land to land */
+  private changing?: { looks: Looks; sky: ChangingSky; fog: THREE.Fog; hemi: THREE.HemisphereLight; shares: number[] };
   private time = 0;
   private effects?: Effects;
   /** are small things marked for the effects? */
@@ -157,13 +144,13 @@ export class World {
 
   constructor(
     canvas: HTMLCanvasElement,
-    readonly route: Route,
+    public route: Route,
     public opts: WorldOpts,
   ) {
     const low = opts.quality === 'low';
     // it's drawn a few times a frame, and once is enough to work out where everything in it is
     this.scene.matrixWorldAutoUpdate = false;
-    const t = (this.look = LOOK[route.land][opts.theme]);
+    const t = (this.look = LOOK[this.home][opts.theme]);
     const effects = opts.quality === 'ultra' ? t.effects : undefined;
     // they smooth the edges themselves; the page doing it as well would take several times its memory
     this.renderer = makeRenderer({ canvas, antialias: !low && !effects, powerPreference: 'high-performance', forceWebGL: opts.oldGraphics });
@@ -176,6 +163,11 @@ export class World {
       this.effects = new Effects(this.renderer, effects);
       this.tags.on = true;
     }
+  }
+
+  /** Whose sun and mountains there are: the world has the lake's, and the looks of all its lands (lands.ts). */
+  private get home(): LandId {
+    return isTrip(this.route) ? 'lake' : this.route.land;
   }
 
   /**
@@ -214,19 +206,22 @@ export class World {
     const low = opts.quality === 'low';
     const t = this.look;
     progress(0, 'Shaping the land');
-    const g = yield* groundOf(route, low ? GRID_LOW_M : GRID_HIGH_M);
-    this.terrain = g.terrain;
-    this.plan = g.plan;
-    this.grid = g.grid;
+    const { terrain, along, grid } = yield* landsOf(route, low ? GRID_LOW_M : GRID_HIGH_M);
+    this.terrain = terrain;
+    this.plan = along.flatMap((a) => a.plan);
+    const looks = isTrip(route) ? new Looks(opts.theme) : undefined;
+    const sky = looks && new ChangingSky(looks.all);
+    const lowest = Math.min(...along.map((a) => a.route.minY));
     progress(0.3, 'Shaping the land');
     yield;
 
     this.scene.background = new THREE.Color(t.horizon);
-    this.sky = new Sky(t, route.minY, this.detail.quality);
-    if (!low) this.reflections = new Reflections(t, this.detail.quality === 'ultra');
+    this.sky = new Sky(t, lowest, this.detail.quality, sky?.paints);
+    if (!low) this.reflections = new Reflections(t, this.detail.quality === 'ultra', sky?.paints);
     const { reflections } = this;
-    this.scene.fog = new THREE.Fog(t.fog, t.fogNear, t.fogFar);
-    this.scene.add(new THREE.HemisphereLight(t.hemiSky, t.hemiGround, t.hemiI));
+    const fog = (this.scene.fog = new THREE.Fog(t.fog, t.fogNear, t.fogFar));
+    const hemi = new THREE.HemisphereLight(t.hemiSky, t.hemiGround, t.hemiI);
+    this.scene.add(hemi);
     // two shadow maps fitted to the view, a sharp one up close and a wide one beyond it, fading out at SHADOW_FAR_M
     this.sun = new Sun(t.sun, t.sunI);
     const sunDir = skyDir(t.sunAz, t.sunEl);
@@ -238,28 +233,45 @@ export class World {
     this.shadow.sharpM = SHARP_M[opts.camera];
     this.shadow.sharp = this.detail.quality === 'ultra';
     this.scene.add(this.sun);
+    if (looks && sky) {
+      this.camera.far = WORLD_FAR_M;
+      this.camera.updateProjectionMatrix();
+      this.changing = { looks, sky, fog, hemi, shares: [] };
+      this.lightAt(0, 0);
+    }
     this.riderShadow = new RiderShadow(sunDir);
     this.sun.dimmers = [...(this.sky.shadow ? [{ by: this.sky.shadow }] : []), { by: this.riderShadow, aside: true }];
     this.show(this.sky.mesh);
     yield;
 
     const show = (...things: THREE.Object3D[]) => this.show(...things);
-    const cover = new Cover(route, t, this.terrain.lake?.level);
-    yield* buildLand({ terrain: this.terrain, grid: this.grid, cover, look: t, shaded: !low, show });
-    this.place = new Place({ route, terrain: this.terrain, plan: this.plan, grid: this.grid, cover, look: t, heights: route, dusk: opts.theme === 'dusk', low, wind: this.wind, sunDir, reflections, show });
-    this.place.buildRoad();
+    const ground = looks ? worldRoads().roads.mountain.route : route;
+    const cover = new Cover(ground, t, terrain.lake?.level, looks?.blend(terrain));
+    yield* buildLand({ terrain, grid, cover, shaded: !low, show });
+    const roadColor = looks && ((x: number, z: number) => looks.color('road', terrain.sharesAt(x, z)));
+    for (const a of along) {
+      const look = looks ? LOOK[a.route.land][opts.theme] : t;
+      const others = along.filter((o) => o !== a).flatMap((o) => o.plan);
+      // the world's mountain road belongs to the mountain, whose snow is by its own height
+      const heights = CHARACTER[a.route.land].alpine ? ground : a.route;
+      this.places.push({ along: a, place: new Place({ ...a, others, grid, cover, look, roadColor, heights, dusk: opts.theme === 'dusk', low, wind: this.wind, sunDir, reflections, show }) });
+    }
+    for (const { place } of this.places) place.buildRoad();
     yield;
-    progress(0.5, 'Planting the trees');
-    yield* this.place.buildTrees();
-    if (!low) this.place.buildMeadow();
-    yield;
-    progress(0.7, 'Adding the landmarks');
-    yield;
-    const { horizon } = CHARACTER[route.land];
-    this.show(buildHorizon(horizon, this.terrain, route.def.scenery.hills, t.far, rng(99)));
-    this.place.buildMarkers();
-    yield;
-    yield* this.place.buildSights();
+    for (const [i, { place }] of this.places.entries()) {
+      progress(0.5 + (0.2 * i) / this.places.length, 'Planting the trees');
+      yield* place.buildTrees();
+      if (!low) place.buildMeadow();
+      yield;
+    }
+    this.show(buildHorizon(CHARACTER[this.home].horizon, terrain, ROUTE_DEFS[this.home].scenery.hills, t.far, rng(99)));
+    for (const [i, { place }] of this.places.entries()) {
+      progress(0.7 + (0.2 * i) / this.places.length, 'Adding the landmarks');
+      yield;
+      place.buildMarkers();
+      yield;
+      yield* place.buildSights();
+    }
     this.crowd.build(!low);
     this.show(this.crowd.group);
     yield;
@@ -281,8 +293,8 @@ export class World {
     this.show(this.marker);
 
     this.reflections?.find(this.scene);
-    this.unreflected = [...this.place.tiny, this.paint.mesh, this.marker];
-    this.scenery.take(this.scene, [this.rider.group, this.ghost.group, this.pacer.group, this.crowd.group, this.sky.mesh, this.paint.mesh, this.marker, ...this.place.living], this.unreflected, { first: !low, mirrored: !!this.reflections?.mirrored });
+    this.unreflected = [...this.places.flatMap(({ place }) => place.tiny), this.paint.mesh, this.marker];
+    this.scenery.take(this.scene, [this.rider.group, this.ghost.group, this.pacer.group, this.crowd.group, this.sky.mesh, this.paint.mesh, this.marker, ...this.places.flatMap(({ place }) => place.living)], this.unreflected, { first: !low, mirrored: !!this.reflections?.mirrored });
     // three.js asks this before it draws from any camera
     this.scene.onBeforeRender = (_r, _s, camera) => this.scenery.seenBy(camera, camera === this.camera ? 'view' : this.shadow.has(camera) ? 'sun' : 'mirror');
   }
@@ -379,9 +391,9 @@ export class World {
     if (q === 'low') {
       this.rider.calm();
       for (const x of [this.wind, this.reflections, this.sky.shadow]) if (x) x.live.on = false;
-      this.place.setLow();
+      for (const { place } of this.places) place.setLow();
     }
-    this.place.showMeadow(q !== 'low');
+    for (const { place } of this.places) place.showMeadow(q !== 'low');
     this.scene.traverse((o) => {
       const m = o as THREE.Mesh;
       if (m.material) (Array.isArray(m.material) ? m.material : [m.material]).forEach((x) => (x.needsUpdate = true));
@@ -400,7 +412,11 @@ export class World {
     this.marker.visible = this.opts.camera === 'heli';
     this.marker.position.set(p.x, p.y + 4.2 + Math.sin(this.time * 3) * 0.3, p.z);
     this.marker.rotation.y += dt * 2;
-    this.place.update(dt, this.time, s.d, s.v, p.x, p.z);
+    if (this.changing) this.lightAt(p.x, p.z, dt, Math.hypot(p.x - this.lastRider.x, p.z - this.lastRider.z) > ELSEWHERE_M);
+    for (const { along, place } of this.places) {
+      const { d, off, on } = whereOn(along, this.route, s.d, p.x, p.z);
+      if (off < LIVELY_M) place.update(dt, this.time, d, on ? s.v : 0, p.x, p.z);
+    }
 
     const tgt = shotFor(this.opts.camera, this.route, (x, z) => this.terrain.heightAt(x, z), s.d);
     const k = this.camInit ? 1 - Math.exp(-dt * 5) : 1;
@@ -422,8 +438,8 @@ export class World {
       this.camera.updateProjectionMatrix();
     }
     // the river falls along its course, so its mirror lies as high as the water by the rider
-    const level = this.terrain.lake?.level ?? this.terrain.water(p.x, p.z)?.level ?? null;
-    this.place.see(this.camera, this.reflections?.mirrored ? level : null);
+    const level = this.levelBy(s.d, p.x, p.z);
+    for (const { place } of this.places) place.see(this.camera, this.reflections?.mirrored ? level : null);
     // how big something 1 m away has to be to cover a pixel
     const pixelOf = (tall: number) => (2 * Math.tan((this.camera.fov * Math.PI) / 360)) / tall;
     const pixel = pixelOf(this.renderer.domElement.height * this.detail.share);
@@ -443,6 +459,37 @@ export class World {
     this.sky.draw(this.renderer, this.camera, this.time);
     if (this.effects) this.effects.draw(this.scene, this.camera, dt, riderPos);
     else this.renderer.render(this.scene, this.camera);
+  }
+
+  /** the height of the water by someone at d */
+  private levelBy(d: number, x: number, z: number) {
+    const { route, terrain } = this;
+    const own = terrain.water(x, z)?.level ?? null;
+    if (isTrip(route) && ['valley', 'valleyToLake'].includes(roadAt(route, d).road)) return own ?? terrain.lake!.level;
+    return terrain.lake?.level ?? own;
+  }
+
+  /** Light the scene as it is in the land at a spot, or the lands it's between: at once, or a little nearer to that than it was. */
+  private lightAt(x: number, z: number, dt = 0, now = true) {
+    const { looks, sky, fog, hemi, shares } = this.changing!;
+    const to = this.terrain.sharesAt(x, z);
+    const k = now || !shares.length ? 1 : 1 - Math.exp(-dt / LIGHT_SEC);
+    to.forEach((s, i) => (shares[i] = (shares[i] ?? 0) + (s - (shares[i] ?? 0)) * k));
+    sky.mix(shares);
+    looks.color('fog', shares, fog.color);
+    [fog.near, fog.far] = [looks.number('fogNear', shares), looks.number('fogFar', shares)];
+    looks.color('hemiSky', shares, hemi.color);
+    looks.color('hemiGround', shares, hemi.groundColor);
+    hemi.intensity = looks.number('hemiI', shares);
+    looks.color('sun', shares, this.sun.color);
+    this.sun.intensity = looks.number('sunI', shares);
+    looks.color('horizon', shares, this.scene.background as THREE.Color);
+  }
+
+  /** The road ahead has changed: you've chosen another way at a junction, or it's been laid out further. */
+  setRoute(route: Route) {
+    this.route = route;
+    if (this.paint) this.paint.route = route;
   }
 
   /** Turn someone riding at distance d the way the road goes. */
@@ -483,7 +530,7 @@ export class World {
     this.scenery.dispose();
     this.sky?.dispose();
     this.reflections?.dispose();
-    this.place?.dispose();
+    for (const { place } of this.places) place.dispose();
     this.sun?.dispose();
     this.riderShadow?.dispose();
     const away = (o: THREE.Object3D) => {

@@ -6,7 +6,7 @@
  * and roadside grass go by.
  */
 import * as THREE from 'three/webgpu';
-import { cover, driftAt, rockAt } from './groundCover';
+import { cover, driftAt, rockAt, sharesAt, type Blend } from './groundCover';
 import { crisp } from './meadow';
 import { extend } from './shaders';
 import { attribute, diffuseColor, dot, floor, Fn, fract, If, max, mix, paint, positionGeometry, positionView, positionWorld, smoothstep, varying, vec2, vec3, type Val } from './tsl';
@@ -36,15 +36,16 @@ function ragged(p: Val, size: number, away?: Val): Val {
 
 /**
  * Ground that turns bare, then snowy, between the lowest point of the road and the highest. It needs an attribute
- * `steep`: meters up per meter along, as snow doesn't lie on crags.
+ * `steep`: meters up per meter along, as snow doesn't lie on crags. Among several lands only the mountain's own does it.
  */
-export function mountainside<M extends THREE.Material>(mat: M, minY: number, maxY: number): M {
+export function mountainside<M extends THREE.Material>(mat: M, minY: number, maxY: number, blend?: Blend): M {
   if (mat.vertexColors) crisp(mat);
   return extend(mat, 'mountainside', {
     colored() {
       const at = positionWorld;
       const steep = varying(attribute('steep', 'float'));
       const up = at.y.sub(minY).div(maxY - minY).toVar();
+      if (blend) up.subAssign(smoothstep(0.3, 0.75, sharesAt(blend, at).y).oneMinus());
       If(up.greaterThan(0.35), () => {
         const away = positionView.length().toVar();
         const wob = ragged(at.xz, 70, away).toVar();

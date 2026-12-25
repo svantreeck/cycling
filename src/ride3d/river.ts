@@ -76,7 +76,7 @@ export interface Water {
 export class River extends SidePath {
   readonly lakes: Lake[];
   /** where it goes under the road, by distance along the road (d) and the river (s) */
-  readonly crossings: { d: number; s: number; x: number; z: number; kind: BridgeKind }[];
+  readonly crossings: { d: number; s: number; x: number; z: number; kind: BridgeKind; /** the road it's under there, if that's not its own route */ on?: Route }[];
 
   constructor(
     route: Route,

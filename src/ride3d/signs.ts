@@ -23,10 +23,10 @@ export interface Gate {
   profile?: Segment;
 }
 
-/** Every gate on a route: the start line, and both ends of each climb and sprint. */
+/** Every gate on a route: the start line, if it's a loop, and both ends of each climb and sprint. */
 export function gatesFor(r: Route): Gate[] {
   return [
-    { kind: 'lap', d: 0, title: r.name, sub: r.region },
+    ...(r.open ? [] : [{ kind: 'lap' as const, d: 0, title: r.name, sub: r.region }]),
     ...r.segments.flatMap((s): Gate[] => {
       const lengthM = s.endM - s.startM;
       if (!SEGMENT_KINDS[s.kind].uphill)
@@ -263,7 +263,7 @@ export class Signs {
   private milestones() {
     const { route: r, low } = this.o;
     const n = Math.ceil(r.lengthM / 1000) - 1;
-    if (n < 1) return;
+    if (n < 1 || r.link) return;
     const [w, h] = [0.6, 1];
     const round = (grow: number, foot: number) => {
       const s = new THREE.Shape().moveTo(-w / 2 - grow, foot).lineTo(w / 2 + grow, foot);

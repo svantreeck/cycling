@@ -1,0 +1,62 @@
+/**
+ * The world's ground (game/world/roads.ts): one Terrain with all its roads on it, so the lands run into each other, and
+ * for each road a view of it. The view answers for the whole world how high the ground is and how near the nearest road
+ * or water, but knows as its own only what belongs to its road: its lake, its railway, its bridges.
+ */
+import type { Route } from '../game/routes';
+import { ROAD_IDS, worldRoads, type RoadId } from '../game/world/roads';
+import { Terrain } from './terrain';
+
+/** the loops come before the links between them: where a link lies on a loop's road, it's the loop's */
+export const roadsOnMap = (): Route[] => ROAD_IDS.map((id) => worldRoads().roads[id].route);
+
+/** All of it. */
+export class WorldTerrain extends Terrain {
+  constructor() {
+    super(worldRoads().roads.lake.route, roadsOnMap());
+  }
+  beyond(nth: number) {
+    return (x: number, z: number) => this.toOthers(x, z, nth);
+  }
+}
+
+/** other lands keep off the railway by this much, and off the river's bridges and the shore (m) */
+const OFF_RAIL_M = 13;
+const OFF_BRIDGE_M = 40;
+const OFF_TOWN_M = 14;
+
+/** The world's ground, as one of its roads knows it. */
+export function alongRoad(world: WorldTerrain, id: RoadId): Terrain {
+  const { route } = worldRoads().roads[id];
+  const nth = ROAD_IDS.indexOf(id);
+  const { lake, ember, rail, river } = world;
+  const own = {
+    lake: id === 'lake' ? lake : null,
+    ember: id === 'mountain' ? ember : null,
+    moraine: id === 'hills' ? world.moraine : null,
+    rail: id === 'hills' ? rail : null,
+    river: id === 'valley' ? river : null,
+  };
+  const spans = world.spans.filter((o) => o.on === route);
+  const all = {
+    route,
+    ...own,
+    spans,
+    bridges: spans.map((o) => o.span),
+    heightAt: (x: number, z: number) => world.heightAt(x, z),
+    nearest: (x: number, z: number) => world.nearest(x, z),
+    water: (x: number, z: number) => world.water(x, z),
+    isZigzag: (x: number, z: number) => world.isZigzag(x, z),
+    fineAt: (x: number, z: number, margin: number) => world.fineAt(x, z, margin),
+    sharesAt: (x: number, z: number) => world.sharesAt(x, z),
+    offOthers: world.beyond(nth),
+    mine: (x: number, z: number) => (world.nearest(x, z).road ?? nth) === nth,
+    taken(x: number, z: number, margin = 0) {
+      if (!own.lake && lake && (lake.noGrass(x, z) || lake.town(x, z) < OFF_TOWN_M + margin || lake.isResort(x, z, margin))) return true;
+      if (!own.ember && ember?.isKept(x, z, margin)) return true;
+      if (!own.rail && (rail?.nearest(x, z)?.dist ?? Infinity) < OFF_RAIL_M + margin) return true;
+      return !own.river && !!river && river.bridgeDist(x, z) < OFF_BRIDGE_M + margin;
+    },
+  };
+  return Object.assign(Object.create(world) as Terrain, all);
+}

@@ -10,7 +10,7 @@ import { onPath, type DoorPath } from './pathPlan';
 import { buildPaths, pathsFor } from './paths';
 import { Stage, type StageBase } from './stage';
 import { EmberScene } from './ember/scene';
-import { avenueRows, avenueSpots, blocked, crowdZones, hidesLandmark, POPLAR_R, sceneryOf, type Placed } from './landmarkPlan';
+import { avenueRows, avenueSpots, blocked, crowdZones, hidesLandmark, POPLAR_R, sceneryOf, within, type Placed } from './landmarkPlan';
 import { Landmarks } from './landmarks';
 import { BOATHOUSE_R, planBoathouses, type Boathouse } from './lake/boathouses';
 import { crosswalksOf, onCrosswalk, stripes } from './lake/crosswalks';
@@ -42,6 +42,11 @@ export const ROAD_HALF = 3.5;
 /** what lies beside the road is a fisherman's this near Silvermere's town, and a walker's this far above its lake (m) */
 const HARBOR_M = 450;
 const CLIFFS_UP_M = 14;
+/** a road between two lands has as many trees as this much of a whole route (m) */
+const FULL_M = 12_000;
+/** a road's edge lines stop where another road comes this near, and those of one that joins it, and its dashes (m) */
+const PARTED_M = { edge: 3, joining: 3.3, dash: 3.7 };
+
 /** the roadside grass ends here where there's a boardwalk, under it (m from the middle of the road) */
 const VERGE_BY_BOARDWALK_M = 8;
 
@@ -49,10 +54,14 @@ export interface PlaceOpts {
   route: Route;
   terrain: Terrain;
   plan: Placed[];
+  /** the landmarks near it that belong to other roads */
+  others?: Placed[];
   /** the ground as drawn */
   grid: TerrainGrid;
   cover: Cover;
   look: SceneLook;
+  /** the color of the road at a spot, where that changes from land to land */
+  roadColor?: (x: number, z: number) => THREE.Color;
   /** the lowest and the highest the road goes: an alpine land's woods and snow are by how far up it is between them */
   heights: { minY: number; maxY: number };
   dusk: boolean;
@@ -67,6 +76,10 @@ export interface PlaceOpts {
 export class Place {
   private beacons: THREE.Mesh[] = [];
   private crowds: [number, number][];
+  /** all the landmarks anywhere near */
+  private standing: Placed[];
+  /** how much of whatever is strewn along a road it gets: less on a short one */
+  private share: number;
   private landmarks!: Landmarks;
   private signs!: Signs;
   private railway?: Railway;
@@ -89,6 +102,8 @@ export class Place {
 
   constructor(readonly o: PlaceOpts) {
     this.crowds = crowdZones(o.route);
+    this.standing = [...o.plan, ...(o.others ?? [])];
+    this.share = o.route.link ? o.route.lengthM / FULL_M : 1;
     this.alpine = CHARACTER[o.route.land].alpine;
   }
 
@@ -195,7 +210,7 @@ export class Place {
     return new THREE.Vector3(p.x - p.dz * l, p.y + up, p.z + p.dx * l);
   }
 
-  /** A strip along the whole loop between two lateral offsets, `lift` above the road; closed, so it has no seam. `lay` is where
+  /** A strip along the whole road between two lateral offsets, `lift` above it; on a loop it's closed, so it has no seam. `lay` is where
    * each point is across the road and along it. */
   private loopStrip(l0: number, l1: number, lift: number, skip?: (d: number) => boolean) {
     const { lengthM, stepM: step } = this.o.route;
@@ -205,8 +220,8 @@ export class Place {
     const idx: number[] = [];
     // the last points are in the same places as the first
     for (let i = 0; i <= n; i++) {
-      const a = this.side((i % n) * step, l0, lift);
-      const b = this.side((i % n) * step, l1, lift);
+      const d = (this.o.route.open ? i : i % n) * step;
+      const [a, b] = [this.side(d, l0, lift), this.side(d, l1, lift)];
       pos.set([a.x, a.y, a.z, b.x, b.y, b.z], i * 6);
       lay.set([l0, i * step, l1, i * step], i * 4);
       if (i === n || skip?.(i * step) || skip?.((i + 1) * step)) continue;
@@ -261,15 +276,28 @@ export class Place {
       verge.receiveShadow = !this.o.low;
       this.o.show(verge);
     }
-    const road = new THREE.Mesh(this.loopStrip(-ROAD_HALF, ROAD_HALF, 0.05), asphalt(new THREE.MeshLambertMaterial({ color: t.road, side: THREE.DoubleSide }), ROAD_HALF, t.gravel));
+    // one that leaves another lies just under it, where the two are one
+    const { route, terrain, roadColor } = this.o;
+    const under = route.open ? 0.015 : 0;
+    const surface = this.loopStrip(-ROAD_HALF, ROAD_HALF, 0.05 - under);
+    if (roadColor) {
+      const at = surface.getAttribute('position');
+      surface.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: at.count }, (_, i) => roadColor(at.getX(i), at.getZ(i)).toArray()).flat(), 3));
+    }
+    const road = new THREE.Mesh(surface, asphalt(new THREE.MeshLambertMaterial({ color: roadColor ? '#ffffff' : t.road, vertexColors: !!roadColor, side: THREE.DoubleSide }), ROAD_HALF, t.gravel));
     road.receiveShadow = !this.o.low;
     this.o.show(road);
     const lineMat = wornPaint(new THREE.MeshBasicMaterial({ color: t.line, side: THREE.DoubleSide }));
-    this.o.show(new THREE.Mesh(this.loopStrip(3.1, 3.25, 0.08), lineMat), new THREE.Mesh(this.loopStrip(-3.25, -3.1, 0.08), lineMat));
+    const parted = (d: number, l: number, by: number) => {
+      const { x, z } = this.side(d, l);
+      return terrain.offOthers(x, z) < by;
+    };
+    for (const [l0, l1] of [[3.1, 3.25], [-3.25, -3.1]]) this.o.show(new THREE.Mesh(this.loopStrip(l0, l1, 0.08 - under, (d) => parted(d, l0, route.open ? PARTED_M.joining : PARTED_M.edge)), lineMat));
     // center dashes and crosswalks in one geometry (one draw call)
     const pos: number[] = [];
     const L = this.o.route.lengthM;
     for (let d = 0; d < L - 6; d += 12) {
+      if (route.open && (parted(d, 0, PARTED_M.dash) || parted(d + 5, 0, PARTED_M.dash))) continue;
       const pts = [this.side(d, -0.07, 0.085), this.side(d, 0.07, 0.085), this.side(d + 5, -0.07, 0.085), this.side(d + 5, 0.07, 0.085)];
       for (const k of [0, 1, 2, 1, 3, 2]) pos.push(pts[k].x, pts[k].y, pts[k].z);
     }
@@ -291,8 +319,8 @@ export class Place {
       const p = this.side(d, l);
       if (!tr.clearOfRoad(p.x, p.z, ROAD_HALF + 0.5) || this.inCrowd(d, l) || inField(this.fields, d, l, 0.4)) return null;
       if (Math.abs(l) < 6 && onCrosswalk(this.o.route, d, 0.4)) return null;
-      if (tr.lake?.noGrass(p.x, p.z) || tr.ember?.isKept(p.x, p.z) || onPath(this.paths, p.x, p.z)) return null;
-      if (blocked(this.o.plan, p.x, p.z) || (tr.rail?.nearest(p.x, p.z)?.dist ?? Infinity) < 9) return null;
+      if (tr.lake?.noGrass(p.x, p.z) || tr.ember?.isKept(p.x, p.z) || tr.taken(p.x, p.z) || onPath(this.paths, p.x, p.z)) return null;
+      if (blocked(this.standing, p.x, p.z) || (tr.rail?.nearest(p.x, p.z)?.dist ?? Infinity) < 9) return null;
       if ((tr.water(p.x, p.z)?.edge ?? Infinity) < 2.2) return null;
       // on the shoulder, or the ground where that's higher
       const y = gridHeightAt(this.o.grid, p.x, p.z);
@@ -308,7 +336,7 @@ export class Place {
   /** Fallen leaves along both edges of the road, as far up as the autumn trees go. */
   private buildLeaves() {
     const rand = rng(61);
-    const N = this.o.low ? 3500 : 9000;
+    const N = Math.round((this.o.low ? 3500 : 9000) * this.share);
     const leaves = new THREE.InstancedMesh(new THREE.CircleGeometry(0.13, 4).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }), N);
     const tones = ['#c8612f', '#d98c2b', '#a8432c', '#e0a03a'].map((h) => new THREE.Color(h));
     const m = new THREE.Matrix4();
@@ -328,11 +356,7 @@ export class Place {
   /** where the crowds stand (landmarks.ts), which trees and rocks keep clear of */
   private inCrowd(d: number, l: number) {
     if (Math.abs(l) > 9) return false;
-    const L = this.o.route.lengthM;
-    return this.crowds.some(([a, b]) => {
-      const at = lapPos(this.o.route, d - a);
-      return at < b - a + 3 || at > L - 3;
-    });
+    return this.crowds.some(([a, b]) => within(this.o.route, d, a - 3, b + 3));
   }
 
   /** has the road at d climbed out of the autumn woods, or into the snow? Or is it near the harbor, or up on the cliffs? */
@@ -349,7 +373,7 @@ export class Place {
     const { terrain: tr, route: r } = this.o;
     const { x, z } = this.side(d, l);
     if (!tr.clearOfRoad(x, z, Math.min(Math.abs(l), 9) - 0.6) || tr.isZigzag(x, z)) return false;
-    if (blocked(this.o.plan, x, z, margin) || this.crowds.some(([a, b]) => lapPos(r, d - a + 12) < b - a + 24)) return false;
+    if (blocked(this.standing, x, z, margin) || tr.taken(x, z, margin) || this.crowds.some(([a, b]) => within(r, d, a - 12, b + 12))) return false;
     if (sceneryOf(r).avenues.some(([a, b]) => d > a - 12 && d < b + 12) || gatesFor(r).some((g) => Math.abs(lapPos(r, d - g.d + 40) - 40) < 8)) return false;
     if ((tr.rail?.nearest(x, z)?.dist ?? Infinity) < 12 + margin || (tr.water(x, z)?.edge ?? Infinity) < 2.5 + margin) return false;
     if (tr.river && tr.river.bridgeDist(x, z) < 26) return false;
@@ -366,7 +390,7 @@ export class Place {
     // on a loop, or round a bend, it may be nearer another stretch of the road
     if (tr.nearest(x, z).dist < Math.abs(l) - 1.5 || tr.isZigzag(x, z) || (this.alpine && this.zoneAt(d))) return false;
     if (this.boathouses.some((b) => Math.hypot(b.x - x, b.z - z) < BOATHOUSE_R + 3) || onPath(this.paths, x, z, 1)) return false;
-    if (blocked(this.o.plan, x, z, 3) || sceneryOf(r).avenues.some(([a, b]) => d > a - 20 && d < b + 20)) return false;
+    if (blocked(this.standing, x, z, 3) || tr.taken(x, z, 4) || sceneryOf(r).avenues.some(([a, b]) => d > a - 20 && d < b + 20)) return false;
     if ((tr.rail?.nearest(x, z)?.dist ?? Infinity) < 13 || (tr.water(x, z)?.edge ?? Infinity) < 6) return false;
     if (tr.river && tr.river.bridgeDist(x, z) < 40) return false;
     if (tr.lake && (tr.lake.noGrass(x, z) || tr.lake.town(x, z) < 20 || tr.lake.isResort(x, z, 14))) return false;
@@ -384,7 +408,7 @@ export class Place {
     const tr = this.o.terrain;
     const rand = rng(42);
     // a long lap needs more
-    const N = Math.round((this.o.low ? 2800 : 6400) * (tr.ember ? 1.35 : 1));
+    const N = Math.round((this.o.low ? 2800 : 6400) * (tr.ember ? 1.35 : 1) * this.share);
     const woods = WOODS[r.land];
     const evergreens = woods.filter((w) => isEvergreen(w.kind));
     const snow = new THREE.Color(SNOW);
@@ -398,6 +422,7 @@ export class Place {
       if (hidesLandmark(r, this.o.plan, d, l)) return;
       const { x, z } = this.side(d, l);
       if ((tr.lake ?? tr.ember)?.noTrees(x, z, rand())) return;
+      if (!tr.mine(x, z) || tr.taken(x, z, 6)) return;
       const y = tr.heightAt(x, z);
       const up = this.alpine ? this.climbed(y) : 0;
       if (this.alpine) {
@@ -426,7 +451,7 @@ export class Place {
       const w = canopy(wood.kind, h, girth);
       // keep the whole canopy off the road (and on a loop, off every stretch of it, not just the one it was placed by)
       if (!tr.clearOfRoad(x, z, ROAD_HALF + 1 + w)) return;
-      if (blocked(this.o.plan, x, z, w + 2) || this.inCrowd(d, l - Math.sign(l) * w)) return;
+      if (blocked(this.standing, x, z, w + 2) || this.inCrowd(d, l - Math.sign(l) * w)) return;
       const color = new THREE.Color(wood.colors[Math.floor(rand() ** 1.4 * wood.colors.length)]);
       color.lerp(snow, snowiness(up) * 0.7);
       thicket.add(x, z, w, pointed);
@@ -489,7 +514,7 @@ export class Place {
 
     const m = new THREE.Matrix4();
     const q = new THREE.Quaternion();
-    const R = 520;
+    const R = Math.ceil(520 * this.share);
     const rocks = scatteredStones(R, this.o.low);
     const [stone, c] = [new THREE.Color('#8d877c'), new THREE.Color()];
     let nr = 0;
@@ -499,7 +524,7 @@ export class Place {
       const p = this.side(d, l);
       const s = 0.4 + rand() ** 2 * 3;
       if (!tr.clearOfRoad(p.x, p.z, 5 + s)) continue;
-      if (blocked(this.o.plan, p.x, p.z, s + 1) || this.inCrowd(d, l - Math.sign(l) * s)) continue;
+      if (!tr.mine(p.x, p.z) || tr.taken(p.x, p.z, s) || blocked(this.standing, p.x, p.z, s + 1) || this.inCrowd(d, l - Math.sign(l) * s)) continue;
       q.setFromEuler(new THREE.Euler(rand() * 3, rand() * 3, rand() * 3));
       if ((tr.rail?.nearest(p.x, p.z)?.dist ?? Infinity) < 11 + s) continue;
       if ((tr.water(p.x, p.z)?.edge ?? Infinity) < s) continue;

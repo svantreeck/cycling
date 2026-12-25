@@ -9,6 +9,7 @@ import { smooth } from '../../game/ease';
 import { EMBER_AT, EMBER_LINE, emberD, LOWER, switchbacksUp, toSwitchbacks, UPPER, type Switchbacks } from '../../game/emberLoop';
 import { resample } from '../../game/roadLine';
 import { perRoute, routeAt, type Route, type RoutePoint } from '../../game/routes';
+import { fromEmber, toEmber } from '../../game/world/roads';
 
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 
@@ -61,6 +62,10 @@ export class EmberLand {
   /** and of the valley floor */
   private floorY: number;
   private outline: { xs: Float32Array; zs: Float32Array };
+  /** outside this there's no need to look whether a spot is inside the loop */
+  private reach: { x0: number; x1: number; z0: number; z1: number };
+  /** in the world the mountain is turned round and stands elsewhere (game/world/roads.ts) */
+  private moved: boolean;
   private huts: { x: number; z: number }[];
   private gorge: RoutePoint;
   private village: RoutePoint;
@@ -76,7 +81,16 @@ export class EmberLand {
         return { x: p.x - p.dz * off, z: p.z + p.dx * off };
       }),
     );
-    this.outline = resample(EMBER_LINE, Math.round(EMBER_LINE.lengthM / OUTLINE_M));
+    this.moved = route.id === 'world';
+    const { xs, zs } = resample(EMBER_LINE, Math.round(EMBER_LINE.lengthM / OUTLINE_M));
+    if (this.moved) xs.forEach((x, i) => ([xs[i], zs[i]] = fromEmber(x, zs[i])));
+    this.outline = { xs, zs };
+    this.reach = { x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs) };
+  }
+
+  /** Where a spot given as on Emberwood's own route (emberLoop.ts) is. */
+  place(x: number, z: number): [number, number] {
+    return this.moved ? fromEmber(x, z) : [x, z];
   }
 
   /** A spot by the bridge: `along` the road from its middle, and `up` the stream. */
@@ -134,7 +148,7 @@ export class EmberLand {
   }
 
   private inSwitchbacks(s: Switchbacks, x: number, z: number, margin: number) {
-    const { along, up } = toSwitchbacks(s, x, z);
+    const { along, up } = toSwitchbacks(s, ...(this.moved ? toEmber(x, z) : ([x, z] as const)));
     return along > -45 - margin && along < s.legM + 45 + margin && up > 4 - margin && up < switchbacksUp(s) + 14 + margin;
   }
 
@@ -153,6 +167,8 @@ export class EmberLand {
 
   /** is it inside the loop? */
   private inside(x: number, z: number) {
+    const { x0, x1, z0, z1 } = this.reach;
+    if (x < x0 || x > x1 || z < z0 || z > z1) return false;
     const { xs, zs } = this.outline;
     let within = false;
     for (let i = 0, j = xs.length - 1; i < xs.length; j = i++) if (zs[i] > z !== zs[j] > z && x < ((xs[j] - xs[i]) * (z - zs[i])) / (zs[j] - zs[i]) + xs[i]) within = !within;

@@ -3,12 +3,14 @@
  * anywhere on it, so a script can screenshot whole loops looking for visual problems.
  *
  *   /route-check.html?route=emberwood&d=4200&cam=flow&sky=dusk&quality=ultra
+ *   /route-check.html?route=world&start=valley&turns=0&d=6300
  *
  * window.show(d, cam) moves the rider without rebuilding the world; window.ready is true once it's built.
  */
 import '../fastArrays';
 import { defaultCosmetics, lookOf, type Look } from '../game/look';
-import { getRoute, isRouteId, routeAt } from '../game/routes';
+import { isRouteId, routeAt } from '../game/routes';
+import { isStartId, routeOf } from '../game/world/trip';
 import { CAMERA_MODES, type CameraMode } from '../settings';
 import { gradeAhead, type GuideSeg } from './guide';
 import { finish } from './steps';
@@ -16,7 +18,10 @@ import { World } from './world';
 
 const q = new URLSearchParams(location.search);
 const lookAt = (level: number, kit: string, own: Partial<Look> = {}): Look => ({ ...lookOf({ ...defaultCosmetics(), kitColor: kit }, level), ...own });
-const route = getRoute(isRouteId(q.get('route')) ? (q.get('route') as never) : 'emberwood');
+/** `start` and `turns` (junctions to take the other way, by number: 1,2) are for route=world */
+const start = q.get('start');
+const trip = { start: isStartId(start) ? start : 'town' as const, switched: (q.get('turns') ?? '').split(',').filter(Boolean).map(Number) };
+const route = routeOf({ routeId: isRouteId(q.get('route')) ? (q.get('route') as never) : 'emberwood', trip });
 const canvas = document.getElementById('c') as HTMLCanvasElement;
 const info = document.getElementById('info')!;
 const t0 = performance.now();

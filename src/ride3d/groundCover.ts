@@ -6,7 +6,7 @@
 import * as THREE from 'three/webgpu';
 import type { SceneLook } from './looks';
 import { extend } from './shaders';
-import { abs, attribute, cameraPosition, clamp, cross, dFdx, dFdy, diffuseColor, distance, min, mix, normalize, positionWorld, property, select, smoothstep, texture, turned, varying, vec2, vec3, paint, type Val } from './tsl';
+import { abs, attribute, cameraPosition, clamp, cross, dFdx, dFdy, diffuseColor, distance, float, min, mix, normalize, positionWorld, property, select, smoothstep, texture, turned, varying, vec2, vec3, paint, type Val } from './tsl';
 
 /** the picture's side in pixels */
 const PX = 512;
@@ -165,16 +165,39 @@ function sandAt(spot: Val, lakeY: number, { near, wide, far }: Record<'near' | '
   return sand.mul(light).mul(mix(vec3(1), vec3(0.6, 0.55, 0.5), wet));
 }
 
+/** The ground of several lands that run into each other: how each looks, the lowest its road goes, and how much of it there is where. */
+export interface Blend {
+  looks: SceneLook[];
+  lowYs: number[];
+  /** a picture with a share for each land, laid over the ground from (minX, minZ), and how many meters each way it covers */
+  shares: THREE.Texture;
+  from: [number, number];
+  size: [number, number];
+}
+/** how much of the ground at a place is each land's */
+export const sharesAt = ({ shares, from, size }: Blend, spot: Val): Val => texture(shares, spot.xz.sub(vec2(...from)).div(vec2(...size))).level(0);
+
+/** The colors and numbers of a look, one land's or a blend of several. */
+export function tones(look: SceneLook, blend: Blend | undefined, spot: Val) {
+  const lands = blend && sharesAt(blend, spot).toVar();
+  const each = (of: (l: SceneLook, i: number) => Val) => blend!.looks.map((l, i) => of(l, i).mul([lands.x, lands.y, lands.z, lands.w][i])).reduce((a, b) => a.add(b));
+  return {
+    color: (key: 'grass' | 'high' | 'patch' | 'shoulder' | 'earth' | 'gravel' | 'plain') => (blend ? each((l) => paint(l[key])).toVar() : paint(look[key])),
+    number: (of: (l: SceneLook, i: number) => number) => (blend ? each((l, i) => float(of(l, i))).toVar() : of(look, 0)),
+  };
+}
+
 /** Cover a material with a route's ground. Whatever is to lie on top of that (snow, sand) has to be added before. */
-export function groundCover<M extends THREE.Material>(mat: M, look: SceneLook, lowY: number, kind: GroundKind = { of: 'land' }): M {
+export function groundCover<M extends THREE.Material>(mat: M, look: SceneLook, lowY: number, kind: GroundKind = { of: 'land' }, blend?: Blend): M {
   const lakeY = kind.of === 'own' ? kind.lakeY : undefined;
-  // the more of it there is, the thinner the clouds need to be
-  const patchFrom = 0.63 - 0.3 * look.patchShare;
   // the look and the lake are the same all over a world, and each world has shaders of its own
   const key = `ground ${kind.of}${kind.of === 'verge' ? ` ${kind.wide}` : ''}${lakeY === undefined ? '' : ' beach'}`;
   return extend(mat, key, {
     colored() {
       const spot = positionWorld;
+      const { color, number } = tones(look, blend, spot);
+      // the more of it there is, the thinner the clouds need to be
+      const patchFrom = number((l) => 0.63 - 0.3 * l.patchShare);
       const says = kind.of === 'land' ? null : varying(attribute(kind.of, 'float'));
       const at = turned(spot.xz, 0.8, 0.6, -0.6, 0.8).toVar();
       const near = cover(spot.xz.div(NEAR_M)).toVar();
@@ -186,11 +209,11 @@ export function groundCover<M extends THREE.Material>(mat: M, look: SceneLook, l
       const tuft = near.r.sub(0.5).toVar();
       // greener in the hollows of the clouds, and a second color where they're thick
       const lies = far.mul(0.62).add(wide.a.mul(0.38)).toVar();
-      const high = clamp(spot.y.sub(lowY).div(250), 0, 1).mul(0.8);
-      const grass = mix(paint(look.grass), paint(look.high), high.add(smoothstep(0.36, 0.5, lies).oneMinus().mul(0.45))).toVar();
-      grass.assign(mix(grass, paint(look.patch), smoothstep(patchFrom, patchFrom + 0.07, lies.add(tuft.mul(0.12))).mul(0.55)));
-      if (kind.of === 'verge') grass.assign(mix(grass, paint(look.shoulder), smoothstep(0.35, 1, says).mul(0.55)));
-      const earth = paint(look.earth);
+      const high = clamp(spot.y.sub(number((_, i) => (blend ? blend.lowYs[i] : lowY))).div(250), 0, 1).mul(0.8);
+      const grass = mix(color('grass'), color('high'), high.add(smoothstep(0.36, 0.5, lies).oneMinus().mul(0.45))).toVar();
+      grass.assign(mix(grass, color('patch'), smoothstep(patchFrom, blend ? patchFrom.add(0.07) : patchFrom + 0.07, lies.add(tuft.mul(0.12))).mul(0.55)));
+      if (kind.of === 'verge') grass.assign(mix(grass, color('shoulder'), smoothstep(0.35, 1, says).mul(0.55)));
+      const earth = color('earth');
       const grit = near.b.mul(0.72).add(0.62).toVar();
       const land = grass.mul(tuft.mul(1.25).add(wide.r.sub(0.5).mul(0.5)).add(1)).toVar();
       land.assign(mix(land, mix(earth, grass, 0.3).mul(grit), smoothstep(0.8, 0.86, far.mul(0.45).add(wide.a.mul(0.55)).add(tuft.mul(0.2))).mul(0.7)));
@@ -198,7 +221,7 @@ export function groundCover<M extends THREE.Material>(mat: M, look: SceneLook, l
         // gravel spilling out from the road, on to trodden earth
         const out = says.oneMinus().mul(kind.wide).add(wide.a.sub(0.5).mul(1.5)).add(near.a.sub(0.5).mul(0.7)).toVar();
         land.assign(mix(land, mix(earth, grass, 0.45).mul(grit), smoothstep(0.9, 1.6, out).oneMinus().mul(0.75)));
-        land.assign(mix(land, paint(look.gravel).mul(near.g.mul(1.1).add(0.45)), smoothstep(0.7, 0.95, out).oneMinus()));
+        land.assign(mix(land, color('gravel').mul(near.g.mul(1.1).add(0.45)), smoothstep(0.7, 0.95, out).oneMinus()));
       }
       if (kind.of === 'own') {
         // rock where it's steep, sand and lush grass where it isn't

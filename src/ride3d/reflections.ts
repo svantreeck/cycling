@@ -4,8 +4,8 @@
  */
 import * as THREE from 'three/webgpu';
 import type { SceneLook } from './looks';
-import { skyShader, type Sky } from './sky';
-import { abs, asin, clamp, degrees, Fn, min, mix, normalize, paint, reflect, smoothstep, texture, shared, vec2, vec3, vec4, type Val } from './tsl';
+import { skyPaints, skyShader, type Sky, type SkyPaints } from './sky';
+import { abs, asin, clamp, degrees, Fn, min, mix, normalize, reflect, smoothstep, texture, shared, vec2, vec3, vec4, type Val } from './tsl';
 import type { Sun } from './sunShadow';
 import { surfaceOf, waterView, type Surface } from './waterView';
 
@@ -38,10 +38,10 @@ export class Reflections {
   readonly sun: Val;
 
   /** `mirrored`: with the land in it, not only the sky */
-  constructor(look: SceneLook, mirrored: boolean) {
-    const { skyAt, sunDir, sun } = skyShader(look);
+  constructor(look: SceneLook, mirrored: boolean, paints: SkyPaints = skyPaints(look)) {
+    const { skyAt, sunDir, sun } = skyShader(look, paints);
     [this.sunDir, this.sun] = [sunDir, sun];
-    const banks = paint(new THREE.Color(look.far).lerp(new THREE.Color(look.fog), 0.35));
+    const { banks } = paints;
     const { mirrorAt, mirrorY, mirrored: on } = this.uniforms;
     if (mirrored) this.mirror = new THREE.RenderTarget(1, 1, { type: THREE.HalfFloatType });
     const picture = this.mirror && texture(this.mirror.texture);

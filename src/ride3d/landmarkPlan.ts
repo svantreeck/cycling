@@ -422,16 +422,18 @@ const TOO_STEEP_M = 1.8;
 const TERRACE_FROM_ROAD_M = [-1, 0.4];
 const TERRACE_ROUND_M = 6;
 const BUILT: LandmarkKind[] = ['farm', 'windmill', 'village', 'castle', 'lookout', 'cabins', 'cafe', 'chapel', 'abbey', 'observatory', 'campsite', 'sawmill', 'stones'];
+/** nothing of its own: the short roads between the world's lands */
+const BARE: RouteScenery = { points: [], avenues: [], lanterns: false, balloons: [], flocks: 1 };
 /** What stands along a route. */
-export const sceneryOf = (route: Route): RouteScenery => SCENERY[route.land];
+export const sceneryOf = (route: Route): RouteScenery => (route.link ? BARE : SCENERY[route.land]);
 
 /** stay this far inside the modeled ground, before it flattens into the plain (m) */
 const EDGE_M = 700;
 
 const footprint = (s: LandmarkSpec) => (s.kind === 'pond' ? (s.size ?? 30) + POND_BANK_M : RADIUS[s.kind]);
 
-/** Place one route's landmarks on its terrain. Any that cannot fit are left out. */
-export function planLandmarks(route: Route, terrain: Terrain, specs = sceneryOf(route).points): Placed[] {
+/** Place one route's landmarks on its terrain, clear of any `others` already there. Those that cannot fit are left out. */
+export function planLandmarks(route: Route, terrain: Terrain, specs = sceneryOf(route).points, others: Placed[] = []): Placed[] {
   const out: Placed[] = [];
   const at = (d: number, l: number) => {
     const p = routeAt(route, d);
@@ -452,8 +454,8 @@ export function planLandmarks(route: Route, terrain: Terrain, specs = sceneryOf(
         if ((terrain.rail?.nearest(x, z)?.dist ?? Infinity) < r + RAIL_CLEAR_M) continue;
         if ((terrain.water(x, z)?.edge ?? Infinity) < r + RIVER_CLEAR_M) continue;
         if (terrain.river && terrain.river.bridgeDist(x, z) < r + BRIDGE_CLEAR_M) continue;
-        if (terrain.ember?.isKept(x, z, r) || terrain.ember?.isZigzag(x, z, r)) continue;
-        if (out.some((o) => Math.hypot(o.x - x, o.z - z) < o.r + r + 6)) continue;
+        if (terrain.ember?.isKept(x, z, r) || terrain.ember?.isZigzag(x, z, r) || terrain.taken(x, z, r)) continue;
+        if ([...out, ...others].some((o) => Math.hypot(o.x - x, o.z - z) < o.r + r + 6)) continue;
         // the lowest ground under it; a pond's water sits at the middle height round its rim, for the least digging
         const ring: number[] = [];
         for (const k of pond ? [1, 1.4] : [0.4, 0.8])
@@ -498,7 +500,7 @@ export function planLandmarks(route: Route, terrain: Terrain, specs = sceneryOf(
 /** Shape the ground for the landmarks: hollows for the ponds, and terraces on the hillsides. */
 export function makeRoom(terrain: Terrain, plan: Placed[]) {
   for (const { kind, x, z, y, r, size, level, terrace } of plan) {
-    if (kind === 'pond') terrain.addBasin({ x, z, r: size!, level: level!, bank: POND_BANK_M });
+    if (kind === 'pond') terrain.addBasin({ x, z, r: size!, level: level!, bank: POND_BANK_M, open: !!terrain.moraine });
     if (terrace) terrain.addTerrace({ x, z, r: r + TERRACE_ROUND_M, y });
   }
 }
@@ -542,16 +544,24 @@ export function hidesLandmark(route: Route, plan: Placed[], d: number, l: number
   return plan.some((p) => {
     const ahead = lapPos(route, p.d - d);
     if (ahead > p.r + SIGHT_M && ahead < route.lengthM - p.r) return false;
+    if (ahead < -p.r) return false;
     const at = routeAt(route, p.d);
     const off = (p.z - at.z) * at.dx - (p.x - at.x) * at.dz;
     return Math.sign(off) === Math.sign(l) && Math.abs(l) < Math.abs(off) + p.r;
   });
 }
 
+/** Is d between a and b along a route? On a loop b may be past the start line, and a before it. */
+export const within = (route: Route, d: number, a: number, b: number) => {
+  const at = lapPos(route, d - a);
+  return at >= 0 && at < b - a;
+};
+
 /** Stretches of road with cheering crowds and bunting: the start line, each climb's summit and each sprint's finish. */
 export function crowdZones(route: Route): [number, number][] {
   return [
-    [-45, 30] as [number, number],
+    // an open road has no start line
+    ...(route.open ? [] : [[-45, 30] as [number, number]]),
     ...KIND_ORDER.flatMap((kind) => {
       const { beforeM, afterM } = SEGMENT_KINDS[kind].crowd;
       return segmentsOf(route, kind).map((s) => [s.endM - beforeM, s.endM + afterM] as [number, number]);

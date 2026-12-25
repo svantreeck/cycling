@@ -4,7 +4,8 @@
  * Firefox will take the shaders.
  */
 import { defaultCosmetics, lookOf } from '../game/look';
-import { getRoute, ROUTE_IDS } from '../game/routes';
+import { ROUTE_IDS, type RouteId } from '../game/routes';
+import { routeOf } from '../game/world/trip';
 import { detailFor } from './quality';
 import { finish } from './steps';
 import { World } from './world';
@@ -12,11 +13,11 @@ import { pretend, shaders } from './written';
 
 const FRAMES = 10;
 
-it.each(ROUTE_IDS)('draws %s, with nothing recorded that moves', async (id) => {
+it.each<RouteId>([...ROUTE_IDS, 'world'])('draws %s, with nothing recorded that moves', async (id) => {
   // three.js only says so when a shader goes wrong
   const said = [vi.spyOn(console, 'error'), vi.spyOn(console, 'warn')].map((s) => s.mockImplementation(() => {}));
   await pretend(async (canvas) => {
-    const world = new World(canvas, getRoute(id), { theme: 'dusk', camera: 'flow', look: lookOf(defaultCosmetics(), 14), quality: 'ultra' });
+    const world = new World(canvas, routeOf({ routeId: id }), { theme: 'dusk', camera: 'flow', look: lookOf(defaultCosmetics(), 14), quality: 'ultra' });
     await world.start();
     finish(world.build());
     world.resize(800, 500);

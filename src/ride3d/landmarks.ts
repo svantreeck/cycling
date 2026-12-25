@@ -1603,7 +1603,7 @@ export class Landmarks {
       c.weebles.group.visible = seen;
       if (c.flags) c.flags.visible = seen;
       const off = Math.abs(lap - ((c.d + L) % L));
-      const near = Math.min(off, L - off) < CHEER_FROM_M;
+      const near = (this.o.route.open ? off : Math.min(off, L - off)) < CHEER_FROM_M;
       // those the rider is close to cheer; nobody else needs moving
       if (!near && !c.cheering) continue;
       c.cheering = near;

@@ -84,7 +84,7 @@ export function buildHeights(stage: EmberStage) {
   // ibex, about the upper switchbacks and by the snow
   const spots: { x: number; z: number }[] = [];
   for (let i = 0; i < (low ? 9 : 20); i++) {
-    const [x, z] = fromSwitchbacks(UPPER, 20 + rand() * (UPPER.legM - 40), 24 + rand() * 170);
+    const [x, z] = stage.o.ember.place(...fromSwitchbacks(UPPER, 20 + rand() * (UPPER.legM - 40), 24 + rand() * 170));
     spots.push({ x, z });
   }
   for (const [d, l] of [[6470, -15], [6476, -19], [6484, -16], [7990, -14], [7998, -18], [8006, -13], [8150, 15], [8158, 18]]) spots.push(by(d, l));

@@ -1,35 +1,50 @@
 /** The land a scene stands on, as it's drawn: what it's covered with, and its shapes. */
 import * as THREE from 'three/webgpu';
 import type { Route } from '../game/routes';
-import { groundCover, SANDY, type GroundKind } from './groundCover';
+import { groundCover, SANDY, tones, type Blend, type GroundKind } from './groundCover';
 import { pick, rng } from './kit';
 import { CHARACTER, type SceneLook } from './looks';
 import { shoreline } from './meadow';
+import { extend } from './shaders';
 import { mountainside } from './snowline';
 import type { Steps } from './steps';
 import { FINE, smooth, type Terrain, type TerrainGrid } from './terrain';
+import { diffuseColor, positionWorld } from './tsl';
 
 /** What a route's ground is covered with, which on an alpine one turns bare, then snowy, higher up. */
 export class Cover {
   /** does it change with height, from forest to snow (looks.ts)? */
   readonly alpine: boolean;
 
+  /** `blend` is for several lands at once, and `route` then the one that goes up the mountain */
   constructor(
     private route: Route,
     private look: SceneLook,
     private lakeY?: number,
+    private blend?: Blend,
   ) {
     this.alpine = CHARACTER[route.land].alpine;
+  }
+  /** has it shores? */
+  get shore() {
+    return !this.alpine || !!this.blend;
   }
 
   on<M extends THREE.Material>(mat: M, kind?: GroundKind): M {
     const { minY, maxY } = this.route;
-    return groundCover(this.alpine ? mountainside(mat, minY, maxY) : mat, this.look, minY, kind);
+    return groundCover(this.alpine ? mountainside(mat, minY, maxY, this.blend) : mat, this.look, minY, kind, this.blend);
   }
 
   /** the same for the finer ground by water and on steep places */
   banks(mat: THREE.MeshLambertMaterial) {
-    return this.alpine ? this.on(mat, { of: 'own' }) : groundCover(shoreline(mat), this.look, this.route.minY, { of: 'own', lakeY: this.lakeY });
+    return this.on(this.shore ? shoreline(mat) : mat, { of: 'own', lakeY: this.lakeY });
+  }
+
+  /** the plain it all stands on */
+  plain() {
+    const mat = new THREE.MeshLambertMaterial({ color: this.look.plain });
+    if (!this.blend) return mat;
+    return extend(mat, 'plain', { colored: () => diffuseColor.rgb.assign(tones(this.look, this.blend, positionWorld).color('plain')) });
   }
 
   /** Tell a verge whatever else its ground needs to know. */
@@ -42,7 +57,6 @@ export interface LandOpts {
   terrain: Terrain;
   grid: TerrainGrid;
   cover: Cover;
-  look: SceneLook;
   /** do shadows fall on it? */
   shaded: boolean;
   show: (...things: THREE.Object3D[]) => void;
@@ -53,7 +67,7 @@ const STEEP = 0.72;
 const CLIFF = ['#8b8377', '#7f786d', '#968d80', '#746e65'];
 
 /** The land itself, and the plain beyond it. */
-export function* buildLand({ terrain: tr, grid, cover, look, shaded, show }: LandOpts): Steps {
+export function* buildLand({ terrain: tr, grid, cover, shaded, show }: LandOpts): Steps {
   const { cols, rows, heights, step: STEP } = grid;
   const mat = cover.on(new THREE.MeshLambertMaterial({ flatShading: true }));
   /** the ground's height at a point of the grid, or the nearest to it */
@@ -87,9 +101,9 @@ export function* buildLand({ terrain: tr, grid, cover, look, shaded, show }: Lan
       mesh.receiveShadow = shaded;
       show(mesh);
     }
-  if (grid.fine.size) yield* buildBanks({ terrain: tr, grid, cover, look, shaded, show });
+  if (grid.fine.size) yield* buildBanks({ terrain: tr, grid, cover, shaded, show });
   // the plain beyond, so the distance never shows a gap
-  const plain = new THREE.Mesh(new THREE.PlaneGeometry(40000, 40000), new THREE.MeshLambertMaterial({ color: look.plain }));
+  const plain = new THREE.Mesh(new THREE.PlaneGeometry(40000, 40000), cover.plain());
   plain.rotation.x = -Math.PI / 2;
   plain.position.set((tr.minX + tr.maxX) / 2, tr.plainY - 0.5, (tr.minZ + tr.maxZ) / 2);
   show(plain);
@@ -153,7 +167,7 @@ function* buildBanks({ terrain: tr, grid: g, cover, shaded, show }: LandOpts): S
     geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
     geo.setAttribute('own', new THREE.Float32BufferAttribute(own, 1));
     if (cover.alpine) geo.setAttribute('steep', new THREE.Float32BufferAttribute(steep, 1));
-    else geo.setAttribute('above', new THREE.Float32BufferAttribute(above, 1));
+    if (cover.shore) geo.setAttribute('above', new THREE.Float32BufferAttribute(above, 1));
     geo.computeVertexNormals();
     const mesh = new THREE.Mesh(geo, mat);
     mesh.receiveShadow = shaded;
