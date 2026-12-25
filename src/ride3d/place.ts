@@ -46,6 +46,8 @@ const CLIFFS_UP_M = 14;
 const FULL_M = 12_000;
 /** a road's edge lines stop where another road comes this near, and those of one that joins it, and its dashes (m) */
 const PARTED_M = { edge: 3, joining: 3.3, dash: 3.7 };
+/** where two roads part, it's paved from one to the other until they're this far apart (m) */
+const PAVED_M = 3.2;
 
 /** the roadside grass ends here where there's a boardwalk, under it (m from the middle of the road) */
 const VERGE_BY_BOARDWALK_M = 8;
@@ -236,6 +238,62 @@ export class Place {
     return g;
   }
 
+  /**
+   * Where two roads meet they're one piece of pavement. This is how one side of the road (-1 left, 1 right) goes over into
+   * another at d: not at all (0), its edge is on the other road (1), or it's near enough for the grass between to be paved (2).
+   */
+  private joins(d: number, sgn: number): 0 | 1 | 2 {
+    const { terrain } = this.o;
+    const edge = this.side(d, sgn * ROAD_HALF);
+    const off = terrain.offOthers(edge.x, edge.z);
+    if (off < ROAD_HALF) return 1;
+    if (off > ROAD_HALF + PAVED_M) return 0;
+    // only on the side the other road is on
+    const mid = this.side(d, 0);
+    return off < terrain.offOthers(mid.x, mid.z) ? 2 : 0;
+  }
+
+  /** The pavement between this road and the ones it leaves or joins, lying just under them both, or null if there's none. */
+  private buildAprons(lift: number) {
+    const { route, terrain } = this.o;
+    const { lengthM, stepM: step } = route;
+    const n = Math.round(lengthM / step);
+    const pos: number[] = [];
+    const lay: number[] = [];
+    for (const sgn of [-1, 1]) {
+      /** from this road's edge to a little way on to the other's */
+      const across = (i: number): [THREE.Vector3, THREE.Vector3] => {
+        const d = i * step;
+        const edge = this.side(d, sgn * ROAD_HALF, lift);
+        if (this.joins(d, sgn) !== 2) return [edge, edge];
+        for (let l = ROAD_HALF; l < ROAD_HALF + PAVED_M * 2; l += 0.2) {
+          const p = this.side(d, sgn * l);
+          if (terrain.offOthers(p.x, p.z) > ROAD_HALF - 0.2) continue;
+          p.y = terrain.nearest(p.x, p.z).roadY + lift;
+          return [edge, p];
+        }
+        return [edge, edge];
+      };
+      let a = across(0);
+      for (let i = 0; i < n; i++) {
+        const b = across(i + 1);
+        if (a[0] !== a[1] || b[0] !== b[1])
+          for (const [p, k] of [[a[0], i], [a[1], i], [b[0], i + 1], [a[1], i], [b[1], i + 1], [b[0], i + 1]] as const) {
+            pos.push(p.x, p.y, p.z);
+            lay.push(ROAD_HALF, k * step);
+          }
+        a = b;
+      }
+    }
+    if (!pos.length) return null;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(pos.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
+    g.setAttribute('lay', new THREE.Float32BufferAttribute(lay, 2));
+    g.setAttribute('joined', new THREE.Float32BufferAttribute(new Array(pos.length / 3).fill(1), 1));
+    return g;
+  }
+
   /** is the road on a bridge at d, give or take `margin` meters? */
   private onBridge(d: number, margin = 0) {
     return this.o.terrain.bridges.some(([a, b]) => d > a - margin && d < b + margin);
@@ -257,7 +315,7 @@ export class Place {
     // verges: from the road edge down to the ground, which dips beside the road (terrain.ts), tucked just under it
     const vergeMat = this.o.cover.on(new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, flatShading: true }), { of: 'verge', wide: DIP_FULL_M - ROAD_HALF });
     for (const sgn of [-1, 1]) {
-      const g = this.loopStrip(sgn * ROAD_HALF, sgn * DIP_FULL_M, 0.03, (d) => this.onBridge(d) || this.inTown(d));
+      const g = this.loopStrip(sgn * ROAD_HALF, sgn * DIP_FULL_M, 0.03, (d) => this.onBridge(d) || this.inTown(d) || this.joins(d, sgn) === 1);
       const pos = g.getAttribute('position') as THREE.BufferAttribute;
       for (let i = 1; i < pos.count; i += 2) pos.setY(i, this.o.terrain.heightAt(pos.getX(i), pos.getZ(i)) - 0.25);
       const out = Float32Array.from({ length: pos.count }, (_, i) => i % 2);
@@ -280,19 +338,23 @@ export class Place {
     const { route, terrain, roadColor } = this.o;
     const under = route.open ? 0.015 : 0;
     const surface = this.loopStrip(-ROAD_HALF, ROAD_HALF, 0.05 - under);
-    if (roadColor) {
-      const at = surface.getAttribute('position');
-      surface.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: at.count }, (_, i) => roadColor(at.getX(i), at.getZ(i)).toArray()).flat(), 3));
+    // in the world roads change color from land to land, and meet
+    if (roadColor) surface.setAttribute('joined', new THREE.Float32BufferAttribute(Array.from({ length: surface.getAttribute('position').count }, (_, i) => (this.joins((i >> 1) * route.stepM, i % 2 ? 1 : -1) ? 1 : 0)), 1));
+    const paved = asphalt(new THREE.MeshLambertMaterial({ color: roadColor ? '#ffffff' : t.road, vertexColors: !!roadColor, side: THREE.DoubleSide }), ROAD_HALF, t.gravel, !!roadColor);
+    for (const g of [surface, route.open && roadColor ? this.buildAprons(0.05 - under * 2) : null]) {
+      if (!g) continue;
+      const at = g.getAttribute('position');
+      if (roadColor) g.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: at.count }, (_, i) => roadColor(at.getX(i), at.getZ(i)).toArray()).flat(), 3));
+      const road = new THREE.Mesh(g, paved);
+      road.receiveShadow = !this.o.low;
+      this.o.show(road);
     }
-    const road = new THREE.Mesh(surface, asphalt(new THREE.MeshLambertMaterial({ color: roadColor ? '#ffffff' : t.road, vertexColors: !!roadColor, side: THREE.DoubleSide }), ROAD_HALF, t.gravel));
-    road.receiveShadow = !this.o.low;
-    this.o.show(road);
     const lineMat = wornPaint(new THREE.MeshBasicMaterial({ color: t.line, side: THREE.DoubleSide }));
     const parted = (d: number, l: number, by: number) => {
       const { x, z } = this.side(d, l);
       return terrain.offOthers(x, z) < by;
     };
-    for (const [l0, l1] of [[3.1, 3.25], [-3.25, -3.1]]) this.o.show(new THREE.Mesh(this.loopStrip(l0, l1, 0.08 - under, (d) => parted(d, l0, route.open ? PARTED_M.joining : PARTED_M.edge)), lineMat));
+    for (const [l0, l1] of [[3.1, 3.25], [-3.25, -3.1]]) this.o.show(new THREE.Mesh(this.loopStrip(l0, l1, 0.08 - under, (d) => parted(d, l0, route.open ? PARTED_M.joining : PARTED_M.edge) || this.joins(d, Math.sign(l0)) > 0), lineMat));
     // center dashes and crosswalks in one geometry (one draw call)
     const pos: number[] = [];
     const L = this.o.route.lengthM;

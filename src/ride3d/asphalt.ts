@@ -18,10 +18,11 @@ const SEEN_M = [28, 110];
 
 /**
  * `halfM` is from its middle to its edge, and `dust` the color of what blows on to it. Its shape says in `lay` how far
- * across the road and along it each point is (m).
+ * across the road and along it each point is (m), and in `joined`, if it's one that other roads `join`, whether it runs on
+ * into another there (1) or ends in the grass (0).
  */
-export function asphalt<M extends THREE.Material>(mat: M, halfM: number, dust: string): M {
-  return extend(mat, `asphalt ${halfM} ${dust}`, {
+export function asphalt<M extends THREE.Material>(mat: M, halfM: number, dust: string, join = false): M {
+  return extend(mat, `asphalt ${halfM} ${dust}${join ? ' joined' : ''}`, {
     colored() {
       const spot = positionWorld;
       const lay = varying(attribute('lay', 'vec2'));
@@ -50,7 +51,8 @@ export function asphalt<M extends THREE.Material>(mat: M, halfM: number, dust: s
       light.mulAssign(near.mul(max(crack.mul(0.3), seam.mul(0.42))).oneMinus());
       diffuseColor.rgb.mulAssign(light);
       // grit blown in from the edge
-      const dusty = smoothstep(0.02, 0.55, float(halfM).sub(out).add(broad.a.sub(0.5).mul(0.7)).add(fine.a.sub(0.5).mul(0.25))).oneMinus();
+      const dusty = smoothstep(0.02, 0.55, float(halfM).sub(out).add(broad.a.sub(0.5).mul(0.7)).add(fine.a.sub(0.5).mul(0.25))).oneMinus().toVar();
+      if (join) dusty.mulAssign(varying(attribute('joined', 'float')).oneMinus());
       diffuseColor.rgb.assign(mix(diffuseColor.rgb, paint(dust).mul(fine.g.mul(0.7).add(0.55)), dusty.mul(0.6)));
     },
   });

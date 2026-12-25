@@ -44,6 +44,10 @@ const ROW_M = 150;
 /** a town house is this deep, and those up the hill stand this far behind its front (m) */
 const HOUSE_DEEP_M = 9;
 const UPHILL_M = [17, 33, 50];
+/** and none of them this near another road (m) */
+const OFF_ROAD_M = 13;
+/** where the world's road to the hills leaves the paving */
+const HILLS_GATE: [number, number] = [SQUARE.x0, -640];
 /** within this of the end of a row, the end walls of those can be seen from outside the town (m) */
 const OPEN_END_M = 130;
 
@@ -93,7 +97,7 @@ export function streetTree(k: Kit, rand: () => number, x: number, y: number, z: 
 }
 
 export function buildTown(stage: Stage) {
-  const { lake, dusk } = stage.o;
+  const { lake, dusk, terrain } = stage.o;
   const rand = rng(331);
   const y = lake.townY;
 
@@ -116,7 +120,8 @@ export function buildTown(stage: Stage) {
   // facing the harbor street, round the outside of the square, and facing the promenade
   const row = (from: [number, number], to: [number, number], tall?: number) => buildRow(stage, rand, from, to, { tall });
   row([1560, -570], [2188, -570]);
-  row([2188, -621], [2262, -621], 0.6);
+  // in the world the hills' road goes straight on here, out of the square
+  row([terrain.offOthers(...HILLS_GATE) < 10 ? HILLS_GATE[0] + 17 : 2188, -621], [2262, -621], 0.6);
   row([2288, -621], [2311, -621], 0.6);
   row([2311, -615], [2311, -505], 0.6);
   row([2300, -499], [2214, -499], 0.6);
@@ -150,7 +155,7 @@ type Corners = [Place, Place, Place, Place];
 
 /** Low curbstones along both sides of the road, wherever it's a street, level with it at the crosswalks. */
 function curbs(stage: Stage) {
-  const { route, lake } = stage.o;
+  const { route, lake, terrain } = stage.o;
   const sweep = new Sweep({ at: (d) => routeAt(route, d) });
   const STEP = 3;
   const dips = crosswalksOf(route).filter((c) => c.at === 'town').map(({ d }) => [d - DIP_M / 2, d + DIP_M / 2]);
@@ -159,7 +164,9 @@ function curbs(stage: Stage) {
     const d = stops[i];
     if ([d, to].some((at) => lake.town(stage.side(at, 0).x, stage.side(at, 0).z) > 0)) return;
     const up = dips.some(([a, b]) => d >= a && to <= b) ? 0.03 : CURB_UP_M;
-    for (const g of [-1, 1]) sweep.carry(d, to, [[g * 3.5, 0.03], [g * 3.53, up], [g * 3.86, up], [g * 3.88, -0.1]], [CURB, CURB_TOP, CURB], STEP);
+    // none across another road
+    const across = (g: number) => [d, to].some((at) => terrain.offOthers(stage.side(at, g * 3.7).x, stage.side(at, g * 3.7).z) < 4);
+    for (const g of [-1, 1]) if (!across(g)) sweep.carry(d, to, [[g * 3.5, 0.03], [g * 3.53, up], [g * 3.86, up], [g * 3.88, -0.1]], [CURB, CURB_TOP, CURB], STEP);
   });
   // the ends of the curbs on either side of a dip
   for (const d of dips.flat()) for (const g of [-1, 1]) sweep.face(...([[3.53, 0.02], [3.86, 0.02], [3.53, CURB_UP_M], [3.86, CURB_UP_M]].map(([l, up]) => sweep.point(d, g * l, lake.townY + up)) as Corners), CURB);
@@ -193,6 +200,7 @@ function buildRow(stage: Stage, rand: () => number, [ax, az]: [number, number], 
         if (rand() > 0.6) continue;
         const back = out + rand() * 6;
         const [hx, hz] = [x + uz * back, z - ux * back];
+        if (stage.o.terrain.offOthers(hx, hz) < OFF_ROAD_M) continue;
         houses.push(hx, ground(hx, hz), hz, ry + (rand() - 0.5) * 0.3);
         hillHouse(houses, rand, { dusk, open: d < OPEN_END_M ? -1 : len - d < OPEN_END_M ? 1 : 0 });
         houses.pop();
