@@ -132,11 +132,20 @@ recorded once and played back every frame, so it costs next to nothing. A few th
   change how it's drawn. The key has to hold whatever makes two such materials differ.
 - **Numbers in shaders that change as you ride** have to be made with `shared(...)` (`tsl.ts`).
 - **In shaders, write** `matrix.element(0)`, not `matrix[0]`: see `src/fastArrays.ts`.
+- **Many small things in one mesh** that isn't instanced, such as railway sleepers, say how big one is in
+  `userData.each` (m), so they're left out once they're too far off to see (`scenery.ts`).
+- **A new kind of thing** is drawn a moment after it first comes into view, once the graphics card is ready for it
+  (`Later` in `renderer.ts`). Full-screen steps (`passes.ts`) are waited for.
+- **Asking what's near a spot**, for every tree or square of ground: put it in a `Near` (`near.ts`) rather than going
+  through a list. The world is four routes big.
 - **Changes to three.js itself** belong in `renderer.ts`, so there's one place to look when it's updated.
 
 `everyRoute.test.ts` builds and draws every route on a pretend graphics card, and fails if a shader can't be written or
 something recorded moves after all. `written(...)` gives a test the shaders of a single material. To look around a route
 with `npm run dev` running, open `/route-check.html?route=lake&quality=ultra&d=450`; add `&gl` to draw it with WebGL 2.
+
+All four routes joined up, with junctions (`src/game/world/`), is a beta: open the app once with `?world` to be offered
+it, and with `?world=0` to put it away again.
 
 ## Disclaimers
 
