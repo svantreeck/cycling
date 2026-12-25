@@ -62,6 +62,7 @@ export class Sky {
         uShade: { value: new THREE.Color(look.cloudShade) },
         uClouds: { value: null },
         uTexel: { value: new THREE.Vector2() },
+        uPart: { value: new THREE.Vector4(0, 0, 1, 1) },
       },
       vertexShader: /* glsl */ `
 varying vec3 vDir;
@@ -77,6 +78,7 @@ ${SKY_AT}
 uniform vec3 uLit, uShade;
 uniform sampler2D uClouds;
 uniform vec2 uTexel;
+uniform vec4 uPart;
 varying vec3 vDir;
 varying vec4 vAt;
 
@@ -88,7 +90,7 @@ void main() {
   sky = mix( sky, uSun * 1.6 + 0.9, 1.0 - smoothstep( ${SUN_R.toFixed(2)} - edge, ${SUN_R.toFixed(2)} + edge, off ) );
 
   if ( dir.y > 0.02 ) {
-    vec4 c = texture2D( uClouds, vAt.xy / vAt.w * 0.5 + 0.5 - 0.5 * uTexel );
+    vec4 c = texture2D( uClouds, uPart.xy + uPart.zw * ( vAt.xy / vAt.w * 0.5 + 0.5 ) - 0.5 * uTexel );
     if ( c.a > 0.002 ) {
       float lit = c.r / c.a;
       vec3 color = mix( uShade * 0.9, uLit, clamp( ( lit - 0.06 ) / 0.8, 0.0, 1.0 ) );
@@ -129,6 +131,11 @@ void main() {
     const { uClouds, uTexel } = this.mesh.material.uniforms;
     uClouds.value = picture.texture;
     uTexel.value.set(1 / picture.width, 1 / picture.height);
+  }
+
+  /** Until the next call only these pixels of a picture `w` by `h` are drawn; or all of it. */
+  drawPart(p = new THREE.Vector4(0, 0, 1, 1), w = 1, h = 1) {
+    this.mesh.material.uniforms.uPart.value.set(p.x / w, p.y / h, p.z / w, p.w / h);
   }
 
   /** the mesh goes with the world's scene */

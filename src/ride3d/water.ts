@@ -1,6 +1,6 @@
 /** Water: the river, its lakes and Silvermere. */
 import * as THREE from 'three';
-import { REFLECT, type Reflections } from './reflections';
+import { REFLECT, TILT, type Reflections } from './reflections';
 import { extend } from './shaders';
 
 /** the time in seconds, shared with the shaders; keep `value` up to date and the water moves */
@@ -70,7 +70,7 @@ const shining = (speed: number) => /* glsl */ `
   vec3 look = normalize(vAt - cameraPosition);
   vec2 pa = vFlow.xy / vec2(5.0, 1.5) - vec2(uTime * ${(speed / 5).toFixed(3)}, 0.0);
   float turn = facet(pa) * 6.283;
-  vec2 tilt = 0.028 * resolved(pa) * vec2(sin(turn + uTime * 0.9), cos(turn * 3.0 + uTime * 0.7));
+  vec2 tilt = ${TILT} * resolved(pa) * vec2(sin(turn + uTime * 0.9), cos(turn * 3.0 + uTime * 0.7));
   float facing = clamp(dot(-look, normalize(vec3(tilt.x, 1.0, tilt.y))), 0.0, 1.0);
   // the flatter you look along it the more it mirrors, but less over the shallows, where the bed shows
   float mirrors = (0.06 + 0.76 * pow(1.0 - facing, 4.0)) * (1.0 - 0.4 * smoothstep(0.55, 1.0, vFlow.z));
