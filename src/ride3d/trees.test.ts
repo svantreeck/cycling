@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { ROUTE_IDS } from '../game/routes';
-import { FAR_M, Forest, FULL_LOW_M, FULL_M, pickWood, Thicket, TREE_KINDS, WOODS, type TreeSpec } from './trees';
+import { FAR_M, Forest, FULL_LOW_M, FULL_M, NEAR_M, pickWood, Thicket, TREE_KINDS, WOODS, type TreeSpec } from './trees';
 
 // a pen that takes any stroke
 const pen: object = new Proxy({}, { get: () => () => {}, set: () => true });
@@ -63,6 +63,35 @@ it('draws none of the trees behind the camera, but for those close by', () => {
   f.update(camera(1000, 0, Math.PI), null);
   expect(all(f)[0]).toBe(0);
   expect(all(f).at(-1)).toBeLessThan(1100);
+});
+
+it('draws bamboo that is neither near nor far with a third of the triangles, but just as big', () => {
+  const f = new Forest(row(100).map((t) => ({ ...t, kind: 'bamboo' as const })), false);
+  f.update(camera(0), null);
+  const crowns = (f.group.children as THREE.InstancedMesh[]).filter((m) => m.castShadow && m.instanceColor);
+  const [near, between] = crowns.map((m) => {
+    m.geometry.computeBoundingBox();
+    const x = new THREE.Matrix4();
+    return { tris: m.geometry.getAttribute('position').count / 3, size: m.geometry.boundingBox!.getSize(new THREE.Vector3()), at: Array.from({ length: m.count }, (_, i) => (m.getMatrixAt(i, x), x.elements[12])) };
+  });
+  expect(Math.max(...near.at)).toBeLessThan(NEAR_M);
+  expect(Math.min(...between.at)).toBeGreaterThanOrEqual(NEAR_M);
+  expect(Math.max(...between.at)).toBeLessThan(FULL_M);
+  expect(between.tris).toBeLessThan(near.tris * 0.4);
+  for (const k of ['x', 'y', 'z'] as const) expect(Math.abs(between.size[k] / near.size[k] - 1)).toBeLessThan(0.12);
+});
+
+it('finds trees that come out of the haze as the camera goes on, or as the haze lifts', () => {
+  const f = new Forest(row(400), false);
+  const last = () => all(f).at(-1)!;
+  for (let x = 0; x <= 500; x += 7) {
+    f.update(camera(x), null, 600);
+    expect(last()).toBeGreaterThan(x + 540);
+  }
+  for (let haze = 600; haze <= 1200; haze += 40) {
+    f.update(camera(500), null, haze);
+    expect(last()).toBeGreaterThan(500 + haze - 60);
+  }
 });
 
 it('draws fewer in full once graphics drop to low, without waiting for the camera to move', () => {

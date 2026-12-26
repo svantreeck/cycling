@@ -3,7 +3,7 @@
  *
  * There are thousands along a loop, so each shape is modeled twice, full and simple, and drawn instanced. As the
  * camera moves on, trees swap between the two at FULL_M (Forest.update), beyond the reach of the shadows, so only the
- * full ones need to cast any. Those out of view aren't drawn at all: most of them, as they stand all round the loop.
+ * full ones need to cast any. Bamboo has a third, in between: its woods are thick, and a clump has many leaves. Those out of view aren't drawn at all: most of them, as they stand all round the loop.
  */
 import * as THREE from 'three/webgpu';
 import type { LandId } from '../game/routes';
@@ -331,11 +331,11 @@ function birchTrunk(full: boolean) {
 
 /** the culms of a clump: which way each leans, how far out it stands and how far its top is, and how tall it is, out of 1 */
 const CULMS = Array.from({ length: 6 }, (_, i) => ({ a: i * 2.4 + noise(i + 3), foot: 0.018 + i * 0.011, top: 0.03 + i * 0.022, tall: 1 - noise(i + 7) * 0.22 }));
-/** the clump's stems, jointed when `full`: they go up into the leaves */
-function culms(full: boolean) {
+/** the clump's stems, jointed when `full`: they go up into the leaves. `every` one of them, or only some */
+function culms(full: boolean, every = full ? 1 : 2) {
   const s = new Shape();
   for (const [i, { a, foot, top, tall }] of CULMS.entries()) {
-    if (!full && i % 2) continue;
+    if (i % every) continue;
     const at = (u: number): Vec => [Math.cos(a) * (foot + (top - foot) * u * u), u * tall, Math.sin(a) * (foot + (top - foot) * u * u)];
     const green: Vec = i % 3 ? [0.25, 0.42, 0.09] : [0.46, 0.48, 0.12];
     const n = full ? 6 : 1;
@@ -353,16 +353,16 @@ const PLUMES = CULMS.map(({ a, tall }, i) => {
   const out = 0.1 + i * 0.09;
   return { x: Math.cos(a) * out, z: Math.sin(a) * out, a, from: 0.04 + noise(i) * 0.14, to: 1.02 * tall - 0.02 };
 });
-/** its leaves up close: sprays of long pointed ones, drooping from every joint, round a plume */
-function sprays() {
+/** its leaves up close: sprays of long pointed ones, drooping from every joint, round a plume. `plain`: half as many, flat and wider */
+function sprays(plain = false) {
   const s = new Shape();
   PLUMES.forEach(({ x, z, a, from, to }, i) => {
-    plume(s, i, 5, 0.42);
+    plume(s, i, plain ? 4 : 5, plain ? 0.5 : 0.42);
     const n = 5;
     for (let j = 0; j < n; j++) {
       const u = j / (n - 1);
       const [y, reach] = [from + (to - from) * u, 0.5 * (1 - u * 0.4)];
-      for (let l = 0; l < 6; l++) {
+      for (let l = plain ? j % 2 : 0; l < 6; l += plain ? 2 : 1) {
         const turn = a + l * 1.05 + j * 0.7 + noise(i * 40 + j * 7 + l) * 0.6;
         const [c, d] = [Math.cos(turn), Math.sin(turn)];
         const far = reach * (0.75 + noise(i * 13 + j + l * 5) * 0.5);
@@ -370,6 +370,12 @@ function sprays() {
         const mid = (g: number, up: number): Vec => [x + c * far * 0.5 - d * g, y + up, z + d * far * 0.5 + c * g];
         const [p, q] = [mid(0.06, 0.06), mid(-0.06, 0.06)];
         const [dark, light] = [0.6 + 0.3 * u, 0.85 + 0.35 * u];
+        if (plain) {
+          const [v, w] = [mid(0.11, 0.06), mid(-0.11, 0.06)];
+          s.tri(root, v, tip, dark, light, light);
+          s.tri(root, tip, w, dark, light, light);
+          continue;
+        }
         s.tri(root, p, tip, dark, light, light);
         s.tri(root, tip, q, dark, light, light);
         s.tri(root, tip, p, dark * 0.8, dark, dark);
@@ -419,7 +425,9 @@ const USUAL_M = 10;
 
 /** the full version of a kind, with its needles or leaves, and bark, laid over it */
 function dressed(kind: TreeKind) {
-  const { crowns, trunk } = SHAPES[kind](true);
+  return clothed(kind, SHAPES[kind](true));
+}
+function clothed(kind: TreeKind, { crowns, trunk }: { crowns: THREE.BufferGeometry[]; trunk: THREE.BufferGeometry }) {
   const { r, h, base } = SIZE[kind];
   const across = r * USUAL_M;
   return { crowns: crowns.map((c) => downhill(c, [across, h * USUAL_M, across])), trunk: downhill(trunk, [USUAL_M, (base + h * 0.45) * USUAL_M, USUAL_M]) };
@@ -438,16 +446,20 @@ const FAR_SHAPES: Record<TreeKind, () => THREE.BufferGeometry[]> = {
 
 /** trees nearer the camera than this are the full version (m): past the shadows (world.ts SHADOW_FAR_M), corners of the view included */
 export const FULL_M = 245;
+/** and nearer than this if there's one in between (m) */
+export const NEAR_M = 90;
 /** the same on low graphics, which has no shadows to cover for */
 export const FULL_LOW_M = 90;
 /** trees farther off than this are the simplest (m) */
 export const FAR_M = 1300;
+/** which could come into view is looked at each time it has moved this far (m) */
+const AROUND_M = 60;
 /** look for trees to swap each time the camera has moved this far (m) */
 const STEP_M = 4;
 /** they're looked at together, in squares of land this wide (m), to see whether any are in view */
 const LOT_M = 48;
 
-type Version = 'full' | 'simple' | 'far';
+type Version = 'full' | 'between' | 'simple' | 'far';
 
 interface Lot {
   trees: Tree[];
@@ -459,7 +471,7 @@ interface Lot {
 }
 
 interface Tree extends TreeSpec {
-  shape: Record<Version, Stand>;
+  shape: Record<Exclude<Version, 'between'>, Stand> & { between?: Stand };
   /** which of them it's in now, while it's in view, and where */
   stand: Stand | null;
   slot: number;
@@ -554,6 +566,8 @@ export class Forest {
   private view = new View();
   private seenFrom: { x: number; z: number } | null = null;
   private fullM: number;
+  /** those near enough to matter for now: few of the world's are */
+  private around: { lots: Lot[]; from: THREE.Vector3; hazeM: number } = { lots: [], from: new THREE.Vector3(Infinity), hazeM: 0 };
 
   /** `light`: the way to the sun, 1 long, and the land shadows fall on, if there are any. The full trees sway in the wind, if there is one. */
   constructor(specs: TreeSpec[], low: boolean, private light?: { sun: THREE.Vector3; ground: (x: number, z: number) => number }, wind?: Wind) {
@@ -566,12 +580,14 @@ export class Forest {
       const mine = specs.filter((s) => s.kind === kind);
       if (!mine.length) continue;
       const [full, simple, far] = [dressed(kind), SHAPES[kind](false), FAR_SHAPES[kind]()];
+      const between = kind === 'bamboo' && !low ? clothed(kind, { crowns: [sprays(true)], trunk: culms(false, 1) }) : undefined;
       const bark = kind === 'bamboo' ? mat : barked;
       const n = full.crowns.length;
       const shapes = full.crowns.map((crown, i) => {
         const room = Math.ceil((mine.length - i) / n);
-        const shape = { full: new Stand(crown, full.trunk, isEvergreen(kind) ? needles : leaves, bark, room), simple: new Stand(simple.crowns[i], simple.trunk, mat, mat, room), far: new Stand(far[i], null, mat, mat, room) };
-        for (const m of shape.full.meshes) m.castShadow = !low;
+        const clad = isEvergreen(kind) ? needles : leaves;
+        const shape = { full: new Stand(crown, full.trunk, clad, bark, room), ...(between && { between: new Stand(between.crowns[i], between.trunk, clad, bark, room) }), simple: new Stand(simple.crowns[i], simple.trunk, mat, mat, room), far: new Stand(far[i], null, mat, mat, room) };
+        for (const m of [...shape.full.meshes, ...(shape.between?.meshes ?? [])]) m.castShadow = !low;
         for (const s of Object.values(shape)) this.group.add(...s.meshes);
         return shape;
       });
@@ -590,9 +606,14 @@ export class Forest {
     const moved = !this.seenFrom || Math.hypot(x - this.seenFrom.x, z - this.seenFrom.z) >= STEP_M;
     if (moved) this.seenFrom = { x, z };
     this.view.look(camera, level);
-    for (const lot of this.lots) {
+    const { around } = this;
+    if (around.from.distanceTo(camera.position) + hazeM - around.hazeM >= AROUND_M) {
+      around.from.copy(camera.position);
+      around.hazeM = hazeM;
+      around.lots = this.lots.filter((lot) => lot.seen || lot.ball.center.distanceTo(camera.position) - lot.ball.radius < hazeM + AROUND_M);
+    }
+    for (const lot of around.lots) {
       const away = lot.ball.center.distanceTo(camera.position) - lot.ball.radius;
-      // most of the world's are
       if (away >= hazeM && !lot.seen) continue;
       if (away < this.fullM && lot.shadow === undefined) lot.shadow = this.light ? shadowEnd(lot.ball, this.light.sun, this.light.ground) : null;
       const seen = away < hazeM && this.view.sees(lot.ball, away < this.fullM ? lot.shadow! : null);
@@ -600,7 +621,8 @@ export class Forest {
       lot.seen = seen;
       for (const t of lot.trees) {
         const m2 = (t.x - x) ** 2 + (t.z - z) ** 2;
-        const want = !seen ? null : t.shape[m2 < this.fullM ** 2 ? 'full' : m2 < FAR_M ** 2 ? 'simple' : 'far'];
+        const { full, between, simple, far } = t.shape;
+        const want = !seen ? null : m2 < NEAR_M ** 2 ? full : m2 < this.fullM ** 2 ? (between ?? full) : m2 < FAR_M ** 2 ? simple : far;
         if (want === t.stand) continue;
         t.stand?.remove(t);
         want?.add(t);
