@@ -9,6 +9,10 @@ import { endFor, FIRST_M, itemSize, levelFor, solid, BIG, type Ends, type Levels
 
 /** the smallest cells are this big, and things too big for them go in bigger ones (m) */
 const CELL_M = 140;
+/** things with more triangles than this get a cell to themselves, so they're only drawn when they're in view */
+const HEAVY = 3000;
+/** many of the same that stand further apart than a few cells, as the stones along a whole road do, are split into squares (m) */
+const SPLIT_M = 280;
 /** detail is recorded for this much nearer than it is, and again once that's this much nearer than it need be */
 const NEARER = 0.85;
 const FARTHER = 1.6;
@@ -35,6 +39,9 @@ interface Thing {
   /** what it was made as, which isn't in the scene any more, and what that was in: those say if it's to be seen */
   own: THREE.Mesh;
   above: THREE.Object3D[];
+  /** many of the same: which of them, if they're split up, and how many there were in all */
+  some?: Some;
+  all?: number;
   ends?: Ends;
   /** the ground: coarser and coarser */
   levels?: Levels;
@@ -77,7 +84,7 @@ const drawable = (o: THREE.Object3D): o is THREE.Mesh => {
 };
 
 /** The same mesh, but with its own say in how much of it is drawn. */
-function copyOf(own: THREE.Mesh, mat = own.material as THREE.Material, only?: string[]) {
+function copyOf(own: THREE.Mesh, some?: Some, mat = own.material as THREE.Material, only?: string[]) {
   const from = own.geometry;
   const g = new THREE.BufferGeometry();
   for (const [name, a] of Object.entries(from.attributes)) if (!only || only.includes(name)) g.setAttribute(name, a as THREE.BufferAttribute);
@@ -85,17 +92,61 @@ function copyOf(own: THREE.Mesh, mat = own.material as THREE.Material, only?: st
   g.boundingSphere = from.boundingSphere;
   const many = own as THREE.InstancedMesh;
   const o = many.isInstancedMesh ? new THREE.InstancedMesh(g, mat, 0) : new THREE.Mesh(g, mat);
-  if (many.isInstancedMesh) Object.assign(o, { instanceMatrix: many.instanceMatrix, instanceColor: many.instanceColor, count: many.count });
+  if (many.isInstancedMesh) Object.assign(o, { instanceMatrix: many.instanceMatrix, instanceColor: many.instanceColor, count: many.count }, some);
   o.matrixWorld.copy(own.matrixWorld);
   o.matrixAutoUpdate = o.matrixWorldAutoUpdate = false;
   Object.assign(o, { castShadow: own.castShadow, receiveShadow: own.receiveShadow, renderOrder: own.renderOrder, frustumCulled: false });
   return o;
 }
 
+/** Those of many of the same that stand in one square. */
+type Some = Pick<THREE.InstancedMesh, 'instanceMatrix' | 'instanceColor' | 'count'>;
+
+/** Split many of the same that are spread out into squares, or nothing if they're close together. */
+function split(many: THREE.InstancedMesh, ball: THREE.Sphere): Some[] | undefined {
+  const { instanceMatrix: at, instanceColor: color, count } = many;
+  // not those that are only worked out once they're near (late.ts)
+  if (ball.radius < SPLIT_M || Object.getOwnPropertyDescriptor(at, 'array')?.get) return;
+  const squares = new Map<string, number[]>();
+  const p = new THREE.Vector3();
+  const m = new THREE.Matrix4();
+  for (let i = 0; i < count; i++) {
+    many.getMatrixAt(i, m);
+    p.setFromMatrixPosition(m).applyMatrix4(many.matrixWorld);
+    const key = `${Math.floor(p.x / SPLIT_M)} ${Math.floor(p.z / SPLIT_M)}`;
+    const square = squares.get(key);
+    if (square) square.push(i);
+    else squares.set(key, [i]);
+  }
+  // how many there's room for is part of the shader, so to share one, all have the same
+  const room = 2 ** Math.ceil(Math.log2(Math.max(...[...squares.values()].map((s) => s.length))));
+  const pick = (a: THREE.InstancedBufferAttribute, square: number[]) => {
+    const to = new Float32Array(room * a.itemSize);
+    square.forEach((i, k) => {
+      for (let j = 0; j < a.itemSize; j++) to[k * a.itemSize + j] = a.array[i * a.itemSize + j];
+    });
+    return new THREE.InstancedBufferAttribute(to, a.itemSize);
+  };
+  return [...squares.values()].map((square) => ({ instanceMatrix: pick(at, square), instanceColor: color && pick(color, square), count: square.length }));
+}
+
 /** Mark something as moving: it isn't recorded, nor is anything in it. */
 export function moves<O extends THREE.Object3D>(o: O) {
   o.userData.moves = true;
   return o;
+}
+
+/** A ball round all of them, in the world. */
+function ballOf(many: THREE.InstancedMesh) {
+  many.geometry.boundingSphere ?? many.geometry.computeBoundingSphere();
+  many.computeBoundingSphere();
+  return many.boundingSphere!.clone().applyMatrix4(many.matrixWorld);
+}
+
+/** A box round a mesh, in the world. */
+function boxOf({ geometry, matrixWorld }: THREE.Mesh) {
+  if (!geometry.boundingBox) geometry.computeBoundingBox();
+  return geometry.boundingBox!.clone().applyMatrix4(matrixWorld);
 }
 
 export class Scenery {
@@ -129,27 +180,36 @@ export class Scenery {
       const many = own as THREE.InstancedMesh;
       if (many.isInstancedMesh && !many.boundingSphere) many.computeBoundingSphere();
       if (!g.boundingSphere) g.computeBoundingSphere();
-      const ball = (many.isInstancedMesh ? many.boundingSphere! : g.boundingSphere!).clone().applyMatrix4(own.matrixWorld);
-      const cell = this.cellFor(ball);
+      const whole = (many.isInstancedMesh ? many.boundingSphere! : g.boundingSphere!).clone().applyMatrix4(own.matrixWorld);
       const mat = own.material as THREE.MeshLambertMaterial;
-      const thing: Thing = {
-        own,
-        above,
-        ends: many.isInstancedMesh ? undefined : (own.userData.ends as Ends | undefined),
-        levels: own.userData.levels as Levels | undefined,
-        each: (own.userData.each as number | undefined) ?? (many.isInstancedMesh ? itemSize(many) : undefined),
-        fades: (mat as unknown as { fog?: boolean }).fog !== false,
-        count: g.index?.count ?? g.getAttribute('position').count,
-        scale: own.matrixWorld.getMaxScaleOnAxis(),
-        ball,
-        lit: !!(mat as unknown as THREE.MeshBasicMaterial).isMeshBasicMaterial,
-        color: { mesh: copyOf(own), drawn: -1 },
-        can: { color: true, first: false, mirrored: mirrored && !mat.userData.water && ![own, ...above].some((o) => unmirrored.includes(o)) },
-      };
-      thing.can.first = first && !!thing.ends && solid(own);
-      cell.groups.color.add(thing.color.mesh);
-      cell.things.push(thing);
-      cell.box.union(ball.getBoundingBox(new THREE.Box3()));
+      const each = (own.userData.each as number | undefined) ?? (many.isInstancedMesh ? itemSize(many) : undefined);
+      const count = g.index?.count ?? g.getAttribute('position').count;
+      for (const some of (many.isInstancedMesh && split(many, whole)) || [undefined]) {
+        const mesh = copyOf(own, some);
+        const ball = some ? ballOf(mesh as THREE.InstancedMesh) : whole;
+        const box = many.isInstancedMesh ? ball.getBoundingBox(new THREE.Box3()) : boxOf(own);
+        const cell = this.cellFor(ball, !many.isInstancedMesh && count > HEAVY * 3 ? own : undefined);
+        const thing: Thing = {
+          own,
+          above,
+          some,
+          all: many.isInstancedMesh ? many.count : undefined,
+          ends: many.isInstancedMesh ? undefined : (own.userData.ends as Ends | undefined),
+          levels: own.userData.levels as Levels | undefined,
+          each,
+          fades: (mat as unknown as { fog?: boolean }).fog !== false,
+          count,
+          scale: own.matrixWorld.getMaxScaleOnAxis(),
+          ball,
+          lit: !!(mat as unknown as THREE.MeshBasicMaterial).isMeshBasicMaterial,
+          color: { mesh, drawn: -1 },
+          can: { color: true, first: false, mirrored: mirrored && !mat.userData.water && ![own, ...above].some((o) => unmirrored.includes(o)) },
+        };
+        thing.can.first = first && !!thing.ends && solid(own);
+        cell.groups.color.add(thing.color.mesh);
+        cell.things.push(thing);
+        cell.box.union(box);
+      }
     }
     for (const { own } of found) {
       // it may hold others that move
@@ -183,9 +243,10 @@ export class Scenery {
     own.parent!.add(o);
   }
 
-  private cellFor({ center: { x, z }, radius }: THREE.Sphere) {
+  /** The cell for something there, or for that alone. */
+  private cellFor({ center: { x, z }, radius }: THREE.Sphere, alone?: THREE.Mesh) {
     const size = CELL_M * 2 ** Math.max(0, Math.ceil(Math.log2((2 * radius) / CELL_M)));
-    const key = `${size} ${Math.floor(x / size)} ${Math.floor(z / size)}`;
+    const key = alone ? alone.uuid : `${size} ${Math.floor(x / size)} ${Math.floor(z / size)}`;
     const cell = this.cells.get(key) ?? new Cell();
     this.cells.set(key, cell);
     return cell;
@@ -254,7 +315,7 @@ export class Scenery {
   /** One more copy of a thing, for what's drawn of it first or in the water. */
   private another(cell: Cell, t: Thing, which: View) {
     const { own } = t;
-    const mesh = which === 'first' ? copyOf(own, this.depths.find((d) => d.side === (own.material as THREE.Material).side), ['position']) : copyOf(own);
+    const mesh = which === 'first' ? copyOf(own, t.some, this.depths.find((d) => d.side === (own.material as THREE.Material).side), ['position']) : copyOf(own, t.some);
     if (which === 'first') mesh.castShadow = false;
     cell.groups[which].add(mesh);
     return (t[which] = { mesh, drawn: -1 });
@@ -293,7 +354,7 @@ export class Scenery {
     this.guest = undefined;
     const t = this.strange.pop();
     if (!t) return;
-    const mesh = copyOf(t.own);
+    const mesh = copyOf(t.own, t.some);
     mesh.geometry.setDrawRange(0, 3);
     if ((mesh as THREE.InstancedMesh).isInstancedMesh) (mesh as THREE.InstancedMesh).count = 1;
     this.guest = { mesh, as: [...(t.can.mirrored ? ['mirror' as const] : []), ...(mesh.castShadow ? ['sun' as const] : []), 'view'] };
@@ -348,7 +409,7 @@ export class Scenery {
   astray() {
     const out: THREE.Mesh[] = [];
     for (const { things } of this.cells.values())
-      for (const { own, above, color } of things) {
+      for (const { own, above, all, color } of things) {
         const at = new THREE.Matrix4();
         for (const o of [...above, own]) {
           o.updateMatrix();
@@ -356,7 +417,7 @@ export class Scenery {
         }
         const [a, b] = [at.elements, color.mesh.matrixWorld.elements];
         if (a.some((x, i) => Math.abs(x - b[i]) > 0.002)) out.push(own);
-        else if ((own as THREE.InstancedMesh).isInstancedMesh && (own as THREE.InstancedMesh).count !== (color.mesh as THREE.InstancedMesh).count) out.push(own);
+        else if ((own as THREE.InstancedMesh).isInstancedMesh && (own as THREE.InstancedMesh).count !== all) out.push(own);
       }
     return out;
   }

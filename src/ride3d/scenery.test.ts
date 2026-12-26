@@ -109,6 +109,32 @@ it('leaves out many of the same at once, when one of them would be too small to 
   expect(scenery.group.children.some((g) => g.visible)).toBe(false);
 });
 
+it('splits many of the same that are spread out, and draws those in view', () => {
+  const [far, near] = [posts(4, 200), posts(4, 200)];
+  const tint = new THREE.Color();
+  for (let i = 0; i < 200; i++) {
+    far.setMatrixAt(i, new THREE.Matrix4().setPosition(i * 25 - 2500, 0, 0));
+    far.setColorAt(i, tint.setScalar(i / 256));
+  }
+  const { scenery, from } = recorded(far, near);
+  from(0);
+  const drawn = () => (scenery.group.children as THREE.BundleGroup[]).flatMap((g) => g.children as THREE.InstancedMesh[]);
+  // the water has copies that share theirs
+  const all = [...new Map(drawn().filter((m) => m.instanceColor).map((m) => [m.instanceMatrix, m])).values()];
+  // everyone is there once, with their own color, and room for as many in each, so that they share a shader
+  const where = all.flatMap((m) => Array.from({ length: m.count }, (_, i) => [m.instanceMatrix.array[i * 16 + 12], m.instanceColor!.array[i * 3] * 256]));
+  expect(where.sort(([a], [b]) => a - b)).toEqual(Array.from({ length: 200 }, (_, i) => [i * 25 - 2500, i]));
+  expect(new Set(all.map((m) => m.instanceMatrix.count)).size).toBe(1);
+  expect(scenery.astray()).toEqual([]);
+
+  const camera = new THREE.PerspectiveCamera(60, 1, 1, 10_000);
+  camera.lookAt(1, 0, 0);
+  camera.updateMatrixWorld();
+  scenery.seenBy(camera, 'view');
+  expect(drawn().some((m) => m.count === 200)).toBe(true);
+  expect(drawn().filter((m) => m.instanceColor).reduce((n, m) => n + m.count, 0)).toBeLessThan(115);
+});
+
 it('draws only what is large in the thick of the haze', () => {
   const { scenery } = recorded(posts(4));
   const seen = (hazeM: number) => {
