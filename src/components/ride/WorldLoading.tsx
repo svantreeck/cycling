@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { compilerOff } from '../../compiler';
 import { WORLD_NAME } from '../../game/routes';
 import { roundFacts, routeOf, STARTS, type StartId } from '../../game/world/trip';
 import { useGame } from '../../store/gameStore';
@@ -19,26 +20,26 @@ function outline(start: StartId) {
   return `0,${H} ${pts.join(' ')} ${W},${H}`;
 }
 
-/** building the world takes three or four seconds, and up to fifteen on an old tablet; past this (ms) something's holding it up */
-const FAR_TOO_LONG_MS = 25_000;
-
 /**
- * Has building taken far too long, in Safari? Content blockers and Lockdown Mode can turn off its JavaScript compiler,
- * and then all of this takes over ten times as long. Every browser on an iPhone or iPad is Safari underneath, and says so.
+ * Is Safari's JavaScript compiler off? Every browser on an iPhone or iPad is Safari underneath, and says so. It's asked
+ * rather than told by how long loading takes, which can have other reasons.
  */
 function useHeldUp(building: boolean) {
   const [heldUp, setHeldUp] = useState(false);
   useEffect(() => {
     if (!building || !navigator.vendor.startsWith('Apple')) return;
-    // tabs you aren't looking at are slow anyway
-    const t = setTimeout(() => setHeldUp(!document.hidden), FAR_TOO_LONG_MS);
+    let gone = false;
+    void compilerOff().then((off) => !gone && setHeldUp(off));
     return () => {
-      clearTimeout(t);
+      gone = true;
       setHeldUp(false);
     };
   }, [building]);
   return heldUp;
 }
+
+/** where Safari's extensions are turned off: turning a blocker off for one site isn't always enough */
+const EXTENSIONS = navigator.maxTouchPoints > 1 ? 'Settings → Apps → Safari → Extensions' : 'Safari → Settings → Extensions';
 
 /**
  * Over the 3D view while the world is built: the profile of the loop you start on, filling with gold from the start line as it
@@ -70,7 +71,7 @@ export function WorldLoading({ share, doing, done }: { /** 0…1 */ share: numbe
         <div className="rv-loading-doing">{doing || 'Getting started'}</div>
         {heldUp && (
           <p className="rv-loading-note" role="status">
-            Slow? Try turning off your content blocker for this site.
+            Safari is running about ten times slower than it can. Turn off ad blockers in {EXTENSIONS}, then restart Safari. Lockdown Mode slows it too.
           </p>
         )}
       </div>
