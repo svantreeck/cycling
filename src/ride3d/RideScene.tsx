@@ -185,9 +185,10 @@ export default function RideScene({ active, onFail }: Props) {
     let settleFrom = 0;
     let first = true;
     const began = last;
-    // the frame rate only counts from one riding frame to the next: not pauses, nor while the browser tab was hidden
+    // the frame rate counts from one frame of the ride to the next, but not while the browser tab was hidden; paused, only for how it is now
     let riding = false;
-    const hid = () => (riding = false);
+    let paused = false;
+    const hid = () => (riding = paused = false);
     document.addEventListener('visibilitychange', hid);
 
     const loop = (now: number) => {
@@ -199,10 +200,11 @@ export default function RideScene({ active, onFail }: Props) {
       const gap = now - last;
       const dt = Math.min(0.1, gap / 1000);
       last = now;
-      if (ride && riding) frameLog.add(ride.startedAt, gap);
+      if (ride && (riding || paused)) frameLog.add(ride.startedAt, gap, paused);
       frameLog.detail = world.detail;
       frameLog.by = (world.renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend ? 'WebGPU' : 'WebGL';
       riding = !idle;
+      paused = !!ride?.paused;
       const ftp = s.run?.ftp ?? s.profile.ftp;
       const v = ride && !ride.paused ? (s.virtualKph ?? 0) / 3.6 : 0;
 

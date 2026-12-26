@@ -42,6 +42,21 @@ describe('the frame rate over a ride', () => {
     expect(l.rates(2)!.average).toBeCloseTo(100);
   });
 
+  it('while paused, now goes on and the average and 1% low stay as they were', () => {
+    const l = log([600, 20]);
+    for (let i = 0; i < 60; i++) l.add(1, 33, true);
+    const r = l.rates(1)!;
+    expect(r.now).toBeCloseTo(1000 / 33);
+    expect(r.average).toBeCloseTo(50);
+    expect(r.low).toBeCloseTo(50);
+  });
+
+  it('a ride paused from its first frame has a now, but no average yet', () => {
+    const l = new FrameLog();
+    l.add(1, 33, true);
+    expect(l.rates(1)).toEqual({ now: 1000 / 33, average: null, low: null });
+  });
+
   it('has nothing to say before the first frame', () => {
     expect(new FrameLog().rates(1)).toBeNull();
   });

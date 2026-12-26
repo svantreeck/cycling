@@ -34,7 +34,7 @@ export function RideSummaryCard() {
         {r.tss != null && <div><span className="muted">TSS</span> {r.tss}</div>}
         <div><span className="muted">XP</span> +{r.xpEarned}</div>
         <div><span className="muted">Workouts</span> {r.challenges.filter((c) => c.passed).length}/{r.challenges.length}</div>
-        {fps && (
+        {fps?.average != null && fps.low != null && (
           <div><span className="muted">Frame rate</span> {Math.round(fps.average)} avg · {Math.round(fps.low)} 1% low</div>
         )}
       </div>
