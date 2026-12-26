@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { crashText, lastCrash } from '../crashes';
+import { isIPad } from '../ipad';
 import { saveBackup, saveUnreadable } from '../saveFile';
 import { CLIMB_FEEL_STEPS, GRAPHICS, type Settings } from '../settings';
 import { useGame } from '../store/gameStore';
@@ -87,7 +88,7 @@ function RideSettings() {
       </div>
       <div className="setting">
         Graphics
-        <div className="muted small">Auto starts on Ultra and eases off if your device can't keep up. The others stay as you set them: Low saves battery on older tablets, High adds shadows, grass and moving clouds, and Ultra adds glowing lights, softer shade and mirrored water.</div>
+        <div className="muted small">Auto starts on Ultra and eases off if your device can't keep up. The others stay as you set them: Low saves battery on older tablets, High adds shadows, grass and moving clouds, and Ultra adds {isIPad() ? 'glowing lights and softer shade' : 'glowing lights, softer shade and mirrored water'}.</div>
         <div>
           <Segmented label="Graphics" value={graphics} options={GRAPHICS.map((g) => ({ value: g, label: g[0].toUpperCase() + g.slice(1) }))} onPick={(g) => set({ graphics: g })} />
         </div>
