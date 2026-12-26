@@ -1,5 +1,5 @@
 /**
- * graphics-test.html: what each part of the picture takes this device's graphics card, in town and by the lake. It's on
+ * graphics-test.html: what each part of the picture takes this device's graphics card, in town, by the lake and in the bamboo. It's on
  * the site, though nothing links to it, as a phone or a tablet only has WebGPU for pages from the web.
  *
  * Frames are handed over as fast as they're drawn, not one for each refresh of the screen, and one part is left out at a time. A device
@@ -8,15 +8,17 @@
 import '../fastArrays';
 import type { Mesh } from 'three/webgpu';
 import { defaultCosmetics, lookOf } from '../game/look';
-import { routeOf } from '../game/world/trip';
+import { routeOf, type StartId } from '../game/world/trip';
 import { compilerOff } from '../compiler';
 import type { Seer } from './crowd';
 import { World } from './world';
 
 const SPOTS = [
-  { name: 'Town', d: 450 },
-  { name: 'Jadewater', d: 4500 },
-];
+  { name: 'Town', start: 'town', d: 450 },
+  { name: 'Lake shore', start: 'town', d: 4500 },
+  { name: 'Bamboo', start: 'jade', d: 1000 },
+] as const;
+const roadFrom = (start: StartId) => routeOf({ routeId: 'world', trip: { start, switched: [] } });
 /** frames to draw before timing, once everything is there, and to time */
 const SETTLE = 8;
 const TIMED = 24;
@@ -61,7 +63,7 @@ const say = (text: string) => (out.innerHTML = `<p>${text}</p>`);
 
 async function run() {
   const canvas = document.getElementById('c') as HTMLCanvasElement;
-  const world = new World(canvas, routeOf({ routeId: 'world', trip: { start: 'town', switched: [] } }), { theme: 'dusk', camera: 'flow', look: lookOf(defaultCosmetics(), 14), quality: 'ultra' });
+  const world = new World(canvas, roadFrom('town'), { theme: 'dusk', camera: 'flow', look: lookOf(defaultCosmetics(), 14), quality: 'ultra' });
   /** rejects once there's no going on */
   let stop!: (why: Error) => void;
   const stopped = new Promise<never>((_, no) => (stop = no));
@@ -224,7 +226,8 @@ async function run() {
   };
 
   /** Get there, and let everything that comes into view get ready. */
-  const go = async ({ name, d }: (typeof SPOTS)[number]) => {
+  const go = async ({ name, start, d }: (typeof SPOTS)[number]) => {
+    world.setRoute(roadFrom(start));
     for (let i = 0; i < 90; i++) {
       if (i % 10 === 0) {
         show(`Going to ${name}… ${Math.round((i / 90) * 100)}%`);
