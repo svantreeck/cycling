@@ -59,6 +59,8 @@ const SHARP_M: Record<CameraMode, number> = { flow: 18, low: 15, heli: 46 };
 export interface WorldOpts {
   /** draw with WebGL 2 even where there is WebGPU, to see that it still works */
   oldGraphics?: boolean;
+  /** on ultra, leave edges rough, to see what smoothing them takes (graphicsTest.ts) */
+  rough?: boolean;
   theme: SkyTheme;
   camera: CameraMode;
   look: Look;
@@ -173,7 +175,7 @@ export class World {
     this.renderer.shadowMap.enabled = !low;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     if (withEffects) {
-      this.effects = new Effects(this.renderer, effects);
+      this.effects = new Effects(this.renderer, effects, opts.rough ? 0 : 4);
       this.tags.on = true;
     }
   }
@@ -356,7 +358,7 @@ export class World {
   get graphicsMB() {
     const { width, height } = this.renderer.domElement;
     // three.js counts each picture once, but the scene is drawn with four samples for each pixel, of 8 bytes of color and 4 of depth
-    const smoothed = this.detail.quality === 'low' ? 0 : width * height * this.detail.share ** 2 * (4 * 8 + 3 * 4);
+    const smoothed = this.detail.quality === 'low' || this.opts.rough ? 0 : width * height * this.detail.share ** 2 * (4 * 8 + 3 * 4);
     return Math.round((this.renderer.info.memory.total + smoothed) / 1e6);
   }
 

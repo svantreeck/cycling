@@ -152,7 +152,7 @@ function spread(from: THREE.RenderTarget, px: number, way: Val) {
 export class Effects {
   private shade?: Shade;
   private glow?: Glow;
-  private scene = new THREE.RenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
+  private scene: THREE.RenderTarget;
   private last = passMaterial();
   private size = new THREE.Vector2();
   private upscale = new Upscale();
@@ -162,7 +162,9 @@ export class Effects {
   constructor(
     private renderer: THREE.WebGPURenderer,
     look: EffectsLook,
+    samples = 4,
   ) {
+    this.scene = new THREE.RenderTarget(1, 1, { type: THREE.HalfFloatType, samples });
     // the last step makes light into colors for the page itself: three.js would take another picture of the full size for it
     renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
     this.scene.depthTexture = new THREE.DepthTexture(1, 1);

@@ -7,7 +7,8 @@ export default defineConfig({
   // Relative asset paths so the build works under GitHub Pages' /cycling/ subpath (or any host).
   base: './',
   // three.js and the 3D world (~1.5 MB, 465 kB zipped) are their own chunks, loaded after the page: the rider with the first avatar, the world once the page is idle or the Ride tab opens
-  build: { chunkSizeWarningLimit: 1100 },
+  // graphics-test.html is a page of its own, which nothing links to (src/ride3d/graphicsTest.ts)
+  build: { chunkSizeWarningLimit: 1100, rolldownOptions: { input: ['index.html', 'graphics-test.html'] } },
   // the first thing the app does too (main.tsx)
   test: { globals: true, environment: 'node', setupFiles: ['src/fastArrays.ts'] },
 });
