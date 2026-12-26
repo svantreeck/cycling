@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { crashText, lastCrash } from '../crashes';
 import { saveBackup, saveUnreadable } from '../saveFile';
 import { CLIMB_FEEL_STEPS, GRAPHICS, type Settings } from '../settings';
 import { useGame } from '../store/gameStore';
@@ -57,6 +58,7 @@ function RideSettings() {
   const { profile, updateProfile } = useGame();
   const set = (patch: Partial<Settings>) => updateProfile({ settings: { ...profile.settings, ...patch } });
   const { speedUnit, climbFeel, graphics, sky, ghost, fps } = profile.settings;
+  const crash = lastCrash();
   return (
     <div className="card ride-settings">
       <h3>Ride settings</h3>
@@ -96,6 +98,7 @@ function RideSettings() {
         <div>
           <Segmented label="Frame rate" value={fps ? 'on' : 'off'} options={[{ value: 'on', label: 'On' }, { value: 'off', label: 'Off' }]} onPick={(f) => set({ fps: f === 'on' })} />
         </div>
+        {crash && <div className="muted small">The 3D view last stopped {crashText(crash)}</div>}
       </div>
       <div className="setting">
         Sky

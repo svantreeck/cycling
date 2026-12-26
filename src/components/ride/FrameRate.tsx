@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react';
+import { LEVEL } from '../../crashes';
 import { frameLog, type FrameRates } from '../../ride3d/frameRate';
 import { useGame } from '../../store/gameStore';
-
-const LEVEL = { ultra: 'Ultra', high: 'High', low: 'Low' };
 
 /** The frame rate of the 3D view, when it's turned on in Settings: now, and the average and 1% low of the whole ride; and the graphics it's drawn with. */
 export function FrameRate({ ride }: { ride: number }) {

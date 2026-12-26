@@ -45,7 +45,7 @@ const EXTENSIONS = navigator.maxTouchPoints > 1 ? 'Settings → Apps → Safari 
  * Over the 3D view while the world is built: the profile of the loop you start on, filling with gold from the start line as it
  * goes. The fill only ever slides, which browsers keep up even while the page is busy.
  */
-export function WorldLoading({ share, doing, done }: { /** 0…1 */ share: number; doing: string; done: boolean }) {
+export function WorldLoading({ share, doing, done, note }: { /** 0…1 */ share: number; doing: string; done: boolean; /** why it's loading again */ note?: string }) {
   const start = useGame((s) => s.tripStart);
   const shape = useMemo(() => outline(start), [start]);
   const { name } = STARTS[start];
@@ -69,6 +69,11 @@ export function WorldLoading({ share, doing, done }: { /** 0…1 */ share: numbe
           </div>
         </div>
         <div className="rv-loading-doing">{doing || 'Getting started'}</div>
+        {note && (
+          <p className="rv-loading-note" role="status">
+            {note}
+          </p>
+        )}
         {heldUp && (
           <p className="rv-loading-note" role="status">
             Safari is running about ten times slower than it can. Turn off ad blockers in {EXTENSIONS}, then restart Safari. Lockdown Mode slows it too.

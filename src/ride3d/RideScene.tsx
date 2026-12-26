@@ -11,6 +11,7 @@ import { useLook } from '../store/useLook';
 import { wheelWatts } from '../game/pacer';
 import { routeOf, START_IDS, STARTS, type StartId, type Trip } from '../game/world/trip';
 import { WorldLoading } from '../components/ride/WorldLoading';
+import { LEVEL, saveCrash, startAgainWith } from '../crashes';
 import type { GraphicsQuality } from '../settings';
 import { useGame } from '../store/gameStore';
 import { frameLog } from './frameRate';
@@ -37,7 +38,33 @@ let effectsTooSlow = false;
 /** and are drawn this much smaller, if that's what it took (quality.ts) */
 let share = 1;
 const pace = new Pace();
-const startAt = (g: GraphicsQuality): Quality => (g !== 'auto' ? g : effectsTooSlow ? 'high' : 'ultra');
+/** the graphics card was lost: until the rider picks another setting than `graphics`, scenes are built with no more than this */
+let least: { graphics: GraphicsQuality; quality: Quality } | null = null;
+const startAt = (g: GraphicsQuality): Quality => (least?.graphics === g ? least.quality : g !== 'auto' ? g : effectsTooSlow ? 'high' : 'ultra');
+/** The browser takes a moment to get the graphics card back, and longer if it's lost again soon: ask this often (ms), so many times. */
+const RESTART_MS = 1500;
+const RESTART_TRIES = 7;
+async function cardBack(by: 'WebGPU' | 'WebGL') {
+  for (let i = 0; i < RESTART_TRIES; i++) {
+    await new Promise((done) => setTimeout(done, RESTART_MS));
+    // WebGL has no way to ask
+    if (by === 'WebGL' || (await navigator.gpu.requestAdapter().catch(() => null))) return;
+  }
+}
+/** a card taken away in the background is only missed once the page shows again: this soon after (ms) */
+const BACK_MS = 3000;
+let shownAt = 0;
+if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => (shownAt = performance.now()));
+/** once the page is being looked at */
+const whenShown = (then: () => void) => {
+  if (!document.hidden) return then();
+  const look = () => {
+    if (document.hidden) return;
+    document.removeEventListener('visibilitychange', look);
+    then();
+  };
+  document.addEventListener('visibilitychange', look);
+};
 /** with no ride on, or paused, draw about 30 times a second: less heat and battery (just under 1/30 s, as frames never land exactly) */
 const IDLE_FRAME_MS = 30;
 /** while riding, every other frame on a 120 Hz screen (8.3 ms apart), and every frame on a 60 Hz one */
@@ -56,6 +83,8 @@ export default function RideScene({ active, onFail }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [world, setWorld] = useState<World | null>(null);
   const [loading, setLoading] = useState({ share: 0, doing: '', done: false });
+  /** how often the graphics card was lost, and what to say about it while the scene is built again */
+  const [again, setAgain] = useState({ times: 0, note: '' });
   const sky = useGame((s) => s.profile.settings.sky);
   const graphics = useGame((s) => s.profile.settings.graphics);
   const camera = useGame((s) => s.profile.settings.camera);
@@ -63,15 +92,21 @@ export default function RideScene({ active, onFail }: Props) {
   const failRef = useRef(onFail);
   failRef.current = onFail;
 
-  // the world is rebuilt only for a new sky or level of detail; everything else changes on the live one
+  // the world is rebuilt only for a new sky or level of detail, or once the graphics card was lost; everything else changes on the live one
   useEffect(() => {
     const canvas = canvasRef.current!;
     const { settings, cosmetics, levels } = useGame.getState().profile;
     let gone = false;
+    let lost = false;
+    const began = performance.now();
+    if (least && least.graphics !== settings.graphics) least = null;
     const fail = (e: unknown) => {
-      if (gone) return;
-      console.warn('3D view unavailable', e);
-      failRef.current();
+      // a lost card can break things a moment before it's said to be lost, and then it starts again
+      setTimeout(() => {
+        if (gone || lost) return;
+        console.warn('3D view unavailable', e);
+        failRef.current();
+      }, 500);
     };
     setLoading({ share: 0, doing: '', done: false });
     let w: World;
@@ -91,15 +126,36 @@ export default function RideScene({ active, onFail }: Props) {
     const ro = new ResizeObserver(resize);
     ro.observe(canvas);
     // the graphics card can be taken away, by the phone or by a driver that restarts
-    w.renderer.onDeviceLost = () => !gone && failRef.current();
-    w.load((share, doing) => !gone && setLoading({ share, doing, done: false }), () => gone).then((ready) => ready && setWorld(w), fail);
+    w.renderer.onDeviceLost = ({ api, message, reason }) => {
+      if (gone || lost) return;
+      lost = true;
+      const now = performance.now();
+      const away = document.hidden || now - shownAt < BACK_MS;
+      const { quality } = w.detail;
+      const by = api === 'WebGPU' ? 'WebGPU' : 'WebGL';
+      const why = [reason, message].filter(Boolean).join(': ').slice(0, 200);
+      saveCrash({ at: Date.now(), by, why, quality, share: w.detail.share, mb: w.graphicsMB, shownSec: Math.round((now - began) / 1000), away });
+      console.warn('The graphics card was lost', why);
+      const next = startAgainWith(quality, away);
+      if (!next) return failRef.current();
+      if (next !== quality) {
+        least = { graphics: settings.graphics, quality: next };
+        share = 1;
+      }
+      const note = next === quality ? '' : `The graphics stopped, so they're starting again on ${LEVEL[next]}.${useGame.getState().ride ? ' Your ride goes on.' : ''}`;
+      setWorld(null);
+      setLoading({ share: 0, doing: '', done: false });
+      setAgain((a) => ({ ...a, note }));
+      whenShown(() => void cardBack(by).then(() => !gone && setAgain((a) => ({ ...a, times: a.times + 1 }))));
+    };
+    w.load((share, doing) => !gone && !lost && setLoading({ share, doing, done: false }), () => gone || lost).then((ready) => ready && setWorld(w), fail);
     return () => {
       gone = true;
       ro.disconnect();
       setWorld(null);
       w.dispose();
     };
-  }, [sky, graphics]);
+  }, [sky, graphics, again.times]);
 
   useEffect(() => world?.setCamera(camera), [world, camera]);
   useEffect(() => world?.setRider(look), [world, look]);
@@ -248,8 +304,9 @@ export default function RideScene({ active, onFail }: Props) {
   return (
     <>
       {/* what it last drew shouldn't show behind the loading card */}
-      <canvas ref={canvasRef} className="rv-canvas" style={{ visibility: loading.done ? undefined : 'hidden' }} />
-      <WorldLoading {...loading} />
+      {/* a canvas whose graphics card was lost can't have another */}
+      <canvas key={again.times} ref={canvasRef} className="rv-canvas" style={{ visibility: loading.done ? undefined : 'hidden' }} />
+      <WorldLoading {...loading} note={again.note} />
     </>
   );
 }

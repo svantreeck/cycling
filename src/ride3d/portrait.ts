@@ -39,6 +39,10 @@ class Studio {
   readonly camera = new THREE.PerspectiveCamera(THREE.MathUtils.radToDeg(2 * Math.atan(HALF_VIEW_M / DISTANCE_M)), 1, 1, 20);
 
   constructor() {
+    // the next picture is drawn by a new one
+    this.renderer.onDeviceLost = () => {
+      if (studio === this) studio = undefined;
+    };
     this.renderer.setClearColor(0x000000, 0);
     this.camera.position.copy(LOOK_AT).addScaledVector(FROM, DISTANCE_M);
     this.camera.lookAt(LOOK_AT);
@@ -176,7 +180,8 @@ export async function drawPart(canvas: HTMLCanvasElement, look: Look, slot: Slot
   if (bike) rider.dismount();
   const to = spot ? rider.spot(spot) : at ? new THREE.Vector3(...at) : LOOK_AT.clone();
   if (spot || at) to.applyAxisAngle(new THREE.Vector3(0, 1, 0), turn);
-  await studio.shootLater(canvas, () => studio!.shoot(rider.group, turn, half, canvas.getContext('2d')!, canvas.width, canvas.height, { at: to }));
+  const by = studio;
+  await by.shootLater(canvas, () => by.shoot(rider.group, turn, half, canvas.getContext('2d')!, canvas.width, canvas.height, { at: to }));
   disposeTree(rider.group);
 }
 
@@ -205,7 +210,8 @@ export class Portrait {
   /** `dt` seconds on, at a cadence (rpm) and a speed (km/h). Resolves once it's drawn; throws if there's no 3D after all. */
   draw(dt: number, cadence: number, kph: number) {
     this.rider.update(dt, cadence, kph / 3.6, RUSH_MPS);
-    return studio!.shootLater(this.canvas, () => studio!.shoot(this.rider.group, this.turn, this.half, this.to, this.canvas.width, this.canvas.height, { inRoom: this.inRoom }));
+    const by = (studio ??= new Studio());
+    return by.shootLater(this.canvas, () => by.shoot(this.rider.group, this.turn, this.half, this.to, this.canvas.width, this.canvas.height, { inRoom: this.inRoom }));
   }
 
   dispose() {

@@ -347,6 +347,14 @@ export class World {
     this.camera.updateProjectionMatrix();
   }
 
+  /** About how much of the graphics card's memory it's using (MB). */
+  get graphicsMB() {
+    const { width, height } = this.renderer.domElement;
+    // three.js counts each picture once, but the scene is drawn with four samples for each pixel, of 8 bytes of color and 4 of depth
+    const smoothed = this.detail.quality === 'low' ? 0 : width * height * this.detail.share ** 2 * (4 * 8 + 3 * 4);
+    return Math.round((this.renderer.info.memory.total + smoothed) / 1e6);
+  }
+
   /** Has everything in view been drawn? The first frames are without what the graphics card is still working on. */
   get ready() {
     return !this.later || this.later.ready;
