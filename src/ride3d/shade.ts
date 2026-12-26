@@ -1,6 +1,6 @@
 /**
  * Soft shade where things meet, worked out from how far off every spot of the scene is once it's drawn, so nothing is drawn
- * twice. At half the size of the scene each way: it's soft anyway, and costs a quarter as much.
+ * twice. At half the size of the scene each way, or less on a dense screen (effects.ts): it's soft anyway, and costs a quarter as much.
  *
  * How the shade and its smoothing are worked out comes from three.js's GTAOPass, which it no longer has: copyright
  * 2010-2026 three.js authors, under the MIT license (https://github.com/mrdoob/three.js/blob/r187/LICENSE).
@@ -332,9 +332,9 @@ export class Shade {
     steady.reverse();
   }
 
-  /** `w` by `h` is the size of the scene */
+  /** `w` by `h` is the size of its own pictures */
   setSize(w: number, h: number) {
-    for (const p of [this.facing, this.rough, this.smooth, ...this.past]) p.setSize(Math.max(1, Math.round(w / 2)), Math.max(1, Math.round(h / 2)));
+    for (const p of [this.facing, this.rough, this.smooth, ...this.past]) p.setSize(Math.max(1, Math.round(w)), Math.max(1, Math.round(h)));
   }
 
   dispose() {

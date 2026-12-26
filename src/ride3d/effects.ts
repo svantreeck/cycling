@@ -148,6 +148,12 @@ function spread(from: THREE.RenderTarget, px: number, way: Val) {
   })();
 }
 
+/**
+ * The shade is worked out at half the size of the scene, but at no more than this many pixels for each CSS pixel, each way:
+ * an iPad has two there, too small to tell, and a third of its size takes 40% less time than half.
+ */
+const SHADE_PX = 2 / 3;
+
 /** Draws the scene to the page by way of a buffer that smooths its edges, so the page itself needn't; with the effects until they're stopped. */
 export class Effects {
   private shade?: Shade;
@@ -206,7 +212,9 @@ export class Effects {
     const { x: W, y: H } = this.renderer.getDrawingBufferSize(this.size);
     const [w, h] = [W, H].map((n) => Math.max(1, Math.round(n * this.share)));
     if (this.scene.width === w && this.scene.height === h) return;
-    for (const p of [this.scene, this.shade, this.glow]) p?.setSize(w, h);
+    for (const p of [this.scene, this.glow]) p?.setSize(w, h);
+    const shade = Math.min(this.share / 2, SHADE_PX / this.renderer.getPixelRatio());
+    this.shade?.setSize(W * shade, H * shade);
     if (this.share < 1) this.upscale.setSize(w, h, W, H);
   }
 

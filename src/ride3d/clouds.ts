@@ -20,7 +20,7 @@ const FAR_M = 15000;
 
 /** how tall the picture of them is (px), how many steps are taken through the layer, and whether the billows have finer ones on them */
 const DETAIL: Record<Quality, { px: number; steps: number; finest: boolean }> = {
-  ultra: { px: 720, steps: 48, finest: true },
+  ultra: { px: 540, steps: 32, finest: true },
   high: { px: 450, steps: 28, finest: false },
   low: { px: 270, steps: 16, finest: false },
 };
