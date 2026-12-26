@@ -34,6 +34,7 @@ import { RoadPaint } from './roadPaint';
 import { Sun, SunShadow, tellSharp } from './sunShadow';
 import { slim } from './slim';
 import { ChangingSky, Sky, skyDir } from './sky';
+import { Hidden } from './hidden';
 import { Scenery } from './scenery';
 import { standAside } from './shaders';
 import { breathe, inSlices, type Steps } from './steps';
@@ -151,6 +152,7 @@ export class World {
   private forest!: Forest;
   private unreflected: (THREE.Object3D | undefined)[] = [];
   readonly scenery = new Scenery();
+  readonly hidden = new Hidden(this.scenery.blocks);
   private later?: Later;
   /** has one of each kind of thing still to come been put up to be drawn ahead of time (scenery.ts)? */
   private rehearsed = false;
@@ -522,8 +524,13 @@ export class World {
     // everything is in its place now
     this.scene.updateMatrixWorld();
     this.sky.shadow?.draw(this.renderer, this.camera, this.time);
+    this.camera.updateMatrixWorld();
+    const glance = this.hidden.glance(this.camera);
+    this.scenery.glance = glance && { glance, version: this.hidden.version };
+    this.scenery.standing(this.camera);
+    this.hidden.look(this.renderer, this.camera, level);
     this.riderShadow.draw(this.renderer, [1, pacing]);
-    this.reflections?.draw(this.renderer, this.scene, this.camera, { sky: this.sky, sun: this.sun, time: this.time, level, hide: this.unreflected });
+    this.reflections?.draw(this.renderer, this.scene, this.camera, { sky: this.sky, sun: this.sun, time: this.time, level, hide: this.unreflected, shows: glance?.waterIn(new THREE.Matrix4().multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse)) });
     this.sky.draw(this.renderer, this.camera, this.time);
     if (this.effects) this.effects.draw(this.scene, this.camera, dt, riderPos);
     else this.renderer.render(this.scene, this.camera);
@@ -598,6 +605,7 @@ export class World {
   dispose() {
     this.effects?.dispose();
     this.scenery.dispose();
+    this.hidden.dispose();
     this.sky?.dispose();
     this.reflections?.dispose();
     for (const { place } of this.places) place.dispose();

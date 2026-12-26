@@ -6,6 +6,7 @@
  */
 import * as THREE from 'three/webgpu';
 import type { Seer } from './crowd';
+import type { Glance } from './hidden';
 import { endFor, FIRST_M, itemSize, levelFor, solid, BIG, type Ends, type Levels } from './farParts';
 
 /** the smallest cells are this big, and things too big for them go in bigger ones (m) */
@@ -17,11 +18,18 @@ const SPLIT_M = 560;
 /** detail is recorded for this much nearer than it is, and again once that's this much nearer than it need be */
 const NEARER = 0.85;
 const FARTHER = 1.6;
-/** once this many things have been recorded in a frame, the other cells wait for the next, unless you've been put somewhere else */
+/** once this many things have been recorded in a frame, the other cells wait for the next, unless you've been put somewhere else; big ones count for more */
 const AT_ONCE = 60;
+const BIG_ONE = 6000;
 /** the same goes for cells that come into view, as those by a lake do all at once in its reflection, but not for any this near (m) */
 const NEAR_M = 80;
 const ELSEWHERE_M = 15;
+/** what's hidden, or this near but not in view yet (m), is recorded too, so that it's ready once it shows: this many things a frame */
+const AHEAD = 6;
+const AHEAD_M = 500;
+/** what stands in the way of others: only what looks big, up to this far off (m), and the land, this many times as coarse as you see it */
+const BLOCKS_M = 1500;
+const COARSER = 4;
 /** in the thick of the haze only outlines are left, against the sky: things have to be this many times as big to be drawn there */
 const HAZY = 4;
 
@@ -53,6 +61,7 @@ interface Thing {
   count: number;
   scale: number;
   ball: THREE.Sphere;
+  box: THREE.Box3;
   lit: boolean;
   color: Part;
   /** its largest parts, drawn before anything else, only for how far off they are (farParts.ts), and what the water shows of it: both only once there's something to draw, which for most is never */
@@ -61,10 +70,12 @@ interface Thing {
   /** and what's in the wider pictures of the sun's shadows */
   mid?: Part;
   wide?: Part;
+  /** and what of it stands in the way of others (hidden.ts) */
+  blocks?: Part;
   can: Record<View, boolean>;
 }
-/** the same cell as the camera sees it, and the sun up close; what's drawn of it before anything else; as the water sees it; and as the sun does further off */
-const VIEWS = ['color', 'first', 'mirrored', 'mid', 'wide'] as const;
+/** the same cell as the camera sees it, and the sun up close; what's drawn of it before anything else; as the water sees it; as the sun does further off; and what of it hides others */
+const VIEWS = ['color', 'first', 'mirrored', 'mid', 'wide', 'blocks'] as const;
 type View = (typeof VIEWS)[number];
 /** what each who looks at it is shown */
 const SHOWN: Record<Seer, View> = { view: 'color', mirror: 'mirrored', sharp: 'color', mid: 'mid', wide: 'wide' };
@@ -73,6 +84,8 @@ const forEachView = <T>(make: (v: View) => T) => Object.fromEntries(VIEWS.map((v
 class Cell {
   readonly box = new THREE.Box3();
   readonly things: Thing[] = [];
+  /** how much work it is to record */
+  work = 0;
   readonly groups = forEachView(() => new THREE.BundleGroup());
   /** where the camera was when its detail was last looked at */
   at?: THREE.Vector3;
@@ -80,6 +93,9 @@ class Cell {
   readonly some = forEachView((v) => v === 'color');
   /** what each camera was last shown of it, and in which frame */
   readonly shown = new Map<THREE.Camera, { version: number; frame: number }>();
+  /** is it hidden, and by which glance (hidden.ts)? */
+  hidden = false;
+  judged = -1;
 }
 
 const drawable = (o: THREE.Object3D): o is THREE.Mesh => {
@@ -208,13 +224,16 @@ export class Scenery {
           count,
           scale: own.matrixWorld.getMaxScaleOnAxis(),
           ball,
+          box,
           lit: !!(mat as unknown as THREE.MeshBasicMaterial).isMeshBasicMaterial,
           color: { mesh, drawn: -1 },
-          can: { color: true, first: false, mirrored: mirrored && !mat.userData.water && ![own, ...above].some((o) => unmirrored.includes(o)), mid: shades, wide: shades },
+          can: { color: true, first: false, mirrored: mirrored && !mat.userData.water && ![own, ...above].some((o) => unmirrored.includes(o)), mid: shades, wide: shades, blocks: false },
         };
+        thing.can.blocks = !!thing.levels || (!!thing.ends && solid(own));
         thing.can.first = first && !!thing.ends && solid(own);
         cell.groups.color.add(thing.color.mesh);
         cell.things.push(thing);
+        cell.work += 1 + count / BIG_ONE;
         cell.box.union(box);
       }
     }
@@ -271,12 +290,14 @@ export class Scenery {
       for (const cell of this.cells.values()) cell.at = undefined;
     }
     this.coming = left;
+    // a cell that took more than there was for a frame has the next ones wait
+    this.ahead = Math.min(AHEAD, this.ahead + AHEAD);
     for (const cell of this.cells.values()) {
       const away = cell.box.distanceToPoint(from);
       // the further off, the less it matters how far exactly
       if (cell.at && cell.at.distanceTo(from) < 1 + away * 0.05) continue;
       if (left <= 0) break;
-      if (this.fit(cell, from, sizes)) left -= cell.things.length;
+      if (this.fit(cell, from, sizes)) left -= cell.work;
       (cell.at ??= new THREE.Vector3()).copy(from);
     }
   }
@@ -315,6 +336,7 @@ export class Scenery {
       set('color', (m) => upTo(m, least(view)));
       // up close, whatever is as big as it would have to be a few meters away
       set('first', (m) => (away < FIRST_M ? upTo(Math.max(m, 10), view.least * BIG) : 0));
+      set('blocks', (m) => (t.levels ? (seen ? levelFor(t.levels, m, view.least * COARSER) : 0) : away < BLOCKS_M ? upTo(Math.max(m, 10), view.least * BIG) : 0));
       if (mirror) set('mirrored', (m) => upTo(m, least(mirror)));
       // the sun is as far from everything, and what's too small for you to see needs no shadow either
       for (const v of ['mid', 'wide'] as const) if (this.shades[v]) set(v, (m) => Math.min(upTo(m, least(view)), upTo(1, this.shades[v])));
@@ -332,8 +354,9 @@ export class Scenery {
   /** One more copy of a thing, for what's drawn of it first or in the water. */
   private another(cell: Cell, t: Thing, which: View) {
     const { own } = t;
-    const mesh = which === 'first' ? copyOf(own, t.some, this.depths.find((d) => d.side === (own.material as THREE.Material).side), ['position']) : copyOf(own, t.some);
-    if (which === 'first') mesh.castShadow = false;
+    const bare = which === 'first' || which === 'blocks';
+    const mesh = bare ? copyOf(own, t.some, this.depths.find((d) => d.side === (own.material as THREE.Material).side), ['position']) : copyOf(own, t.some);
+    if (bare) mesh.castShadow = false;
     cell.groups[which].add(mesh);
     return (t[which] = { mesh, drawn: -1 });
   }
@@ -388,10 +411,48 @@ export class Scenery {
     if (!was) cell.shown.set(camera, (was = { version: -1, frame: -2 }));
     if (was.version !== version && was.frame < this.frame - 1) {
       if (this.coming <= 0 && cell.box.distanceToPoint(this.from) > NEAR_M) return false;
-      this.coming -= cell.things.length;
+      this.coming -= cell.work;
     }
     [was.version, was.frame] = [version, this.frame];
     return true;
+  }
+
+  /** What may stand in the way of others, for hidden.ts: `standing` says which of it is in view. */
+  readonly blocks = Object.assign(new THREE.Group(), { updateMatrixWorld: () => {} });
+  standing(camera: THREE.Camera) {
+    this.view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    this.frustum.setFromProjectionMatrix(this.view, camera.coordinateSystem);
+    this.blocks.children = [...this.busy.blocks].filter((c) => this.frustum.intersectsBox(c.box)).map((c) => c.groups.blocks);
+  }
+
+  /** What was last seen to be in the way, if anything is known, and which look that was. */
+  glance?: { glance: Glance; version: number };
+  /** how many more hidden things may be recorded in this frame */
+  private ahead = 0;
+  /** Is this cell hidden, and ready for when it no longer is? */
+  private passOver(cell: Cell, camera: THREE.Camera, { version }: { version: number }) {
+    const { glance } = this;
+    if (!glance) return false;
+    if (cell.judged !== glance.version) {
+      cell.judged = glance.version;
+      cell.hidden = glance.glance.hides(cell.box) || cell.things.every((t) => !t.color.mesh.visible || glance.glance.hides(t.box));
+    }
+    if (!cell.hidden) return false;
+    if (this.ahead <= 0 || cell.shown.get(camera)?.version === version) return true;
+    this.ahead -= cell.work;
+    return false;
+  }
+
+  /** The nearest cell that this camera has never been shown, as it hasn't been in view: round the next corner, most likely. */
+  private nearestNew(camera: THREE.Camera) {
+    let best: Cell | undefined;
+    let least = AHEAD_M;
+    for (const cell of this.busy.color) {
+      if (cell.shown.has(camera)) continue;
+      const away = cell.box.distanceToPoint(this.from);
+      if (away < least) [best, least] = [cell, away];
+    }
+    return best;
   }
 
   /** Before anything is drawn from a camera: leave out the cells it doesn't see. */
@@ -404,9 +465,18 @@ export class Scenery {
     // most have nothing in them that's big enough to be seen from here
     for (const cell of this.busy[which]) {
       const { box, groups, some } = cell;
-      if (!this.frustum.intersectsBox(box) || !this.admit(cell, camera, groups[which])) continue;
+      if (!this.frustum.intersectsBox(box) || (as === 'view' && this.passOver(cell, camera, groups.color)) || !this.admit(cell, camera, groups[which])) continue;
       if (as === 'view' && some.first) before.push(groups.first);
       seen.push(groups[which]);
+    }
+    if (as === 'view' && this.glance && this.ahead > 0 && this.coming >= AT_ONCE) {
+      const next = this.nearestNew(camera);
+      if (next) {
+        this.ahead -= next.work;
+        next.shown.set(camera, { version: next.groups.color.version, frame: -2 });
+        if (next.some.first) before.push(next.groups.first);
+        seen.push(next.groups.color);
+      }
     }
     // three.js looks through all there is for every picture, seen or not, so that's all it gets. What's drawn first goes before everything else
     this.group.children = [...before, ...seen];

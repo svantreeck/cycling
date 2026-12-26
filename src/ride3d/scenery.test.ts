@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { sizeOf } from './farParts';
+import type { Glance } from './hidden';
 import { Kit } from './kit';
 import { moves, Scenery } from './scenery';
 
@@ -190,6 +191,24 @@ describe('what comes into view', () => {
     // and it stays, when more of it is to be drawn
     from(10);
     expect(shown()).toBe(5);
+  });
+
+  it('is left out while it is hidden, once it has been recorded for when it shows, and what is round the corner is recorded too', () => {
+    const { scenery, from } = recorded(house(100, [5]), house(600, [5]), house(-300, [5]));
+    const behind = (x: number) => scenery.group.children.some((g) => g.children.some((m) => Math.abs((m as THREE.Mesh).matrixWorld.elements[12] - x) < 1));
+    const see = (x: number, hidden: number) => {
+      scenery.glance = { version: hidden, glance: { hides: (b: THREE.Box3) => b.min.x > hidden } as Glance };
+      look(x);
+      from(0);
+      scenery.seenBy(camera, 'view');
+      return [100, 600, -300].map(behind);
+    };
+    const seen = Array.from({ length: 4 }, () => see(1, 300));
+    // each was recorded once
+    expect([1, 2].map((i) => seen.filter((s) => s[i]).length)).toEqual([1, 1]);
+    expect(seen.at(-1)).toEqual([true, false, false]);
+    expect(see(1, 1000)).toEqual([true, true, false]);
+    expect(see(-1, 1000)).toEqual([false, false, true]);
   });
 
   it('is rehearsed on the way: one of each kind, as each camera sees it in turn', () => {
