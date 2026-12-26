@@ -31,7 +31,7 @@ export class Later {
   private done = false;
   private at = 0;
   /** the recorded scenery with something left out */
-  private lacking = new Set<{ version: number }>();
+  private lacking = new Set<Recorded>();
 
   /** `renderer` has been started. */
   constructor(renderer: THREE.WebGPURenderer) {
@@ -51,13 +51,10 @@ export class Later {
         });
       }
     };
-    const { _renderBundle: play } = inside;
-    inside._renderBundle = (bundle, ...a) => {
-      play.call(inside, bundle, ...a);
-      const data = inside.backend.get(inside._bundles.get(bundle.bundleGroup, bundle.camera, inside._currentRenderContext)) as { version: number };
+    inside.recorded = (data, version) => {
       // three.js would record it again for every picture until it's all there
       if (data.version !== -1) return;
-      data.version = bundle.bundleGroup.version;
+      data.version = version;
       this.lacking.add(data);
     };
   }
@@ -81,6 +78,7 @@ export class Later {
 export async function start(renderer: THREE.WebGPURenderer) {
   await renderer.init();
   tellSent(renderer);
+  sendTogether(renderer);
 }
 
 /** Have three.js say when the graphics card has been given an attribute, as its older renderer did: see `slim`. */
@@ -93,6 +91,24 @@ function tellSent(renderer: THREE.WebGPURenderer) {
   };
 }
 
+interface Uniforms {
+  buffer: Float32Array;
+  updateRanges: { start: number; count: number }[];
+}
+/** Send what has changed of a shader's numbers at once: three.js sends each by itself, up to twenty times for a single shader. */
+function sendTogether(renderer: THREE.WebGPURenderer) {
+  const backend = renderer.backend as unknown as { isWebGPUBackend?: boolean; device: GPUDevice; get(o: object): { buffer: GPUBuffer }; updateBinding(b: Uniforms): void };
+  if (!backend.isWebGPUBackend) return;
+  const { updateBinding } = backend;
+  backend.updateBinding = function (b) {
+    const { buffer, updateRanges: changed } = b;
+    if (changed.length < 2 || !ArrayBuffer.isView(buffer)) return updateBinding.call(this, b);
+    // they're in order
+    const [{ start }, last] = [changed[0], changed[changed.length - 1]];
+    this.device.queue.writeBuffer(this.get(b).buffer, start * buffer.BYTES_PER_ELEMENT, buffer as Float32Array<ArrayBuffer>, start, last.start + last.count - start);
+  };
+}
+
 interface Pass {
   renderBundles: GPURenderBundle[];
   currentPass: GPURenderPassEncoder;
@@ -102,6 +118,10 @@ interface Drawn {
   camera: THREE.Camera;
   getNodeBuilderState(): object;
 }
+interface Recorded {
+  version: number;
+  renderObjects: Drawn[];
+}
 interface Bundle {
   bundleGroup: THREE.BundleGroup;
   camera: THREE.Camera;
@@ -110,32 +130,55 @@ interface Bundle {
 interface Inside {
   _renderBundles(...a: unknown[]): void;
   _renderBundle(b: Bundle, ...a: unknown[]): void;
+  /** ours: some scenery was just recorded, at this version of it */
+  recorded?(data: Recorded, version: number): void;
   _bundleNeedsUpdate(g: THREE.BundleGroup, data: object): boolean;
   _bundles: { get(g: THREE.BundleGroup, camera: THREE.Camera, context: object): object };
   _currentRenderContext: object;
   _pipelines: { updateForRender(o: { object: THREE.Object3D }): void; getForRender(o: { object: THREE.Object3D }, making?: Promise<void>[]): void };
-  backend: { get(o: object): object; isWebGPUBackend?: boolean };
+  backend: { get(o: object): object; addBundle(context: object, bundle: object): void; isWebGPUBackend?: boolean };
 }
 
 /** Three things about how three.js plays back recorded scenery (scenery.ts), as of 0.188. */
 function playBundles(renderer: THREE.WebGPURenderer) {
   const inside = renderer as unknown as Inside;
   const { _renderBundle: play, _renderBundles: playAll } = inside;
+  /** the shaders asked about so far for this picture */
+  let asked = new Set<object>();
   inside._renderBundle = function (bundle, ...a) {
-    const data = this.backend.get(this._bundles.get(bundle.bundleGroup, bundle.camera, this._currentRenderContext)) as { renderObjects: Drawn[] };
-    const fresh = this._bundleNeedsUpdate(bundle.bundleGroup, data);
-    // the pictures of the sun's shadows share what it keeps about each thing, which says it was last drawn from the other's camera
-    if (!fresh) for (const o of data.renderObjects) o.camera = bundle.camera;
-    play.call(this, bundle, ...a);
-    if (!fresh) return;
+    const { bundleGroup, camera } = bundle;
+    const recording = this._bundles.get(bundleGroup, camera, this._currentRenderContext);
+    const data = this.backend.get(recording) as Recorded;
+    if (this._bundleNeedsUpdate(bundleGroup, data)) {
+      play.call(this, bundle, ...a);
+      const seen = new Set<object>();
+      data.renderObjects = data.renderObjects.filter((o) => !seen.has(o.getNodeBuilderState()) && seen.add(o.getNodeBuilderState()));
+      return this.recorded?.(data, bundleGroup.version);
+    }
     // it asks everything in there whether it has changed. Nothing has, but for what's the same for all that share a
-    // shader (see `shared` in tsl.ts), so one of each will do
-    const seen = new Set<object>();
-    data.renderObjects = data.renderObjects.filter((o) => !seen.has(o.getNodeBuilderState()) && seen.add(o.getNodeBuilderState()));
+    // shader (see `shared` in tsl.ts), so one of each will do, for all the scenery in the picture
+    const all = data.renderObjects;
+    let some: Drawn[] | undefined;
+    for (const o of all) {
+      const shader = o.getNodeBuilderState();
+      if (asked.has(shader)) continue;
+      asked.add(shader);
+      // the pictures of the sun's shadows share what it keeps about each thing, which says it was last drawn from the other's camera
+      o.camera = camera;
+      (some ??= []).push(o);
+    }
+    if (!some) return this.backend.addBundle(this._currentRenderContext, recording);
+    data.renderObjects = some;
+    play.call(this, bundle, ...a);
+    data.renderObjects = all;
   };
   // It puts them at the end of a picture, so what's see-through would be painted over: play them straight away
   inside._renderBundles = function (...a) {
+    // drawing one picture may take another, such as of the shadows
+    const others = asked;
+    asked = new Set();
     playAll.apply(this, a);
+    asked = others;
     if (!this.backend.isWebGPUBackend) return;
     const pass = this.backend.get(this._currentRenderContext) as Pass;
     pass.currentPass.executeBundles(pass.renderBundles);

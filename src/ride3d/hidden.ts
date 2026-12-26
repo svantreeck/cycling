@@ -23,6 +23,10 @@ const BEHIND_M = 0.5;
 /** once you've moved or turned more than this since, it says nothing (m, and the cosine) */
 const STALE_M = 4;
 const STALE_COS = Math.cos((12 * Math.PI) / 180);
+/** it looks again once you've moved or turned this much, or after so many frames, as what's in the way may still have been on its way (m, and the cosine) */
+const AGAIN_M = 0.3;
+const AGAIN_COS = Math.cos((0.5 * Math.PI) / 180);
+const AGAIN_FRAMES = 20;
 /** land this little above the water still counts as water (m) */
 const SHORE_M = 0.4;
 /** distances are kept as 16 bits of their logarithm, up to 2 to the power of this */
@@ -110,6 +114,7 @@ export class Hidden {
   private from = new THREE.Vector3();
   private ahead = new THREE.Vector3();
   private last?: Glance;
+  private frames = Infinity;
   /** goes up with every new glance */
   version = 0;
 
@@ -148,6 +153,10 @@ export class Hidden {
   /** Before a frame, once the camera is in place: look again, unless the last look isn't back yet. `level` is how high water lies. */
   look(renderer: THREE.WebGPURenderer, camera: THREE.PerspectiveCamera, level: number | null) {
     if (this.waiting || this.gone) return;
+    const from = new THREE.Vector3().setFromMatrixPosition(camera.matrixWorld);
+    const ahead = camera.getWorldDirection(new THREE.Vector3());
+    if (this.frames++ < AGAIN_FRAMES && from.distanceTo(this.from) < AGAIN_M && ahead.dot(this.ahead) > AGAIN_COS) return;
+    this.frames = 0;
     const { picture, small, told, camera: wider } = this;
     const [w, h] = [WIDE, Math.max(1, Math.round(WIDE / camera.aspect))];
     if (small.width !== w || small.height !== h) {
@@ -172,8 +181,6 @@ export class Hidden {
     told.eye.value = m[13];
     told.level.value = level ?? -1e6;
     const view = new THREE.Matrix4().multiplyMatrices(wider.projectionMatrix, wider.matrixWorldInverse);
-    const from = new THREE.Vector3().setFromMatrixPosition(camera.matrixWorld);
-    const ahead = camera.getWorldDirection(new THREE.Vector3());
 
     const was = renderer.getRenderTarget();
     renderer.setRenderTarget(picture);

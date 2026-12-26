@@ -170,7 +170,7 @@ export class World {
     this.scene.matrixWorldAutoUpdate = false;
     const t = (this.look = LOOK[this.home][opts.theme]);
     const effects = opts.quality === 'ultra' ? t.effects : undefined;
-    // the pixels of an iPad or iPhone are too small to need it, and it takes about half of all graphics memory
+    // the pixels of an iPad or iPhone are too small to need it, and on an iPad it takes about 150 MB
     this.smooth = !low && !isIOS();
     // effects smooth the edges themselves; the page doing it as well would take several times its memory
     this.renderer = makeRenderer({ canvas, antialias: this.smooth && !effects, powerPreference: 'high-performance', forceWebGL: opts.oldGraphics });
