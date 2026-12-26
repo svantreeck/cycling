@@ -170,6 +170,8 @@ interface Bed {
   piece: number;
   /** nothing of it shows until it's all there */
   done: boolean;
+  /** does anything grow there? In a town nothing does */
+  some?: boolean;
 }
 
 /** All there is of one kind, near the camera: `MOST` for each bed, those not in use with no size. */
@@ -195,7 +197,7 @@ class Growth {
     this.counted();
   }
   counted() {
-    this.mesh.count = this.beds.reduce((n, b, i) => (b?.done ? i + 1 : n), 0) * this.most;
+    this.mesh.count = this.beds.reduce((n, b, i) => (b?.done && b.some ? i + 1 : n), 0) * this.most;
     this.mesh.visible = this.mesh.count > 0;
   }
   clear(bed: number) {
@@ -274,9 +276,9 @@ export class Meadow {
         const free = Array.from({ length: room }, (_, b) => b).find((b) => !beds[b]);
         if (free === undefined) break;
         for (const k of kinds) this.growth[k].beds[free] = { piece: i, done: false };
-        yield* low ? this.strew(i, free) : this.plant(i, free);
+        const grown: Partial<Record<Kind, number>> = yield* low ? this.strew(i, free) : this.plant(i, free);
         for (const k of kinds) {
-          this.growth[k].beds[free]!.done = true;
+          Object.assign(this.growth[k].beds[free]!, { done: true, some: !!grown[k] });
           this.growth[k].sow(free);
         }
         yield;
@@ -313,6 +315,7 @@ export class Meadow {
         flowers.mesh.setColorAt(nf++, kind);
       }
     }
+    return { grass: ng - bed * MOST.grass, flowers: nf - bed * MOST.flowers };
   }
 
   private *strew(i: number, bed: number) {
@@ -341,6 +344,7 @@ export class Meadow {
       const [size, dim, luck] = [0.5 + lie() ** 2 * 1.5, 0.78 + lie() * 0.35, lie()];
       if (p && luck > snowiness(climbed?.(p.y) ?? 0) * 0.9) set(pebbles.mesh, np++, p, size, flora.stone, dim);
     }
+    return { leaves: nl - bed * MOST.leaves, pebbles: np - bed * MOST.pebbles };
   }
 }
 
