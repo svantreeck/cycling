@@ -2,11 +2,17 @@
  * graphics-test.html: what each part of the picture takes this device's graphics card, in town and by the lake. It's on
  * the site, though nothing links to it, as a phone or a tablet only has WebGPU for pages from the web.
  *
- * Frames are handed over as fast as they're drawn, not one for each refresh of the screen, and one part is left out at a time.
+ * Frames are handed over as fast as they're drawn, not one for each refresh of the screen, and one part is left out at a time. A device
+ * speeds up and slows down by itself, so each part is compared with everything just before and just after it, in two rounds.
+ * Smoothing the edges is made in from the start, so that takes another world. The page loads again for it, with what it has
+ * found so far kept aside: an iPad stalled with a second world right after the first.
  */
 import '../fastArrays';
+import type { Mesh } from 'three/webgpu';
 import { defaultCosmetics, lookOf } from '../game/look';
 import { routeOf } from '../game/world/trip';
+import { compilerOff } from '../compiler';
+import type { Seer } from './crowd';
 import { World } from './world';
 
 const SPOTS = [
@@ -14,12 +20,39 @@ const SPOTS = [
   { name: 'Jadewater', d: 4500 },
 ];
 /** frames to draw before timing, once everything is there, and to time */
-const SETTLE = 12;
-const TIMED = 36;
+const SETTLE = 8;
+const TIMED = 24;
+const ROUNDS = 2;
 /** but no longer than this for each part (ms) */
 const PATIENCE_MS = 5000;
+/** a frame that takes this long isn't coming (ms) */
+const STALLED_MS = 20_000;
+/** what's kept for after loading again */
+const KEPT = 'cyclingquest.graphicsTest';
+/** for each spot, what a frame took with everything each time (ms), and what it saved to leave each part out, each round */
+interface Found {
+  all: number[][];
+  js: number[];
+  saved: { name: string; ms: number[][] }[];
+}
+interface Kept extends Found {
+  mb: number;
+  compiler: string;
+}
+const kept = JSON.parse(sessionStorage.getItem(KEPT) ?? 'null') as Kept | null;
+sessionStorage.removeItem(KEPT);
 
 type Drawn = { draw(...a: never[]): unknown };
+interface Part {
+  mesh: Mesh;
+  drawn: number;
+}
+type View = 'color' | 'first' | 'mirrored' | 'mid' | 'wide';
+interface Cell {
+  at?: unknown;
+  things: ({ own: Mesh; levels?: unknown } & Partial<Record<View, Part>>)[];
+  groups: Record<View, { visible: boolean; needsUpdate: boolean; isBundleGroup: boolean }>;
+}
 /** what the world keeps to itself */
 interface Inside {
   effects?: { shade?: Drawn; glow?: Drawn };
@@ -30,26 +63,24 @@ interface Inside {
   forest: { group: { visible: boolean } };
   crowd: { group: { visible: boolean } };
   places: { place: { meadow?: { group: { visible: boolean } } } }[];
+  scenery: { cells: Map<string, Cell>; from: { set(x: number, y: number, z: number): void } };
 }
 
 const out = document.getElementById('out')!;
 const say = (text: string) => (out.innerHTML = `<p>${text}</p>`);
 
-/** The world on a canvas of its own. */
-async function build(rough: boolean, tell: (doing: string) => void) {
-  const canvas = document.createElement('canvas');
-  document.body.prepend(canvas);
-  const world = new World(canvas, routeOf({ routeId: 'world', trip: { start: 'town', switched: [] } }), { theme: 'dusk', camera: 'flow', look: lookOf(defaultCosmetics(), 14), quality: 'ultra', rough });
-  world.resize(innerWidth, innerHeight);
-  await world.load((share, doing) => tell(`${doing}… ${Math.round(share * 100)}%`), () => false);
-  return { world, canvas };
-}
-
 async function run() {
-  const first = await build(false, say);
-  let { world } = first;
+  const canvas = document.getElementById('c') as HTMLCanvasElement;
+  const world = new World(canvas, routeOf({ routeId: 'world', trip: { start: 'town', switched: [] } }), { theme: 'dusk', camera: 'flow', look: lookOf(defaultCosmetics(), 14), quality: 'ultra', rough: !!kept });
+  /** rejects once there's no going on */
+  let stop!: (why: Error) => void;
+  const stopped = new Promise<never>((_, no) => (stop = no));
+  stopped.catch(() => {});
+  world.renderer.onDeviceLost = ({ message, reason }) => stop(new Error(`the graphics card was lost (${[reason, message].filter(Boolean).join(': ')})`));
+  // Safari takes its time to free a page's graphics memory, and loading it again takes as much a second time: an iPad ran out
+  addEventListener('pagehide', () => (world.renderer.backend as unknown as { device?: { destroy(): void } }).device?.destroy());
+  world.resize(innerWidth, innerHeight);
   const w = world as unknown as Inside;
-  if (!world.drawn()) return say('This browser has no WebGPU, so there is nothing to time.');
 
   /** leave a step out, and what it last made in place; returns how to put it back */
   const skip = (o: Drawn | undefined) => {
@@ -67,43 +98,114 @@ async function run() {
     world.setDetail({ ...world.detail, share: s });
     return () => world.setDetail({ ...world.detail, share: 1 });
   };
+  const { scenery } = world;
+  // there are none until it has loaded
+  const cells = () => [...w.scenery.cells.values()];
+  /** look at how much of everything to draw all over again, and all at once */
+  const refit = () => {
+    for (const c of cells()) c.at = undefined;
+    w.scenery.from.set(Infinity, 0, 0);
+  };
+  /** Leave out what looks smaller than so many times as much as usual. */
+  const coarse = (times: number) => {
+    const { update } = scenery;
+    scenery.update = (from, sizes) => update.call(scenery, from, { ...sizes, view: { least: sizes.view.least * times, lit: sizes.view.lit * times } });
+    refit();
+    return () => {
+      delete (scenery as Partial<typeof scenery>).update;
+      refit();
+    };
+  };
+  /** Leave the ground out, or all but the ground. */
+  const only = (ground: boolean) => {
+    const were = cells().flatMap((c) => c.things).filter((t) => !!t.levels !== ground).map((t) => t.own).filter((o) => o.visible);
+    for (const o of were) o.visible = false;
+    refit();
+    return () => {
+      for (const o of were) o.visible = true;
+      refit();
+    };
+  };
+  /** Leave buildings and land out of what some cameras see. */
+  const unseen = (...by: Seer[]) => {
+    const { seenBy } = scenery;
+    scenery.seenBy = (camera, as) => {
+      seenBy.call(scenery, camera, as);
+      if (by.includes(as)) scenery.group.children = [];
+    };
+    return () => void delete (scenery as Partial<typeof scenery>).seenBy;
+  };
+  /** As many things to draw as ever, but a single triangle of each. */
+  const slivers = () => {
+    scenery.update = () => {};
+    for (const c of cells()) {
+      for (const t of c.things) for (const v of ['color', 'first', 'mirrored', 'mid', 'wide'] as const) if (t[v]) {
+        t[v].mesh.geometry.setDrawRange(0, 3);
+        t[v].drawn = -1;
+      }
+    }
+    scenery.again();
+    return () => {
+      delete (scenery as Partial<typeof scenery>).update;
+      refit();
+    };
+  };
+  /** Tell the graphics card each step every time, instead of having them recorded. */
+  const unrecorded = () => {
+    const groups = cells().flatMap((c) => Object.values(c.groups));
+    for (const g of groups) g.isBundleGroup = false;
+    return () => {
+      for (const g of groups) g.isBundleGroup = true;
+      scenery.again();
+    };
+  };
   const PARTS: [string, () => () => void][] = [
-    ['everything', () => () => {}],
-    ['clouds', () => skip(w.sky)],
-    ['shadows of clouds', () => skip(w.sky.shadow)],
-    ['land in the water', () => {
-      const back = skip(w.reflections);
-      if (w.reflections) w.reflections.uniforms.mirrored.value = 0;
-      return back;
-    }],
+    ['buildings and land', () => hide([scenery.group])],
+    ['only the land', () => only(false)],
+    ['only the buildings', () => only(true)],
+    ['both, in the picture itself', () => unseen('view')],
+    ['both, in the shadows', () => unseen('sharp', 'mid', 'wide')],
+    ['both, in the water', () => unseen('mirror')],
+    ['all but one triangle of each thing', slivers],
+    ['details under 3 pixels', () => coarse(3)],
+    ['recording the steps', unrecorded],
+    ['the pass for depth first', () => hide(cells().map((c) => c.groups.first))],
     ['shadows', () => ((w.shadow.autoUpdate = false), () => void (w.shadow.autoUpdate = true))],
     ['soft shade', () => skip(w.effects?.shade)],
-    ['glow', () => skip(w.effects?.glow)],
-    ['trees', () => hide([w.forest.group])],
-    ['grass', () => hide(w.places.map(({ place }) => place.meadow?.group))],
-    ['people', () => hide([w.crowd.group])],
-    ['buildings and land', () => hide([world.scenery.group])],
+    ['clouds', () => skip(w.sky)],
+    ['trees, grass and people', () => hide([w.forest.group, w.crowd.group, ...w.places.map(({ place }) => place.meadow?.group)])],
     ['a third of the pixels each way', () => share(0.67)],
-    ['everything, again', () => () => {}],
   ];
-  const results = [...PARTS.map(([name], i) => ({ name: i === 0 || i === PARTS.length - 1 ? name : `without ${name}`, ms: [] as number[] })), { name: 'without 4x smoothing', ms: [] as number[] }];
+  const found: Found = kept ?? { all: SPOTS.map(() => []), js: [], saved: PARTS.map(([name]) => ({ name, ms: SPOTS.map(() => []) })) };
+  const mean = (a: number[]) => a.reduce((x, y) => x + y, 0) / a.length;
+  const middle = (a: number[]) => [...a].sort((x, y) => x - y)[a.length >> 1];
 
+  let compiler = kept?.compiler ?? '';
   let memory = '';
   const show = (doing: string) => {
     const { width, height } = world.renderer.domElement;
-    const cell = (i: number, k: number) => {
-      const [ms, all] = [results[i].ms[k], results[0].ms[k]];
-      if (ms === undefined) return '<td></td><td></td>';
-      const plain = i === 0 || i === PARTS.length - 1;
-      return `<td>${ms.toFixed(1)}</td><td>${plain ? '' : (all - ms).toFixed(1)}</td>`;
-    };
-    out.innerHTML = `<p>${doing}</p><table><tr><th>ms a frame</th>${SPOTS.map((s) => `<th>${s.name}</th><th>saves</th>`).join('')}</tr>${results.map(({ name }, i) => `<tr><td>${name}</td>${SPOTS.map((_, k) => cell(i, k)).join('')}</tr>`).join('')}</table><p style="margin:8px 0 0">${width} × ${height} ${memory && `· ${memory}`}</p>`;
+    const { all, js, saved } = found;
+    const row = (name: string, cells: string[]) => `<tr><td>${name}</td>${cells.map((c) => `<td>${c}</td>`).join('')}</tr>`;
+    const about = (a: number[]) => (a.length ? `${mean(a).toFixed(1)}${a.length > 1 ? ` ± ${((Math.max(...a) - Math.min(...a)) / 2).toFixed(1)}` : ''}` : '');
+    out.innerHTML = `<p>${doing}</p><table><tr><th></th>${SPOTS.map((s) => `<th>${s.name}</th>`).join('')}</tr>
+      ${row('a frame takes (ms)', all.map(about))}${row('of which our own code', js.map((x) => x.toFixed(1)))}${row('saved by leaving out:', [])}
+      ${saved.map(({ name, ms }) => row(name, ms.map(about))).join('')}</table>
+      <p style="margin:8px 0 0">${[`${width} × ${height}`, compiler, memory].filter(Boolean).join(' · ')}</p>`;
   };
 
-  const frame = (d: number) => {
+  await Promise.race([stopped, world.load((share, doing) => show(`${kept ? 'Last part, without smoothing: ' : ''}${doing}… ${Math.round(share * 100)}%`), () => false)]);
+  if (!world.drawn()) return say('This browser has no WebGPU, so there is nothing to time.');
+
+  const frame = async (d: number) => {
+    const began = performance.now();
     world.frame(1 / 60, { d, v: 8, cadence: 88, powerFrac: 0.8, target: null, grades: [], guide: [] });
-    return world.drawn();
+    own.push(performance.now() - began);
+    let late = 0;
+    const stalled = new Promise<never>((_, no) => (late = window.setTimeout(() => no(new Error('the graphics card stopped answering')), STALLED_MS)));
+    await Promise.race([world.drawn(), stopped, stalled]).finally(() => clearTimeout(late));
   };
+  /** what our own code took for each (ms) */
+  let own: number[] = [];
   /** How long a frame takes at `d` (ms), with the next always ready, so that the graphics card never has to wait. */
   const time = async (d: number) => {
     const began = performance.now();
@@ -124,32 +226,58 @@ async function run() {
 
   /** Get there, and let everything that comes into view get ready. */
   const go = async ({ name, d }: (typeof SPOTS)[number]) => {
-    show(`Going to ${name}…`);
-    for (let i = 0; i < 90; i++) await frame(d);
-  };
-  for (const [k, spot] of SPOTS.entries()) {
-    const { name, d } = spot;
-    await go(spot);
-    for (const [i, [part, leaveOut]] of PARTS.entries()) {
-      show(`${name}: ${i ? 'without ' : ''}${part}… Please leave the screen on.`);
-      await new Promise(requestAnimationFrame);
-      const back = leaveOut();
-      results[i].ms[k] = await time(d);
-      back();
+    for (let i = 0; i < 90; i++) {
+      if (i % 10 === 0) {
+        show(`${kept ? 'Last part, without smoothing: g' : 'G'}oing to ${name}… ${Math.round((i / 90) * 100)}%`);
+        await new Promise(requestAnimationFrame);
+      }
+      await frame(d);
     }
+  };
+  if (!kept) {
+    compiler = (await compilerOff()) ? 'JavaScript compiler OFF (an ad blocker?)' : 'JavaScript compiler on';
+    for (const [k, spot] of SPOTS.entries()) {
+      const { name, d } = spot;
+      await go(spot);
+      const everything = async () => {
+        const ms = await time(d);
+        found.all[k].push(ms);
+        return ms;
+      };
+      own = [];
+      let before = await everything();
+      found.js[k] = middle(own);
+      for (let round = 1; round <= ROUNDS; round++)
+        for (const [i, [part, leaveOut]] of PARTS.entries()) {
+          show(`${name}, round ${round} of ${ROUNDS}: without ${part}… Please leave the screen on.`);
+          await new Promise(requestAnimationFrame);
+          const back = leaveOut();
+          const without = await time(d);
+          back();
+          const after = await everything();
+          found.saved[i].ms[k].push((before + after) / 2 - without);
+          before = after;
+        }
+    }
+    sessionStorage.setItem(KEPT, JSON.stringify({ ...found, mb: world.graphicsMB, compiler } satisfies Kept));
+    show('Loading again for the last part…');
+    return location.reload();
   }
-  const { graphicsMB } = world;
-  // that's made in from the start, so it takes another world
-  world.dispose();
-  first.canvas.remove();
-  ({ world } = await build(true, (doing) => show(`Once more without smoothing: ${doing}`)));
+  // there's nothing to compare it with at the same moment, so it's the least sure
+  const smoothing = { name: '4x smoothing (roughly)', ms: SPOTS.map(() => [] as number[]) };
+  found.saved.push(smoothing);
   for (const [k, spot] of SPOTS.entries()) {
     await go(spot);
-    results.at(-1)!.ms[k] = await time(spot.d);
+    for (let i = 0; i < 3; i++) smoothing.ms[k].push(mean(found.all[k]) - (await time(spot.d)));
   }
-  memory = `${graphicsMB} MB, without smoothing ${world.graphicsMB} MB`;
+  memory = `${kept.mb} MB, without smoothing ${world.graphicsMB} MB`;
   show('Done: a screenshot of this is all that is needed.');
   document.title = 'Done';
 }
 
-run().catch((e) => say(`It stopped: ${e instanceof Error ? e.message : String(e)}`));
+// what it has found so far stays on the page
+run().catch((e) => {
+  const why = document.createElement('p');
+  why.textContent = `It stopped: ${e instanceof Error ? e.message : String(e)}. A screenshot of this still helps.`;
+  out.prepend(why);
+});
