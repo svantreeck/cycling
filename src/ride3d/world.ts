@@ -514,7 +514,7 @@ export class World {
     this.crowd.update(pixel, { sharp: shades.sharp?.reach, mid: shades.mid?.reach, wide: shades.wide?.reach });
     this.ghostUpdate(dt, s);
     const pacing = this.pacerUpdate(dt, s);
-    this.wind.update(this.time);
+    this.wind.update(this.time, this.camera.position);
     const smallest = (px: number) => ({ least: px * LEAVE_OUT_PX[this.detail.quality], lit: pixel * LEAVE_OUT_PX[this.detail.quality] });
     // what's recorded holds on to the picture the water had
     if (this.reflections?.fit(this.renderer)) this.scenery.again();

@@ -331,19 +331,24 @@ function birchTrunk(full: boolean) {
 
 /** the culms of a clump: which way each leans, how far out it stands and how far its top is, and how tall it is, out of 1 */
 const CULMS = Array.from({ length: 6 }, (_, i) => ({ a: i * 2.4 + noise(i + 3), foot: 0.018 + i * 0.011, top: 0.03 + i * 0.022, tall: 1 - noise(i + 7) * 0.22 }));
-/** the clump's stems, jointed when `full`: they go up into the leaves. `every` one of them, or only some */
-function culms(full: boolean, every = full ? 1 : 2) {
+type Clump = 'full' | 'between' | 'simple';
+/** the clump's stems, which go up into the leaves: jointed up close, and only some of them from afar */
+function culms(as: Clump) {
   const s = new Shape();
   for (const [i, { a, foot, top, tall }] of CULMS.entries()) {
-    if (i % every) continue;
+    if (as === 'simple' && i % 2) continue;
     const at = (u: number): Vec => [Math.cos(a) * (foot + (top - foot) * u * u), u * tall, Math.sin(a) * (foot + (top - foot) * u * u)];
     const green: Vec = i % 3 ? [0.25, 0.42, 0.09] : [0.46, 0.48, 0.12];
-    const n = full ? 6 : 1;
+    const n = as === 'simple' ? 1 : 6;
     for (let j = 0; j < n; j++) {
       const [u, v] = [j / n, (j + 1) / n];
-      const joint = full ? u + (v - u) * 0.93 : v;
-      s.tube(at(u), 0.0095 - u * 0.003, at(joint), 0.0095 - v * 0.003, full ? 4 : 3, green);
-      if (full) s.tube(at(joint), 0.0115 - v * 0.003, at(v), 0.0115 - v * 0.003, 4, [0.5, 0.52, 0.28]);
+      if (as !== 'full') {
+        s.tube(at(u), 0.0095 - u * 0.003, at(v), 0.0095 - v * 0.003, as === 'between' ? 4 : 3, green);
+        continue;
+      }
+      const joint = u + (v - u) * 0.93;
+      s.tube(at(u), 0.0095 - u * 0.003, at(joint), 0.0095 - v * 0.003, 4, green);
+      s.tube(at(joint), 0.0115 - v * 0.003, at(v), 0.0115 - v * 0.003, 4, [0.5, 0.52, 0.28]);
     }
   }
   return s.geometry();
@@ -353,27 +358,35 @@ const PLUMES = CULMS.map(({ a, tall }, i) => {
   const out = 0.1 + i * 0.09;
   return { x: Math.cos(a) * out, z: Math.sin(a) * out, a, from: 0.04 + noise(i) * 0.14, to: 1.02 * tall - 0.02 };
 });
-/** its leaves up close: sprays of long pointed ones, drooping from every joint, round a plume. `plain`: half as many, flat and wider */
-function sprays(plain = false) {
+/**
+ * Its leaves up close: sprays of long pointed ones, drooping from every joint, round a plume. `between` is for further off:
+ * half as many, wider, a triangle each. `folded` has as many triangles as `full`, each where it has to be for the whole to
+ * look like `between`: one turns into the other as you come nearer (Wind.unfolding), so you don't see them swap.
+ */
+function sprays(as: 'full' | 'folded' | 'between') {
   const s = new Shape();
   PLUMES.forEach(({ x, z, a, from, to }, i) => {
-    plume(s, i, plain ? 4 : 5, plain ? 0.5 : 0.42);
+    plume(s, i, 5, 0.42);
     const n = 5;
     for (let j = 0; j < n; j++) {
       const u = j / (n - 1);
       const [y, reach] = [from + (to - from) * u, 0.5 * (1 - u * 0.4)];
-      for (let l = plain ? j % 2 : 0; l < 6; l += plain ? 2 : 1) {
+      for (let l = 0; l < 6; l++) {
+        const stays = l % 2 === j % 2;
+        if (as === 'between' && !stays) continue;
         const turn = a + l * 1.05 + j * 0.7 + noise(i * 40 + j * 7 + l) * 0.6;
         const [c, d] = [Math.cos(turn), Math.sin(turn)];
         const far = reach * (0.75 + noise(i * 13 + j + l * 5) * 0.5);
-        const [root, tip]: Vec[] = [[x, y + 0.05, z], [x + c * far, y - 0.05 - noise(l + j) * 0.05, z + d * far]];
         const mid = (g: number, up: number): Vec => [x + c * far * 0.5 - d * g, y + up, z + d * far * 0.5 + c * g];
-        const [p, q] = [mid(0.06, 0.06), mid(-0.06, 0.06)];
+        const wide = as === 'full' ? 0.06 : 0.11;
+        let [root, tip, p, q]: Vec[] = [[x, y + 0.05, z], [x + c * far, y - 0.05 - noise(l + j) * 0.05, z + d * far], mid(wide, 0.06), mid(-wide, 0.06)];
+        if (as === 'folded') [root, tip, p, q] = stays ? [mid(0, 0.06), tip, p, q] : [root, root, root, root];
         const [dark, light] = [0.6 + 0.3 * u, 0.85 + 0.35 * u];
-        if (plain) {
-          const [v, w] = [mid(0.11, 0.06), mid(-0.11, 0.06)];
-          s.tri(root, v, tip, dark, light, light);
-          s.tri(root, tip, w, dark, light, light);
+        if (as === 'between') {
+          // as light as the two on each side are together
+          const [top, under] = [(dark + light) / 2, dark * 0.9];
+          s.tri(q, p, tip, top, top, light);
+          s.tri(p, q, tip, under, under, dark);
           continue;
         }
         s.tri(root, p, tip, dark, light, light);
@@ -417,7 +430,7 @@ const SHAPES: Record<TreeKind, (full: boolean) => { crowns: THREE.BufferGeometry
   spruce: (full) => ({ crowns: [conifer(5, full ? 5 : 3, 5, full)], trunk: trunk(full, 0) }),
   broadleaf: (full) => ({ crowns: BROAD.map((blobs, i) => (full ? leafy(11 + i, blobs) : leafySkin(blobs, 0.05))), trunk: trunk(full, 3) }),
   birch: (full) => ({ crowns: [full ? leafy(21, SLIM) : leafySkin(SLIM, 0.32)], trunk: birchTrunk(full) }),
-  bamboo: (full) => ({ crowns: [full ? sprays() : plumes(4)], trunk: culms(full) }),
+  bamboo: (full) => ({ crowns: [full ? sprays('full') : plumes(4)], trunk: culms(full ? 'full' : 'simple') }),
 };
 
 /** the pictures are laid out for a tree this tall (m) */
@@ -448,6 +461,8 @@ const FAR_SHAPES: Record<TreeKind, () => THREE.BufferGeometry[]> = {
 export const FULL_M = 245;
 /** and nearer than this if there's one in between (m) */
 export const NEAR_M = 90;
+/** by then, or a step later, it looks the same as that: it has its full shape from the first on (m) */
+const UNFOLDS_M = [50, 85] as const;
 /** the same on low graphics, which has no shadows to cover for */
 export const FULL_LOW_M = 90;
 /** trees farther off than this are the simplest (m) */
@@ -580,13 +595,14 @@ export class Forest {
       const mine = specs.filter((s) => s.kind === kind);
       if (!mine.length) continue;
       const [full, simple, far] = [dressed(kind), SHAPES[kind](false), FAR_SHAPES[kind]()];
-      const between = kind === 'bamboo' && !low ? clothed(kind, { crowns: [sprays(true)], trunk: culms(false, 1) }) : undefined;
+      const between = kind === 'bamboo' && !low ? clothed(kind, { crowns: [sprays('between')], trunk: culms('between') }) : undefined;
+      if (between) full.crowns[0].setAttribute('folded', sprays('folded').getAttribute('position'));
       const bark = kind === 'bamboo' ? mat : barked;
       const n = full.crowns.length;
       const shapes = full.crowns.map((crown, i) => {
         const room = Math.ceil((mine.length - i) / n);
-        const clad = isEvergreen(kind) ? needles : leaves;
-        const shape = { full: new Stand(crown, full.trunk, clad, bark, room), ...(between && { between: new Stand(between.crowns[i], between.trunk, clad, bark, room) }), simple: new Stand(simple.crowns[i], simple.trunk, mat, mat, room), far: new Stand(far[i], null, mat, mat, room) };
+        const foliage = isEvergreen(kind) ? needles : leaves;
+        const shape = { full: new Stand(crown, full.trunk, (between && wind?.unfolding(clad('leaves'), UNFOLDS_M)) ?? foliage, bark, room), ...(between && { between: new Stand(between.crowns[i], between.trunk, foliage, bark, room) }), simple: new Stand(simple.crowns[i], simple.trunk, mat, mat, room), far: new Stand(far[i], null, mat, mat, room) };
         for (const m of [...shape.full.meshes, ...(shape.between?.meshes ?? [])]) m.castShadow = !low;
         for (const s of Object.values(shape)) this.group.add(...s.meshes);
         return shape;

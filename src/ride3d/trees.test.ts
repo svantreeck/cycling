@@ -77,7 +77,17 @@ it('draws bamboo that is neither near nor far with a third of the triangles, but
   expect(Math.max(...near.at)).toBeLessThan(NEAR_M);
   expect(Math.min(...between.at)).toBeGreaterThanOrEqual(NEAR_M);
   expect(Math.max(...between.at)).toBeLessThan(FULL_M);
-  expect(between.tris).toBeLessThan(near.tris * 0.4);
+  expect(between.tris).toBeLessThanOrEqual(near.tris * 0.4);
+  // up to there the near ones are folded into the same shape
+  const [full, plain] = crowns.map((m) => m.geometry);
+  const area = (p: THREE.BufferAttribute | THREE.InterleavedBufferAttribute) => {
+    const t = new THREE.Triangle();
+    let sum = 0;
+    for (let i = 0; i < p.count; i += 3) sum += t.setFromAttributeAndIndices(p, i, i + 1, i + 2).getArea();
+    return sum;
+  };
+  expect(area(full.getAttribute('folded'))).toBeCloseTo(area(plain.getAttribute('position')), 4);
+  expect(full.getAttribute('folded').count).toBe(full.getAttribute('position').count);
   for (const k of ['x', 'y', 'z'] as const) expect(Math.abs(between.size[k] / near.size[k] - 1)).toBeLessThan(0.12);
 });
 

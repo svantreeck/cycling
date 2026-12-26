@@ -1,7 +1,7 @@
 /** A light wind: gusts cross the land the way the clouds go, and the trees and the grass bend as they pass. */
 import * as THREE from 'three/webgpu';
 import { extend } from './shaders';
-import { dot, Fn, positionGeometry, positionLocal, referenceAttribute, sin, shared, vec2, type Val } from './tsl';
+import { attribute, distance, dot, Fn, positionGeometry, positionLocal, referenceAttribute, sin, shared, smoothstep, vec2, vec4, type Val } from './tsl';
 
 /** how far a treetop leans in a gust, for each meter of its crown's height, and the tip of a tuft of grass (m) */
 const TREE_LEAN = 0.05;
@@ -18,17 +18,23 @@ const breeze = (at: Val, time: Val) => {
   return to.mul(gust.mul(0.8).add(0.2)).mul(rock.mul(0.38).add(0.62));
 };
 
+/** how far a treetop goes, by where the tree is */
+const treetop = (own: Val) => own.element(1).xyz.length().mul(TREE_LEAN);
+
 export class Wind {
   /** off on low graphics */
   readonly live = { on: true };
   private time = shared(0);
   private strength = shared(1);
+  private from = shared(new THREE.Vector2());
 
   // three.js puts each copy of a shape in its place first, so these move it about in the world
-  private treetop = this.bent((own) => own.element(1).xyz.length().mul(TREE_LEAN));
+  private treetop = this.bent(treetop);
   private tuft = this.bent(() => GRASS_LEAN_M / GRASS_M ** 2);
 
-  update(time: number) {
+  /** `from` is where you see it all from */
+  update(time: number, from?: THREE.Vector3) {
+    if (from) this.from.value.set(from.x, from.z);
     this.time.value = time;
     this.strength.value = this.live.on ? 1 : 0;
   }
@@ -38,16 +44,25 @@ export class Wind {
     return extend(mat, 'wind tree', { placed: this.treetop });
   }
 
+  /** The same for one with an attribute `folded`, where each of its corners is from the second distance on; in between they move to their own (m). */
+  unfolding<M extends THREE.Material>(mat: M, [near, far]: readonly [number, number]) {
+    const by = (own: Val) => own.mul(vec4(attribute('folded', 'vec3').sub(positionGeometry).mul(smoothstep(near, far, distance(own.element(3).xz, this.from))), 0)).xyz;
+    const placed = this.bent(treetop, by);
+    return extend(mat, 'wind unfolding', { placed });
+  }
+
   grass<M extends THREE.Material>(mat: M) {
     return extend(mat, 'wind grass', { placed: this.tuft });
   }
 
-  /** `lean` is how many meters the top of an instanced shape 1 high goes when the breeze is 1 */
-  private bent(lean: (own: Val) => Val) {
+  /** `lean` is how many meters the top of an instanced shape 1 high goes when the breeze is 1, and `also` how much further a point goes anyway */
+  private bent(lean: (own: Val) => Val, also?: (own: Val) => Val) {
     return Fn(() => {
+      // each time it's asked for takes four of the sixteen things a corner can have
       const own = referenceAttribute('instanceMatrix', 'mat4');
       const p = positionLocal.toVar();
       p.xz.addAssign(breeze(own.element(3).xz, this.time).mul(positionGeometry.y.mul(positionGeometry.y).mul(this.strength).mul(lean(own))));
+      if (also) p.addAssign(also(own));
       return p;
     })();
   }
