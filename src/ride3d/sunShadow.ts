@@ -119,10 +119,26 @@ interface Inside {
   _updateMatrix(camera: THREE.Camera, matrix: THREE.Matrix4, frustum: THREE.Frustum, viewport: THREE.Vector4): void;
 }
 
+/** The pictures of the sun's shadows, from the nearest: the first is only there on ultra. */
+export const SHADES = ['sharp', 'mid', 'wide'] as const;
+export type Shade = (typeof SHADES)[number];
+
 export class SunShadow extends SunLightShadow {
-  /** Is it one of the cameras its pictures are drawn with? */
-  has(c: THREE.Camera) {
-    return Array.from({ length: this.getViewportCount() }, (_, i) => this.getCamera(i)).includes(c as THREE.OrthographicCamera);
+  private get names() {
+    return SHADES.slice(-this.getViewportCount());
+  }
+
+  /** Which of its pictures is drawn with this camera, if any? */
+  shadeOf(c: THREE.Camera): Shade | undefined {
+    return this.names.find((_, i) => this.getCamera(i) === c);
+  }
+
+  /** For each of its pictures, how far from the camera it reaches, and how wide one of its pixels is (m), once they've been drawn. */
+  measure(): Partial<Record<Shade, { reach: number; pixel: number }>> {
+    return Object.fromEntries(this.names.map((name, i) => {
+      const { right, left } = this.getCamera(i) as THREE.OrthographicCamera;
+      return [name, { reach: this.inside._cascadeData[i].y || Infinity, pixel: (right - left) / this.mapSize.x }];
+    }));
   }
 
   /** how far from the camera the sharpest picture reaches (m) */

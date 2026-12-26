@@ -1,18 +1,19 @@
 import * as THREE from 'three/webgpu';
 import { Crowd, shapeOf } from './crowd';
+import type { Shade } from './sunShadow';
 import { TALL_M, Weebles } from './weeble';
 import { written } from './written';
 
 const size = (g: THREE.BufferGeometry) => new THREE.Box3().setFromBufferAttribute(g.getAttribute('position') as THREE.BufferAttribute);
 /** only what takes a person's shirt, skin, hair or hat color */
-function part(detail: 'near' | 'far', which: number) {
+function part(detail: 'near' | 'far' | 'tiny', which: number) {
   const g = shapeOf(detail);
   const takes = g.getAttribute('takes');
   const from = Array.from({ length: takes.count }, (_, i) => i).filter((i) => takes.getX(i) === which);
   return new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute((g.getAttribute('position').array as Float32Array).slice(from[0] * 3, (from[from.length - 1] + 1) * 3), 3));
 }
 
-describe.each(['near', 'far'] as const)('a person seen from %s', (detail) => {
+describe.each(['near', 'far', 'tiny'] as const)('a person seen from %s', (detail) => {
   it('is one egg: every part stands on the ground, no bigger than the rider', () => {
     const { min, max } = size(shapeOf(detail));
     expect(min.y).toBeGreaterThanOrEqual(0);
@@ -21,7 +22,7 @@ describe.each(['near', 'far'] as const)('a person seen from %s', (detail) => {
   });
 
   it('is cheap enough to have hundreds of', () => {
-    expect(shapeOf(detail).getAttribute('position').count / 3).toBeLessThan(detail === 'near' ? 900 : 260);
+    expect(shapeOf(detail).getAttribute('position').count / 3).toBeLessThan({ near: 900, far: 260, tiny: 100 }[detail]);
   });
 
   it('keeps its head under its hair, and its hair under its hat', () => {
@@ -50,11 +51,14 @@ describe('drawing them all', () => {
   [-5, -300, -200, 5, 500].forEach((z, i) => w.place(i, 0, -1, z, { ry: 0, tall: 1 }));
   const scene = new THREE.Group();
   scene.add(w.group);
-  const crowd = new Crowd(camera);
+  const suns = new Map<THREE.Camera, Shade>((['sharp', 'mid', 'wide'] as const).map((s) => [new THREE.OrthographicCamera(), s]));
+  const [sharp, mid, wide] = suns.keys();
+  const crowd = new Crowd(camera, (c) => (c === camera ? 'view' : (suns.get(c) ?? 'mirror')));
   crowd.take(scene);
   crowd.build(true);
-  crowd.update(0.001);
-  const [near, far, priests] = crowd.group.children as THREE.InstancedMesh[];
+  const reach = { sharp: 18, mid: 60, wide: 250 };
+  crowd.update(0.0002, reach);
+  const [near, far, tiny, close, shade, priests] = crowd.group.children as THREE.InstancedMesh[];
   const drawn = (m: THREE.InstancedMesh, by: THREE.Camera) => (m.onBeforeRender(null as never, null as never, by, null as never, null as never, null as never), m.count);
   const m = new THREE.Matrix4();
   const at = (mesh: THREE.InstancedMesh, i: number) => (mesh.getMatrixAt(i, m), new THREE.Vector3().setFromMatrixPosition(m).z);
@@ -66,15 +70,31 @@ describe('drawing them all', () => {
     expect([at(far, 0), at(far, 1)]).toEqual([-300, -200]);
   });
 
-  it('has shadows and reflections of them all in the simpler shape, but for those far behind', () => {
+  it('has reflections of them all in the simpler shape, but for those far behind', () => {
     expect(drawn(near, other)).toBe(0);
     expect(drawn(far, other)).toBe(4);
-    far.onBeforeShadow(null as never, null as never, camera, other, null as never, null as never, null as never);
-    expect(far.count).toBe(4);
+  });
+
+  it('has everyone cast a shadow once, only where it reaches, with their arms and hats only if near', () => {
+    // those 5 m ahead and behind, and the one 200 m off; not the one 300 m off
+    expect([sharp, mid, wide].map((by) => [drawn(close, by), drawn(shade, by)])).toEqual([[2, 0], [2, 0], [2, 1]]);
+    expect(at(shade, 0)).toBe(-200);
+    for (const by of [camera, other]) expect([drawn(close, by), drawn(shade, by)]).toEqual([0, 0]);
+    for (const by of suns.keys()) expect([near, far, tiny].map((m) => drawn(m, by))).toEqual([0, 0, 0]);
+    // the priest's robe is too small a thing that far off
+    expect([sharp, mid, wide].map((by) => drawn(priests, by))).toEqual([1, 0, 0]);
+  });
+
+  it('draws those only a few pixels tall as little more than spots', () => {
+    crowd.update(0.0002, reach);
+    expect([drawn(far, camera), drawn(tiny, camera)]).toEqual([2, 0]);
+    crowd.update(0.001, reach);
+    expect([drawn(near, camera), drawn(far, camera), drawn(tiny, camera)]).toEqual([1, 0, 2]);
+    crowd.update(0.0002, reach);
   });
 
   it('draws each kind of outfit once, on those who wear it', () => {
-    expect(crowd.group.children).toHaveLength(3);
+    expect(crowd.group.children).toHaveLength(6);
     expect(drawn(priests, camera)).toBe(1);
     expect(at(priests, 0)).toBe(-300);
   });

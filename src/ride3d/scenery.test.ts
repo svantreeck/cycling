@@ -135,6 +135,24 @@ it('splits many of the same that are spread out, and draws those in view', () =>
   expect(drawn().filter((m) => m.instanceColor).reduce((n, m) => n + m.count, 0)).toBeLessThan(115);
 });
 
+it('has parts cast a shadow only where they are big enough to show in it', () => {
+  const [casts, not] = [house(), house()];
+  casts.castShadow = true;
+  const { scenery } = recorded(casts, not);
+  const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 1000);
+  camera.position.z = 50;
+  camera.updateMatrixWorld();
+  const drawn = (as: 'sharp' | 'mid' | 'wide') => {
+    scenery.seenBy(camera, as);
+    return (scenery.group.children as THREE.BundleGroup[]).flatMap((g) => g.children as THREE.Mesh[]).filter((m) => m.visible && m.castShadow).map((m) => Math.min(m.geometry.drawRange.count, 3 * VERTICES) / VERTICES);
+  };
+  scenery.update(camera.position, { view: { least: PIXEL, lit: PIXEL }, mid: 0.3, wide: 2 });
+  expect([drawn('sharp'), drawn('mid'), drawn('wide')]).toEqual([[3], [2], [1]]);
+  // once it's known how big that is, also without moving
+  scenery.update(camera.position, { view: { least: PIXEL, lit: PIXEL }, mid: 0.03, wide: 0.3 });
+  expect([drawn('mid'), drawn('wide')]).toEqual([[3], [2]]);
+});
+
 it('draws only what is large in the thick of the haze', () => {
   const { scenery } = recorded(posts(4));
   const seen = (hazeM: number) => {
@@ -183,7 +201,7 @@ describe('what comes into view', () => {
       scenery.rehearse(scene);
       const guest = scene.children.at(-1)!;
       if (guest === scenery.group) break;
-      seen.push([guest.matrixWorld.elements[12], (['view', 'sun', 'mirror'] as const).filter((as) => (scenery.seenBy(camera, as), guest.visible))]);
+      seen.push([guest.matrixWorld.elements[12], (['view', 'mid', 'mirror'] as const).filter((as) => (scenery.seenBy(camera, as), guest.visible))]);
     }
     expect(seen).toEqual([[100, ['view']], [100, ['mirror']], [5000, ['view']], [5000, ['mirror']]]);
   });

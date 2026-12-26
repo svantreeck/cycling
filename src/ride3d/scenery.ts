@@ -5,14 +5,15 @@
  * only when what's to be drawn in it changes: how small a part of a house shows, or whether a thing is near enough at all.
  */
 import * as THREE from 'three/webgpu';
+import type { Seer } from './crowd';
 import { endFor, FIRST_M, itemSize, levelFor, solid, BIG, type Ends, type Levels } from './farParts';
 
 /** the smallest cells are this big, and things too big for them go in bigger ones (m) */
 const CELL_M = 140;
 /** things with more triangles than this get a cell to themselves, so they're only drawn when they're in view */
-const HEAVY = 3000;
+const HEAVY = 10_000;
 /** many of the same that stand further apart than a few cells, as the stones along a whole road do, are split into squares (m) */
-const SPLIT_M = 280;
+const SPLIT_M = 560;
 /** detail is recorded for this much nearer than it is, and again once that's this much nearer than it need be */
 const NEARER = 0.85;
 const FARTHER = 1.6;
@@ -57,23 +58,26 @@ interface Thing {
   /** its largest parts, drawn before anything else, only for how far off they are (farParts.ts), and what the water shows of it: both only once there's something to draw, which for most is never */
   first?: Part;
   mirrored?: Part;
-  can: { color: boolean; first: boolean; mirrored: boolean };
+  /** and what's in the wider pictures of the sun's shadows */
+  mid?: Part;
+  wide?: Part;
+  can: Record<View, boolean>;
 }
-/** the same cell as the camera and the sun see it, what's drawn of it before anything else, and as the water does */
-const VIEWS = ['color', 'first', 'mirrored'] as const;
+/** the same cell as the camera sees it, and the sun up close; what's drawn of it before anything else; as the water sees it; and as the sun does further off */
+const VIEWS = ['color', 'first', 'mirrored', 'mid', 'wide'] as const;
 type View = (typeof VIEWS)[number];
-
-/** who looks at it */
-type Seer = 'view' | 'sun' | 'mirror';
+/** what each who looks at it is shown */
+const SHOWN: Record<Seer, View> = { view: 'color', mirror: 'mirrored', sharp: 'color', mid: 'mid', wide: 'wide' };
+const forEachView = <T>(make: (v: View) => T) => Object.fromEntries(VIEWS.map((v) => [v, make(v)])) as Record<View, T>;
 
 class Cell {
   readonly box = new THREE.Box3();
   readonly things: Thing[] = [];
-  readonly groups = { color: new THREE.BundleGroup(), first: new THREE.BundleGroup(), mirrored: new THREE.BundleGroup() };
+  readonly groups = forEachView(() => new THREE.BundleGroup());
   /** where the camera was when its detail was last looked at */
   at?: THREE.Vector3;
   /** is anything left to draw in each? */
-  readonly some = { color: true, first: false, mirrored: false };
+  readonly some = forEachView((v) => v === 'color');
   /** what each camera was last shown of it, and in which frame */
   readonly shown = new Map<THREE.Camera, { version: number; frame: number }>();
 }
@@ -155,6 +159,8 @@ export class Scenery {
   /** what was in the scene before, whose materials and shapes are still in use */
   readonly kept = new THREE.Group();
   private cells = new Map<string, Cell>();
+  /** those with anything to draw in them */
+  private busy = forEachView(() => new Set<Cell>());
   private from = new THREE.Vector3(Infinity, 0, 0);
   private frustum = new THREE.Frustum();
   private view = new THREE.Matrix4();
@@ -183,6 +189,7 @@ export class Scenery {
       const whole = (many.isInstancedMesh ? many.boundingSphere! : g.boundingSphere!).clone().applyMatrix4(own.matrixWorld);
       const mat = own.material as THREE.MeshLambertMaterial;
       const each = (own.userData.each as number | undefined) ?? (many.isInstancedMesh ? itemSize(many) : undefined);
+      const shades = own.castShadow && !own.userData.fineShadow;
       const count = g.index?.count ?? g.getAttribute('position').count;
       for (const some of (many.isInstancedMesh && split(many, whole)) || [undefined]) {
         const mesh = copyOf(own, some);
@@ -203,7 +210,7 @@ export class Scenery {
           ball,
           lit: !!(mat as unknown as THREE.MeshBasicMaterial).isMeshBasicMaterial,
           color: { mesh, drawn: -1 },
-          can: { color: true, first: false, mirrored: mirrored && !mat.userData.water && ![own, ...above].some((o) => unmirrored.includes(o)) },
+          can: { color: true, first: false, mirrored: mirrored && !mat.userData.water && ![own, ...above].some((o) => unmirrored.includes(o)), mid: shades, wide: shades },
         };
         thing.can.first = first && !!thing.ends && solid(own);
         cell.groups.color.add(thing.color.mesh);
@@ -219,7 +226,7 @@ export class Scenery {
     }
     for (const c of [...scene.children]) this.clear(c);
     // what's drawn first goes before everything else
-    for (const v of ['first', 'color', 'mirrored'] as const) for (const c of this.cells.values()) if (c.things.some((t) => t.can[v])) this.group.add(c.groups[v]);
+    for (const v of ['first', 'color', 'mirrored', 'mid', 'wide'] as const) for (const c of this.cells.values()) if (c.things.some((t) => t.can[v])) this.group.add(c.groups[v]);
     scene.add(this.group);
   }
 
@@ -253,10 +260,16 @@ export class Scenery {
   }
 
   /** Before each frame: see to it that what's near enough is drawn in enough detail, seen from `from`. */
-  update(from: THREE.Vector3, sizes: { view: Smallest; mirror?: Smallest; /** how far off the haze hides everything but outlines (m) */ hazeM?: number }) {
+  update(from: THREE.Vector3, sizes: { view: Smallest; mirror?: Smallest; /** how big a part has to be to cast a shadow in the wider pictures (m), if there are any */ mid?: number; wide?: number; /** how far off the haze hides everything but outlines (m) */ hazeM?: number }) {
     let left = from.distanceTo(this.from) > ELSEWHERE_M ? Infinity : AT_ONCE;
     this.from.copy(from);
     this.frame++;
+    // they're as good as constant, but only known once they've been drawn
+    const { mid = 0, wide = 0 } = sizes;
+    if (Math.abs(mid - this.shades.mid) > mid * 0.2 || Math.abs(wide - this.shades.wide) > wide * 0.2) {
+      this.shades = { mid, wide };
+      for (const cell of this.cells.values()) cell.at = undefined;
+    }
     this.coming = left;
     for (const cell of this.cells.values()) {
       const away = cell.box.distanceToPoint(from);
@@ -270,7 +283,7 @@ export class Scenery {
 
   /** Record a cell again if it has to be. */
   private fit(cell: Cell, from: THREE.Vector3, { view, mirror, hazeM = Infinity }: { view: Smallest; mirror?: Smallest; hazeM?: number }) {
-    const stale = { color: false, first: false, mirrored: false };
+    const stale = forEachView(() => false);
     for (const t of cell.things) {
       const seen = t.own.visible && t.above.every((o) => o.visible);
       const away = Math.max(0, t.ball.center.distanceTo(from) - t.ball.radius);
@@ -303,13 +316,17 @@ export class Scenery {
       // up close, whatever is as big as it would have to be a few meters away
       set('first', (m) => (away < FIRST_M ? upTo(Math.max(m, 10), view.least * BIG) : 0));
       if (mirror) set('mirrored', (m) => upTo(m, least(mirror)));
+      // the sun is as far from everything, and what's too small for you to see needs no shadow either
+      for (const v of ['mid', 'wide'] as const) if (this.shades[v]) set(v, (m) => Math.min(upTo(m, least(view)), upTo(1, this.shades[v])));
     }
     for (const v of VIEWS)
       if (stale[v]) {
         cell.groups[v].needsUpdate = true;
         cell.some[v] = cell.things.some((t) => t[v]?.mesh.visible);
+        if (cell.some[v]) this.busy[v].add(cell);
+        else this.busy[v].delete(cell);
       }
-    return stale.color || stale.first || stale.mirrored;
+    return VIEWS.some((v) => stale[v]);
   }
 
   /** One more copy of a thing, for what's drawn of it first or in the water. */
@@ -357,11 +374,12 @@ export class Scenery {
     const mesh = copyOf(t.own, t.some);
     mesh.geometry.setDrawRange(0, 3);
     if ((mesh as THREE.InstancedMesh).isInstancedMesh) (mesh as THREE.InstancedMesh).count = 1;
-    this.guest = { mesh, as: [...(t.can.mirrored ? ['mirror' as const] : []), ...(mesh.castShadow ? ['sun' as const] : []), 'view'] };
+    this.guest = { mesh, as: [...(t.can.mirrored ? ['mirror' as const] : []), ...(mesh.castShadow ? ['mid' as const] : []), 'view'] };
     scene.add(mesh);
   }
 
   private frame = 0;
+  private shades = { mid: 0, wide: 0 };
   /** how many more things may come into view in this frame */
   private coming = Infinity;
   /** Can a cell that this camera sees be shown to it now, or is there too much to record already? */
@@ -381,12 +399,12 @@ export class Scenery {
     if (this.guest) this.guest.mesh.visible = this.guest.as.at(-1) === as;
     this.view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     this.frustum.setFromProjectionMatrix(this.view, camera.coordinateSystem);
-    const which = as === 'mirror' ? 'mirrored' : 'color';
+    const which = SHOWN[as];
     const [before, seen]: THREE.Object3D[][] = [[], []];
-    for (const cell of this.cells.values()) {
+    // most have nothing in them that's big enough to be seen from here
+    for (const cell of this.busy[which]) {
       const { box, groups, some } = cell;
-      // most have nothing in them that's big enough to be seen from here
-      if (!some[which] || !this.frustum.intersectsBox(box) || !this.admit(cell, camera, groups[which])) continue;
+      if (!this.frustum.intersectsBox(box) || !this.admit(cell, camera, groups[which])) continue;
       if (as === 'view' && some.first) before.push(groups.first);
       seen.push(groups[which]);
     }

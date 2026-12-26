@@ -12,7 +12,7 @@ import { worldRoads } from '../game/world/roads';
 import type { CameraMode, SkyTheme } from '../settings';
 import { shotFor } from './chase';
 import { Effects, lively, small, tagSmall } from './effects';
-import { Crowd } from './crowd';
+import { Crowd, type Seer } from './crowd';
 import type { Placed } from './landmarkPlan';
 import { landsOf, Looks, whereOn, type Along } from './lands';
 import { buildHorizon, FAR_M } from './horizon';
@@ -107,6 +107,9 @@ export type Progress = (share: number, doing: string) => void;
 /** parts of buildings that look smaller than this are left out (pixels across, scenery.ts) */
 const LEAVE_OUT_PX = { low: 1.5, high: 1, ultra: 1 };
 
+/** and those smaller than this in a picture of the sun's shadows cast none there (its pixels, sunShadow.ts) */
+const SHADE_PX = 1.5;
+
 /**
  * One route's scene, or the whole world's. Making one only starts the renderer: `load` builds the rest a little at a time, or finish(build())
  * all at once.
@@ -115,13 +118,15 @@ export class World {
   readonly renderer: THREE.WebGPURenderer;
   readonly scene = new THREE.Scene();
   readonly camera = new THREE.PerspectiveCamera(60, 1, NEAR_M, FAR_M);
-  private crowd = new Crowd(this.camera);
   terrain!: Terrain;
   private rider!: RiderModel;
   private ghost!: GhostModel;
   private pacer!: PacerModel;
   private sun!: Sun;
   private shadow = new SunShadow();
+  /** Who's looking through this camera? */
+  private seer = (camera: THREE.Camera): Seer => (camera === this.camera ? 'view' : (this.shadow.shadeOf(camera) ?? 'mirror'));
+  private crowd = new Crowd(this.camera, this.seer);
   private riderShadow!: RiderShadow;
   private paint!: RoadPaint;
   private camPos = new THREE.Vector3();
@@ -315,7 +320,7 @@ export class World {
     this.scenery.take(this.scene, [this.rider.group, this.ghost.group, this.pacer.group, this.crowd.group, this.sky.mesh, this.paint.mesh, this.marker, this.forest.group, ...this.places.flatMap(({ place }) => place.living)], this.unreflected, { first: !low, mirrored: !!this.reflections?.mirrored });
     for (const { place } of this.places) place.settle();
     // three.js asks this before it draws from any camera
-    this.scene.onBeforeRender = (_r, _s, camera) => this.scenery.seenBy(camera, camera === this.camera ? 'view' : this.shadow.has(camera) ? 'sun' : 'mirror');
+    this.scene.onBeforeRender = (_r, _s, camera) => this.scenery.seenBy(camera, this.seer(camera));
   }
 
   /** Put things in the scene, with all their materials need, and start on their shaders. */
@@ -495,14 +500,15 @@ export class World {
     // how big something 1 m away has to be to cover a pixel
     const pixelOf = (tall: number) => (2 * Math.tan((this.camera.fov * Math.PI) / 360)) / tall;
     const pixel = pixelOf(this.renderer.domElement.height * this.detail.share);
-    this.crowd.update(pixel);
+    const shades = this.shadow.measure();
+    this.crowd.update(pixel, { sharp: shades.sharp?.reach, mid: shades.mid?.reach, wide: shades.wide?.reach });
     this.ghostUpdate(dt, s);
     const pacing = this.pacerUpdate(dt, s);
     this.wind.update(this.time);
     const smallest = (px: number) => ({ least: px * LEAVE_OUT_PX[this.detail.quality], lit: pixel * LEAVE_OUT_PX[this.detail.quality] });
     // what's recorded holds on to the picture the water had
     if (this.reflections?.fit(this.renderer)) this.scenery.again();
-    this.scenery.update(this.camera.position, { view: smallest(pixel), mirror: this.reflections?.mirrored ? smallest(pixelOf(this.reflections.tall(this.renderer))) : undefined, hazeM });
+    this.scenery.update(this.camera.position, { view: smallest(pixel), mirror: this.reflections?.mirrored ? smallest(pixelOf(this.reflections.tall(this.renderer))) : undefined, mid: (shades.mid?.pixel ?? 0) * SHADE_PX, wide: (shades.wide?.pixel ?? 0) * SHADE_PX, hazeM });
     if (!this.rehearsed && this.ready && this.frames++ > 5) {
       this.rehearsed = true;
       this.scenery.startRehearsing(this.camera.position);

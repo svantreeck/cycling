@@ -1,8 +1,8 @@
 /**
  * Draws all the people (weeble.ts) of a world. Every group of them used to be drawn on its own, a body, a head, hair and hats
  * at a time, and again for the shadows and the reflections. Now those near enough for you to see their faces are one draw,
- * all the others, in a simpler shape, are another, and each kind of outfit one more. Shadows and reflections make do with
- * the simpler shape.
+ * the others, in a simpler shape, are another, those only a few pixels tall one more, and so is each kind of outfit.
+ * Reflections make do with the simpler shapes, and shadows, but for the nearest, with hardly any shape at all.
  */
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -13,13 +13,19 @@ import { Kit, ROCK } from './kit';
 import { outfit, type Outfit } from './outfits';
 import { extend } from './shaders';
 import { attribute, diffuseColor, positionLocal, select, varying, vec3 } from './tsl';
-import { fineShadow } from './sunShadow';
+import { fineShadow, type Shade } from './sunShadow';
 import { COLORS, type Weebles } from './weeble';
 
 /** those who look taller than this have a face (pixels) */
 const FACE_PX = 38;
+/** and those who look smaller than this are little more than a few spots of color */
+const TINY_PX = 16;
 /** the shadow of what someone wears or carries shows this far from the camera (m) */
 const OUTFIT_SHADOW_M = 45;
+/** the longest shadow anyone casts (m) */
+const SHADOW_M = 8;
+/** whose shadow is nearer than this shows their arms and hat, where there's no sharp picture of it that says how near (m) */
+const CLOSE_M = 18;
 /** nobody casts a shadow, or shows in the water, who's out of view and further than this (m) */
 const BEHIND_M = 60;
 /** room round someone's feet for the rest of them (m) */
@@ -73,7 +79,19 @@ const PARTS = {
       k.add(EIGHT, '#f4efe6', { y: 1.09, z: -0.07, sx: 0.12, sy: 0.12, sz: 0.12 });
     },
   ],
+  tiny: [
+    (k: Kit) => {
+      k.add(slice(0, 0.2, 1, 1.05, ROUND, 6), '#5b5f70');
+      k.add(slice(0.2, NECK, 1, 1.1, ROUND, 6), '#ffffff');
+    },
+    (k: Kit) => k.add(slice(NECK, 0.96, 2, 1.05, ROUND, 6), '#ffffff'),
+    (k: Kit) => k.add(slice(0.76, 1, 2, 1.25, ROUND, 6).translate(0, -0.76, 0), '#ffffff', { y: 0.795, z: -0.01, rx: -0.2, sy: 1.1 }),
+    (k: Kit) => k.add(slice(0.8, 1, 2, 1.46, ROUND, 6).translate(0, -0.8, 0), '#ffffff', { y: 0.85, z: -0.008, rx: -0.14, sy: 1.25 }),
+  ],
 };
+
+/** Who's looking: you, the water, or the sun, for one of its pictures (sunShadow.ts). */
+export type Seer = 'view' | 'mirror' | Shade;
 
 /** something small on the front of the face */
 function face(k: Kit, color: string, x: number, y: number, sx: number, sy: number, sz: number, of = ROCK) {
@@ -164,19 +182,27 @@ export class Crowd {
   private total = 0;
   private near?: Draw;
   private far?: Draw;
-  /** how many of the far ones are in view: they come first */
+  private tiny?: Draw;
+  /** how many of those are in view: they come first */
   private farInView = 0;
+  private tinyInView = 0;
+  /** whose shadows are near, and the others, of whom those the middle picture reaches come first */
+  private close?: Draw;
+  private shade?: Draw;
+  private shadeMid = 0;
   private outfits: { draw: Draw; ends: Ends; inView: number; nearest: number }[] = [];
   /** which outfit each person wears, or -1 */
   private worn = new Int8Array(0);
   private all = { at: new Float32Array(0), colors: new Float32Array(0) };
   private view = new THREE.Frustum();
   private ball = new THREE.Sphere(new THREE.Vector3(), ROOM_M);
-  /** 0 not there, 1 out of view, 2 in view, 3 in view and near */
+  /** 0 not there, 1 out of view, 2 in view, 3 in view and near; and 4 more if they look tiny */
   private how = new Uint8Array(0);
+  /** the last picture of shadows theirs reaches: 0 none, 1 near, 2 the middle one, 3 the widest */
+  private casts = new Uint8Array(0);
 
-  /** `camera` is the one you see them through */
-  constructor(private camera: THREE.PerspectiveCamera) {}
+  /** `camera` is the one you see them through, and `seer` says whose any other is */
+  constructor(private camera: THREE.PerspectiveCamera, private seer: (camera: THREE.Camera) => Seer) {}
 
   /** Take in the people in `o`. */
   take(o: THREE.Object3D) {
@@ -194,6 +220,7 @@ export class Crowd {
     if (!total) return;
     this.all = { at: new Float32Array(total * 16), colors: new Float32Array(total * COLORS * 3) };
     this.how = new Uint8Array(total);
+    this.casts = new Uint8Array(total);
     this.worn = new Int8Array(total).fill(-1);
     const kinds: Outfit[] = [];
     for (const { weebles, from } of groups) {
@@ -207,39 +234,54 @@ export class Crowd {
     const mat = lively(dressed(new THREE.MeshLambertMaterial({ vertexColors: true })));
     this.near = new Draw(shapeOf('near'), mat, total, true, this.all);
     this.far = new Draw(shapeOf('far'), mat, total, true, this.all);
-    const { near, far, camera } = this;
-    // the water sees them all as if from far off, and so does the sun
-    near.mesh.onBeforeRender = (_r, _s, by) => void (near.mesh.count = by === camera ? near.n : 0);
-    far.mesh.onBeforeRender = (_r, _s, by) => void (far.mesh.count = by === camera ? this.farInView : far.n);
-    far.mesh.onBeforeShadow = () => void (far.mesh.count = far.n);
-    far.mesh.castShadow = shadows;
+    this.tiny = new Draw(shapeOf('tiny'), mat, total, true, this.all);
+    const { near, far, tiny } = this;
+    // three.js asks this last before it draws them, also for the sun
+    const counted = ({ mesh }: Draw, n: (by: Seer) => number) => void (mesh.onBeforeRender = (_r, _s, by) => void (mesh.count = n(this.seer(by))));
+    const seen = (d: Draw, inView: () => number) => counted(d, (by) => (by === 'view' ? inView() : by === 'mirror' ? d.n : 0));
+    // the water sees them all as if from far off
+    counted(near, (by) => (by === 'view' ? near.n : 0));
+    seen(far, () => this.farInView);
+    seen(tiny, () => this.tinyInView);
+    const casting: Draw[] = [];
+    if (shadows) {
+      const close = (this.close = new Draw(shapeOf('far'), mat, total, true, this.all));
+      const shade = (this.shade = new Draw(slice(0, 1, 4, 1.02, ROUND, 7), new THREE.MeshLambertMaterial(), total, false, this.all));
+      const sun = (by: Seer) => by !== 'view' && by !== 'mirror';
+      counted(close, (by) => (sun(by) ? close.n : 0));
+      counted(shade, (by) => (by === 'mid' ? this.shadeMid : by === 'wide' ? shade.n : 0));
+      casting.push(close, shade);
+      for (const { mesh } of casting) mesh.castShadow = true;
+    }
     const plain = lively(new THREE.MeshLambertMaterial({ vertexColors: true }));
     this.outfits = kinds.map((o, k) => {
       const { geometry, ends } = outfit(o);
       const draw = new Draw(geometry, plain, this.worn.filter((w) => w === k).length, false, this.all);
       const made = { draw, ends, inView: 0, nearest: Infinity };
-      draw.mesh.onBeforeRender = (_r, _s, by) => void (draw.mesh.count = by === camera ? made.inView : draw.n);
-      draw.mesh.onBeforeShadow = () => void (draw.mesh.count = made.nearest < OUTFIT_SHADOW_M ? draw.n : 0);
+      const casts = (by: Seer) => by === 'sharp' || (by === 'mid' && made.nearest < OUTFIT_SHADOW_M);
+      counted(draw, (by) => (by === 'view' ? made.inView : by === 'mirror' || casts(by) ? draw.n : 0));
       if (shadows) fineShadow(draw.mesh);
       return made;
     });
-    this.group.add(near.mesh, far.mesh, ...this.outfits.map((o) => o.draw.mesh));
+    this.group.add(...[near, far, tiny, ...casting, ...this.outfits.map((o) => o.draw)].map((d) => d.mesh));
   }
 
-  /** Before each frame, with the camera in its place. `pixel` is how big something 1 m away has to be to cover one. */
-  update(pixel: number) {
-    const { near, far, camera, how, worn, view, ball, outfits, all } = this;
-    if (!near || !far) return;
+  /** Before each frame, with the camera in its place. `pixel` is how big something 1 m away has to be to cover one, and `reach` how far from the camera each picture of the shadows goes (m). */
+  update(pixel: number, reach: Partial<Record<Shade, number>> = {}) {
+    const { near, far, tiny, close, shade, camera, how, casts, worn, view, ball, outfits, all } = this;
+    if (!near || !far || !tiny) return;
+    const { sharp = CLOSE_M, mid = Infinity, wide = Infinity } = reach;
     camera.updateMatrixWorld();
     view.setFromProjectionMatrix(M.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     const { x, y, z } = camera.position;
-    near.start();
-    far.start();
+    camera.getWorldDirection(AHEAD);
+    for (const d of [near, far, tiny, close, shade]) d?.start();
     for (const o of outfits) {
       o.draw.start();
       o.nearest = Infinity;
     }
     how.fill(0);
+    casts.fill(0);
     for (const { weebles, from } of this.groups) {
       if (!shown(weebles.group)) continue;
       all.at.set(weebles.at, from * 16);
@@ -251,25 +293,33 @@ export class Crowd {
         const away = Math.hypot(ball.center.x - x, ball.center.y - y, ball.center.z - z);
         const seen = view.intersectsSphere(ball);
         if (!seen && away > BEHIND_M) continue;
-        how[i] = !seen ? 1 : tall > away * pixel * FACE_PX ? 3 : 2;
+        how[i] = (!seen ? 1 : tall > away * pixel * FACE_PX ? 3 : 2) + (tall < away * pixel * TINY_PX ? 4 : 0);
+        const ahead = ball.center.sub(camera.position).dot(AHEAD) - SHADOW_M;
+        if (ahead > -2 * SHADOW_M) casts[i] = ahead < sharp ? 1 : ahead < mid ? 2 : ahead < wide ? 3 : 0;
         const k = worn[i];
         if (k >= 0) outfits[k].nearest = Math.min(outfits[k].nearest, away / tall);
       }
     }
     // those in view come first, so that drawing only them is a matter of stopping early
     for (let i = 0; i < how.length; i++) {
-      if (how[i] === 3) near.add(i);
-      if (how[i] === 2) far.add(i);
-      if (how[i] >= 2 && worn[i] >= 0) outfits[worn[i]].draw.add(i);
+      const at = how[i] & 3;
+      if (at === 3) near.add(i);
+      if (at === 2) (how[i] > 3 ? tiny : far).add(i);
+      if (at >= 2 && worn[i] >= 0) outfits[worn[i]].draw.add(i);
+      if (casts[i] === 1) close?.add(i);
+      if (casts[i] === 2) shade?.add(i);
     }
     this.farInView = far.n;
+    this.tinyInView = tiny.n;
+    this.shadeMid = shade?.n ?? 0;
     for (const o of outfits) o.inView = o.draw.n;
     for (let i = 0; i < how.length; i++) {
-      if (how[i] === 3 || how[i] === 1) far.add(i);
-      if (how[i] === 1 && worn[i] >= 0) outfits[worn[i]].draw.add(i);
+      const at = how[i] & 3;
+      if (at === 3 || at === 1) (how[i] > 3 ? tiny : far).add(i);
+      if (at === 1 && worn[i] >= 0) outfits[worn[i]].draw.add(i);
+      if (casts[i] === 3) shade?.add(i);
     }
-    near.done();
-    far.done();
+    for (const d of [near, far, tiny, close, shade]) d?.done();
     for (const o of outfits) {
       o.draw.done();
       if (o.draw.n) o.draw.mesh.geometry.setDrawRange(0, endFor(o.ends, o.nearest * pixel) ?? Infinity);
@@ -278,6 +328,7 @@ export class Crowd {
 }
 
 const M = new THREE.Matrix4();
+const AHEAD = new THREE.Vector3();
 
 /** Is it visible, and everything it's in? */
 function shown(o: THREE.Object3D) {
