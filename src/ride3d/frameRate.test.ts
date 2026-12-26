@@ -1,4 +1,4 @@
-import { FrameLog } from './frameRate';
+import { FrameLog, GpuClock } from './frameRate';
 
 const log = (...runs: [number, number][]) => {
   const l = new FrameLog();
@@ -78,4 +78,33 @@ describe('the frame rate over a ride', () => {
   it('has nothing to say before the first frame', () => {
     expect(new FrameLog().rates(1)).toBeNull();
   });
+});
+
+it('times the graphics card without the wait for the frame before', async () => {
+  let now = 0;
+  const took: number[] = [];
+  const clock = new GpuClock();
+  const done: (() => void)[] = [];
+  const frame = () => clock.frame(() => new Promise<void>((r) => done.push(r)), (ms) => took.push(ms), 250, () => now);
+  const rest = () => new Promise((r) => setTimeout(r));
+  // handed over 10 ms apart, and each takes 30
+  frame();
+  now = 10;
+  frame();
+  now = 20;
+  frame();
+  expect(done).toHaveLength(2);
+  now = 30;
+  done[0]();
+  await rest();
+  now = 60;
+  done[1]();
+  await rest();
+  expect(took).toEqual([30]);
+  // not again until a while later
+  frame();
+  expect(done).toHaveLength(2);
+  now = 251;
+  frame();
+  expect(done).toHaveLength(3);
 });

@@ -18,7 +18,7 @@ export interface FrameRates {
 /** What a frame takes, on average over the ride and for the slowest 1% (ms): for our own code, and for the graphics card. */
 export interface Work {
   js: { now: number; average: number; slow: number } | null;
-  /** now and then one is timed, only while the frame rate is showing. It includes waiting for the frame before */
+  /** now and then one is timed, only while the frame rate is showing (GpuClock) */
   gpu: { now: number; average: number } | null;
 }
 
@@ -96,7 +96,7 @@ export class FrameLog {
   tookJs(ride: number, ms: number, paused = false) {
     if (ride === this.ride) this.js.add(ms, !paused);
   }
-  /** How long the graphics card took over one, from when it was handed over. */
+  /** How long the graphics card took over one. */
   tookGpu(ride: number, ms: number, paused = false) {
     if (ride === this.ride) this.gpu.add(ms, !paused);
   }
@@ -124,6 +124,35 @@ export class FrameLog {
     this.frames = new Tally({ ms: RECENT_MS });
     this.js = new Tally({ n: 30 });
     this.gpu = new Tally({ n: 4 });
+  }
+}
+
+/**
+ * Times what the graphics card takes over a frame. It's handed the next one while it's still busy with the last, so from
+ * handing one over to when it's done is mostly waiting: two in a row are timed, and the second counts from when the first was done.
+ */
+export class GpuClock {
+  private before?: Promise<number>;
+  private busy = false;
+  private at = -Infinity;
+
+  /** After each frame: `drawn` resolves once it's done, if the browser can say. Every so often (ms), `took` is told how long one took. */
+  frame(drawn: () => Promise<unknown> | undefined, took: (ms: number) => void, every: number, clock = () => performance.now()) {
+    const { before } = this;
+    if (!before && (this.busy || clock() - this.at < every)) return;
+    const handed = clock();
+    const done = drawn()?.then(clock);
+    if (!done) return;
+    if (!before) {
+      [this.before, this.busy, this.at] = [done, true, handed];
+      return;
+    }
+    this.before = undefined;
+    void Promise.all([before, done])
+      .then(([a, b]) => took(b - Math.max(a, handed)))
+      // the graphics card was lost
+      .catch(() => {})
+      .finally(() => (this.busy = false));
   }
 }
 

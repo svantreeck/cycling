@@ -14,7 +14,7 @@ import { WorldLoading } from '../components/ride/WorldLoading';
 import { LEVEL, saveCrash, startAgainWith } from '../crashes';
 import type { GraphicsQuality } from '../settings';
 import { useGame } from '../store/gameStore';
-import { frameLog } from './frameRate';
+import { frameLog, GpuClock } from './frameRate';
 import { Ghost } from './ghost';
 import { PacerView } from './pacerView';
 import { Pace, type Quality } from './quality';
@@ -186,8 +186,7 @@ export default function RideScene({ active, onFail }: Props) {
     pace.reset();
     let settleFrom = 0;
     let first = true;
-    let timing = false;
-    let timedAt = 0;
+    const gpu = new GpuClock();
     const began = last;
     // the frame rate counts from one frame of the ride to the next, but not while the browser tab was hidden; paused, only for how it is now
     let riding = false;
@@ -283,14 +282,12 @@ export default function RideScene({ active, onFail }: Props) {
       });
 
       if (ride && s.profile.settings.fps) {
-        const [of, still, handed] = [ride.startedAt, ride.paused, performance.now()];
-        frameLog.tookJs(of, handed - started, still);
-        if (!timing && handed - timedAt > TIME_GPU_MS) {
-          timing = true;
-          timedAt = handed;
+        const { startedAt: of, paused: still } = ride;
+        frameLog.tookJs(of, performance.now() - started, still);
+        gpu.frame(() => world.drawn(), (ms) => {
+          frameLog.tookGpu(of, ms, still);
           frameLog.mb = world.graphicsMB;
-          void world.drawn()?.then(() => frameLog.tookGpu(of, performance.now() - handed, still)).catch(() => {}).finally(() => (timing = false));
-        }
+        }, TIME_GPU_MS);
       }
 
       // the first frames are without what the graphics card isn't ready for, but don't wait for ever
