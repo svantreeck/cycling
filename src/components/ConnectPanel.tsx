@@ -6,13 +6,9 @@ import { clickSides, leftLocked } from '../ble/clickButtons';
 import { ZwiftClickController } from '../ble/zwiftClick';
 import { challengeById } from '../game/challenges';
 import { AUTO_RECONNECT_FLAG, isChromeWithFlagOption } from '../ble/remembered';
+import { isIOS } from '../device';
 import { useGame } from '../store/gameStore';
 import { ClickHint, useClickSides } from './ClickHint';
-
-/** iPhone/iPad, including iPads that report a Mac user agent. */
-const isIOS = () =>
-  typeof navigator !== 'undefined' &&
-  (/iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.userAgent.includes('Macintosh') && navigator.maxTouchPoints > 1));
 
 const DEV_KEY = 'cyclingquest.dev';
 

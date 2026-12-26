@@ -168,7 +168,7 @@ export class Effects {
   constructor(
     private renderer: THREE.WebGPURenderer,
     look: EffectsLook,
-    samples = 4,
+    samples: number,
   ) {
     this.scene = new THREE.RenderTarget(1, 1, { type: THREE.HalfFloatType, samples });
     // the last step makes light into colors for the page itself: three.js would take another picture of the full size for it

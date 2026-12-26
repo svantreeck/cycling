@@ -4,8 +4,6 @@
  *
  * Frames are handed over as fast as they're drawn, not one for each refresh of the screen, and one part is left out at a time. A device
  * speeds up and slows down by itself, so each part is compared with everything just before and just after it, in two rounds.
- * Smoothing the edges is made in from the start, so that takes another world. The page loads again for it, with what it has
- * found so far kept aside: an iPad stalled with a second world right after the first.
  */
 import '../fastArrays';
 import type { Mesh } from 'three/webgpu';
@@ -27,20 +25,12 @@ const ROUNDS = 2;
 const PATIENCE_MS = 5000;
 /** a frame that takes this long isn't coming (ms) */
 const STALLED_MS = 20_000;
-/** what's kept for after loading again */
-const KEPT = 'cyclingquest.graphicsTest';
 /** for each spot, what a frame took with everything each time (ms), and what it saved to leave each part out, each round */
 interface Found {
   all: number[][];
   js: number[];
   saved: { name: string; ms: number[][] }[];
 }
-interface Kept extends Found {
-  mb: number;
-  compiler: string;
-}
-const kept = JSON.parse(sessionStorage.getItem(KEPT) ?? 'null') as Kept | null;
-sessionStorage.removeItem(KEPT);
 
 type Drawn = { draw(...a: never[]): unknown };
 interface Part {
@@ -71,7 +61,7 @@ const say = (text: string) => (out.innerHTML = `<p>${text}</p>`);
 
 async function run() {
   const canvas = document.getElementById('c') as HTMLCanvasElement;
-  const world = new World(canvas, routeOf({ routeId: 'world', trip: { start: 'town', switched: [] } }), { theme: 'dusk', camera: 'flow', look: lookOf(defaultCosmetics(), 14), quality: 'ultra', rough: !!kept });
+  const world = new World(canvas, routeOf({ routeId: 'world', trip: { start: 'town', switched: [] } }), { theme: 'dusk', camera: 'flow', look: lookOf(defaultCosmetics(), 14), quality: 'ultra' });
   /** rejects once there's no going on */
   let stop!: (why: Error) => void;
   const stopped = new Promise<never>((_, no) => (stop = no));
@@ -135,6 +125,13 @@ async function run() {
     };
     return () => void delete (scenery as Partial<typeof scenery>).seenBy;
   };
+  /** Draw what can't be seen as well, and don't look for it. */
+  const showHidden = () => {
+    Object.assign(world.hidden, { look: () => {}, glance: () => undefined });
+    return () => {
+      for (const k of ['look', 'glance'] as const) delete (world.hidden as Partial<typeof world.hidden>)[k];
+    };
+  };
   /** As many things to draw as ever, but a single triangle of each. */
   const slivers = () => {
     scenery.update = () => {};
@@ -167,6 +164,8 @@ async function run() {
     ['both, in the shadows', () => unseen('sharp', 'mid', 'wide')],
     ['both, in the water', () => unseen('mirror')],
     ['all but one triangle of each thing', slivers],
+    // less than nothing if it's worth it
+    ['leaving out what is hidden', showHidden],
     ['details under 3 pixels', () => coarse(3)],
     ['recording the steps', unrecorded],
     ['the pass for depth first', () => hide(cells().map((c) => c.groups.first))],
@@ -176,11 +175,11 @@ async function run() {
     ['trees, grass and people', () => hide([w.forest.group, w.crowd.group, ...w.places.map(({ place }) => place.meadow?.group)])],
     ['a third of the pixels each way', () => share(0.67)],
   ];
-  const found: Found = kept ?? { all: SPOTS.map(() => []), js: [], saved: PARTS.map(([name]) => ({ name, ms: SPOTS.map(() => []) })) };
+  const found: Found = { all: SPOTS.map(() => []), js: [], saved: PARTS.map(([name]) => ({ name, ms: SPOTS.map(() => []) })) };
   const mean = (a: number[]) => a.reduce((x, y) => x + y, 0) / a.length;
   const middle = (a: number[]) => [...a].sort((x, y) => x - y)[a.length >> 1];
 
-  let compiler = kept?.compiler ?? '';
+  let compiler = '';
   let memory = '';
   const show = (doing: string) => {
     const { width, height } = world.renderer.domElement;
@@ -193,7 +192,7 @@ async function run() {
       <p style="margin:8px 0 0">${[`${width} × ${height}`, compiler, memory].filter(Boolean).join(' · ')}</p>`;
   };
 
-  await Promise.race([stopped, world.load((share, doing) => show(`${kept ? 'Last part, without smoothing: ' : ''}${doing}… ${Math.round(share * 100)}%`), () => false)]);
+  await Promise.race([stopped, world.load((share, doing) => show(`${doing}… ${Math.round(share * 100)}%`), () => false)]);
   if (!world.drawn()) return say('This browser has no WebGPU, so there is nothing to time.');
 
   const frame = async (d: number) => {
@@ -228,49 +227,37 @@ async function run() {
   const go = async ({ name, d }: (typeof SPOTS)[number]) => {
     for (let i = 0; i < 90; i++) {
       if (i % 10 === 0) {
-        show(`${kept ? 'Last part, without smoothing: g' : 'G'}oing to ${name}… ${Math.round((i / 90) * 100)}%`);
+        show(`Going to ${name}… ${Math.round((i / 90) * 100)}%`);
         await new Promise(requestAnimationFrame);
       }
       await frame(d);
     }
   };
-  if (!kept) {
-    compiler = (await compilerOff()) ? 'JavaScript compiler OFF (an ad blocker?)' : 'JavaScript compiler on';
-    for (const [k, spot] of SPOTS.entries()) {
-      const { name, d } = spot;
-      await go(spot);
-      const everything = async () => {
-        const ms = await time(d);
-        found.all[k].push(ms);
-        return ms;
-      };
-      own = [];
-      let before = await everything();
-      found.js[k] = middle(own);
-      for (let round = 1; round <= ROUNDS; round++)
-        for (const [i, [part, leaveOut]] of PARTS.entries()) {
-          show(`${name}, round ${round} of ${ROUNDS}: without ${part}… Please leave the screen on.`);
-          await new Promise(requestAnimationFrame);
-          const back = leaveOut();
-          const without = await time(d);
-          back();
-          const after = await everything();
-          found.saved[i].ms[k].push((before + after) / 2 - without);
-          before = after;
-        }
-    }
-    sessionStorage.setItem(KEPT, JSON.stringify({ ...found, mb: world.graphicsMB, compiler } satisfies Kept));
-    show('Loading again for the last part…');
-    return location.reload();
-  }
-  // there's nothing to compare it with at the same moment, so it's the least sure
-  const smoothing = { name: '4x smoothing (roughly)', ms: SPOTS.map(() => [] as number[]) };
-  found.saved.push(smoothing);
+  compiler = (await compilerOff()) ? 'JavaScript compiler OFF (an ad blocker?)' : 'JavaScript compiler on';
   for (const [k, spot] of SPOTS.entries()) {
+    const { name, d } = spot;
     await go(spot);
-    for (let i = 0; i < 3; i++) smoothing.ms[k].push(mean(found.all[k]) - (await time(spot.d)));
+    const everything = async () => {
+      const ms = await time(d);
+      found.all[k].push(ms);
+      return ms;
+    };
+    own = [];
+    let before = await everything();
+    found.js[k] = middle(own);
+    for (let round = 1; round <= ROUNDS; round++)
+      for (const [i, [part, leaveOut]] of PARTS.entries()) {
+        show(`${name}, round ${round} of ${ROUNDS}: without ${part}… Please leave the screen on.`);
+        await new Promise(requestAnimationFrame);
+        const back = leaveOut();
+        const without = await time(d);
+        back();
+        const after = await everything();
+        found.saved[i].ms[k].push((before + after) / 2 - without);
+        before = after;
+      }
   }
-  memory = `${kept.mb} MB, without smoothing ${world.graphicsMB} MB`;
+  memory = `${world.graphicsMB} MB`;
   show('Done: a screenshot of this is all that is needed.');
   document.title = 'Done';
 }

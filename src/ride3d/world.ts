@@ -9,6 +9,7 @@ import * as THREE from 'three/webgpu';
 import { facingAt, LAND_DEFS, routeAt, type LandId, type Route } from '../game/routes';
 import { isTrip, roadAt } from '../game/world/trip';
 import { worldRoads } from '../game/world/roads';
+import { isIOS } from '../device';
 import type { CameraMode, SkyTheme } from '../settings';
 import { shotFor } from './chase';
 import { Effects, lively, small, tagSmall } from './effects';
@@ -60,8 +61,6 @@ const SHARP_M: Record<CameraMode, number> = { flow: 18, low: 15, heli: 46 };
 export interface WorldOpts {
   /** draw with WebGL 2 even where there is WebGPU, to see that it still works */
   oldGraphics?: boolean;
-  /** on ultra, leave edges rough, to see what smoothing them takes (graphicsTest.ts) */
-  rough?: boolean;
   theme: SkyTheme;
   camera: CameraMode;
   look: Look;
@@ -158,6 +157,8 @@ export class World {
   private rehearsed = false;
   private frames = 0;
   detail: Detail;
+  /** are edges smoothed? */
+  private smooth: boolean;
 
   constructor(
     canvas: HTMLCanvasElement,
@@ -169,15 +170,17 @@ export class World {
     this.scene.matrixWorldAutoUpdate = false;
     const t = (this.look = LOOK[this.home][opts.theme]);
     const effects = opts.quality === 'ultra' ? t.effects : undefined;
-    // they smooth the edges themselves; the page doing it as well would take several times its memory
-    this.renderer = makeRenderer({ canvas, antialias: !low && !effects, powerPreference: 'high-performance', forceWebGL: opts.oldGraphics });
+    // the pixels of an iPad or iPhone are too small to need it, and it takes about half of all graphics memory
+    this.smooth = !low && !isIOS();
+    // effects smooth the edges themselves; the page doing it as well would take several times its memory
+    this.renderer = makeRenderer({ canvas, antialias: this.smooth && !effects, powerPreference: 'high-performance', forceWebGL: opts.oldGraphics });
     const withEffects = effects;
     this.detail = detailFor(opts.quality === 'ultra' && !withEffects ? 'high' : opts.quality);
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, this.detail.maxRatio));
     this.renderer.shadowMap.enabled = !low;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     if (withEffects) {
-      this.effects = new Effects(this.renderer, effects, opts.rough ? 0 : 4);
+      this.effects = new Effects(this.renderer, effects, this.smooth ? 4 : 0);
       this.tags.on = true;
     }
   }
@@ -359,8 +362,8 @@ export class World {
   /** About how much of the graphics card's memory it's using (MB). */
   get graphicsMB() {
     const { width, height } = this.renderer.domElement;
-    // three.js counts each picture once, but the scene is drawn with four samples for each pixel, of 8 bytes of color and 4 of depth
-    const smoothed = this.detail.quality === 'low' || this.opts.rough ? 0 : width * height * this.detail.share ** 2 * (4 * 8 + 3 * 4);
+    // three.js counts each picture once, but with smooth edges the scene is drawn with four samples for each pixel, of 8 bytes of color and 4 of depth
+    const smoothed = this.smooth ? width * height * this.detail.share ** 2 * (4 * 8 + 3 * 4) : 0;
     return Math.round((this.renderer.info.memory.total + smoothed) / 1e6);
   }
 
