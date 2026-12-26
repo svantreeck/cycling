@@ -282,10 +282,10 @@ export default function RideScene({ active, onFail }: Props) {
       });
 
       if (ride && s.profile.settings.fps) {
-        const { startedAt: of, paused: still } = ride;
-        frameLog.tookJs(of, performance.now() - started, still);
+        const { startedAt: of } = ride;
+        frameLog.tookJs(of, performance.now() - started);
         gpu.frame(() => world.drawn(), (ms) => {
-          frameLog.tookGpu(of, ms, still);
+          frameLog.tookGpu(of, ms);
           frameLog.mb = world.graphicsMB;
         }, TIME_GPU_MS);
       }

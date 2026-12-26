@@ -15,11 +15,11 @@ export interface FrameRates {
   low: number | null;
 }
 
-/** What a frame takes, on average over the ride and for the slowest 1% (ms): for our own code, and for the graphics card. */
+/** What a frame takes now (ms): our own code, and the graphics card. */
 export interface Work {
-  js: { now: number; average: number; slow: number } | null;
+  js: number | null;
   /** now and then one is timed, only while the frame rate is showing (GpuClock) */
-  gpu: { now: number; average: number } | null;
+  gpu: number | null;
 }
 
 /** How long each of many things took, added up in steps so that an hour of them takes no more room than a minute. */
@@ -93,12 +93,12 @@ export class FrameLog {
   }
 
   /** How long our code took over one. */
-  tookJs(ride: number, ms: number, paused = false) {
-    if (ride === this.ride) this.js.add(ms, !paused);
+  tookJs(ride: number, ms: number) {
+    if (ride === this.ride) this.js.add(ms);
   }
   /** How long the graphics card took over one. */
-  tookGpu(ride: number, ms: number, paused = false) {
-    if (ride === this.ride) this.gpu.add(ms, !paused);
+  tookGpu(ride: number, ms: number) {
+    if (ride === this.ride) this.gpu.add(ms);
   }
 
   /** The frame rates of a ride so far, or null if none of it has been drawn. */
@@ -109,14 +109,9 @@ export class FrameLog {
     return frames.n ? { now, average: 1000 / frames.average, low: 1000 / frames.slow } : { now, average: null, low: null };
   }
 
-  /** What its frames took so far. */
+  /** What its last frames took. */
   work(ride: number): Work {
-    const { js, gpu } = this;
-    if (ride !== this.ride) return { js: null, gpu: null };
-    return {
-      js: js.now !== null && js.n ? { now: js.now, average: js.average, slow: js.slow } : null,
-      gpu: gpu.now !== null && gpu.n ? { now: gpu.now, average: gpu.average } : null,
-    };
+    return ride === this.ride ? { js: this.js.now, gpu: this.gpu.now } : { js: null, gpu: null };
   }
 
   private reset(ride: number | null) {
@@ -156,5 +151,5 @@ export class GpuClock {
   }
 }
 
-/** The ride being drawn, or the last one. Kept whether or not it's showing, so turning it on part-way has the whole ride. */
+/** The ride being drawn. Kept whether or not it's showing, so turning it on part-way has the whole ride. */
 export const frameLog = new FrameLog();

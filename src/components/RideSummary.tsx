@@ -4,7 +4,6 @@ import { placeOf } from '../game/world/trip';
 import { KIND_ORDER, SEGMENT_KINDS } from '../game/segments';
 import { statGains, SYSTEM_INFO, SYSTEMS } from '../game/stats';
 import { ZONES } from '../game/zones';
-import { frameLog } from '../ride3d/frameRate';
 import { useGame } from '../store/gameStore';
 import type { RideSummary } from '../store/persistence';
 import { clock, convertDistance, distanceLabel } from '../units';
@@ -15,9 +14,6 @@ import { RideExport } from './RideExport';
 export function RideSummaryCard() {
   const r = useGame((s) => s.lastRide)!;
   const unit = useGame((s) => s.profile.settings.speedUnit);
-  const showFps = useGame((s) => s.profile.settings.fps);
-  const fps = showFps ? frameLog.rates(r.startedAt) : null;
-  const { js, gpu } = frameLog.work(r.startedAt);
   return (
     <div className="card summary">
       <h3>Ride complete 🎉</h3>
@@ -35,12 +31,6 @@ export function RideSummaryCard() {
         {r.tss != null && <div><span className="muted">TSS</span> {r.tss}</div>}
         <div><span className="muted">XP</span> +{r.xpEarned}</div>
         <div><span className="muted">Workouts</span> {r.challenges.filter((c) => c.passed).length}/{r.challenges.length}</div>
-        {fps?.average != null && fps.low != null && (
-          <div><span className="muted">Frame rate</span> {Math.round(fps.average)} avg · {Math.round(fps.low)} 1% low</div>
-        )}
-        {fps && js && (
-          <div><span className="muted">Per frame</span> app {js.average.toFixed(0)} ms, slowest 1% {js.slow.toFixed(0)}{gpu && ` · gpu ${gpu.average.toFixed(0)} ms`}{frameLog.mb && ` · ${frameLog.mb} MB`}</div>
-        )}
       </div>
       {r.route && <RouteResults route={r.route} />}
       {/* near the top, so it's seen without scrolling past the check-in and coach notes */}

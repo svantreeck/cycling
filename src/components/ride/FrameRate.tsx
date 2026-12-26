@@ -33,17 +33,17 @@ export function FrameRate({ ride }: { ride: number }) {
       <span>
         1% low <b>{rates.low === null ? '–' : Math.round(rates.low)}</b>
       </span>
-      {work?.js && (
+      {work?.js != null && (
         <span>
-          app <b>{work.js.now.toFixed(0)}</b> ms
+          app <b>{work.js.toFixed(0)}</b> ms
         </span>
       )}
-      {work?.gpu && (
+      {work?.gpu != null && (
         <span>
-          gpu <b>{work.gpu.now.toFixed(0)}</b> ms
+          gpu <b>{work.gpu.toFixed(0)}</b> ms
         </span>
       )}
-      {work?.js && mb && <span>{mb} MB</span>}
+      {work?.js != null && mb && <span>{mb} MB</span>}
       {detail && (
         <span>
           {LEVEL[detail.quality]}
