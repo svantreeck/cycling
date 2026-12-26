@@ -5,7 +5,7 @@
  */
 import * as THREE from 'three/webgpu';
 import { extend } from './shaders';
-import { length, materialReference, mix, positionView, smoothstep, texture, uv, vec3, vec4 } from './tsl';
+import { length, materialReference, mix, positionView, smoothstep, texture, uv, vec3, vec4, type Val } from './tsl';
 
 export type Covering = 'clay' | 'slate' | 'asphalt' | 'shake' | 'thatch' | 'metal' | 'stone' | 'brick' | 'plaster' | 'planks' | 'setts' | 'flags' | 'snow' | 'needles' | 'leaves' | 'bark' | 'timber' | 'rock';
 /** a covering in a color */
@@ -497,10 +497,15 @@ const LEAVES_FADE_M = [10, 100];
 function pictured(of: Covering, how: THREE.MeshLambertMaterialParameters) {
   const mat = new THREE.MeshLambertMaterial({ map: picture(of), flatShading: true, ...how });
   if (of !== 'leaves') return mat;
+  return Object.assign(extend(mat, 'leaves fade', {}), { colorNode: (leafy ??= fading(of)) });
+}
+/** the same for all of them, or each would have a shader worked out for it alone */
+let leafy: Val;
+const fading = (of: Covering): Val => {
   const plain = vec3(1 / LIFT.leaves!);
   const leaf = mix(texture(picture(of), uv()).rgb, plain, smoothstep(LEAVES_FADE_M[0], LEAVES_FADE_M[1], length(positionView)));
-  return Object.assign(extend(mat, 'leaves fade', {}), { colorNode: vec4(materialReference('color', 'color').rgb.mul(leaf), 1) });
-}
+  return vec4(materialReference('color', 'color').rgb.mul(leaf), 1);
+};
 
 /** a material of its own with a covering's picture on it, over the colors a thing already has */
 export const clad = (of: Covering, vertexColors = true) => pictured(of, { color: lit({ of, color: '#ffffff' }), vertexColors });
