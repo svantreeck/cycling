@@ -59,8 +59,6 @@ const SHARP_M: Record<CameraMode, number> = { flow: 18, low: 15, heli: 46 };
 export interface WorldOpts {
   /** draw with WebGL 2 even where there is WebGPU, to see that it still works */
   oldGraphics?: boolean;
-  /** on ultra, leave the land out of the water: only the sky and the sun show in it */
-  plainWater?: boolean;
   theme: SkyTheme;
   camera: CameraMode;
   look: Look;
@@ -233,7 +231,7 @@ export class World {
 
     this.scene.background = new THREE.Color(t.horizon);
     this.sky = new Sky(t, lowest, this.detail.quality, sky?.paints);
-    if (!low) this.reflections = new Reflections(t, this.detail.quality === 'ultra' && !opts.plainWater, sky?.paints);
+    if (!low) this.reflections = new Reflections(t, this.detail.quality === 'ultra', sky?.paints);
     const { reflections } = this;
     const fog = (this.scene.fog = new THREE.Fog(t.fog, t.fogNear, t.fogFar));
     const hemi = new THREE.HemisphereLight(t.hemiSky, t.hemiGround, t.hemiI);

@@ -4,7 +4,6 @@
  *
  *   /route-check.html?route=emberwood&d=4200&cam=flow&sky=dusk&quality=ultra
  *   /route-check.html?route=world&start=valley&turns=0&d=6300
- *   &plain leaves the land out of the water, as on an iPad
  *
  * window.show(d, cam) moves the rider without rebuilding the world; window.ready is true once it's built.
  */
@@ -31,7 +30,6 @@ const world = new World(canvas, route, {
   camera: 'flow',
   look: lookAt(+(q.get('level') ?? 14), q.get('kit') ?? '#e0573b'),
   oldGraphics: q.has('gl'),
-  plainWater: q.has('plain'),
   quality: q.get('quality') === 'low' ? 'low' : q.get('quality') === 'ultra' ? 'ultra' : 'high',
 });
 await world.start();

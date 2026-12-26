@@ -14,7 +14,6 @@ import { WorldLoading } from '../components/ride/WorldLoading';
 import { LEVEL, saveCrash, startAgainWith } from '../crashes';
 import type { GraphicsQuality } from '../settings';
 import { useGame } from '../store/gameStore';
-import { isIPad } from '../ipad';
 import { frameLog } from './frameRate';
 import { Ghost } from './ghost';
 import { PacerView } from './pacerView';
@@ -117,8 +116,6 @@ export default function RideScene({ active, onFail }: Props) {
         camera: settings.camera,
         look: lookOf(cosmetics, levels.level),
         quality: startAt(settings.graphics),
-        // drawing the land again for the water takes a quarter of all the triangles
-        plainWater: isIPad(),
       });
       if (settings.graphics === 'auto') w.setDetail({ ...w.detail, share });
     } catch (e) {
