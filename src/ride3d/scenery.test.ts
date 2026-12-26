@@ -211,17 +211,52 @@ describe('what comes into view', () => {
     expect(see(-1, 1000)).toEqual([false, false, true]);
   });
 
-  it('is rehearsed on the way: one of each kind, as each camera sees it in turn', () => {
-    const [a, b] = [new THREE.MeshLambertMaterial(), new THREE.MeshLambertMaterial()];
-    const { scene, scenery } = recorded(house(100, [1], a), house(200, [1], a), house(5000, [1], b));
+  it('is rehearsed: one of each kind that shares a shader, as each camera sees it in turn', () => {
+    const [a, b, like] = [new THREE.MeshLambertMaterial(), new THREE.MeshLambertMaterial({ transparent: false, alphaTest: 0.5 }), new THREE.MeshLambertMaterial({ color: 'red' })];
+    const { scene, scenery } = recorded(house(100, [1], a), house(200, [1], like), house(5000, [1], b));
     scenery.startRehearsing(at(0));
     const seen: [number, string[]][] = [];
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i < 8; i++) {
       scenery.rehearse(scene);
-      const guest = scene.children.at(-1)!;
-      if (guest === scenery.group) break;
+      const guest = scene.children.at(-1) as THREE.Mesh;
+      if (guest as THREE.Object3D === scenery.group) break;
+      // for how far off things are alone
+      if (!(guest.material as THREE.Material).colorWrite) continue;
       seen.push([guest.matrixWorld.elements[12], (['view', 'mid', 'mirror'] as const).filter((as) => (scenery.seenBy(camera, as), guest.visible))]);
     }
     expect(seen).toEqual([[100, ['view']], [100, ['mirror']], [5000, ['view']], [5000, ['mirror']]]);
+    expect(scenery.rehearsing).toBe(false);
+  });
+
+  it('is rehearsed all together before you set off, with what else there is', () => {
+    const { scene, scenery } = recorded(house(100, [1], new THREE.MeshLambertMaterial()), house(5000, [1], new THREE.MeshBasicMaterial()));
+    const flock = new THREE.InstancedMesh(new THREE.BoxGeometry(), new THREE.MeshLambertMaterial({ transparent: true }), 5000);
+    scenery.startRehearsing(at(0), [new THREE.Group().add(flock)]);
+    const before = scene.children.length;
+    scenery.rehearse(scene, true);
+    const guests = (scene.children.slice(before) as THREE.InstancedMesh[]).filter((g) => (g.material as THREE.Material).colorWrite);
+    expect(guests).toHaveLength(3);
+    for (const as of ['view', 'mirror'] as const) {
+      scenery.seenBy(camera, as);
+      expect(guests.every((g) => g.visible)).toBe(true);
+    }
+    // a whole flock's places would take a lot of memory
+    expect(guests.find((g) => g.isInstancedMesh)!.instanceMatrix.count).toBe(1);
+    scenery.rehearse(scene, true);
+    expect(scene.children).toHaveLength(before);
+    expect(scenery.rehearsing).toBe(false);
+  });
+
+  it('has its pictures painted as you come near, the nearest first, each once', () => {
+    const signs = [300, 100, 900].map((x) => house(x, [1], new THREE.MeshLambertMaterial({ map: Object.assign(new THREE.Texture(), { name: `${x}` }) })));
+    const { scenery, from } = recorded(...signs);
+    from(0);
+    const sent: string[] = [];
+    const renderer = { initTexture: (t: THREE.Texture) => void sent.push(t.name) };
+    while (scenery.paintAhead(renderer, 500));
+    expect(sent).toEqual(['100', '300']);
+    from(700);
+    while (scenery.paintAhead(renderer, 500));
+    expect(sent).toEqual(['100', '300', '900']);
   });
 });

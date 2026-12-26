@@ -53,6 +53,10 @@ import type { GradeSeg, GuideSeg } from './guide';
 const NEAR_M = 0.6;
 /** how far from the camera shadows reach; they fade in over the last few meters, too far off to notice */
 const SHADOW_FAR_M = 200;
+/** signs this near are painted before you set off, and those you come within this of on the way, one in so many frames (m) */
+const PAINT_FIRST_M = 250;
+const PAINT_AHEAD_M = 600;
+const PAINT_EVERY = 10;
 /** each of the two shadow maps is this many pixels square */
 const SHADOW_MAP_PX = 2048;
 /** on ultra a third covers only this far from each camera, sharp enough for the shadows by your wheels: past the rider, and little more */
@@ -154,7 +158,10 @@ export class World {
   readonly hidden = new Hidden(this.scenery.blocks);
   private later?: Later;
   /** has one of each kind of thing still to come been put up to be drawn ahead of time (scenery.ts)? */
+  private paints = 0;
   private rehearsed = false;
+  /** has it been, once: until then nobody is looking */
+  private prepared = false;
   private frames = 0;
   detail: Detail;
   /** are edges smoothed? */
@@ -372,8 +379,11 @@ export class World {
     return (this.renderer.backend as unknown as { device?: { queue: { onSubmittedWorkDone(): Promise<unknown> } } }).device?.queue.onSubmittedWorkDone();
   }
 
-  /** Has everything in view been drawn? The first frames are without what the graphics card is still working on. */
+  /** Has everything in view been drawn, and all that's further on been rehearsed? The first frames are without what the graphics card is still working on. */
   get ready() {
+    return this.prepared && this.drawnAll;
+  }
+  private get drawnAll() {
     return !this.later || this.later.ready;
   }
 
@@ -519,11 +529,17 @@ export class World {
     // what's recorded holds on to the picture the water had
     if (this.reflections?.fit(this.renderer)) this.scenery.again();
     this.scenery.update(this.camera.position, { view: smallest(pixel), mirror: this.reflections?.mirrored ? smallest(pixelOf(this.reflections.tall(this.renderer))) : undefined, mid: (shades.mid?.pixel ?? 0) * SHADE_PX, wide: (shades.wide?.pixel ?? 0) * SHADE_PX, hazeM });
-    if (!this.rehearsed && this.ready && this.frames++ > 5) {
+    if (!this.rehearsed && this.drawnAll && this.frames++ > 5) {
       this.rehearsed = true;
-      this.scenery.startRehearsing(this.camera.position);
+      this.scenery.startRehearsing(this.camera.position, this.scene.children.filter((c) => c !== this.scenery.group), this.unreflected);
     }
-    this.scenery.rehearse(this.scene);
+    this.scenery.rehearse(this.scene, !this.prepared);
+    if (this.rehearsed) {
+      if (!this.prepared) {
+        const painted = this.scenery.paintAhead(this.renderer, PAINT_FIRST_M);
+        this.prepared = !painted && !this.scenery.rehearsing;
+      } else if (this.paints++ % PAINT_EVERY === 0) this.scenery.paintAhead(this.renderer, PAINT_AHEAD_M);
+    }
     // everything is in its place now
     this.scene.updateMatrixWorld();
     this.sky.shadow?.draw(this.renderer, this.camera, this.time);
@@ -533,7 +549,7 @@ export class World {
     this.scenery.standing(this.camera);
     this.hidden.look(this.renderer, this.camera, level);
     this.riderShadow.draw(this.renderer, [1, pacing]);
-    this.reflections?.draw(this.renderer, this.scene, this.camera, { sky: this.sky, sun: this.sun, time: this.time, level, hide: this.unreflected, shows: glance?.waterIn(new THREE.Matrix4().multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse)) });
+    this.reflections?.draw(this.renderer, this.scene, this.camera, { sky: this.sky, sun: this.sun, time: this.time, level: level ?? (this.prepared ? null : this.camera.position.y - 2), hide: this.unreflected, anyway: !this.prepared, shows: glance?.waterIn(new THREE.Matrix4().multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse)) });
     this.sky.draw(this.renderer, this.camera, this.time);
     if (this.effects) this.effects.draw(this.scene, this.camera, dt, riderPos);
     else this.renderer.render(this.scene, this.camera);

@@ -20,6 +20,8 @@ const NEARER = 0.85;
 const FARTHER = 1.6;
 /** once this many things have been recorded in a frame, the other cells wait for the next, unless you've been put somewhere else; big ones count for more */
 const AT_ONCE = 60;
+/** so many kinds are rehearsed together before you set off */
+const TOGETHER = 6;
 const BIG_ONE = 6000;
 /** the same goes for cells that come into view, as those by a lake do all at once in its reflection, but not for any this near (m) */
 const NEAR_M = 80;
@@ -150,6 +152,34 @@ function split(many: THREE.InstancedMesh, ball: THREE.Sphere): Some[] | undefine
   return [...squares.values()].map((square) => ({ instanceMatrix: pick(at, square), instanceColor: color && pick(color, square), count: square.length }));
 }
 
+/** Room for one of many, to draw it the same way: those that are only worked out once they're near (late.ts) take a lot of it. */
+function few({ isInstancedMesh, instanceColor }: THREE.InstancedMesh): Some | undefined {
+  if (!isInstancedMesh) return;
+  const room = (size: number) => new THREE.InstancedBufferAttribute(new Float32Array(size), size);
+  return { instanceMatrix: room(16), instanceColor: instanceColor && room(3), count: 1 };
+}
+
+/** Is it one of those, or in one? */
+function within(o: THREE.Object3D, those: (THREE.Object3D | undefined)[]) {
+  for (let p: THREE.Object3D | null = o; p; p = p.parent) if (those.includes(p)) return true;
+  return false;
+}
+
+/** All that makes a thing's shader, or the way it's drawn, differ from another's. */
+function kindOf(own: THREE.Mesh, mirrored: boolean, { instanceMatrix, instanceColor } = own as THREE.InstancedMesh as Partial<Some>) {
+  const mat = own.material as THREE.Material;
+  const looks = Object.entries(mat).flatMap(([k, v]) => {
+    if (['uuid', 'id', 'name', 'version', '_listeners'].includes(k)) return [];
+    if (typeof v === 'boolean' || typeof v === 'string') return `${k} ${v}`;
+    // whether there's any, but for the few that say how
+    if (typeof v === 'number') return `${k} ${/side|blend|depthFunc|stencil|polygon/i.test(k) ? v : v > 0}`;
+    if (v?.isTexture) return `${k} ${v.colorSpace} ${v.type} ${v.format} ${v.isDataTexture} ${v.isCanvasTexture}`;
+    return v?.isNode ? `${k} ${v.uuid}` : [];
+  });
+  const shape = Object.entries(own.geometry.attributes).map(([name, a]) => `${name} ${a.array.constructor.name} ${a.itemSize} ${a.normalized}`);
+  return [mat.type, mat.customProgramCacheKey(), own.receiveShadow, own.castShadow, !!instanceMatrix, !!instanceColor, mirrored, ...looks.sort(), ...shape.sort()].join();
+}
+
 /** Mark something as moving: it isn't recorded, nor is anything in it. */
 export function moves<O extends THREE.Object3D>(o: O) {
   o.userData.moves = true;
@@ -231,6 +261,7 @@ export class Scenery {
         };
         thing.can.blocks = !!thing.levels || (!!thing.ends && solid(own));
         thing.can.first = first && !!thing.ends && solid(own);
+        if (mat.map) this.pictures.set(mat.map, [...(this.pictures.get(mat.map) ?? []), ball]);
         cell.groups.color.add(thing.color.mesh);
         cell.things.push(thing);
         cell.work += 1 + count / BIG_ONE;
@@ -351,54 +382,97 @@ export class Scenery {
     return VIEWS.some((v) => stale[v]);
   }
 
+  private bareFor(own: THREE.Mesh) {
+    return this.depths.find((d) => d.side === (own.material as THREE.Material).side);
+  }
+  private copyFor(own: THREE.Mesh, some?: Some, bare?: THREE.Material) {
+    if (!bare) return copyOf(own, some);
+    return Object.assign(copyOf(own, some, bare, ['position']), { castShadow: false });
+  }
+
   /** One more copy of a thing, for what's drawn of it first or in the water. */
   private another(cell: Cell, t: Thing, which: View) {
     const { own } = t;
     const bare = which === 'first' || which === 'blocks';
-    const mesh = bare ? copyOf(own, t.some, this.depths.find((d) => d.side === (own.material as THREE.Material).side), ['position']) : copyOf(own, t.some);
-    if (bare) mesh.castShadow = false;
+    const mesh = this.copyFor(own, t.some, bare ? this.bareFor(own) : undefined);
     cell.groups[which].add(mesh);
     return (t[which] = { mesh, drawn: -1 });
   }
 
   /** one of each kind of thing, that hasn't been rehearsed yet; the last is the next */
-  private strange: Thing[] = [];
-  /** it, and how it's still to be seen: the last is now */
-  private guest?: { mesh: THREE.Mesh; as: Seer[] };
+  private strange: { own: THREE.Mesh; some?: Some; mirrored: boolean; /** what it's drawn with for how far off it is alone */ bare?: THREE.Material }[] = [];
+  /** those, and how each is still to be seen: the last is now, or all at once */
+  private guests: { mesh: THREE.Mesh; as: Seer[] }[] = [];
+  private together = false;
 
   /**
    * The first of a new kind of thing holds up the picture while three.js works out how it's drawn, and you'd come upon
-   * several at a time. So one of each is drawn somewhere on the way, a single triangle of it, for one frame: those near
-   * `from` first.
+   * several at a time. So one of each is drawn before you set off, a single triangle of it: those near `from` first. A kind
+   * is all that share a shader: there are some fifty, for thousands of things. `moving` is what else there is, but recorded scenery.
    */
-  startRehearsing(from: THREE.Vector3) {
-    const kinds = new Map<string, { t: Thing; away: number }>();
-    for (const { things } of this.cells.values())
-      for (const t of things) {
-        const { own } = t;
-        const { instanceColor } = own as THREE.InstancedMesh;
-        const shape = Object.entries(own.geometry.attributes).map(([name, a]) => `${name} ${a.array.constructor.name} ${a.itemSize} ${a.normalized}`);
-        const kind = [(own.material as THREE.Material).uuid, own.receiveShadow, own.castShadow, t.each !== undefined, !!instanceColor, t.can.mirrored, ...shape.sort()].join();
-        const away = t.ball.center.distanceTo(from) - t.ball.radius;
-        const had = kinds.get(kind);
-        if (!had || away < had.away) kinds.set(kind, { t, away });
-      }
-    this.strange = [...kinds.values()].sort((a, b) => b.away - a.away).map(({ t }) => t);
+  startRehearsing(from: THREE.Vector3, moving: (THREE.Object3D | undefined)[] = [], unmirrored: (THREE.Object3D | undefined)[] = []) {
+    const kinds = new Map<string, { t: Scenery['strange'][number]; away: number }>();
+    const add = (t: Scenery['strange'][number], away: number) => {
+      const kind = t.bare ? `${t.bare.side}` : kindOf(t.own, t.mirrored, t.some);
+      const had = kinds.get(kind);
+      if (!had || away < had.away) kinds.set(kind, { t, away });
+    };
+    const mirrors = [...this.cells.values()].some((c) => c.things.some((t) => t.can.mirrored));
+    for (const { things } of this.cells.values()) for (const { own, some, can, ball } of things) {
+      const away = ball.center.distanceTo(from) - ball.radius;
+      add({ own, some, mirrored: can.mirrored }, away);
+      if (can.first) add({ own, some, mirrored: false, bare: this.bareFor(own) }, away);
+    }
+    for (const top of moving)
+      top?.traverse((o) => {
+        const own = o as THREE.Mesh;
+        if (own.isMesh && !Array.isArray(own.material)) add({ own, some: few(own as THREE.InstancedMesh), mirrored: mirrors && !own.material.userData.water && !within(o, unmirrored) }, Infinity);
+      });
+    this.strange = [...kinds.values()].sort((a, b) => (a.away === b.away ? 0 : b.away - a.away)).map(({ t }) => t);
   }
 
-  /** Before each frame while riding: on to the next, or to the next way of seeing the same. One a frame, so that what they take doesn't pile up. */
-  rehearse(scene: THREE.Scene) {
-    if (this.guest?.as.length) this.guest.as.pop();
-    if (this.guest?.as.length) return;
-    this.guest?.mesh.removeFromParent();
-    this.guest = undefined;
-    const t = this.strange.pop();
-    if (!t) return;
-    const mesh = copyOf(t.own, t.some);
-    mesh.geometry.setDrawRange(0, 3);
-    if ((mesh as THREE.InstancedMesh).isInstancedMesh) (mesh as THREE.InstancedMesh).count = 1;
-    this.guest = { mesh, as: [...(t.can.mirrored ? ['mirror' as const] : []), ...(mesh.castShadow ? ['mid' as const] : []), 'view'] };
-    scene.add(mesh);
+  /** Is there any left? */
+  get rehearsing() {
+    return this.strange.length + this.guests.length > 0;
+  }
+
+  /**
+   * Before each frame: on to the next, or to the next way of seeing the same. One a frame while riding, so that what they
+   * take doesn't pile up; `together`, several and in every way at once, while nobody is looking yet.
+   */
+  rehearse(scene: THREE.Scene, together = false) {
+    for (const g of this.guests) {
+      if (this.together) g.as = [];
+      else g.as.pop();
+      if (!g.as.length) g.mesh.removeFromParent();
+    }
+    this.guests = this.guests.filter((g) => g.as.length);
+    if (this.guests.length) return;
+    this.together = together;
+    for (const { own, some, mirrored, bare } of this.strange.splice(together ? -TOGETHER : -1).reverse()) {
+      const mesh = this.copyFor(own, some, bare);
+      mesh.geometry.setDrawRange(0, 3);
+      if ((mesh as THREE.InstancedMesh).isInstancedMesh) (mesh as THREE.InstancedMesh).count = 1;
+      this.guests.push({ mesh, as: [...(mirrored ? ['mirror' as const] : []), ...(mesh.castShadow ? ['mid' as const] : []), 'view'] });
+      scene.add(mesh);
+    }
+  }
+
+  /** what has a picture on it, and where that is */
+  private pictures = new Map<THREE.Texture, THREE.Sphere[]>();
+  /** Give the graphics card the nearest picture it doesn't have yet, painted for it if need be, if there's one within `reach` (m): a big sign takes a moment. Was there any? */
+  paintAhead(renderer: { initTexture(t: THREE.Texture): void }, reach: number) {
+    let next: THREE.Texture | undefined;
+    let least = reach;
+    for (const [map, balls] of this.pictures)
+      for (const { center, radius } of balls) {
+        const away = center.distanceTo(this.from) - radius;
+        if (away < least) [next, least] = [map, away];
+      }
+    if (!next) return false;
+    this.pictures.delete(next);
+    renderer.initTexture(next);
+    return true;
   }
 
   private frame = 0;
@@ -457,7 +531,7 @@ export class Scenery {
 
   /** Before anything is drawn from a camera: leave out the cells it doesn't see. */
   seenBy(camera: THREE.Camera, as: Seer) {
-    if (this.guest) this.guest.mesh.visible = this.guest.as.at(-1) === as;
+    for (const g of this.guests) g.mesh.visible = this.together ? g.as.includes(as) : g.as.at(-1) === as;
     this.view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     this.frustum.setFromProjectionMatrix(this.view, camera.coordinateSystem);
     const which = SHOWN[as];

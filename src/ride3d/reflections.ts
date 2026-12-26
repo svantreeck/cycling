@@ -102,13 +102,15 @@ export class Reflections {
    * Draw what water at the height `level` reflects to this camera; before the scene. It leaves out all the water, and
    * whatever is in `hide`: things too small to matter; and all that would show in no water.
    */
-  draw(renderer: THREE.WebGPURenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera, { sky, sun, time, level, hide, shows }: { sky: Sky; sun: Sun; time: number; level: number | null; hide: (THREE.Object3D | undefined)[]; /** where water shows, if that's known (hidden.ts) */ shows?: THREE.Box2 | null }) {
+  draw(renderer: THREE.WebGPURenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera, { sky, sun, time, level, hide, shows, anyway }: { sky: Sky; sun: Sun; time: number; level: number | null; hide: (THREE.Object3D | undefined)[]; /** where water shows, if that's known (hidden.ts) */ shows?: THREE.Box2 | null; /** even if no water is in view */ anyway?: boolean }) {
     const { mirror, uniforms, camera: under } = this;
     camera.updateMatrixWorld();
     uniforms.mirrored.value = 0;
     if (!mirror || !this.frames++ || level === null || camera.position.y < level + 0.2) return;
-    const part = shows === null ? null : this.inView(camera, level);
-    if (!part || (shows && part.intersect(shows).isEmpty())) return;
+    let part = shows === null ? null : this.inView(camera, level);
+    if (part && shows) part.intersect(shows);
+    if (anyway && (!part || part.isEmpty())) part = new THREE.Box2(new THREE.Vector2(-0.1, -0.1), new THREE.Vector2(0.1, 0.1));
+    if (!part || part.isEmpty()) return;
     mirrorCamera(camera, level, under);
     uniforms.mirrorAt.value.copy(BIAS).multiply(under.projectionMatrix).multiply(under.matrixWorldInverse);
     sky.draw(renderer, under, time, true);

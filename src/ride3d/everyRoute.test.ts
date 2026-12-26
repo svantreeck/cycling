@@ -61,8 +61,8 @@ it.each<RouteId>([...ROUTE_IDS, 'world'])('draws %s, with nothing recorded that 
     const ride = (i: number) => world.frame(0.7, { d: (i / FRAMES) * world.route.lengthM, v: 8, cadence: 88, powerFrac: 0.8, target: null, grades: [], guide: [] });
     for (let i = 0; i < FRAMES; i++) {
       ride(i);
-      // what the graphics card hadn't seen yet is only drawn once it's ready
-      for (let tries = 0; !world.ready && tries < 20; tries++) {
+      // what the graphics card hadn't seen yet is only drawn once it's ready, and all kinds are rehearsed before the first
+      for (let tries = 0; !world.ready && tries < 100; tries++) {
         await breathe();
         ride(i);
       }
