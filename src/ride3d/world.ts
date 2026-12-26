@@ -11,6 +11,7 @@ import { isTrip, roadAt } from '../game/world/trip';
 import { worldRoads } from '../game/world/roads';
 import { isIOS } from '../device';
 import type { CameraMode, SkyTheme } from '../settings';
+import { Beacons } from './beacons';
 import { shotFor } from './chase';
 import { Effects, lively, small, tagSmall } from './effects';
 import { Crowd, type Seer } from './crowd';
@@ -151,8 +152,9 @@ export class World {
   private tags = { on: false };
   private wind = new Wind();
   private reflections?: Reflections;
-  /** too small to matter in the water's reflection */
   private forest!: Forest;
+  private beacons!: Beacons;
+  /** too small to matter in the water's reflection */
   private unreflected: (THREE.Object3D | undefined)[] = [];
   readonly scenery = new Scenery();
   readonly hidden = new Hidden(this.scenery.blocks);
@@ -307,6 +309,8 @@ export class World {
       yield;
       yield* place.buildSights();
     }
+    this.beacons = new Beacons(this.places.flatMap(({ place }) => place.beacons));
+    this.show(this.beacons.group);
     this.crowd.build(!low);
     this.show(this.crowd.group);
     yield;
@@ -329,7 +333,7 @@ export class World {
 
     this.reflections?.find(this.scene);
     this.unreflected = [...this.places.flatMap(({ place }) => place.tiny), this.paint.mesh, this.marker];
-    this.scenery.take(this.scene, [this.rider.group, this.ghost.group, this.pacer.group, this.crowd.group, this.sky.mesh, this.paint.mesh, this.marker, this.forest.group, ...this.places.flatMap(({ place }) => place.living)], this.unreflected, { first: !low, mirrored: !!this.reflections?.mirrored });
+    this.scenery.take(this.scene, [this.rider.group, this.ghost.group, this.pacer.group, this.crowd.group, this.sky.mesh, this.paint.mesh, this.marker, this.forest.group, this.beacons.group, ...this.places.flatMap(({ place }) => place.living)], this.unreflected, { first: !low, mirrored: !!this.reflections?.mirrored });
     for (const { place } of this.places) place.settle();
     // three.js asks this before it draws from any camera
     this.scene.onBeforeRender = (_r, _s, camera) => this.scenery.seenBy(camera, this.seer(camera));
@@ -516,6 +520,7 @@ export class World {
     const level = this.levelBy(s.d, p.x, p.z);
     const hazeM = (this.scene.fog as THREE.Fog).far;
     for (const { place } of this.places) place.see(this.camera);
+    this.beacons.update(dt, this.camera.position);
     this.forest.update(this.camera, this.reflections?.mirrored ? level : null, hazeM);
     // how big something 1 m away has to be to cover a pixel
     const pixelOf = (tall: number) => (2 * Math.tan((this.camera.fov * Math.PI) / 360)) / tall;

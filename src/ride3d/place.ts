@@ -6,6 +6,7 @@ import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { lapPos, routeAt, segmentsOf, type Route } from '../game/routes';
 import { SEGMENT_KINDS } from '../game/segments';
+import type { Beacon } from './beacons';
 import { WOODS_AT } from './ember/land';
 import { BAMBOO_AT } from './jade/land';
 import { onPath, type DoorPath } from './pathPlan';
@@ -28,7 +29,6 @@ import { asphalt, wornPaint } from './asphalt';
 import type { Cover } from './ground';
 import { Meadow } from './meadow';
 import { Near } from './near';
-import { asLight } from './lights';
 import { inStation, RAIL_OFF_M } from './rail';
 import { Railway } from './railway';
 import type { Reflections } from './reflections';
@@ -90,8 +90,6 @@ const REACH_M = 14;
 const ROOM_M = 12;
 /** things that move are drawn from afar if they're this big (m, from the middle) */
 const LARGE_M = 6;
-/** a waystone's light shines through the haze, this far (m) */
-const BEACON_SEEN_M = 3000;
 
 /** Where between `from` and `to`, either way round, something stops or starts to be so. */
 function turnsAt(so: (x: number) => boolean, from: number, to: number) {
@@ -114,7 +112,8 @@ function shaped(pos: Float32Array, lay: Float32Array, idx: number[]) {
 }
 
 export class Place {
-  private beacons: { mesh: THREE.Object3D; gem: THREE.Object3D }[] = [];
+  /** the columns of light beside its road */
+  readonly beacons: Beacon[] = [];
   /** the small things that move here, and those of them put away while nobody's near */
   private movers: THREE.Object3D[] = [];
   private away: THREE.Object3D[] = [];
@@ -210,7 +209,7 @@ export class Place {
 
   /** what moves by itself, too often to be recorded with the rest */
   get living(): (THREE.Object3D | undefined)[] {
-    return [this.meadow?.group, ...this.beacons.map((b) => b.gem)];
+    return [this.meadow?.group];
   }
   /** too small to matter in the water's reflection */
   get tiny(): (THREE.Object3D | undefined)[] {
@@ -257,7 +256,6 @@ export class Place {
 
   /** Move everything on, with the rider at d along the road, going at `v`, and at (x, z). */
   update(dt: number, time: number, d: number, v: number, x: number, z: number) {
-    for (const { gem } of this.beacons) gem.rotation.y += dt * 1.2;
     this.landmarks.update(dt, time, d);
     this.railway?.update(dt, d, v);
     this.riverScene?.update(time, x, z);
@@ -271,7 +269,6 @@ export class Place {
   /** What depends on where the camera is. */
   see(camera: THREE.PerspectiveCamera) {
     this.meadow?.update(camera.position.x, camera.position.z);
-    for (const { mesh } of this.beacons) mesh.visible = mesh.position.distanceTo(camera.position) < BEACON_SEEN_M;
     this.signs.see(camera.position.x, camera.position.z);
   }
 
@@ -790,16 +787,7 @@ export class Place {
     // on the right, unless another road goes off there
     const right = this.side(d, 6.5);
     const p = this.o.terrain.offOthers(right.x, right.z) < 6 ? this.side(d, -6.5) : right;
-    const m = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.6, 1.1, h, 12, 1, true),
-      new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.35, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }),
-    );
-    m.position.set(p.x, p.y + h / 2, p.z);
-    const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.7, 0), asLight(new THREE.MeshBasicMaterial({ color, fog: false })));
-    gem.position.y = -h / 2 + 2.2;
-    m.add(gem);
-    this.o.show(m);
-    this.beacons.push({ mesh: m, gem });
+    this.beacons.push({ at: p, color, h });
   }
 
   buildMarkers() {

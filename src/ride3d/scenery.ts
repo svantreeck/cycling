@@ -95,9 +95,8 @@ class Cell {
   readonly some = forEachView((v) => v === 'color');
   /** what each camera was last shown of it, and in which frame */
   readonly shown = new Map<THREE.Camera, { version: number; frame: number }>();
-  /** is it hidden, and by which glance (hidden.ts)? */
-  hidden = false;
-  judged = -1;
+  /** is it hidden from you, and in the water, and by which glance (hidden.ts)? */
+  readonly hidden = { view: { yes: false, judged: -1 }, mirror: { yes: false, judged: -1 } };
 }
 
 const drawable = (o: THREE.Object3D): o is THREE.Mesh => {
@@ -504,15 +503,18 @@ export class Scenery {
   /** how many more hidden things may be recorded in this frame */
   private ahead = 0;
   /** Is this cell hidden, and ready for when it no longer is? */
-  private passOver(cell: Cell, camera: THREE.Camera, { version }: { version: number }) {
+  private passOver(cell: Cell, camera: THREE.Camera, as: 'view' | 'mirror') {
     const { glance } = this;
     if (!glance) return false;
-    if (cell.judged !== glance.version) {
-      cell.judged = glance.version;
-      cell.hidden = glance.glance.hides(cell.box) || cell.things.every((t) => !t.color.mesh.visible || glance.glance.hides(t.box));
+    const which = SHOWN[as];
+    const hidden = cell.hidden[as];
+    if (hidden.judged !== glance.version) {
+      hidden.judged = glance.version;
+      const hides = (box: THREE.Box3) => glance.glance.hides(box, as === 'mirror');
+      hidden.yes = hides(cell.box) || cell.things.every((t) => !t[which]?.mesh.visible || hides(t.box));
     }
-    if (!cell.hidden) return false;
-    if (this.ahead <= 0 || cell.shown.get(camera)?.version === version) return true;
+    if (!hidden.yes) return false;
+    if (this.ahead <= 0 || cell.shown.get(camera)?.version === cell.groups[which].version) return true;
     this.ahead -= cell.work;
     return false;
   }
@@ -539,7 +541,7 @@ export class Scenery {
     // most have nothing in them that's big enough to be seen from here
     for (const cell of this.busy[which]) {
       const { box, groups, some } = cell;
-      if (!this.frustum.intersectsBox(box) || (as === 'view' && this.passOver(cell, camera, groups.color)) || !this.admit(cell, camera, groups[which])) continue;
+      if (!this.frustum.intersectsBox(box) || ((as === 'view' || as === 'mirror') && this.passOver(cell, camera, as)) || !this.admit(cell, camera, groups[which])) continue;
       if (as === 'view' && some.first) before.push(groups.first);
       seen.push(groups[which]);
     }

@@ -48,8 +48,11 @@ export class Glance {
     this.inverse = view.clone().invert();
   }
 
-  /** Is all of `box` behind something? */
-  hides({ min, max }: THREE.Box3) {
+  /**
+   * Is all of `box` behind something? `mirrored`: also as water shows it. There you look from as far under the water as you
+   * are above it, so what stands in the way, being solid down to the ground, hides all it hides from you, and more.
+   */
+  hides({ min, max }: THREE.Box3, mirrored = false) {
     const { corner: c, w, h, far } = this;
     let [x0, x1, y0, y1, near] = [Infinity, -Infinity, Infinity, -Infinity, Infinity];
     for (let i = 0; i < 8; i++) {
@@ -66,7 +69,8 @@ export class Glance {
     }
     const [left, right] = [Math.floor((x0 / 2 + 0.5) * w) - MOVED[0], Math.floor((x1 / 2 + 0.5) * w) + MOVED[0]];
     const [top, bottom] = [Math.floor((0.5 - y1 / 2) * h) - MOVED[1], Math.floor((0.5 - y0 / 2) * h) + MOVED[1]];
-    // what lies beyond the picture is beyond the view too
+    // what lies beyond the picture is beyond the view too, but water shows what's higher up than you see
+    if (mirrored && (top < 0 || bottom >= h)) return false;
     for (let y = Math.max(0, top); y <= Math.min(h - 1, bottom); y++)
       for (let x = Math.max(0, left); x <= Math.min(w - 1, right); x++) if (far[y * w + x] * BEHIND + BEHIND_M > near) return false;
     return true;

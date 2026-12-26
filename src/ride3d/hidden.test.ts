@@ -38,6 +38,14 @@ it('shows what can be seen past an edge or through a gap, up or down and to eith
   expect(low.hides(box(0, 20, -200))).toBe(false);
 });
 
+it('hides in the water only what it can say something about', () => {
+  const wall = glance(() => 50);
+  expect(wall.hides(box(0, 0, -200), true)).toBe(true);
+  // you don't see this high, but the water may show it
+  expect(wall.hides(box(0, 150, -200))).toBe(true);
+  expect(wall.hides(box(0, 150, -200), true)).toBe(false);
+});
+
 it('says where water shows, wherever another camera has it by now', () => {
   expect(glance(() => 50).waterIn(viewOf(camera))).toBeNull();
   const pond = glance(() => 50, (x, y) => x >= 40 && x < 44 && y >= 20 && y < 22);
