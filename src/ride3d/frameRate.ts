@@ -15,45 +15,49 @@ export interface FrameRates {
   low: number | null;
 }
 
-export class FrameLog {
-  /** what it's being drawn with */
-  detail?: Detail;
-  /** what draws it: the older one is for browsers without the newer */
-  by?: 'WebGPU' | 'WebGL';
-  private ride: number | null = null;
+/** What a frame takes, on average over the ride and for the slowest 1% (ms): for our own code, and for the graphics card. */
+export interface Work {
+  js: { now: number; average: number; slow: number } | null;
+  /** now and then one is timed, only while the frame rate is showing. It includes waiting for the frame before */
+  gpu: { now: number; average: number } | null;
+}
+
+/** How long each of many things took, added up in steps so that an hour of them takes no more room than a minute. */
+class Tally {
   private counts = new Uint32Array(STEPS);
   private sums = new Float64Array(STEPS);
-  private frames = 0;
-  private totalMs = 0;
+  private total = 0;
   private recent: number[] = [];
-  private recentMs = 0;
+  n = 0;
 
-  /** One frame of a ride, and how long since the one before it. A new ride starts the count again. While `paused`, it only counts for how it is now: fewer are drawn then, on purpose. */
-  add(ride: number, ms: number, paused = false) {
-    if (ride !== this.ride) this.reset(ride);
-    if (!(ms > 0)) return;
-    if (!paused) {
+  /** `recentFor` says how much of what was added last is "now": as many as add up to this (ms), or this many */
+  constructor(private recentFor: { ms: number } | { n: number }) {}
+
+  /** `kept`: does it count for the whole ride too? */
+  add(ms: number, kept = true) {
+    if (kept) {
       const step = Math.min(STEPS - 1, Math.floor(ms / STEP_MS));
       this.counts[step]++;
       this.sums[step] += ms;
-      this.frames++;
-      this.totalMs += ms;
+      this.n++;
+      this.total += ms;
     }
-    this.recent.push(ms);
-    this.recentMs += ms;
-    while (this.recent.length > 1 && this.recentMs - this.recent[0] >= RECENT_MS) this.recentMs -= this.recent.shift()!;
+    const { recent, recentFor } = this;
+    recent.push(ms);
+    if ('n' in recentFor) recent.splice(0, recent.length - recentFor.n);
+    else for (let sum = recent.reduce((a, x) => a + x, 0); recent.length > 1 && sum - recent[0] >= recentFor.ms; ) sum -= recent.shift()!;
   }
 
-  /** The frame rates of a ride so far, or null if none of it has been drawn. */
-  rates(ride: number): FrameRates | null {
-    if (ride !== this.ride || !this.recent.length) return null;
-    const now = (this.recent.length / this.recentMs) * 1000;
-    if (!this.frames) return { now, average: null, low: null };
-    return { now, average: (this.frames / this.totalMs) * 1000, low: this.low() };
+  /** the average of what was added last, or null if nothing was */
+  get now() {
+    return this.recent.length ? this.recent.reduce((a, x) => a + x, 0) / this.recent.length : null;
   }
-
-  private low() {
-    const want = Math.max(1, Math.round(this.frames / 100));
+  get average() {
+    return this.total / this.n;
+  }
+  /** the average of the slowest one in a hundred */
+  get slow() {
+    const want = Math.max(1, Math.round(this.n / 100));
     let left = want;
     let ms = 0;
     for (let i = STEPS - 1; i >= 0 && left > 0; i--) {
@@ -62,15 +66,64 @@ export class FrameLog {
       ms += (this.sums[i] / this.counts[i]) * take;
       left -= take;
     }
-    return (want / ms) * 1000;
+    return ms / want;
+  }
+}
+
+export class FrameLog {
+  /** what it's being drawn with */
+  detail?: Detail;
+  /** what draws it: the older one is for browsers without the newer */
+  by?: 'WebGPU' | 'WebGL';
+  /** about how much of the graphics card's memory it takes */
+  mb?: number;
+  private ride: number | null = null;
+  private frames!: Tally;
+  private js!: Tally;
+  private gpu!: Tally;
+
+  constructor() {
+    this.reset(null);
   }
 
-  private reset(ride: number) {
+  /** One frame of a ride, and how long since the one before it. A new ride starts the count again. While `paused`, it only counts for how it is now: fewer are drawn then, on purpose. */
+  add(ride: number, ms: number, paused = false) {
+    if (ride !== this.ride) this.reset(ride);
+    if (ms > 0) this.frames.add(ms, !paused);
+  }
+
+  /** How long our code took over one. */
+  tookJs(ride: number, ms: number, paused = false) {
+    if (ride === this.ride) this.js.add(ms, !paused);
+  }
+  /** How long the graphics card took over one, from when it was handed over. */
+  tookGpu(ride: number, ms: number, paused = false) {
+    if (ride === this.ride) this.gpu.add(ms, !paused);
+  }
+
+  /** The frame rates of a ride so far, or null if none of it has been drawn. */
+  rates(ride: number): FrameRates | null {
+    const { frames } = this;
+    if (ride !== this.ride || frames.now === null) return null;
+    const now = 1000 / frames.now;
+    return frames.n ? { now, average: 1000 / frames.average, low: 1000 / frames.slow } : { now, average: null, low: null };
+  }
+
+  /** What its frames took so far. */
+  work(ride: number): Work {
+    const { js, gpu } = this;
+    if (ride !== this.ride) return { js: null, gpu: null };
+    return {
+      js: js.now !== null && js.n ? { now: js.now, average: js.average, slow: js.slow } : null,
+      gpu: gpu.now !== null && gpu.n ? { now: gpu.now, average: gpu.average } : null,
+    };
+  }
+
+  private reset(ride: number | null) {
     this.ride = ride;
-    this.counts.fill(0);
-    this.sums.fill(0);
-    this.frames = this.totalMs = this.recentMs = 0;
-    this.recent = [];
+    this.frames = new Tally({ ms: RECENT_MS });
+    this.js = new Tally({ n: 30 });
+    this.gpu = new Tally({ n: 4 });
   }
 }
 

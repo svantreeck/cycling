@@ -57,6 +57,24 @@ describe('the frame rate over a ride', () => {
     expect(l.rates(1)).toEqual({ now: 1000 / 33, average: null, low: null });
   });
 
+  it('says what frames took the app and the graphics card, now and over the ride, but not while paused', () => {
+    const l = log([1, 20]);
+    expect(l.work(1)).toEqual({ js: null, gpu: null });
+    for (let i = 0; i < 198; i++) l.tookJs(1, 10);
+    for (const ms of [80, 100]) l.tookJs(1, ms);
+    for (const ms of [12, 20]) l.tookGpu(1, ms);
+    for (let i = 0; i < 30; i++) l.tookJs(1, 4, true);
+    const { js, gpu } = l.work(1);
+    expect(js!.now).toBeCloseTo(4);
+    expect(js!.average).toBeCloseTo((198 * 10 + 180) / 200);
+    expect(js!.slow).toBeCloseTo(90);
+    expect(gpu).toEqual({ now: 16, average: 16 });
+    // nor of another ride
+    l.tookJs(2, 500);
+    expect(l.work(1).js!.slow).toBeCloseTo(90);
+    expect(l.work(2).js).toBeNull();
+  });
+
   it('has nothing to say before the first frame', () => {
     expect(new FrameLog().rates(1)).toBeNull();
   });

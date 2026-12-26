@@ -65,6 +65,8 @@ const whenShown = (then: () => void) => {
   };
   document.addEventListener('visibilitychange', look);
 };
+/** while the frame rate shows, time the graphics card this often (ms) */
+const TIME_GPU_MS = 250;
 /** with no ride on, or paused, draw about 30 times a second: less heat and battery (just under 1/30 s, as frames never land exactly) */
 const IDLE_FRAME_MS = 30;
 /** while riding, every other frame on a 120 Hz screen (8.3 ms apart), and every frame on a 60 Hz one */
@@ -184,6 +186,8 @@ export default function RideScene({ active, onFail }: Props) {
     pace.reset();
     let settleFrom = 0;
     let first = true;
+    let timing = false;
+    let timedAt = 0;
     const began = last;
     // the frame rate counts from one frame of the ride to the next, but not while the browser tab was hidden; paused, only for how it is now
     let riding = false;
@@ -200,6 +204,7 @@ export default function RideScene({ active, onFail }: Props) {
       const gap = now - last;
       const dt = Math.min(0.1, gap / 1000);
       last = now;
+      const started = performance.now();
       if (ride && (riding || paused)) frameLog.add(ride.startedAt, gap, paused);
       frameLog.detail = world.detail;
       frameLog.by = (world.renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend ? 'WebGPU' : 'WebGL';
@@ -276,6 +281,17 @@ export default function RideScene({ active, onFail }: Props) {
         ghost: ride ? ghost.step({ dt, route, d, v, sec, attempt: ride.quests.attempt, lap: ride.quests.lap, records: s.profile.segments, on: s.profile.settings.ghost && !s.pace.on }) : null,
         pacer: ride ? pacer.step({ dt, d, pacer: ride.pacer ?? null, routeD: ride.routeD, paused: ride.paused }) : null,
       });
+
+      if (ride && s.profile.settings.fps) {
+        const [of, still, handed] = [ride.startedAt, ride.paused, performance.now()];
+        frameLog.tookJs(of, handed - started, still);
+        if (!timing && handed - timedAt > TIME_GPU_MS) {
+          timing = true;
+          timedAt = handed;
+          frameLog.mb = world.graphicsMB;
+          void world.drawn()?.then(() => frameLog.tookGpu(of, performance.now() - handed, still)).catch(() => {}).finally(() => (timing = false));
+        }
+      }
 
       // the first frames are without what the graphics card isn't ready for, but don't wait for ever
       if (first && (world.ready || now - began > READY_MS)) {

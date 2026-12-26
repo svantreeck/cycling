@@ -360,6 +360,11 @@ export class World {
     return Math.round((this.renderer.info.memory.total + smoothed) / 1e6);
   }
 
+  /** Resolves once the graphics card is done with all it has been given, if it says so: only WebGPU does. */
+  drawn(): Promise<unknown> | undefined {
+    return (this.renderer.backend as unknown as { device?: { queue: { onSubmittedWorkDone(): Promise<unknown> } } }).device?.queue.onSubmittedWorkDone();
+  }
+
   /** Has everything in view been drawn? The first frames are without what the graphics card is still working on. */
   get ready() {
     return !this.later || this.later.ready;

@@ -17,6 +17,7 @@ export function RideSummaryCard() {
   const unit = useGame((s) => s.profile.settings.speedUnit);
   const showFps = useGame((s) => s.profile.settings.fps);
   const fps = showFps ? frameLog.rates(r.startedAt) : null;
+  const { js, gpu } = frameLog.work(r.startedAt);
   return (
     <div className="card summary">
       <h3>Ride complete 🎉</h3>
@@ -36,6 +37,9 @@ export function RideSummaryCard() {
         <div><span className="muted">Workouts</span> {r.challenges.filter((c) => c.passed).length}/{r.challenges.length}</div>
         {fps?.average != null && fps.low != null && (
           <div><span className="muted">Frame rate</span> {Math.round(fps.average)} avg · {Math.round(fps.low)} 1% low</div>
+        )}
+        {fps && js && (
+          <div><span className="muted">Per frame</span> app {js.average.toFixed(0)} ms, slowest 1% {js.slow.toFixed(0)}{gpu && ` · gpu ${gpu.average.toFixed(0)} ms`}{frameLog.mb && ` · ${frameLog.mb} MB`}</div>
         )}
       </div>
       {r.route && <RouteResults route={r.route} />}
