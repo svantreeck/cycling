@@ -4,12 +4,14 @@ import type { Person } from '../folk';
 import { BLOB, BOX, cyl, CYL8, pick, rng, shade, SLAB, type Col, type Kit } from '../kit';
 import { gable, lean } from '../roofs';
 import { block, face, fitted } from '../walls';
-import { cherry, DARK_WOOD, eaves, GOLD, pagoda, paperLantern, PLASTER, screen, STONE, TILES, torii } from './parts';
+import { lanternLight, type Lantern } from './lanternLight';
+import { cherry, DARK_WOOD, eaves, GOLD, pagoda, paperLantern, PLASTER, screen, STONE, TILES, torii, windowLight } from './parts';
 import { kits, yard, type JadeStage } from './stage';
 
-/** the paving lies this far over the ground, which is 0.25 m under the road, and the curb over the road (m) */
+/** the paving lies this far over the ground, which is 0.25 m under the road, and the curb over the road (m); the road is this far up, with the paint on it */
 const PAVING_UP_M = 0.19;
 const CURB_UP_M = 0.37;
+const ROAD_UP_M = 0.32;
 /** the shops' fronts stand this far from the middle of the road, and it's paved from its edge to there (m) */
 const FRONT_M = 11;
 const EDGE_M = 3.62;
@@ -17,6 +19,8 @@ const EDGE_M = 3.62;
 const [FAR, NEAR] = [-252, 226];
 /** the square for the parade, on the right of the road */
 export const PLAZA = { x0: -132, x1: -22, z: -46 };
+/** what the lanterns over the road cast on it: purer than their paper, or red and gold would both look orange there */
+const [RED_LIGHT, GOLD_LIGHT] = ['#ff5a38', '#ffce6e'];
 const CLOTHS = ['#2f4f7f', '#a8322a', '#3f6b52', '#6b3f6f', '#c98a2b', '#23404f'];
 const WALLS = [PLASTER, '#e6d3ae', '#8a5f42', '#efe2c8', '#77523b'];
 
@@ -36,7 +40,7 @@ export function shop(k: Kit, g: Kit, rand: () => number, w: number, two: boolean
   for (let i = 0; i < bays; i++) {
     const x = -w / 2 + 0.12 + bay * (i + 0.5);
     if (i === door) {
-      g.add(SLAB, dusk ? '#e8a65a' : '#4a3427', { x, y: 1.5, z: -0.38, sx: bay - 0.2, sy: 2.3, sz: 0.06 });
+      g.add(SLAB, dusk ? windowLight('#e8a65a') : '#4a3427', { x, y: 1.5, z: -0.38, sx: bay - 0.2, sy: 2.3, sz: 0.06 });
       for (let j = 0; j < 4; j++) k.add(SLAB, cloth, { x: x + (j - 1.5) * (bay - 0.3) * 0.25, y: 2.06, z: -0.1, sx: (bay - 0.3) * 0.235, sy: 1.05, sz: 0.04 });
       k.add(cyl(10), '#f6efdf', { x, y: 2.1, z: -0.075, rx: Math.PI / 2, sx: 0.5, sy: 0.02, sz: 0.5 });
       continue;
@@ -46,7 +50,7 @@ export function shop(k: Kit, g: Kit, rand: () => number, w: number, two: boolean
       const colors = pick(rand, [['#d9382c', '#e8912a'], ['#e9dcc0', '#7fb554'], ['#3f7f9a', '#e9dcc0'], ['#d98ab0', '#f2c63e']]);
       k.add(BOX, DARK_WOOD, { x, y: 0.2, z: 0.25, sx: bay - 0.3, sy: 0.75, sz: 0.9 });
       for (let j = 0; j < 8; j++) k.add(BLOB, pick(rand, colors), { x: x + ((j % 4) - 1.5) * bay * 0.2, y: 1.05, z: 0.05 + Math.floor(j / 4) * 0.4, sx: 0.36, sy: 0.3, sz: 0.34 });
-      g.add(SLAB, dusk ? '#e8a65a' : '#5a4030', { x, y: 1.9, z: -0.38, sx: bay - 0.2, sy: 1.4, sz: 0.06 });
+      g.add(SLAB, dusk ? windowLight('#e8a65a') : '#5a4030', { x, y: 1.9, z: -0.38, sx: bay - 0.2, sy: 1.4, sz: 0.06 });
       continue;
     }
     for (const kit of new Set([k, g])) kit.push(x, 1.55, -0.42);
@@ -123,6 +127,8 @@ export function buildStreet(stage: JadeStage) {
 
   // a gate at each end, and lanterns on lines between
   const over = kits(stage);
+  const lines: number[] = [];
+  const hung: Lantern[] = [];
   over.in(at, at.ry, () => {
     const { k, g } = over;
     for (const x of [NEAR - 5, FAR + 5]) {
@@ -140,11 +146,27 @@ export function buildStreet(stage: JadeStage) {
       for (let i = 0; i < 8; i++) k.tube(LINE, '#3a2f2a', point(i / 8), point((i + 1) / 8), 0.035);
       for (let i = 0; i < 7; i++) {
         const p = point((i + 1) / 8);
-        paperLantern(k, g, dusk, p.x, p.y, p.z, 1.05, i % 2 ? (dusk ? '#ffc35e' : '#f0c25a') : undefined);
+        const color = i % 2 ? (dusk ? '#ffc35e' : '#f0c25a') : dusk ? '#ff7a4a' : '#d8402f';
+        paperLantern(k, g, dusk, p.x, p.y, p.z, 1.05, color);
+        if (!lines.length) hung.push({ z: p.z, color: i % 2 ? GOLD_LIGHT : RED_LIGHT });
       }
+      lines.push(x);
     }
   });
   over.done();
+  if (dusk && !low) {
+    const curb = EDGE_M + 0.24;
+    const light = lanternLight(stage, lines, hung, [
+      { z0: -EDGE_M, z1: EDGE_M, y: ROAD_UP_M },
+      ...[-1, 1].flatMap((s) => [
+        { z0: s * EDGE_M, z1: s * curb, y: CURB_UP_M },
+        { z0: s * curb, z1: s * FRONT_M, y: PAVING_UP_M },
+      ]),
+    ]);
+    light.position.set(at.x, at.y, at.z);
+    light.rotation.y = at.ry;
+    stage.group.add(light);
+  }
 
   // cherries in the pavement, with a bench or a tub of flowers by some
   const green = kits(stage);

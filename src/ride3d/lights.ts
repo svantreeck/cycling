@@ -9,6 +9,14 @@ export const WINDOW = 1.04;
 /** Turn a color up to the brightness of a light. */
 export const shine = (c: THREE.Color, to = LAMP) => c.multiplyScalar(to / Math.max(c.r, c.g, c.b, 0.01));
 
+/** The color for something that's as bright as a lamp to glow only so much of what it would, 0…1. */
+export function dimmed(color: THREE.ColorRepresentation, glow: number) {
+  const c = new THREE.Color(color);
+  // only what's past white glows
+  const peak = LAMP * Math.max(c.r, c.g, c.b);
+  return peak > 1 ? c.multiplyScalar((1 + (peak - 1) * glow) / peak) : c;
+}
+
 /** Mark a material as a light, as bright as a lamp unless told otherwise. */
 export function asLight(mat: THREE.MeshBasicMaterial, bright = LAMP) {
   mat.userData.painted = mat.color.clone();

@@ -3,6 +3,7 @@ import * as THREE from 'three/webgpu';
 import { lit, SPAN_M, type Facing } from '../coverings';
 import { boughs, treetop } from '../foliage';
 import { BLOB, BOX, CONE4, cyl, CYL12, CYL8, pick, shade, SLAB, type Col, type Kit } from '../kit';
+import { dimmed } from '../lights';
 import { block, face, fitted } from '../walls';
 
 export const TILES: Facing = { of: 'clay', color: '#4d5b69' };
@@ -13,8 +14,10 @@ export const DARK_WOOD = '#54382a';
 export const GOLD = '#d9ae4a';
 export const STONE = '#a7a196';
 export const PLASTER = '#f3ecdc';
+/** a lit window after dark: they're so much bigger than lanterns that they glow only this much of what those do */
+export const windowLight = (color: string) => dimmed(color, 0.75);
 /** lit paper, by day and after dark */
-export const paper = (dusk: boolean) => (dusk ? '#ffd48a' : '#f6ecd0');
+export const paper = (dusk: boolean): Col => (dusk ? windowLight('#ffd48a') : '#f6ecd0');
 
 const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 type P3 = [number, number, number];
@@ -160,7 +163,7 @@ export function pagoda(k: Kit, g: Kit, { w, stories, h = w * 0.55, roof = TILES,
       const [fx, fz] = [Math.sin(a), Math.cos(a)];
       const turned = (geo: THREE.BufferGeometry, c: Col, up: number, out: number, sx: number, sy: number, sz: number, to = k) => to.add(geo, c, { x: fx * (wide / 2 + out), y: y + up, z: fz * (wide / 2 + out), ry: a, sx, sy, sz });
       turned(SLAB, wood, tall - 0.14, 0, wide, 0.22, 0.2);
-      turned(SLAB, dusk ? '#ffd48a' : '#8a6a46', tall * 0.45, -0.06, wide * 0.26, tall * 0.62, 0.12, g);
+      turned(SLAB, dusk ? windowLight('#ffd48a') : '#8a6a46', tall * 0.45, -0.06, wide * 0.26, tall * 0.62, 0.12, g);
       for (const s of [-1, 1]) k.add(SLAB, wood, { x: fx * (wide / 2) + fz * s * wide * 0.17, y: y + tall / 2, z: fz * (wide / 2) - fx * s * wide * 0.17, ry: a, sx: 0.14, sy: tall, sz: 0.16 });
       // a railed gallery round the upper ones
       if (i) {
