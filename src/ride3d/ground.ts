@@ -11,6 +11,7 @@ import { mountainside } from './snowline';
 import type { Steps } from './steps';
 import { FINE, smooth, type Terrain, type TerrainGrid } from './terrain';
 import { diffuseColor, positionWorld } from './tsl';
+import type { Clock } from './water';
 
 /** What a route's ground is covered with, which on an alpine one turns bare, then snowy, higher up. */
 export class Cover {
@@ -23,6 +24,8 @@ export class Cover {
     private look: SceneLook,
     private lakeY?: number,
     private blend?: Blend,
+    /** for the water lapping at its shores */
+    private clock: Clock = { value: 0 },
   ) {
     this.alpine = CHARACTER[route.land].alpine;
   }
@@ -38,7 +41,7 @@ export class Cover {
 
   /** the same for the finer ground by water and on steep places */
   banks(mat: THREE.MeshLambertMaterial) {
-    return this.on(this.shore ? shoreline(mat) : mat, { of: 'own', lakeY: this.lakeY });
+    return this.on(this.shore ? shoreline(mat, this.clock) : mat, { of: 'own', lakeY: this.lakeY });
   }
 
   /** the plain it all stands on */

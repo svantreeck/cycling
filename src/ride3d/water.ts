@@ -41,7 +41,7 @@ export function waterMaterial({ speed, dusk, clock, color = dusk ? '#5c7690' : '
 
 const clocks = new WeakMap<Clock, Val>();
 /** the time, for shaders: one for each clock, so that all the water that goes by it can share a shader */
-function clockNode(clock: Clock) {
+export function clockNode(clock: Clock) {
   const node = clocks.get(clock) ?? shared(0).onRenderUpdate(() => clock.value);
   clocks.set(clock, node);
   return node;

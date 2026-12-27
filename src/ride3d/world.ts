@@ -154,6 +154,8 @@ export class World {
   private haze!: Haze;
   private changing?: { looks: Looks; sky: ChangingSky; hemi: THREE.HemisphereLight; shares: number[] };
   private time = 0;
+  /** the same, for shaders */
+  private clock = { value: 0 };
   private effects?: Effects;
   /** are small things marked for the effects? */
   private tags = { on: false };
@@ -297,7 +299,7 @@ export class World {
 
     const show = (...things: THREE.Object3D[]) => this.show(...things);
     const ground = looks ? worldRoads().roads.mountain.route : route;
-    const cover = new Cover(ground, t, terrain.lake?.level, looks?.blend(terrain));
+    const cover = new Cover(ground, t, terrain.lake?.level, looks?.blend(terrain), this.clock);
     yield* buildLand({ terrain, grid, cover, shaded: !low, show });
     const roadColor = looks && ((x: number, z: number) => looks.color('road', terrain.sharesAt(x, z)));
     for (const a of along) {
@@ -499,6 +501,7 @@ export class World {
     this.renderer.setRenderTarget(null);
     this.renderer.autoClear = true;
     this.time += dt;
+    this.clock.value = this.time;
     this.later?.update();
     const p = routeAt(this.route, s.d);
     this.rider.group.position.set(p.x, p.y + 0.05, p.z);

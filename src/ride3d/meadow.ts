@@ -4,11 +4,12 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import type { LandId } from '../game/routes';
 import { small } from './effects';
 import { manyLater } from './late';
-import { onBeach } from './groundCover';
+import { cover, onBeach } from './groundCover';
 import { rng } from './kit';
 import { bareness, flowerShare, grassHeight, grassShare, snowiness } from './looks';
 import { extend } from './shaders';
-import { attribute, diffuseColor, paint, select, varying } from './tsl';
+import { abs, attribute, cameraPosition, diffuseColor, distance, fwidth, max, mix, paint, positionWorld, select, sin, smoothstep, varying, type Val } from './tsl';
+import { clockNode, type Clock } from './water';
 import type { Wind } from './wind';
 
 /**
@@ -21,12 +22,20 @@ export function crisp<M extends THREE.Material>(mat: M): M {
   return extend(mat, 'crisp', {});
 }
 
+/** the water laps up the shore between these heights over its level (m) */
+const LAPS_M = [0.05, 0.24];
+/** how tall the line of foam at its edge is, measured up the shore (m), and between which distances it goes (m) */
+const FOAM_M = 0.045;
+const FOAM_SEEN_M = [90, 260];
+
 /**
  * Ground by water: crisp, with sand along the water's edge and mud under it, their edges following the height of the
  * ground (`above`, meters over the water at each corner) rather than its triangles. A beach has sand of its own
- * (groundCover.ts).
+ * (groundCover.ts). The water laps at it all, with a line of foam along its edge and wet ground behind: drawn on the
+ * ground, as that knows how high over the water it is.
  */
-export function shoreline<M extends THREE.Material>(mat: M): M {
+export function shoreline<M extends THREE.Material>(mat: M, clock: Clock): M {
+  const time = clockNode(clock);
   return extend(crisp(mat), 'shoreline', {
     colored() {
       const above = varying(attribute('above', 'float'));
@@ -35,6 +44,19 @@ export function shoreline<M extends THREE.Material>(mat: M): M {
       const green = shade.g.mul(shade.g).div(shade.a.mul(shade.a));
       const sand = select(above.lessThan(-0.3), paint('#77754f'), paint('#cdbd8e')).mul(green.mul(0.5).add(0.86));
       diffuseColor.rgb.assign(select(above.lessThan(0.34).and(onBeach.not()), sand, diffuseColor.rgb));
+      // it comes in here while it goes out a little further on
+      const broad = cover(positionWorld.xz.div(60)).a;
+      const up = mix(LAPS_M[0], LAPS_M[1], sin(time.mul(0.85).add(broad.mul(22))).mul(0.5).add(0.5)).toVar();
+      const thin = max(fwidth(above), 0.004).toVar();
+      // the shore is dark where it's wet, and under what has just run up it
+      diffuseColor.rgb.mulAssign(smoothstep(0.02, 0.14, above.sub(up)).oneMinus().mul(0.3).oneMinus());
+      diffuseColor.rgb.assign(mix(diffuseColor.rgb, paint('#4f93a6'), smoothstep(0, thin.add(0.01), up.sub(above)).mul(0.7)));
+      const line = (at: Val, tall: number) => smoothstep(tall, thin.add(tall), abs(above.sub(at))).oneMinus();
+      // what the last one left behind comes apart a little further out
+      const lace = cover(positionWorld.xz.div(2.3)).g.mul(0.6).add(broad.mul(0.4)).toVar();
+      const foam = max(line(up, FOAM_M).mul(smoothstep(0.26, 0.46, lace)), line(up.mul(0.45), FOAM_M * 0.6).mul(smoothstep(0.46, 0.62, lace)).mul(0.6));
+      const seen = smoothstep(FOAM_SEEN_M[0], FOAM_SEEN_M[1], distance(positionWorld, cameraPosition)).oneMinus();
+      diffuseColor.rgb.assign(mix(diffuseColor.rgb, paint('#f6faf8'), foam.mul(seen).mul(0.92)));
     },
   });
 }
