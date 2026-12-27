@@ -76,8 +76,8 @@ export const evergreen = (up: number) => Math.max(0, Math.min(1, (up - 0.45) / 0
 export const bareness = (up: number) => smooth((up - 0.46) / 0.28);
 /** 0…1: how snowy it is */
 export const snowiness = (up: number) => smooth((up - 0.7) / 0.18);
-/** the share of trees that still grow there */
-export const treeShare = (up: number) => 1 - 0.72 * smooth((up - 0.5) / 0.45);
+/** the share of trees that still grow there: a thick forest up to the tree line, and only a few past it */
+export const treeShare = (up: number) => 1 - 0.75 * smooth((up - 0.6) / 0.16);
 /** how tall they grow, 1 = full height */
 export const treeHeight = (up: number) => 1 - 0.4 * smooth((up - 0.6) / 0.4);
 /** the share of the roadside grass that still grows there: the last of it pokes through the first snow */

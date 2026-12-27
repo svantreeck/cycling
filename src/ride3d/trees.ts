@@ -18,7 +18,7 @@ export const TREE_KINDS = ['pine', 'spruce', 'broadleaf', 'birch', 'bamboo'] as 
 export type TreeKind = (typeof TREE_KINDS)[number];
 
 /** one kind's part of a route's woods */
-interface Wood {
+export interface Wood {
   kind: TreeKind;
   /** out of 100 */
   share: number;

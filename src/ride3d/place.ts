@@ -4,7 +4,7 @@
  */
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { lapPos, routeAt, segmentsOf, type Route } from '../game/routes';
+import { lapPos, routeAt, segmentsOf, type Route, type LandId } from '../game/routes';
 import { SEGMENT_KINDS } from '../game/segments';
 import type { Beacon } from './beacons';
 import { WOODS_AT } from './ember/land';
@@ -39,7 +39,7 @@ import { SNOW } from './snowline';
 import type { Steps } from './steps';
 import { stretches } from './stretches';
 import { DIP_FULL_M, gridHeightAt, type Terrain, type TerrainGrid } from './terrain';
-import { canopy, isEvergreen, JADE_WOODS, pickWood, Thicket, WOODS, type TreeSpec } from './trees';
+import { canopy, isEvergreen, JADE_WOODS, pickWood, Thicket, WOODS, type TreeSpec, type Wood } from './trees';
 import type { Wind } from './wind';
 
 export const ROAD_HALF = 3.5;
@@ -101,6 +101,11 @@ function turnsAt(so: (x: number) => boolean, from: number, to: number) {
   }
   return to;
 }
+
+/** how thick the woods up on the slopes are: least on Hollowbrook's open downs, and in Jadewater, which has its bamboo */
+const WOODED: Record<LandId, number> = { valley: 1, rolling: 0.75, emberwood: 1.1, lake: 1, jade: 0.6 };
+/** there's room for one on each side of the road every so far (m), with this much of its patch for each tree (m², of a rectangle half as long and wide) */
+const [WOOD_EVERY_M, WOOD_TREE_M2] = [310, 24];
 
 function shaped(pos: Float32Array, lay: Float32Array, idx: number[]) {
   const g = new THREE.BufferGeometry();
@@ -603,6 +608,38 @@ export class Place {
     return Math.abs(tr.heightAt(out.x, out.z) - y) < 1.1 && Math.abs(tr.heightAt(on.x, on.z) - y) < 0.9;
   }
 
+  /**
+   * Woods up on the slopes, in long belts a little way off the road, so that you ride through open land with forest over it.
+   * `share`: how thick they are.
+   */
+  private *plantWoods(share: number, plant: (d: number, l: number, main: Wood) => void, pick: (d: number) => Wood, rand: () => number): Steps {
+    const { route, terrain } = this.o;
+    const steps = Math.ceil(route.lengthM / WOOD_EVERY_M) * 2;
+    for (let i = 0; i < steps; i++) {
+      yield;
+      // some open slopes stay
+      if (rand() < 0.2) continue;
+      const [d, side] = [((i >> 1) + rand()) * WOOD_EVERY_M, i % 2 ? 1 : -1];
+      const road = routeAt(route, d).y;
+      // of a few spots, the one that stands highest over the road, as you see it
+      let [l, best] = [0, -Infinity];
+      for (let tries = 0; tries < 5; tries++) {
+        const out = 58 + rand() * 80;
+        const at = this.side(d, side * out);
+        const steep = (terrain.heightAt(at.x, at.z) - road) / out;
+        if (steep > best) [l, best] = [out, steep];
+      }
+      // on the level only well away from the road, where they close off the view rather than block it
+      if (best < 0.06) l = Math.max(l, 130);
+      const [wide, deep] = [70 + rand() * 70, 20 + rand() * 20];
+      const main = pick(d);
+      for (let left = Math.round(((wide * deep) / WOOD_TREE_M2) * share); left > 0; left--) {
+        const [a, out] = [rand() * Math.PI * 2, Math.sqrt(rand())];
+        plant(d + Math.cos(a) * out * wide, side * Math.max(38, l + Math.sin(a) * out * deep), main);
+      }
+    }
+  }
+
   *buildTrees(): Steps {
     this.boathouses = planBoathouses(this.o.route, this.o.terrain, this.o.plan);
     this.paths = pathsFor(this.o.route, this.o.terrain, this.o.plan, this.boathouses);
@@ -623,32 +660,34 @@ export class Place {
       const { x, z } = this.side(d, l);
       thicket.add(x, z, POPLAR_R, false);
     }
-    const plant = (d: number, l: number, wood = pickWood(woodsAt(d), rand())) => {
+    // what they're planted by; the woods further off have dice of their own, so that they leave everything else where it was
+    let luck = rand;
+    const plant = (d: number, l: number, wood = pickWood(woodsAt(d), luck())) => {
       if (hidesLandmark(r, this.o.plan, d, l)) return;
       const { x, z } = this.side(d, l);
-      if ((tr.lake ?? tr.ember ?? tr.jade)?.noTrees(x, z, rand())) return;
+      if ((tr.lake ?? tr.ember ?? tr.jade)?.noTrees(x, z, luck())) return;
       if (!tr.mine(x, z) || tr.taken(x, z, 6)) return;
       const y = tr.heightAt(x, z);
       const up = this.alpine ? this.climbed(y) : 0;
       if (this.alpine) {
-        if (rand() > treeShare(up)) return;
-        if (!evergreens.includes(wood) && rand() < evergreen(up)) wood = pickWood(evergreens, rand());
+        if (luck() > treeShare(up)) return;
+        if (!evergreens.includes(wood) && luck() < evergreen(up)) wood = pickWood(evergreens, luck());
       }
       const line = tr.rail?.nearest(x, z);
       if (line) {
         // off the railway, and few between it and the road, so the train can be seen
         const between = tr.nearest(x, z).dist + line.dist < RAIL_OFF_M + 6;
-        if (line.dist < 14 || (between && rand() < 0.75)) return;
+        if (line.dist < 14 || (between && luck() < 0.75)) return;
       }
       const water = tr.water(x, z);
       if (water) {
         // none in the river, and few between it and the road, so the water can be seen
         const road = tr.nearest(x, z).dist;
-        if (water.edge < 5 || (road + water.edge < 115 && road < 105 && rand() < 0.88)) return;
+        if (water.edge < 5 || (road + water.edge < 115 && road < 105 && luck() < 0.88)) return;
         if (tr.river && tr.river.bridgeDist(x, z) < 45) return;
       }
-      let h = (wood.kind === 'bamboo' ? 8.5 + rand() * 6 : 5 + rand() * 9) * treeHeight(up);
-      const girth = 0.9 + rand() * 0.25;
+      let h = (wood.kind === 'bamboo' ? 8.5 + luck() * 6 : 5 + luck() * 9) * treeHeight(up);
+      const girth = 0.9 + luck() * 0.25;
       const pointed = isEvergreen(wood.kind);
       // smaller beside a tree of the other sort, or not here at all
       h *= thicket.fit(x, z, canopy(wood.kind, h, girth), pointed);
@@ -657,10 +696,10 @@ export class Place {
       // keep the whole canopy off the road (and on a loop, off every stretch of it, not just the one it was placed by)
       if (!tr.clearOfRoad(x, z, ROAD_HALF + 1 + w)) return;
       if (blocked(this.standing.at(x, z), x, z, w + 2) || this.inCrowd(d, l - Math.sign(l) * w)) return;
-      const color = new THREE.Color(wood.colors[Math.floor(rand() ** 1.4 * wood.colors.length)]);
+      const color = new THREE.Color(wood.colors[Math.floor(luck() ** 1.4 * wood.colors.length)]);
       color.lerp(snow, snowiness(up) * 0.7);
       thicket.add(x, z, w, pointed);
-      trees.push({ kind: wood.kind, x, y, z, h, girth, rot: rand() * Math.PI * 2, color });
+      trees.push({ kind: wood.kind, x, y, z, h, girth, rot: luck() * Math.PI * 2, color });
     };
     if (tr.ember) {
       const n = N * 0.36;
@@ -697,6 +736,7 @@ export class Place {
         plant(d + Math.cos(a) * out, side * Math.max(9, Math.abs(l + Math.sin(a) * out)), rand() < 0.65 ? main : undefined);
       }
     }
+    yield* this.plantWoods(WOODED[r.land] * (this.o.low ? 0.45 : 1), (d, l, main) => plant(d, l, luck() < 0.7 ? main : undefined), (d) => pickWood(woodsAt(d), luck()), (luck = rng(77)));
     if (tr.river) this.riverside = planRiverside(tr.river);
     // none in a wall, or in front of what's by the road
     const crops = this.fields.flatMap((f) => {
