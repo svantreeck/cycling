@@ -63,7 +63,7 @@ it('has a footbridge with room for riders under it, its legs off the road and th
 });
 
 it.each(STREETS.map((s, i) => [i, s] as const))('has people on the sidewalks of street %i, off the road and not in one another', (i, street) => {
-  const people = peopleAlong({ side, o: { route, lake } } as never, street, rng(907 + i * 13));
+  const people = peopleAlong({ side, o: { route, lake, terrain: { offBranches: () => Infinity } } } as never, street, rng(907 + i * 13));
   expect(people.length).toBeGreaterThan(30);
   for (const p of people) for (const at of [p, ...(p.to ? [p.to] : [])]) expect(nearest(at.x, at.z)).toBeGreaterThan(4.6);
   const still = people.filter((p) => !p.to);

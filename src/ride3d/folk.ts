@@ -78,6 +78,8 @@ export class Folk {
     this.phase = this.people.map((p) => ((r) => p.phase ?? r)(rand() * 100));
     this.movers = this.people.flatMap((p, i) => (moves(p) ? [i] : []));
     this.weebles = new Weebles(this.people.map((p) => p.shirt ?? pick(rand, SHIRTS)), seed + 1, this.people.map((p) => p.wears));
+    // where they walk, for the test that keeps them off the roads
+    this.weebles.group.userData.folk = this;
     this.people.forEach((p, i) => {
       this.center.x += p.x / n;
       this.center.z += p.z / n;

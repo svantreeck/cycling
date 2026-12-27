@@ -7,11 +7,13 @@ import type * as THREE from 'three/webgpu';
 import { defaultCosmetics, lookOf } from '../game/look';
 import { routeAt, ROUTE_IDS, type RouteId } from '../game/routes';
 import { routeOf } from '../game/world/trip';
+import type { Folk } from './folk';
 import { besideRoad } from './lands';
 import { ACROSS_M, overRoads, spotsAlong, type Spot } from './onTheRoad';
 import { ROAD_HALF } from './place';
 import { detailFor } from './quality';
 import { breathe, finish } from './steps';
+import type { Weebles } from './weeble';
 import { World } from './world';
 import { roadsOnMap } from './worldTerrain';
 import { pretend, shaders } from './written';
@@ -28,6 +30,41 @@ function inTheWay(world: World) {
   const allowed = [rider.group, ghost.group, pacer.group, crowd.group, sky.mesh, paint.mesh, marker];
   const standing = world.scene.children.filter((o) => !allowed.includes(o));
   overRoads(roadsOf(world), [world.scenery.kept, ...standing], [0.4, 2.2], ({ route, d }, { material }) => found.add(`${route.name} at ${Math.round(d / 20) * 20} m: ${(material as THREE.MeshLambertMaterial).color?.getHexString()}`));
+  return [...found];
+}
+
+/** how far from the middle of a road people keep: its curb is this far out (m) */
+const OFF_ROAD_M = 3.6;
+
+/** Who a rider would go through: everyone standing on a road, or walking over one, but for those at the crosswalks, who are off it before you come. */
+function peopleInTheWay(world: World) {
+  const found = new Set<string>();
+  const roads = roadsOf(world);
+  const look = (x: number, y: number, z: number, what: string) => {
+    for (const r of roads) {
+      const near = besideRoad(r, x, z);
+      if (near.off > 60) continue;
+      let [off, at, up] = [Infinity, 0, 0];
+      for (let d = near.d - 40; d <= near.d + 40; d++) {
+        const p = routeAt(r, d);
+        const m = Math.hypot(p.x - x, p.z - z);
+        if (m < off) [off, at, up] = [m, d, y - p.y];
+      }
+      // a road may go over them, or they over it
+      if (off < OFF_ROAD_M && Math.abs(up) < 2.5) found.add(`${r.name} at ${Math.round(at / 5) * 5} m: ${what}`);
+    }
+  };
+  const { groups } = (world as unknown as { crowd: { groups: { weebles: Weebles }[] } }).crowd;
+  for (const { weebles } of groups) {
+    const folk = weebles.group.userData.folk as Folk | undefined;
+    if (!folk) for (let i = 0; i < weebles.count; i++) { const { x, y, z } = weebles.feet(i); look(x, y, z, 'a fan'); }
+    for (const { x, y, z, to, round, over } of folk?.people ?? []) {
+      if (over) continue;
+      const n = to ? Math.ceil(Math.hypot(to.x - x, to.z - z)) : 0;
+      for (let i = 0; i <= n; i++) look(x + (((to?.x ?? x) - x) * i) / (n || 1), y, z + (((to?.z ?? z) - z) * i) / (n || 1), to ? 'someone walking' : 'someone standing');
+      if (round) for (let a = 0; a < Math.PI * 2; a += 1 / round.r) look(round.x + Math.cos(a) * round.r, y, round.z + Math.sin(a) * round.r, 'someone walking round');
+    }
+  }
   return [...found];
 }
 
@@ -56,6 +93,7 @@ it.each<RouteId>([...ROUTE_IDS, 'world'])('draws %s, with nothing recorded that 
     finish(world.build());
     // now, as shapes are gone from here once the graphics card has them (slim.ts)
     expect(inTheWay(world)).toEqual([]);
+    expect(peopleInTheWay(world)).toEqual([]);
     if (id === 'world') expect(surfaces(world)).toEqual({ missing: 0, twice: [] });
     world.resize(800, 500);
     const ride = (i: number) => world.frame(0.7, { d: (i / FRAMES) * world.route.lengthM, v: 8, cadence: 88, powerFrac: 0.8, target: null, grades: [], guide: [] });

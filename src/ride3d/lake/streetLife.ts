@@ -42,6 +42,9 @@ const WALKER_M = 13;
 /** lamps stand at the curb this far apart (town.ts), and nobody within this of one, nor of a gate's posts (m) */
 const LAMPS = { harbor: 1580, promenade: -480, every: 26, clear: 0.75 };
 const GATE_CLEAR_M = 2;
+/** nobody stands or walks this near the middle of a road that leaves this one (m), and a walk cut short by one is at least this long (m) */
+const BRANCH_CLEAR_M = 4.6;
+const SHORT_WALK_M = 8;
 const CHILD = 0.68;
 
 export function buildStreetLife(stage: Stage) {
@@ -49,7 +52,7 @@ export function buildStreetLife(stage: Stage) {
 }
 
 export function peopleAlong(stage: Pick<Stage, 'side' | 'o'>, { from, to, walls, walk, chat }: Street, rand: () => number): Person[] {
-  const { route, lake } = stage.o;
+  const { route, lake, terrain } = stage.o;
   const start = lakeD(...from);
   const long = Math.hypot(to[0] - from[0], to[1] - from[1]);
   const gates = gatesFor(route);
@@ -70,8 +73,23 @@ export function peopleAlong(stage: Pick<Stage, 'side' | 'o'>, { from, to, walls,
     const off = ((past % LAMPS.every) + LAMPS.every) % LAMPS.every;
     return Math.min(off, LAMPS.every - off) < LAMPS.clear;
   };
+  /** clear of the roads that leave this one, as the street to the hills does in the world */
+  const clear = (d: number, l: number) => {
+    const { x, z } = stage.side(d, l);
+    return terrain.offBranches(x, z) > BRANCH_CLEAR_M;
+  };
+  /** the longest stretch from `a` to `b` that's clear of them */
+  const clearWalk = (a: number, b: number, l: number) => {
+    let best = [a, a];
+    let from: number | null = null;
+    for (let d = a; d <= b; d += 0.5) {
+      if (!clear(d, l)) from = null;
+      else if (d - (from ??= d) > best[1] - best[0]) best = [from, d];
+    }
+    return best;
+  };
   const stands = (d: number, l: number, p: Partial<Person> & { ry: number }) => {
-    if (onCrosswalk(route, d, 1)) return;
+    if (onCrosswalk(route, d, 1) || !clear(d, l)) return;
     if (Math.abs(l) < 6 && (byLamp(d) || gates.some((g) => Math.abs(lapPos(route, d - g.d + 50) - 50) < GATE_CLEAR_M))) return;
     people.push({ ...spot(d, l), ...p });
   };
@@ -111,9 +129,11 @@ export function peopleAlong(stage: Pick<Stage, 'side' | 'o'>, { from, to, walls,
       // alone, two together, or with a child
       const party = rand() < 0.45 ? [size()] : rand() < 0.6 ? [1, 0.95] : [1, CHILD];
       const own = wears();
+      const l = side * walk[name];
+      const [w0, w1] = clearWalk(start + a, start + a + way + (party.length - 1) * 0.8, l);
+      if (w1 - w0 < SHORT_WALK_M) continue;
       party.forEach((tall, j) => {
-        const [d0, d1] = [start + a + j * 0.8, start + a + way + j * 0.8];
-        const l = side * walk[name];
+        const [d0, d1] = [w0 + j * 0.8, w1 - (party.length - 1 - j) * 0.8];
         people.push({ ...spot(back ? d1 : d0, l), ry: 0, to: spot(back ? d0 : d1, l), speed, phase, size: tall, wears: j ? undefined : own });
       });
     }
