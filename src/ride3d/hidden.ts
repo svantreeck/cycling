@@ -119,11 +119,15 @@ export class Hidden {
   private ahead = new THREE.Vector3();
   private last?: Glance;
   private frames = Infinity;
+  private bytes?: ArrayLike<number>;
   /** goes up with every new glance */
   version = 0;
 
-  /** `blocks` is what may stand in the way */
-  constructor(blocks: THREE.Object3D) {
+  /** `blocks` is what may stand in the way. `answered` is told of every look that comes back: is it the same as the one before, and how far has the camera gone in between (m)? */
+  constructor(
+    blocks: THREE.Object3D,
+    private answered: (same: boolean, movedM: number) => void = () => {},
+  ) {
     this.scene.add(blocks);
     this.scene.matrixWorldAutoUpdate = false;
     this.picture.depthTexture = new THREE.DepthTexture(1, 1);
@@ -197,6 +201,9 @@ export class Hidden {
     this.read(renderer, w, h)
       .then((bytes) => {
         if (this.gone) return;
+        const { bytes: before } = this;
+        this.answered(before?.length === bytes.length && !Array.prototype.some.call(bytes, (b, i) => b !== before[i]), from.distanceTo(this.from));
+        this.bytes = bytes;
         const far = new Float32Array(w * h);
         const water = new Uint8Array(w * h);
         for (let y = 0; y < h; y++)

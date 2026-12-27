@@ -1,6 +1,6 @@
 /**
  * The graphics card can be taken away while you ride: by an iPad that's short of memory, or a driver that restarts. The 3D
- * view then starts again, and what happened is kept for Settings to show, as nothing else tells why.
+ * view then starts again, as it does if the picture stops for another reason (pulse.ts), and what happened is kept for Settings to show, as nothing else tells why.
  */
 import type { Quality } from './ride3d/quality';
 
@@ -41,9 +41,15 @@ export function lastCrash(storage: Storage | undefined = globalThis.localStorage
   }
 }
 
-/** What to start again with, or null to do without 3D. A tablet also takes the card from pages in the background, however little they use of it. */
-export function startAgainWith(was: Quality, away: boolean): Quality | null {
-  if (away) return was;
+/** once it has stopped twice within this long, less may be the cure (ms) */
+const SOON_MS = 15 * 60_000;
+
+/**
+ * What to start again with, or null to do without 3D. A tablet also takes the card from pages in the background, however
+ * little they use of it. If the picture only `stopped` (pulse.ts), and for the first time in a while, it had been fine as it was.
+ */
+export function startAgainWith(was: Quality, away: boolean, stopped?: { now: number; before?: number }): Quality | null {
+  if (away || (stopped && !(stopped.now - (stopped.before ?? -Infinity) < SOON_MS))) return was;
   return was === 'ultra' ? 'high' : was === 'high' ? 'low' : null;
 }
 

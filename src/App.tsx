@@ -87,7 +87,7 @@ export default function App() {
     void useGame.getState().autoConnect();
     void useGame.getState().protectStorage();
   }, []);
-  const { screen, setScreen, error, clearError, profile, ride, run } = useGame();
+  const { screen, setScreen, error, clearError, profile, ride, run, celebrations, dismissCelebration } = useGame();
   // during a ride the scene has the whole screen; the corner menu leads back to the other tabs
   const riding = !!ride && screen === 'ride';
   const { ride: RideView, ...pages } = PAGES;
@@ -139,7 +139,10 @@ export default function App() {
         </main>
 
         <DevicesModal />
-        <CelebrationModal />
+        {/* one that breaks is over, and mustn't take the ride with it */}
+        <Guard key={celebrations.length} fallback={null} onError={dismissCelebration}>
+          <CelebrationModal />
+        </Guard>
         <ActionToast />
         {!profile.settings.onboarded && (
           <Suspense>

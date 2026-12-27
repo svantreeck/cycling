@@ -54,6 +54,8 @@ async function cardBack(by: 'WebGPU' | 'WebGL') {
 /** a card taken away in the background is only missed once the page shows again: this soon after (ms) */
 const BACK_MS = 3000;
 let shownAt = 0;
+/** when the picture last stopped by itself (pulse.ts) */
+let stoppedAt: number | undefined;
 if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => (shownAt = performance.now()));
 /** once the page is being looked at */
 const whenShown = (then: () => void) => {
@@ -74,6 +76,16 @@ const RIDE_FRAME_MS = 10;
 /** smoothing of the speed used to lay out the workout ahead (s) */
 const LAYOUT_SPEED_SEC = 4;
 
+/** One that breaks off mustn't take the rest of the loop with it: the next may be fine, and if none are, the world's pulse says so. */
+function draw(world: World, ...frame: Parameters<World['frame']>) {
+  try {
+    world.frame(...frame);
+  } catch (e) {
+    world.pulse.broke(e);
+    console.error('A frame broke off', e);
+  }
+}
+
 interface Props {
   /** false while another tab is showing: the scene stops drawing */
   active: boolean;
@@ -93,6 +105,8 @@ export default function RideScene({ active, onFail }: Props) {
   const look = useLook();
   const failRef = useRef(onFail);
   failRef.current = onFail;
+  /** the picture has stopped, and why */
+  const stopRef = useRef<(why: string) => void>(() => {});
 
   // the world is rebuilt only for a new sky or level of detail, or once the graphics card was lost; everything else changes on the live one
   useEffect(() => {
@@ -127,29 +141,32 @@ export default function RideScene({ active, onFail }: Props) {
     resize();
     const ro = new ResizeObserver(resize);
     ro.observe(canvas);
-    // the graphics card can be taken away, by the phone or by a driver that restarts
-    w.renderer.onDeviceLost = ({ api, message, reason }) => {
+    /** build it all again, with a card and a canvas of its own */
+    const startAgain = (by: 'WebGPU' | 'WebGL', why: string, stopped = false) => {
       if (gone || lost) return;
       lost = true;
+      w.keepCard();
       const now = performance.now();
       const away = document.hidden || now - shownAt < BACK_MS;
       const { quality } = w.detail;
-      const by = api === 'WebGPU' ? 'WebGPU' : 'WebGL';
-      const why = [reason, message].filter(Boolean).join(': ').slice(0, 200);
-      saveCrash({ at: Date.now(), by, why, quality, share: w.detail.share, mb: w.graphicsMB, shownSec: Math.round((now - began) / 1000), away });
-      console.warn('The graphics card was lost', why);
-      const next = startAgainWith(quality, away);
+      saveCrash({ at: Date.now(), by, why: why.slice(0, 200), quality, share: w.detail.share, mb: w.graphicsMB, shownSec: Math.round((now - began) / 1000), away });
+      console.warn(stopped ? 'The picture stopped' : 'The graphics card was lost', why);
+      const next = startAgainWith(quality, away, stopped ? { now, before: stoppedAt } : undefined);
+      if (stopped) stoppedAt = now;
       if (!next) return failRef.current();
       if (next !== quality) {
         least = { graphics: settings.graphics, quality: next };
         share = 1;
       }
-      const note = next === quality ? '' : `The graphics stopped, so they're starting again on ${LEVEL[next]}.${useGame.getState().ride ? ' Your ride goes on.' : ''}`;
+      const note = next === quality && !stopped ? '' : `The graphics stopped, so they're starting again${next === quality ? '' : ` on ${LEVEL[next]}`}.${useGame.getState().ride ? ' Your ride goes on.' : ''}`;
       setWorld(null);
       setLoading({ share: 0, doing: '', done: false });
       setAgain((a) => ({ ...a, note }));
       whenShown(() => void cardBack(by).then(() => !gone && setAgain((a) => ({ ...a, times: a.times + 1 }))));
     };
+    // the graphics card can be taken away, by the phone or by a driver that restarts, or by Safari for reasons of its own (renderer.ts)
+    w.renderer.onDeviceLost = ({ api, message, reason }) => startAgain(api === 'WebGPU' ? 'WebGPU' : 'WebGL', [reason, message].filter(Boolean).join(': '), reason === 'destroyed');
+    stopRef.current = (why) => startAgain((w.renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend ? 'WebGPU' : 'WebGL', why, true);
     w.load((share, doing) => !gone && !lost && setLoading({ share, doing, done: false }), () => gone || lost).then((ready) => ready && setWorld(w), fail);
     return () => {
       gone = true;
@@ -268,7 +285,7 @@ export default function RideScene({ active, onFail }: Props) {
       const raw = workout ? guideAhead({ d: ride ? ride.routeD : d, v: layoutV, ftp, workout }) : [];
       const guide = easer.ease(raw, dt, d);
 
-      world.frame(dt, {
+      draw(world, dt, {
         d,
         v,
         // a trainer that can't tell the cadence: legs turn at an easy one while there's power
@@ -280,6 +297,12 @@ export default function RideScene({ active, onFail }: Props) {
         ghost: ride ? ghost.step({ dt, route, d, v, sec, attempt: ride.quests.attempt, lap: ride.quests.lap, records: s.profile.segments, on: s.profile.settings.ghost && !s.pace.on }) : null,
         pacer: ride ? pacer.step({ dt, d, pacer: ride.pacer ?? null, routeD: ride.routeD, paused: ride.paused }) : null,
       });
+
+      const why = world.pulse.stopped(now);
+      if (why) {
+        cancelAnimationFrame(raf);
+        return stopRef.current(why);
+      }
 
       if (ride && s.profile.settings.fps) {
         const { startedAt: of } = ride;

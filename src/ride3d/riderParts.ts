@@ -205,11 +205,20 @@ export function fuse(root: THREE.Object3D) {
 export function disposeTree(root: THREE.Object3D) {
   root.traverse((o) => {
     const m = o as THREE.Mesh;
-    m.geometry?.dispose();
-    if (o instanceof THREE.InstancedMesh) o.dispose();
+    letGo(m.geometry);
+    if (o instanceof THREE.InstancedMesh) letGo(o);
     for (const x of ([] as THREE.Material[]).concat(m.material ?? [])) {
-      (x as THREE.SpriteMaterial).map?.dispose();
-      x.dispose();
+      letGo((x as THREE.SpriteMaterial).map);
+      letGo(x);
     }
   });
+}
+
+/** three.js breaks off over what never got to the graphics card because that failed. Nothing is left to free then, and the page mustn't break over it. */
+export function letGo(x: { dispose(): void } | null | undefined) {
+  try {
+    x?.dispose();
+  } catch (e) {
+    console.warn('Not on the graphics card', e);
+  }
 }

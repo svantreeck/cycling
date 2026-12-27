@@ -12,6 +12,7 @@ import { worldRoads } from '../game/world/roads';
 import { isIOS } from '../device';
 import type { CameraMode, SkyTheme } from '../settings';
 import { Beacons } from './beacons';
+import { shareCard, takeBack } from './card';
 import { shotFor } from './chase';
 import { Effects, lively, small, tagSmall } from './effects';
 import { Crowd, type Seer } from './crowd';
@@ -31,7 +32,7 @@ import { RiderModel } from './rider';
 import { PacerModel } from './pacerModel';
 import type { PacerState } from './pacerView';
 import { RiderShadow } from './riderShadow';
-import { disposeTree } from './riderParts';
+import { disposeTree, letGo } from './riderParts';
 import { RoadPaint } from './roadPaint';
 import { Sun, SunShadow, tellSharp } from './sunShadow';
 import { slim } from './slim';
@@ -43,6 +44,7 @@ import { breathe, inSlices, type Steps } from './steps';
 import { gridHeightAt, type Terrain } from './terrain';
 import { buildLand, Cover } from './ground';
 import { Place } from './place';
+import { Pulse } from './pulse';
 import { Forest } from './trees';
 import { Wind } from './wind';
 import type { GradeSeg, GuideSeg } from './guide';
@@ -157,7 +159,9 @@ export class World {
   /** too small to matter in the water's reflection */
   private unreflected: (THREE.Object3D | undefined)[] = [];
   readonly scenery = new Scenery();
-  readonly hidden = new Hidden(this.scenery.blocks);
+  /** is it still being drawn? */
+  readonly pulse = new Pulse();
+  readonly hidden = new Hidden(this.scenery.blocks, (same, movedM) => this.pulse.answered(same, movedM));
   private later?: Later;
   /** has one of each kind of thing still to come been put up to be drawn ahead of time (scenery.ts)? */
   private paints = 0;
@@ -216,6 +220,11 @@ export class World {
   async start() {
     const { renderer } = this;
     await start(renderer);
+    const { card } = this;
+    if (card) {
+      shareCard(card);
+      void card.lost.then(() => takeBack(card));
+    }
     this.later = new Later(renderer);
     // If a browser can't do one of the shaders, only what it's on should be missing. three.js leaves that out once it
     // knows, but by then it's been recorded, and one bad thing in there leaves the whole picture black
@@ -223,6 +232,9 @@ export class World {
     const say = renderer.onError;
     renderer.onError = (e) => {
       say.call(renderer, e);
+      // three.js's types say it's a text
+      const { type, message } = e as unknown as { type: string; message: string };
+      this.pulse.complained(`${type}: ${message}`, performance.now());
       if (tries-- > 0) this.scenery.again();
     };
     // three.js would do it when it first draws, but the picture in the water is worked out before then
@@ -380,7 +392,7 @@ export class World {
 
   /** Resolves once the graphics card is done with all it has been given, if it says so: only WebGPU does. */
   drawn(): Promise<unknown> | undefined {
-    return (this.renderer.backend as unknown as { device?: { queue: { onSubmittedWorkDone(): Promise<unknown> } } }).device?.queue.onSubmittedWorkDone();
+    return this.card?.queue.onSubmittedWorkDone();
   }
 
   /** Has everything in view been drawn, and all that's further on been rehearsed? The first frames are without what the graphics card is still working on. */
@@ -474,6 +486,9 @@ export class World {
   }
 
   frame(dt: number, s: FrameState) {
+    // the last one may have broken off halfway through some other picture
+    this.renderer.setRenderTarget(null);
+    this.renderer.autoClear = true;
     this.time += dt;
     this.later?.update();
     const p = routeAt(this.route, s.d);
@@ -559,6 +574,7 @@ export class World {
     if (this.effects) this.effects.draw(this.scene, this.camera, dt, riderPos);
     else this.renderer.render(this.scene, this.camera);
     if (this.later) this.later.on = true;
+    this.pulse.drew();
   }
 
   /** the height of the water by someone at d */
@@ -625,27 +641,27 @@ export class World {
     return there;
   }
 
-  /** It may be only half built. */
+  /** Nobody else is to draw with its connection to the graphics card any more. */
+  keepCard() {
+    takeBack(this.card);
+  }
+  private get card() {
+    return (this.renderer.backend as unknown as { device?: GPUDevice }).device;
+  }
+
+  /** It may be only half built, or its graphics card gone: whatever breaks off, the rest is let go. */
   dispose() {
-    this.effects?.dispose();
-    this.scenery.dispose();
-    this.hidden.dispose();
-    this.sky?.dispose();
-    this.reflections?.dispose();
-    for (const { place } of this.places) place.dispose();
-    this.sun?.dispose();
-    this.riderShadow?.dispose();
+    this.keepCard();
+    for (const x of [this.effects, this.scenery, this.hidden, this.sky, this.reflections, ...this.places.map(({ place }) => place), this.sun, this.riderShadow]) letGo(x);
     const away = (o: THREE.Object3D) => {
       const m = o as THREE.Mesh;
-      m.geometry?.dispose();
+      letGo(m.geometry);
       // where each copy stands, and its color, aren't part of the shape
-      if (o instanceof THREE.InstancedMesh) o.dispose();
-      const mat = m.material as THREE.Material | THREE.Material[] | undefined;
-      if (Array.isArray(mat)) mat.forEach((x) => x.dispose());
-      else mat?.dispose();
+      if (o instanceof THREE.InstancedMesh) letGo(o);
+      for (const x of ([] as THREE.Material[]).concat(m.material ?? [])) letGo(x);
     };
     this.scene.traverse(away);
     this.scenery.kept.traverse(away);
-    this.renderer.dispose();
+    letGo(this.renderer);
   }
 }

@@ -131,10 +131,13 @@ export class Reflections {
     shadow.autoUpdate = false;
     const was = renderer.getRenderTarget();
     renderer.setRenderTarget(mirror);
-    renderer.render(scene, under);
-    renderer.setRenderTarget(was);
-    shadow.autoUpdate = true;
-    for (const o of gone) o.visible = true;
+    try {
+      renderer.render(scene, under);
+    } finally {
+      renderer.setRenderTarget(was);
+      shadow.autoUpdate = true;
+      for (const o of gone) o.visible = true;
+    }
     uniforms.mirrorY.value = level;
     uniforms.mirrored.value = 1;
   }

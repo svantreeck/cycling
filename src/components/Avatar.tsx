@@ -50,7 +50,7 @@ function RiderPortrait({ look, idleSpin = false, turnable = false, inRoom = fals
         const loop = (now: number) => {
           raf = requestAnimationFrame(loop);
           if (now - last < FRAME_MS) return;
-          void portrait.draw(Math.min(0.1, (now - last) / 1000), IDLE.cadence, IDLE.kph);
+          portrait.draw(Math.min(0.1, (now - last) / 1000), IDLE.cadence, IDLE.kph).catch(() => !gone && fail.current());
           last = now;
         };
         raf = requestAnimationFrame(loop);
@@ -68,7 +68,7 @@ function RiderPortrait({ look, idleSpin = false, turnable = false, inRoom = fals
     turn.current += angle;
     if (!shown.current) return;
     shown.current.turn = turn.current;
-    void shown.current.draw(0, 0, 0);
+    shown.current.draw(0, 0, 0).catch(() => fail.current());
   };
   const turning = turnable && {
     tabIndex: 0,

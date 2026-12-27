@@ -8,7 +8,8 @@ import * as THREE from 'three/webgpu';
 import type { Look, Slot } from '../game/look';
 import type { Mood } from '../components/FlatAvatar';
 import { RiderModel } from './rider';
-import { disposeTree } from './riderParts';
+import { disposeTree, letGo } from './riderParts';
+import { sharedCard, whenShared } from './card';
 import { makeRenderer, start } from './renderer';
 import { workshop } from './workshop';
 
@@ -28,9 +29,14 @@ const STILL_CRANK = Math.PI * 0.42;
 const RUSH_MPS = 4;
 
 class Studio {
-  readonly renderer = makeRenderer({ alpha: true, antialias: true });
+  /** the ride's connection to the graphics card, if there's a ride: otherwise it has its own */
+  private readonly card = sharedCard();
+  readonly renderer = makeRenderer({ alpha: true, antialias: true, ...(this.card && { device: this.card }) });
+  private started?: Promise<void>;
+  /** the next pictures are drawn by another */
+  private closed = false;
   /** what's still to be drawn, by the canvas it's for */
-  private waiting = new Map<HTMLCanvasElement, { shoot: () => void; done: Promise<void>; finish: () => void }>();
+  private waiting = new Map<HTMLCanvasElement, { shoot: () => void; done: Promise<void>; finish: () => void; fail: (e: unknown) => void }>();
   private busy = false;
   readonly scene = new THREE.Scene();
   private floor = contactShadow();
@@ -56,7 +62,7 @@ class Studio {
 
   /**
    * Have a picture for a canvas drawn, in place of any still waiting for it. One at each refresh of the screen: some
-   * browsers copy only the first that's drawn in one. Resolves once it's there, and throws if there's no 3D after all.
+   * browsers copy only the first that's drawn in one. Resolves once it's there, and throws if there's no 3D after all, or no longer.
    */
   async shootLater(to: HTMLCanvasElement, shoot: () => void) {
     const was = this.waiting.get(to);
@@ -65,9 +71,10 @@ class Studio {
       return was.done;
     }
     let finish = () => {};
-    const done = new Promise<void>((yes) => (finish = yes));
-    this.waiting.set(to, { shoot, done, finish });
-    await start(this.renderer);
+    let fail: (e: unknown) => void = () => {};
+    const done = new Promise<void>((yes, no) => ([finish, fail] = [yes, no]));
+    this.waiting.set(to, { shoot, done, finish, fail });
+    await (this.started ??= start(this.renderer, this.card));
     void this.work();
     return done;
   }
@@ -85,10 +92,23 @@ class Studio {
       const [next] = this.waiting;
       if (!next) break;
       this.waiting.delete(next[0]);
-      next[1].shoot();
-      next[1].finish();
+      try {
+        next[1].shoot();
+        next[1].finish();
+      } catch (e) {
+        // the graphics card is gone, or has no room: the ones after it may still work out
+        next[1].fail(e);
+      }
     }
     this.busy = false;
+    if (this.closed) letGo(this.renderer);
+  }
+
+  /** Draw what's still to be drawn, and let go of the graphics card. */
+  close() {
+    if (this.closed) return;
+    this.closed = true;
+    if (!this.busy && !this.waiting.size) letGo(this.renderer);
   }
 
   /** Draw one rider, `w` × `h` pixels, onto a canvas of that size: `half` the height in view (m), round `at`. `inRoom` puts them in the workshop. */
@@ -133,6 +153,11 @@ function contactShadow() {
 }
 
 let studio: Studio | undefined;
+// one with the ride's connection when there is one, and never two
+whenShared(() => {
+  studio?.close();
+  studio = undefined;
+});
 
 const halfFor = (look: Look) => HALF_VIEW_M * (look.wings === 'off' ? 1 : WINGSPAN);
 

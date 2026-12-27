@@ -74,11 +74,25 @@ export class Later {
   }
 }
 
-/** Get hold of the graphics card, by way of WebGL 2 where there's no WebGPU. */
-export async function start(renderer: THREE.WebGPURenderer) {
+/** Get hold of the graphics card, by way of WebGL 2 where there's no WebGPU. `shared`: with a connection that's another renderer's (card.ts), which goes on hearing about its errors. */
+export async function start(renderer: THREE.WebGPURenderer, shared?: GPUDevice) {
+  const hears = shared?.onuncapturederror;
   await renderer.init();
+  if (shared) shared.onuncapturederror = hears ?? null;
+  tellLost(renderer);
   tellSent(renderer);
   sendTogether(renderer);
+}
+
+/**
+ * three.js says nothing when the reason a graphics card is gone is that it was destroyed, as only a page itself would do
+ * that. But Safari gives that reason too when it takes one away, and after that it tells of no more errors.
+ */
+function tellLost(renderer: THREE.WebGPURenderer) {
+  const { device } = renderer.backend as unknown as { device?: GPUDevice };
+  void device?.lost.then((info) => {
+    if (info.reason === 'destroyed') renderer.onDeviceLost({ api: 'WebGPU', message: info.message || 'Unknown reason', reason: info.reason, originalEvent: info });
+  });
 }
 
 /** Have three.js say when the graphics card has been given an attribute, as its older renderer did: see `slim`. */
