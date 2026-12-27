@@ -1,9 +1,13 @@
 import { getRoute } from '../game/routes';
 import { planLandmarks } from './landmarkPlan';
 import { riverFor } from './river';
-import { onRiverside, planRiverside } from './riverside';
+import * as THREE from 'three/webgpu';
+import { onRiverside, planRiverside, RiversideScene } from './riverside';
 import { across } from './sidePath';
 import { Terrain } from './terrain';
+
+const pen: object = new Proxy({}, { get: () => () => pen, set: () => true });
+vi.stubGlobal('document', { createElement: () => ({ getContext: () => pen }) });
 
 const route = getRoute('valley');
 const river = riverFor(route)!;
@@ -48,4 +52,19 @@ it('keeps trees off, but only on its own bank', () => {
   expect(onRiverside(river, plan, on.x, on.z, 2)).toBe(true);
   expect(onRiverside(river, plan, over.x, over.z, 2)).toBe(false);
   expect(onRiverside(river, plan, past.x, past.z, 2)).toBe(false);
+});
+
+it('has the river push the wheel along, not the other way', () => {
+  const scene = new RiversideScene({ river, dusk: false, low: true, ground: (x, z) => terrain.heightAt(x, z) }, plan);
+  const { wheel } = scene as unknown as { wheel: THREE.Group };
+  const paddle = (time: number) => {
+    scene.update(time, 0, 0);
+    scene.group.updateMatrixWorld(true);
+    // the one that's lowest, in the water, when the wheel is as it was built
+    return wheel.children[0].localToWorld(new THREE.Vector3(0, -2.9, 0));
+  };
+  const moved = paddle(0.2).sub(paddle(0));
+  const [from, to] = [river.at(plan[0].s - 2), river.at(plan[0].s + 2)];
+  expect(river.at(0).y).toBeGreaterThan(river.at(river.lengthM).y);
+  expect(moved.x * (to.x - from.x) + moved.z * (to.z - from.z)).toBeGreaterThan(0.5);
 });

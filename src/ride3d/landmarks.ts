@@ -33,6 +33,7 @@ import { boulder, monolith, hewn } from './rocks';
 import { waterMaterial, waterSurface } from './water';
 import { awning, belfry, BLOOMS, clock, door, onWall, pane, portal, rose } from './openings';
 import { gable, spire, type Roof } from './roofs';
+import { blades, sails, TURNS } from './rotors';
 import { abbey, castle } from './stonework';
 import { block, drum, face, fitted } from './walls';
 import { Folk, type Person } from './folk';
@@ -515,24 +516,13 @@ export class Landmarks {
     g.add(BOX, this.window, { y: y + 1 + H * 0.75, z: 2.35, sx: 0.6, sy: 0.8, sz: 0.3 });
     // the sails turn about an axle pointing at the road
     const rotor = new Kit();
-    rotor.add(CYL8, '#3d3340', { rx: Math.PI / 2, sx: 0.9, sy: 0.8, sz: 0.9 });
-    for (let i = 0; i < 4; i++) {
-      rotor.push(0, 0, 0.5, 0);
-      const rz = (i * Math.PI) / 2;
-      const c = Math.cos(rz);
-      const s = Math.sin(rz);
-      const at = (u: number, v: number) => ({ x: u * c - v * s, y: u * s + v * c });
-      rotor.add(BOX, '#5a4636', { ...at(0, 0), rz, sx: 0.28, sy: 10, sz: 0.22 });
-      rotor.add(BOX, '#efe6cf', { ...at(-0.95, 1.6), rz, sx: 1.7, sy: 8, sz: 0.08 });
-      for (let j = 0; j < 4; j++) rotor.add(BOX, '#5a4636', { ...at(-0.95, 2 + j * 2), rz, sx: 1.8, sy: 0.1, sz: 0.12 });
-      rotor.pop();
-    }
+    sails(rotor);
     const m = rotor.build(this.moving)!;
     m.castShadow = !this.o.low;
-    m.position.set(0, y + 1 + H + 0.6, 3.1);
+    m.position.set(0, y + 1 + H + 0.6, 3.3);
     m.rotation.z = rand() * 3;
     grp.add(m);
-    this.spinners.push({ obj: moves(m), speed: 0.45 + rand() * 0.2 });
+    this.spinners.push({ obj: moves(m), speed: TURNS.windmill * (0.45 + rand() * 0.2) });
   }
 
   private village(k: Kit, g: Kit, p: Placed, rand: () => number) {
@@ -702,13 +692,12 @@ export class Landmarks {
     k.pop();
     g.add(BOX, '#ff3b30', { y: y + H + 1.8, z: -2.5, sx: 0.4, sy: 0.4, sz: 0.4 });
     const rotor = new Kit();
-    rotor.add(new THREE.SphereGeometry(0.5, 12, 5, 0, Math.PI * 2, 0, Math.PI / 2).rotateX(Math.PI / 2), '#e3e7ea', { z: 0.2, sx: 2, sy: 2, sz: 3 });
-    for (let i = 0; i < 3; i++) rotor.add(BLADE, (_x, up) => (up > 0.84 && up < 0.93 ? '#d23a30' : '#f4f6f8'), { z: 0.5, rz: (i * Math.PI * 2) / 3, sx: 1, sy: 28.5, sz: 1 });
+    blades(rotor);
     const m = rotor.build(this.moving)!;
     m.position.set(0, y + H + 0.6, 2.4);
     m.rotation.z = rand() * 3;
     grp.add(m);
-    this.spinners.push({ obj: moves(m), speed: 0.7 + rand() * 0.25 });
+    this.spinners.push({ obj: moves(m), speed: TURNS.turbine * (0.7 + rand() * 0.25) });
   }
 
   /** a wall of `h` from a to b (local), on the lowest ground along it */
@@ -1698,20 +1687,6 @@ export function doorOf({ kind, x, z, rot }: Placed): Door | null {
   const [c, s] = [Math.cos(rot), Math.sin(rot)];
   return { x: x + lx * c + lz * s, z: z - lx * s + lz * c, dx: Math.sin(rot + ry), dz: Math.cos(rot + ry), paving: door.paving, round: door.round && door.round * S, on: door.on && door.on * S };
 }
-/** a wind turbine's blade, 1 m long up y: round at its root, widest a fifth of the way out, turning flatter to the tip */
-const BLADE = (() => {
-  const g = new THREE.CylinderGeometry(0.5, 0.5, 1, 6, 12).translate(0, 0.5, 0);
-  const p = g.getAttribute('position');
-  for (let i = 0; i < p.count; i++) {
-    const [x, u, z] = [p.getX(i), p.getY(i), p.getZ(i)];
-    const wide = u < 0.2 ? 0.9 + 6 * u : 2.1 * (1 - ((u - 0.2) / 0.8) ** 1.1 * 0.86);
-    const thick = u < 0.05 ? 0.9 : 0.62 * (1 - u * 0.8);
-    const turn = 0.5 * (1 - u) ** 2;
-    const [a, b] = [(x - (u > 0.05 ? 0.2 : 0)) * wide, z * thick];
-    p.setXYZ(i, a * Math.cos(turn) - b * Math.sin(turn), u, a * Math.sin(turn) + b * Math.cos(turn));
-  }
-  return g;
-})();
 /** a blade of reed, flat and pointed, and a lily pad with the notch it has */
 const REED = new THREE.ConeGeometry(0.5, 1, 3).translate(0, 0.5, 0);
 const LILY = new THREE.CircleGeometry(0.5, 9, 0.25, Math.PI * 2 - 0.5).rotateX(-Math.PI / 2);

@@ -77,6 +77,8 @@ export class RiversideScene {
   private lamps = new THREE.MeshBasicMaterial({ vertexColors: true });
   private folk: Folk[] = [];
   private wheel = new THREE.Group();
+  /** which way the wheel turns, seen from the river: 1 is counterclockwise */
+  private turns: 1 | -1 = 1;
 
   constructor(
     private o: RiversideOpts,
@@ -110,6 +112,7 @@ export class RiversideScene {
     const place = (x: number, y: number, z: number) => k.point(x, y, z);
     draw(k, g, {
       place,
+      down: side > 0 ? -1 : 1,
       land: (x, z) => {
         const p = place(x, 0, z);
         return (this.o.ground(p.x, p.z) - f.y) / size;
@@ -190,7 +193,7 @@ export class RiversideScene {
   }
 
   /** A watermill: stone below, boards above, a hoist over the yard and the wheel in the river. */
-  private mill(k: Kit, g: Kit, { place, land, someone }: Spot): Person[] {
+  private mill(k: Kit, g: Kit, { place, down, land, someone }: Spot): Person[] {
     const window = this.glass;
     const [w, d, low, high] = [9.5, 7, 3.4, 2.9];
     const back = -1.4 - d / 2;
@@ -238,14 +241,14 @@ export class RiversideScene {
     k.add(CYL8, WOOD, { y: hub, z: -1.6, rx: Math.PI / 2, sx: 0.42, sy: 3.6, sz: 0.42 });
     block(k, STONE, 1.1, hub + 2.6, 0.7, { y: -3, z: 2.05 });
     block(k, '#d8ccb0', 1.3, 0.2, 0.9, { y: hub - 0.4, z: 2.05 });
-    const gate = -WHEEL_R - 1.6;
+    const gate = -down * (WHEEL_R + 1.6);
     for (const z of [-0.7, 2.2]) k.add(BOX, WOOD, { x: gate, y: -2, z, sx: 0.26, sy: 4.3, sz: 0.26 });
     k.add(BOX, WOOD, { x: gate, y: 2.1, z: 0.75, sx: 0.3, sy: 0.24, sz: 3.4 });
     face(k, { of: 'planks', color: '#8a6a4c' }, fitted(new THREE.BoxGeometry(0.12, 1.5, 2.7)), { x: gate, y: 0.65, z: 0.75 });
     k.add(CYL12, IRON, { x: gate, y: 2.62, z: 0.75, rx: Math.PI / 2, sx: 0.6, sy: 0.08, sz: 0.6 });
     // white water where the wheel throws it out
     const rand = rng(12);
-    for (let i = 0; i < 16; i++) k.add(BLOB, i % 3 ? '#f4fafa' : '#d9ecee', { x: WHEEL_R * 0.5 + rand() * 3.4, y: 0.02, z: 0.1 + rand() * 1.5, ry: rand() * 3, sx: 0.5 + rand() * 0.8, sy: 0.16, sz: 0.3 + rand() * 0.4 });
+    for (let i = 0; i < 16; i++) k.add(BLOB, i % 3 ? '#f4fafa' : '#d9ecee', { x: down * (WHEEL_R * 0.5 + rand() * 3.4), y: 0.02, z: 0.1 + rand() * 1.5, ry: rand() * 3, sx: 0.5 + rand() * 0.8, sy: 0.16, sz: 0.3 + rand() * 0.4 });
 
     // the wheel turns, so it's a thing of its own
     const wk = new Kit();
@@ -268,6 +271,7 @@ export class RiversideScene {
     this.wheel.scale.setScalar(SIZE.mill);
     this.wheel.add(moves(m));
     this.group.add(this.wheel);
+    this.turns = down;
 
     const stand = (x: number, z: number, turn: number, more: Partial<Person> = {}) => someone(x, land(x, z), z, turn, more);
     // the miller, white with flour, and someone come for a sack
@@ -276,13 +280,15 @@ export class RiversideScene {
 
   /** `x`, `z` is where the rider is */
   update(time: number, x: number, z: number) {
-    // the river runs the way the road does, and pushes the paddles in it along
-    this.wheel.children[0].rotation.z = time * 0.55;
+    // the river pushes the paddles in it along
+    this.wheel.children[0].rotation.z = time * 0.55 * this.turns;
     for (const f of this.folk) f.update(time, x, z);
   }
 }
 
 interface Spot {
+  /** which way the river runs there: toward its +x or its -x */
+  down: 1 | -1;
   /** a point of the frame in the world */
   place: (x: number, y: number, z: number) => THREE.Vector3;
   /** how high the ground is there, over the water */
