@@ -13,10 +13,10 @@ const PITCH = 0.16;
 /** a piece of a sail that points up: `x` from the beam (minus goes first), from `y` up */
 const piece = (x: number, y: number, w: number, h: number, thick: number) => new THREE.BoxGeometry(w, h, thick).translate(x, y + h / 2, 0).rotateY(PITCH);
 const BEAM = piece(0, 0, 0.28, 10, 0.22);
-const BOARDS = piece(-0.32, 1.6, 0.4, 8, 0.1);
-const CLOTH = piece(0.95, 1.6, 1.7, 8, 0.08);
-/** the lattice the cloth is spread on: bars through the beam, and a lath along their ends */
-const BARS = [0, 1, 2, 3].map((i) => piece(0.7, 2 + i * 2, 2.44, 0.1, 0.13));
+const BOARDS = piece(-0.3, 1.6, 0.34, 8, 0.14);
+const CLOTH = piece(0.99, 1.6, 1.7, 8, 0.08);
+/** the lattice the cloth is spread on: bars from the beam back, none over the boards, and a lath along their ends */
+const BARS = [0, 1, 2, 3].map((i) => piece(1.04, 2 + i * 2, 1.8, 0.1, 0.13));
 const LATH = piece(1.85, 1.6, 0.1, 8, 0.1);
 
 /** A windmill's four sails, on an axle from its cap. */
@@ -25,8 +25,8 @@ export function sails(k: Kit) {
   k.push(0, 0, 0.5);
   for (let i = 0; i < 4; i++) {
     const at = { rz: (i * Math.PI) / 2 };
-    for (const g of [BEAM, LATH, ...BARS]) k.add(g, '#5a4636', at);
-    k.add(BOARDS, '#8a6f52', at);
+    // the boards are the beam's color, so that the two are plainly one front edge with the cloth behind it
+    for (const g of [BEAM, BOARDS, LATH, ...BARS]) k.add(g, '#5a4636', at);
     k.add(CLOTH, '#efe6cf', at);
   }
   k.pop();
