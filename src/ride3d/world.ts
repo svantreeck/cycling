@@ -37,6 +37,7 @@ import { RoadPaint } from './roadPaint';
 import { Sun, SunShadow, tellSharp } from './sunShadow';
 import { slim } from './slim';
 import { ChangingSky, Sky, skyDir } from './sky';
+import { Haze } from './haze';
 import { Hidden } from './hidden';
 import { Scenery } from './scenery';
 import { standAside } from './shaders';
@@ -150,7 +151,8 @@ export class World {
   private places: { along: Along; place: Place }[] = [];
   private look: SceneLook;
   /** in the world the light changes on the way from land to land */
-  private changing?: { looks: Looks; sky: ChangingSky; fog: THREE.Fog; hemi: THREE.HemisphereLight; shares: number[] };
+  private haze!: Haze;
+  private changing?: { looks: Looks; sky: ChangingSky; hemi: THREE.HemisphereLight; shares: number[] };
   private time = 0;
   private effects?: Effects;
   /** are small things marked for the effects? */
@@ -265,12 +267,15 @@ export class World {
     this.sky = new Sky(t, lowest, this.detail.quality, sky?.paints);
     if (!low) this.reflections = new Reflections(t, this.detail.quality === 'ultra', sky?.paints);
     const { reflections } = this;
-    const fog = (this.scene.fog = new THREE.Fog(t.fog, t.fogNear, t.fogFar));
+    const sunDir = skyDir(t.sunAz, t.sunEl);
+    const haze = (this.haze = new Haze(sunDir));
+    haze.color.set(t.fog);
+    haze.set(new THREE.Color(t.horizon), new THREE.Color(t.sun), t.fogNear, t.fogFar);
+    (this.scene as unknown as { fogNode: unknown }).fogNode = haze.node;
     const hemi = new THREE.HemisphereLight(t.hemiSky, t.hemiGround, t.hemiI);
     this.scene.add(hemi);
     // two shadow maps fitted to the view, a sharp one up close and a wide one beyond it, fading out at SHADOW_FAR_M
     this.sun = new Sun(t.sun, t.sunI);
-    const sunDir = skyDir(t.sunAz, t.sunEl);
     this.sun.position.copy(sunDir);
     this.sun.castShadow = !low;
     this.sun.shadow = this.shadow;
@@ -282,7 +287,7 @@ export class World {
     if (looks && sky) {
       this.camera.far = WORLD_FAR_M;
       this.camera.updateProjectionMatrix();
-      this.changing = { looks, sky, fog, hemi, shares: [] };
+      this.changing = { looks, sky, hemi, shares: [] };
       this.lightAt(0, 0);
     }
     this.riderShadow = new RiderShadow(sunDir);
@@ -538,7 +543,7 @@ export class World {
     this.camera.updateMatrixWorld();
     // the river falls along its course, so its mirror lies as high as the water by the rider
     const level = this.levelBy(s.d, p.x, p.z);
-    const hazeM = (this.scene.fog as THREE.Fog).far;
+    const hazeM = this.haze.far;
     for (const { place } of this.places) place.see(this.camera);
     this.beacons.update(dt, this.camera.position);
     this.forest.update(this.camera, this.reflections?.mirrored ? level : null, hazeM);
@@ -610,19 +615,19 @@ export class World {
 
   /** Light the scene as it is in the land at a spot, or the lands it's between: at once, or a little nearer to that than it was. */
   private lightAt(x: number, z: number, dt = 0, now = true) {
-    const { looks, sky, fog, hemi, shares } = this.changing!;
+    const { looks, sky, hemi, shares } = this.changing!;
     const to = this.terrain.sharesAt(x, z);
     const k = now || !shares.length ? 1 : 1 - Math.exp(-dt / LIGHT_SEC);
     to.forEach((s, i) => (shares[i] = (shares[i] ?? 0) + (s - (shares[i] ?? 0)) * k));
     sky.mix(shares);
-    looks.color('fog', shares, fog.color);
-    [fog.near, fog.far] = [looks.number('fogNear', shares), looks.number('fogFar', shares)];
+    looks.color('fog', shares, this.haze.color);
     looks.color('hemiSky', shares, hemi.color);
     looks.color('hemiGround', shares, hemi.groundColor);
     hemi.intensity = looks.number('hemiI', shares);
     looks.color('sun', shares, this.sun.color);
     this.sun.intensity = looks.number('sunI', shares);
-    looks.color('horizon', shares, this.scene.background as THREE.Color);
+    const horizon = looks.color('horizon', shares, this.scene.background as THREE.Color);
+    this.haze.set(horizon, this.sun.color, looks.number('fogNear', shares), looks.number('fogFar', shares));
   }
 
   /** The road ahead has changed: you've chosen another way at a junction, or it's been laid out further. */
