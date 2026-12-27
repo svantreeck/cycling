@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { Glance } from './hidden';
+import { Foresight, Glance } from './hidden';
 
 const [W, H] = [64, 32];
 /** looking along -z from the middle of the world */
@@ -61,4 +61,41 @@ it('says where water shows, wherever another camera has it by now', () => {
   turned.updateProjectionMatrix();
   turned.rotation.y = -0.1;
   expect(pond.waterIn(viewOf(turned))!.max.x).toBeLessThan(at.max.x - 0.05);
+});
+
+describe('where you will be', () => {
+  const riding = (at: (frame: number) => [x: number, z: number, turn: number]) => {
+    const f = new Foresight();
+    const c = new THREE.PerspectiveCamera();
+    const put = (frame: number) => {
+      const [x, z, turn] = at(frame);
+      c.position.set(x, 1.5, z);
+      c.rotation.y = turn;
+      c.updateMatrixWorld();
+      return c.matrixWorld;
+    };
+    for (let i = 0; i < 5; i++) {
+      put(i);
+      f.see(c);
+    }
+    return { f, put };
+  };
+
+  it('is straight on, or round the bend, as you go', () => {
+    // 90 km/h on a phone drawing 45 a second, along a road and round a bend
+    for (const at of [(i: number) => [0, -i * 0.55, 0] as [number, number, number], (i: number) => [Math.cos(i / 90) * 50, -Math.sin(i / 90) * 50, i / 90] as [number, number, number]]) {
+      const { f, put } = riding(at);
+      const seen = f.after(9);
+      const then = put(4 + 9);
+      expect(new THREE.Vector3().setFromMatrixPosition(seen).distanceTo(new THREE.Vector3().setFromMatrixPosition(then))).toBeLessThan(0.6);
+      expect(new THREE.Vector3(0, 0, -1).transformDirection(seen).dot(new THREE.Vector3(0, 0, -1).transformDirection(then))).toBeGreaterThan(0.9999);
+    }
+  });
+
+  it('is where you are, standing still or put somewhere else', () => {
+    const still = riding(() => [3, 4, 1]);
+    expect(still.f.after(9).elements).toEqual(still.put(0).elements.map((x) => expect.closeTo(x, 6)));
+    const jumped = riding((i) => [i < 4 ? i : 500, 0, 0]);
+    expect(jumped.f.after(9).elements[12]).toBe(500);
+  });
 });

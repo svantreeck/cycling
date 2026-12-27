@@ -27,6 +27,9 @@ const STALE_COS = Math.cos((12 * Math.PI) / 180);
 const AGAIN_M = 0.3;
 const AGAIN_COS = Math.cos((0.5 * Math.PI) / 180);
 const AGAIN_FRAMES = 20;
+/** it looks from where you'll be once the answer is in use, but no further on than this many frames or meters */
+const FORESEEN_FRAMES = 20;
+const FORESEEN_M = 15;
 /** land this little above the water still counts as water (m) */
 const SHORE_M = 0.4;
 /** distances are kept as 16 bits of their logarithm, up to 2 to the power of this */
@@ -105,6 +108,46 @@ export class Glance {
   }
 }
 
+/**
+ * Where a camera will be a while from now, going and turning as it is. An answer takes a few frames to come back and is
+ * used until the next one does. Fast, and on a phone, that's many meters: too far on for what was seen from where you
+ * were to still hold, and then all that's hidden was drawn as well, which made the next answer later still.
+ */
+export class Foresight {
+  private at = new THREE.Vector3();
+  private turn = new THREE.Quaternion();
+  private step = new THREE.Vector3();
+  private bend = new THREE.Quaternion();
+  private known = false;
+
+  /** Every frame, with where it is now. */
+  see(camera: THREE.Camera) {
+    const at = new THREE.Vector3().setFromMatrixPosition(camera.matrixWorld);
+    const turn = new THREE.Quaternion().setFromRotationMatrix(camera.matrixWorld);
+    this.step.subVectors(at, this.at);
+    // put somewhere else altogether, or seen for the first time, it isn't going anywhere
+    this.known &&= this.step.length() < STALE_M;
+    this.bend.copy(turn).multiply(this.turn.invert());
+    this.at.copy(at);
+    this.turn.copy(turn);
+    if (!this.known) {
+      this.step.set(0, 0, 0);
+      this.bend.identity();
+    }
+    this.known = true;
+  }
+
+  /** Where it will be after so many frames. */
+  after(frames: number, out = new THREE.Matrix4()) {
+    const n = Math.min(frames, FORESEEN_FRAMES, FORESEEN_M / Math.max(1e-6, this.step.length()));
+    const { x, y, z, w } = this.bend;
+    const half = Math.atan2(Math.hypot(x, y, z), Math.abs(w));
+    const axis = new THREE.Vector3(x, y, z).multiplyScalar(w < 0 ? -1 : 1).normalize();
+    const turn = new THREE.Quaternion().setFromAxisAngle(axis, 2 * half * n).multiply(this.turn);
+    return out.compose(this.at.clone().addScaledVector(this.step, n), turn, new THREE.Vector3(1, 1, 1));
+  }
+}
+
 export class Hidden {
   private scene = new THREE.Scene();
   private camera = new THREE.PerspectiveCamera();
@@ -119,6 +162,12 @@ export class Hidden {
   private ahead = new THREE.Vector3();
   private last?: Glance;
   private frames = Infinity;
+  private foresight = new Foresight();
+  /** how many frames the last answer took, and this one has so far */
+  private took = 0;
+  private since = 0;
+  /** where the camera was when it last looked, and which way it faced */
+  private asked = { at: new THREE.Vector3(), ahead: new THREE.Vector3() };
   private bytes?: ArrayLike<number>;
   /** goes up with every new glance */
   version = 0;
@@ -160,11 +209,16 @@ export class Hidden {
 
   /** Before a frame, once the camera is in place: look again, unless the last look isn't back yet. `level` is how high water lies. */
   look(renderer: THREE.WebGPURenderer, camera: THREE.PerspectiveCamera, level: number | null) {
+    this.foresight.see(camera);
+    this.since++;
     if (this.waiting || this.gone) return;
-    const from = new THREE.Vector3().setFromMatrixPosition(camera.matrixWorld);
-    const ahead = camera.getWorldDirection(new THREE.Vector3());
-    if (this.frames++ < AGAIN_FRAMES && from.distanceTo(this.from) < AGAIN_M && ahead.dot(this.ahead) > AGAIN_COS) return;
-    this.frames = 0;
+    const { asked } = this;
+    const now = new THREE.Vector3().setFromMatrixPosition(camera.matrixWorld);
+    const facing = camera.getWorldDirection(new THREE.Vector3());
+    if (this.frames++ < AGAIN_FRAMES && now.distanceTo(asked.at) < AGAIN_M && facing.dot(asked.ahead) > AGAIN_COS) return;
+    this.frames = this.since = 0;
+    asked.at.copy(now);
+    asked.ahead.copy(facing);
     const { picture, small, told, camera: wider } = this;
     const [w, h] = [WIDE, Math.max(1, Math.round(WIDE / camera.aspect))];
     if (small.width !== w || small.height !== h) {
@@ -172,8 +226,11 @@ export class Hidden {
       picture.setSize(w * TIMES, h * TIMES);
       this.size.value.set(w * TIMES, h * TIMES);
     }
-    wider.matrixWorld.copy(camera.matrixWorld);
-    wider.matrixWorldInverse.copy(camera.matrixWorldInverse);
+    // it's in use from when it's back until the next one is: the middle of that
+    this.foresight.after(this.took * 1.5, wider.matrixWorld);
+    wider.matrixWorldInverse.copy(wider.matrixWorld).invert();
+    const from = new THREE.Vector3().setFromMatrixPosition(wider.matrixWorld);
+    const ahead = new THREE.Vector3(0, 0, -1).transformDirection(wider.matrixWorld);
     wider.matrixAutoUpdate = wider.matrixWorldAutoUpdate = false;
     wider.coordinateSystem = camera.coordinateSystem;
     [wider.near, wider.far] = [camera.near, camera.far];
@@ -182,7 +239,7 @@ export class Hidden {
     e[0] /= ROOM;
     e[5] /= ROOM;
     wider.projectionMatrixInverse.copy(wider.projectionMatrix).invert();
-    const m = camera.matrixWorld.elements;
+    const m = wider.matrixWorld.elements;
     told.reach.value.set(camera.near, camera.far);
     // how much a step ahead goes up, for each bit across and up the picture
     told.up.value.set(m[1] / e[0], m[5] / e[5], -m[9]);
@@ -201,6 +258,7 @@ export class Hidden {
     this.read(renderer, w, h)
       .then((bytes) => {
         if (this.gone) return;
+        this.took = this.since;
         const { bytes: before } = this;
         this.answered(before?.length === bytes.length && !Array.prototype.some.call(bytes, (b, i) => b !== before[i]), from.distanceTo(this.from));
         this.bytes = bytes;
