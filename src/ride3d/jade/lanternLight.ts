@@ -7,13 +7,13 @@ import * as THREE from 'three/webgpu';
 import type { JadeStage } from './stage';
 
 /** the picture is this many pixels along the street and across it */
-const [ALONG, ACROSS] = [32, 128];
+const [ALONG, ACROSS] = [24, 192];
 /** and it covers this much of the street each way from the middle of a line (m) */
-const [HALF_ALONG_M, HALF_ACROSS_M] = [2.6, 11];
-/** a pool ends this far across the street, about where the next begins, and this far along it, as you see it from low down (m) */
-const [WIDE_M, LONG_M] = [1.2, 2.3];
+const [HALF_ALONG_M, HALF_ACROSS_M] = [1.4, 11];
+/** a pool is round, and ends this far out, about where the next begins (m) */
+const POOL_M = 1.2;
 /** right under a lantern there's this much of its color */
-const BRIGHT = 0.09;
+const BRIGHT = 0.125;
 /** so that it's in front of what it lies on (m) */
 const OVER_M = 0.02;
 
@@ -34,7 +34,7 @@ export interface Strip {
 export function lightUnder(lanterns: Lantern[], x: number, z: number) {
   const sum = new THREE.Color(0, 0, 0);
   for (const l of lanterns) {
-    const out = Math.hypot(x / LONG_M, (z - l.z) / WIDE_M);
+    const out = Math.hypot(x, z - l.z) / POOL_M;
     sum.add(new THREE.Color(l.color).multiplyScalar(1 - THREE.MathUtils.smoothstep(out, 0.1, 1)));
   }
   return sum;
