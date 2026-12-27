@@ -29,6 +29,10 @@ const ELSEWHERE_M = 15;
 /** what's hidden, or this near but not in view yet (m), is recorded too, so that it's ready once it shows: this many things a frame */
 const AHEAD = 6;
 const AHEAD_M = 500;
+/** what was recorded of a cell is let go once nobody has had it in view for so many frames and it's this far off (m), so many cells a frame */
+const LET_GO_FRAMES = 900;
+const LET_GO_M = 700;
+const LET_GO = 2;
 /** what stands in the way of others: only what looks big, up to this far off (m), and the land, this many times as coarse as you see it */
 const BLOCKS_M = 1500;
 const COARSER = 4;
@@ -95,6 +99,8 @@ class Cell {
   readonly some = forEachView((v) => v === 'color');
   /** what each camera was last shown of it, and in which frame */
   readonly shown = new Map<THREE.Camera, { version: number; frame: number }>();
+  /** the last frame in which someone had it in view, if it has been since it was let go */
+  inView?: number;
   /** is it hidden from you, and in the water, and by which glance (hidden.ts)? */
   readonly hidden = { view: { yes: false, judged: -1 }, mirror: { yes: false, judged: -1 } };
 }
@@ -322,8 +328,10 @@ export class Scenery {
     this.coming = left;
     // a cell that took more than there was for a frame has the next ones wait
     this.ahead = Math.min(AHEAD, this.ahead + AHEAD);
+    let letGo = LET_GO;
     for (const cell of this.cells.values()) {
       const away = cell.box.distanceToPoint(from);
+      if (cell.inView !== undefined && away > LET_GO_M && this.frame - cell.inView > LET_GO_FRAMES && letGo-- > 0) this.letGo(cell);
       // the further off, the less it matters how far exactly
       if (cell.at && cell.at.distanceTo(from) < 1 + away * 0.05) continue;
       if (left <= 0) break;
@@ -379,6 +387,24 @@ export class Scenery {
         else this.busy[v].delete(cell);
       }
     return VIEWS.some((v) => stale[v]);
+  }
+
+  /**
+   * Forget how a cell was recorded, until it's next in view. For every thing in every picture three.js keeps some objects
+   * here and a few buffers on the graphics card, small ones, but there are tens of thousands of them once you've been all
+   * over the world: the more there are, the longer the browser takes to clear away what's no longer used, and the picture
+   * hitches every time. The shapes themselves stay.
+   */
+  private letGo(cell: Cell) {
+    cell.inView = undefined;
+    cell.shown.clear();
+    for (const v of VIEWS) {
+      for (const t of cell.things) (t[v]?.mesh as THREE.Object3D<THREE.Object3DEventMap & { dispose: object }> | undefined)?.dispatchEvent({ type: 'dispose' });
+      // what was recorded goes by the group, for as long as there is one
+      const { children } = cell.groups[v];
+      cell.groups[v] = new THREE.BundleGroup();
+      for (const mesh of [...children]) cell.groups[v].add(mesh);
+    }
   }
 
   private bareFor(own: THREE.Mesh) {
@@ -495,7 +521,14 @@ export class Scenery {
   standing(camera: THREE.Camera) {
     this.view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     this.frustum.setFromProjectionMatrix(this.view, camera.coordinateSystem);
-    this.blocks.children = [...this.busy.blocks].filter((c) => this.frustum.intersectsBox(c.box)).map((c) => c.groups.blocks);
+    this.blocks.children = [...this.busy.blocks].filter((c) => this.sees(c)).map((c) => c.groups.blocks);
+  }
+
+  /** Is it in the view of whoever's looking now? */
+  private sees(cell: Cell) {
+    if (!this.frustum.intersectsBox(cell.box)) return false;
+    cell.inView = this.frame;
+    return true;
   }
 
   /** What was last seen to be in the way, if anything is known, and which look that was. */
@@ -540,8 +573,8 @@ export class Scenery {
     const [before, seen]: THREE.Object3D[][] = [[], []];
     // most have nothing in them that's big enough to be seen from here
     for (const cell of this.busy[which]) {
-      const { box, groups, some } = cell;
-      if (!this.frustum.intersectsBox(box) || ((as === 'view' || as === 'mirror') && this.passOver(cell, camera, as)) || !this.admit(cell, camera, groups[which])) continue;
+      const { groups, some } = cell;
+      if (!this.sees(cell) || ((as === 'view' || as === 'mirror') && this.passOver(cell, camera, as)) || !this.admit(cell, camera, groups[which])) continue;
       if (as === 'view' && some.first) before.push(groups.first);
       seen.push(groups[which]);
     }
@@ -550,6 +583,7 @@ export class Scenery {
       if (next) {
         this.ahead -= next.work;
         next.shown.set(camera, { version: next.groups.color.version, frame: -2 });
+        next.inView = this.frame;
         if (next.some.first) before.push(next.groups.first);
         seen.push(next.groups.color);
       }

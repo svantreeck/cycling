@@ -211,6 +211,30 @@ describe('what comes into view', () => {
     expect(see(-1, 1000)).toEqual([false, false, true]);
   });
 
+  it('is let go once nobody has seen it for long and it is far off, and recorded anew when it is back', () => {
+    const { scenery, from } = recorded(house(100, [5]));
+    const see = (x: number) => {
+      from(x);
+      camera.position.set(x, 0, 0);
+      look(x < 100 ? 200 : x + 1);
+      scenery.seenBy(camera, 'view');
+      return scenery.group.children.find((g) => g.children.some((m) => ((m as THREE.Mesh).material as THREE.Material).colorWrite));
+    };
+    const first = see(0)!;
+    const mesh = first.children[0];
+    let gone = 0;
+    (mesh as THREE.Object3D<THREE.Object3DEventMap & { dispose: object }>).addEventListener('dispose', () => gone++);
+    // out of view, but near
+    for (let i = 0; i < 2000; i++) see(300);
+    expect(gone).toBe(0);
+    for (let i = 0; i < 2000; i++) see(3000);
+    expect(gone).toBe(1);
+    const again = see(0)!;
+    expect(again).not.toBe(first);
+    expect(again.children).toContain(mesh);
+    camera.position.set(0, 0, 0);
+  });
+
   it('is rehearsed: one of each kind that shares a shader, as each camera sees it in turn', () => {
     const [a, b, like] = [new THREE.MeshLambertMaterial(), new THREE.MeshLambertMaterial({ transparent: false, alphaTest: 0.5 }), new THREE.MeshLambertMaterial({ color: 'red' })];
     const { scene, scenery } = recorded(house(100, [1], a), house(200, [1], like), house(5000, [1], b));
