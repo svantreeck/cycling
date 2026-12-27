@@ -29,7 +29,7 @@ export function buildGorge(stage: EmberStage, bridges: RoadBridges): (time: numb
     const { x, z } = ember.fromGorge(ember.streamBend(up) + across, up);
     return new THREE.Vector3(x, y, z);
   };
-  const water = waterMaterial({ speed: 2.6, dusk, clock: stage.clock });
+  const water = waterMaterial({ speed: 2.6, dusk, clock: stage.clock, open: false });
   for (const [a, b] of [[FROM_M, FALL_UP_M - 1.5], [FALL_UP_M + 0.6, TO_M]]) {
     const [pos, flow, idx]: number[][] = [[], [], []];
     const n = Math.round((b - a) / 4);

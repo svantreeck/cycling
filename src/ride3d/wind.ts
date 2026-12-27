@@ -9,11 +9,19 @@ const GRASS_LEAN_M = 0.2;
 /** the height of a tuft of grass, or a flower (m) */
 const GRASS_M = 0.6;
 
+/** which way the wind goes, x and z */
+export const DOWNWIND = [-0.94, -0.34] as const;
+const downwind = () => vec2(...DOWNWIND);
+/** how hard it blows at a spot, 0…1 */
+export const gustAt = (at: Val, time: Val): Val => {
+  const to = downwind();
+  return sin(dot(at, to).mul(0.045).sub(time.mul(0.62)).add(sin(dot(at, to.yx).mul(0.021)).mul(1.6))).mul(0.5).add(0.5);
+};
 /** which way things lean at a spot, and how far, up to 1 */
 const breeze = (at: Val, time: Val) => {
-  const to = vec2(-0.94, -0.34);
+  const to = downwind();
   const along: Val = dot(at, to);
-  const gust = sin(along.mul(0.045).sub(time.mul(0.62)).add(sin(dot(at, to.yx).mul(0.021)).mul(1.6))).mul(0.5).add(0.5);
+  const gust = gustAt(at, time);
   const rock = sin(along.mul(0.37).add(at.y.mul(0.6)).sub(time.mul(2.3)));
   return to.mul(gust.mul(0.8).add(0.2)).mul(rock.mul(0.38).add(0.62));
 };

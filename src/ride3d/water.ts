@@ -1,25 +1,47 @@
 /** Water: the river, its lakes and Silvermere. */
 import * as THREE from 'three/webgpu';
+import { cover } from './groundCover';
 import { TILT, type Reflections } from './reflections';
 import { extend } from './shaders';
 import { sunReaches } from './sunShadow';
-import { attribute, cameraPosition, clamp, cos, dFdx, dFdy, diffuseColor, dot, exp, floor, Fn, fract, length, max, mix, normalize, paint, positionView, positionWorld, pow, sin, smoothstep, step, totalSpecular, shared, varying, vec2, vec3, type Val } from './tsl';
+import { DOWNWIND, gustAt } from './wind';
+import { attribute, cameraPosition, clamp, cos, dFdx, dFdy, diffuseColor, dot, exp, floor, Fn, fract, length, max, mix, normalize, paint, positionView, positionWorld, pow, property, sin, smoothstep, step, totalSpecular, shared, varying, vec2, vec3, type Val } from './tsl';
 
 /** the time in seconds, shared with the shaders; keep `value` up to date and the water moves */
 export interface Clock {
   value: number;
 }
 
+/** how much the wind ruffles the water at this pixel, 0…1 */
+const ruffled = property('float', 'ruffled');
+/** patches of ruffled water are about this far across, and go this fast (m, m/s) */
+const PATCH_M = 85;
+const PATCH_SPEED = 5;
+/** how much darker ruffled water is, and how much less it mirrors */
+const [DARKER, DULLER] = [0.32, 0.6];
+/**
+ * Where a gust touches down on the water: patches that go with the wind, and come up where one is passing that bends the
+ * trees on the bank too. `luck`, a number for each triangle of the surface, frays their edges.
+ */
+const ruffles = (at: Val, time: Val, luck: Val): Val => {
+  const go = time.mul(PATCH_SPEED);
+  const spot = at.sub(vec2(go.mul(DOWNWIND[0]), go.mul(DOWNWIND[1])));
+  // the picture has about four clouds across
+  const patches = cover(spot.div(PATCH_M * 4)).a;
+  return smoothstep(0.6, 0.7, patches.mul(0.85).add(gustAt(at, time).mul(0.26)).add(luck.sub(0.5).mul(0.07)));
+};
+
 /**
  * Water with streaks of light and shade drifting along it at `speed` m/s. Each point carries `flow`: meters along the
- * stream and across it, and 0 in the middle to 1 at the edge. With `reflections` it also mirrors what's around it.
+ * stream and across it, and 0 in the middle to 1 at the edge. With `reflections` it also mirrors what's around it, and
+ * `open` water is ruffled by the wind.
  */
-export function waterMaterial({ speed, dusk, clock, color = dusk ? '#5c7690' : '#4a94bd', reflections }: { speed: number; dusk: boolean; clock: Clock; color?: string; reflections?: Reflections }) {
+export function waterMaterial({ speed, dusk, clock, color = dusk ? '#5c7690' : '#4a94bd', reflections, open = true }: { speed: number; dusk: boolean; clock: Clock; color?: string; reflections?: Reflections; open?: boolean }) {
   const mat = new THREE.MeshPhongMaterial({ color, specular: dusk ? '#ff9f68' : '#8fb4c4', shininess: 60 });
   const shallow = paint(dusk ? '#8c9a9c' : '#74b7bb');
   const time = clockNode(clock);
   mat.userData.water = true;
-  extend(mat, `water ${speed}`, {
+  extend(mat, `water ${speed}${open ? ' open' : ''}`, {
     colored() {
       const flow = varying(attribute('flow', 'vec3'));
       // fading out close by, where they'd look like shards, and each kind where it gets smaller than a pixel and would shimmer
@@ -33,6 +55,8 @@ export function waterMaterial({ speed, dusk, clock, color = dusk ? '#5c7690' : '
       const c = mix(0.5, facet(pc.sub(vec2(time.mul(speed / 70), 0))), resolved(pc));
       diffuseColor.rgb.assign(mix(diffuseColor.rgb, shallow, smoothstep(0.55, 1, flow.z).mul(0.75)));
       diffuseColor.rgb.mulAssign(seen.mul(a.sub(0.5).mul(0.2).add(b.mul(0.5))).add(c.sub(0.5).mul(0.13)).add(1));
+      ruffled.assign(open ? ruffles(positionWorld.xz, time, a) : 0);
+      diffuseColor.rgb.mulAssign(ruffled.mul(DARKER).oneMinus());
     },
   });
   if (reflections) extend(mat, 'reflecting', { outgoing: shining(speed, time, reflections) }, reflections.live);
@@ -70,12 +94,12 @@ const shining = (speed: number, time: Val, { reflected, sunDir, sun }: Reflectio
   const tilt = vec2(sin(turn.add(time.mul(0.9))), cos(turn.mul(3).add(time.mul(0.7)))).mul(resolved(pa)).mul(TILT).toVar();
   const facing = clamp(dot(look.negate(), normalize(vec3(tilt.x, 1, tilt.y))), 0, 1);
   // the flatter you look along it the more it mirrors, but less over the shallows, where the bed shows
-  const mirrors = pow(facing.oneMinus(), 4).mul(0.76).add(0.06).mul(smoothstep(0.55, 1, flow.z).mul(0.4).oneMinus());
+  const mirrors = pow(facing.oneMinus(), 4).mul(0.76).add(0.06).mul(smoothstep(0.55, 1, flow.z).mul(0.4).oneMinus()).mul(ruffled.mul(DULLER).oneMinus());
   const out = mix(light.sub(totalSpecular), reflected(positionWorld, look, tilt), mirrors).toVar();
 
   // how steeply a ripple here has to lean to show you the sun, and so how many do
   const between = normalize(sunDir.sub(look)).toVar();
-  const share = exp(dot(between.xz, between.xz).negate().div(between.y.mul(between.y)).mul(26)).toVar();
+  const share = exp(dot(between.xz, between.xz).negate().div(between.y.mul(between.y)).mul(26)).mul(ruffled.mul(0.7).add(1)).toVar();
   const pg = flow.xy.div(vec2(1.5, 0.6)).toVar();
   const flash = fract(facet(pg).add(time.mul(0.23)));
   // none in the shade, of a cloud or anything else
