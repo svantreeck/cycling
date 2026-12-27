@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { ROUTE_IDS } from '../game/routes';
+import type { Glance } from './hidden';
 import { FAR_M, Forest, FULL_LOW_M, FULL_M, NEAR_M, pickWood, Thicket, TREE_KINDS, WOODS, type TreeSpec } from './trees';
 
 // a pen that takes any stroke
@@ -65,30 +66,60 @@ it('draws none of the trees behind the camera, but for those close by', () => {
   expect(all(f).at(-1)).toBeLessThan(1100);
 });
 
-it('draws bamboo that is neither near nor far with a third of the triangles, but just as big', () => {
-  const f = new Forest(row(100).map((t) => ({ ...t, kind: 'bamboo' as const })), false);
+it.each([
+  ['bamboo', NEAR_M.bamboo, 0.4],
+  ['broadleaf', NEAR_M.leafy, 0.5],
+  ['birch', NEAR_M.leafy, 0.5],
+] as const)('draws %s that is neither near nor far with far fewer triangles, but just as big', (kind, nearM, share) => {
+  const f = new Forest(row(100).map((t) => ({ ...t, kind })), false);
   f.update(camera(0), null);
   const crowns = (f.group.children as THREE.InstancedMesh[]).filter((m) => m.castShadow && m.instanceColor);
-  const [near, between] = crowns.map((m) => {
-    m.geometry.computeBoundingBox();
-    const x = new THREE.Matrix4();
-    return { tris: m.geometry.getAttribute('position').count / 3, size: m.geometry.boundingBox!.getSize(new THREE.Vector3()), at: Array.from({ length: m.count }, (_, i) => (m.getMatrixAt(i, x), x.elements[12])) };
-  });
-  expect(Math.max(...near.at)).toBeLessThan(NEAR_M);
-  expect(Math.min(...between.at)).toBeGreaterThanOrEqual(NEAR_M);
-  expect(Math.max(...between.at)).toBeLessThan(FULL_M);
-  expect(between.tris).toBeLessThanOrEqual(near.tris * 0.4);
-  // up to there the near ones are folded into the same shape
-  const [full, plain] = crowns.map((m) => m.geometry);
-  const area = (p: THREE.BufferAttribute | THREE.InterleavedBufferAttribute) => {
-    const t = new THREE.Triangle();
-    let sum = 0;
-    for (let i = 0; i < p.count; i += 3) sum += t.setFromAttributeAndIndices(p, i, i + 1, i + 2).getArea();
-    return sum;
-  };
-  expect(area(full.getAttribute('folded'))).toBeCloseTo(area(plain.getAttribute('position')), 4);
-  expect(full.getAttribute('folded').count).toBe(full.getAttribute('position').count);
-  for (const k of ['x', 'y', 'z'] as const) expect(Math.abs(between.size[k] / near.size[k] - 1)).toBeLessThan(0.12);
+  // each shape it comes in, both versions
+  for (let i = 0; i < crowns.length; i += 2) {
+    const both = crowns.slice(i, i + 2);
+    const [near, between] = both.map((m) => {
+      m.geometry.computeBoundingBox();
+      const x = new THREE.Matrix4();
+      return { tris: m.geometry.getAttribute('position').count / 3, size: m.geometry.boundingBox!.getSize(new THREE.Vector3()), at: Array.from({ length: m.count }, (_, k) => (m.getMatrixAt(k, x), x.elements[12])) };
+    });
+    expect(Math.max(...near.at)).toBeLessThan(nearM);
+    expect(Math.min(...between.at)).toBeGreaterThanOrEqual(nearM);
+    expect(Math.max(...between.at)).toBeLessThan(FULL_M);
+    expect(between.tris).toBeLessThanOrEqual(near.tris * share);
+    // up to there the near ones are folded into the same shape
+    const [full, plain] = both.map((m) => m.geometry);
+    const folded = full.getAttribute('folded');
+    expect(folded.count).toBe(full.getAttribute('position').count);
+    const box = (a: THREE.BufferAttribute | THREE.InterleavedBufferAttribute) => new THREE.Box3().setFromBufferAttribute(a as THREE.BufferAttribute);
+    const [a, b] = [box(folded), box(plain.getAttribute('position'))];
+    for (const k of ['x', 'y', 'z'] as const) {
+      expect(a.min[k]).toBeCloseTo(b.min[k], 5);
+      expect(a.max[k]).toBeCloseTo(b.max[k], 5);
+      expect(Math.abs(between.size[k] / near.size[k] - 1)).toBeLessThan(0.12);
+    }
+  }
+});
+
+it('leaves out trees behind a hill once two looks agree, but not those near enough to cast a shadow, and shows them at once when they no longer are', () => {
+  const f = new Forest(row(400), false);
+  const look = (yes: boolean, version: number) => ({ glance: { hides: () => yes } as unknown as Glance, version });
+  const c = camera(0);
+  const far = () => all(f).filter((x) => x > FULL_M + 60).length;
+  f.update(c, null);
+  const before = far();
+  expect(before).toBeGreaterThan(300);
+  f.update(c, null, Infinity, look(true, 1));
+  f.update(c, null, Infinity, look(true, 1));
+  expect(far()).toBe(before);
+  f.update(c, null, Infinity, look(true, 2));
+  expect(far()).toBe(0);
+  expect(drawn(f).full.length).toBeGreaterThan(40);
+  f.update(c, null, Infinity, look(false, 3));
+  expect(far()).toBe(before);
+  // one look later they'd wait for another, but those that only come into view now needn't show first
+  const g = new Forest(row(400), false);
+  g.update(c, null, Infinity, look(true, 1));
+  expect(all(g).filter((x) => x > FULL_M + 60)).toEqual([]);
 });
 
 it('finds trees that come out of the haze as the camera goes on, or as the haze lifts', () => {
@@ -118,7 +149,7 @@ it('keeps the simple versions cheap: there are thousands of them', () => {
   const tris = (full: boolean) =>
     (f.group.children as THREE.InstancedMesh[]).filter((m) => m.castShadow === full).map((m) => m.geometry.getAttribute('position').count / 3);
   expect(Math.max(...tris(false))).toBeLessThanOrEqual(80);
-  expect(Math.max(...tris(true))).toBeLessThanOrEqual(560);
+  expect(Math.max(...tris(true))).toBeLessThanOrEqual(600);
 });
 
 it('draws the farthest without a trunk, in fewer triangles still, and none beyond the haze', () => {

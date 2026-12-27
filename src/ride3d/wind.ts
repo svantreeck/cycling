@@ -56,7 +56,7 @@ export class Wind {
   unfolding<M extends THREE.Material>(mat: M, [near, far]: readonly [number, number]) {
     const by = (own: Val) => own.mul(vec4(attribute('folded', 'vec3').sub(positionGeometry).mul(smoothstep(near, far, distance(own.element(3).xz, this.from))), 0)).xyz;
     const placed = this.bent(treetop, by);
-    return extend(mat, 'wind unfolding', { placed });
+    return extend(mat, `wind unfolding ${near} ${far}`, { placed });
   }
 
   grass<M extends THREE.Material>(mat: M) {

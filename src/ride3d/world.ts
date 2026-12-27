@@ -549,7 +549,9 @@ export class World {
     const hazeM = this.haze.far;
     for (const { place } of this.places) place.see(this.camera);
     this.beacons.update(dt, this.camera.position);
-    this.forest.update(this.camera, this.reflections?.mirrored ? level : null, hazeM);
+    const glance = this.hidden.glance(this.camera);
+    const seen = glance && { glance, version: this.hidden.version };
+    this.forest.update(this.camera, this.reflections?.mirrored ? level : null, hazeM, seen);
     // how big something 1 m away has to be to cover a pixel
     const pixelOf = (tall: number) => (2 * Math.tan((this.camera.fov * Math.PI) / 360)) / tall;
     const pixel = pixelOf(this.renderer.domElement.height * this.detail.share);
@@ -577,8 +579,7 @@ export class World {
     this.scene.updateMatrixWorld();
     this.sky.shadow?.draw(this.renderer, this.camera, this.time);
     this.camera.updateMatrixWorld();
-    const glance = this.hidden.glance(this.camera);
-    this.scenery.glance = glance && { glance, version: this.hidden.version };
+    this.scenery.glance = seen;
     this.scenery.standing(this.camera);
     this.hidden.look(this.renderer, this.camera, level);
     this.riderShadow.draw(this.renderer, [1, pacing]);

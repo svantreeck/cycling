@@ -3,7 +3,8 @@
  *
  * There are thousands along a loop, so each shape is modeled twice, full and simple, and drawn instanced. As the
  * camera moves on, trees swap between the two at FULL_M (Forest.update), beyond the reach of the shadows, so only the
- * full ones need to cast any. Bamboo has a third, in between: its woods are thick, and a clump has many leaves. Those out of view aren't drawn at all: most of them, as they stand all round the loop.
+ * full ones need to cast any. Bamboo and leafy trees have a third, in between, as their crowns have many triangles, and far
+ * off there are two more, simpler still. Those out of view aren't drawn at all, nor are those behind a hill or a house.
  */
 import * as THREE from 'three/webgpu';
 import type { LandId } from '../game/routes';
@@ -11,6 +12,7 @@ import type { JadePart } from './jade/land';
 import { clad } from './coverings';
 import { manyLater } from './late';
 import { downhill } from './foliage';
+import type { Glance } from './hidden';
 import { bySquare, shadowEnd, View } from './squares';
 import type { Wind } from './wind';
 
@@ -245,27 +247,62 @@ type Blob = [number, number, number, number, number];
 /** how light a crown is at p, where it faces up by `up` (-1…1): darker below */
 const shadeAt = (p: Vec, up: number) => 0.62 + 0.42 * Math.max(0, Math.min(1, p[1])) + 0.16 * up;
 
-/** A crown of lumpy blobs, darker below. Fits radius 1, height 0…1. */
-function leafy(seed: number, blobs: Blob[]) {
+/** the twenty sides of a ball, three corners each */
+const SIDES = (() => {
+  const p = new THREE.IcosahedronGeometry(1, 0).getAttribute('position');
+  return Array.from({ length: p.count / 3 }, (_, i) => [0, 1, 2].map((k) => new THREE.Vector3().fromBufferAttribute(p, i * 3 + k)));
+})();
+/** the small triangles a side is cut into when its edges are in `n` pieces: how many pieces each corner is on the way to the side's second and third */
+const cuts = (n: number) => {
+  const out: [number, number][][] = [];
+  for (let i = 0; i < n; i++)
+    for (let j = 0; i + j < n; j++) {
+      out.push([[i, j], [i + 1, j], [i, j + 1]]);
+      if (i + j < n - 1) out.push([[i + 1, j], [i + 1, j + 1], [i, j + 1]]);
+    }
+  return out;
+};
+
+/**
+ * A crown of lumpy blobs, darker below. Fits radius 1, height 0…1. `between` is for further off, with fewer than half the
+ * triangles. `folded` has as many as `full`, each where it has to be for the whole to look like `between`: one turns into the
+ * other as you come nearer (Wind.unfolding), so you don't see them swap.
+ */
+function leafy(seed: number, blobs: Blob[], as: 'full' | 'folded' | 'between' = 'full') {
   const s = new Shape();
   /** is p well inside a blob other than `own`, where nobody would see it? */
   const hidden = (p: Vec, own: number) => blobs.some(([x, y, z, r, tall], b) => b !== own && Math.hypot(p[0] - x, (p[1] - y) / tall, p[2] - z) < r * 0.88);
+  const small = cuts(as === 'between' ? 2 : 3);
   blobs.forEach(([x, y, z, r, tall], b) => {
-    const ball = new THREE.IcosahedronGeometry(1, 2);
-    const pos = ball.getAttribute('position');
     const k = noise(seed + b) * 100;
-    const at = (i: number): [Vec, number] => {
-      const [px, py, pz] = [pos.getX(i), pos.getY(i), pos.getZ(i)];
-      const lump = Math.sin(px * 5.1 + k) * Math.sin(py * 4.7 + k * 1.3) * Math.sin(pz * 5.3 + k * 0.7) + 0.5 * Math.sin(px * 9 + pz * 8 + k);
-      const rr = r * (1 + 0.09 * lump);
-      const p: Vec = [x + px * rr, y + py * rr * tall, z + pz * rr];
-      return [p, shadeAt(p, py)];
-    };
-    for (let i = 0; i < pos.count; i += 3) {
-      const [[a, sa], [bb, sb], [c, sc]] = [at(i), at(i + 1), at(i + 2)];
-      if (![a, bb, c].every((p) => hidden(p, b))) s.tri(a, bb, c, sa, sb, sc);
+    for (const side of SIDES) {
+      type Corner = [Vec, number];
+      /** so much of the way to each of the side's corners, out on the blob */
+      const at = (...parts: number[]): Corner => {
+        const { x: px, y: py, z: pz } = parts.reduce((sum, n, c) => sum.addScaledVector(side[c], n), new THREE.Vector3()).normalize();
+        const lump = Math.sin(px * 5.1 + k) * Math.sin(py * 4.7 + k * 1.3) * Math.sin(pz * 5.3 + k * 0.7) + 0.5 * Math.sin(px * 9 + pz * 8 + k);
+        const rr = r * (1 + 0.09 * lump);
+        const p: Vec = [x + px * rr, y + py * rr * tall, z + pz * rr];
+        return [p, shadeAt(p, py)];
+      };
+      const n = as === 'between' ? 2 : 3;
+      const own = ([i, j]: [number, number]) => at(n - i - j, i, j);
+      /** with the edges in two: what's a third or two along goes halfway, and the middle one onto the triangle between those */
+      const fold = ([i, j]: [number, number]): Corner => {
+        const parts = [3 - i - j, i, j];
+        if (parts.some((of) => of !== 1)) return at(...parts.map((of) => Math.sign(of)));
+        const halves = [at(1, 1, 0), at(0, 1, 1), at(1, 0, 1)];
+        const mean = (f: (c: Corner) => number) => halves.reduce((sum, c) => sum + f(c) / 3, 0);
+        return [[mean(([p]) => p[0]), mean(([p]) => p[1]), mean(([p]) => p[2])], mean(([, shade]) => shade)];
+      };
+      for (const corners of small) {
+        const mine = corners.map(own);
+        const folded = as === 'between' ? mine : corners.map(fold);
+        if ([...mine, ...folded].every(([p]) => hidden(p, b))) continue;
+        const [[a, sa], [bb, sb], [c, sc]] = as === 'folded' ? folded : mine;
+        s.tri(a, bb, c, sa, sb, sc);
+      }
     }
-    ball.dispose();
   });
   return s.geometry();
 }
@@ -274,9 +311,8 @@ function leafy(seed: number, blobs: Blob[]) {
  * The same crown from far off: a single skin stretched over all its blobs, so the outline is as round for far fewer triangles.
  * It's stretched from a line up the middle, reaching `spine` each way: longer for a tall crown, or its top comes to a point.
  */
-function leafySkin(blobs: Blob[], spine: number, detail = 1) {
+function leafySkin(blobs: Blob[], spine: number, ball: THREE.BufferGeometry = new THREE.IcosahedronGeometry(1, 1)) {
   const s = new Shape();
-  const ball = new THREE.IcosahedronGeometry(1, detail);
   const pos = ball.getAttribute('position');
   const at = (i: number): [Vec, number] => {
     const [px, py, pz] = [pos.getX(i), pos.getY(i) * 0.6, pos.getZ(i)];
@@ -316,15 +352,15 @@ function trunk(full: boolean, boughs: number) {
 }
 
 /** A birch's slim white trunk, with dark marks. */
-function birchTrunk(full: boolean) {
+function birchTrunk(full: boolean, sides = full ? 5 : 3) {
   const s = new Shape();
   const bands = full ? 6 : 1;
   const r = (u: number) => 0.03 - 0.014 * u;
   for (let i = 0; i < bands; i++) {
     const [a, b] = [i / bands, (i + 1) / bands];
     const mark = full ? a + (b - a) * 0.78 : b;
-    s.tube([0, a, 0], r(a), [0, mark, 0], r(mark), full ? 5 : 3, BIRCH_BARK);
-    if (full) s.tube([0, mark, 0], r(mark) * 1.03, [0, b, 0], r(b), 5, BIRCH_MARK);
+    s.tube([0, a, 0], r(a), [0, mark, 0], r(mark), sides, BIRCH_BARK);
+    if (full) s.tube([0, mark, 0], r(mark) * 1.03, [0, b, 0], r(b), sides, BIRCH_MARK);
   }
   return s.geometry();
 }
@@ -450,9 +486,38 @@ function clothed(kind: TreeKind, { crowns, trunk }: { crowns: THREE.BufferGeomet
 const FAR_SHAPES: Record<TreeKind, () => THREE.BufferGeometry[]> = {
   pine: () => [3, 8].map((seed) => conifer(seed, 2, 4, false)),
   spruce: () => [conifer(5, 2, 4, false)],
-  broadleaf: () => BROAD.map((blobs) => leafySkin(blobs, 0.05, 0)),
-  birch: () => [leafySkin(SLIM, 0.32, 0)],
+  broadleaf: () => BROAD.map((blobs) => leafySkin(blobs, 0.05, new THREE.IcosahedronGeometry(1, 0))),
+  birch: () => [leafySkin(SLIM, 0.32, new THREE.IcosahedronGeometry(1, 0))],
   bamboo: () => [plumes(3, 2)],
+};
+
+/** how big it looks from the side, on the whole */
+function sideways(g: THREE.BufferGeometry) {
+  const p = g.getAttribute('position');
+  const [t, n] = [new THREE.Triangle(), new THREE.Vector3()];
+  let sum = 0;
+  for (let i = 0; i < p.count; i += 3) sum += t.setFromAttributeAndIndices(p, i, i + 1, i + 2).getArea() * Math.hypot(t.getNormal(n).x, n.z);
+  return sum;
+}
+/** the same from where it's a few pixels tall: a dot, as wide as it takes to look as big as those above */
+const SPECKS: Record<TreeKind, () => THREE.BufferGeometry[]> = {
+  pine: () => [3, 8].map((seed) => conifer(seed, 1, 4, false)),
+  spruce: () => [conifer(5, 1, 4, false)],
+  broadleaf: () => BROAD.map((blobs) => leafySkin(blobs, 0.05, new THREE.OctahedronGeometry())),
+  birch: () => [leafySkin(SLIM, 0.32, new THREE.OctahedronGeometry())],
+  bamboo: () => [leafySkin([[0, 0.5, 0, 0.6, 0.85]], 0, new THREE.OctahedronGeometry())],
+};
+const speck = (kind: TreeKind, far: THREE.BufferGeometry[]) =>
+  SPECKS[kind]().map((g, i) => {
+    const k = sideways(far[i]) / sideways(g);
+    return g.scale(k, 1, k);
+  });
+
+/** the version in between of the kinds that have one, and up close the shape it unfolds from */
+const BETWEEN: Partial<Record<TreeKind, { crowns: () => THREE.BufferGeometry[]; folded: () => THREE.BufferGeometry[]; trunk: () => THREE.BufferGeometry }>> = {
+  bamboo: { crowns: () => [sprays('between')], folded: () => [sprays('folded')], trunk: () => culms('between') },
+  broadleaf: { crowns: () => BROAD.map((blobs, i) => leafy(11 + i, blobs, 'between')), folded: () => BROAD.map((blobs, i) => leafy(11 + i, blobs, 'folded')), trunk: () => trunk(true, 3) },
+  birch: { crowns: () => [leafy(21, SLIM, 'between')], folded: () => [leafy(21, SLIM, 'folded')], trunk: () => birchTrunk(true, 3) },
 };
 
 // ------------------------------------------------------------------ the forest
@@ -460,13 +525,16 @@ const FAR_SHAPES: Record<TreeKind, () => THREE.BufferGeometry[]> = {
 /** trees nearer the camera than this are the full version (m): past the shadows (world.ts SHADOW_FAR_M), corners of the view included */
 export const FULL_M = 245;
 /** and nearer than this if there's one in between (m) */
-export const NEAR_M = 90;
+export const NEAR_M = { bamboo: 90, leafy: 130 };
+const nearM = (kind: TreeKind) => (kind === 'bamboo' ? NEAR_M.bamboo : NEAR_M.leafy);
 /** by then, or a step later, it looks the same as that: it has its full shape from the first on (m) */
-const UNFOLDS_M = [50, 85] as const;
+const UNFOLDS_M = { bamboo: [50, 85], leafy: [80, 125] } as const;
 /** the same on low graphics, which has no shadows to cover for */
 export const FULL_LOW_M = 90;
-/** trees farther off than this are the simplest (m) */
+/** trees farther off than this have no trunk (m) */
 export const FAR_M = 1300;
+/** and than this are a dot (m) */
+export const SPECK_M = 2200;
 /** which could come into view is looked at each time it has moved this far (m) */
 const AROUND_M = 60;
 /** look for trees to swap each time the camera has moved this far (m) */
@@ -474,12 +542,15 @@ const STEP_M = 4;
 /** they're looked at together, in squares of land this wide (m), to see whether any are in view */
 const LOT_M = 48;
 
-type Version = 'full' | 'between' | 'simple' | 'far';
+type Version = 'full' | 'between' | 'simple' | 'far' | 'speck';
 
 interface Lot {
   trees: Tree[];
   /** what they all fit in */
   ball: THREE.Sphere;
+  box: THREE.Box3;
+  /** in how many looks in a row they were all hidden, up to the last one they were in view of, and which that was (hidden.ts) */
+  hidden: { looks: number; judged: number };
   /** where their shadow ends (shadowEnd), once you've been near */
   shadow?: THREE.Vector3 | null;
   seen: boolean;
@@ -561,8 +632,8 @@ class Stand {
   }
 }
 
-/** a ball round these trees, trunk to top, and as far as their branches reach */
-function ballRound(trees: Tree[]) {
+/** a box round these trees, trunk to top, and as far as their branches reach */
+function boxRound(trees: Tree[]) {
   const box = new THREE.Box3();
   const m = new THREE.Matrix4();
   for (const t of trees) {
@@ -572,8 +643,29 @@ function ballRound(trees: Tree[]) {
     box.expandByPoint(new THREE.Vector3(c[12] - reach, t.y - SUNK_M, c[14] - reach));
     box.expandByPoint(new THREE.Vector3(c[12] + reach, c[13] + c[5] * 1.1, c[14] + reach));
   }
-  return box.getBoundingSphere(new THREE.Sphere());
+  return box;
 }
+
+/** three.js writes a shader for each number of things up to this, so there's always room for more */
+const ROOM_LEAST = 1025;
+/** how many of these there can be within `reach` of anywhere, at the most (m) */
+function mostWithin(trees: TreeSpec[], reach: number) {
+  const n = new Map<string, number>();
+  for (const { x, z } of trees) {
+    const key = `${Math.floor(x / reach)},${Math.floor(z / reach)}`;
+    n.set(key, (n.get(key) ?? 0) + 1);
+  }
+  let most = 0;
+  for (const key of n.keys()) {
+    const [i, j] = key.split(',').map(Number);
+    let sum = 0;
+    for (let a = i - 1; a <= i + 1; a++) for (let b = j - 1; b <= j + 1; b++) sum += n.get(`${a},${b}`) ?? 0;
+    most = Math.max(most, sum);
+  }
+  return most;
+}
+/** trees that are drawn are left out once they were hidden in this many looks in a row, or some would come and go */
+const HIDDEN_LOOKS = 2;
 
 export class Forest {
   readonly group = new THREE.Group();
@@ -595,29 +687,43 @@ export class Forest {
       const mine = specs.filter((s) => s.kind === kind);
       if (!mine.length) continue;
       const [full, simple, far] = [dressed(kind), SHAPES[kind](false), FAR_SHAPES[kind]()];
-      const between = kind === 'bamboo' && !low ? clothed(kind, { crowns: [sprays('between')], trunk: culms('between') }) : undefined;
-      if (between) full.crowns[0].setAttribute('folded', sprays('folded').getAttribute('position'));
+      const specks = speck(kind, far);
+      const middle = low ? undefined : BETWEEN[kind];
+      const between = middle && clothed(kind, { crowns: middle.crowns(), trunk: middle.trunk() });
+      middle?.folded().forEach((g, i) => full.crowns[i].setAttribute('folded', g.getAttribute('position')));
       const bark = kind === 'bamboo' ? mat : barked;
+      const foliage = isEvergreen(kind) ? needles : leaves;
+      const unfolds = between && wind?.unfolding(clad('leaves'), UNFOLDS_M[kind === 'bamboo' ? 'bamboo' : 'leafy']);
       const n = full.crowns.length;
       const shapes = full.crowns.map((crown, i) => {
-        const room = Math.ceil((mine.length - i) / n);
-        const foliage = isEvergreen(kind) ? needles : leaves;
-        const shape = { full: new Stand(crown, full.trunk, (between && wind?.unfolding(clad('leaves'), UNFOLDS_M)) ?? foliage, bark, room), ...(between && { between: new Stand(between.crowns[i], between.trunk, foliage, bark, room) }), simple: new Stand(simple.crowns[i], simple.trunk, mat, mat, room), far: new Stand(far[i], null, mat, mat, room) };
+        const these = mine.filter((_, k) => k % n === i);
+        // as many as could be that near at once, a few steps early or late
+        const room = (within = Infinity) => Math.min(these.length, Math.max(ROOM_LEAST, within === Infinity ? these.length : mostWithin(these, within + STEP_M * 3)));
+        const shape = {
+          full: new Stand(crown, full.trunk, unfolds ?? foliage, bark, room(between ? nearM(kind) : this.fullM)),
+          ...(between && { between: new Stand(between.crowns[i], between.trunk, foliage, bark, room(this.fullM)) }),
+          simple: new Stand(simple.crowns[i], simple.trunk, mat, mat, room(FAR_M)),
+          far: new Stand(far[i], null, mat, mat, room(SPECK_M)),
+          speck: new Stand(specks[i], null, mat, mat, room()),
+        };
         for (const m of [...shape.full.meshes, ...(shape.between?.meshes ?? [])]) m.castShadow = !low;
         for (const s of Object.values(shape)) this.group.add(...s.meshes);
         return shape;
       });
       mine.forEach((s, i) => trees.push({ ...s, shape: shapes[i % n], stand: null, slot: 0 }));
     }
-    this.lots = bySquare(trees, LOT_M).map((mine) => ({ trees: mine, ball: ballRound(mine), seen: false }));
+    this.lots = bySquare(trees, LOT_M).map((mine) => {
+      const box = boxRound(mine);
+      return { trees: mine, box, ball: box.getBoundingSphere(new THREE.Sphere()), hidden: { looks: 0, judged: -1 }, seen: false };
+    });
     if (low) this.light = undefined;
   }
 
   /**
    * Draw the trees this camera sees, each full or simple by how far off it is. `level` is the height of the water, if it
-   * shows reflections. Beyond `hazeM` the haze hides them all.
+   * shows reflections. Beyond `hazeM` the haze hides them all, and `last` is what was last seen to stand in the way.
    */
-  update(camera: THREE.PerspectiveCamera, level: number | null, hazeM = Infinity) {
+  update(camera: THREE.PerspectiveCamera, level: number | null, hazeM = Infinity, last?: { glance: Glance; version: number }) {
     const { x, z } = camera.position;
     const moved = !this.seenFrom || Math.hypot(x - this.seenFrom.x, z - this.seenFrom.z) >= STEP_M;
     if (moved) this.seenFrom = { x, z };
@@ -632,18 +738,28 @@ export class Forest {
       const away = lot.ball.center.distanceTo(camera.position) - lot.ball.radius;
       if (away >= hazeM && !lot.seen) continue;
       if (away < this.fullM && lot.shadow === undefined) lot.shadow = this.light ? shadowEnd(lot.ball, this.light.sun, this.light.ground) : null;
-      const seen = away < hazeM && this.view.sees(lot.ball, away < this.fullM ? lot.shadow! : null);
+      // one that's near may be hidden, but not its shadow
+      const seen = away < hazeM && this.view.sees(lot.ball, away < this.fullM ? lot.shadow! : null) && !(last && away >= this.fullM && this.hides(lot, last, level !== null));
       if (seen === lot.seen && !(seen && moved)) continue;
       lot.seen = seen;
       for (const t of lot.trees) {
         const m2 = (t.x - x) ** 2 + (t.z - z) ** 2;
-        const { full, between, simple, far } = t.shape;
-        const want = !seen ? null : m2 < NEAR_M ** 2 ? full : m2 < this.fullM ** 2 ? (between ?? full) : m2 < FAR_M ** 2 ? simple : far;
+        const { full, between, simple, far, speck } = t.shape;
+        const want = !seen ? null : m2 < Math.min(nearM(t.kind), this.fullM) ** 2 ? full : m2 < this.fullM ** 2 ? (between ?? full) : m2 < FAR_M ** 2 ? simple : m2 < SPECK_M ** 2 ? far : speck;
         if (want === t.stand) continue;
         t.stand?.remove(t);
         want?.add(t);
       }
     }
+  }
+
+  /** Are they all behind something, in the water too if it's `mirrored`? */
+  private hides({ box, hidden, seen }: Lot, { glance, version }: { glance: Glance; version: number }, mirrored: boolean) {
+    if (hidden.judged !== version) {
+      hidden.looks = glance.hides(box, mirrored) ? hidden.looks + 1 : 0;
+      hidden.judged = version;
+    }
+    return hidden.looks >= (seen ? HIDDEN_LOOKS : 1);
   }
 
   /** Fewer full trees, when a slow device drops to low graphics. */
