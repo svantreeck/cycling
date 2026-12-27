@@ -89,11 +89,11 @@ export const flowerShare = (up: number) => 1 - smooth((up - 0.4) / 0.25);
 /** fallen leaves lie up to here */
 export const LEAVES_TO = 0.62;
 
-const valleyGround = { gravel: '#a59c88', earth: '#8a6f4c', grass: '#5fae4c', high: '#4b9447', patch: '#93c95c', patchShare: 0.25, plain: '#69a659', shoulder: '#7da655', road: '#4a4e58', line: '#eceadf' };
-const lakeGround = { gravel: '#aaa698', earth: '#8d7450', grass: '#6db254', high: '#4d8a4c', patch: '#a2cc62', patchShare: 0.25, plain: '#6a9e5c', shoulder: '#7da655', road: '#4a4e58', line: '#eceadf' };
-const downsGround = { gravel: '#c9bfa2', earth: '#b09468', grass: '#a3ad52', high: '#8f9f4a', patch: '#d2bd6c', patchShare: 0.35, plain: '#a0a758', shoulder: '#b9b886', road: '#5d5d5f', line: '#f4f1e4' };
-const emberGround = { gravel: '#8d8478', earth: '#74553a', grass: '#7d9140', high: '#8a7a3e', patch: '#c9702f', patchShare: 0.3, plain: '#76803f', shoulder: '#8f8148', road: '#363840', line: '#eae2cd' };
-const jadeGround = { gravel: '#c4bba4', earth: '#8f7048', grass: '#5fa757', high: '#3d8060', patch: '#a4c65c', patchShare: 0.25, plain: '#5f9c62', shoulder: '#86a65c', road: '#47494f', line: '#f0e8d6' };
+const valleyGround = { gravel: '#a59c88', earth: '#8a6f4c', grass: '#5fae4c', high: '#4b9447', patch: '#93c95c', patchShare: 0.25, plain: '#69a659', shoulder: '#7da655', road: '#63676f', line: '#eceadf' };
+const lakeGround = { gravel: '#aaa698', earth: '#8d7450', grass: '#6db254', high: '#4d8a4c', patch: '#a2cc62', patchShare: 0.25, plain: '#6a9e5c', shoulder: '#7da655', road: '#63676f', line: '#eceadf' };
+const downsGround = { gravel: '#c9bfa2', earth: '#b09468', grass: '#a3ad52', high: '#8f9f4a', patch: '#d2bd6c', patchShare: 0.35, plain: '#a0a758', shoulder: '#b9b886', road: '#706f6d', line: '#f4f1e4' };
+const emberGround = { gravel: '#8d8478', earth: '#74553a', grass: '#7d9140', high: '#8a7a3e', patch: '#c9702f', patchShare: 0.3, plain: '#76803f', shoulder: '#8f8148', road: '#575961', line: '#eae2cd' };
+const jadeGround = { gravel: '#c4bba4', earth: '#8f7048', grass: '#5fa757', high: '#3d8060', patch: '#a4c65c', patchShare: 0.25, plain: '#5f9c62', shoulder: '#86a65c', road: '#5e6166', line: '#f0e8d6' };
 
 const DAY_EFFECTS: EffectsLook = { exposure: 1, glow: 0.4, shade: 0.7 };
 const DUSK_EFFECTS: EffectsLook = { exposure: 1.08, glow: 0.55, shade: 0.75 };
@@ -103,16 +103,16 @@ export const LOOK: Record<LandId, Record<SkyTheme, SceneLook>> = {
     day: {
       ...valleyGround,
       skyTop: '#76b1dc', skyMid: '#bfdde8', horizon: '#f6ecd6', fog: '#e6e9dc', fogNear: 60, fogFar: 1700,
-      sun: '#ffe8bf', sunI: 2.1, sunAz: 114, sunEl: 28, sunGlow: 0.6,
-      hemiSky: '#dcecf4', hemiGround: '#5f7a45', hemiI: 1.2,
+      sun: '#ffe3b0', sunI: 2.7, sunAz: 114, sunEl: 28, sunGlow: 0.6,
+      hemiSky: '#d3e6f6', hemiGround: '#7a8a58', hemiI: 1.2,
       far: '#6f9f78', cloud: '#fffaf0', cloudShade: '#b9c6cf', cloudCover: 0.43,
       effects: DAY_EFFECTS,
     },
     dusk: {
-      ...valleyGround, grass: '#56914b', high: '#3f7347', patch: '#7fa35a', plain: '#4d7050',
+      ...valleyGround, grass: '#56914b', high: '#3f7347', patch: '#7fa35a', plain: '#4d7050', road: '#53565f',
       skyTop: '#2c3a72', skyMid: '#a4749f', horizon: '#ffcfae', fog: '#d8a9a6', fogNear: 60, fogFar: 1700,
-      sun: '#ffc6a0', sunI: 1.8, sunAz: 276, sunEl: 18, sunGlow: 1,
-      hemiSky: '#b3a8e0', hemiGround: '#46504a', hemiI: 1.25,
+      sun: '#ffb98a', sunI: 2.4, sunAz: 276, sunEl: 18, sunGlow: 1,
+      hemiSky: '#b9aeea', hemiGround: '#6d6664', hemiI: 1.45,
       far: '#55668a', cloud: '#ffd9d2', cloudShade: '#8d6a92', cloudCover: 0.43,
       effects: DUSK_EFFECTS,
     },
@@ -121,16 +121,16 @@ export const LOOK: Record<LandId, Record<SkyTheme, SceneLook>> = {
     day: {
       ...downsGround,
       skyTop: '#2a86de', skyMid: '#86c1f0', horizon: '#e2eff4', fog: '#dbe7ea', fogNear: 140, fogFar: 3300,
-      sun: '#fff6df', sunI: 2.4, sunAz: 168, sunEl: 29, sunGlow: 0.6,
-      hemiSky: '#cfe8ff', hemiGround: '#7a7446', hemiI: 1.1,
+      sun: '#fff0cf', sunI: 3.0, sunAz: 168, sunEl: 29, sunGlow: 0.6,
+      hemiSky: '#c6e2ff', hemiGround: '#8c8450', hemiI: 1.12,
       far: '#9aa663', cloud: '#ffffff', cloudShade: '#a9bfd4', cloudCover: 0.43,
       effects: DAY_EFFECTS,
     },
     dusk: {
-      ...downsGround, grass: '#8f8a48', high: '#76753f', patch: '#b99a55', plain: '#7a7346', shoulder: '#988f62', road: '#443f45',
+      ...downsGround, grass: '#8f8a48', high: '#76753f', patch: '#b99a55', plain: '#7a7346', shoulder: '#988f62', road: '#5c5557',
       skyTop: '#27437f', skyMid: '#c98568', horizon: '#ffd98a', fog: '#e8b67c', fogNear: 120, fogFar: 2900,
-      sun: '#ffcf85', sunI: 2.1, sunAz: 300, sunEl: 18, sunGlow: 1,
-      hemiSky: '#9a94c8', hemiGround: '#4a3c30', hemiI: 0.95,
+      sun: '#ffc170', sunI: 2.7, sunAz: 300, sunEl: 18, sunGlow: 1,
+      hemiSky: '#a9a2d8', hemiGround: '#6e5a48', hemiI: 1.25,
       far: '#86754f', cloud: '#ffe0b0', cloudShade: '#a5727a', cloudCover: 0.43,
       effects: DUSK_EFFECTS,
     },
@@ -139,16 +139,16 @@ export const LOOK: Record<LandId, Record<SkyTheme, SceneLook>> = {
     day: {
       ...emberGround,
       skyTop: '#3f86c6', skyMid: '#9cc4da', horizon: '#fbdcae', fog: '#b9cadb', fogNear: 110, fogFar: 2600,
-      sun: '#ffdfae', sunI: 2.7, sunAz: 96, sunEl: 29, sunGlow: 0.6,
-      hemiSky: '#cfe0f5', hemiGround: '#7a6a58', hemiI: 1.35,
+      sun: '#ffd9a0', sunI: 3.2, sunAz: 96, sunEl: 29, sunGlow: 0.6,
+      hemiSky: '#c6dbf6', hemiGround: '#8a7560', hemiI: 1.35,
       far: '#66738e', cloud: '#fff6ea', cloudShade: '#a3acc0', cloudCover: 0.43,
       effects: DAY_EFFECTS,
     },
     dusk: {
-      ...emberGround, grass: '#6f7a3a', high: '#735f38', patch: '#b05f2c', plain: '#58523a', road: '#2d2b34',
+      ...emberGround, grass: '#6f7a3a', high: '#735f38', patch: '#b05f2c', plain: '#58523a', road: '#46434e',
       skyTop: '#1b1540', skyMid: '#8a3a5c', horizon: '#ff9a52', fog: '#c9785a', fogNear: 90, fogFar: 2100,
-      sun: '#ffb37c', sunI: 2.4, sunAz: 300, sunEl: 23, sunGlow: 1,
-      hemiSky: '#9a86d6', hemiGround: '#4c3730', hemiI: 1.25,
+      sun: '#ffa566', sunI: 3.0, sunAz: 300, sunEl: 23, sunGlow: 1,
+      hemiSky: '#a591e0', hemiGround: '#6e5048', hemiI: 1.45,
       far: '#5a4c74', cloud: '#ffab84', cloudShade: '#7a3f68', cloudCover: 0.43,
       effects: DUSK_EFFECTS,
     },
@@ -157,16 +157,16 @@ export const LOOK: Record<LandId, Record<SkyTheme, SceneLook>> = {
     day: {
       ...lakeGround,
       skyTop: '#3f93d8', skyMid: '#a3d3f0', horizon: '#eef5f6', fog: '#cfe2ec', fogNear: 200, fogFar: 4600,
-      sun: '#fff1d2', sunI: 2.4, sunAz: 114, sunEl: 29, sunGlow: 0.6,
-      hemiSky: '#d6ebfa', hemiGround: '#66794f', hemiI: 1.2,
+      sun: '#ffebc0', sunI: 2.95, sunAz: 114, sunEl: 29, sunGlow: 0.6,
+      hemiSky: '#cde6fb', hemiGround: '#7c8a5a', hemiI: 1.2,
       far: '#7f94ad', cloud: '#ffffff', cloudShade: '#a9bdd2', cloudCover: 0.43,
       effects: DAY_EFFECTS,
     },
     dusk: {
-      ...lakeGround, grass: '#56904f', high: '#3c6a4c', patch: '#7fa35a', plain: '#4d7050',
+      ...lakeGround, grass: '#56904f', high: '#3c6a4c', patch: '#7fa35a', plain: '#4d7050', road: '#53565f',
       skyTop: '#22356f', skyMid: '#b0709a', horizon: '#ffc79a', fog: '#c99aa6', fogNear: 160, fogFar: 4200,
-      sun: '#ffbf90', sunI: 2, sunAz: 258, sunEl: 20, sunGlow: 1,
-      hemiSky: '#aaa6e4', hemiGround: '#46504a', hemiI: 1.25,
+      sun: '#ffb37c', sunI: 2.6, sunAz: 258, sunEl: 20, sunGlow: 1,
+      hemiSky: '#b0abea', hemiGround: '#6d6664', hemiI: 1.45,
       far: '#4f5c88', cloud: '#ffd2c4', cloudShade: '#87608f', cloudCover: 0.43,
       effects: DUSK_EFFECTS,
     },
@@ -175,16 +175,16 @@ export const LOOK: Record<LandId, Record<SkyTheme, SceneLook>> = {
     day: {
       ...jadeGround,
       skyTop: '#4f9fc6', skyMid: '#b5dcdc', horizon: '#fbead0', fog: '#dbe6da', fogNear: 110, fogFar: 3000,
-      sun: '#ffebc6', sunI: 2.3, sunAz: 114, sunEl: 29, sunGlow: 0.6,
-      hemiSky: '#d8ecea', hemiGround: '#64784c', hemiI: 1.2,
+      sun: '#ffe5b4', sunI: 2.9, sunAz: 114, sunEl: 29, sunGlow: 0.6,
+      hemiSky: '#cfe8ea', hemiGround: '#788656', hemiI: 1.2,
       far: '#6d978c', cloud: '#fff8ee', cloudShade: '#b0c0c6', cloudCover: 0.43,
       effects: DAY_EFFECTS,
     },
     dusk: {
-      ...jadeGround, grass: '#528b4d', high: '#356a53', patch: '#86a355', plain: '#4a7054',
+      ...jadeGround, grass: '#528b4d', high: '#356a53', patch: '#86a355', plain: '#4a7054', road: '#4b4d54',
       skyTop: '#2a2a63', skyMid: '#bb6485', horizon: '#ffbe86', fog: '#d69a96', fogNear: 90, fogFar: 2900,
-      sun: '#ffbd88', sunI: 2, sunAz: 258, sunEl: 20, sunGlow: 1,
-      hemiSky: '#aea2e0', hemiGround: '#46503f', hemiI: 1.25,
+      sun: '#ffb176', sunI: 2.6, sunAz: 258, sunEl: 20, sunGlow: 1,
+      hemiSky: '#b4a8e6', hemiGround: '#6a6258', hemiI: 1.4,
       far: '#5a5f86', cloud: '#ffd0bd', cloudShade: '#8d5f88', cloudCover: 0.43,
       effects: DUSK_EFFECTS,
     },
