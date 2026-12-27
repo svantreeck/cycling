@@ -15,6 +15,9 @@ const MIRROR_PX = 540;
 const MIRROR_FAR_M = 1500;
 /** water this far above or below the mirror doesn't use it (m) */
 const LEVEL_M = 5;
+/** when it's the turn of other water, at another height (m), what that shows comes up over so many seconds, not in one go */
+const OTHER_M = 0.5;
+const COMES_UP_SEC = 0.6;
 /** the most a ripple tilts the water, and how far that moves what you see in it, across the picture and up it */
 export const TILT = 0.028;
 const MOVED = [0.3, 0.75];
@@ -32,6 +35,8 @@ export class Reflections {
   private size = new THREE.Vector2();
   /** the first frame has no shadows yet for it to show */
   private frames = 0;
+  /** since when it has been the turn of the water it's for now */
+  private since = -Infinity;
   /** for shaders: what's reflected at a point of the water, seen along `look`, where its surface tilts by `tilt` */
   readonly reflected: Val;
   readonly sunDir: Val;
@@ -138,8 +143,9 @@ export class Reflections {
       shadow.autoUpdate = true;
       for (const o of gone) o.visible = true;
     }
+    if (Math.abs(uniforms.mirrorY.value - level) > OTHER_M) this.since = time;
     uniforms.mirrorY.value = level;
-    uniforms.mirrored.value = 1;
+    uniforms.mirrored.value = Math.min(1, (time - this.since) / COMES_UP_SEC);
   }
 
   /** Reflect the sky alone from now on. */

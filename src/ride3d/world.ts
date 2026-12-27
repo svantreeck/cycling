@@ -104,6 +104,8 @@ const JUMP_M = 80;
 const WORLD_FAR_M = 21_000;
 /** things move along its other roads when they're this near (m) */
 const LIVELY_M = 2500;
+/** a pond this near shows what's round it, if no other water is nearer (m) */
+const POND_M = 350;
 /** the light of one land gives way to the next's this quickly (s), but at once when you've been put somewhere else this far off (m) */
 const LIGHT_SEC = 5;
 const ELSEWHERE_M = 300;
@@ -143,6 +145,7 @@ export class World {
   private marker!: THREE.Mesh;
   private sky!: Sky;
   plan!: Placed[];
+  private ponds: { ball: THREE.Sphere; level: number }[] = [];
   /** the road, and all that's along it; the world has several */
   private places: { along: Along; place: Place }[] = [];
   private look: SceneLook;
@@ -251,6 +254,7 @@ export class World {
     const { terrain, along, grid } = yield* landsOf(route, low ? GRID_LOW_M : GRID_HIGH_M);
     this.terrain = terrain;
     this.plan = along.flatMap((a) => a.plan);
+    this.ponds = this.plan.flatMap(({ kind, x, z, size, level }) => (kind === 'pond' ? [{ ball: new THREE.Sphere(new THREE.Vector3(x, level!, z), size!), level: level! }] : []));
     const looks = isTrip(route) ? new Looks(opts.theme) : undefined;
     const sky = looks && new ChangingSky(looks.all);
     const lowest = Math.min(...along.map((a) => a.route.minY));
@@ -531,6 +535,7 @@ export class World {
       this.camera.fov += (tgt.fov - this.camera.fov) * Math.min(1, k * 2);
       this.camera.updateProjectionMatrix();
     }
+    this.camera.updateMatrixWorld();
     // the river falls along its course, so its mirror lies as high as the water by the rider
     const level = this.levelBy(s.d, p.x, p.z);
     const hazeM = (this.scene.fog as THREE.Fog).far;
@@ -577,13 +582,30 @@ export class World {
     this.pulse.drew();
   }
 
-  /** the height of the water by someone at d */
+  /** the height of the water by someone at d: there's one mirror, for the water that's nearest */
   private levelBy(d: number, x: number, z: number) {
     const { route, terrain } = this;
-    const own = terrain.water(x, z)?.level ?? null;
+    const water = terrain.water(x, z);
+    const pond = this.pondInView(Math.min(POND_M, water?.edge ?? Infinity));
+    if (pond) return pond.level;
+    const own = water?.level ?? null;
     if (isTrip(route) && ['valley', 'valleyToLake'].includes(roadAt(route, d).road)) return own ?? terrain.lake!.level;
     if (isTrip(route) && roadAt(route, d).road === 'jade') return terrain.jade!.level;
     return terrain.lake?.level ?? own;
+  }
+
+  /** The nearest pond you look down on, if there's one within `reach` (m). */
+  private pondInView(reach: number) {
+    const { position, projectionMatrix, matrixWorldInverse } = this.camera;
+    let sees: THREE.Frustum | undefined;
+    let best: { level: number } | undefined;
+    for (const pond of this.ponds) {
+      const away = pond.ball.distanceToPoint(position);
+      if (away >= reach || pond.level > position.y) continue;
+      sees ??= new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(projectionMatrix, matrixWorldInverse), this.camera.coordinateSystem);
+      if (sees.intersectsSphere(pond.ball)) [reach, best] = [away, pond];
+    }
+    return best;
   }
 
   /** Light the scene as it is in the land at a spot, or the lands it's between: at once, or a little nearer to that than it was. */
