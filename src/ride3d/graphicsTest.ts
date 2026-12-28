@@ -4,6 +4,7 @@
  *
  * Frames are handed over as fast as they're drawn, not one for each refresh of the screen, and one part is left out at a time. A device
  * speeds up and slows down by itself, so each part is compared with everything just before and just after it, in two rounds.
+ * It also says how long each step of loading took. graphics-test.html?trees is shorter: the wooded shores of Silvermere, riding on.
  */
 import '../fastArrays';
 import type { Mesh } from 'three/webgpu';
@@ -11,13 +12,22 @@ import { defaultCosmetics, lookOf } from '../game/look';
 import { routeOf, type StartId } from '../game/world/trip';
 import { compilerOff } from '../compiler';
 import type { Seer } from './crowd';
+import type { Forest } from './trees';
 import { World } from './world';
 
-const SPOTS = [
-  { name: 'Town', start: 'town', d: 450 },
-  { name: 'Lake shore', start: 'town', d: 4500 },
-  { name: 'Bamboo', start: 'jade', d: 1000 },
-] as const;
+const TREES = new URLSearchParams(location.search).has('trees');
+const SPOTS: readonly { name: string; start: StartId; d: number }[] = TREES
+  ? [
+      { name: 'North shore', start: 'town', d: 2500 },
+      { name: 'Southeast', start: 'town', d: 7600 },
+    ]
+  : [
+      { name: 'Town', start: 'town', d: 450 },
+      { name: 'Lake shore', start: 'town', d: 4500 },
+      { name: 'Bamboo', start: 'jade', d: 1000 },
+    ];
+/** how far you go on each frame (m): at 20 m/s, trees come into view and go out of it */
+const STEP_M = TREES ? 0.33 : 0.1;
 const roadFrom = (start: StartId) => routeOf({ routeId: 'world', trip: { start, switched: [] } });
 /** frames to draw before timing, once everything is there, and to time */
 const SETTLE = 8;
@@ -52,7 +62,7 @@ interface Inside {
   sky: Drawn & { shadow?: Drawn };
   riderShadow: Drawn;
   shadow: { autoUpdate: boolean };
-  forest: { group: { visible: boolean } };
+  forest: Forest;
   crowd: { group: { visible: boolean } };
   places: { place: { meadow?: { group: { visible: boolean } } } }[];
   scenery: { cells: Map<string, Cell>; from: { set(x: number, y: number, z: number): void } };
@@ -63,7 +73,7 @@ const say = (text: string) => (out.innerHTML = `<p>${text}</p>`);
 
 async function run() {
   const canvas = document.getElementById('c') as HTMLCanvasElement;
-  const world = new World(canvas, roadFrom('town'), { theme: 'dusk', camera: 'flow', look: lookOf(defaultCosmetics(), 14), quality: 'ultra' });
+  const world = new World(canvas, roadFrom('town'), { theme: TREES ? 'day' : 'dusk', camera: TREES ? 'low' : 'flow', look: lookOf(defaultCosmetics(), 14), quality: 'ultra' });
   /** rejects once there's no going on */
   let stop!: (why: Error) => void;
   const stopped = new Promise<never>((_, no) => (stop = no));
@@ -134,6 +144,12 @@ async function run() {
       for (const k of ['look', 'glance'] as const) delete (world.hidden as Partial<typeof world.hidden>)[k];
     };
   };
+  /** Draw the trees that can't be seen as well. */
+  const allTrees = () => {
+    const { update } = w.forest;
+    w.forest.update = (camera, level, hazeM) => update.call(w.forest, camera, level, hazeM);
+    return () => void delete (w.forest as Partial<Forest>).update;
+  };
   /** As many things to draw as ever, but a single triangle of each. */
   const slivers = () => {
     scenery.update = () => {};
@@ -158,7 +174,15 @@ async function run() {
       scenery.again();
     };
   };
-  const PARTS: [string, () => () => void][] = [
+  const TREE_PARTS: [string, () => () => void][] = [
+    ['all the trees', () => hide([w.forest.group])],
+    ['leaving out hidden trees', allTrees],
+    ['grass and people', () => hide([w.crowd.group, ...w.places.map(({ place }) => place.meadow?.group)])],
+    ['buildings and land in the water', () => unseen('mirror')],
+    ['soft shade', () => skip(w.effects?.shade)],
+    ['clouds', () => skip(w.sky)],
+  ];
+  const PARTS: [string, () => () => void][] = TREES ? TREE_PARTS : [
     ['buildings and land', () => hide([scenery.group])],
     ['only the land', () => only(false)],
     ['only the buildings', () => only(true)],
@@ -183,6 +207,15 @@ async function run() {
 
   let compiler = '';
   let memory = '';
+  /** the steps of loading, and how long each took (ms) */
+  const steps: [string, number][] = [];
+  let since = performance.now();
+  const step = (name: string) => {
+    const now = performance.now();
+    if (steps.at(-1)?.[0] === name) steps.at(-1)![1] += now - since;
+    else steps.push([name, now - since]);
+    since = now;
+  };
   const show = (doing: string) => {
     const { width, height } = world.renderer.domElement;
     const { all, js, saved } = found;
@@ -191,10 +224,20 @@ async function run() {
     out.innerHTML = `<p>${doing}</p><table><tr><th></th>${SPOTS.map((s) => `<th>${s.name}</th>`).join('')}</tr>
       ${row('a frame takes (ms)', all.map(about))}${row('of which our own code', js.map((x) => x.toFixed(1)))}${row('saved by leaving out:', [])}
       ${saved.map(({ name, ms }) => row(name, ms.map(about))).join('')}</table>
+      <p style="margin:8px 0 0">Loading: ${steps.map(([name, ms]) => `${name} ${(ms / 1000).toFixed(1)} s`).join(' · ')}</p>
       <p style="margin:8px 0 0">${[`${width} × ${height}`, compiler, memory].filter(Boolean).join(' · ')}</p>`;
   };
 
-  await Promise.race([stopped, world.load((share, doing) => show(`${doing}… ${Math.round(share * 100)}%`), () => false)]);
+  let doing = 'Starting';
+  await Promise.race([
+    stopped,
+    world.load((share, next) => {
+      step(doing);
+      doing = next;
+      show(`${doing}… ${Math.round(share * 100)}%`);
+    }, () => false),
+  ]);
+  step(doing);
   if (!world.drawn()) return say('This browser has no WebGPU, so there is nothing to time.');
 
   const frame = async (d: number) => {
@@ -217,7 +260,7 @@ async function run() {
     before = frame(d);
     let n = 0;
     for (; n < TIMED && performance.now() - from < PATIENCE_MS; n++) {
-      const next = frame(d + n * 0.1);
+      const next = frame(d + n * STEP_M);
       await before;
       before = next;
     }
@@ -236,6 +279,13 @@ async function run() {
       await frame(d);
     }
   };
+  await frame(SPOTS[0].d);
+  step('First picture');
+  while (!world.ready && performance.now() - since < STALLED_MS) {
+    await new Promise(requestAnimationFrame);
+    await frame(SPOTS[0].d);
+  }
+  step('Getting the rest ready');
   compiler = (await compilerOff()) ? 'JavaScript compiler OFF (an ad blocker?)' : 'JavaScript compiler on';
   for (const [k, spot] of SPOTS.entries()) {
     const { name, d } = spot;
