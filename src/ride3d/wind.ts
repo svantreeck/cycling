@@ -17,6 +17,11 @@ export const gustAt = (at: Val, time: Val): Val => {
   const to = downwind();
   return sin(dot(at, to).mul(0.045).sub(time.mul(0.62)).add(sin(dot(at, to.yx).mul(0.021)).mul(1.6))).mul(0.5).add(0.5);
 };
+/** the same, for whatever the graphics card doesn't work out itself */
+export const gustOn = (x: number, z: number, time: number) => {
+  const [a, b] = DOWNWIND;
+  return Math.sin((x * a + z * b) * 0.045 - time * 0.62 + Math.sin((x * b + z * a) * 0.021) * 1.6) * 0.5 + 0.5;
+};
 /** which way things lean at a spot, and how far, up to 1 */
 const breeze = (at: Val, time: Val) => {
   const to = downwind();

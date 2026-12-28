@@ -16,6 +16,7 @@ import { shareCard, takeBack } from './card';
 import { shotFor } from './chase';
 import { Effects, lively, small, tagSmall } from './effects';
 import { Crowd, type Seer } from './crowd';
+import { Flurries } from './flurries';
 import type { Placed } from './landmarkPlan';
 import { landsOf, Looks, whereOn, type Along } from './lands';
 import { buildHorizon, FAR_M } from './horizon';
@@ -42,7 +43,7 @@ import { Hidden } from './hidden';
 import { Scenery } from './scenery';
 import { standAside } from './shaders';
 import { breathe, inSlices, type Steps } from './steps';
-import { gridHeightAt, type Terrain } from './terrain';
+import { gridHeightAt, LANDS, type Terrain } from './terrain';
 import { buildLand, Cover } from './ground';
 import { Place } from './place';
 import { Pulse } from './pulse';
@@ -112,6 +113,9 @@ const POND_M = 350;
 const LIGHT_SEC = 5;
 const ELSEWHERE_M = 300;
 
+/** which of the lands has the mountain */
+const MOUNTAIN = LANDS.indexOf('emberwood');
+
 /** the shaders of this many kinds of things are asked for at once, while the world is being built */
 const TOGETHER = 16;
 
@@ -165,6 +169,7 @@ export class World {
   /** are small things marked for the effects? */
   private tags = { on: false };
   private wind = new Wind();
+  private flurries?: Flurries;
   private reflections?: Reflections;
   private forest!: Forest;
   private beacons!: Beacons;
@@ -272,6 +277,9 @@ export class World {
     yield;
 
     this.scene.background = new THREE.Color(t.horizon);
+    // the mountain's own road, whichever roads there are besides
+    const ground = looks ? worldRoads().roads.mountain.route : route;
+    const snowy = !!looks || CHARACTER[route.land].alpine;
     this.sky = new Sky(t, lowest, this.detail.quality, sky?.paints);
     if (!low) this.reflections = new Reflections(t, this.detail.quality === 'ultra', sky?.paints);
     const { reflections } = this;
@@ -304,7 +312,6 @@ export class World {
     yield;
 
     const show = (...things: THREE.Object3D[]) => this.show(...things);
-    const ground = looks ? worldRoads().roads.mountain.route : route;
     const cover = new Cover(ground, t, terrain.lake?.level, looks?.blend(terrain), this.clock);
     yield* buildLand({ terrain, grid, cover, shaded: !low, show });
     yield* this.getReady();
@@ -365,10 +372,15 @@ export class World {
     cone.rotateX(Math.PI);
     this.marker = new THREE.Mesh(cone, lively(new THREE.MeshBasicMaterial({ color: '#ffd54f', fog: false })));
     this.show(this.marker);
+    if (snowy) {
+      this.flurries = new Flurries(ground, looks ? LOOK.emberwood[opts.theme] : t);
+      if (low) this.flurries.calm();
+      this.show(this.flurries.mesh);
+    }
 
     this.reflections?.find(this.scene);
-    this.unreflected = [...this.places.flatMap(({ place }) => place.tiny), this.paint.mesh, this.marker];
-    this.scenery.take(this.scene, [this.rider.group, this.ghost.group, this.pacer.group, this.crowd.group, this.sky.mesh, this.paint.mesh, this.marker, this.forest.group, this.beacons.group, ...this.places.flatMap(({ place }) => place.living)], this.unreflected, { first: !low, mirrored: !!this.reflections?.mirrored });
+    this.unreflected = [...this.places.flatMap(({ place }) => place.tiny), this.paint.mesh, this.marker, this.flurries?.mesh];
+    this.scenery.take(this.scene, [this.rider.group, this.ghost.group, this.pacer.group, this.crowd.group, this.sky.mesh, this.paint.mesh, this.marker, this.flurries?.mesh, this.forest.group, this.beacons.group, ...this.places.flatMap(({ place }) => place.living)], this.unreflected, { first: !low, mirrored: !!this.reflections?.mirrored });
     for (const { place } of this.places) place.settle();
     // three.js asks this before it draws from any camera
     this.scene.onBeforeRender = (_r, _s, camera) => this.scenery.seenBy(camera, this.seer(camera));
@@ -523,6 +535,7 @@ export class World {
     if (q === 'low') {
       this.rider.calm();
       for (const x of [this.wind, this.reflections, this.sky.shadow]) if (x) x.live.on = false;
+      this.flurries?.calm();
       for (const { place } of this.places) place.setLow();
       this.forest.setLow();
     }
@@ -601,6 +614,7 @@ export class World {
     this.ghostUpdate(dt, s);
     const pacing = this.pacerUpdate(dt, s);
     this.wind.update(this.time, this.camera.position);
+    this.flurries?.update(dt, this.time, this.camera, this.changing?.shares[MOUNTAIN] ?? 1, pixel);
     const smallest = (px: number) => ({ least: px * LEAVE_OUT_PX[this.detail.quality], lit: pixel * LEAVE_OUT_PX[this.detail.quality] });
     // what's recorded holds on to the picture the water had
     if (this.reflections?.fit(this.renderer)) this.scenery.again();
