@@ -432,8 +432,11 @@ export class World {
   /** About how much of the graphics card's memory it's using (MB). */
   get graphicsMB() {
     const { width, height } = this.renderer.domElement;
-    // three.js counts each picture once, but with smooth edges the scene is drawn with four samples for each pixel, of 8 bytes of color and 4 of depth
-    const smoothed = this.smooth ? width * height * this.detail.share ** 2 * (4 * 8 + 3 * 4) : 0;
+    // three.js counts each picture once, but with smooth edges the scene is drawn with four samples for each pixel, of 8 bytes
+    // of color and 4 of depth. A card that needn't write them to memory (renderer.ts) only writes the depths, for the effects.
+    const needNot = !!this.card && 'TRANSIENT_ATTACHMENT' in GPUTextureUsage;
+    const sample = (needNot ? 0 : 4 * 8) + (needNot && !this.effects?.on ? 0 : 3 * 4);
+    const smoothed = this.smooth ? width * height * this.detail.share ** 2 * sample : 0;
     return Math.round((this.renderer.info.memory.total + smoothed) / 1e6);
   }
 

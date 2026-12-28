@@ -190,7 +190,8 @@ export class Effects {
     look: EffectsLook,
     samples: number,
   ) {
-    this.scene = new THREE.RenderTarget(1, 1, { type: THREE.HalfFloatType, samples });
+    // nobody looks at the colors of the samples once they're mixed, so a graphics card that can needn't write them to memory
+    this.scene = new THREE.RenderTarget(1, 1, { type: THREE.HalfFloatType, samples, storeMultisampledColorBuffer: false });
     // the last step makes light into colors for the page itself: three.js would take another picture of the full size for it
     renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
     this.scene.depthTexture = new THREE.DepthTexture(1, 1);
@@ -263,6 +264,7 @@ export class Effects {
     this.scene.dispose();
     this.scene.depthTexture?.dispose();
     this.scene.depthTexture = null;
+    this.scene.storeMultisampledDepthBuffer = false;
     const scene = texture(this.scene.texture);
     this.last.dispose();
     this.last = passMaterial();

@@ -12,7 +12,21 @@ export function makeRenderer(how: ConstructorParameters<typeof THREE.WebGPURende
   const { library } = renderer as unknown as { library: { materialNodes: Map<string, unknown> } };
   for (const [type, kind] of Object.entries(KINDS)) library.materialNodes.set(type, kind);
   playBundles(renderer);
+  dropSamples(renderer);
   return renderer;
+}
+
+/**
+ * Where edges are smoothed as they're drawn, there are four samples for each pixel. three.js has the graphics card write
+ * them all to memory, for when more is to be drawn on top later. It never is, so a card that can needn't.
+ */
+function dropSamples(renderer: THREE.WebGPURenderer) {
+  const inside = renderer as unknown as Inside;
+  const { _getFrameBufferTarget: get } = inside;
+  inside._getFrameBufferTarget = function () {
+    const picture = get.call(this);
+    return picture && Object.assign(picture, { storeMultisampledColorBuffer: false, storeMultisampledDepthBuffer: false });
+  };
 }
 
 /** what's ready within this long of each other is recorded together (ms) */
@@ -142,6 +156,8 @@ interface Bundle {
 }
 /** the parts of three.js's renderer that it keeps to itself */
 interface Inside {
+  /** what the scene is drawn into on its way to the page, if it has to be */
+  _getFrameBufferTarget(): THREE.RenderTarget | null;
   _renderBundles(...a: unknown[]): void;
   _renderBundle(b: Bundle, ...a: unknown[]): void;
   /** ours: some scenery was just recorded, at this version of it */
