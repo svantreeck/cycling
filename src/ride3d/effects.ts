@@ -4,8 +4,8 @@
  * and the glow are worked out from it at half its size, and then one last step puts it all on the page: each picture of
  * the full size takes time to write and to read back.
  */
-import { fxaa } from 'three/examples/jsm/tsl/display/FXAANode.js';
 import * as THREE from 'three/webgpu';
+import { Edges } from './edges';
 import { drawPass, passMaterial } from './passes';
 import { MIDDLE_M } from './riderShadow';
 import { Shade } from './shade';
@@ -155,27 +155,6 @@ function spread(from: THREE.RenderTarget, px: number, way: Val) {
  */
 const SHADE_PX = 2 / 3;
 
-/** Finds the jagged edges in a finished picture and blends along them (FXAA). */
-class Edges {
-  /** to be drawn into */
-  readonly rough = new THREE.RenderTarget(1, 1, { depthBuffer: false });
-  readonly even: THREE.NodeMaterial;
-
-  constructor(opaque: Val) {
-    const even: Val = fxaa(texture(this.rough.texture, screenUV));
-    this.even = Object.assign(passMaterial(), { fragmentNode: vec4(even.rgb, max(even.a, opaque)) });
-  }
-
-  setSize(w: number, h: number) {
-    if (this.rough.width !== w || this.rough.height !== h) this.rough.setSize(w, h);
-  }
-
-  dispose() {
-    this.rough.dispose();
-    this.even.dispose();
-  }
-}
-
 /** Draws the scene to the page by way of a buffer that smooths its edges, so the page itself needn't; with the effects until they're stopped. */
 export class Effects {
   private shade?: Shade;
@@ -189,7 +168,7 @@ export class Effects {
   /** smooth the edges in the finished picture: for where there's no memory to draw it with several samples for each pixel */
   smooth = false;
   private edges?: Edges;
-  /** What's drawn on the page is opaque: this is 1. What's still to be made bigger says how light each pixel is instead: this is 0. */
+  /** 1 for a step that draws on the page, which is opaque. 0 for one that draws finished colors for another: their alpha says how light they are */
   private opaque = uniform(1);
 
   constructor(
@@ -234,18 +213,22 @@ export class Effects {
     this.glow?.draw(renderer);
     const small = this.share < 1;
     const to = small ? this.upscale.small : null;
-    this.opaque.value = small ? 0 : 1;
     if (this.smooth && this.on) {
       this.edges ??= new Edges(this.opaque);
       this.edges.setSize(this.scene.width, this.scene.height);
-      drawPass(renderer, this.last, this.edges.rough);
-      drawPass(renderer, this.edges.even, to);
+      this.finish(this.last, this.edges.rough);
+      this.finish(this.edges.even, to);
     } else {
       this.edges?.dispose();
       this.edges = undefined;
-      drawPass(renderer, this.last, to);
+      this.finish(this.last, to);
     }
     if (small) this.upscale.draw(renderer);
+  }
+
+  private finish(mat: THREE.NodeMaterial, to: THREE.RenderTarget | null) {
+    this.opaque.value = to ? 0 : 1;
+    drawPass(this.renderer, mat, to);
   }
 
   /** Draw it without any effects, nor on the page. */
