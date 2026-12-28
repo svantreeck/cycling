@@ -7,7 +7,7 @@ import { Clouds } from './clouds';
 import { CloudShadow } from './cloudShadow';
 import type { SceneLook } from './looks';
 import type { Quality } from './quality';
-import { acos, asin, cameraProjectionMatrix, cameraViewMatrix, clamp, degrees, dot, exp, Fn, fwidth, If, mat3, max, min, mix, normalize, positionGeometry, screenUV, shared, smoothstep, sRGBTransferEOTF, texture, varying, vec2, vec3, vec4, type Val } from './tsl';
+import { acos, asin, cameraProjectionMatrix, cameraViewMatrix, clamp, degrees, dot, exp, Fn, fwidth, If, mat3, max, min, mix, normalize, positionGeometry, shared, smoothstep, sRGBTransferEOTF, texture, varying, vec2, vec3, vec4, type Val } from './tsl';
 
 const RAD = Math.PI / 180;
 
@@ -79,8 +79,9 @@ export class Sky {
   /** the clouds' shadows; none on low graphics */
   readonly shadow?: CloudShadow;
   private clouds: Clouds;
-  /** the picture of them */
+  /** the picture of them, and from a direction to a place in it */
   private cloudsAt: Val = texture(new THREE.Texture());
+  private cloudsFrom = shared(new THREE.Matrix4());
 
   /** `lowestY` is the height of the lowest point of the road */
   constructor(look: SceneLook, lowestY: number, quality: Quality, paints: SkyPaints = skyPaints(look)) {
@@ -98,7 +99,9 @@ export class Sky {
       const clear = skyAt(dir).toVar();
       const edge = max(fwidth(off), 0.02).toVar();
       const sky = mix(clear, sun.mul(1.6).add(0.9), smoothstep(edge.oneMinus().add(SUN_R - 1), edge.add(SUN_R), off).oneMinus()).toVar();
-      const c = this.cloudsAt.sample(screenUV.sub(vec2(0.5).div(this.cloudsAt.size(0)))).toVar();
+      const p = this.cloudsFrom.mul(vec4(dir, 0)).toVar();
+      const uv = p.xy.div(p.w).mul(vec2(0.5, -0.5)).add(0.5);
+      const c = this.cloudsAt.sample(uv.sub(vec2(0.5).div(this.cloudsAt.size(0)))).toVar();
       If(dir.y.greaterThan(0.02).and(c.a.greaterThan(0.002)), () => {
         const color = mix(paints.cloudShade.mul(0.9), paints.cloud, clamp(c.r.div(c.a).sub(0.06).div(0.8), 0, 1)).toVar();
         // the sun shines through the thin edges near it
@@ -123,7 +126,14 @@ export class Sky {
    * the reflection in the water.
    */
   draw(renderer: THREE.WebGPURenderer, camera: THREE.PerspectiveCamera, time: number, mirrored = false) {
-    this.cloudsAt.value = this.clouds.draw(renderer, camera, time, mirrored).texture;
+    const { picture, from } = this.clouds.draw(renderer, camera, time, mirrored);
+    this.cloudsAt.value = picture.texture;
+    this.cloudsFrom.value.copy(from);
+  }
+
+  /** Something's changed: draw the clouds again with the next frame, not when they've moved. */
+  reset() {
+    this.clouds.reset();
   }
 
   /** the mesh goes with the world's scene */

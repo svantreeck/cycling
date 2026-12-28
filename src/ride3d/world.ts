@@ -622,9 +622,9 @@ export class World {
     this.hidden.look(this.renderer, this.camera, level);
     this.riderShadow.draw(this.renderer, [1, pacing]);
     const mirror = this.reflections?.draw(this.renderer, this.scene, this.camera, { sky: this.sky, sun: this.sun, time: this.time, level: level ?? (this.prepared ? null : this.camera.position.y - 2), hide: this.unreflected, anyway: !this.prepared, shows: glance?.waterIn(new THREE.Matrix4().multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse)) });
+    // while things are still getting ready, those that weren't yet would be missing from the pictures
+    if (!this.prepared) for (const x of [this.sky, this.shadowTurns]) x.reset();
     this.sky.draw(this.renderer, this.camera, this.time);
-    // while things are still getting ready, those that weren't yet would be missing from them
-    if (!this.prepared) this.shadowTurns.reset();
     this.shadow.autoUpdate = this.shadowTurns.next(this.camera, mirror ?? null);
     if (this.effects) this.effects.draw(this.scene, this.camera, dt, riderPos);
     else this.renderer.render(this.scene, this.camera);

@@ -135,11 +135,51 @@ export function cloudNoise() {
 /** the picture the water reflects is this simple */
 const MIRRORED = { px: 180, steps: 16 };
 
+/**
+ * The view's picture does for this many frames: the clouds are so far up, and drift so slowly, that they'd move by less
+ * than a pixel of it. The sky looks them up in it by direction, and it's this much wider than the view, for turning.
+ */
+const LASTS = 8;
+const SPARE = 0.08;
+/** but no longer than for a move this far (m), or after this long (s) */
+const MOVES_M = 20;
+const LASTS_SEC = 0.5;
+
 /** The clouds as one camera sees them. */
-class CloudView {
+export class CloudView {
   /** how lit the cloud is, how far off (0…1 = FAR_M), and how much of the sky behind it it hides; the first two × the last. It's half a pixel up and to the right of where it should be, each way */
   readonly picture = new THREE.RenderTarget(1, 1, { depthBuffer: false });
   readonly raw = new THREE.RenderTarget(1, 1, { depthBuffer: false });
+  /** from a direction to a place in the picture, -1…1 */
+  readonly from = new THREE.Matrix4();
+  private eye = new THREE.Vector3();
+  private time = 0;
+  /** how many more frames it's good for */
+  private left = 0;
+
+  /** Does it still do for this camera, `time` seconds into the ride? Ask once a frame. */
+  does(camera: THREE.PerspectiveCamera, time: number) {
+    if (this.left-- <= 0 || this.eye.distanceTo(camera.position) > MOVES_M || Math.abs(time - this.time) > LASTS_SEC) return false;
+    // all of the view is in it if the corners are
+    const p = new THREE.Vector4();
+    return [-1, 1].every((x) => [-1, 1].every((y) => {
+      p.set(x, y, 1, 1).applyMatrix4(camera.projectionMatrixInverse).setW(0).applyMatrix4(camera.matrixWorld).applyMatrix4(this.from);
+      return p.w > 0 && Math.abs(p.x) <= p.w && Math.abs(p.y) <= p.w;
+    }));
+  }
+
+  /** It's being drawn for this camera, so much wider than what that sees. */
+  aim(camera: THREE.PerspectiveCamera, time: number, spare: number) {
+    this.from.extractRotation(camera.matrixWorld).transpose().premultiply(camera.projectionMatrix);
+    this.from.premultiply(new THREE.Matrix4().makeScale(1 / (1 + spare), 1 / (1 + spare), 1));
+    this.eye.copy(camera.position);
+    [this.time, this.left] = [time, LASTS - 1];
+  }
+
+  /** Draw it again next time. */
+  reset() {
+    this.left = 0;
+  }
 
   dispose() {
     this.picture.dispose();
@@ -155,7 +195,7 @@ export class Clouds {
   private mat = passMaterial();
   private smooth = passMaterial();
   private size = new THREE.Vector2();
-  private uniforms = { steps: uniform(1, 'int'), finest: uniform(0), time: uniform(0), eye: uniform(new THREE.Vector3()), unproject: uniform(new THREE.Matrix4()), turn: uniform(new THREE.Matrix4()) };
+  private uniforms = { steps: uniform(1, 'int'), wider: uniform(1), finest: uniform(0), time: uniform(0), eye: uniform(new THREE.Vector3()), unproject: uniform(new THREE.Matrix4()), turn: uniform(new THREE.Matrix4()) };
   private rawAt: Val;
   /** for drawing their shadows (cloudShadow.ts) */
   readonly source: CloudSource;
@@ -169,10 +209,10 @@ export class Clouds {
     const base = lowestY + CLOUD_BASE_M;
     const cloudAt = cloudShader(this.noise, base);
     this.source = { cloudAt, cover, base, thick: THICK_M };
-    const { steps, finest, time, eye, unproject, turn } = this.uniforms;
+    const { steps, wider, finest, time, eye, unproject, turn } = this.uniforms;
     const sunDir = vec3(sun.x, sun.y, sun.z);
     this.mat.fragmentNode = Fn(() => {
-      const ahead = unproject.mul(vec4(screenUV.x.mul(2).sub(1), screenUV.y.mul(-2).add(1), 1, 1)).xyz;
+      const ahead = unproject.mul(vec4(screenUV.x.mul(2).sub(1).mul(wider), screenUV.y.mul(-2).add(1).mul(wider), 1, 1)).xyz;
       const dir = normalize(mat3(turn).mul(ahead)).toVar();
       const up = max(dir.y, 0.001).toVar();
       const from = float(base).sub(eye.y).div(up).toVar();
@@ -219,26 +259,37 @@ export class Clouds {
     this.setQuality(quality);
   }
 
+  /** Something's changed: draw them again with the next frame. */
+  reset() {
+    this.view.reset();
+  }
+
   setQuality(q: Quality) {
+    this.reset();
     this.detail = DETAIL[q];
     this.uniforms.finest.value = this.detail.finest ? 1 : 0;
   }
 
   /**
-   * Draw the clouds as this camera sees them, and get the picture; before the scene, which shows it. `mirrored`: for the
-   * reflection in the water, which has a picture of its own.
+   * Draw the clouds as this camera sees them, unless the last picture still does, and get the picture; before the scene,
+   * which shows it. `mirrored`: for the reflection in the water, which has a picture of its own, a new one each time.
    */
   draw(renderer: THREE.WebGPURenderer, camera: THREE.PerspectiveCamera, time: number, mirrored = false) {
-    const { raw, picture } = mirrored ? (this.mirrored ??= new CloudView()) : this.view;
+    const view = mirrored ? (this.mirrored ??= new CloudView()) : this.view;
+    const { raw, picture } = view;
     const { px, steps } = mirrored ? MIRRORED : this.detail;
+    const spare = mirrored ? 0 : SPARE;
     const { x, y } = renderer.getDrawingBufferSize(this.size);
-    const h = Math.max(1, Math.min(px, Math.round(y / 2)));
+    const h = Math.max(1, Math.round(Math.min(px, y / 2) * (1 + spare)));
     const w = Math.max(1, Math.round((h * x) / Math.max(1, y)));
+    camera.updateMatrixWorld();
+    if (!mirrored && raw.width === w && raw.height === h && view.does(camera, time)) return view;
     raw.setSize(w, h);
     picture.setSize(w, h);
-    camera.updateMatrixWorld();
+    view.aim(camera, time, spare);
     const u = this.uniforms;
     u.steps.value = steps;
+    u.wider.value = 1 + spare;
     u.eye.value.setFromMatrixPosition(camera.matrixWorld);
     u.unproject.value.copy(camera.projectionMatrixInverse);
     u.turn.value.copy(camera.matrixWorld);
@@ -246,7 +297,7 @@ export class Clouds {
     this.rawAt.value = raw.texture;
     drawPass(renderer, this.mat, raw);
     drawPass(renderer, this.smooth, picture);
-    return picture;
+    return view;
   }
 
   dispose() {
