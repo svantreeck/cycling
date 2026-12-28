@@ -64,7 +64,7 @@ interface Inside {
   reflections?: Drawn & { uniforms: { mirrored: { value: number } } };
   sky: Drawn & { shadow?: Drawn };
   riderShadow: Drawn;
-  shadow: { autoUpdate: boolean };
+  shadowTurns: { next(): boolean };
   forest: Forest;
   crowd: { group: { visible: boolean } };
   places: { place: { meadow?: { group: { visible: boolean } } } }[];
@@ -198,7 +198,7 @@ async function run() {
     ['details under 3 pixels', () => coarse(3)],
     ['recording the steps', unrecorded],
     ['the pass for depth first', () => hide(cells().map((c) => c.groups.first))],
-    ['shadows', () => ((w.shadow.autoUpdate = false), () => void (w.shadow.autoUpdate = true))],
+    ['shadows', () => ((w.shadowTurns.next = () => false), () => void delete (w.shadowTurns as Partial<typeof w.shadowTurns>).next)],
     ['soft shade', () => skip(w.effects?.shade)],
     ['clouds', () => skip(w.sky)],
     ['trees, grass and people', () => hide([w.forest.group, w.crowd.group, ...w.places.map(({ place }) => place.meadow?.group)])],

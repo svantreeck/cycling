@@ -8,6 +8,7 @@ import { SunLight } from 'three/addons/lights/SunLight.js';
 import { SunLightNode } from 'three/addons/lights/SunLightNode.js';
 import { SunLightShadow } from 'three/addons/lights/SunLightShadow.js';
 import { SunShadowNode } from 'three/addons/lights/SunShadowNode.js';
+import { hardlyMoved } from './reflections';
 import { unwatched } from './shaders';
 import { float, max, positionWorld, property, type Val } from './tsl';
 
@@ -210,6 +211,31 @@ export class SunShadow extends SunLightShadow {
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
     inside._updateMatrix(camera, near.matrix, near.frustum, near.view);
+  }
+}
+
+/**
+ * When to draw the pictures again: every other frame. Shadows lie still on the ground, and what moves is no more than a
+ * frame behind. It's less for a device to do, and so it stays cooler: an iPad slows down to half its speed as it warms up.
+ */
+export class ShadowTurns {
+  private last: { eye: THREE.Vector3; facing: THREE.Quaternion } | null = null;
+  private drew = false;
+
+  /**
+   * Is it time? They take turns with the water's picture of the land: `mirror` says whether this frame has a new one of
+   * that, or null without any.
+   */
+  next(camera: THREE.Camera, mirror: boolean | null) {
+    const now = { eye: camera.position, facing: camera.quaternion };
+    this.drew = !this.last || !this.drew || mirror === false || !hardlyMoved(this.last, now);
+    if (this.drew) this.last = { eye: now.eye.clone(), facing: now.facing.clone() };
+    return this.drew;
+  }
+
+  /** Something's changed: draw them with the next frame. */
+  reset() {
+    this.last = null;
   }
 }
 

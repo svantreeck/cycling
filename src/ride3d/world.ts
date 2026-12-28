@@ -34,7 +34,7 @@ import type { PacerState } from './pacerView';
 import { RiderShadow } from './riderShadow';
 import { disposeTree, letGo } from './riderParts';
 import { RoadPaint } from './roadPaint';
-import { Sun, SunShadow, tellSharp } from './sunShadow';
+import { ShadowTurns, Sun, SunShadow, tellSharp } from './sunShadow';
 import { slim } from './slim';
 import { ChangingSky, Sky, skyDir } from './sky';
 import { Haze } from './haze';
@@ -141,6 +141,7 @@ export class World {
   /** Who's looking through this camera? */
   private seer = (camera: THREE.Camera): Seer => (camera === this.camera ? 'view' : (this.shadow.shadeOf(camera) ?? 'mirror'));
   private crowd = new Crowd(this.camera, this.seer);
+  private shadowTurns = new ShadowTurns();
   private riderShadow!: RiderShadow;
   private paint!: RoadPaint;
   private camPos = new THREE.Vector3();
@@ -487,6 +488,7 @@ export class World {
   setCamera(mode: CameraMode) {
     this.opts.camera = mode;
     this.shadow.sharpM = SHARP_M[mode];
+    this.shadowTurns.reset();
     this.camInit = false;
   }
 
@@ -504,6 +506,7 @@ export class World {
     if (this.effects) Object.assign(this.effects, { share: detail.share, smooth: !!detail.smooth && !this.smooth });
     if (detail.maxRatio !== was.maxRatio) this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, detail.maxRatio));
     if (q === was.quality) return;
+    this.shadowTurns.reset();
     this.atOnce();
     if (this.shadow.sharp && q !== 'ultra') {
       this.shadow.sharp = false;
@@ -618,8 +621,11 @@ export class World {
     this.scenery.standing(this.camera);
     this.hidden.look(this.renderer, this.camera, level);
     this.riderShadow.draw(this.renderer, [1, pacing]);
-    this.reflections?.draw(this.renderer, this.scene, this.camera, { sky: this.sky, sun: this.sun, time: this.time, level: level ?? (this.prepared ? null : this.camera.position.y - 2), hide: this.unreflected, anyway: !this.prepared, shows: glance?.waterIn(new THREE.Matrix4().multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse)) });
+    const mirror = this.reflections?.draw(this.renderer, this.scene, this.camera, { sky: this.sky, sun: this.sun, time: this.time, level: level ?? (this.prepared ? null : this.camera.position.y - 2), hide: this.unreflected, anyway: !this.prepared, shows: glance?.waterIn(new THREE.Matrix4().multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse)) });
     this.sky.draw(this.renderer, this.camera, this.time);
+    // while things are still getting ready, those that weren't yet would be missing from them
+    if (!this.prepared) this.shadowTurns.reset();
+    this.shadow.autoUpdate = this.shadowTurns.next(this.camera, mirror ?? null);
     if (this.effects) this.effects.draw(this.scene, this.camera, dt, riderPos);
     else this.renderer.render(this.scene, this.camera);
     if (this.later) this.later.on = true;

@@ -116,26 +116,27 @@ export class Reflections {
 
   /**
    * Draw what water at the height `level` reflects to this camera; before the scene. It leaves out all the water, and
-   * whatever is in `hide`: things too small to matter; and all that would show in no water.
+   * whatever is in `hide`: things too small to matter; and all that would show in no water. Did it take a new picture? Null
+   * if no water shows one.
    */
-  draw(renderer: THREE.WebGPURenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera, { sky, sun, time, level, hide, shows, anyway }: { sky: Sky; sun: Sun; time: number; level: number | null; hide: (THREE.Object3D | undefined)[]; /** where water shows, if that's known (hidden.ts) */ shows?: THREE.Box2 | null; /** even if no water is in view */ anyway?: boolean }) {
+  draw(renderer: THREE.WebGPURenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera, { sky, sun, time, level, hide, shows, anyway }: { sky: Sky; sun: Sun; time: number; level: number | null; hide: (THREE.Object3D | undefined)[]; /** where water shows, if that's known (hidden.ts) */ shows?: THREE.Box2 | null; /** even if no water is in view */ anyway?: boolean }): boolean | null {
     const { mirror, uniforms, camera: under } = this;
     camera.updateMatrixWorld();
     const { last } = this;
     this.last = null;
     uniforms.mirrored.value = 0;
-    if (!mirror || !this.frames++ || level === null || camera.position.y < level + 0.2) return;
+    if (!mirror || !this.frames++ || level === null || camera.position.y < level + 0.2) return null;
     let part = shows === null ? null : this.inView(camera, level);
     if (part && shows) part.intersect(shows);
     if (anyway && (!part || part.isEmpty())) part = new THREE.Box2(new THREE.Vector2(-0.1, -0.1), new THREE.Vector2(0.1, 0.1));
     const view = new THREE.Box2(new THREE.Vector2(-1, -1), new THREE.Vector2(1, 1));
     part?.intersect(view);
-    if (!part || part.isEmpty()) return;
+    if (!part || part.isEmpty()) return null;
     const comesUp = () => (uniforms.mirrored.value = Math.min(1, (time - this.since) / COMES_UP_SEC));
     const shot = { part, level, eye: camera.position.clone(), facing: camera.quaternion.clone() };
     if (!anyway && last && stillDoes(last, shot)) {
       comesUp();
-      return;
+      return false;
     }
     part = part.clone().expandByScalar(SPARE).intersect(view);
     if (!anyway) this.last = { ...shot, part: part.clone() };
@@ -169,6 +170,7 @@ export class Reflections {
     if (Math.abs(uniforms.mirrorY.value - level) > OTHER_M) this.since = time;
     uniforms.mirrorY.value = level;
     comesUp();
+    return true;
   }
 
   /** Reflect the sky alone from now on. */
@@ -194,7 +196,10 @@ export interface Shot {
 
 /** Does a picture of the last frame do for this one too? */
 export const stillDoes = (last: Shot, now: Shot) =>
-  last.level === now.level && last.part.containsBox(now.part) && last.eye.distanceTo(now.eye) < MOVES_M && last.facing.angleTo(now.facing) < TURNS;
+  last.level === now.level && last.part.containsBox(now.part) && hardlyMoved(last, now);
+
+/** Has the camera moved and turned so little that a picture of the last frame can do for this one? */
+export const hardlyMoved = (last: Pick<Shot, 'eye' | 'facing'>, now: Pick<Shot, 'eye' | 'facing'>) => last.eye.distanceTo(now.eye) < MOVES_M && last.facing.angleTo(now.facing) < TURNS;
 
 /** Put `out` where `camera` appears to be from under a mirror lying at the height `level`: as far below it, looking up. */
 export function mirrorCamera(camera: THREE.PerspectiveCamera, level: number, out: THREE.PerspectiveCamera) {

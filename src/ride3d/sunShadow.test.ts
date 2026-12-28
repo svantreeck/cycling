@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { SunLight } from 'three/addons/lights/SunLight.js';
-import { fineShadow, Sun, SunShadow, tellSharp } from './sunShadow';
+import { fineShadow, ShadowTurns, Sun, SunShadow, tellSharp } from './sunShadow';
 import { written } from './written';
 
 const view = new THREE.PerspectiveCamera(64, 1.9, 0.6, 6000);
@@ -68,4 +68,30 @@ it('has small things cast a shadow only into the sharpest', () => {
   expect(hat.castShadow).toBe(true);
   tellSharp(hat, false);
   expect(hat.castShadow).toBe(false);
+});
+
+describe('drawing the shadows every other frame', () => {
+  const camera = new THREE.PerspectiveCamera();
+  const go = (turns: ShadowTurns, mirrors: (boolean | null)[]) => mirrors.map((m) => turns.next(camera, m));
+
+  it('is every other one, from the first', () => {
+    expect(go(new ShadowTurns(), [null, null, null, null])).toEqual([true, false, true, false]);
+  });
+  it('is on the frames that have no new picture of the land in the water, however it begins', () => {
+    const [a, b] = [new ShadowTurns(), new ShadowTurns()];
+    expect(go(a, [true, false, true, false, true, false]).slice(2)).toEqual([false, true, false, true]);
+    expect(go(b, [false, true, false, true, false, true]).slice(2)).toEqual([true, false, true, false]);
+  });
+  it('is at once after a jump, a sharp turn, or a change', () => {
+    const turns = new ShadowTurns();
+    const rider = new THREE.PerspectiveCamera();
+    expect(turns.next(rider, null)).toBe(true);
+    rider.position.x = 300;
+    expect(turns.next(rider, null)).toBe(true);
+    rider.rotateY(0.5);
+    expect(turns.next(rider, null)).toBe(true);
+    turns.reset();
+    expect(turns.next(rider, null)).toBe(true);
+    expect(turns.next(rider, null)).toBe(false);
+  });
 });
