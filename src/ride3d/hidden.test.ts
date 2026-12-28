@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { Foresight, Glance } from './hidden';
+import { Foresight, Glance, kept } from './hidden';
 
 const [W, H] = [64, 32];
 /** looking along -z from the middle of the world */
@@ -13,7 +13,7 @@ const viewOf = (c: THREE.PerspectiveCamera) => {
 /** `far` and `water` for each square, from the top left */
 const glance = (far: (x: number, y: number) => number, water: (x: number, y: number) => boolean = () => false) => {
   const all = Array.from({ length: W * H }, (_, i) => [i % W, Math.floor(i / W)] as const);
-  return new Glance(Float32Array.from(all, ([x, y]) => far(x, y)), Uint8Array.from(all, ([x, y]) => +water(x, y)), W, H, viewOf(camera));
+  return new Glance(Uint16Array.from(all.flatMap(([x, y]) => [Math.ceil(kept(far(x, y))), +water(x, y)])), W, H, viewOf(camera));
 };
 const box = (x: number, y: number, z: number, side = 4) => new THREE.Box3().setFromCenterAndSize(new THREE.Vector3(x, y, z), new THREE.Vector3(side, side, side));
 

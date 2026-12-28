@@ -34,16 +34,19 @@ const FORESEEN_M = 15;
 const SHORE_M = 0.4;
 /** distances are kept as 16 bits of their logarithm, up to 2 to the power of this */
 const POWERS = 16;
+/** a distance (m) as it's kept, before rounding: they're compared like this, as there's no need to work out what they were */
+export const kept = (m: number) => (Math.log2(m) / POWERS) * 65535;
 
 /** What was seen from somewhere. */
 export class Glance {
   private corner = new THREE.Vector4();
   private inverse: THREE.Matrix4;
+  /** the squares from the first to the last with water, each way; null if there are none */
+  private wet?: [x0: number, x1: number, y0: number, y1: number] | null;
 
-  /** `far` has how far off the farthest thing in each square is (m), from the top left, and `water` whether any shows there. `view` takes the world to the picture. */
+  /** `seen` has two numbers for each square, from the top left: how far off the farthest thing in it is (`kept`), and one that's odd if water shows there. `view` takes the world to the picture. */
   constructor(
-    private far: Float32Array,
-    private water: Uint8Array,
+    private seen: Uint16Array,
     private w: number,
     private h: number,
     private view: THREE.Matrix4,
@@ -94,29 +97,23 @@ export class Glance {
 
   /** Is all that was seen in this part of the picture (-1…1 each way) nearer than that? */
   private covers(x0: number, x1: number, y0: number, y1: number, near: number, mirrored: boolean) {
-    const { w, h, far } = this;
+    const { w, h, seen } = this;
     const [left, right] = [Math.floor((x0 / 2 + 0.5) * w) - MOVED[0], Math.floor((x1 / 2 + 0.5) * w) + MOVED[0]];
     const [top, bottom] = [Math.floor((0.5 - y1 / 2) * h) - MOVED[1], Math.floor((0.5 - y0 / 2) * h) + MOVED[1]];
     // what lies beyond the picture is beyond the view too, but water shows what's higher up than you see
     if (mirrored && (top < 0 || bottom >= h)) return false;
+    const most = kept((near - BEHIND_M) / BEHIND);
     for (let y = Math.max(0, top); y <= Math.min(h - 1, bottom); y++)
-      for (let x = Math.max(0, left); x <= Math.min(w - 1, right); x++) if (far[y * w + x] * BEHIND + BEHIND_M > near) return false;
+      for (let x = Math.max(0, left); x <= Math.min(w - 1, right); x++) if (seen[(y * w + x) * 2] > most) return false;
     return true;
   }
 
   /** Where water shows in the view of another camera near there, -1…1 each way; null if none does. */
   waterIn(view: THREE.Matrix4): THREE.Box2 | null {
-    const { water, w, h, corner: c } = this;
-    let [x0, x1, y0, y1] = [w, -1, h, -1];
-    for (let y = 0; y < h; y++)
-      for (let x = 0; x < w; x++)
-        if (water[y * w + x]) {
-          x0 = Math.min(x0, x);
-          x1 = Math.max(x1, x);
-          y0 = Math.min(y0, y);
-          y1 = Math.max(y1, y);
-        }
-    if (x1 < 0) return null;
+    const { w, h, corner: c } = this;
+    if (this.wet === undefined) this.wet = this.wetSquares();
+    if (!this.wet) return null;
+    const [x0, x1, y0, y1] = this.wet;
     const out = new THREE.Box2();
     const all = new THREE.Box2(new THREE.Vector2(-1, -1), new THREE.Vector2(1, 1));
     for (const x of [x0 - MOVED[0], x1 + 1 + MOVED[0]])
@@ -130,6 +127,20 @@ export class Glance {
       }
     out.intersect(all);
     return out.isEmpty() ? null : out;
+  }
+
+  private wetSquares(): Glance['wet'] {
+    const { seen, w, h } = this;
+    let [x0, x1, y0, y1] = [w, -1, h, -1];
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < w; x++)
+        if (seen[(y * w + x) * 2 + 1] & 1) {
+          x0 = Math.min(x0, x);
+          x1 = Math.max(x1, x);
+          y0 = Math.min(y0, y);
+          y1 = y;
+        }
+    return x1 < 0 ? null : [x0, x1, y0, y1];
   }
 }
 
@@ -173,6 +184,17 @@ export class Foresight {
   }
 }
 
+function upsideDown(seen: Uint16Array, wide: number) {
+  const was = seen.slice();
+  for (let at = 0; at < was.length; at += wide) seen.set(was.subarray(at, at + wide), was.length - wide - at);
+}
+
+function alike(a: Uint16Array, b: Uint16Array) {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
+}
+
 export class Hidden {
   private scene = new THREE.Scene();
   private camera = new THREE.PerspectiveCamera();
@@ -193,7 +215,9 @@ export class Hidden {
   private since = 0;
   /** where the camera was when it last looked, and which way it faced */
   private asked = { at: new THREE.Vector3(), ahead: new THREE.Vector3() };
-  private bytes?: ArrayLike<number>;
+  /** what the last answer was, and an older one to write the next into */
+  private seen?: Uint16Array;
+  private spare?: Uint16Array;
   /** goes up with every new glance */
   version = 0;
 
@@ -220,7 +244,8 @@ export class Hidden {
       // rounded up: rather too far than too near
       const code = ceil(min(log2(max(far, 1)).div(POWERS), 1).mul(65535)).toVar();
       const high = floor(code.div(256)).toVar();
-      return vec4(high.div(255), code.sub(high.mul(256)).div(255), select(low.lessThan(level.add(SHORE_M)), 1, 0), 1);
+      // the lower half first, as that's how numbers of 16 bits are read back
+      return vec4(code.sub(high.mul(256)).div(255), high.div(255), select(low.lessThan(level.add(SHORE_M)), 1, 0), 1);
     })();
   }
 
@@ -281,22 +306,13 @@ export class Hidden {
     // WebGL counts rows from the bottom
     const flipped = camera.coordinateSystem !== THREE.WebGPUCoordinateSystem;
     this.read(renderer, w, h)
-      .then((bytes) => {
+      .then((seen) => {
         if (this.gone) return;
         this.took = this.since;
-        const { bytes: before } = this;
-        this.answered(before?.length === bytes.length && !Array.prototype.some.call(bytes, (b, i) => b !== before[i]), from.distanceTo(this.from));
-        this.bytes = bytes;
-        const far = new Float32Array(w * h);
-        const water = new Uint8Array(w * h);
-        for (let y = 0; y < h; y++)
-          for (let x = 0; x < w; x++) {
-            const i = (y * w + x) * 4;
-            const o = (flipped ? h - 1 - y : y) * w + x;
-            far[o] = 2 ** (((bytes[i] * 256 + bytes[i + 1]) / 65535) * POWERS);
-            water[o] = bytes[i + 2] > 127 ? 1 : 0;
-          }
-        this.last = new Glance(far, water, w, h, view);
+        if (flipped) upsideDown(seen, w * 2);
+        this.answered(!!this.seen && alike(seen, this.seen), from.distanceTo(this.from));
+        [this.spare, this.seen] = [this.seen, seen];
+        this.last = new Glance(seen, w, h, view);
         this.from.copy(from);
         this.ahead.copy(ahead);
         this.version++;
@@ -306,10 +322,13 @@ export class Hidden {
       .finally(() => (this.waiting = false));
   }
 
-  /** The bytes of the small picture. three.js would make a buffer for it every time. */
-  private async read(renderer: THREE.WebGPURenderer, w: number, h: number): Promise<ArrayLike<number>> {
+  /** The small picture, two numbers for each of its pixels. three.js would make a buffer for it every time. */
+  private async read(renderer: THREE.WebGPURenderer, w: number, h: number): Promise<Uint16Array> {
     const backend = renderer.backend as unknown as { device?: GPUDevice; get(o: object): { texture: GPUTexture } };
-    if (!backend.device) return renderer.readRenderTargetPixelsAsync(this.small, 0, 0, w, h) as Promise<Uint8Array>;
+    if (!backend.device) {
+      const { buffer, byteOffset, length } = (await renderer.readRenderTargetPixelsAsync(this.small, 0, 0, w, h)) as Uint8Array;
+      return new Uint16Array(buffer, byteOffset, length / 2);
+    }
     const { device } = backend;
     // rows start at multiples of this
     const row = Math.ceil((w * 4) / 256) * 256;
@@ -322,9 +341,11 @@ export class Hidden {
     encoder.copyTextureToBuffer({ texture: backend.get(this.small.texture).texture }, { buffer, bytesPerRow: row }, [w, h]);
     device.queue.submit([encoder.finish()]);
     await buffer.mapAsync(GPUMapMode.READ);
-    const bytes = new Uint8Array(buffer.getMappedRange()).slice();
+    const all = new Uint16Array(buffer.getMappedRange());
+    const out = this.spare?.length === all.length ? this.spare : new Uint16Array(all.length);
+    out.set(all);
     buffer.unmap();
-    return bytes;
+    return out;
   }
   private buffer?: GPUBuffer;
 
