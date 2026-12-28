@@ -7,9 +7,10 @@ import { pick, rng } from './kit';
 import { CHARACTER, type SceneLook } from './looks';
 import { shoreline } from './meadow';
 import { extend } from './shaders';
+import { forgetful, packed, welded } from './slim';
 import { mountainside } from './snowline';
 import type { Steps } from './steps';
-import { FINE, smooth, type Terrain, type TerrainGrid } from './terrain';
+import { FINE, LANDS, smooth, type Terrain, type TerrainGrid } from './terrain';
 import { diffuseColor, positionWorld } from './tsl';
 import type { Clock } from './water';
 
@@ -73,6 +74,8 @@ const CLIFF = ['#8b8377', '#7f786d', '#968d80', '#746e65'];
 /** the ground's squares, this many times as wide, and drawn from this many of their own widths away */
 const COARSER = [8, 4, 2];
 const COARSE_FROM = 40;
+/** the finer ground's cells in squares of so many of their quarters, but for those where that would be more than so far off (m) */
+const COARSER_BANKS: [quarters: number, off: number][] = [[FINE, 0.5], [FINE, 0.2], [FINE / 2, 0.08]];
 
 /**
  * The corners of a piece of ground of `w` by `h` points, `step` m apart, in squares of each size (farParts.ts). Where there's
@@ -114,6 +117,8 @@ export function* buildLand({ terrain: tr, grid, cover, shaded, show }: LandOpts)
   /** the ground's height at a point of the grid, or the nearest to it */
   const high = (i: number, j: number) => heights[Math.max(0, Math.min(rows - 1, j)) * cols + Math.max(0, Math.min(cols - 1, i))];
   const TILE = 48;
+  // pieces without a gap are all cut up alike, so those of a size share the list of their triangles
+  const lists = new Map<string, THREE.BufferAttribute>();
   for (let tj = 0; tj < rows - 1; tj += TILE)
     for (let ti = 0; ti < cols - 1; ti += TILE) {
       yield;
@@ -130,11 +135,15 @@ export function* buildLand({ terrain: tr, grid, cover, shaded, show }: LandOpts)
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
       if (steep) g.setAttribute('steep', new THREE.BufferAttribute(steep, 1));
-      g.setIndex(idx);
       g.computeBoundingSphere();
+      const whole = levels.at(-1)!.count === (w - 1) * (h - 1) * 6;
+      const list = whole ? `${w} ${h}` : `${ti},${tj}`;
+      g.setIndex(lists.get(list) ?? idx);
+      lists.set(list, g.index!);
       const mesh = new THREE.Mesh(g, mat);
       mesh.receiveShadow = shaded;
       mesh.userData.levels = levels;
+      forgetful(g);
       show(mesh);
     }
   if (grid.fine.size) yield* buildBanks({ terrain: tr, grid, cover, shaded, show });
@@ -143,6 +152,55 @@ export function* buildLand({ terrain: tr, grid, cover, shaded, show }: LandOpts)
   plain.rotation.x = -Math.PI / 2;
   plain.position.set((tr.minX + tr.maxX) / 2, tr.plainY - 0.5, (tr.minZ + tr.maxZ) / 2);
   show(plain);
+}
+
+/** a finer cell is drawn as this many corners, each of its quarters as two triangles, row by row */
+const EACH = FINE * FINE * 6;
+/** Which of them are the corners of one square of `n` by `n` quarters from (a, b) on, as two triangles. */
+function squareOf(a: number, b: number, n: number) {
+  const at = (i: number, j: number) => (j * FINE + i) * 6;
+  const [here, up, along, across] = [at(a, b), at(a, b + n - 1) + 1, at(a + n - 1, b) + 2, at(a + n - 1, b + n - 1) + 5];
+  return [here, up, along, along, up, across];
+}
+
+/**
+ * The corners of finer cells in fewer, larger squares, for from further off, and last as they are (farParts.ts): `cells` is
+ * the heights of each (TerrainGrid), and `of` which corner each of its EACH is. A cell where a size would be too far off is
+ * drawn in smaller ones.
+ */
+export function banksOf(cells: Float32Array[], of: ArrayLike<number>, step: number) {
+  const idx: number[] = [];
+  const levels: Levels = [];
+  const high = (hs: Float32Array, a: number, b: number) => hs[b * (FINE + 1) + a];
+  /** how far off the shape of a cell is in squares of n quarters (m) */
+  const errorOf = (hs: Float32Array, n: number) => {
+    let error = 0;
+    for (let b = 0; b <= FINE; b++)
+      for (let a = 0; a <= FINE; a++) {
+        const [i, j] = [a, b].map((x) => Math.min(FINE - n, Math.floor(x / n) * n));
+        const [u, v] = [(a - i) / n, (b - j) / n];
+        const flat = u + v <= 1 ? high(hs, i, j) * (1 - u - v) + high(hs, i + n, j) * u + high(hs, i, j + n) * v : high(hs, i + n, j + n) * (u + v - 1) + high(hs, i, j + n) * (1 - u) + high(hs, i + n, j) * (1 - v);
+        error = Math.max(error, Math.abs(high(hs, a, b) - flat));
+      }
+    return error;
+  };
+  const errors = new Map([FINE, FINE / 2].map((n) => [n, cells.map((hs) => errorOf(hs, n))]));
+  for (const [most, off] of COARSER_BANKS) {
+    const start = idx.length;
+    let error = 0;
+    cells.forEach((_, k) => {
+      let n = most;
+      while (n > 1 && errors.get(n)![k] > off) n /= 2;
+      if (n > 1) error = Math.max(error, errors.get(n)![k]);
+      if (n > 1) for (let b = 0; b < FINE; b += n) for (let a = 0; a < FINE; a += n) for (const c of squareOf(a, b, n)) idx.push(of[k * EACH + c]);
+      else for (let c = 0; c < EACH; c++) idx.push(of[k * EACH + c]);
+    });
+    levels.push({ start, count: idx.length - start, error, from: ((most * step) / FINE) * COARSE_FROM });
+  }
+  const start = idx.length;
+  for (let c = 0; c < cells.length * EACH; c++) idx.push(of[c]);
+  levels.push({ start, count: idx.length - start, error: 0, from: 0 });
+  return { idx, levels: levels.filter((l, k) => levels.slice(k + 1).every((finer) => finer.count > l.count)) };
 }
 
 /**
@@ -161,15 +219,20 @@ function* buildBanks({ terrain: tr, grid: g, cover, shaded, show }: LandOpts): S
   const level = ([a, b, c]: number[][]) => Math.abs(u.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]).cross(v.set(c[0] - a[0], c[1] - a[1], c[2] - a[2])).normalize().y);
   const rand = rng(17);
   const c = new THREE.Color();
-  // in lengths the graphics card can skip when out of view
-  const lots = new Map<string, { pos: number[]; col: number[]; above: number[]; steep: number[]; own: number[] }>();
+  // in squares that the graphics card can skip when out of view, or draw more coarsely from far off
   const LOT = 24;
+  const lotOf = (cell: number) => Math.floor(cell / g.cols / LOT) * g.cols + Math.floor((cell % g.cols) / LOT);
+  const sizes = new Map<number, number>();
+  for (const cell of g.fine.keys()) sizes.set(lotOf(cell), (sizes.get(lotOf(cell)) ?? 0) + 1);
+  const lots = new Map([...sizes].map(([lot, n]) => [lot, { cells: [] as Float32Array[], pos: new Float32Array(n * EACH * 3), col: new Float32Array(n * EACH * 3), above: new Float32Array(n * EACH), steep: new Float32Array(n * EACH), own: new Float32Array(n * EACH) }]));
   for (const [cell, hs] of g.fine) {
     yield;
     const [ci, cj] = [cell % g.cols, Math.floor(cell / g.cols)];
-    const key = `${Math.floor(ci / LOT)},${Math.floor(cj / LOT)}`;
-    let lot = lots.get(key);
-    if (!lot) lots.set(key, (lot = { pos: [], col: [], above: [], steep: [], own: [] }));
+    const lot = lots.get(lotOf(cell))!;
+    let k = lot.cells.length * EACH;
+    lot.cells.push(hs);
+    // only the mountain's crags are bare
+    const crags = cover.alpine && (!!tr.ember && tr.sharesAt(g.minX + (ci + 0.5) * g.step, g.minZ + (cj + 0.5) * g.step)[LANDS.indexOf('emberwood')] > 0);
     const at = (a: number, b: number) => [g.minX + (ci + a / FINE) * g.step, hs[b * (FINE + 1) + a], g.minZ + (cj + b / FINE) * g.step];
     for (let b = 0; b < FINE; b++)
       for (let a = 0; a < FINE; a++)
@@ -184,29 +247,32 @@ function* buildBanks({ terrain: tr, grid: g, cover, shaded, show }: LandOpts): S
             c.copy(lush);
             own = water && !lake?.isCliff(x, z) ? 0.65 * (1 - smooth((water.edge - 8) / 9)) : 0;
           }
+          const flat = crags ? level(tri) : 1;
           for (const p of tri) {
-            lot.pos.push(...p);
-            lot.above.push(water ? p[1] - water.level : 9);
-          }
-          const flat = cover.alpine ? level(tri) : 1;
-          for (let k = 0; k < 3; k++) {
-            lot.col.push(c.r, c.g, c.b);
-            lot.own.push(own);
-            if (cover.alpine) lot.steep.push(Math.sqrt(1 / Math.max(0.01, flat * flat) - 1));
+            lot.pos.set(p, k * 3);
+            lot.col.set([c.r, c.g, c.b], k * 3);
+            lot.above[k] = water ? p[1] - water.level : 9;
+            lot.own[k] = own;
+            lot.steep[k++] = Math.sqrt(1 / Math.max(0.01, flat * flat) - 1);
           }
         }
   }
-  for (const { pos, col, above, steep, own } of lots.values()) {
+  for (const { cells, pos, col, above, steep, own } of lots.values()) {
     yield;
     const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-    geo.setAttribute('own', new THREE.Float32BufferAttribute(own, 1));
-    if (cover.alpine) geo.setAttribute('steep', new THREE.Float32BufferAttribute(steep, 1));
-    if (cover.shore) geo.setAttribute('above', new THREE.Float32BufferAttribute(above, 1));
-    geo.computeVertexNormals();
-    const mesh = new THREE.Mesh(geo, mat);
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(packed(col), 4, true));
+    geo.setAttribute('own', new THREE.BufferAttribute(own, 1));
+    if (cover.alpine) geo.setAttribute('steep', new THREE.BufferAttribute(steep, 1));
+    if (cover.shore) geo.setAttribute('above', new THREE.BufferAttribute(above, 1));
+    const one = welded(geo, true);
+    const { idx, levels } = banksOf(cells, one.index!.array, g.step);
+    one.setIndex(idx);
+    one.computeBoundingSphere();
+    const mesh = new THREE.Mesh(one, mat);
     mesh.receiveShadow = shaded;
+    mesh.userData.levels = levels;
+    forgetful(one);
     show(mesh);
   }
 }

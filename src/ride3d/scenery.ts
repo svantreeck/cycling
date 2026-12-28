@@ -223,7 +223,7 @@ function joinAlike(found: Found[], may: (f: Found) => boolean): Found[] {
       rest.push(...those);
       continue;
     }
-    if (own.userData.swept) forgetful(g);
+    forgetful(g);
     for (const f of those) f.own.removeFromParent();
     const one = new THREE.Mesh(g, own.material);
     Object.assign(one, { castShadow: own.castShadow, receiveShadow: own.receiveShadow, renderOrder: own.renderOrder, userData: own.userData });

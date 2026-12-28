@@ -726,8 +726,6 @@ export interface TerrainGrid {
   cols: number;
   rows: number;
   heights: Float32Array;
-  /** distance from each point to the road, for coloring */
-  dists: Float32Array;
   /**
    * Cells drawn finer, by `j * cols + i`: each split into FINE × FINE smaller ones, with the heights of all their
    * corners, row by row.
@@ -745,17 +743,13 @@ export function* gridInSteps(t: Terrain, step: number): Steps<TerrainGrid> {
   const cols = Math.ceil((t.maxX - t.minX) / step) + 1;
   const rows = Math.ceil((t.maxZ - t.minZ) / step) + 1;
   const heights = new Float32Array(cols * rows);
-  const dists = new Float32Array(cols * rows);
   for (let j = 0; j < rows; j++) {
     yield;
     for (let i = 0; i < cols; i++) {
-      const x = t.minX + i * step;
-      const z = t.minZ + j * step;
-      heights[j * cols + i] = t.heightAt(x, z);
-      dists[j * cols + i] = t.nearest(x, z).dist;
+      heights[j * cols + i] = t.heightAt(t.minX + i * step, t.minZ + j * step);
     }
   }
-  const grid: TerrainGrid = { minX: t.minX, minZ: t.minZ, step, cols, rows, heights, dists, fine: new Map() };
+  const grid: TerrainGrid = { minX: t.minX, minZ: t.minZ, step, cols, rows, heights, fine: new Map() };
   if (!t.river && !t.lake && !t.ember && !t.jade) return grid;
   const isFine = new Set<number>();
   for (let j = 0; j < rows - 1; j++) {
