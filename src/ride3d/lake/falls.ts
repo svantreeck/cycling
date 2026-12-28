@@ -173,7 +173,7 @@ export function buildFalls(stage: Stage): (time: number) => void {
   };
 }
 
-/** Boulders on the cliffs' steep faces and at their feet. */
+/** Boulders at the foot of the cliffs and along their rim. */
 export function buildCliffs(stage: Stage) {
   const { lake, terrain, ground } = stage.o;
   const rand = rng(313);
@@ -186,11 +186,12 @@ export function buildCliffs(stage: Stage) {
     const edge = lake.edge(x, z);
     if (edge < -5 || (Math.abs(along) < FALLS_HALF_M + 3 && up > -40)) continue;
     const s = 2.5 + rand() * 6;
-    if (terrain.nearest(x, z).dist < 9 + s) continue;
+    const { dist, roadY } = terrain.nearest(x, z);
+    if (dist < 9 + s) continue;
     const y = ground(x, z);
-    const steep = Math.abs(ground(x + 4, z) - y) + Math.abs(ground(x, z + 4) - y) > 4;
-    // none on the level ground at the top
-    if (edge > 6 && y > lake.level + 10 && !steep) continue;
+    // none on the level ground at the top, nor halfway up, where nothing would hold them
+    const rim = y > roadY - 9 && Math.abs(ground(x + 4, z) - y) + Math.abs(ground(x, z + 4) - y) > 4;
+    if (y > lake.level + 5 && !rim) continue;
     n++;
     boulder(k, pick(rand, ROCKS), { x, y: Math.max(y, lake.level) - s * 0.1, z, rx: rand() * 3, ry: rand() * 3, sx: s, sy: s * (0.9 + rand() * 0.7), sz: s });
   }

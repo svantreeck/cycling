@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { describe, expect, it } from 'vitest';
+import { withRock } from './cliffs';
 import { clouds, groundCover, level, type GroundKind } from './groundCover';
 import { rng } from './kit';
 import { LOOK } from './looks';
@@ -31,8 +32,8 @@ describe('groundCover', () => {
     const keys = await Promise.all(
       kinds.map(async (kind) => {
         const mat = groundCover(new THREE.MeshLambertMaterial(), LOOK.valley.day, 0, kind);
-        const { vertex } = await written(mat, { says: { verge: 1, own: 1 } });
-        expect(['verge', 'own'].filter((x) => vertex.includes(`${x} : f32`))).toEqual(kind.of === 'land' ? [] : [kind.of]);
+        const { vertex } = await written(mat, { says: { verge: 1, own: 4, facing: 4 } });
+        expect(['verge : f32', 'own : vec4', 'facing : vec4'].filter((x) => vertex.includes(x))).toEqual({ land: [], verge: ['verge : f32'], own: ['own : vec4', 'facing : vec4'] }[kind.of]);
         return mat.customProgramCacheKey();
       }),
     );
@@ -40,7 +41,7 @@ describe('groundCover', () => {
   });
 
   it('has sand only where there is a beach, wet by the height of its lake', async () => {
-    const drawn = async (lakeY?: number) => (await written(groundCover(new THREE.MeshLambertMaterial(), LOOK.lake.day, 0, { of: 'own', lakeY }), { says: { own: 1 } })).fragment;
+    const drawn = async (lakeY?: number) => (await written(groundCover(new THREE.MeshLambertMaterial(), LOOK.lake.day, 0, { of: 'own', lakeY }), { says: { own: 4, facing: 4 } })).fragment;
     expect(await drawn(123.5)).toContain('123.5');
     expect(await drawn()).not.toContain('123.5');
   });
@@ -51,5 +52,16 @@ describe('groundCover', () => {
     expect(at(LOOK.emberwood.day.grass)).toBeGreaterThan(-1);
     expect(at(SNOW)).toBeGreaterThan(at(LOOK.emberwood.day.grass));
     expect(fragment.match(/texture_2d<f32>/g)).toHaveLength(1);
+  });
+
+  it('has the light fall on what stands out in the rock, once that is known', async () => {
+    const banks = (rock: boolean) => {
+      const mat = groundCover(new THREE.MeshLambertMaterial({ flatShading: true }), LOOK.lake.day, 0, { of: 'own' });
+      return written(rock ? withRock(mat) : mat, { says: { own: 4, facing: 4 } });
+    };
+    const lit = (await banks(true)).fragment;
+    expect(lit).toMatch(/dpdx\( rockHigh \)/);
+    expect(lit.indexOf('rockHigh =')).toBeLessThan(lit.indexOf('dpdx( rockHigh )'));
+    expect((await banks(false)).fragment).not.toMatch(/dpdx\( rockHigh \)/);
   });
 });

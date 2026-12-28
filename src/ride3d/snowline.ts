@@ -6,8 +6,8 @@
  * and roadside grass go by.
  */
 import * as THREE from 'three/webgpu';
-import { cover, driftAt, rockAt, sharesAt, type Blend } from './groundCover';
-import { crisp } from './meadow';
+import { buryRock, rockAt } from './cliffs';
+import { cover, driftAt, sharesAt, type Blend } from './groundCover';
 import { extend } from './shaders';
 import { attribute, diffuseColor, dot, floor, Fn, fract, If, max, mix, paint, positionGeometry, positionView, positionWorld, smoothstep, varying, vec2, vec3, type Val } from './tsl';
 
@@ -39,7 +39,6 @@ function ragged(p: Val, size: number, away?: Val): Val {
  * `steep`: meters up per meter along, as snow doesn't lie on crags. Among several lands only the mountain's own does it.
  */
 export function mountainside<M extends THREE.Material>(mat: M, minY: number, maxY: number, blend?: Blend): M {
-  if (mat.vertexColors) crisp(mat);
   return extend(mat, 'mountainside', {
     colored() {
       const at = positionWorld;
@@ -55,7 +54,7 @@ export function mountainside<M extends THREE.Material>(mat: M, minY: number, max
         const grit = cover(at.xz.div(4.3)).toVar();
         lay(paint(BARE).mul(wob2.mul(0.3).add(0.94)).mul(grit.b.sub(0.5).mul(0.75).add(grit.g.sub(0.5).mul(0.45)).add(1)), smoothstep(0.49, 0.68, up.add(wob.mul(0.3))).mul(0.86));
         const crag = smoothstep(0.56, 0.68, steep.add(wob2.mul(0.7))).mul(smoothstep(0.56, 0.84, up)).toVar();
-        lay(paint(CRAG).mul(wob.mul(0.4).add(0.95)).mul(rockAt(at)), crag);
+        lay(paint(CRAG).mul(wob.mul(0.4).add(0.95)).mul(rockAt(at, crag, cover)), crag);
         // crisper close by, where a soft edge would look out of focus
         const soft = mix(0.004, 0.02, smoothstep(20, 500, away)).toVar();
         // snow lies in the hollows first, with a clean edge, and only thinly on the crags
@@ -63,7 +62,9 @@ export function mountainside<M extends THREE.Material>(mat: M, minY: number, max
         // the ripples in it are bright on the side the light comes from, and blue on the other
         const drift = driftAt(at.xz).toVar();
         const snow = paint(SNOW).mul(max(0, drift).mul(0.55).add(1).sub(vec3(1.5, 1.15, 0.6).mul(max(0, drift.negate())))).mul(grit.r.mul(0.03).add(0.985));
-        lay(snow, lies.mul(crag.mul(0.8).mul(smoothstep(1.15, 1.75, up.add(wob.mul(1.6))).oneMinus()).oneMinus()).mul(0.97));
+        const covered = lies.mul(crag.mul(0.8).mul(smoothstep(1.15, 1.75, up.add(wob.mul(1.6))).oneMinus()).oneMinus()).mul(0.97).toVar();
+        lay(snow, covered);
+        buryRock(covered);
       });
     },
   });

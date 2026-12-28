@@ -4,9 +4,10 @@
  * runs on across everything it's on (the land, the verges, a railway's banks) without a seam.
  */
 import * as THREE from 'three/webgpu';
+import { noRock, rockAt } from './cliffs';
 import type { SceneLook } from './looks';
 import { extend } from './shaders';
-import { abs, attribute, cameraPosition, clamp, cross, dFdx, dFdy, diffuseColor, distance, dot, float, max, min, mix, normalize, positionWorld, property, select, smoothstep, texture, turned, varying, vec2, vec3, vec4, paint, type Val } from './tsl';
+import { abs, attribute, cameraPosition, clamp, cross, dFdx, dFdy, diffuseColor, distance, dot, float, max, mix, normalize, positionWorld, property, select, smoothstep, texture, turned, varying, vec2, vec3, vec4, paint, type Val } from './tsl';
 
 /** the picture's side in pixels */
 const PX = 512;
@@ -127,15 +128,6 @@ function picture() {
 /** Reads the picture, at a place in it: for the ground here, and what lies on it (snowline.ts). */
 export const cover = (at: Val): Val => texture(picture(), at);
 
-/** how light bare rock is at a place in the world: layers one above another, broken by cracks, on whichever side it faces */
-export function rockAt(p: Val): Val {
-  const n = abs(cross(dFdx(p), dFdy(p))).toVar();
-  const h = select(n.x.greaterThan(n.z), p.z, p.x).toVar();
-  const layers = cover(vec2(h.mul(0.018), p.y.mul(0.12))).a;
-  const cracks = cover(vec2(h.mul(0.09), p.y.mul(0.022).add(h.mul(0.01)))).a;
-  return layers.sub(0.5).mul(0.85).add(1).mul(mix(0.62, 1.03, smoothstep(0.27, 0.36, cracks)));
-}
-
 /** which way snow leans at a place, packed into ripples by the wind: up to the light, or away from it */
 export function driftAt(p: Val): Val {
   const q = turned(p, 0.94, 0.34, -0.34, 0.94).div(vec2(17, 52)).toVar();
@@ -144,11 +136,12 @@ export function driftAt(p: Val): Val {
 
 /**
  * What else a piece of ground says about itself, in an attribute of that name: a `verge` is 1 at the road's edge and 0 where it
- * meets the land (`wide` meters out), and `own` is how much of its own color shows, 0…1, or SANDY for a beach, by a
- * lake at `lakeY`: that goes on a `shoreline` material (meadow.ts).
+ * meets the land (`wide` meters out), and `own` is how much of its own color shows, and how much of it is sand, by a lake
+ * at `lakeY`: that goes on a `shoreline` material (meadow.ts). It also has `facing`: which way it faces, and by how much
+ * it's too steep for grass.
  */
 export type GroundKind = { of: 'land' } | { of: 'verge'; wide: number } | { of: 'own'; lakeY?: number };
-export const SANDY = 2;
+const ROCK = ['#746e65', '#968d80'];
 /** is this pixel on a beach? For what's added before (meadow.ts, shoreline) */
 export const onBeach = property('bool', 'onBeach');
 const SAND = '#ecd6a2';
@@ -199,7 +192,7 @@ export function groundCover<M extends THREE.Material>(mat: M, look: SceneLook, l
       const { color, number } = tones(look, blend, spot);
       // the more of it there is, the thinner the clouds need to be
       const patchFrom = number((l) => 0.63 - 0.3 * l.patchShare);
-      const says = kind.of === 'land' ? null : varying(attribute(kind.of, 'float'));
+      const says = kind.of === 'land' ? null : varying(attribute(kind.of, kind.of === 'own' ? 'vec4' : 'float'));
       const at = turned(spot.xz, 0.8, 0.6, -0.6, 0.8).toVar();
       const near = cover(spot.xz.div(NEAR_M)).toVar();
       const wide = cover(at.div(WIDE_M)).toVar();
@@ -225,18 +218,22 @@ export function groundCover<M extends THREE.Material>(mat: M, look: SceneLook, l
         land.assign(mix(land, color('gravel').mul(near.g.mul(1.1).add(0.45)), smoothstep(0.7, 0.95, out).oneMinus()));
       }
       if (kind.of === 'own') {
-        // rock where it's steep, sand and lush grass where it isn't
-        const faces = normalize(cross(dFdx(spot), dFdy(spot)));
-        const soft = near.b.sub(0.5).mul(0.6).add(wide.b.sub(0.5).mul(0.4)).add(1);
-        const rough = mix(rockAt(spot), soft, smoothstep(0.72, 0.86, abs(faces.y)));
-        land.assign(mix(land, diffuseColor.rgb.mul(rough), min(says, 1)));
+        // lush grass, rock where it's too steep for that, and sand
+        land.assign(mix(land, diffuseColor.rgb.mul(near.b.sub(0.5).mul(0.6).add(wide.b.sub(0.5).mul(0.4)).add(1)), says.x));
+        const facing = varying(attribute('facing', 'vec4')).toVar();
+        noRock(normalize(facing.xyz));
+        // its edge wanders, but not out on to level ground at the top of a cliff
+        const level = smoothstep(0.94, 0.98, abs(normalize(cross(dFdx(spot), dFdy(spot))).y));
+        const rocky = smoothstep(-0.03, 0.03, facing.w.add(wide.a.sub(0.5).mul(0.5)).add(tuft.mul(0.3)).sub(level.mul(2))).toVar();
+        const rock = mix(paint(ROCK[0]), paint(ROCK[1]), smoothstep(0.3, 0.7, far)).mul(rockAt(spot, rocky, cover));
+        land.assign(mix(land, rock, rocky));
         if (lakeY !== undefined) {
-          const sand = says.greaterThan(1.5).toVar();
+          const sand = says.y.greaterThan(0.5).toVar();
           land.assign(select(sand, sandAt(spot, lakeY, { near, wide, far }), land));
           // but for the mud on the lake's bed
           onBeach.assign(sand.and(spot.y.greaterThan(lakeY - 0.3)));
         } else onBeach.assign(false);
-      }
+      } else noRock();
       diffuseColor.rgb.assign(land);
     },
   });

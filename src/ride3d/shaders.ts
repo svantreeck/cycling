@@ -10,6 +10,8 @@ type Builder = THREE.NodeBuilder;
 export interface Change {
   /** once the color of a pixel is known: change `diffuseColor`. The last change added comes first, so what lies on top has to be added before what it lies on */
   colored?: () => void;
+  /** which way a pixel faces, as the camera sees it: asked for once its color is known */
+  faces?: (way: Val) => Val;
   /** where each point of the shape goes; a node made once for all the materials that share it, as each makes a shader */
   placed?: Val;
   /** the light that leaves it, before any fog */
@@ -40,14 +42,11 @@ export function extend<M extends THREE.Material>(mat: M, key: string, change: Ch
   return mat;
 }
 
-/**
- * The colors a shape has at its corners: in 4 bytes, as slim.ts packs them, or as they are. A `crisp` one (meadow.ts)
- * takes one flat color for each triangle.
- */
-function ownColor(g: THREE.BufferGeometry, crisp: boolean) {
-  const c = attribute('color', g.getAttribute('color').itemSize === 4 ? 'vec4' : 'vec3');
-  const color = varying(g.getAttribute('color').itemSize === 4 ? c.rgb.mul(c.rgb).div(c.a.mul(c.a)) : c);
-  return crisp ? color.setInterpolation(THREE.InterpolationSamplingType.FLAT) : color;
+/** The colors a shape has at its corners: in 4 bytes, as slim.ts packs them, or as they are. */
+function ownColor(g: THREE.BufferGeometry) {
+  const small = g.getAttribute('color').itemSize === 4;
+  const c = attribute('color', small ? 'vec4' : 'vec3');
+  return varying(small ? c.rgb.mul(c.rgb).div(c.a.mul(c.a)) : c);
 }
 
 /** Have the pictures on a material lie further along by `by`, a `shared` value (picture widths and heights). */
@@ -77,15 +76,21 @@ function changing<K extends Kind>(Base: K) {
 
     setupDiffuseColor(b: Builder) {
       const { geometry } = b as unknown as { geometry: THREE.BufferGeometry };
-      const { trueAlpha, crisp } = this.userData as { trueAlpha?: boolean; crisp?: boolean };
+      const { trueAlpha } = this.userData as { trueAlpha?: boolean };
       const own = this.vertexColors && !trueAlpha && geometry.hasAttribute('color');
       if (own) this.vertexColors = false;
       super.setupDiffuseColor(b);
       if (own) {
         this.vertexColors = true;
-        diffuseColor.rgb.mulAssign(ownColor(geometry, !!crisp));
+        diffuseColor.rgb.mulAssign(ownColor(geometry));
       }
       this.each('colored', (f) => f());
+    }
+
+    setupNormal(b: Builder) {
+      let way: Val = super.setupNormal(b);
+      this.each('faces', (f) => (way = f(way)));
+      return way;
     }
 
     /** Nothing in our changes needs looking at for each thing by itself: see `shared` (tsl.ts). */

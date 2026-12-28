@@ -1,15 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { describe, expect, it } from 'vitest';
-import { crisp, Meadow } from './meadow';
-import { written } from './written';
-
-describe('crisp', () => {
-  it('gives each triangle one color', async () => {
-    const says = { color: 3 };
-    expect((await written(crisp(new THREE.MeshLambertMaterial({ vertexColors: true })), { says })).fragment).toContain('@interpolate( flat');
-    expect((await written(new THREE.MeshLambertMaterial({ vertexColors: true }), { says })).fragment).not.toContain('@interpolate( flat');
-  });
-});
+import { Meadow } from './meadow';
 
 describe('meadow', () => {
   type Kind = 0 | 1 | 2 | 3;

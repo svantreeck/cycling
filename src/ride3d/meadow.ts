@@ -1,4 +1,4 @@
-/** The ground up close: crisp color edges instead of smooth blends, and what grows and lies by the road. */
+/** The ground up close: the shore, and what grows and lies by the road. */
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { LandId } from '../game/routes';
@@ -12,16 +12,6 @@ import { abs, attribute, cameraPosition, diffuseColor, distance, fwidth, max, mi
 import { bedAt, clockNode, type Clock } from './water';
 import type { Wind } from './wind';
 
-/**
- * Give each triangle one flat color, instead of blending its three corners' colors: the same faceted look as the trees
- * and buildings, at no cost. Which corner it takes it from isn't the same everywhere, so they should all have the same.
- */
-export function crisp<M extends THREE.Material>(mat: M): M {
-  mat.userData.crisp = true;
-  // three.js goes by the key to tell shaders apart, not by what's in userData
-  return extend(mat, 'crisp', {});
-}
-
 /** the water laps up the shore between these heights over its level (m) */
 const LAPS_M = [0.05, 0.24];
 /** how tall the line of foam at its edge is, measured up the shore (m), and between which distances it goes (m) */
@@ -29,20 +19,17 @@ const FOAM_M = 0.045;
 const FOAM_SEEN_M = [90, 260];
 
 /**
- * Ground by water: crisp, with sand along the water's edge and mud under it, their edges following the height of the
- * ground (`above`, meters over the water at each corner) rather than its triangles. A beach has sand of its own
+ * Ground by water: with sand along the water's edge and mud under it, their edges following the height of the ground
+ * (`above`, meters over the water at each corner) rather than its triangles. A beach has sand of its own
  * (groundCover.ts). The water laps at it all, with a line of foam along its edge and wet ground behind: drawn on the
  * ground, as that knows how high over the water it is.
  */
 export function shoreline<M extends THREE.Material>(mat: M, clock: Clock): M {
   const time = clockNode(clock);
-  return extend(crisp(mat), 'shoreline', {
+  return extend(mat, 'shoreline', {
     colored() {
       const above = varying(attribute('above', 'float'));
-      // each triangle's own shade carries on into its sand
-      const shade = varying(attribute('color', 'vec4')).setInterpolation('flat');
-      const green = shade.g.mul(shade.g).div(shade.a.mul(shade.a));
-      const sand = select(above.lessThan(-0.3), paint('#77754f'), paint('#cdbd8e')).mul(green.mul(0.5).add(0.86));
+      const sand = select(above.lessThan(-0.3), paint('#77754f'), paint('#cdbd8e'));
       // the grass grows further down to it in some places than in others
       const uneven = cover(positionWorld.xz.div(7.3)).a.sub(0.5).mul(0.2);
       diffuseColor.rgb.assign(select(above.add(uneven).lessThan(0.34).and(onBeach.not()), sand, diffuseColor.rgb));
