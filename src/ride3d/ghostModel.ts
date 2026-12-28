@@ -55,6 +55,10 @@ export class GhostModel {
     this.rider.update(dt, cadence, speed);
   }
 
+  face(...how: Parameters<RiderModel['face']>) {
+    this.rider.face(...how);
+  }
+
   /** 0 (hidden) … 1 (as solid as a ghost gets) */
   setOpacity(o: number) {
     this.group.visible = o > 0 || !this.warm;

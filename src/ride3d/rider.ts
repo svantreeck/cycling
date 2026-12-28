@@ -23,6 +23,8 @@ const ANKLE = v(0, 0.085, -0.115);
 
 /** how wide the glow is */
 const GLOW_M = 2.2;
+/** leaning over, they hold their head this much of the way back up, to keep their eyes level */
+const LEVEL = 0.55;
 
 /** A radial glow: bright in the middle, gone at the edge, so the aura has no visible rim. */
 function haloTexture() {
@@ -738,6 +740,14 @@ private bike: BikeGeometry;
   /** Let the head hang forward by this much (radians), or lift it if negative. */
   nod(angle: number) {
     this.head.rotation.x = angle;
+  }
+
+  /** Face this way, leaning over to the right by so much (radians), or to the left if negative. */
+  face(way: { x: number; y: number; z: number }, lean: number) {
+    const { x, y, z } = this.group.position;
+    this.group.lookAt(x + way.x, y + way.y, z + way.z);
+    this.group.rotateZ(lean);
+    this.head.rotation.z = -lean * LEVEL;
   }
 
   /** `rush` is how fast the trail streams, for a picture of a rider who isn't going anywhere. */

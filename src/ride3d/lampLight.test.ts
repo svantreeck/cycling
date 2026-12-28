@@ -46,6 +46,16 @@ it('finds lamps where their shapes are put, however those are turned and sized',
   expect(k.build(GLOW)!.userData.lamps).toBeUndefined();
 });
 
+it('keeps the middle of its pictures on a rider who leans over', () => {
+  const lamps = street(20, 10);
+  const up = new THREE.Vector3(0, 1, 0).applyAxisAngle(new THREE.Vector3(1, 0, 0), 0.26);
+  lamps.update(new THREE.Vector3(100, 5, 0));
+  expect(lamps.rider.toArray()).toEqual([100, 6, 0]);
+  lamps.update(new THREE.Vector3(100, 5, 0), up);
+  expect(lamps.rider.distanceTo(new THREE.Vector3(100, 5, 0).add(up))).toBeLessThan(1e-6);
+  expect(lamps.rider.z).toBeGreaterThan(0.2);
+});
+
 it('lights the rider from both sides, no more than one lamp could, without a jump as they ride by', () => {
   for (const every of [5, 12, 30]) {
     const lamps = street(every);

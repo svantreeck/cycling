@@ -42,6 +42,8 @@ const GRAZING = 2;
 /** the light on the rider, where one lamp is right by them: 1 is as much as makes white things white */
 const BY_THEM = 1.2;
 
+const UP = new THREE.Vector3(0, 1, 0);
+
 interface Placed extends Lamp {
   light: THREE.Color;
   /** how much of its light reaches the rider, 0…1 */
@@ -115,10 +117,10 @@ export class Lamps {
     return sum;
   });
 
-  /** Work out which of them light the rider, who's at `at` on the road. */
-  update(at: THREE.Vector3) {
+  /** Work out which of them light the rider, who's at `at` on the road, and who may be leaning over: this way is `up` for them. */
+  update(at: THREE.Vector3, up = UP) {
     const { rider, best } = this;
-    rider.set(at.x, at.y + MIDDLE_M, at.z);
+    rider.copy(at).addScaledVector(up, MIDDLE_M);
     if (this.from.distanceTo(rider) > AGAIN_M) {
       this.from.copy(rider);
       const off = (l: Placed) => l.at.distanceTo(rider);

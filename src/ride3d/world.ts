@@ -25,6 +25,7 @@ import { ghostCadence, type GhostState } from './ghost';
 import { GhostModel } from './ghostModel';
 import { rng } from './kit';
 import { Lamps } from './lampLight';
+import { leanAt } from './lean';
 import { setLights } from './lights';
 import { detailFor, type Detail, type Quality } from './quality';
 import { Reflections } from './reflections';
@@ -154,6 +155,8 @@ export class World {
   private camLook = new THREE.Vector3();
   private camInit = false;
   private lastRider = new THREE.Vector3();
+  /** the way that's up for the rider, who may be leaning over */
+  private up = new THREE.Vector3();
   private marker!: THREE.Mesh;
   private sky!: Sky;
   plan!: Placed[];
@@ -566,7 +569,7 @@ export class World {
     this.later?.update();
     const p = routeAt(this.route, s.d);
     this.rider.group.position.set(p.x, p.y + ROAD_UP_M, p.z);
-    this.face(this.rider.group, s.d);
+    this.face(this.rider, s.d, s.v);
     this.rider.update(dt, s.cadence, s.v);
 
     this.paint.update(dt, { ...s, camera: this.opts.camera }, !!this.effects?.on);
@@ -621,7 +624,7 @@ export class World {
     this.ghostUpdate(dt, s);
     const pacing = this.pacerUpdate(dt, s);
     this.wind.update(this.time, this.camera.position);
-    this.lamps?.update(riderPos);
+    this.lamps?.update(riderPos, this.up.set(0, 1, 0).applyQuaternion(this.rider.group.quaternion));
     this.flurries?.update(dt, this.time, this.camera, this.changing?.shares[MOUNTAIN] ?? 1, pixel);
     const smallest = (px: number) => ({ least: px * LEAVE_OUT_PX[this.detail.quality], lit: pixel * LEAVE_OUT_PX[this.detail.quality] });
     // what's recorded holds on to the picture the water had
@@ -707,10 +710,9 @@ export class World {
     if (this.paint) this.paint.route = route;
   }
 
-  /** Turn someone riding at distance d the way the road goes. */
-  private face(rider: THREE.Object3D, d: number) {
-    const to = facingAt(this.route, d);
-    rider.lookAt(rider.position.x + to.x, rider.position.y + to.y, rider.position.z + to.z);
+  /** Turn someone riding at distance d the way the road goes, leaning into its bends as they do at that speed (m/s). */
+  private face(rider: Pick<RiderModel, 'face'>, d: number, v: number) {
+    rider.face(facingAt(this.route, d), leanAt(this.route, d, v));
   }
 
   private ghostUpdate(dt: number, s: FrameState) {
@@ -718,7 +720,7 @@ export class World {
     const d = g?.d ?? s.d;
     const at = this.side(d, GHOST_L, ROAD_UP_M);
     this.ghost.group.position.copy(at);
-    this.face(this.ghost.group, d);
+    this.face(this.ghost, d, g?.v ?? 0);
     if (g) this.ghost.update(dt, ghostCadence(g.v), g.v);
     this.ghost.setOpacity((g?.opacity ?? 0) * this.clearOf(at));
   }
@@ -732,7 +734,7 @@ export class World {
   private pacerUpdate(dt: number, { d, pacer: p }: FrameState) {
     const at = this.side(p?.d ?? d, p?.l ?? 0, ROAD_UP_M);
     this.pacer.group.position.copy(at);
-    this.face(this.pacer.group, p?.d ?? d);
+    this.face(this.pacer, p?.d ?? d, p?.v ?? 0);
     if (p) this.pacer.update(dt, ghostCadence(p.v), p.v);
     const there = p ? p.there * this.clearOf(at) : 0;
     this.pacer.setThere(there);

@@ -52,6 +52,10 @@ export class PacerModel {
     this.rider.update(dt, cadence, speed);
   }
 
+  face(...how: Parameters<RiderModel['face']>) {
+    this.rider.face(...how);
+  }
+
   /** 0 (hidden) … 1 (all there) */
   setThere(there: number) {
     this.group.visible = there > 0 || !this.warm;

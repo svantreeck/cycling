@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { describe, expect, it } from 'vitest';
 import { defaultCosmetics, lookOf } from '../game/look';
+import { MOST_LEAN } from './lean';
 import { RiderModel } from './rider';
 import { loft, placeLimb, v } from './riderParts';
 
@@ -65,6 +66,20 @@ describe('rider', () => {
     for (const frame of ['road', 'climb', 'aero', 'tt', 'steel', 'cobbles', 'track'] as const) {
       const rider = new RiderModel({ ...lookOf({ ...defaultCosmetics(), kitColor: '#c0392b' }, 12), frame });
       for (const y of lowest(rider)) expect(Math.abs(y)).toBeLessThan(0.002);
+    }
+  });
+
+  it('leans over on its tires, to the right or the left, with its eyes more level than the bike', () => {
+    const rider = new RiderModel(lookOf({ ...defaultCosmetics(), kitColor: '#c0392b' }, 12));
+    const head = (rider as unknown as { head: THREE.Group }).head;
+    for (const lean of [MOST_LEAN, -MOST_LEAN]) {
+      // riding along z, x is to the left
+      rider.face({ x: 0, y: 0, z: 3 }, lean);
+      for (const y of lowest(rider)) expect(Math.abs(y)).toBeLessThan(0.002);
+      const at = head.localToWorld(v(0, 0, 0));
+      expect(at.x * Math.sign(lean)).toBeLessThan(-0.3);
+      const tilt = Math.asin(head.localToWorld(v(1, 0, 0)).sub(at).y);
+      expect(Math.abs(tilt)).toBeLessThan(Math.abs(lean) * 0.5);
     }
   });
 
