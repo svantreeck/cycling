@@ -150,7 +150,7 @@ export const SCENERY: Record<LandId, RouteScenery> = {
       { kind: 'farm', d: 3330, side: -1, off: 42 },
       { kind: 'orchard', d: 3480, side: 1, off: 40 },
       { kind: 'windmill', d: 3950, side: 1, off: 24 },
-      { kind: 'abbey', d: 4350, side: -1, off: 34 },
+      { kind: 'abbey', d: 4450, side: -1, off: 34 },
       { kind: 'vineyard', d: 4760, side: -1, off: 42 },
       { kind: 'horses', d: 5020, side: 1, off: 38 },
       { kind: 'sheep', d: 5330, side: 1, off: 44 },

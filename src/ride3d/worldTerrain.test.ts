@@ -4,6 +4,7 @@ import { ROAD_IDS, worldRoads } from '../game/world/roads';
 import { tripRoute } from '../game/world/trip';
 import { landsOf } from './lands';
 import { LOOK } from './looks';
+import { pathsFor } from './paths';
 import { inStation } from './rail';
 import { skyDir, SUN_R } from './sky';
 import { finish } from './steps';
@@ -52,6 +53,16 @@ describe("the world's ground", () => {
         expect(terrain.water(x, z)?.edge ?? Infinity, what).toBeGreaterThan(0);
       }
   });
+});
+
+it('its paths come out clear of the bridges, and are easy to walk', () => {
+  for (const { id, route, terrain: own, plan } of along)
+    for (const { d, line, stepM } of pathsFor(route, own, plan, [])) {
+      const what = `${id} at ${d.toFixed()} m`;
+      expect(Math.min(...own.bridges.map(([a, b]) => Math.max(a - d, d - b))), what).toBeGreaterThan(15);
+      const ys = line.map((p) => own.heightAt(p.x, p.z));
+      for (let i = 8; i < ys.length; i++) expect(Math.abs(ys[i] - ys[i - 8]) / (8 * stepM), what).toBeLessThan(0.5);
+    }
 });
 
 describe('its water', () => {
