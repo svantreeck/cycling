@@ -5,24 +5,29 @@
  * Frames are handed over as fast as they're drawn, not one for each refresh of the screen, and one part is left out at a time. A device
  * speeds up and slows down by itself, so each part is compared with everything just before and just after it, in two rounds.
  * It also says how long each step of loading took. graphics-test.html?trees is shorter: the wooded shores of Silvermere, riding on.
+ * graphics-test.html?land takes the buildings and land apart, near and far, as an iPad draws them in a ride: with its shadows,
+ * which three.js otherwise only draws once for each refresh of the screen.
  * And graphics-test.html?ride compares that with drawing as a ride does (rideTest.ts).
  */
 import '../fastArrays';
-import type { Mesh } from 'three/webgpu';
+import type { Box3, Mesh, Vector3 } from 'three/webgpu';
 import { defaultCosmetics, lookOf } from '../game/look';
 import { routeOf, type StartId } from '../game/world/trip';
 import { compilerOff } from '../compiler';
 import type { Seer } from './crowd';
+import { FAR_M } from './far';
 import { rideTest, type Row } from './rideTest';
 import type { Forest } from './trees';
 import { World } from './world';
 
 const RIDE = new URLSearchParams(location.search).has('ride');
-const TREES = RIDE || new URLSearchParams(location.search).has('trees');
+const LAND = new URLSearchParams(location.search).has('land');
+const TREES = RIDE || LAND || new URLSearchParams(location.search).has('trees');
 const SPOTS: readonly { name: string; start: StartId; d: number }[] = TREES
   ? [
+      ...(LAND ? [{ name: 'Town', start: 'town', d: 450 } as const] : []),
       { name: 'North shore', start: 'town', d: 2500 },
-      { name: 'Southeast', start: 'town', d: 7600 },
+      ...(LAND ? [] : [{ name: 'Southeast', start: 'town', d: 7600 } as const]),
     ]
   : [
       { name: 'Town', start: 'town', d: 450 },
@@ -56,6 +61,7 @@ type View = 'color' | 'first' | 'mirrored' | 'mid' | 'wide';
 interface Cell {
   at?: unknown;
   things: ({ own: Mesh; levels?: unknown } & Partial<Record<View, Part>>)[];
+  box: Box3;
   groups: Record<View, { visible: boolean; needsUpdate: boolean; isBundleGroup: boolean }>;
 }
 /** what the world keeps to itself */
@@ -68,7 +74,8 @@ interface Inside {
   forest: Forest;
   crowd: { group: { visible: boolean } };
   places: { place: { meadow?: { group: { visible: boolean } } } }[];
-  scenery: { cells: Map<string, Cell>; from: { set(x: number, y: number, z: number): void } };
+  scenery: { cells: Map<string, Cell>; from: Vector3; squares: { far: boolean; both: number }[]; changeSquares?(): void };
+  renderer: { _animation?: { nodes?: { nodeFrame?: { update(): void } } } };
 }
 
 const out = document.getElementById('out')!;
@@ -100,8 +107,9 @@ async function run() {
     return () => were.forEach((t) => (t.visible = true));
   };
   const share = (s: number) => {
+    const { share: was } = world.detail;
     world.setDetail({ ...world.detail, share: s });
-    return () => world.setDetail({ ...world.detail, share: 1 });
+    return () => world.setDetail({ ...world.detail, share: was });
   };
   const { scenery } = world;
   // there are none until it has loaded
@@ -140,6 +148,32 @@ async function run() {
     };
     return () => void delete (scenery as Partial<typeof scenery>).seenBy;
   };
+  /** Leave out the buildings and land that are further off than FAR_M, or those that aren't, in the view and in the water. */
+  const onSide = (far: boolean) => {
+    const { seenBy } = scenery;
+    const off = new Map<unknown, boolean>();
+    for (const c of cells()) for (const g of Object.values(c.groups)) off.set(g, c.box.distanceToPoint(w.scenery.from) > FAR_M === far);
+    scenery.seenBy = (camera, as) => {
+      seenBy.call(scenery, camera, as);
+      if (as === 'view' || as === 'mirror') scenery.group.children = scenery.group.children.filter((g) => !off.get(g));
+    };
+    return () => void delete (scenery as Partial<typeof scenery>).seenBy;
+  };
+  /** Draw far-off squares of the land piece by piece, not as one (far.ts). */
+  const inPieces = () => {
+    w.scenery.changeSquares = () => {};
+    for (const s of w.scenery.squares) Object.assign(s, { far: false, both: 0 });
+    refit();
+    return () => {
+      delete w.scenery.changeSquares;
+      refit();
+    };
+  };
+  const both = (...them: (() => () => void)[]) => () => {
+    const backs = them.map((leaveOut) => leaveOut());
+    return () => backs.forEach((back) => back());
+  };
+  const noShadows = () => ((w.shadowTurns.next = () => false), () => void delete (w.shadowTurns as Partial<typeof w.shadowTurns>).next);
   /** Draw what can't be seen as well, and don't look for it. */
   const showHidden = () => {
     Object.assign(world.hidden, { look: () => {}, glance: () => undefined });
@@ -185,7 +219,20 @@ async function run() {
     ['soft shade', () => skip(w.effects?.shade)],
     ['clouds', () => skip(w.sky)],
   ];
-  const PARTS: [string, () => () => void][] = TREES ? TREE_PARTS : [
+  const LAND_PARTS: [string, () => () => void][] = [
+    ['all buildings and land', () => unseen('view', 'mirror')],
+    ['those over 800 m off', () => onSide(true)],
+    ['those nearer than that', () => onSide(false)],
+    // less than nothing if it's worth it
+    ['drawing far squares as one', inPieces],
+    ['all but one triangle of each thing', slivers],
+    ['buildings and land in the water', () => unseen('mirror')],
+    ['shadows', noShadows],
+    ['all the trees', () => hide([w.forest.group])],
+    ['soft shade and glow', both(() => skip(w.effects?.shade), () => skip(w.effects?.glow))],
+    ['a third of the pixels each way', () => share(0.52)],
+  ];
+  const PARTS: [string, () => () => void][] = LAND ? LAND_PARTS : TREES ? TREE_PARTS : [
     ['buildings and land', () => hide([scenery.group])],
     ['only the land', () => only(false)],
     ['only the buildings', () => only(true)],
@@ -198,7 +245,7 @@ async function run() {
     ['details under 3 pixels', () => coarse(3)],
     ['recording the steps', unrecorded],
     ['the pass for depth first', () => hide(cells().map((c) => c.groups.first))],
-    ['shadows', () => ((w.shadowTurns.next = () => false), () => void delete (w.shadowTurns as Partial<typeof w.shadowTurns>).next)],
+    ['shadows', noShadows],
     ['soft shade', () => skip(w.effects?.shade)],
     ['clouds', () => skip(w.sky)],
     ['trees, grass and people', () => hide([w.forest.group, w.crowd.group, ...w.places.map(({ place }) => place.meadow?.group)])],
@@ -245,6 +292,7 @@ async function run() {
 
   const frame = async (d: number) => {
     const began = performance.now();
+    if (LAND) w.renderer._animation?.nodes?.nodeFrame?.update();
     world.frame(1 / 60, { d, v: 8, cadence: 88, powerFrac: 0.8, target: null, grades: [], guide: [] });
     own.push(performance.now() - began);
     let late = 0;
@@ -282,6 +330,7 @@ async function run() {
       await frame(d);
     }
   };
+  if (LAND) world.setDetail({ ...world.detail, share: 0.77, smooth: true });
   await frame(SPOTS[0].d);
   step('First picture');
   while (!world.ready && performance.now() - since < STALLED_MS) {
