@@ -199,7 +199,7 @@ export class World {
     // the pixels of an iPad or iPhone are too small to need it, and on an iPad it takes about 150 MB
     this.smooth = !low && !isIOS();
     // effects smooth the edges themselves; the page doing it as well would take several times its memory
-    this.renderer = makeRenderer({ canvas, antialias: this.smooth && !effects, powerPreference: 'high-performance', forceWebGL: opts.oldGraphics });
+    this.renderer = makeRenderer({ canvas, antialias: this.smooth && !effects, depth: !effects, powerPreference: 'high-performance', forceWebGL: opts.oldGraphics });
     const withEffects = effects;
     this.detail = detailFor(opts.quality === 'ultra' && !withEffects ? 'high' : opts.quality);
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, this.detail.maxRatio));
