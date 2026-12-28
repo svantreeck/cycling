@@ -56,7 +56,7 @@ export class Glance {
    * are above it, so what stands in the way, being solid down to the ground, hides all it hides from you, and more.
    */
   hides({ min, max }: THREE.Box3, mirrored = false) {
-    const { corner: c, w, h, far } = this;
+    const { corner: c } = this;
     let [x0, x1, y0, y1, near] = [Infinity, -Infinity, Infinity, -Infinity, Infinity];
     for (let i = 0; i < 8; i++) {
       c.set(i & 1 ? max.x : min.x, i & 2 ? max.y : min.y, i & 4 ? max.z : min.z, 1).applyMatrix4(this.view);
@@ -70,6 +70,31 @@ export class Glance {
       y1 = Math.max(y1, y);
       near = Math.min(near, c.w);
     }
+    return this.covers(x0, x1, y0, y1, near, mirrored);
+  }
+
+  /** The same for something small for how far off it is, in a fraction of the time: there are thousands of trees to ask about. It may say no where `hides` says yes. */
+  hidesFar({ min, max }: THREE.Box3, mirrored = false) {
+    const e = this.view.elements;
+    const [x, y, z] = [(min.x + max.x) / 2, (min.y + max.y) / 2, (min.z + max.z) / 2];
+    const [hx, hy, hz] = [max.x - x, max.y - y, max.z - z];
+    // how far its middle is across, up and away, and how much further the rest of it reaches at the most
+    const w = e[3] * x + e[7] * y + e[11] * z + e[15];
+    const dw = Math.abs(e[3]) * hx + Math.abs(e[7]) * hy + Math.abs(e[11]) * hz;
+    const near = w - dw;
+    if (near < 1) return false;
+    const cx = e[0] * x + e[4] * y + e[8] * z + e[12];
+    const dx = Math.abs(e[0]) * hx + Math.abs(e[4]) * hy + Math.abs(e[8]) * hz;
+    const cy = e[1] * x + e[5] * y + e[9] * z + e[13];
+    const dy = Math.abs(e[1]) * hx + Math.abs(e[5]) * hy + Math.abs(e[9]) * hz;
+    const least = (at: number) => at / (at < 0 ? near : w + dw);
+    const most = (at: number) => at / (at > 0 ? near : w + dw);
+    return this.covers(least(cx - dx), most(cx + dx), least(cy - dy), most(cy + dy), near, mirrored);
+  }
+
+  /** Is all that was seen in this part of the picture (-1…1 each way) nearer than that? */
+  private covers(x0: number, x1: number, y0: number, y1: number, near: number, mirrored: boolean) {
+    const { w, h, far } = this;
     const [left, right] = [Math.floor((x0 / 2 + 0.5) * w) - MOVED[0], Math.floor((x1 / 2 + 0.5) * w) + MOVED[0]];
     const [top, bottom] = [Math.floor((0.5 - y1 / 2) * h) - MOVED[1], Math.floor((0.5 - y0 / 2) * h) + MOVED[1]];
     // what lies beyond the picture is beyond the view too, but water shows what's higher up than you see

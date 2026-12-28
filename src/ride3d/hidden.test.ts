@@ -38,6 +38,23 @@ it('shows what can be seen past an edge or through a gap, up or down and to eith
   expect(low.hides(box(0, 20, -200))).toBe(false);
 });
 
+it('tells far-off things quickly, and never hides what a closer look would show', () => {
+  // hills of all heights, with gaps
+  const hills = glance((x, y) => (y > H / 2 - 4 - 3 * Math.sin(x / 5) ? 300 + 40 * (x % 7) : 5000));
+  let [both, only] = [0, 0];
+  for (let i = 0; i < 4000; i++) {
+    const u = (k: number) => ((i * k) % 997) / 997;
+    const b = box((u(131) - 0.5) * 1600, (u(457) - 0.5) * 300, -250 - u(613) * 1500, 10 + u(271) * 40);
+    for (const mirrored of [false, true]) {
+      const slow = hills.hides(b, mirrored);
+      if (hills.hidesFar(b, mirrored)) expect(slow).toBe(true);
+      if (slow) hills.hidesFar(b, mirrored) ? both++ : only++;
+    }
+  }
+  expect(both).toBeGreaterThan(500);
+  expect(only).toBeLessThan(both * 0.15);
+});
+
 it('hides in the water only what it can say something about', () => {
   const wall = glance(() => 50);
   expect(wall.hides(box(0, 0, -200), true)).toBe(true);

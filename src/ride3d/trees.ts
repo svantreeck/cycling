@@ -549,8 +549,8 @@ interface Lot {
   /** what they all fit in */
   ball: THREE.Sphere;
   box: THREE.Box3;
-  /** in how many looks in a row they were all hidden, up to the last one they were in view of, and which that was (hidden.ts) */
-  hidden: { looks: number; judged: number };
+  /** are they all behind something, by which look (hidden.ts), and from which on is it worth finding out again while they're drawn? */
+  hidden: { yes: boolean; judged: number; again: number };
   /** where their shadow ends (shadowEnd), once you've been near */
   shadow?: THREE.Vector3 | null;
   seen: boolean;
@@ -576,6 +576,9 @@ function trunkAt({ kind, x, y, z, h, rot }: TreeSpec, to: THREE.Matrix4) {
   const s = SIZE[kind];
   return to.compose(foot.set(x, y - SUNK_M, z), turned.setFromAxisAngle(UP, rot), size.set(h, (s.base + s.h * 0.45) * h, h));
 }
+
+/** changed places this near each other are sent to the graphics card together, with those between */
+const TOGETHER = 64;
 
 /** Every tree of one shape and version, drawn together. Trees come and go; the gap left is filled by the last one. */
 class Stand {
@@ -624,11 +627,25 @@ class Stand {
     this.crowns.setMatrixAt(slot, crownAt(t, this.m));
     this.trunks?.setMatrixAt(slot, trunkAt(t, this.m));
     this.crowns.setColorAt(slot, t.color);
-    // send the graphics card only what changed
-    for (const a of [...this.meshes.map((m) => m.instanceMatrix), this.crowns.instanceColor!]) {
-      a.addUpdateRange(slot * a.itemSize, a.itemSize);
-      a.needsUpdate = true;
-    }
+    this.changed.push(slot);
+  }
+
+  private changed: number[] = [];
+  /** Send the graphics card what changed, and little else: what lies close together goes at once, as each time costs more than what's in it. */
+  send() {
+    const { changed } = this;
+    if (!changed.length) return;
+    changed.sort((a, b) => a - b);
+    const attributes = [...this.meshes.map((m) => m.instanceMatrix), this.crowns.instanceColor!];
+    let from = changed[0];
+    changed.forEach((slot, i) => {
+      const next = changed[i + 1];
+      if (next - slot <= TOGETHER) return;
+      for (const a of attributes) a.addUpdateRange(from * a.itemSize, (slot + 1 - from) * a.itemSize);
+      from = next;
+    });
+    for (const a of attributes) a.needsUpdate = true;
+    changed.length = 0;
   }
 }
 
@@ -664,12 +681,16 @@ function mostWithin(trees: TreeSpec[], reach: number) {
   }
   return most;
 }
-/** trees that are drawn are left out once they were hidden in this many looks in a row, or some would come and go */
-const HIDDEN_LOOKS = 2;
+/**
+ * Trees that have come into sight stay for at least this many looks, a second or so, and for some up to half as many more:
+ * those on the brink of a hill would come and go all the time, and each time the graphics card has to be told.
+ */
+const STAY_LOOKS = 16;
 
 export class Forest {
   readonly group = new THREE.Group();
   private lots: Lot[];
+  private stands: Stand[] = [];
   private view = new View();
   private seenFrom: { x: number; z: number } | null = null;
   private fullM: number;
@@ -707,14 +728,17 @@ export class Forest {
           speck: new Stand(specks[i], null, mat, mat, room()),
         };
         for (const m of [...shape.full.meshes, ...(shape.between?.meshes ?? [])]) m.castShadow = !low;
-        for (const s of Object.values(shape)) this.group.add(...s.meshes);
+        for (const s of Object.values(shape)) {
+          this.stands.push(s);
+          this.group.add(...s.meshes);
+        }
         return shape;
       });
       mine.forEach((s, i) => trees.push({ ...s, shape: shapes[i % n], stand: null, slot: 0 }));
     }
     this.lots = bySquare(trees, LOT_M).map((mine) => {
       const box = boxRound(mine);
-      return { trees: mine, box, ball: box.getBoundingSphere(new THREE.Sphere()), hidden: { looks: 0, judged: -1 }, seen: false };
+      return { trees: mine, box, ball: box.getBoundingSphere(new THREE.Sphere()), hidden: { yes: false, judged: -1, again: 0 }, seen: false };
     });
     if (low) this.light = undefined;
   }
@@ -751,15 +775,17 @@ export class Forest {
         want?.add(t);
       }
     }
+    for (const stand of this.stands) stand.send();
   }
 
   /** Are they all behind something, in the water too if it's `mirrored`? */
   private hides({ box, hidden, seen }: Lot, { glance, version }: { glance: Glance; version: number }, mirrored: boolean) {
-    if (hidden.judged !== version) {
-      hidden.looks = glance.hides(box, mirrored) ? hidden.looks + 1 : 0;
-      hidden.judged = version;
-    }
-    return hidden.looks >= (seen ? HIDDEN_LOOKS : 1);
+    if (hidden.judged === version || (seen && version < hidden.again)) return hidden.yes;
+    const was = hidden.yes;
+    hidden.judged = version;
+    hidden.yes = glance.hidesFar(box, mirrored);
+    if (was && !hidden.yes) hidden.again = version + STAY_LOOKS + (Math.abs(Math.round(box.min.x)) % (STAY_LOOKS / 2));
+    return hidden.yes;
   }
 
   /** Fewer full trees, when a slow device drops to low graphics. */

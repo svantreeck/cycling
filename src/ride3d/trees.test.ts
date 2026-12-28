@@ -100,26 +100,39 @@ it.each([
   }
 });
 
-it('leaves out trees behind a hill once two looks agree, but not those near enough to cast a shadow, and shows them at once when they no longer are', () => {
+it('leaves out trees behind a hill, but not those near enough to cast a shadow; once in sight they stay a while', () => {
   const f = new Forest(row(400), false);
-  const look = (yes: boolean, version: number) => ({ glance: { hides: () => yes } as unknown as Glance, version });
+  const look = (yes: boolean, version: number) => ({ glance: { hidesFar: () => yes } as unknown as Glance, version });
   const c = camera(0);
   const far = () => all(f).filter((x) => x > FULL_M + 60).length;
   f.update(c, null);
   const before = far();
   expect(before).toBeGreaterThan(300);
   f.update(c, null, Infinity, look(true, 1));
-  f.update(c, null, Infinity, look(true, 1));
-  expect(far()).toBe(before);
-  f.update(c, null, Infinity, look(true, 2));
   expect(far()).toBe(0);
   expect(drawn(f).full.length).toBeGreaterThan(40);
-  f.update(c, null, Infinity, look(false, 3));
+  // shown at once, and not hidden again by every other look
+  f.update(c, null, Infinity, look(false, 2));
   expect(far()).toBe(before);
-  // one look later they'd wait for another, but those that only come into view now needn't show first
-  const g = new Forest(row(400), false);
-  g.update(c, null, Infinity, look(true, 1));
-  expect(all(g).filter((x) => x > FULL_M + 60)).toEqual([]);
+  for (let v = 3; v < 15; v++) f.update(c, null, Infinity, look(v % 2 === 1, v));
+  expect(far()).toBe(before);
+  f.update(c, null, Infinity, look(true, 40));
+  expect(far()).toBe(0);
+});
+
+it('tells the graphics card of many changed trees in few pieces, with all of them in there', () => {
+  const f = new Forest(row(400), false);
+  f.update(camera(0), null);
+  const meshes = f.group.children as THREE.InstancedMesh[];
+  const before = meshes.map((m) => (m.instanceMatrix.clearUpdateRanges(), m.instanceMatrix.array.slice()));
+  f.update(camera(300), null);
+  let pieces = 0;
+  meshes.forEach(({ instanceMatrix: a, count }, i) => {
+    pieces += a.updateRanges.length;
+    for (let k = 0; k < count * 16; k++) if (a.array[k] !== before[i][k]) expect(a.updateRanges.some((r) => k >= r.start && k < r.start + r.count)).toBe(true);
+  });
+  expect(pieces).toBeGreaterThan(0);
+  expect(pieces).toBeLessThanOrEqual(meshes.length * 2);
 });
 
 it('finds trees that come out of the haze as the camera goes on, or as the haze lifts', () => {
