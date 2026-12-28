@@ -259,7 +259,7 @@ export class Meadow {
       grass: new Growth(tuftShape(), sway(new THREE.MeshLambertMaterial()), MOST.grass, BEDS),
       flowers: new Growth(flowerShape(), sway(new THREE.MeshLambertMaterial({ vertexColors: true })), MOST.flowers, BEDS),
       leaves: new Growth(rosette(), small(new THREE.MeshLambertMaterial()), MOST.leaves, LOW_BEDS),
-      pebbles: new Growth(new THREE.IcosahedronGeometry(0.13, 0).scale(1, 0.55, 0.8), small(new THREE.MeshLambertMaterial({ flatShading: true })), MOST.pebbles, LOW_BEDS),
+      pebbles: new Growth(new THREE.IcosahedronGeometry(0.13, 0).scale(1, 0.55, 0.8).deleteAttribute('uv'), small(new THREE.MeshLambertMaterial({ flatShading: true })), MOST.pebbles, LOW_BEDS),
     };
     this.group.add(...KINDS.map((k) => this.growth[k].mesh));
     const n = Math.max(1, Math.floor(lengthM / PIECE_M));

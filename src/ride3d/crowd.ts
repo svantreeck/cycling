@@ -12,6 +12,7 @@ import { endFor, type Ends } from './farParts';
 import { Kit, ROCK } from './kit';
 import { outfit, type Outfit } from './outfits';
 import { extend } from './shaders';
+import { welded } from './slim';
 import { attribute, diffuseColor, positionLocal, select, varying, vec3 } from './tsl';
 import { fineShadow, type Shade } from './sunShadow';
 import { COLORS, type Weebles } from './weeble';
@@ -134,6 +135,7 @@ class Draw {
     colored: boolean,
     private people: { at: Float32Array; colors: Float32Array },
   ) {
+    geometry = welded(geometry, false);
     this.mesh = new THREE.InstancedMesh(geometry, mat, room);
     this.order = new Int32Array(room).fill(-1);
     // they're all over the place: crowd.update() has seen to who's in view

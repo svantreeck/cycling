@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { Kit } from './kit';
-import { packed, slim } from './slim';
+import { packed, slim, welded } from './slim';
 
 const back = (p: Uint8Array) => [0, 1, 2].map((k) => (p[k] / p[3]) ** 2);
 
@@ -30,4 +30,38 @@ it('drops which way faces look only where nothing asks, and what the graphics ca
   expect(plain.geometry.getAttribute('position').array).toHaveLength(0);
   expect(plain.geometry.getAttribute('position').count).toBe(8);
   expect(loose.geometry.getAttribute('position').array.length).toBeGreaterThan(0);
+});
+
+describe('corners that are alike', () => {
+  const drawnFrom = (g: THREE.BufferGeometry) => [...g.toNonIndexed().getAttribute('position').array];
+
+  it('are kept once, with every triangle where it was', () => {
+    const ball = new THREE.IcosahedronGeometry(1, 2).deleteAttribute('uv');
+    const [smooth, faceted] = [welded(ball, false), welded(ball, true)];
+    expect(ball.getAttribute('position').count).toBe(540);
+    expect(faceted.getAttribute('position').count).toBe(92);
+    expect(faceted.hasAttribute('normal')).toBe(false);
+    expect(smooth.hasAttribute('normal')).toBe(true);
+    for (const g of [smooth, faceted]) drawnFrom(g).forEach((x, i) => expect(x).toBeCloseTo(ball.getAttribute('position').array[i], 3));
+  });
+
+  it('are not the same if anything about them differs', () => {
+    const box = new THREE.BoxGeometry(1, 1, 1).toNonIndexed();
+    // each side has a picture of its own, and looks its own way
+    expect(welded(box, true).getAttribute('position').count).toBeGreaterThan(8);
+    const bare = box.clone().deleteAttribute('uv');
+    expect(welded(bare, false).getAttribute('position').count).toBe(24);
+    expect(welded(bare, true).getAttribute('position').count).toBe(8);
+  });
+
+  it('are shared by everything that is drawn from the same shape, and left alone where each of many has something of its own', () => {
+    const ball = new THREE.IcosahedronGeometry(1, 0).deleteAttribute('uv');
+    const mat = new THREE.MeshLambertMaterial({ flatShading: true });
+    const [a, b] = [new THREE.InstancedMesh(ball, mat, 5), new THREE.InstancedMesh(ball, mat, 9)];
+    slim(new THREE.Group().add(a, b));
+    expect(a.geometry).toBe(b.geometry);
+    expect(a.geometry.getAttribute('position').count).toBe(12);
+    const own = new THREE.IcosahedronGeometry(1, 0).setAttribute('hat', new THREE.InstancedBufferAttribute(new Float32Array(9), 3));
+    expect(welded(own, true)).toBe(own);
+  });
 });
