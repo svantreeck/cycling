@@ -9,7 +9,7 @@ import { rng } from './kit';
 import { bareness, flowerShare, grassHeight, grassShare, snowiness } from './looks';
 import { extend } from './shaders';
 import { abs, attribute, cameraPosition, diffuseColor, distance, fwidth, max, mix, paint, positionWorld, select, sin, smoothstep, varying, type Val } from './tsl';
-import { clockNode, type Clock } from './water';
+import { bedAt, clockNode, type Clock } from './water';
 import type { Wind } from './wind';
 
 /**
@@ -43,14 +43,16 @@ export function shoreline<M extends THREE.Material>(mat: M, clock: Clock): M {
       const shade = varying(attribute('color', 'vec4')).setInterpolation('flat');
       const green = shade.g.mul(shade.g).div(shade.a.mul(shade.a));
       const sand = select(above.lessThan(-0.3), paint('#77754f'), paint('#cdbd8e')).mul(green.mul(0.5).add(0.86));
-      diffuseColor.rgb.assign(select(above.lessThan(0.34).and(onBeach.not()), sand, diffuseColor.rgb));
+      // the grass grows further down to it in some places than in others
+      const uneven = cover(positionWorld.xz.div(7.3)).a.sub(0.5).mul(0.2);
+      diffuseColor.rgb.assign(select(above.add(uneven).lessThan(0.34).and(onBeach.not()), sand, diffuseColor.rgb));
       // it comes in here while it goes out a little further on
       const broad = cover(positionWorld.xz.div(60)).a;
       const up = mix(LAPS_M[0], LAPS_M[1], sin(time.mul(0.85).add(broad.mul(22))).mul(0.5).add(0.5)).toVar();
       const thin = max(fwidth(above), 0.004).toVar();
-      // the shore is dark where it's wet, and under what has just run up it
+      // the shore is dark where it's still wet, and what has just run up it is as clear as the water it came from
       diffuseColor.rgb.mulAssign(smoothstep(0.02, 0.14, above.sub(up)).oneMinus().mul(0.3).oneMinus());
-      diffuseColor.rgb.assign(mix(diffuseColor.rgb, paint('#4f93a6'), smoothstep(0, thin.add(0.01), up.sub(above)).mul(0.7)));
+      diffuseColor.rgb.assign(mix(diffuseColor.rgb, bedAt(positionWorld.xz), smoothstep(0, thin.add(0.01), up.sub(above))));
       const line = (at: Val, tall: number) => smoothstep(tall, thin.add(tall), abs(above.sub(at))).oneMinus();
       // what the last one left behind comes apart a little further out
       const lace = cover(positionWorld.xz.div(2.3)).g.mul(0.6).add(broad.mul(0.4)).toVar();

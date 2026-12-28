@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { mirrorCamera, narrow, pixelsOf } from './reflections';
+import { lakeSurface } from './water';
 import { surfaceOf, waterView } from './waterView';
 
 const sheet = (x0: number, x1: number, z0: number, z1: number, y = 0) => {
@@ -34,6 +35,22 @@ it('passes over water behind the camera, or at another height than the mirror', 
   const { view } = looking();
   expect(waterView([sheet(-50, 50, -500, -20)], view, 0, 5)).toBeNull();
   expect(waterView([sheet(-50, 50, 100, 200, 7)], view, 0, 5)).toBeNull();
+});
+
+it("goes by a lake's outline, which has far fewer points and shows in the same place", () => {
+  const { view } = looking();
+  // ahead, beside the view and reaching into it, and all round
+  for (const [x, z] of [[0, 150], [90, 120], [10, 20]]) {
+    const lake = lakeSurface({ x, z, r: 60, level: 0 }, () => 1, new THREE.Material(), false);
+    const outline = surfaceOf(lake);
+    lake.userData.outline = undefined;
+    const all = surfaceOf(lake);
+    const points = (s: typeof all) => s.reduce((n, { at }) => n + at.length / 3, 0);
+    expect(points(outline)).toBeLessThan(points(all) / 4);
+    const [a, b] = [outline, all].map((s) => waterView([s], view, 0, 5)!);
+    expect(a.min.distanceTo(b.min)).toBeLessThan(1e-5);
+    expect(a.max.distanceTo(b.max)).toBeLessThan(1e-5);
+  }
 });
 
 it('puts everything in the same pixels as when it draws the whole picture', () => {

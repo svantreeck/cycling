@@ -7,12 +7,12 @@ import type { RoadBridges } from '../roadBridges';
 import { sliding } from '../shaders';
 import { Sweep } from '../sweep';
 import { shared } from '../tsl';
-import { lakeSurface, waterMaterial, waterSurface } from '../water';
+import { deepBy, lakeSurface, waterMaterial, waterSurface } from '../water';
 import { FALLS_HALF_M } from './land';
 import type { Stage } from '../stage';
 
-/** the lake's water is drawn this far past its edge, into the bank (m) */
-const UNDER_BANK_M = 6;
+/** the lake's water is drawn in rings, so far out from its edge: the first under the bank, then in over its shallows (m) */
+const RINGS_M = [6, 0, -2.5, -6, -11, -18];
 /** the falls' front, from the lip: how far right of the road, and how far down of the whole drop */
 export const FRONT = [
   [10.5, 0],
@@ -25,54 +25,67 @@ export const FRONT = [
 ];
 /** a strip of it stands out from its neighbors by up to this (m) */
 const RAGGED_M = 1.2;
+/** cliffs go on down under the water, this much deeper than other shores (m) */
+const SHEER_M = 2.5;
 /** how fast the streaks run down it (of their picture's height, a second) */
 const FALLING = 0.42;
 const ROCKS = ['#8b8377', '#7b746a', '#9a9184', '#6d675f'];
 
 export function buildWater(stage: Stage, bridges: RoadBridges) {
-  const { lake, route, terrain, dusk, low, reflections } = stage.o;
+  const { lake, route, terrain, ground, dusk, low, reflections } = stage.o;
   const { clock } = stage;
-  const still = waterMaterial({ speed: 0.25, dusk, clock, color: dusk ? undefined : '#2c93b4', reflections });
+  const still = waterMaterial({ dusk, clock, color: dusk ? undefined : '#2c93b4', reflections });
   const shore = lake.shoreline;
   const n = shore.length;
-  // the lake, and a ring round it reaching a little way under the bank
-  const pos = shore.flatMap(([x, z]) => [x, lake.level, z]);
-  const flow = shore.flatMap(([x, z]) => [x, z, 0.75]);
-  const round = THREE.ShapeUtils.isClockWise(shore.map(([x, z]) => new THREE.Vector2(x, z))) ? -1 : 1;
-  shore.forEach((_, i) => {
-    const [[ax, az], [bx, bz]] = [shore[(i + n - 1) % n], shore[(i + 1) % n]];
-    const m = (round * UNDER_BANK_M) / (Math.hypot(bx - ax, bz - az) || 1);
-    const [x, z] = [shore[i][0] + (bz - az) * m, shore[i][1] - (bx - ax) * m];
-    pos.push(x, lake.level, z);
-    flow.push(x, z, 1);
-  });
-  const faces = THREE.ShapeUtils.triangulateShape(shore.map(([x, z]) => new THREE.Vector2(x, z)), []);
-  for (let i = 0; i < n; i++) {
-    const j = (i + 1) % n;
-    faces.push([i, j, n + i], [j, n + j, n + i]);
-  }
+  const flat = (points: number[][]) => points.map(([x, z]) => new THREE.Vector2(x, z));
+  const round = THREE.ShapeUtils.isClockWise(flat(shore)) ? -1 : 1;
+  const rings = RINGS_M.map((out) =>
+    shore.map(([x, z], i) => {
+      const [[ax, az], [bx, bz]] = [shore[(i + n - 1) % n], shore[(i + 1) % n]];
+      const long = round * (Math.hypot(bx - ax, bz - az) || 1);
+      const [nx, nz] = [(bz - az) / long, (ax - bx) / long];
+      // not so far in where the lake is narrow
+      let m = out;
+      while (m < -0.4 && lake.edge(x + nx * m, z + nz * m) > m * 0.7) m *= 0.75;
+      return [x + nx * m, z + nz * m];
+    }),
+  );
+  const pos = rings.flat().flatMap(([x, z]) => [x, lake.level, z]);
+  const last = (rings.length - 1) * n;
+  const faces = THREE.ShapeUtils.triangulateShape(flat(rings.at(-1)!), []).map((f) => f.map((i) => last + i));
+  for (let k = 0; k < last; k += n)
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n;
+      faces.push([k + i, k + j, k + n + i], [k + j, k + n + j, k + n + i]);
+    }
   // face up, whichever way round each came out
   const up = faces.flatMap(([a, b, c]) => {
     const at = (k: number) => [pos[k * 3], pos[k * 3 + 2]];
     const [[ax, az], [bx, bz], [cx, cz]] = [at(a), at(b), at(c)];
     return (bz - az) * (cx - ax) - (bx - ax) * (cz - az) > 0 ? [a, b, c] : [a, c, b];
   });
-  stage.group.add(waterSurface(pos, flow, up, still, !low));
+  const outline = THREE.ShapeUtils.triangulateShape(flat(rings[0]), []).flat();
+  stage.group.add(waterSurface({ pos, idx: up, outline, deep: (x, z) => lake.level - ground(x, z) + (lake.isCliff(x, z) ? SHEER_M : 0) }, still, !low));
 
   // the river, from under the bridge upstream
   const p = routeAt(route, lake.fallsD);
+  const at = (along: number, t: number) => [p.x + p.dx * along + p.dz * t, p.z + p.dz * along - p.dx * t];
   const [rp, rf, ri]: number[][] = [[], [], []];
   const ROWS = Math.round((90 * lake.riverM) / 850);
   const ACROSS = [-1.3, -0.5, 0.5, 1.3];
   for (let i = 0; i <= ROWS; i++) {
     const t = -FRONT[0][0] - 0.5 + (i / ROWS) * lake.riverM;
+    const [[ax, az], [bx, bz]] = [t + 1, t - 1].map((up) => at(lake.riverBend(up), up));
+    const long = Math.hypot(bx - ax, bz - az);
     for (const u of ACROSS) {
-      // narrowing to the width of the falls at the lip, and paler there, where it starts to break up
-      const lip = i === 0;
-      const wide = lip ? 1 : i === 1 ? 1.1 : ACROSS[3];
-      const along = lake.riverBend(t) + Math.max(-wide, Math.min(wide, u)) * FALLS_HALF_M;
-      rp.push(p.x + p.dx * along + p.dz * t, lake.riverHeight(t), p.z + p.dz * along - p.dx * t);
-      rf.push(-t, along, lip ? 1 : Math.min(1, Math.abs(u)));
+      // narrowing to the width of the falls at the lip
+      const wide = i === 0 ? 1 : i === 1 ? 1.1 : ACROSS[3];
+      const off = Math.max(-wide, Math.min(wide, u)) * FALLS_HALF_M;
+      const [x, z] = at(lake.riverBend(t) + off, t);
+      // a touch above the water of the lake it comes from
+      rp.push(x, lake.riverHeight(t) + 0.03, z);
+      // it comes toward the road, so along that is to its left
+      rf.push(-t, -off, (bx - ax) / long, (bz - az) / long);
     }
     if (!i) continue;
     for (let j = 0; j < ACROSS.length - 1; j++) {
@@ -80,8 +93,14 @@ export function buildWater(stage: Stage, bridges: RoadBridges) {
       ri.push(a - 4, a - 3, a, a - 3, a + 1, a);
     }
   }
-  stage.group.add(waterSurface(rp, rf, ri, waterMaterial({ speed: 1.5, dusk, clock, reflections }), !low));
-  if (lake.tarn) stage.group.add(lakeSurface(lake.tarn, still, !low));
+  const deep = (x: number, z: number) => {
+    const { up, along } = lake.atFalls(x, z);
+    // at the lip it's the lake that's nearer
+    return deepBy(up < 0 ? Math.abs(along) - FALLS_HALF_M : (lake.water(x, z)?.edge ?? 0));
+  };
+  stage.group.add(waterSurface({ pos: rp, flow: rf, idx: ri, deep }, waterMaterial({ speed: 1.5, dusk, clock, reflections }), !low));
+  // of the same color as its river
+  if (lake.tarn) stage.group.add(lakeSurface(lake.tarn, deep, waterMaterial({ dusk, clock, reflections }), !low));
   stage.group.add(bridges.build({ span: terrain.bridges[0], over: lake.fallsD, kind: 'stone', waterY: lake.riverY }));
 }
 

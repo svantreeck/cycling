@@ -27,6 +27,20 @@ export interface Crossing {
   waterY: number;
 }
 
+/** Where a bridge's piers stand along the road, from one end to the other. */
+function rowsOf({ span: [a, b], over, kind }: Crossing) {
+  // on to firm ground at both ends
+  const [from, to] = [a - 6, b + 6];
+  // an odd number of arches, so that one spans the middle of the river
+  const side = Math.max(over - from, to - over);
+  const [start, end, n] = kind === 'stone' ? [over - side, over + side, Math.max(1, Math.round(side / 11.5 - 0.5)) * 2 + 1] : [from, to, Math.round((to - from) / 6.5)];
+  return Array.from({ length: n + 1 }, (_, i) => start + ((end - start) * i) / n);
+}
+/** how far right of the middle of the road a timber bridge's piles stand (m) */
+const PILES = [-3.5, 0, 3.5];
+/** What the water has to go round: where along the road, how far right of its middle, and how wide to each side (m). A pier of stone counts as a few. */
+export const piersOf = (c: Crossing) => rowsOf(c).flatMap((d) => (c.kind === 'stone' ? [-5, -2.5, 0, 2.5, 5].map((l) => ({ d, l, wide: 1.2 })) : PILES.map((l) => ({ d, l, wide: 0.45 }))));
+
 export class RoadBridges {
   private masonry = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide });
   /** its faces are seen from both sides, so their shadows are cast from a little further back, or they'd speckle themselves */
@@ -34,12 +48,11 @@ export class RoadBridges {
   /** `ground` is the height of the ground as drawn */
   constructor(private o: { route: Route; low: boolean; ground: (x: number, z: number) => number }) {}
 
-  build({ span: [a, b], over, kind, waterY }: Crossing): THREE.Mesh {
+  build(crossing: Crossing): THREE.Mesh {
     const t = new Sweep({ at: (d) => routeAt(this.o.route, d) });
-    // on to firm ground at both ends
-    const ends: [number, number] = [a - 6, b + 6];
-    if (kind === 'stone') this.stoneBridge(t, ends, over, waterY);
-    else this.timberBridge(t, ends, kind === 'red');
+    const [rows, { kind, waterY }] = [rowsOf(crossing), crossing];
+    if (kind === 'stone') this.stoneBridge(t, rows, waterY);
+    else this.timberBridge(t, rows, kind === 'red');
     const m = t.build(this.masonry)!;
     m.traverse((x) => {
       x.castShadow = x.receiveShadow = !this.o.low;
@@ -64,19 +77,16 @@ export class RoadBridges {
     t.face(t.point(d - half, l - wide, hi), t.point(d + half, l - wide, hi), t.point(d - half, l + wide, hi), t.point(d + half, l + wide, hi), color);
   }
 
-  /** Low stone arches from bank to bank, an odd number so that one spans the middle of the river. */
-  private stoneBridge(t: Sweep, [from, to]: [number, number], over: number, water: number) {
+  /** Low stone arches from bank to bank. */
+  private stoneBridge(t: Sweep, rows: number[], water: number) {
     const W = 4.15;
     const PIER = 1.7;
     const CROWN = 0.95;
-    const side = Math.max(over - from, to - over);
-    const n = Math.max(1, Math.round((side / 11.5 - 0.5))) * 2 + 1;
-    const len = (side * 2) / n;
-    const start = over - side;
+    const [n, start, end] = [rows.length - 1, rows[0], rows.at(-1)!];
     for (let i = 0; i < n; i++) {
-      const [a, b] = [start + i * len, start + (i + 1) * len];
+      const [a, b] = [rows[i], rows[i + 1]];
       const mid = (a + b) / 2;
-      const r = len / 2 - PIER / 2;
+      const r = (b - a) / 2 - PIER / 2;
       // half an ellipse: as tall as there's room for
       const rise = Math.min(r, Math.max(1.2, this.roadY(mid) - CROWN - water - 0.7));
       const N = 14;
@@ -96,8 +106,7 @@ export class RoadBridges {
         t.face(t.point(s0, -W, y0), t.point(s1, -W, y1), t.point(s0, W, y0), t.point(s1, W, y1), STONE_DARK);
       }
     }
-    for (let i = 0; i <= n; i++) {
-      const d = start + i * len;
+    for (const [i, d] of rows.entries()) {
       const foot = Math.min(this.groundAt(d, -W), this.groundAt(d, 0), this.groundAt(d, W)) - 1.5;
       this.block(t, d, 0, PIER / 2, W, foot, this.roadY(d) - 0.05, STONE_PIER);
       if (i === 0 || i === n) continue;
@@ -113,7 +122,6 @@ export class RoadBridges {
       }
     }
     // the parapets, on a string course, with a coping and a pillar at each end
-    const end = start + n * len;
     for (const g of [-1, 1]) {
       const at = (l: number) => g * l;
       t.carry(start, end, [[at(3.4), 0.02], [at(3.72), 0.02]], [STONE_DARK]);
@@ -130,10 +138,9 @@ export class RoadBridges {
   }
 
   /** A low timber bridge on rows of piles, with a railing each side. */
-  private timberBridge(t: Sweep, [from, to]: [number, number], red: boolean) {
+  private timberBridge(t: Sweep, rows: number[], red: boolean) {
     const [WOOD, WOOD_DARK] = red ? [LACQUER, LACQUER_DARK] : [PLAIN, PLAIN_DARK];
-    const n = Math.round((to - from) / 6.5);
-    const len = (to - from) / n;
+    const [n, from, to] = [rows.length - 1, rows[0], rows.at(-1)!];
     // beams under the edges of the road, and a boarded curb
     for (const g of [-1, 1]) {
       const at = (l: number) => g * l;
@@ -142,12 +149,11 @@ export class RoadBridges {
       t.carry(from, to, [[at(4.15), 0.02], [at(4.15), -0.14]], [WOOD_DARK]);
     }
     t.carry(from, to, [[-3.6, -0.3], [3.6, -0.3]], [WOOD_DARK]);
-    for (let i = 0; i <= n; i++) {
-      const d = from + i * len;
+    for (const [i, d] of rows.entries()) {
       const y = this.roadY(d);
-      const feet = [-3.5, 0, 3.5].map((l) => this.groundAt(d, l) - 1);
+      const feet = PILES.map((l) => this.groundAt(d, l) - 1);
       t.beam(t.point(d, -4.3, y - 0.98), t.point(d, 4.3, y - 0.98), 0.42, WOOD[1]);
-      [-3.5, 0, 3.5].forEach((l, k) => t.beam(t.point(d, l * 1.04, feet[k]), t.point(d, l, y - 0.8), 0.44, WOOD[(i + k) % 3]));
+      PILES.forEach((l, k) => t.beam(t.point(d, l * 1.04, feet[k]), t.point(d, l, y - 0.8), 0.44, WOOD[(i + k) % 3]));
       // crossed braces where there's height for them
       if (y - Math.max(...feet) > 3) {
         t.beam(t.point(d + 0.25, -3.5, y - 1.2), t.point(d + 0.25, 0, y - 2.7), 0.2, WOOD[2]);
@@ -161,7 +167,7 @@ export class RoadBridges {
     }
     for (let i = 0; i < n; i++)
       for (const g of [-1, 1]) {
-        const [a, b] = [from + i * len, from + (i + 1) * len];
+        const [a, b] = [rows[i], rows[i + 1]];
         const mid = (a + b) / 2;
         const p = (d: number, up: number) => t.point(d, g * 4.02, this.roadY(d) + up);
         t.beam(p(mid, -0.4), p(mid, 1.0), 0.16, WOOD[1]);

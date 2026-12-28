@@ -35,10 +35,12 @@ export function buildGorge(stage: EmberStage, bridges: RoadBridges): (time: numb
     const n = Math.round((b - a) / 4);
     for (let i = 0; i <= n; i++) {
       const up = a + ((b - a) * i) / n;
+      const down = at(up - 1, 0, 0).sub(at(up + 1, 0, 0)).normalize();
       for (const u of [-1.25, -0.45, 0.45, 1.25]) {
         const p = at(up, u * STREAM_HALF_M, ember.streamBed(up) + DEEP_M);
         pos.push(p.x, p.y, p.z);
-        flow.push(-up, u * STREAM_HALF_M, Math.abs(u) > 1 ? 1 : 0.35);
+        // `at` counts across to its left
+        flow.push(-up, -u * STREAM_HALF_M, down.x, down.z);
       }
       if (!i) continue;
       for (let j = 0; j < 3; j++) {
@@ -46,7 +48,7 @@ export function buildGorge(stage: EmberStage, bridges: RoadBridges): (time: numb
         idx.push(q - 4, q - 3, q, q - 3, q + 1, q);
       }
     }
-    stage.group.add(waterSurface(pos, flow, idx, water, !low));
+    stage.group.add(waterSurface({ pos, flow, idx, deep: (x, z) => ember.streamBed(ember.atGorge(x, z).up) + DEEP_M - ground(x, z) }, water, !low));
   }
 
   // the fall, in strips that stand out by turns, and its rock face

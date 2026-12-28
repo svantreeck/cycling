@@ -1,7 +1,9 @@
 import { getRoute } from '../game/routes';
+import { tripRoute } from '../game/world/trip';
 import { planLandmarks } from './landmarkPlan';
 import { riverFor } from './river';
 import * as THREE from 'three/webgpu';
+import { RIFFLES_S } from './riverScene';
 import { onRiverside, planRiverside, RiversideScene } from './riverside';
 import { across } from './sidePath';
 import { Terrain } from './terrain';
@@ -34,6 +36,16 @@ it('is all on the bank across from the road, away from the bridges, the lakes an
     }
     expect(Math.min(p.s, river.lengthM - p.s), what).toBeGreaterThan(150);
   }
+});
+
+it('leaves the rapids clear, and they keep away from the bridges', () => {
+  // on the way round the world as well, where the river takes other turns
+  for (const r of [river, riverFor(tripRoute({ start: 'valley', switched: [] }))!])
+    for (const s of RIFFLES_S) {
+      for (const p of planRiverside(r)) expect(Math.abs(p.s - s) - p.half, `${p.kind} at ${p.s}, rapids at ${s}`).toBeGreaterThan(20);
+      const { x, z } = r.at(s);
+      expect(r.bridgeDist(x, z), `rapids at ${s}`).toBeGreaterThan(40);
+    }
 });
 
 it('stands at the water, with firm ground behind it', () => {

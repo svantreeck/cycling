@@ -1,9 +1,11 @@
 /**
  * Willow Valley's river as you see it, along the course river.ts lays out: the moving water (water.ts) and its two
- * lakes, the bridges that carry the road over it (roadBridges.ts), and the willows, reeds and ducks along its banks.
+ * lakes, white where it runs over boulders and round the piers of the bridges (roadBridges.ts), and the willows, reeds and
+ * ducks along its banks.
  */
 import * as THREE from 'three/webgpu';
 import { routeAt, type Route } from '../game/routes';
+import { FoamMap } from './foam';
 import { boughs } from './foliage';
 import { BLOB, BOX, CONE4, CYL8, Kit, LEAFY, pick, rng } from './kit';
 import { rowingBoat } from './lake/boats';
@@ -11,12 +13,12 @@ import { blocked, type Placed } from './landmarkPlan';
 import type { Lake, River } from './river';
 import type { Reflections } from './reflections';
 import { onRiverside, RiversideScene, type Riverside } from './riverside';
-import { RoadBridges } from './roadBridges';
+import { piersOf, RoadBridges, type Crossing } from './roadBridges';
 import { boulder } from './rocks';
 import { moves } from './scenery';
 import type { Terrain } from './terrain';
 import { face, fitted } from './walls';
-import { lakeSurface, waterMaterial, waterSurface } from './water';
+import { deepBy, lakeSurface, waterMaterial, waterSurface } from './water';
 
 /** things along the banks are drawn in lengths of about this (m), so the graphics card can skip those out of view */
 const PIECE_M = 480;
@@ -25,8 +27,16 @@ const UNDER_BANK_M = 5;
 /** no willow on the road's side of the river within this distance along it of a boat, the mill or someone fishing (m) */
 const IN_VIEW_M = 110;
 
+/** it's nowhere wider than this to either side of its middle (m) */
+const WIDEST_M = 16;
+/** where it runs over a bar of boulders, by the distance along it: clear of the boats and the people fishing (m) */
+export const RIFFLES_S = [527, 824, 1086, 1372, 1903, 2283, 3022, 3571, 4034];
+
 const WOOD = ['#7a5a40', '#86654a', '#6e5039'];
 const WOOD_DARK = '#4d3828';
+const STONES = ['#8f8a80', '#a39d90', '#7d786f'].map((h) => new THREE.Color(h));
+
+const placed = (x: number, y: number, z: number, turn: [number, number, number], size: [number, number, number]) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(...turn)), new THREE.Vector3(...size));
 
 export interface RiverSceneOpts {
   route: Route;
@@ -45,15 +55,21 @@ export interface RiverSceneOpts {
 export class RiverScene {
   readonly group = new THREE.Group();
   private clock = { value: 0 };
+  private foam: FoamMap;
   private solid = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
   private bridges: RoadBridges;
   private life: RiversideScene;
   private ducks?: { mesh: THREE.InstancedMesh; at: { lake: Lake; r: number; a: number; turn: number; bob: number }[] };
 
   constructor(private o: RiverSceneOpts) {
+    this.foam = new FoamMap(o.river.lengthM, WIDEST_M);
     this.buildWater();
     this.bridges = new RoadBridges(o);
-    o.river.crossings.forEach((c, i) => this.group.add((c.on ? new RoadBridges({ ...o, route: c.on }) : this.bridges).build({ span: o.terrain.overRiver[i], over: c.d, kind: c.kind, waterY: o.river.at(c.s).y })));
+    o.river.crossings.forEach((c, i) => {
+      const bridge: Crossing = { span: o.terrain.overRiver[i], over: c.d, kind: c.kind, waterY: o.river.at(c.s).y };
+      this.group.add((c.on ? new RoadBridges({ ...o, route: c.on }) : this.bridges).build(bridge));
+      this.wash(bridge, c.on ?? o.route);
+    });
     this.buildWillows();
     this.buildReeds();
     this.buildStones();
@@ -67,8 +83,8 @@ export class RiverScene {
 
   private buildWater() {
     const { river, low, dusk, reflections } = this.o;
-    const add = (pos: number[], flow: number[], idx: number[], mat: THREE.Material) => this.group.add(waterSurface(pos, flow, idx, mat, !low));
-    const stream = waterMaterial({ speed: 1.5, dusk, clock: this.clock, reflections });
+    const deep = (x: number, z: number) => deepBy(river.water(x, z)?.edge ?? 0);
+    const stream = waterMaterial({ speed: 1.5, dusk, clock: this.clock, reflections, foam: this.foam });
     const STEP = 6;
     // from a little way into one lake to a little way into the other, if that's its own
     const [from, to] = [river.lakes[0].r * 0.8, river.lengthM - (river.lakes[1]?.r ?? 0) * 0.8];
@@ -84,7 +100,7 @@ export class RiverScene {
         // a touch above the lakes' own water, which it runs into
         for (const u of [-1 - UNDER_BANK_M / half, -1, -0.5, 0.5, 1, 1 + UNDER_BANK_M / half]) {
           pos.push(p.x - p.dz * u * half, p.y + 0.03, p.z + p.dx * u * half);
-          flow.push(s, u * half, Math.min(1, Math.abs(u)));
+          flow.push(s, u * half, p.dx, p.dz);
         }
         if (!i) continue;
         for (let j = 0; j < 5; j++) {
@@ -92,10 +108,24 @@ export class RiverScene {
           idx.push(a - 6, a - 5, a, a - 5, a + 1, a);
         }
       }
-      add(pos, flow, idx, stream);
+      this.group.add(waterSurface({ pos, flow, idx, deep }, stream, !low));
     }
-    const still = waterMaterial({ speed: 0.25, dusk, clock: this.clock, reflections });
-    for (const l of river.lakes) this.group.add(lakeSurface(l, still, !low));
+    const still = waterMaterial({ dusk, clock: this.clock, reflections });
+    for (const l of river.lakes) this.group.add(lakeSurface(l, deep, still, !low));
+  }
+
+  /** The water parts round the piers of a bridge. */
+  private wash(bridge: Crossing, road: Route) {
+    const { river } = this.o;
+    for (const { d, l, wide } of piersOf(bridge)) {
+      const p = routeAt(road, d);
+      const [x, z] = [p.x - p.dz * l, p.z + p.dx * l];
+      const near = river.nearest(x, z);
+      if (!near) continue;
+      const q = river.at(near.s);
+      const y = (x - q.x) * -q.dz + (z - q.z) * q.dx;
+      if (Math.abs(y) < river.half(near.s)) this.foam.stone(near.s, y, wide, wide * 11);
+    }
   }
 
   // ------------------------------------------------------------ along the banks
@@ -204,8 +234,7 @@ export class RiverScene {
     const { river, low } = this.o;
     const k = new Kit();
     boulder(k, '#ffffff', { sy: 0.7 });
-    const at: { s: number; m: THREE.Matrix4; c: THREE.Color }[] = [];
-    const tones = ['#8f8a80', '#a39d90', '#7d786f'].map((h) => new THREE.Color(h));
+    const at = this.riffles();
     for (let i = 0; i < (low ? 90 : 220); i++) {
       const s = rand() * river.lengthM;
       const p = river.at(s);
@@ -213,9 +242,30 @@ export class RiverScene {
       const size = 0.4 + rand() ** 2 * 1.7;
       const [x, z] = [p.x - p.dz * l, p.z + p.dx * l];
       if (onRiverside(river, this.o.riverside, x, z, 0)) continue;
-      at.push({ s, m: new THREE.Matrix4().compose(new THREE.Vector3(x, this.o.ground(x, z) + size * 0.12, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, rand() * 6, (rand() - 0.5) * 0.5)), new THREE.Vector3(size, size, size * (0.7 + rand() * 0.5))), c: pick(rand, tones) });
+      at.push({ s, m: placed(x, this.o.ground(x, z) + size * 0.12, z, [0, rand() * 6, (rand() - 0.5) * 0.5], [size, size, size * (0.7 + rand() * 0.5)]), c: pick(rand, STONES) });
+      if (Math.abs(l) < river.half(s) + 0.2) this.foam.stone(s, l, size * 0.55, size * 4.4);
     }
     this.plant(k, at);
+  }
+
+  /** Boulders in a slanting line from bank to bank, with the water white round them and for a way down from there. */
+  private riffles() {
+    const rand = rng(263);
+    const { river } = this.o;
+    return RIFFLES_S.flatMap((mid) => {
+      const half = river.half(mid);
+      const slant = rand() < 0.5 ? -0.45 : 0.45;
+      const at: { s: number; m: THREE.Matrix4; c: THREE.Color }[] = [];
+      for (let l = 1 - half; l < half - 0.5; l += 1.5 + rand() * 1.6) {
+        const s = mid + slant * l + (rand() - 0.5) * 6;
+        const p = river.at(s);
+        const size = 0.8 + rand() ** 1.6 * 1.5;
+        at.push({ s, m: placed(p.x - p.dz * l, p.y - size * (0.08 + rand() * 0.2), p.z + p.dx * l, [(rand() - 0.5) * 0.4, rand() * 6, (rand() - 0.5) * 0.4], [size * 1.2, size * 0.9, size]), c: pick(rand, STONES) });
+        this.foam.stone(s, l, size * 0.75, 7 + size * 7);
+      }
+      for (let i = 0; i < 26; i++) this.foam.streak(mid + 4 + rand() * 26, (rand() - 0.5) * 2 * (half - 1.5), 5 + rand() * 12, 0.35 + rand() * 0.6, 0.45);
+      return at;
+    });
   }
 
   /** On each lake: lily pads, and a jetty on the side the road is, with a rowing boat tied to it. */
@@ -296,6 +346,7 @@ export class RiverScene {
 
   dispose() {
     this.bridges.dispose();
+    this.foam.map.dispose();
   }
 }
 

@@ -2,18 +2,16 @@
 import * as THREE from 'three/webgpu';
 import { Kit, rng } from '../kit';
 import type { RoadBridges } from '../roadBridges';
-import { waterMaterial, waterSurface } from '../water';
+import { deepBy, waterMaterial, waterSurface } from '../water';
 import type { JadeStage } from './stage';
 
 /** the surface is drawn in squares this wide, and this far past its edge, into the bank (m) */
 const CELL_M = 6;
 const UNDER_BANK_M = 5;
-/** from its edge to where it's as deep as it gets (m) */
-const SHALLOWS_M = 9;
 
 export function buildWater(stage: JadeStage, bridges: RoadBridges) {
   const { jade, terrain, dusk, low, reflections } = stage.o;
-  const [pos, flow, idx]: number[][] = [[], [], []];
+  const [pos, idx]: number[][] = [[], []];
   const corners = new Map<string, number>();
   const corner = (i: number, j: number) => {
     const key = `${i},${j}`;
@@ -23,7 +21,6 @@ export function buildWater(stage: JadeStage, bridges: RoadBridges) {
       n = pos.length / 3;
       corners.set(key, n);
       pos.push(x, jade.level, z);
-      flow.push(x, z, Math.min(1, Math.max(0, 1 + (jade.water(x, z)?.edge ?? 0) / SHALLOWS_M)));
     }
     return n;
   };
@@ -36,8 +33,8 @@ export function buildWater(stage: JadeStage, bridges: RoadBridges) {
       const [a, b, c, d] = [corner(i, j), corner(i + 1, j), corner(i, j + 1), corner(i + 1, j + 1)];
       idx.push(a, c, b, b, c, d);
     }
-  const mat = waterMaterial({ speed: 0.25, dusk, clock: stage.clock, color: dusk ? '#4f7480' : '#4a9d9c', reflections });
-  stage.group.add(waterSurface(pos, flow, idx, mat, !low));
+  const mat = waterMaterial({ dusk, clock: stage.clock, color: dusk ? '#4f7480' : '#4a9d9c', reflections });
+  stage.group.add(waterSurface({ pos, idx, deep: (x, z) => deepBy(jade.water(x, z)?.edge ?? 0) }, mat, !low));
 
   const p = jade.beside(jade.bridgeD, 0);
   const span = terrain.bridges.find(([a, b]) => a < jade.bridgeD && b > jade.bridgeD) ?? [jade.bridgeD - 20, jade.bridgeD + 20];

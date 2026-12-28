@@ -729,6 +729,11 @@ export interface TerrainGrid {
 
 /** how many smaller cells a side a fine cell is split into */
 export const FINE = 4;
+/**
+ * Is a smaller cell split from (i, j) to (i+1, j+1), and not the other way like all else? Along whichever is closer to
+ * level: or a shore that runs across the cells would come out in teeth.
+ */
+export const splitAcross = (h00: number, h10: number, h01: number, h11: number) => Math.abs(h00 - h11) < Math.abs(h10 - h01);
 
 export const terrainGrid = (t: Terrain, step: number) => finish(gridInSteps(t, step));
 
@@ -769,7 +774,7 @@ export function* gridInSteps(t: Terrain, step: number): Steps<TerrainGrid> {
 
 /**
  * Height of the drawn mesh at a point: each grid cell is two triangles split along the diagonal from (i+1, j) to
- * (i, j+1), matching the index order in world.ts.
+ * (i, j+1), matching the index order in world.ts, but for some of the smaller ones (`splitAcross`).
  */
 export function gridHeightAt(g: TerrainGrid, x: number, z: number, cell?: number): number {
   const fx = (x - g.minX) / g.step;
@@ -785,6 +790,7 @@ export function gridHeightAt(g: TerrainGrid, x: number, z: number, cell?: number
     const [a, b] = [u, w].map((k) => Math.min(FINE - 1, Math.max(0, Math.floor(k * FINE))));
     h = (ii, jj) => fine[(b + jj) * (FINE + 1) + a + ii];
     [u, w] = [u * FINE - a, w * FINE - b];
+    if (splitAcross(h(0, 0), h(1, 0), h(0, 1), h(1, 1))) return h(0, 0) + (w > u ? (h(0, 1) - h(0, 0)) * w + (h(1, 1) - h(0, 1)) * u : (h(1, 0) - h(0, 0)) * u + (h(1, 1) - h(1, 0)) * w);
   }
   if (u + w <= 1) return h(0, 0) + (h(1, 0) - h(0, 0)) * u + (h(0, 1) - h(0, 0)) * w;
   return h(1, 1) + (h(0, 1) - h(1, 1)) * (1 - u) + (h(1, 0) - h(1, 1)) * (1 - w);

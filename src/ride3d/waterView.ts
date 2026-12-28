@@ -16,10 +16,11 @@ export type Surface = Stretch[];
 /** how long and wide a stretch is (m) */
 const STRETCH_M = 150;
 
+/** The surface of a mesh, or of its `outline`, in fewer triangles, if it has one (water.ts). */
 export function surfaceOf(mesh: THREE.Mesh): Surface {
   mesh.updateWorldMatrix(true, false);
   const p = mesh.geometry.getAttribute('position').clone().applyMatrix4(mesh.matrixWorld);
-  const idx = mesh.geometry.index?.array ?? Array.from({ length: p.count }, (_, i) => i);
+  const idx: ArrayLike<number> = (mesh.userData as { outline?: number[] }).outline ?? mesh.geometry.index?.array ?? Array.from({ length: p.count }, (_, i) => i);
   const found = new Map<string, { at: number[]; idx: number[]; of: Map<number, number> }>();
   for (let i = 0; i < idx.length; i += 3) {
     const key = `${Math.floor(p.getX(idx[i]) / STRETCH_M)} ${Math.floor(p.getZ(idx[i]) / STRETCH_M)}`;

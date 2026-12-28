@@ -10,7 +10,7 @@ import { extend } from './shaders';
 import { forgetful, packed, welded } from './slim';
 import { mountainside } from './snowline';
 import type { Steps } from './steps';
-import { FINE, LANDS, smooth, type Terrain, type TerrainGrid } from './terrain';
+import { FINE, LANDS, smooth, splitAcross, type Terrain, type TerrainGrid } from './terrain';
 import { diffuseColor, positionWorld } from './tsl';
 import type { Clock } from './water';
 
@@ -156,11 +156,22 @@ export function* buildLand({ terrain: tr, grid, cover, shaded, show }: LandOpts)
 
 /** a finer cell is drawn as this many corners, each of its quarters as two triangles, row by row */
 const EACH = FINE * FINE * 6;
-/** Which of them are the corners of one square of `n` by `n` quarters from (a, b) on, as two triangles. */
-function squareOf(a: number, b: number, n: number) {
+/** Is the quarter (a, b) of a cell with those heights split the other way? */
+const isAcross = (hs: Float32Array, a: number, b: number) => {
+  const h = (i: number, j: number) => hs[(b + j) * (FINE + 1) + a + i];
+  return splitAcross(h(0, 0), h(1, 0), h(0, 1), h(1, 1));
+};
+/** Its two triangles, as the corners of the cell. */
+export function quarterOf(hs: Float32Array, a: number, b: number): [number, number][] {
+  const [here, along, up, far]: [number, number][] = [[a, b], [a + 1, b], [a, b + 1], [a + 1, b + 1]];
+  return isAcross(hs, a, b) ? [here, up, far, here, far, along] : [here, up, along, along, up, far];
+}
+/** Which of a cell's corners are those of one square of `n` by `n` quarters from (a, b) on, as two triangles. */
+function squareOf(hs: Float32Array, a: number, b: number, n: number) {
   const at = (i: number, j: number) => (j * FINE + i) * 6;
-  const [here, up, along, across] = [at(a, b), at(a, b + n - 1) + 1, at(a + n - 1, b) + 2, at(a + n - 1, b + n - 1) + 5];
-  return [here, up, along, along, up, across];
+  const [c, d] = [a + n - 1, b + n - 1];
+  const [here, up, along, far] = [at(a, b), at(a, d) + 1, at(c, b) + (isAcross(hs, c, b) ? 5 : 2), at(c, d) + (isAcross(hs, c, d) ? 2 : 5)];
+  return [here, up, along, along, up, far];
 }
 
 /**
@@ -188,11 +199,11 @@ export function banksOf(cells: Float32Array[], of: ArrayLike<number>, step: numb
   for (const [most, off] of COARSER_BANKS) {
     const start = idx.length;
     let error = 0;
-    cells.forEach((_, k) => {
+    cells.forEach((hs, k) => {
       let n = most;
       while (n > 1 && errors.get(n)![k] > off) n /= 2;
       if (n > 1) error = Math.max(error, errors.get(n)![k]);
-      if (n > 1) for (let b = 0; b < FINE; b += n) for (let a = 0; a < FINE; a += n) for (const c of squareOf(a, b, n)) idx.push(of[k * EACH + c]);
+      if (n > 1) for (let b = 0; b < FINE; b += n) for (let a = 0; a < FINE; a += n) for (const c of squareOf(hs, a, b, n)) idx.push(of[k * EACH + c]);
       else for (let c = 0; c < EACH; c++) idx.push(of[k * EACH + c]);
     });
     levels.push({ start, count: idx.length - start, error, from: ((most * step) / FINE) * COARSE_FROM });
@@ -235,8 +246,9 @@ function* buildBanks({ terrain: tr, grid: g, cover, shaded, show }: LandOpts): S
     const crags = cover.alpine && (!!tr.ember && tr.sharesAt(g.minX + (ci + 0.5) * g.step, g.minZ + (cj + 0.5) * g.step)[LANDS.indexOf('emberwood')] > 0);
     const at = (a: number, b: number) => [g.minX + (ci + a / FINE) * g.step, hs[b * (FINE + 1) + a], g.minZ + (cj + b / FINE) * g.step];
     for (let b = 0; b < FINE; b++)
-      for (let a = 0; a < FINE; a++)
-        for (const tri of [[at(a, b), at(a, b + 1), at(a + 1, b)], [at(a + 1, b), at(a, b + 1), at(a + 1, b + 1)]]) {
+      for (let a = 0; a < FINE; a++) {
+        const corners = quarterOf(hs, a, b).map(([i, j]) => at(i, j));
+        for (const tri of [corners.slice(0, 3), corners.slice(3)]) {
           const [x, , z] = [0, 1, 2].map((k) => (tri[0][k] + tri[1][k] + tri[2][k]) / 3);
           const water = tr.water(x, z);
           let own = 1;
@@ -256,6 +268,7 @@ function* buildBanks({ terrain: tr, grid: g, cover, shaded, show }: LandOpts): S
             lot.steep[k++] = Math.sqrt(1 / Math.max(0.01, flat * flat) - 1);
           }
         }
+      }
   }
   for (const { cells, pos, col, above, steep, own } of lots.values()) {
     yield;

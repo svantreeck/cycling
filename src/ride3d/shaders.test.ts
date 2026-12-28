@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu';
 import { asphalt, wornPaint } from './asphalt';
 import { clad } from './coverings';
 import { lively, small, tagSmall } from './effects';
+import { FoamMap } from './foam';
 import { LOOK } from './looks';
 import { Reflections } from './reflections';
 import { RiderShadow } from './riderShadow';
@@ -92,13 +93,23 @@ it('slides the pictures on a waterfall', async () => {
 });
 
 it('reflects the sky in water, but not on low graphics', async () => {
-  const water = { speed: 1, dusk: false, clock: { value: 0 } };
-  const says = { flow: 3 };
   const reflections = new Reflections(LOOK.lake.day, false);
-  const drawn = async (r?: Reflections) => (await written(waterMaterial({ ...water, reflections: r }), { says, light: new Sun('#fff', 2) })).fragment;
+  const drawn = async (r?: Reflections) => (await written(waterMaterial({ dusk: false, clock: { value: 0 }, reflections: r }), { says: { deep: 1 }, light: new Sun('#fff', 2) })).fragment;
   const [shining, plain] = [await drawn(reflections), await drawn()];
   expect(shining).toContain('reflect(');
   expect(shining.length).toBeGreaterThan(plain.length * 1.2);
+  // nor once graphics have dropped to low on the way
+  reflections.live.on = false;
+  expect(await drawn(reflections)).toBe(plain);
+});
+
+it('has only a stream flow, and foam only where there is a map of it', async () => {
+  const water = { dusk: false, clock: { value: 0 } };
+  const drawn = (more: { speed?: number; foam?: FoamMap }) => written(waterMaterial({ ...water, ...more }), { says: { deep: 1, ...(more.speed && { flow: 4 }) } });
+  const [still, runs, white] = [await drawn({}), await drawn({ speed: 1.5 }), await drawn({ speed: 1.5, foam: new FoamMap(100, 10) })];
+  expect(still.vertex).not.toContain('flow : vec4');
+  expect(runs.vertex).toContain('flow : vec4');
+  expect(pictures(white.fragment)).toBe(pictures(runs.fragment) + 1);
 });
 
 it('says where small and lively things are drawn that they are, for the shade to read', async () => {

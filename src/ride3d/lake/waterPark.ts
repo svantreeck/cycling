@@ -243,10 +243,10 @@ export function buildWaterPark(stage: Stage, at: Placed) {
   stage.put(k.build(stage.solid));
   stage.putLights(g.build(stage.glow));
 
-  // the pool
+  // the pool, too deep for the sand on other beds to show
   const { x0, x1, z0, z1 } = POOL;
   const corners = [[x0, z0], [x0, z1], [x1, z1], [x1, z0]].map(([x, z]) => p(x, WATER_Y, z));
-  const water = waterSurface(corners.flatMap((v) => [v.x, v.y, v.z]), corners.flatMap((v) => [v.x, v.z, 0.35]), [0, 1, 2, 0, 2, 3], waterMaterial({ speed: 0.25, dusk, clock: stage.clock, color: dusk ? '#3f9fc0' : '#35b6d6', open: false }), !low);
+  const water = waterSurface({ pos: corners.flatMap((v) => [v.x, v.y, v.z]), idx: [0, 1, 2, 0, 2, 3], deep: () => 9 }, waterMaterial({ dusk, clock: stage.clock, color: dusk ? '#3f9fc0' : '#35b6d6', open: false }), !low);
   stage.group.add(water);
 
   // on the slides, in the water, waiting their turn, and walking about

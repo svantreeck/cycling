@@ -30,7 +30,7 @@ import { asLight, FIRE } from './lights';
 import { gridHeightAt, POND_SHORE_M, type Terrain, type TerrainGrid } from './terrain';
 import type { Reflections } from './reflections';
 import { boulder, monolith, hewn } from './rocks';
-import { waterMaterial, waterSurface } from './water';
+import { lakeSurface, waterMaterial } from './water';
 import { awning, belfry, BLOOMS, clock, door, onWall, pane, portal, rose } from './openings';
 import { gable, spire, type Roof } from './roofs';
 import { blades, sails, TURNS } from './rotors';
@@ -613,13 +613,8 @@ export class Landmarks {
     const r = p.size!;
     const level = p.level! - p.y;
     // the water reaches just under the bank all round, so the shoreline is wherever the ground meets it
-    const disc = new THREE.CircleGeometry(r + POND_SHORE_M * 0.4, 40).rotateX(-Math.PI / 2);
-    const pos = [...disc.getAttribute('position').array];
-    const flow = pos.map((v, i) => (i % 3 === 0 ? v : i % 3 === 1 ? pos[i + 1] : i === 2 ? 0 : 1));
-    const water = waterSurface(pos, flow, [...disc.index!.array], waterMaterial({ speed: 0.15, dusk: this.o.dusk, clock: this.clock, color: this.o.dusk ? '#4b4f8c' : '#4f8fc4', reflections: this.o.reflections }), !this.o.low);
-    disc.dispose();
-    water.position.y = level;
-    grp.add(water);
+    const water = waterMaterial({ dusk: this.o.dusk, clock: this.clock, color: this.o.dusk ? '#4b4f8c' : '#4f8fc4', reflections: this.o.reflections });
+    grp.add(lakeSurface({ x: 0, z: 0, r, level }, (x, z) => level - this.ground(p, x, z), water, !this.o.low, r + POND_SHORE_M * 0.4));
     // reeds and bulrushes in clumps round the edge
     for (let i = 0; i < 16; i++) {
       const a = rand() * Math.PI * 2;
