@@ -10,8 +10,8 @@ import { drawPass, passMaterial } from './passes';
 import { MIDDLE_M } from './riderShadow';
 import { Shade } from './shade';
 import { extend } from './shaders';
-import { clamp, float, Fn, max, mix, pow, screenSize, screenUV, select, smoothstep, speckle, sRGBTransferOETF, texture, vec2, vec3, vec4, type Val } from './tsl';
-import { Upscale } from './upscale';
+import { clamp, float, Fn, max, mix, pow, screenSize, screenUV, select, smoothstep, speckle, sRGBTransferOETF, texture, uniform, vec2, vec3, vec4, type Val } from './tsl';
+import { lightness, Upscale } from './upscale';
 
 /** what a look (looks.ts) sets for its effects */
 export interface EffectsLook {
@@ -159,7 +159,12 @@ const SHADE_PX = 2 / 3;
 class Edges {
   /** to be drawn into */
   readonly rough = new THREE.RenderTarget(1, 1, { depthBuffer: false });
-  readonly even = Object.assign(passMaterial(), { fragmentNode: fxaa(texture(this.rough.texture, screenUV)) as Val });
+  readonly even: THREE.NodeMaterial;
+
+  constructor(opaque: Val) {
+    const even: Val = fxaa(texture(this.rough.texture, screenUV));
+    this.even = Object.assign(passMaterial(), { fragmentNode: vec4(even.rgb, max(even.a, opaque)) });
+  }
 
   setSize(w: number, h: number) {
     if (this.rough.width !== w || this.rough.height !== h) this.rough.setSize(w, h);
@@ -184,6 +189,8 @@ export class Effects {
   /** smooth the edges in the finished picture: for where there's no memory to draw it with several samples for each pixel */
   smooth = false;
   private edges?: Edges;
+  /** What's drawn on the page is opaque: this is 1. What's still to be made bigger says how light each pixel is instead: this is 0. */
+  private opaque = uniform(1);
 
   constructor(
     private renderer: THREE.WebGPURenderer,
@@ -205,8 +212,13 @@ export class Effects {
       const lit = smoothstep(0.98, 1.03, max(c.r, max(c.g, c.b)));
       const takes = lit.oneMinus().mul(clamp(seen.a.negate(), 0, 1).oneMinus()).mul(look.shade);
       c.mulAssign(mix(1, shade.sample(screenUV).level(0).r, takes));
-      return vec4(sRGBTransferOETF(easedIn(c.add(glow.sample(screenUV).level(0).rgb).mul(look.exposure).toVar())), 1);
+      return this.finished(easedIn(c.add(glow.sample(screenUV).level(0).rgb).mul(look.exposure).toVar()));
     })();
+  }
+
+  private finished(light: Val): Val {
+    const color = sRGBTransferOETF(light).toVar();
+    return vec4(color, max(lightness(color), this.opaque));
   }
 
   /** are they still running? */
@@ -222,8 +234,9 @@ export class Effects {
     this.glow?.draw(renderer);
     const small = this.share < 1;
     const to = small ? this.upscale.small : null;
+    this.opaque.value = small ? 0 : 1;
     if (this.smooth && this.on) {
-      this.edges ??= new Edges();
+      this.edges ??= new Edges(this.opaque);
       this.edges.setSize(this.scene.width, this.scene.height);
       drawPass(renderer, this.last, this.edges.rough);
       drawPass(renderer, this.edges.even, to);
@@ -252,7 +265,7 @@ export class Effects {
     for (const p of [this.scene, this.glow]) p?.setSize(w, h);
     const shade = Math.min(this.share / 2, SHADE_PX / this.renderer.getPixelRatio());
     this.shade?.setSize(W * shade, H * shade);
-    if (this.share < 1) this.upscale.setSize(w, h, W, H);
+    if (this.share < 1) this.upscale.setSize(w, h);
   }
 
   /** No more shade or glow, nor colors brighter than white. */
@@ -268,7 +281,7 @@ export class Effects {
     const scene = texture(this.scene.texture);
     this.last.dispose();
     this.last = passMaterial();
-    this.last.fragmentNode = vec4(sRGBTransferOETF(clamp(scene.sample(screenUV).level(0).rgb, 0, 1)), 1);
+    this.last.fragmentNode = Fn(() => this.finished(clamp(scene.sample(screenUV).level(0).rgb, 0, 1)))();
   }
 
   dispose() {
