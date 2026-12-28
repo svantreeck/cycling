@@ -21,6 +21,8 @@ const COMES_UP_SEC = 0.6;
 /** the most a ripple tilts the water, and how far that moves what you see in it, across the picture and up it */
 export const TILT = 0.028;
 const MOVED = [0.3, 0.75];
+/** those too small to see draw what's mirrored out up and down, by this much of the picture either way */
+const DRAWN_OUT = 0.008;
 /**
  * Every other frame the water shows the picture of the frame before, as it's half as much again to draw. It's drawn this
  * much further out than needed, across the view and up it (-1…1), and isn't used again after a move or a turn of more
@@ -69,8 +71,10 @@ export class Reflections {
       // the mirror is level, and only right for water about as high as it is
       const here = on.mul(smoothstep(1.5, LEVEL_M, abs(at.y.sub(mirrorY))).oneMinus());
       const p = mirrorAt.mul(vec4(at, 1)).toVar();
-      const uv = clamp(p.xy.div(p.w).add(tilt.mul(vec2(MOVED[0], -MOVED[1]))), 0.002, 0.998);
-      return mix(sky, min(picture.sample(uv).level(0).rgb, vec3(1.2)), here);
+      const uv = p.xy.div(p.w).add(tilt.mul(vec2(MOVED[0], -MOVED[1]))).toVar();
+      const read = (by: number): Val => min(picture.sample(clamp(uv.add(vec2(0, by * DRAWN_OUT)), 0.002, 0.998)).level(0).rgb, vec3(1.2));
+      const land = read(-1).add(read(-1 / 3)).add(read(1 / 3)).add(read(1)).div(4);
+      return mix(sky, land, here);
     });
   }
 
@@ -221,10 +225,11 @@ export function mirrorCamera(camera: THREE.PerspectiveCamera, level: number, out
 
 /** The pixels of a picture `w` by `h` that hold `part` of it, and what ripples may show from beside it. */
 export function pixelsOf(part: THREE.Box2, w: number, h: number) {
-  const from = (at: number, moved: number, size: number) => Math.max(0, Math.floor((at / 2 + 0.5 - TILT * moved) * size) - 2);
-  const to = (at: number, moved: number, size: number) => Math.min(size, Math.ceil((at / 2 + 0.5 + TILT * moved) * size) + 2);
-  const [x, y] = [from(part.min.x, MOVED[0], w), from(part.min.y, MOVED[1], h)];
-  return new THREE.Vector4(x, y, to(part.max.x, MOVED[0], w) - x, to(part.max.y, MOVED[1], h) - y);
+  const [wide, tall] = [TILT * MOVED[0], TILT * MOVED[1] + DRAWN_OUT];
+  const from = (at: number, moved: number, size: number) => Math.max(0, Math.floor((at / 2 + 0.5 - moved) * size) - 2);
+  const to = (at: number, moved: number, size: number) => Math.min(size, Math.ceil((at / 2 + 0.5 + moved) * size) + 2);
+  const [x, y] = [from(part.min.x, wide, w), from(part.min.y, tall, h)];
+  return new THREE.Vector4(x, y, to(part.max.x, wide, w) - x, to(part.max.y, tall, h) - y);
 }
 
 /** Have a camera see only those pixels of its picture. */

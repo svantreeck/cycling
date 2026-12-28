@@ -6,7 +6,7 @@ import { TILT, type Reflections } from './reflections';
 import { rippleAt } from './ripples';
 import { extend } from './shaders';
 import { sunReaches } from './sunShadow';
-import { attribute, cameraPosition, clamp, diffuseColor, dot, exp, length, max, mix, normalize, paint, positionView, positionWorld, pow, property, shared, smoothstep, texture, totalSpecular, turned, varying, vec2, vec3, type Val } from './tsl';
+import { attribute, cameraPosition, clamp, diffuseColor, dot, exp, length, max, min, mix, normalize, paint, positionView, positionWorld, pow, property, shared, smoothstep, texture, totalSpecular, turned, varying, vec2, vec3, type Val } from './tsl';
 import { DOWNWIND, gustAt } from './wind';
 
 /** the time in seconds, shared with the shaders; keep `value` up to date and the water moves */
@@ -139,7 +139,7 @@ export function waterMaterial({ speed, dusk, clock, color = dusk ? '#5c7690' : '
       if (foam) whiten(foam, { ...goes, streak });
     },
   });
-  if (reflections) extend(mat, 'reflecting', { outgoing: shining(reflections) }, reflections.live);
+  if (reflections) extend(mat, dusk ? 'reflecting dusk' : 'reflecting', { outgoing: shining(reflections, dusk) }, reflections.live);
   extend(mat, dusk ? 'dull dusk' : 'dull', { outgoing: dull(dusk ? '#c08fa6' : '#a9cade') }, { get on() { return !reflections?.live.on; } });
   return mat;
 }
@@ -154,15 +154,21 @@ export function clockNode(clock: Clock) {
 
 /** how far ripples move what they mirror, sideways and up and down, for how much they lean */
 const SWAY = [0.12, 0.21] as const;
+/** by day clouds and haze look bluer in the water than they are; at dusk it keeps all of the sky's glow */
+const BLUER = [0.8, 0.93, 1] as const;
 /** how far off just right a ripple may lean and still show you the sun: the less, the finer the glitter */
 const SPARK = 0.035;
+/** seen along the water, each ripple hides the far side of the next, so what you see leans toward you by about this much at least */
+const HIDDEN = 0.07;
 
 /** Which way you look at it, how that goes along it, and how much of what you see is mirrored. */
 function seen() {
   const look = normalize(positionWorld.sub(cameraPosition)).toVar();
   const away = normalize(look.xz).toVar();
   // the flatter you look along it the more it mirrors, and that's where the ripples show: seen from above they'd be a tangle of thin lines
-  const facing = clamp(dot(leans, away).mul(length(look.xz)).mul(look.y.add(1)).sub(look.y), 0, 1);
+  const toward = dot(leans, away).mul(length(look.xz)).mul(look.y.add(1)).sub(look.y).toVar();
+  // never quite 0, or far water would be as white as the sky above it, and flicker
+  const facing = min(toward.add(length(vec2(toward, HIDDEN * 2))).mul(0.5), 1);
   const mirrors = pow(facing.oneMinus(), 4).mul(0.76).add(0.06).mul(shallows.oneMinus()).mul(ruffled.mul(DULLER).oneMinus()).mul(foams.mul(0.9).oneMinus());
   return { look, away, mirrors };
 }
@@ -171,10 +177,11 @@ function seen() {
 const dull = (sky: string) => (light: Val) => mix(light, paint(sky), seen().mirrors.mul(0.55));
 
 /** The ripples break up what's mirrored in the water, and flash where they show you the sun. */
-const shining = ({ reflected, sunDir, sun }: Reflections) => (light: Val) => {
+const shining = ({ reflected, sunDir, sun }: Reflections, dusk: boolean) => (light: Val) => {
   const { look, away, mirrors } = seen();
   const tilt = clamp(vec2(dot(sways, vec2(away.y.negate(), away.x)), dot(sways, away)).mul(vec2(...SWAY)), -TILT, TILT);
-  const out = mix(light.sub(totalSpecular), reflected(positionWorld, look, tilt), mirrors).toVar();
+  const mirrored = reflected(positionWorld, look, tilt);
+  const out = mix(light.sub(totalSpecular), dusk ? mirrored : mirrored.mul(vec3(...BLUER)), mirrors).toVar();
 
   // it flashes where a ripple leans just so, and where they're too small to tell apart all of it does, a little
   const halfway = normalize(sunDir.sub(look)).toVar();
