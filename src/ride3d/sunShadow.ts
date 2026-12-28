@@ -71,7 +71,7 @@ class SunPictures extends SunShadowNode {
     // three.js sets which sides are drawn for each thing in turn: see `thick`
     Object.defineProperty(mat, 'polygonOffset', { get: () => mat.side === THREE.DoubleSide });
     mat.polygonOffsetFactor = 4;
-    mat.polygonOffsetUnits = 24;
+    mat.polygonOffsetUnits = 2;
     return mat;
   }
 
@@ -96,7 +96,8 @@ class SunPictures extends SunShadowNode {
     const { x: w, y: h } = shadow.mapSize;
     const depth = shadow.getViewportCount();
     const no = undefined;
-    const depthTexture = new THREE.DepthTexture(w, h, no, no, no, no, no, no, no, no, depth);
+    // 16 bits are steps of less than a centimeter, which is finer than any of its pixels: 32 would take 25 MB more
+    const depthTexture = new THREE.DepthTexture(w, h, THREE.UnsignedShortType, no, no, no, no, no, no, no, depth);
     depthTexture.name = 'Sun Shadow / Depth';
     depthTexture.compareFunction = b.renderer.reversedDepthBuffer ? THREE.GreaterEqualCompare : THREE.LessEqualCompare;
     return { shadowMap: new THREE.RenderTarget(w, h, { count: 0, depth, depthTexture }), depthTexture };

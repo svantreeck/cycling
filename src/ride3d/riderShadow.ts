@@ -39,7 +39,7 @@ export class RiderShadow implements Dimmer {
   readonly letsBy: Val;
 
   constructor(private sunDir: THREE.Vector3) {
-    const depth = (this.picture.depthTexture = new THREE.DepthTexture(RIDERS * SIZE_PX, SIZE_PX, THREE.UnsignedIntType));
+    const depth = (this.picture.depthTexture = new THREE.DepthTexture(RIDERS * SIZE_PX, SIZE_PX, THREE.UnsignedShortType));
     depth.compareFunction = THREE.LessEqualCompare;
     depth.minFilter = depth.magFilter = THREE.LinearFilter;
     this.casters.overrideMaterial = this.material;
