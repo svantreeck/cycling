@@ -34,6 +34,7 @@ import { Railway } from './railway';
 import type { Reflections } from './reflections';
 import { onRiverside, planRiverside, type Riverside } from './riverside';
 import { RiverScene } from './riverScene';
+import { onTop, PAINT_M, pointsAlong, ROAD_UP_M, warps } from './roadSurface';
 import { gatesFor, Signs } from './signs';
 import { SNOW } from './snowline';
 import type { Steps } from './steps';
@@ -52,8 +53,8 @@ const FULL_M = 12_000;
 const PAVED_M = 3.2;
 /** while they're nearer than this they're the same (m): neither goes round a bend quite as the other does */
 const SAME_M = 0.1;
-/** the edge of a road's surface that meets another's goes this far in under it, which is less than SAME_M, and this far down (m) */
-const TUCK = { in: 0.07, down: 0.03 };
+/** the edge of a road's surface that meets another's goes this far in under it, which is less than SAME_M, and this far down (m): no more, as wheels go over it */
+const TUCK = { in: 0.07, down: 0.004 };
 /** the dashes down the middle of a road stop where that's this near one it leaves or joins (m) */
 const DASH_OFF_M = 3.7;
 /** its lines are left out where something this big would be too small to see (m): a kilometer off, where they'd be a small part of a pixel wide */
@@ -311,9 +312,9 @@ export class Place {
   /**
    * A strip along the whole road between two lateral offsets, `lift` above it; on a loop it's closed, so it has no seam. `lay` is where
    * each point is across the road and along it. It's left out where `skip` says so at either end of a piece, and just
-   * where `cut` does.
+   * where `cut` does. `level`: its middle is as high as the road, wherever that `warps`.
    */
-  private loopStrip(l0: number, l1: number, lift: number, { skip, cut }: { skip?: (d: number) => boolean; cut?: (d: number) => boolean } = {}) {
+  private loopStrip(l0: number, l1: number, lift: number, { skip, cut, level }: { skip?: (d: number) => boolean; cut?: (d: number) => boolean; level?: boolean } = {}) {
     const { lengthM, stepM: step, open } = this.o.route;
     const n = Math.round(lengthM / step);
     const ds: number[] = [];
@@ -322,20 +323,29 @@ export class Place {
       // where it stops or starts in between
       if (cut && i < n && cut(i * step) !== cut((i + 1) * step)) ds.push(turnsAt(cut, i * step, (i + 1) * step));
     }
-    const pos = new Float32Array(ds.length * 2 * 3);
-    const lay = new Float32Array(ds.length * 2 * 2);
-    const idx: number[] = [];
-    ds.forEach((at, i) => {
+    const [pos, lay, idx]: number[][] = [[], [], []];
+    const point = (i: number, l: number) => {
       // the last points are in the same places as the first
-      const d = i === ds.length - 1 && !open ? 0 : at;
-      const [a, b] = [this.side(d, l0, lift), this.side(d, l1, lift)];
-      pos.set([a.x, a.y, a.z, b.x, b.y, b.z], i * 6);
-      lay.set([l0, at, l1, at], i * 4);
+      const { x, y, z } = this.side(i === ds.length - 1 && !open ? 0 : ds[i], l, lift);
+      pos.push(x, y, z);
+      lay.push(l, ds[i]);
+      return pos.length / 3 - 1;
+    };
+    // two at each of them, and after those the ones in the middle
+    for (const i of ds.keys()) for (const l of [l0, l1]) point(i, l);
+    const middles = new Map<number, number>();
+    const middle = (i: number) => {
+      if (!middles.has(i)) middles.set(i, point(i, (l0 + l1) / 2));
+      return middles.get(i)!;
+    };
+    ds.forEach((at, i) => {
       const j = i + 1;
       if (j === ds.length || skip?.(at) || skip?.(ds[j]) || cut?.((at + ds[j]) / 2)) return;
-      idx.push(i * 2, i * 2 + 1, j * 2, i * 2 + 1, j * 2 + 1, j * 2);
+      const two = level && warps(this.o.route, at, ds[j], l1 - l0);
+      const [near, far] = [i, j].map((k) => (two ? [k * 2, middle(k), k * 2 + 1] : [k * 2, k * 2 + 1]));
+      for (let k = 1; k < near.length; k++) idx.push(near[k - 1], near[k], far[k - 1], near[k], far[k], far[k - 1]);
     });
-    return shaped(pos, lay, idx);
+    return shaped(Float32Array.from(pos), Float32Array.from(lay), idx);
   }
 
   /**
@@ -397,7 +407,11 @@ export class Place {
       const [left, right] = [-1, 1].map((sgn) => ({ p: this.side(d, sgn * ROAD_HALF, lift), l: sgn * ROAD_HALF }));
       const on = [left, right].map(({ l }) => offAt(d, l) < ROAD_HALF + SAME_M);
       if (on[0] && on[1]) return null;
-      const [a, b] = [on[0] ? meets(d, left.l, right.l) : left, on[1] ? meets(d, right.l, left.l) : right].map((c) => point(c, d));
+      const ends = [on[0] ? meets(d, left.l, right.l) : left, on[1] ? meets(d, right.l, left.l) : right];
+      const [a, b] = ends.map((c) => point(c, d));
+      // where it has its own middle, that's as high as the road, whatever the other's height
+      let mid: number | undefined;
+      const all = () => (ends[0].l < 0 && ends[1].l > 0 ? [a, (mid ??= point({ p: this.side(d, 0, lift), l: 0 }, d)), b] : [a, b]);
       const apron = [-1, 1].map((sgn, k) => {
         if (on[k] || this.joins(d, sgn) !== 2) return null;
         // the other road is out that way, no further off than that
@@ -405,7 +419,7 @@ export class Place {
         const l = Array.from({ length: 33 }, (_, t) => from + ((to - from) * t) / 32).find((x) => offAt(d, x) < ROAD_HALF - TUCK.in);
         return l === undefined ? null : point(meets(d, l, from), d);
       });
-      return { a, b, apron, on };
+      return { d, a, b, all, apron, on };
     };
     const face = (a: number, b: number, c: number) => a !== b && b !== c && a !== c && idx.push(a, b, c);
     /** a piece from i to j on the left and on the right */
@@ -417,7 +431,13 @@ export class Place {
       const now = across(d);
       // where it has crossed from one side of the other road to the other, there's nothing between
       if (was && now && !(was.on[0] && now.on[1]) && !(was.on[1] && now.on[0])) {
-        piece(was.a, was.b, now.a, now.b);
+        if (was.on.includes(true) || now.on.includes(true) || warps(route, was.d, now.d, 2 * ROAD_HALF)) {
+          const [near, far] = [was.all(), now.all()];
+          // one of them may be without a middle
+          const [m, n] = [near.length > 2 ? near[1] : near[0], far.length > 2 ? far[1] : far[0]];
+          if (near.length > 2 || far.length > 2) piece(was.a, m, now.a, n);
+          piece(m, was.b, n, now.b);
+        } else piece(was.a, was.b, now.a, now.b);
         const [l, r] = [was.apron, now.apron];
         if (l[0] !== null || r[0] !== null) piece(l[0] ?? was.a, was.a, r[0] ?? now.a, now.a);
         if (l[1] !== null || r[1] !== null) piece(was.b, l[1] ?? was.b, now.b, r[1] ?? now.b);
@@ -481,20 +501,21 @@ export class Place {
       return g;
     });
     this.lay(mergeGeometries(verges), vergeMat, { shaded: true });
-    const surface = route.open && roadColor ? this.besideMain(0.05) : this.loopStrip(-ROAD_HALF, ROAD_HALF, 0.05);
+    const surface = route.open && roadColor ? this.besideMain(ROAD_UP_M) : this.loopStrip(-ROAD_HALF, ROAD_HALF, ROAD_UP_M, { level: true });
     // in the world roads change color from land to land, and meet
     if (roadColor) {
       const [at, lay] = [surface.getAttribute('position'), surface.getAttribute('lay')];
       const each = <T>(of: (i: number) => T) => Array.from({ length: at.count }, (_, i) => of(i));
       // no dust gathers but along the edges
-      surface.setAttribute('joined', new THREE.Float32BufferAttribute(each((i) => (Math.abs(lay.getX(i)) !== ROAD_HALF || this.joins(lay.getY(i), Math.sign(lay.getX(i))) ? 1 : 0)), 1));
+      const joined = (l: number, d: number): number => (l ? (Math.abs(l) !== ROAD_HALF || this.joins(d, Math.sign(l)) ? 1 : 0) : (joined(-ROAD_HALF, d) + joined(ROAD_HALF, d)) / 2);
+      surface.setAttribute('joined', new THREE.Float32BufferAttribute(each((i) => joined(lay.getX(i), lay.getY(i))), 1));
       surface.setAttribute('color', new THREE.Float32BufferAttribute(each((i) => roadColor(at.getX(i), at.getZ(i)).toArray()).flat(), 3));
     }
     const paved = asphalt(new THREE.MeshLambertMaterial({ color: roadColor ? '#ffffff' : t.road, vertexColors: !!roadColor, side: THREE.DoubleSide }), ROAD_HALF, t.gravel, !!roadColor);
     this.lay(surface, paved, { shaded: true });
-    const lineMat = wornPaint(new THREE.MeshBasicMaterial({ color: t.line, side: THREE.DoubleSide }));
+    const lineMat = wornPaint(new THREE.MeshBasicMaterial({ color: t.line, side: THREE.DoubleSide, ...onTop(1) }));
     // both roads' edge lines stop where the pavement goes on into the other
-    const edges = [[3.1, 3.25], [-3.25, -3.1]].map(([l0, l1]) => this.loopStrip(l0, l1, 0.08, { cut: roadColor ? (d) => this.joins(d, Math.sign(l0)) > 0 : undefined }));
+    const edges = [[3.1, 3.25], [-3.25, -3.1]].map(([l0, l1]) => this.loopStrip(l0, l1, ROAD_UP_M + PAINT_M.edge, { cut: roadColor ? (d) => this.joins(d, Math.sign(l0)) > 0 : undefined }));
     const onMain = (d: number) => {
       const { x, z } = this.side(d, 0);
       return terrain.mainRoad(x, z).off < DASH_OFF_M;
@@ -502,19 +523,20 @@ export class Place {
     const [pos, lay, idx]: number[][] = [[], [], []];
     const L = this.o.route.lengthM;
     /** a patch of paint from `from` to `to` along the road and `left` to `right` across it */
-    const patch = (from: number, to: number, left: number, right: number, lift: number) => {
-      const n = pos.length / 3;
-      for (const d of [from, to])
+    const patch = (from: number, to: number, left: number, right: number) => {
+      pointsAlong(route, from, to, true).forEach((d, i) => {
+        const n = pos.length / 3;
         for (const l of [left, right]) {
-          const { x, y, z } = this.side(d, l, lift);
+          const { x, y, z } = this.side(d, l, ROAD_UP_M + PAINT_M.middle);
           pos.push(x, y, z);
           lay.push(l, d);
         }
-      idx.push(n, n + 1, n + 2, n + 1, n + 3, n + 2);
+        if (i) idx.push(n - 2, n - 1, n, n - 1, n + 1, n);
+      });
     };
     // center dashes and crosswalks
-    for (let d = 0; d < L - 6; d += 12) if (!onMain(d) && !onMain(d + 5)) patch(d, d + 5, -0.07, 0.07, 0.085);
-    for (const c of crosswalksOf(this.o.route)) for (const { from, to, left, right } of stripes(c)) patch(from, to, left, right, 0.087);
+    for (let d = 0; d < L - 6; d += 12) if (!onMain(d) && !onMain(d + 5)) patch(d, d + 5, -0.07, 0.07);
+    for (const c of crosswalksOf(this.o.route)) for (const { from, to, left, right } of stripes(c)) patch(from, to, left, right);
     const lines = mergeGeometries([...edges, ...(idx.length ? [shaped(Float32Array.from(pos), Float32Array.from(lay), idx)] : [])]);
     this.lay(lines, lineMat, { seen: LINES_SEEN_AS_M });
     if (this.alpine) this.buildLeaves();
@@ -800,28 +822,31 @@ export class Place {
     const pos: number[] = [];
     const col: number[] = [];
     const c = new THREE.Color();
-    const quad = (d0: number, d1: number, l0: number, l1: number, color: string) => {
+    const patch = (from: number, to: number, l0: number, l1: number, color: string) => {
       c.set(color);
-      const p = [this.side(d0, l0, 0.09), this.side(d0, l1, 0.09), this.side(d1, l0, 0.09), this.side(d1, l1, 0.09)];
-      for (const k of [0, 1, 2, 1, 3, 2]) {
-        pos.push(p[k].x, p[k].y, p[k].z);
-        col.push(c.r, c.g, c.b);
+      const ds = pointsAlong(this.o.route, from, to, to - from < 1);
+      for (let i = 1; i < ds.length; i++) {
+        const p = [ds[i - 1], ds[i]].flatMap((d) => [l0, l1].map((l) => this.side(d, l, ROAD_UP_M + PAINT_M.sprint)));
+        for (const k of [0, 1, 2, 1, 3, 2]) {
+          pos.push(p[k].x, p[k].y, p[k].z);
+          col.push(c.r, c.g, c.b);
+        }
       }
     };
     for (const s of segmentsOf(this.o.route, 'sprint')) {
-      quad(s.startM - 0.4, s.startM + 0.4, -ROAD_HALF, ROAD_HALF, '#2ecc71');
-      for (let d = s.startM; d < s.endM; d += 5) for (const sg of [-1, 1]) quad(d, Math.min(s.endM, d + 5), sg * 3.1, sg * 3.25, '#2ecc71');
+      patch(s.startM - 0.4, s.startM + 0.4, -ROAD_HALF, ROAD_HALF, '#2ecc71');
+      for (const sg of [-1, 1]) patch(s.startM, s.endM, sg * 3.1, sg * 3.25, '#2ecc71');
       // two rows of squares across the road
       const n = 10;
       const w = (2 * ROAD_HALF) / n;
       for (let row = 0; row < 2; row++)
-        for (let i = 0; i < n; i++) quad(s.endM - 0.7 + row * 0.7, s.endM + row * 0.7, -ROAD_HALF + i * w, -ROAD_HALF + (i + 1) * w, (i + row) % 2 ? '#f5f5f0' : '#151515');
+        for (let i = 0; i < n; i++) patch(s.endM - 0.7 + row * 0.7, s.endM + row * 0.7, -ROAD_HALF + i * w, -ROAD_HALF + (i + 1) * w, (i + row) % 2 ? '#f5f5f0' : '#151515');
     }
     if (!pos.length) return;
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-    this.o.show(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide })));
+    this.o.show(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, ...onTop(2) })));
   }
 
   /** A column of light beside the road: the waystones. */

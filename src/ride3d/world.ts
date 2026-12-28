@@ -36,6 +36,7 @@ import type { PacerState } from './pacerView';
 import { RiderShadow } from './riderShadow';
 import { disposeTree, letGo } from './riderParts';
 import { RoadPaint } from './roadPaint';
+import { ROAD_UP_M } from './roadSurface';
 import { ShadowTurns, Sun, SunShadow, tellSharp } from './sunShadow';
 import { slim } from './slim';
 import { ChangingSky, Sky, skyDir } from './sky';
@@ -564,7 +565,7 @@ export class World {
     this.clock.value = this.time;
     this.later?.update();
     const p = routeAt(this.route, s.d);
-    this.rider.group.position.set(p.x, p.y + 0.05, p.z);
+    this.rider.group.position.set(p.x, p.y + ROAD_UP_M, p.z);
     this.face(this.rider.group, s.d);
     this.rider.update(dt, s.cadence, s.v);
 
@@ -715,7 +716,7 @@ export class World {
   private ghostUpdate(dt: number, s: FrameState) {
     const g = s.ghost;
     const d = g?.d ?? s.d;
-    const at = this.side(d, GHOST_L, 0.05);
+    const at = this.side(d, GHOST_L, ROAD_UP_M);
     this.ghost.group.position.copy(at);
     this.face(this.ghost.group, d);
     if (g) this.ghost.update(dt, ghostCadence(g.v), g.v);
@@ -729,7 +730,7 @@ export class World {
 
   /** Put the pacer where they are now. Returns how much they're there, 0…1. */
   private pacerUpdate(dt: number, { d, pacer: p }: FrameState) {
-    const at = this.side(p?.d ?? d, p?.l ?? 0, 0.05);
+    const at = this.side(p?.d ?? d, p?.l ?? 0, ROAD_UP_M);
     this.pacer.group.position.copy(at);
     this.face(this.pacer.group, p?.d ?? d);
     if (p) this.pacer.update(dt, ghostCadence(p.v), p.v);

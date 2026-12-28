@@ -46,6 +46,28 @@ describe('rider', () => {
     }
   });
 
+  /** the lowest there is of a rider and bike, behind the pedals and in front of them (m) */
+  const lowest = (rider: RiderModel) => {
+    const low = [Infinity, Infinity];
+    const p = v(0, 0, 0);
+    rider.group.updateMatrixWorld(true);
+    rider.group.traverse((o) => {
+      const at = (o as THREE.Mesh).geometry?.getAttribute('position');
+      for (let i = 0; i < (at?.count ?? 0); i++) {
+        p.fromBufferAttribute(at, i).applyMatrix4(o.matrixWorld);
+        low[p.z > 0 ? 1 : 0] = Math.min(low[p.z > 0 ? 1 : 0], p.y);
+      }
+    });
+    return low;
+  };
+
+  it('stands on the road on both its tires', () => {
+    for (const frame of ['road', 'climb', 'aero', 'tt', 'steel', 'cobbles', 'track'] as const) {
+      const rider = new RiderModel({ ...lookOf({ ...defaultCosmetics(), kitColor: '#c0392b' }, 12), frame });
+      for (const y of lowest(rider)) expect(Math.abs(y)).toBeLessThan(0.002);
+    }
+  });
+
   it('hangs its head forward from the neck when it nods', () => {
     const rider = new RiderModel(lookOf({ ...defaultCosmetics(), kitColor: '#c0392b' }, 12));
     const head = (rider as unknown as { head: THREE.Group }).head;

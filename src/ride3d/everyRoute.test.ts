@@ -10,9 +10,10 @@ import { routeOf } from '../game/world/trip';
 import type { Folk } from './folk';
 import { MOST_LAMPS, type Lamps } from './lampLight';
 import { besideRoad } from './lands';
-import { ACROSS_M, overRoads, spotsAlong, type Spot } from './onTheRoad';
+import { ACROSS_M, MIDDLE_M, overRoads, spotsAlong, type Spot } from './onTheRoad';
 import { ROAD_HALF } from './place';
 import { detailFor } from './quality';
+import { PAINT_M, ROAD_UP_M } from './roadSurface';
 import { breathe, finish } from './steps';
 import type { Weebles } from './weeble';
 import { World } from './world';
@@ -23,14 +24,19 @@ const FRAMES = 10;
 
 const roadsOf = (world: World) => (world.route.id === 'world' ? roadsOnMap() : [world.route]);
 
-/** what a rider would go through: anything standing on a road */
+/** what lies on a road and is no higher than this is ridden over (m) */
+const LOW_M = 0.4;
+
+/** What a rider would go through, anything standing on a road, and what their wheels would sink into: whatever lies on it that's thicker than paint. */
 function inTheWay(world: World) {
   const found = new Set<string>();
   // those who ride, and what's painted for them, are let off
   const { rider, ghost, pacer, crowd, sky, paint, marker } = world as unknown as Record<string, { group?: THREE.Object3D; mesh?: THREE.Object3D } & THREE.Object3D>;
   const allowed = [rider.group, ghost.group, pacer.group, crowd.group, sky.mesh, paint.mesh, marker];
   const standing = world.scene.children.filter((o) => !allowed.includes(o));
-  overRoads(roadsOf(world), [world.scenery.kept, ...standing], [0.4, 2.2], ({ route, d }, { material }) => found.add(`${route.name} at ${Math.round(d / 20) * 20} m: ${(material as THREE.MeshLambertMaterial).color?.getHexString()}`));
+  overRoads(roadsOf(world), [world.scenery.kept, ...standing], [ROAD_UP_M + PAINT_M.sprint + 0.004, 2.2], ({ route, d, l }, { material }, up) => {
+    if (up > LOW_M || l === MIDDLE_M) found.add(`${route.name} at ${Math.round(d / 20) * 20} m, ${up > LOW_M ? 'in the way' : `${(up * 100).toFixed(0)} cm up`}: ${(material as THREE.MeshLambertMaterial).color?.getHexString()}`);
+  });
   return [...found];
 }
 
@@ -69,20 +75,25 @@ function peopleInTheWay(world: World) {
   return [...found];
 }
 
-/** Where a road hasn't one surface, but none, or two that would flicker. */
+/** wheels may be this far over the road, or this deep in it (m): where two roads part they aren't quite as high as each other */
+const EVEN_M = 0.0105;
+
+/** Where a road hasn't one surface, but none, or two that would flicker, or where its middle isn't as high as those who ride there. */
 function surfaces(world: World) {
   const on = new Map<string, { n: number; spot: Spot }>();
+  const uneven = new Set<string>();
   const paved: THREE.Object3D[] = [];
   world.scenery.kept.traverse((o) => (o as THREE.Mesh).geometry?.getAttribute('joined') && paved.push(o));
   const roads = roadsOnMap();
-  overRoads(roads, paved, [-0.3, 0.3], (spot) => {
+  overRoads(roads, paved, [-0.3, 0.3], (spot, _, up) => {
     const at = `${spot.route.name} at ${Math.floor(spot.d)} m, ${spot.l}`;
+    if (spot.l === MIDDLE_M && Math.abs(up - ROAD_UP_M) > EVEN_M) uneven.add(`${at}: ${((up - ROAD_UP_M) * 100).toFixed(1)} cm`);
     on.set(at, { n: (on.get(at)?.n ?? 0) + 1, spot });
   });
   const wanted = roads.reduce((sum, r) => sum + spotsAlong(r).length * ACROSS_M.length, 0);
   // a road's edge goes in a little way under the one it meets
   const byEdge = ({ x, z }: Spot) => roads.some((r) => { const at = besideRoad(r, x, z).d; const off = Math.min(...Array.from({ length: 900 }, (_, i) => routeAt(r, at + (i - 450) * 0.1)).map((p) => Math.hypot(p.x - x, p.z - z))); return Math.abs(off - ROAD_HALF) < 0.2; });
-  return { missing: wanted - on.size, twice: [...on].filter(([, { n, spot }]) => n > 1 && !byEdge(spot)).map(([at]) => at) };
+  return { missing: wanted - on.size, twice: [...on].filter(([, { n, spot }]) => n > 1 && !byEdge(spot)).map(([at]) => at), uneven: [...uneven] };
 }
 
 /** the most lamps that are near anywhere on the roads */
@@ -106,7 +117,7 @@ it.each<RouteId>([...ROUTE_IDS, 'world'])('draws %s, with nothing recorded that 
     expect(inTheWay(world)).toEqual([]);
     expect(peopleInTheWay(world)).toEqual([]);
     if (id === 'world') {
-      expect(surfaces(world)).toEqual({ missing: 0, twice: [] });
+      expect(surfaces(world)).toEqual({ missing: 0, twice: [], uneven: [] });
       // there's room for all of them
       expect(mostLamps(world)).toBeGreaterThan(100);
       expect(mostLamps(world)).toBeLessThan(MOST_LAMPS);

@@ -7,6 +7,7 @@
 import * as THREE from 'three/webgpu';
 import type { Look, Slot } from '../game/look';
 import type { Mood } from '../components/FlatAvatar';
+import { RAISE_M } from './bikeGeometry';
 import { RiderModel } from './rider';
 import { disposeTree, letGo } from './riderParts';
 import { sharedCard, whenShared } from './card';
@@ -18,7 +19,7 @@ const NOD: Record<Mood, number> = { fresh: -0.08, neutral: 0, tired: 0.24, exhau
 /** half the height of what's in view (m), and how much more it takes to fit wings in */
 const HALF_VIEW_M = 0.89;
 const WINGSPAN = 1.15;
-const LOOK_AT = new THREE.Vector3(0, 0.81, 0.02);
+const LOOK_AT = new THREE.Vector3(0, 0.81 + RAISE_M, 0.02);
 /** from the rider's right and a little ahead, where the chain and the kit both show */
 const FROM = new THREE.Vector3(-1, 0.2, 0.42).normalize();
 const DISTANCE_M = 7;
@@ -168,7 +169,7 @@ interface Closeup {
   turn?: number;
   /** without the rider in the way */
   bike?: boolean;
-  /** what to look at, for what isn't on the rider */
+  /** what to look at, for what isn't on the rider: where it is on a bike (bikeGeometry.ts) */
   at?: [number, number, number];
 }
 const SIDE_ON = 0.4;
@@ -203,7 +204,7 @@ export async function drawPart(canvas: HTMLCanvasElement, look: Look, slot: Slot
   const rider = new RiderModel(look);
   rider.update(2, (STILL_CRANK / (Math.PI * 4)) * 60, 0, RUSH_MPS);
   if (bike) rider.dismount();
-  const to = spot ? rider.spot(spot) : at ? new THREE.Vector3(...at) : LOOK_AT.clone();
+  const to = spot ? rider.spot(spot) : at ? new THREE.Vector3(at[0], at[1] + RAISE_M, at[2]) : LOOK_AT.clone();
   if (spot || at) to.applyAxisAngle(new THREE.Vector3(0, 1, 0), turn);
   const by = studio;
   await by.shootLater(canvas, () => by.shoot(rider.group, turn, half, canvas.getContext('2d')!, canvas.width, canvas.height, { at: to }));

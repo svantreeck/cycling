@@ -1,6 +1,7 @@
 /**
  * How each bike is laid out: where its wheels, saddle and head tube are, from its angles. Racy bikes are short and steep,
- * with low bars; relaxed ones are long and slack, which makes them steady. In meters, with the ground at y = 0.
+ * with low bars; relaxed ones are long and slack, which makes them steady. In meters, from a little over the ground up:
+ * see RAISE_M.
  */
 import * as THREE from 'three/webgpu';
 import type { Gear } from '../game/look';
@@ -9,6 +10,8 @@ import { v } from './riderParts';
 /** the axles' height, and the outside of a tire */
 export const AXLE_Y = 0.34;
 export const TIRE_R = 0.357;
+/** tires reach further down than that, so for them to stand on the ground the whole bike goes up by this much */
+export const RAISE_M = TIRE_R - AXLE_Y;
 export const CRANK_R = 0.17;
 /** the front of the shoe from the pedal axle */
 export const TOE = 0.105;

@@ -14,12 +14,13 @@ import { routeAt, type Route } from '../game/routes';
 import type { CameraMode } from '../settings';
 import { ZONES } from '../game/zones';
 import { AHEAD_M, isFlat, type GradeSeg, type GuideSeg } from './guide';
+import { onTop, PAINT_M, ROAD_UP_M, warps } from './roadSurface';
 
 /** how strong the paint is, 0…1 */
 const STRENGTH = 0.3;
-/** the paint reaches this far from the middle of the road, just inside the white lines, and lies this high on it (m) */
+/** the paint reaches this far from the middle of the road, just inside the white lines, and lies this high (m) */
 const HALF_M = 3.05;
-const LIFT_M = 0.095;
+const LIFT_M = ROAD_UP_M + PAINT_M.ride;
 /** where flat road turns into a climb or descent, the paint comes in over this distance (m) */
 const LEAD_M = 16;
 /** the steps' stripes along the edges are this wide (m) */
@@ -97,7 +98,7 @@ export class RoadPaint {
     g.setAttribute('position', this.pos).setAttribute('color', this.col).setIndex(new THREE.BufferAttribute(idx, 1));
     g.setDrawRange(0, 0);
     // drawn on top of the road's own lines
-    const mat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+    const mat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false, ...onTop(3) });
     // the fourth part of its colors is how much of it shows (shaders.ts)
     mat.userData.trueAlpha = true;
     this.mesh = new THREE.Mesh(g, mat);
@@ -164,7 +165,12 @@ export class RoadPaint {
     const end = Math.min(to, d + AHEAD_M);
     for (let m = Math.max(from, d + near); m < end - 0.001; ) {
       const next = Math.min(end, (Math.floor(m / piece + 1e-4) + 1) * piece);
-      this.quad(m, next, l0, l1, color, at(m - d), at(next - d), inLight);
+      const [a, b] = [at(m - d), at(next - d)];
+      if (warps(this.route, m, next, l1 - l0)) {
+        const mid = (l0 + l1) / 2;
+        this.quad(m, next, l0, mid, color, a, b, inLight);
+        this.quad(m, next, mid, l1, color, a, b, inLight);
+      } else this.quad(m, next, l0, l1, color, a, b, inLight);
       m = next;
     }
   }

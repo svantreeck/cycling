@@ -13,16 +13,17 @@ export interface Spot {
 }
 
 const CELL_M = 6;
-/** every so far along the road, off its points, and across it (m) */
+/** every so far along the road, off its points, and across it, a little off its middle, where two halves of it may meet (m) */
 const EVERY_M = 1;
-export const ACROSS_M = [-2.6, -1.3, 0, 1.3, 2.6];
+export const MIDDLE_M = 0.05;
+export const ACROSS_M = [-2.6, -1.3, MIDDLE_M, 1.3, 2.6];
 export const spotsAlong = ({ lengthM }: Route) => Array.from({ length: Math.ceil((lengthM - 0.37) / EVERY_M) }, (_, i) => 0.37 + i * EVERY_M);
 
 /**
- * Go through every triangle, where it was last drawn, over one of those roads' spots, from `low` to `high` above the road there. What stands straight
- * up counts for spots within 0.4 m of it.
+ * Go through every triangle, where it was last drawn, over one of those roads' spots, from `low` to `high` above the road there: `found` is told
+ * how far `up` it is. What stands straight up counts for spots within 0.4 m of it.
  */
-export function overRoads(roads: Route[], things: THREE.Object3D[], [low, high]: [number, number], found: (spot: Spot, mesh: THREE.Mesh) => void) {
+export function overRoads(roads: Route[], things: THREE.Object3D[], [low, high]: [number, number], found: (spot: Spot, mesh: THREE.Mesh, up: number) => void) {
   // numbers for the squares and plain sums below, as there are millions of triangles to go through
   const grid = new Map<number, Spot[]>();
   const cell = (m: number) => Math.floor(m / CELL_M);
@@ -83,6 +84,7 @@ export function overRoads(roads: Route[], things: THREE.Object3D[], [low, high]:
           for (let b = cell(z0); b <= cell(z1); b++)
             for (const s of grid.get(key(a, b)) ?? []) {
               if (y1 < s.y + low || y0 > s.y + high) continue;
+              let up = Math.max(low, y0 - s.y);
               if (upright) {
                 if (s.x < x0 - 0.4 || s.x > x1 + 0.4 || s.z < z0 - 0.4 || s.z > z1 + 0.4) continue;
                 // how far off the line it stands on, seen from above
@@ -95,10 +97,10 @@ export function overRoads(roads: Route[], things: THREE.Object3D[], [low, high]:
                 const wa = ((xs[1] - s.x) * (zs[2] - s.z) - (xs[2] - s.x) * (zs[1] - s.z)) / area;
                 const wb = ((xs[2] - s.x) * (zs[0] - s.z) - (xs[0] - s.x) * (zs[2] - s.z)) / area;
                 if (wa < 0 || wb < 0 || wa + wb > 1) continue;
-                const y = wa * ys[0] + wb * ys[1] + (1 - wa - wb) * ys[2] - s.y;
-                if (y < low || y > high) continue;
+                up = wa * ys[0] + wb * ys[1] + (1 - wa - wb) * ys[2] - s.y;
+                if (up < low || up > high) continue;
               }
-              found(s, mesh);
+              found(s, mesh, up);
             }
       }
     }

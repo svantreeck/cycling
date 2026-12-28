@@ -6,7 +6,7 @@
  */
 import * as THREE from 'three/webgpu';
 import { GLOWS, type Gear, type Look, type Self } from '../game/look';
-import { bikeGeometry, CRANK_R, TIRE_R, type BikeGeometry } from './bikeGeometry';
+import { bikeGeometry, CRANK_R, RAISE_M, TIRE_R, type BikeGeometry } from './bikeGeometry';
 import { DRESS, drift, framePaint, jerseyCloth, lightDisc, oilSlick, projectFrame, shiny, skyCloth, tapeOf, type Cloth } from './finishes';
 import { headShape } from './head';
 import { asLight } from './lights';
@@ -124,7 +124,10 @@ interface Leg {
 }
 
 export class RiderModel {
+  /** its middle is on the road, under the bike */
   readonly group = new THREE.Group();
+  /** the bike and rider, up on their tires */
+  private raised = new THREE.Group();
   private crank = 0;
   private wheelSpin = 0;
   private legs: Leg[] = [];
@@ -179,11 +182,13 @@ private bike: BikeGeometry;
 
     this.bike = bikeGeometry(look.frame);
     const { hips, shoulder } = this.bike;
+    this.raised.position.y = RAISE_M;
+    this.group.add(this.raised);
 
     this.buildWheel('rear', look, look.rearDisc === 'on', { kitDark, gold, black, metal, white, trim });
     this.buildWheel('front', look, look.frontDisc === 'on', { kitDark, gold, black, metal, white, trim });
     this.buildBike({ shape: look.frame, frame, black, metal, white, light, kit, chain, tape: tapeOf(look.tape, paint, gold), ring: look.paint === 'gold' || look.paint === 'ivory' || chain === gold ? gold : black });
-    this.group.add(this.torso);
+    this.raised.add(this.torso);
     this.buildBody(hips, shoulder, { tt, cloth, kit, seam, shorts: suit ? kit : shorts, skin, black, trim, look });
     this.buildHead(shoulder.clone().add(v(0, 0.145, 0.115)), { look, kit, skin, hair: paint(look.hair), black, white, gold, trim });
 
@@ -205,7 +210,7 @@ private bike: BikeGeometry;
       rings.forEach((c, i) => lower.add(c === null ? on(look.socks) : c === 'gold' ? gold : paint(c), limb([[0.69 + i * 0.06, 0.0385 - i * 0.0009, 0.004 - i * 0.0008], [0.725 + i * 0.06, 0.0377 - i * 0.0009, 0.003 - i * 0.0006]], 10)));
       lower.build(shin);
       this.buildShoe(foot, { side, shoe: shoes, black, metal, trim: on(look.shoes) });
-      this.group.add(thigh, shin, foot);
+      this.raised.add(thigh, shin, foot);
       this.legs.push({ thigh, shin, foot, side });
     }
 
@@ -218,7 +223,7 @@ private bike: BikeGeometry;
       this.glow.scale.setScalar(GLOW_M);
       // clear of the road, which would cut it off in a straight line
       this.glow.position.set(0, 1.08, 0);
-      this.group.add(this.glow);
+      this.raised.add(this.glow);
     }
 
     // feathered wings on the back, gently beating
@@ -250,11 +255,11 @@ private bike: BikeGeometry;
         m.userData = { a, r: 0.75 + (i % 3) * 0.22, y: 0.35 + ((i * 7) % 11) / 8, phase: i * 1.7 };
         this.sparkles.add(m);
       }
-      this.group.add(this.sparkles);
+      this.raised.add(this.sparkles);
     }
     if (look.trail !== 'off' && !plain) {
       this.trail = new Trail(look.trail);
-      this.group.add(this.trail.group);
+      this.raised.add(this.trail.group);
     }
     if (!plain) fuse(this.group);
     const skies = new Set<THREE.Material>();
@@ -341,7 +346,7 @@ private bike: BikeGeometry;
     const w = new THREE.Group();
     b.build(w);
     w.position.copy(this.bike[end]);
-    this.group.add(w);
+    this.raised.add(w);
     this.wheels.push(w);
   }
 
@@ -475,8 +480,8 @@ private bike: BikeGeometry;
       b.tube(metal, v(-0.062, rear.y, rear.z), mechUp, 0.01, { seg: 5 });
       for (const p of [mechUp, mechLow]) b.tube(black, p.clone().add(v(-0.006, 0, 0)), p.clone().add(v(0.006, 0, 0)), 0.018, { seg: 10 });
     }
-    b.build(this.group);
-    for (const o of this.group.children) if ((o as THREE.Mesh).material === frame) projectFrame(o as THREE.Mesh);
+    b.build(this.raised);
+    for (const o of this.raised.children) if ((o as THREE.Mesh).material === frame) projectFrame(o as THREE.Mesh);
 
     // the crankset turns: rings on the right, an arm each side
     const c = new Batch();
@@ -494,7 +499,7 @@ private bike: BikeGeometry;
     }
     c.build(this.crankset);
     this.crankset.position.copy(bb);
-    this.group.add(this.crankset);
+    this.raised.add(this.crankset);
   }
 
   /** a stiff-soled shoe round the pedal axle (its origin), toes forwards */
@@ -725,8 +730,8 @@ private bike: BikeGeometry;
   /** Where a part of the rider or bike is, for a closer look at it. */
   spot(part: 'head' | 'chest' | 'arm' | 'ankle'): THREE.Vector3 {
     const near = this.legs.find((l) => l.side < 0)!;
-    if (part === 'ankle') return near.foot.position.clone().add(v(0, 0.12, -0.03));
-    const head = this.head.position.clone();
+    if (part === 'ankle') return near.foot.position.clone().add(v(0, 0.12 + RAISE_M, -0.03));
+    const head = this.head.position.clone().add(this.raised.position);
     return part === 'head' ? head.add(v(0, 0.1, 0.06)) : part === 'arm' ? head.add(v(-0.15, -0.2, -0.04)) : head.add(v(0, -0.24, -0.2));
   }
 
@@ -739,7 +744,7 @@ private bike: BikeGeometry;
   update(dt: number, cadence: number, speed: number, rush = speed) {
     this.time += dt;
     this.crank += (cadence / 60) * Math.PI * 2 * dt;
-    this.wheelSpin += (speed / 0.34) * dt;
+    this.wheelSpin += (speed / TIRE_R) * dt;
     for (const w of this.wheels) w.rotation.x = this.wheelSpin;
     this.crankset.rotation.x = this.crank;
     // a gentle bob with the pedal stroke

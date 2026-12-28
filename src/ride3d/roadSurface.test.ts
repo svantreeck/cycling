@@ -1,0 +1,34 @@
+import { routeAt } from '../game/routes';
+import { worldRoads } from '../game/world/roads';
+import { pointsAlong, warps } from './roadSurface';
+
+const { lake, valley } = worldRoads().roads;
+
+it('takes a long line round every point of the road, and a short one only where that gets steeper', () => {
+  // the first corner in town, which is level
+  expect(pointsAlong(lake.route, 141, 152)).toEqual([141, 142.5, 145, 147.5, 150, 152]);
+  expect(pointsAlong(lake.route, 141, 146, true)).toEqual([141, 146]);
+  // no point twice
+  expect(pointsAlong(lake.route, 142.5, 147.5)).toEqual([142.5, 145, 147.5]);
+});
+
+it('keeps a short line on the road: no more than 4 mm off it anywhere', () => {
+  let most = 0;
+  for (const { route } of Object.values(worldRoads().roads))
+    for (let d = 12; d < route.lengthM - 12; d += 12) {
+      const ds = pointsAlong(route, d, d + 5, true);
+      for (let i = 1; i < ds.length; i++) {
+        const [a, b] = [ds[i - 1], ds[i]].map((at) => routeAt(route, at).y);
+        for (const k of [0.25, 0.5, 0.75]) most = Math.max(most, Math.abs(a + (b - a) * k - routeAt(route, ds[i - 1] + (ds[i] - ds[i - 1]) * k).y));
+      }
+    }
+  expect(most).toBeLessThan(0.004);
+});
+
+it('is in two halves where it turns uphill, and nowhere on a flat or a straight road', () => {
+  const pieces = (from: number, to: number, route = lake.route) => Array.from({ length: Math.round((to - from) / 2.5) }, (_, i) => warps(route, from + i * 2.5, from + (i + 1) * 2.5, 7)).filter(Boolean).length;
+  // the turns above the lake
+  expect(pieces(5400, 5440)).toBeGreaterThan(8);
+  expect(pieces(100, 500)).toBe(0);
+  expect(pieces(0, 9990, valley.route)).toBe(0);
+});
