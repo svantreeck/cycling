@@ -106,6 +106,12 @@ export class Roadside {
     return { x: p.x - p.dz * l, y: this.o.terrain.vergeAt(d, l), z: p.z + p.dx * l, dx: p.dx, dz: p.dz };
   }
 
+  /** which way the road runs there */
+  private heading(d: number) {
+    const { dx, dz } = routeAt(this.o.route, d);
+    return Math.atan2(dx, dz);
+  }
+
   private run({ kind, side, from, to, seed }: Run) {
     const k = new Kit();
     // `l` is from the run's own line, away from the road
@@ -113,7 +119,7 @@ export class Roadside {
       const p = this.spot(d, side * (RUN_L + l));
       return new THREE.Vector3(p.x, p.y + up, p.z);
     };
-    const line: Line = { from, to, at, rand: rng(seed), low: this.o.low, heading: (d) => Math.atan2(this.spot(d, 0).dx, this.spot(d, 0).dz), sweep: new Sweep({ at: (d) => this.spot(d, side * RUN_L) }), side, flowers: [], bushes: [], panels: [] };
+    const line: Line = { from, to, at, rand: rng(seed), low: this.o.low, heading: (d) => this.heading(d), sweep: new Sweep({ at: (d) => this.spot(d, side * RUN_L) }), side, flowers: [], bushes: [], panels: [] };
     RUNS[kind](k, line);
     const mid = at((from + to) / 2);
     const within = RUN_SEEN_M + (to - from) / 2;

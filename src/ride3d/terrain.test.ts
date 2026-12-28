@@ -102,3 +102,17 @@ describe.each(ROUTE_IDS)('%s terrain', (id) => {
     expect(Math.abs(a.y - b.y)).toBeLessThan(0.2);
   });
 });
+
+it('is as high as it was made last, also where that was asked before', () => {
+  const route = getRoute(ROUTE_IDS[0]);
+  const terrain = new Terrain(route);
+  const p = routeAt(route, 400);
+  const [x, z] = [p.x - p.dz * 60, p.z + p.dx * 60];
+  const was = terrain.heightAt(x, z);
+  expect(terrain.heightAt(x, z)).toBe(was);
+  terrain.addTerrace({ x, z, r: 20, y: p.y + 40 });
+  const now = terrain.heightAt(x, z);
+  expect(now).toBeGreaterThan(was + 5);
+  terrain.addBasin({ x, z, r: 15, level: p.y - 10, bank: 6 });
+  expect(terrain.heightAt(x, z)).toBeLessThan(p.y - 10);
+});
