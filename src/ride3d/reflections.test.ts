@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { mirrorCamera } from './reflections';
+import { mirrorCamera, stillDoes, type Shot } from './reflections';
 
 it('sees from under the water what the water shows you, the other way round', () => {
   const camera = new THREE.PerspectiveCamera(60, 1.6, 0.6, 6000);
@@ -19,4 +19,23 @@ it('sees from under the water what the water shows you, the other way round', ()
     expect(drawn.x).toBeCloseTo(-seen.x, 5);
     expect(drawn.y).toBeCloseTo(seen.y, 5);
   }
+});
+
+describe('using the picture of the last frame again', () => {
+  const box = (x0: number, y0: number, x1: number, y1: number) => new THREE.Box2(new THREE.Vector2(x0, y0), new THREE.Vector2(x1, y1));
+  const turned = (by: number) => new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), by);
+  const last: Shot = { part: box(-0.5, -0.4, 0.3, 0.05), level: 3, eye: new THREE.Vector3(10, 5, 10), facing: turned(1) };
+
+  it('is fine as you ride along, and through a bend', () => {
+    // 60 km/h, at 60 frames a second
+    expect(stillDoes(last, { ...last, eye: new THREE.Vector3(10.28, 5, 10), facing: turned(1.01), part: box(-0.47, -0.38, 0.28, 0.03) })).toBe(true);
+  });
+  it('is not once there is water beside what it shows, or at another height', () => {
+    expect(stillDoes(last, { ...last, part: box(-0.55, -0.4, 0.3, 0.05) })).toBe(false);
+    expect(stillDoes(last, { ...last, level: 4 })).toBe(false);
+  });
+  it('is not after a jump, or a turn of the camera', () => {
+    expect(stillDoes(last, { ...last, eye: new THREE.Vector3(40, 5, 10) })).toBe(false);
+    expect(stillDoes(last, { ...last, facing: turned(1.1) })).toBe(false);
+  });
 });

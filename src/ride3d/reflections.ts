@@ -21,6 +21,14 @@ const COMES_UP_SEC = 0.6;
 /** the most a ripple tilts the water, and how far that moves what you see in it, across the picture and up it */
 export const TILT = 0.028;
 const MOVED = [0.3, 0.75];
+/**
+ * Every other frame the water shows the picture of the frame before, as it's half as much again to draw. It's drawn this
+ * much further out than needed, across the view and up it (-1…1), and isn't used again after a move or a turn of more
+ * than this (m, radians).
+ */
+const SPARE = 0.05;
+const MOVES_M = 2;
+const TURNS = 0.03;
 
 /** from a place on the screen, -1…1 each way, to one in a picture, 0…1 with its top first */
 const BIAS = new THREE.Matrix4().set(0.5, 0, 0, 0.5, 0, -0.5, 0, 0.5, 0, 0, 1, 0, 0, 0, 0, 1);
@@ -37,6 +45,8 @@ export class Reflections {
   private frames = 0;
   /** since when it has been the turn of the water it's for now */
   private since = -Infinity;
+  /** what its picture is of, until that has been used again */
+  private last: Shot | null = null;
   /** for shaders: what's reflected at a point of the water, seen along `look`, where its surface tilts by `tilt` */
   readonly reflected: Val;
   readonly sunDir: Val;
@@ -82,6 +92,7 @@ export class Reflections {
     const wide = Math.max(1, Math.round((tall * this.size.x) / Math.max(1, this.size.y)));
     if (mirror.width === wide && mirror.height === tall) return false;
     mirror.setSize(wide, tall);
+    this.last = null;
     return true;
   }
 
@@ -110,12 +121,24 @@ export class Reflections {
   draw(renderer: THREE.WebGPURenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera, { sky, sun, time, level, hide, shows, anyway }: { sky: Sky; sun: Sun; time: number; level: number | null; hide: (THREE.Object3D | undefined)[]; /** where water shows, if that's known (hidden.ts) */ shows?: THREE.Box2 | null; /** even if no water is in view */ anyway?: boolean }) {
     const { mirror, uniforms, camera: under } = this;
     camera.updateMatrixWorld();
+    const { last } = this;
+    this.last = null;
     uniforms.mirrored.value = 0;
     if (!mirror || !this.frames++ || level === null || camera.position.y < level + 0.2) return;
     let part = shows === null ? null : this.inView(camera, level);
     if (part && shows) part.intersect(shows);
     if (anyway && (!part || part.isEmpty())) part = new THREE.Box2(new THREE.Vector2(-0.1, -0.1), new THREE.Vector2(0.1, 0.1));
+    const view = new THREE.Box2(new THREE.Vector2(-1, -1), new THREE.Vector2(1, 1));
+    part?.intersect(view);
     if (!part || part.isEmpty()) return;
+    const comesUp = () => (uniforms.mirrored.value = Math.min(1, (time - this.since) / COMES_UP_SEC));
+    const shot = { part, level, eye: camera.position.clone(), facing: camera.quaternion.clone() };
+    if (!anyway && last && stillDoes(last, shot)) {
+      comesUp();
+      return;
+    }
+    part = part.clone().expandByScalar(SPARE).intersect(view);
+    if (!anyway) this.last = { ...shot, part: part.clone() };
     mirrorCamera(camera, level, under);
     uniforms.mirrorAt.value.copy(BIAS).multiply(under.projectionMatrix).multiply(under.matrixWorldInverse);
     sky.draw(renderer, under, time, true);
@@ -145,13 +168,14 @@ export class Reflections {
     }
     if (Math.abs(uniforms.mirrorY.value - level) > OTHER_M) this.since = time;
     uniforms.mirrorY.value = level;
-    uniforms.mirrored.value = Math.min(1, (time - this.since) / COMES_UP_SEC);
+    comesUp();
   }
 
   /** Reflect the sky alone from now on. */
   stopMirror() {
     this.mirror?.dispose();
     this.mirror = undefined;
+    this.last = null;
     this.uniforms.mirrored.value = 0;
   }
 
@@ -159,6 +183,18 @@ export class Reflections {
     this.stopMirror();
   }
 }
+
+/** the part of the view with water in it (-1…1), how high that is, and where it was seen from */
+export interface Shot {
+  part: THREE.Box2;
+  level: number;
+  eye: THREE.Vector3;
+  facing: THREE.Quaternion;
+}
+
+/** Does a picture of the last frame do for this one too? */
+export const stillDoes = (last: Shot, now: Shot) =>
+  last.level === now.level && last.part.containsBox(now.part) && last.eye.distanceTo(now.eye) < MOVES_M && last.facing.angleTo(now.facing) < TURNS;
 
 /** Put `out` where `camera` appears to be from under a mirror lying at the height `level`: as far below it, looking up. */
 export function mirrorCamera(camera: THREE.PerspectiveCamera, level: number, out: THREE.PerspectiveCamera) {
