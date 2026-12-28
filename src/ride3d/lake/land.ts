@@ -77,6 +77,8 @@ export class LakeLand {
   /** how far upstream there is a river, and the lake it comes from, if that's anywhere */
   readonly riverM: number;
   readonly tarn: Lake | null = null;
+  /** it's level from this far upstream on, where it leaves that lake (m) */
+  private readonly levelFrom: number;
   readonly fallsD = LAKE_AT.falls;
   readonly beachD = LAKE_AT.beach;
   /** where the road crosses the falls, and at the middle of the beach, which it runs straight along */
@@ -96,7 +98,9 @@ export class LakeLand {
     this.falls = routeAt(route, this.fallsD);
     this.beach = routeAt(route, this.beachD);
     this.riverY = this.falls.y - RIVER_BELOW_M;
-    this.riverM = route.id === 'world' ? TARN.up - TARN.r * 0.6 : RIVER_M;
+    // just into its lake, where it's still as narrow as the river
+    this.riverM = route.id === 'world' ? TARN.up - TARN.r * 0.87 : RIVER_M;
+    this.levelFrom = route.id === 'world' ? TARN.up - TARN.r * 1.3 : Infinity;
     if (route.id === 'world') {
       const { x, z, dx, dz } = this.falls;
       this.tarn = { x: x + dx * TARN.along + dz * TARN.up, z: z + dz * TARN.along - dx * TARN.up, r: TARN.r, level: this.riverHeight(TARN.up) };
@@ -219,8 +223,7 @@ export class LakeLand {
   }
 
   riverHeight(up: number) {
-    // level from where it leaves its lake
-    return this.riverY + Math.min(Math.max(0, up), this.tarn ? TARN.up - TARN.r * 1.3 : Infinity) * RIVER_SLOPE;
+    return this.riverY + Math.min(Math.max(0, up), this.levelFrom) * RIVER_SLOPE;
   }
 
   /** The river above the falls, and the lake it comes from: how far this spot is from the edge of either. */

@@ -46,6 +46,9 @@ describe('its water', () => {
     for (let a = 0; a < 36; a++) if (gridHeightAt(grid, x + Math.cos((a / 18) * Math.PI) * r * 1.7, z + Math.sin((a / 18) * Math.PI) * r * 1.7) < level) low++;
     expect(low).toBeLessThan(9);
     for (let up = 0; up < lake.riverM; up += 20) expect(lake.riverHeight(up + 20)).toBeGreaterThanOrEqual(lake.riverHeight(up));
+    // which the river leaves without a step
+    expect(level).toBeCloseTo(lake.riverHeight(lake.riverM));
+    expect(terrain.water(x, z)!.level).toBeCloseTo(level);
   });
 
   it("runs from the valley into Silvermere, downhill all the way", () => {
