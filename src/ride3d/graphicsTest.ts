@@ -5,6 +5,7 @@
  * Frames are handed over as fast as they're drawn, not one for each refresh of the screen, and one part is left out at a time. A device
  * speeds up and slows down by itself, so each part is compared with everything just before and just after it, in two rounds.
  * It also says how long each step of loading took. graphics-test.html?trees is shorter: the wooded shores of Silvermere, riding on.
+ * And graphics-test.html?ride compares that with drawing as a ride does (rideTest.ts).
  */
 import '../fastArrays';
 import type { Mesh } from 'three/webgpu';
@@ -12,10 +13,12 @@ import { defaultCosmetics, lookOf } from '../game/look';
 import { routeOf, type StartId } from '../game/world/trip';
 import { compilerOff } from '../compiler';
 import type { Seer } from './crowd';
+import { rideTest, type Row } from './rideTest';
 import type { Forest } from './trees';
 import { World } from './world';
 
-const TREES = new URLSearchParams(location.search).has('trees');
+const RIDE = new URLSearchParams(location.search).has('ride');
+const TREES = RIDE || new URLSearchParams(location.search).has('trees');
 const SPOTS: readonly { name: string; start: StartId; d: number }[] = TREES
   ? [
       { name: 'North shore', start: 'town', d: 2500 },
@@ -287,6 +290,22 @@ async function run() {
   }
   step('Getting the rest ready');
   compiler = (await compilerOff()) ? 'JavaScript compiler OFF (an ad blocker?)' : 'JavaScript compiler on';
+  if (RIDE) {
+    await go(SPOTS[0]);
+    const cells = ({ name, fps, frame: ms, app, gpu }: Row) => `<tr><td>${name}</td>${[fps, ms, app, gpu].map((x) => `<td>${x === undefined ? '' : x.toFixed(1)}</td>`).join('')}</tr>`;
+    await rideTest(world, {
+      flatOut: time,
+      going: stopped,
+      show: (now, rows) => {
+        out.style.display = now === null ? 'none' : '';
+        out.innerHTML = `<p>${now ?? ''}</p><table><tr><th></th><th>fps</th><th>frame ms</th><th>app ms</th><th>gpu ms</th></tr>${rows.map(cells).join('')}</table>
+          <p style="margin:8px 0 0">Loading: ${steps.map(([name, ms]) => `${name} ${(ms / 1000).toFixed(1)} s`).join(' · ')}</p>
+          <p style="margin:8px 0 0">${world.renderer.domElement.width} × ${world.renderer.domElement.height} · ${compiler} · ${world.graphicsMB} MB</p>`;
+      },
+    });
+    document.title = 'Done';
+    return;
+  }
   for (const [k, spot] of SPOTS.entries()) {
     const { name, d } = spot;
     await go(spot);
@@ -317,6 +336,7 @@ async function run() {
 
 // what it has found so far stays on the page
 run().catch((e) => {
+  out.style.display = '';
   const why = document.createElement('p');
   why.textContent = `It stopped: ${e instanceof Error ? e.message : String(e)}. A screenshot of this still helps.`;
   out.prepend(why);
