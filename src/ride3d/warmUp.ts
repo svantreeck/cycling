@@ -1,0 +1,63 @@
+/**
+ * The graphics card works out how to draw each kind of thing on the side, which can take it seconds in all, while the page
+ * goes on. So it's asked as soon as there's one of a kind, while the rest of the world is still being built, by drawing a
+ * stand-in: made of the same material, with a shape that has the same kinds of numbers in it, but only nothing at all.
+ */
+import * as THREE from 'three/webgpu';
+import { kindOf } from './scenery';
+
+/** more of the same than this are told to the graphics card in another way (three.js's Instance.js) */
+const FEW = 1024;
+let many: { at: THREE.InstancedBufferAttribute; color: THREE.InstancedBufferAttribute } | undefined;
+
+/** A shape with the same kinds of numbers as `g`, all 0. The real ones may be forgotten once the graphics card has them (slim.ts), so they aren't touched. */
+function nothingLike(g: THREE.BufferGeometry) {
+  const out = new THREE.BufferGeometry();
+  for (const [name, a] of Object.entries(g.attributes)) {
+    const Kind = a.array.constructor as new (n: number) => THREE.TypedArray;
+    out.setAttribute(name, new THREE.BufferAttribute(new Kind(3 * a.itemSize), a.itemSize, a.normalized));
+  }
+  return out;
+}
+
+function standIn(own: THREE.Mesh) {
+  const g = nothingLike(own.geometry);
+  const { isInstancedMesh, instanceMatrix, instanceColor } = own as THREE.InstancedMesh;
+  let o: THREE.Mesh = new THREE.Mesh(g, own.material);
+  if (isInstancedMesh) {
+    const zeros = (n: number, size: number) => new THREE.InstancedBufferAttribute(new Float32Array(n * size), size);
+    many ??= { at: zeros(FEW + 1, 16), color: zeros(FEW + 1, 3) };
+    const n = instanceMatrix.count;
+    o = Object.assign(new THREE.InstancedMesh(g, own.material, 0), { instanceMatrix: n > FEW ? many.at : zeros(n, 16), instanceColor: instanceColor && (n > FEW ? many.color : zeros(n, 3)), count: 1 });
+  }
+  o.matrixAutoUpdate = o.matrixWorldAutoUpdate = false;
+  return Object.assign(o, { castShadow: own.castShadow, receiveShadow: own.receiveShadow, renderOrder: own.renderOrder, frustumCulled: false });
+}
+
+export class WarmUp {
+  /** the kinds there have been, and what is surely one of them: looking closely takes longer */
+  private had = new Set<string>();
+  private alike = new Set<string>();
+  private waiting: THREE.Mesh[] = [];
+
+  /** Is there any kind of thing in here that there wasn't before? */
+  add(top: THREE.Object3D) {
+    top.traverse((o) => {
+      const own = o as THREE.Mesh;
+      if (!own.isMesh || Array.isArray(own.material)) return;
+      const n = (own as THREE.InstancedMesh).isInstancedMesh ? Math.min((own as THREE.InstancedMesh).instanceMatrix.count, FEW + 1) : 0;
+      const like = [own.material.id, own.castShadow, own.receiveShadow, n, !!(own as THREE.InstancedMesh).instanceColor, ...Object.entries(own.geometry.attributes).map(([name, a]) => `${name}${a.itemSize}`)].join();
+      if (this.alike.has(like)) return;
+      this.alike.add(like);
+      const kind = `${kindOf(own, true)} ${n}`;
+      if (this.had.has(kind)) return;
+      this.had.add(kind);
+      this.waiting.push(own);
+    });
+  }
+
+  /** Stand-ins for the next few that are waiting, once there are enough to be worth a picture, or for the `last`. */
+  next(some: number, last: boolean) {
+    return this.waiting.length < some && !last ? [] : this.waiting.splice(0, some).map(standIn);
+  }
+}

@@ -196,15 +196,21 @@ export class Effects {
   /** Draw a frame, `dt` seconds after the last one. Where's the rider? */
   draw(scene: THREE.Scene, camera: THREE.PerspectiveCamera, dt: number, { x, y, z }: THREE.Vector3) {
     const { renderer } = this;
-    this.fit();
-    renderer.setRenderTarget(this.scene);
-    renderer.render(scene, camera);
-    renderer.setRenderTarget(null);
+    this.drawScene(scene, camera);
     this.shade?.draw(renderer, camera, dt, new THREE.Vector3(x, y + MIDDLE_M, z));
     this.glow?.draw(renderer);
     const small = this.share < 1;
     drawPass(renderer, this.last, small ? this.upscale.small : null);
     if (small) this.upscale.draw(renderer);
+  }
+
+  /** Draw it without any effects, nor on the page. */
+  drawScene(scene: THREE.Scene, camera: THREE.PerspectiveCamera) {
+    const { renderer } = this;
+    this.fit();
+    renderer.setRenderTarget(this.scene);
+    renderer.render(scene, camera);
+    renderer.setRenderTarget(null);
   }
 
   /** as big as the page */

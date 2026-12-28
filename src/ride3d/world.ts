@@ -47,6 +47,7 @@ import { buildLand, Cover } from './ground';
 import { Place } from './place';
 import { Pulse } from './pulse';
 import { Forest } from './trees';
+import { WarmUp } from './warmUp';
 import { Wind } from './wind';
 import type { GradeSeg, GuideSeg } from './guide';
 
@@ -111,6 +112,9 @@ const POND_M = 350;
 const LIGHT_SEC = 5;
 const ELSEWHERE_M = 300;
 
+/** the shaders of this many kinds of things are asked for at once, while the world is being built */
+const TOGETHER = 16;
+
 /** how far along loading is, 0…1, and what it's doing */
 export type Progress = (share: number, doing: string) => void;
 
@@ -170,6 +174,7 @@ export class World {
   readonly pulse = new Pulse();
   readonly hidden = new Hidden(this.scenery.blocks, (same, movedM) => this.pulse.answered(same, movedM));
   private later?: Later;
+  private warmUp = new WarmUp();
   /** has one of each kind of thing still to come been put up to be drawn ahead of time (scenery.ts)? */
   private paints = 0;
   private rehearsed = false;
@@ -301,6 +306,7 @@ export class World {
     const ground = looks ? worldRoads().roads.mountain.route : route;
     const cover = new Cover(ground, t, terrain.lake?.level, looks?.blend(terrain), this.clock);
     yield* buildLand({ terrain, grid, cover, shaded: !low, show });
+    yield* this.getReady();
     const roadColor = looks && ((x: number, z: number) => looks.color('road', terrain.sharesAt(x, z)));
     for (const a of along) {
       const look = looks ? LOOK[a.route.land][opts.theme] : t;
@@ -313,17 +319,20 @@ export class World {
       place.buildRoad();
       yield;
     }
+    yield* this.getReady();
     for (const [i, { place }] of this.places.entries()) {
       progress(0.5 + (0.2 * i) / this.places.length, 'Planting the trees');
       yield* place.buildTrees();
       if (!low) place.buildMeadow();
       yield;
+      yield* this.getReady();
     }
     // all the woods together: a few kinds of tree, drawn once each however many roads they stand by
     this.forest = new Forest(this.places.flatMap(({ place }) => place.trees), low, { sun: sunDir, ground: (x, z) => gridHeightAt(grid, x, z) }, low ? undefined : this.wind);
     this.show(this.forest.group);
     for (const { place } of this.places) place.trees = [];
     yield;
+    yield* this.getReady();
     this.show(buildHorizon(CHARACTER[this.home].horizon, terrain, LAND_DEFS[this.home].scenery.hills, t.far, rng(99)));
     for (const [i, { place }] of this.places.entries()) {
       progress(0.7 + (0.2 * i) / this.places.length, 'Adding the landmarks');
@@ -331,7 +340,9 @@ export class World {
       place.buildMarkers();
       yield;
       yield* place.buildSights();
+      yield* this.getReady();
     }
+    yield* this.getReady(true);
     this.beacons = new Beacons(this.places.flatMap(({ place }) => place.beacons));
     this.show(this.beacons.group);
     this.crowd.build(!low);
@@ -362,6 +373,29 @@ export class World {
     this.scene.onBeforeRender = (_r, _s, camera) => this.scenery.seenBy(camera, this.seer(camera));
   }
 
+  /**
+   * Have the graphics card start on the shaders of what's in the scene so far, for the view, the shadows and the water
+   * (warmUp.ts). With WebGL the page would have to wait for them.
+   */
+  private *getReady(last = false): Steps {
+    const { scene, renderer, camera, sky, sun } = this;
+    if (!this.later?.on || !this.card) return;
+    for (let some = this.warmUp.next(TOGETHER, last); some.length; some = this.warmUp.next(TOGETHER, last)) {
+      const all = scene.children;
+      scene.children = [...all.filter((o) => (o as THREE.Light).isLight), ...some];
+      try {
+        // water can't show itself
+        const wet = some.filter((o) => (o.material as THREE.Material).userData.water);
+        this.reflections?.draw(renderer, scene, camera, { sky, sun, time: 0, level: camera.position.y - 2, hide: wet, anyway: true });
+        if (this.effects) this.effects.drawScene(scene, camera);
+        else renderer.render(scene, camera);
+      } finally {
+        scene.children = all;
+      }
+      yield;
+    }
+  }
+
   /** Put things in the scene, with all their materials need, and start on their shaders. */
   private show(...things: THREE.Object3D[]) {
     for (const o of things) {
@@ -374,6 +408,7 @@ export class World {
         tagSmall(o, this.tags);
         setLights(o, true);
       }
+      this.warmUp.add(o);
     }
   }
 

@@ -171,7 +171,7 @@ function within(o: THREE.Object3D, those: (THREE.Object3D | undefined)[]) {
 }
 
 /** All that makes a thing's shader, or the way it's drawn, differ from another's. */
-function kindOf(own: THREE.Mesh, mirrored: boolean, { instanceMatrix, instanceColor } = own as THREE.InstancedMesh as Partial<Some>) {
+export function kindOf(own: THREE.Mesh, mirrored: boolean, { instanceMatrix, instanceColor } = own as THREE.InstancedMesh as Partial<Some>) {
   const mat = own.material as THREE.Material;
   const looks = Object.entries(mat).flatMap(([k, v]) => {
     if (['uuid', 'id', 'name', 'version', '_listeners'].includes(k)) return [];
