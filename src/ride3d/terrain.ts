@@ -235,54 +235,7 @@ export class Terrain {
     });
     const lands = roads.map((r) => LANDS.indexOf(r.land));
     const boxes = roads.map((r) => [Math.min(...r.xs), Math.max(...r.xs), Math.min(...r.zs), Math.max(...r.zs)]);
-    for (let j = 0; j < this.ch; j++) {
-      for (let i = 0; i < this.cw; i++) {
-        const x = this.minX + i * COARSE;
-        const z = this.minZ + j * COARSE;
-        // a step along the grid can't change it by more than the step's length
-        let best = i ? this.coarseDist[j * this.cw + i - 1] + COARSE + 0.01 : Infinity;
-        let wSum = 0;
-        let ySum = 0;
-        for (let r = 0; r < roads.length; r++) {
-          const k1 = this.starts[r + 1];
-          const [x0, x1, z0, z1] = boxes[r];
-          const [ox, oz] = [Math.max(x0 - x, 0, x - x1), Math.max(z0 - z, 0, z - z1)];
-          // none of it may be any nearer
-          for (let k = ox * ox + oz * oz < best * best ? this.starts[r] : k1; k < k1; ) {
-            const d = Math.sqrt((xs[k] - x) ** 2 + (zs[k] - z) ** 2);
-            if (d < best) best = d;
-            // the road can't come nearer than `best` before it has covered the difference: skip that far along it
-            k += every * Math.max(1, Math.floor((d - best) / (every * route.stepM * 1.02)));
-          }
-          const before = wSum;
-          const at = blend[r];
-          const parts = stretches[r];
-          for (let p = 0; p < parts.length; p += 5) {
-            const [ex, ez] = [parts[p] - x, parts[p + 1] - z];
-            const e2 = ex * ex + ez * ez;
-            if (e2 > parts[p + 3]) {
-              const w = parts[p + 4] / ((e2 + 2500) * Math.sqrt(e2 + 2500));
-              wSum += w;
-              ySum += w * parts[p + 2];
-              continue;
-            }
-            const from = (p / 5) * STRETCH * 3;
-            for (let k = from; k < Math.min(at.length, from + STRETCH * 3); k += 3) {
-              const dx = at[k] - x;
-              const dz = at[k + 1] - z;
-              const d2 = dx * dx + dz * dz + 2500;
-              const w = 1 / (d2 * Math.sqrt(d2));
-              wSum += w;
-              ySum += w * at[k + 2];
-            }
-          }
-          if (this.coarseShares) this.coarseShares[(j * this.cw + i) * LANDS.length + lands[r]] += wSum - before;
-        }
-        if (this.coarseShares) for (let l = 0; l < LANDS.length; l++) this.coarseShares[(j * this.cw + i) * LANDS.length + l] /= wSum;
-        this.coarseDist[j * this.cw + i] = best;
-        this.coarseBase[j * this.cw + i] = ySum / wSum;
-      }
-    }
+    for (let j = 0; j < this.ch; j++) this.coarseRow(j, { every, blend, stretches, lands, boxes });
 
     /** the first of its roads that has one, and what it is */
     const one = <T>(of: (r: Route) => T | null) => {
@@ -330,6 +283,61 @@ export class Terrain {
       if (c.river) this.overRiver.push([a, b]);
     }
     this.bridges = this.spans.map((o) => o.span);
+  }
+
+  /**
+   * One row of the coarse field. It's apart from the constructor as Safari's JavaScript engine compiles a loop well only once the
+   * function it's in has run a few times, and a constructor runs once: in there, this took ten times as long, a quarter of all loading.
+   */
+  private coarseRow(j: number, { every, blend, stretches, lands, boxes }: { every: number; blend: Float64Array[]; stretches: Float64Array[]; lands: number[]; boxes: number[][] }) {
+    const { xs, zs, roads, route } = this;
+    for (let i = 0; i < this.cw; i++) {
+      const x = this.minX + i * COARSE;
+      const z = this.minZ + j * COARSE;
+      // a step along the grid can't change it by more than the step's length
+      let best = i ? this.coarseDist[j * this.cw + i - 1] + COARSE + 0.01 : Infinity;
+      let wSum = 0;
+      let ySum = 0;
+      for (let r = 0; r < roads.length; r++) {
+        const k1 = this.starts[r + 1];
+        const [x0, x1, z0, z1] = boxes[r];
+        const [ox, oz] = [Math.max(x0 - x, 0, x - x1), Math.max(z0 - z, 0, z - z1)];
+        // none of it may be any nearer
+        for (let k = ox * ox + oz * oz < best * best ? this.starts[r] : k1; k < k1; ) {
+          const d = Math.sqrt((xs[k] - x) ** 2 + (zs[k] - z) ** 2);
+          if (d < best) best = d;
+          // the road can't come nearer than `best` before it has covered the difference: skip that far along it
+          k += every * Math.max(1, Math.floor((d - best) / (every * route.stepM * 1.02)));
+        }
+        const before = wSum;
+        const at = blend[r];
+        const parts = stretches[r];
+        for (let p = 0; p < parts.length; p += 5) {
+          const ex = parts[p] - x;
+          const ez = parts[p + 1] - z;
+          const e2 = ex * ex + ez * ez;
+          if (e2 > parts[p + 3]) {
+            const w = parts[p + 4] / ((e2 + 2500) * Math.sqrt(e2 + 2500));
+            wSum += w;
+            ySum += w * parts[p + 2];
+            continue;
+          }
+          const from = (p / 5) * STRETCH * 3;
+          for (let k = from; k < Math.min(at.length, from + STRETCH * 3); k += 3) {
+            const dx = at[k] - x;
+            const dz = at[k + 1] - z;
+            const d2 = dx * dx + dz * dz + 2500;
+            const w = 1 / (d2 * Math.sqrt(d2));
+            wSum += w;
+            ySum += w * at[k + 2];
+          }
+        }
+        if (this.coarseShares) this.coarseShares[(j * this.cw + i) * LANDS.length + lands[r]] += wSum - before;
+      }
+      if (this.coarseShares) for (let l = 0; l < LANDS.length; l++) this.coarseShares[(j * this.cw + i) * LANDS.length + l] /= wSum;
+      this.coarseDist[j * this.cw + i] = best;
+      this.coarseBase[j * this.cw + i] = ySum / wSum;
+    }
   }
 
   /** The points before and after one along its road. */
