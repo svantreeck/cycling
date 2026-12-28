@@ -48,6 +48,22 @@ describe('meadow', () => {
     expect(Math.max(...low) - Math.min(...low)).toBeLessThan(600);
   });
 
+  it('has it all the way up a zigzag too, where many stretches of the road are near at once', () => {
+    // legs of 300 m, 40 m apart
+    const zigzag = (d: number) => {
+      const [leg, along] = [Math.floor(d / 300), d % 300];
+      return { x: leg % 2 ? 300 - along : along, z: leg * 40 + (along / 300) * 40 };
+    };
+    const m = new Meadow({ id: 'emberwood', lengthM: 6000, at: zigzag, ground: (d, l) => new THREE.Vector3(zigzag(d).x, 0, zigzag(d).z + l) });
+    for (let d = 0; d < 6000; d += 2) {
+      const { x, z } = zigzag(d);
+      m.update(x, z);
+      if (d % 100) continue;
+      const near = standing(m, 0).filter((t) => Math.hypot(t.x - x, t.z - z) < 40);
+      expect(near.length, `${d} m`).toBeGreaterThan(100);
+    }
+  });
+
   it('is all there at once when you start, or are put somewhere else, and always the same', () => {
     const [m, other] = [long(), long()];
     m.update(0, 0);

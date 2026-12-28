@@ -183,8 +183,9 @@ const KINDS = ['grass', 'flowers', 'leaves', 'pebbles'] as const;
 type Kind = (typeof KINDS)[number];
 const MOST: Record<Kind, number> = { grass: CLUMPS * TUFTS, flowers: CLUMPS * BLOOMS, leaves: PATCHES * LEAVES, pebbles: PEBBLES };
 const isLow = (k: Kind) => k === 'leaves' || k === 'pebbles';
-/** pieces are planted this much sooner than they're seen (m), for so long in a frame (ms) */
+/** pieces are planted this much sooner than they're seen, and kept for this much longer (m); for so long in a frame (ms) */
 const AHEAD_M = 70;
+const KEPT_M = 105;
 const PLANT_MS = 0.8;
 /** farther than this from where you were, everything is planted at once (m) */
 const ELSEWHERE_M = 60;
@@ -231,10 +232,6 @@ class Growth {
   }
 }
 
-/** as many pieces as are ever near at once: a road may come back beside itself */
-const BEDS = 14;
-const LOW_BEDS = 8;
-
 /**
  * Tufts of grass with flowers among them, thickest near the road and thinning out by 30 m, and low leaves and pebbles
  * closer in. A long road has a million, so they're planted as you come to them, and those behind you make room for more:
@@ -256,17 +253,24 @@ export class Meadow {
     this.flora = FLORA[id];
     this.tones = this.flora.grass.map((h) => new THREE.Color(h));
     this.blooms = this.flora.flowers.map((h) => new THREE.Color(h));
-    const sway = (mat: THREE.Material) => small(wind?.grass(mat) ?? mat);
-    this.growth = {
-      grass: new Growth(tuftShape(), sway(new THREE.MeshLambertMaterial()), MOST.grass, BEDS),
-      flowers: new Growth(flowerShape(), sway(new THREE.MeshLambertMaterial({ vertexColors: true })), MOST.flowers, BEDS),
-      leaves: new Growth(rosette(), small(new THREE.MeshLambertMaterial()), MOST.leaves, LOW_BEDS),
-      pebbles: new Growth(new THREE.IcosahedronGeometry(0.13, 0).scale(1, 0.55, 0.8).deleteAttribute('uv'), small(new THREE.MeshLambertMaterial({ flatShading: true })), MOST.pebbles, LOW_BEDS),
-    };
-    this.group.add(...KINDS.map((k) => this.growth[k].mesh));
     const n = Math.max(1, Math.floor(lengthM / PIECE_M));
     this.piece = lengthM / n;
     this.mids = Array.from({ length: n }, (_, i) => o.at((i + 0.5) * this.piece));
+    const [beds, lowBeds] = [this.mostNear(false), this.mostNear(true)];
+    const sway = (mat: THREE.Material) => small(wind?.grass(mat) ?? mat);
+    this.growth = {
+      grass: new Growth(tuftShape(), sway(new THREE.MeshLambertMaterial()), MOST.grass, beds),
+      flowers: new Growth(flowerShape(), sway(new THREE.MeshLambertMaterial({ vertexColors: true })), MOST.flowers, beds),
+      leaves: new Growth(rosette(), small(new THREE.MeshLambertMaterial()), MOST.leaves, lowBeds),
+      pebbles: new Growth(new THREE.IcosahedronGeometry(0.13, 0).scale(1, 0.55, 0.8).deleteAttribute('uv'), small(new THREE.MeshLambertMaterial({ flatShading: true })), MOST.pebbles, lowBeds),
+    };
+    this.group.add(...KINDS.map((k) => this.growth[k].mesh));
+  }
+
+  /** As many pieces as are ever kept at once, wherever on the road you are: up a zigzag that's more than twice as many as elsewhere. */
+  private mostNear(low: boolean) {
+    const from = Array.from({ length: this.mids.length * 2 + 1 }, (_, i) => this.o.at((i / 2) * this.piece));
+    return Math.max(...from.map(({ x, z }) => this.mids.filter((_, i) => this.near(i, x, z, low, KEPT_M)).length));
   }
 
   /** Plant what's coming near, and dig up what's far behind. */
@@ -293,7 +297,7 @@ export class Meadow {
       const kinds = KINDS.filter((k) => isLow(k) === low);
       const { beds, mesh, most } = this.growth[kinds[0]];
       const room = mesh.instanceMatrix.count / most;
-      for (let b = 0; b < room; b++) if (beds[b] && !(beds[b]!.done && this.near(beds[b]!.piece, x, z, low, AHEAD_M * 1.5))) for (const k of kinds) this.growth[k].clear(b);
+      for (let b = 0; b < room; b++) if (beds[b] && !(beds[b]!.done && this.near(beds[b]!.piece, x, z, low, KEPT_M))) for (const k of kinds) this.growth[k].clear(b);
       const wanted = this.mids.map((_, i) => i).filter((i) => this.near(i, x, z, low, AHEAD_M) && !beds.some((b) => b?.piece === i));
       const far = (i: number) => Math.hypot(this.mids[i].x - x, this.mids[i].z - z);
       for (const i of wanted.sort((a, b) => far(a) - far(b))) {
