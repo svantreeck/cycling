@@ -6,7 +6,6 @@
  * 2010-2026 three.js authors, under the MIT license (https://github.com/mrdoob/three.js/blob/r187/LICENSE).
  */
 import * as THREE from 'three/webgpu';
-import { SimplexNoise } from 'three/addons/math/SimplexNoise.js';
 import { drawPass, passMaterial } from './passes';
 import { REACH_M } from './riderShadow';
 import {
@@ -34,18 +33,19 @@ const SMALL_M = [0.35, 1];
 const SKY_M = 60000;
 
 /** Each spot looks this many ways for what stands in its light, and this many times each way. */
-const WAYS = 3;
+const WAYS = 2;
 const TIMES = 3;
 /** Neighbors look different ways: which of 25, for each of 5 by 5 pixels, a magic square, so that they're even all over. */
-const TURNS = [9, 3, 22, 16, 15, 2, 21, 20, 14, 8, 25, 19, 13, 7, 1, 18, 12, 6, 5, 24, 11, 10, 4, 23, 17];
+export const TURNS = [9, 3, 22, 16, 15, 2, 21, 20, 14, 8, 25, 19, 13, 7, 1, 18, 12, 6, 5, 24, 11, 10, 4, 23, 17];
 
-/** That's grainy in a pattern five pixels across: smooth over a little more, with this many neighbors on a spiral. */
-const NEAR = 16;
-const NEAR_PX = 8;
-const SPIRAL = Array.from({ length: NEAR }, (_, i) => {
-  const [turn, out] = [(2 * Math.PI * 3 * i) / NEAR, 1 + (i / (NEAR - 1)) * (NEAR_PX - 1)];
-  return vec2(Math.cos(turn) * out, Math.sin(turn) * out);
-});
+/**
+ * That's grainy, but in any 5 by 5 pixels each of those turns comes once, so over them it's even. In nine looks: at the pixel
+ * itself, and round it, like the arms of a pinwheel, at blocks of four and at pairs, which the graphics card mixes itself.
+ * How far right and down they are (px), and how many pixels each stands for.
+ */
+export const ROUND = [[1.5, 0.5, 4], [-0.5, 1.5, 4], [-1.5, -0.5, 4], [0.5, -1.5, 4], [1.5, 2, 2], [-2, 1.5, 2], [-1.5, -2, 2], [2, -1.5, 2]];
+/** They only count as far as they're on the same surface: not at all once they're as far off its plane as this many pixels are wide there. */
+const LEVEL_PX = 2;
 
 /** which pixel of a picture that's another size than this one, and how big that is */
 function pixelOf(picture: Val) {
@@ -59,19 +59,10 @@ const [RIGHT, UP] = [ivec2(1, 0), ivec2(0, -1)];
 /** a picture to draw into, of the numbers something has to tell of every spot */
 const picture = (filter: THREE.MagnificationTextureFilter = THREE.LinearFilter, count = 1) => new THREE.RenderTarget(1, 1, { count, type: THREE.HalfFloatType, depthBuffer: false, minFilter: filter, magFilter: filter });
 
-/** which way each pixel turns the neighbors it's smoothed over */
-function noise() {
-  const simplex = new SimplexNoise();
-  const tex = new THREE.DataTexture(Uint8Array.from({ length: 64 * 64 }, (_, i) => (simplex.noise(i >> 6, i % 64) * 0.5 + 0.5) * 255), 64, 64, THREE.RedFormat);
-  tex.needsUpdate = true;
-  return tex;
-}
-
 export class Shade {
-  private noise = noise();
   private facing = picture(THREE.NearestFilter, 2);
+  /** the shade before it's evened out, and how far off each spot is */
   private rough = picture();
-  private smooth = picture();
   /** the average, and that of the frame before: which is which changes every frame */
   private past = [picture(), picture()];
   /** from the world to the screen, a frame ago */
@@ -102,15 +93,15 @@ export class Shade {
 
   /** `scene` is what it's worked out from, with its depth */
   constructor(scene: THREE.RenderTarget) {
-    // what's looked at from all round, and so mostly waited for, has only one small number for each spot
-    for (const t of [this.facing.textures[1], this.rough.texture, this.smooth.texture]) t.format = THREE.RedFormat;
+    // what's looked at from all round, and so mostly waited for, has only a small number or two for each spot
+    this.facing.textures[1].format = THREE.RedFormat;
+    this.rough.texture.format = THREE.RGFormat;
     this.look = texture(scene.texture);
     this.depth = texture(scene.depthTexture!);
     const step = (node: Val) => Object.assign(passMaterial(), { fragmentNode: node });
     this.steps = [
       [step(this.faces()), this.facing],
       [step(this.shades()), this.rough],
-      [step(this.smooths()), this.smooth],
     ];
     this.steady = [0, 1].map((i) => step(this.steadies(this.past[1 - i].texture)));
     this.texture = texture(this.past[0].texture);
@@ -159,10 +150,9 @@ export class Shade {
     return vec3(seen.xy, sign(seen.w).mul(sqrt(max(0, dot(seen.xy, seen.xy).oneMinus()))));
   }
 
-  /** where one is that's `away` from the camera, going by the middle of its pixel */
-  private placeOf(at: Val, away: Val, size: Val): Val {
-    const middle = floor(at.mul(size)).add(0.5).div(size);
-    return vec3(middle.mul(2).sub(1).mul(vec2(1, -1)).div(this.told.lens), -1).mul(away);
+  /** where a spot of the screen would be if it were 1 m from the camera */
+  private towards(at: Val): Val {
+    return vec3(at.mul(2).sub(1).mul(vec2(1, -1)).div(this.told.lens), -1);
   }
 
   /** How much light is left at each spot, from how high what's around it stands. */
@@ -186,7 +176,8 @@ export class Shade {
           // without a matrix: the camera looks straight ahead
           const uv = at.xy.mul(lens).mul(vec2(1, -1)).div(at.z.negate()).mul(0.5).add(0.5).toVar();
           const other = fars.sample(uv).level(0).r.toVar();
-          const found = this.placeOf(uv, abs(other), size).toVar();
+          // by the middle of the pixel that was looked at
+          const found = this.towards(floor(uv.mul(size)).add(0.5).div(size)).mul(abs(other)).toVar();
           const to = found.sub(here).toVar();
           const up = dot(toEye, normalize(to)).toVar();
           // only what would add shade counts
@@ -228,41 +219,36 @@ export class Shade {
         const left = pow(clamp(light.div(WAYS), 0, 1), 1.27);
         result.assign(mix(left, 1, smoothstep(FADE_M[0], FADE_M[1], here.z.negate())));
       });
-      return vec4(vec3(result), 1);
+      // the light on lively things has nothing to do with that on what's next to them
+      return vec4(result, select(ownKind.lessThan(-0.4), SKY_M, abs(seen.w)), 0, 1);
     })();
   }
 
-  /** The same, smoothed over neighbors on the same surface. */
-  private smooths() {
-    const [facings, shades, noise] = [this.facing.texture, this.rough.texture, this.noise].map((t) => texture(t));
+  /** The same, evened out over the pixels round it, as far as they're on the same surface. */
+  private evened(): Val {
+    const [facings, shades] = [this.facing, this.rough].map((p) => texture(p.texture));
     return Fn(() => {
       const size = vec2(textureSize(facings, 0)).toVar();
       const seen = facings.sample(screenUV).level(0).toVar();
-      const result = float(1).toVar();
+      const away = abs(seen.w).toVar();
+      const sum = shades.sample(screenUV).level(0).r.toVar();
       // white already: the sky, and what's too far off to have any shade
-      If(abs(seen.w).lessThanEqual(FADE_M[1]), () => {
+      If(away.lessThanEqual(FADE_M[1]), () => {
         const facing = this.facingOf(seen).toVar();
-        const here = this.placeAt(screenUV, this.depth.load(pixelOf(this.depth).p).r).toVar();
-        const own = shades.sample(screenUV).level(0).r.toVar();
-        const turn = noise.load(ivec2(screenCoordinate.xy).mod(ivec2(64))).r.mul(Math.PI * 2).toVar();
-        const [sum, weight] = [own.toVar(), float(1).toVar()];
-        Loop({ start: int(0), end: int(NEAR), type: 'int', condition: '<' }, ({ i }: Val) => {
-          const at = array(SPIRAL).element(i).toVar();
-          const both = at.x.add(at.y);
-          const uv = screenUV.add(vec2(sin(turn).mul(both), cos(turn).mul(both)).div(size)).toVar();
-          const near = facings.sample(uv).level(0).toVar();
-          If(abs(near.w).lessThan(SKY_M / 2), () => {
-            const shade = shades.sample(uv).level(0).r.toVar();
-            const level = abs(dot(here.sub(this.placeOf(uv, abs(near.w), size)), facing));
-            const alike = max(abs(shade.sub(own)).div(10).oneMinus(), 0).mul(max(level.div(4).oneMinus(), 0));
-            const w = alike.mul(sqrt(max(dot(facing, this.facingOf(near)), 0))).toVar();
-            sum.addAssign(w.mul(shade));
-            weight.addAssign(w);
-          });
-        });
-        result.assign(sum.div(weight));
+        const plane = dot(facing, this.towards(screenUV)).mul(away).toVar();
+        const off = away.mul(LEVEL_PX * 2).div(size.y.mul(this.told.lens.y)).toVar();
+        const weight = float(1).toVar();
+        for (const [x, y, pixels] of ROUND) {
+          const at = screenUV.add(vec2(x, y).div(size)).toVar();
+          const near = shades.sample(at).level(0).toVar();
+          const level = abs(dot(facing, this.towards(at)).mul(near.g).sub(plane));
+          const w = max(level.div(off).oneMinus(), 0).mul(pixels).toVar();
+          sum.addAssign(w.mul(near.r));
+          weight.addAssign(w);
+        }
+        sum.divAssign(weight);
       });
-      return vec4(vec3(result), 1);
+      return sum;
     })();
   }
 
@@ -274,10 +260,10 @@ export class Shade {
    */
   private steadies(before: THREE.Texture) {
     const { inverse, projection, rider, riderWas, was: allWas, reach, share } = this.told;
-    const [now, past] = [texture(this.smooth.texture), texture(before)];
+    const past = texture(before);
     return Fn(() => {
       const { p: full } = pixelOf(this.depth);
-      const fresh = now.sample(screenUV).level(0).r.toVar();
+      const fresh = this.evened().toVar();
       const depth = this.depth.load(full).r.toVar();
       const away = perspectiveDepthToViewZ(depth, reach.x, reach.y).negate().toVar();
       const view = getViewPosition(screenUV, depth, inverse).toVar();
@@ -334,10 +320,10 @@ export class Shade {
 
   /** `w` by `h` is the size of its own pictures */
   setSize(w: number, h: number) {
-    for (const p of [this.facing, this.rough, this.smooth, ...this.past]) p.setSize(Math.max(1, Math.round(w)), Math.max(1, Math.round(h)));
+    for (const p of [this.facing, this.rough, ...this.past]) p.setSize(Math.max(1, Math.round(w)), Math.max(1, Math.round(h)));
   }
 
   dispose() {
-    for (const x of [this.noise, this.facing, this.rough, this.smooth, ...this.past, ...this.steps.map(([mat]) => mat), ...this.steady]) x.dispose();
+    for (const x of [this.facing, this.rough, ...this.past, ...this.steps.map(([mat]) => mat), ...this.steady]) x.dispose();
   }
 }
