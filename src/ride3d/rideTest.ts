@@ -1,6 +1,7 @@
 /**
  * graphics-test.html?ride: a frame drawn as fast as it goes takes an iPad much less than one in a ride. This finds out what
  * makes the difference: keeping step with the screen, what lies over the picture in a ride, or getting warm after minutes of it.
+ * It rides with the scene drawn at 77% and made bigger, as an iPad does unless told otherwise, or with ?ride=full at full size.
  */
 import { GpuClock } from './frameRate';
 import type { World } from './world';
@@ -72,27 +73,28 @@ async function inStep(world: World, name: string, sec: number, going: Promise<ne
   return { name, fps: 1000 / mean, frame: mean, app: middle(app), gpu: middle(gpu) };
 }
 
-/** `flatOut`: how long a frame takes there with the next always ready (ms). `show` what's found so far, or hide it while it would be in the way. */
-export async function rideTest(world: World, { flatOut, show, going }: { flatOut: (d: number) => Promise<number>; show: (doing: string | null, rows: Row[]) => void; /** rejects once there's no going on */ going: Promise<never> }) {
+/** `flatOut`: how long a frame takes there with the next always ready (ms). `show` what's found so far, or hide it while it would be in the way. `full`: ride at full size. */
+export async function rideTest(world: World, { full, flatOut, show, going }: { full: boolean; flatOut: (d: number) => Promise<number>; show: (doing: string | null, rows: Row[]) => void; /** rejects once there's no going on */ going: Promise<never> }) {
   const rows: Row[] = [];
   const quick = async (name: string) => rows.push({ name, frame: await flatOut(FROM_M) });
-  world.setDetail({ ...world.detail, share: 0.77, smooth: true });
+  const draw = (atFull: boolean) => world.setDetail({ ...world.detail, share: atFull ? 1 : 0.77, smooth: true });
+  draw(full);
   await quick('as fast as it goes');
   show(null, rows);
   rows.push(await inStep(world, 'in step with the screen', EACH_SEC, going));
   let away = panels();
   rows.push(await inStep(world, "with a ride's panels on top", EACH_SEC, going));
   away();
-  world.setDetail({ ...world.detail, share: 1, smooth: true });
-  rows.push(await inStep(world, 'at full size, without the panels', EACH_SEC, going));
-  world.setDetail({ ...world.detail, share: 0.77, smooth: true });
+  draw(!full);
+  rows.push(await inStep(world, `${full ? 'at 77%' : 'at full size'}, without the panels`, EACH_SEC, going));
+  draw(full);
   for (let i = 1; i <= LAPS; i++) {
     show(`Riding on, to see whether it slows down as it gets warm: minute ${i} of ${LAPS}. Please leave the screen on.`, rows);
     // long enough to be read
     await new Promise((r) => setTimeout(r, 1500));
     show(null, rows);
     away = panels();
-    rows.push(await inStep(world, `minute ${i}, with the panels`, LAP_SEC, going));
+    rows.push(await inStep(world, `minute ${i}${full ? ' at full size' : ''}, with the panels`, LAP_SEC, going));
     away();
   }
   await quick('as fast as it goes, at the end');

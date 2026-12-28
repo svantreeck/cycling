@@ -7,7 +7,7 @@
  * It also says how long each step of loading took. graphics-test.html?trees is shorter: the wooded shores of Silvermere, riding on.
  * graphics-test.html?land takes the buildings and land apart, near and far, as an iPad draws them in a ride: with its shadows,
  * which three.js otherwise only draws once for each refresh of the screen.
- * And graphics-test.html?ride compares that with drawing as a ride does (rideTest.ts).
+ * And graphics-test.html?ride compares that with drawing as a ride does, or ?ride=full with doing so at full size (rideTest.ts).
  */
 import '../fastArrays';
 import type { Box3, Mesh, Vector3 } from 'three/webgpu';
@@ -21,6 +21,7 @@ import type { Forest } from './trees';
 import { World } from './world';
 
 const RIDE = new URLSearchParams(location.search).has('ride');
+const FULL = new URLSearchParams(location.search).get('ride') === 'full';
 const LAND = new URLSearchParams(location.search).has('land');
 const TREES = RIDE || LAND || new URLSearchParams(location.search).has('trees');
 const SPOTS: readonly { name: string; start: StartId; d: number }[] = TREES
@@ -343,6 +344,7 @@ async function run() {
     await go(SPOTS[0]);
     const cells = ({ name, fps, frame: ms, app, gpu }: Row) => `<tr><td>${name}</td>${[fps, ms, app, gpu].map((x) => `<td>${x === undefined ? '' : x.toFixed(1)}</td>`).join('')}</tr>`;
     await rideTest(world, {
+      full: FULL,
       flatOut: time,
       going: stopped,
       show: (now, rows) => {
