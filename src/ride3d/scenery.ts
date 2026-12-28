@@ -8,9 +8,9 @@ import * as THREE from 'three/webgpu';
 import type { Seer } from './crowd';
 import type { Glance } from './hidden';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { FAR_M, farMesh, mergeable, NEAR_AGAIN_M, piecesOf, SQUARE_M } from './far';
+import { Corners, FAR_M, farMesh, mergeable, NEAR_AGAIN_M, piecesOf, SQUARE_M } from './far';
 import { endFor, FIRST_M, itemSize, levelFor, solid, BIG, type Ends, type Levels } from './farParts';
-import { forgetful } from './slim';
+import { forgetful, measure } from './slim';
 
 /** the smallest cells are this big, and things too big for them go in bigger ones (m) */
 const CELL_M = 140;
@@ -191,6 +191,8 @@ interface Found {
 /** The same, or some of it: see Thing. */
 interface Item extends Found {
   some?: Some;
+  /** a ball round all of them, if it's many of the same */
+  ball?: THREE.Sphere;
   square?: Square;
   whole?: boolean;
 }
@@ -265,15 +267,14 @@ export function moves<O extends THREE.Object3D>(o: O) {
 
 /** A ball round all of them, in the world. */
 function ballOf(many: THREE.InstancedMesh) {
-  many.geometry.boundingSphere ?? many.geometry.computeBoundingSphere();
+  measure(many.geometry);
   many.computeBoundingSphere();
   return many.boundingSphere!.clone().applyMatrix4(many.matrixWorld);
 }
 
 /** A box round a mesh, in the world. */
 function boxOf({ geometry, matrixWorld }: THREE.Mesh) {
-  if (!geometry.boundingBox) geometry.computeBoundingBox();
-  return geometry.boundingBox!.clone().applyMatrix4(matrixWorld);
+  return measure(geometry).boundingBox!.clone().applyMatrix4(matrixWorld);
 }
 
 export class Scenery {
@@ -308,19 +309,19 @@ export class Scenery {
     const items = joined.flatMap(({ own, above }): Item[] => {
       const many = own as THREE.InstancedMesh;
       const ball = many.isInstancedMesh ? ballOf(many) : undefined;
-      return ((ball && split(many, ball)) || [undefined]).map((some) => ({ own, above, some }));
+      const parts = ball && split(many, ball);
+      return parts ? parts.map((some) => ({ own, above, some, ball: ballOf(copyOf(own, some) as THREE.InstancedMesh) })) : [{ own, above, ball }];
     });
     const wholes = this.squaresOf(items, unmirrored);
-    for (const { own, above, some, square, whole } of [...items, ...wholes]) {
-      const g = own.geometry;
+    for (const { own, above, some, square, whole, ball: round } of [...items, ...wholes]) {
+      const g = measure(own.geometry);
       const many = own as THREE.InstancedMesh;
-      if (!g.boundingSphere) g.computeBoundingSphere();
       const mat = own.material as THREE.MeshLambertMaterial;
       const each = (own.userData.each as number | undefined) ?? (many.isInstancedMesh ? itemSize(many) : undefined);
       const shades = own.castShadow && !own.userData.fineShadow;
       const count = g.index?.count ?? g.getAttribute('position').count;
       const mesh = copyOf(own, some);
-      const ball = many.isInstancedMesh ? ballOf(mesh as THREE.InstancedMesh) : g.boundingSphere!.clone().applyMatrix4(own.matrixWorld);
+      const ball = round ?? g.boundingSphere!.clone().applyMatrix4(own.matrixWorld);
       const box = many.isInstancedMesh ? ball.getBoundingBox(new THREE.Box3()) : boxOf(own);
       const cell = this.cellFor(ball, whole || (!many.isInstancedMesh && count > HEAVY * 3) ? own : undefined);
       const thing: Thing = {
@@ -374,9 +375,9 @@ export class Scenery {
   private squaresOf(items: Item[], unmirrored: (THREE.Object3D | undefined)[]): Item[] {
     const all = new Map<string, { item: Item; box: THREE.Box3 }[]>();
     for (const item of items) {
-      const { own, some } = item;
+      const { own, some, ball } = item;
       if (!mergeable(own as THREE.InstancedMesh, some) || this.apart(item, unmirrored)) continue;
-      const box = (own as THREE.InstancedMesh).isInstancedMesh ? ballOf(copyOf(own, some) as THREE.InstancedMesh).getBoundingBox(new THREE.Box3()) : boxOf(own);
+      const box = ball ? ball.getBoundingBox(new THREE.Box3()) : boxOf(own);
       const [wide, deep] = [box.max.x - box.min.x, box.max.z - box.min.z];
       if (Math.max(wide, deep) > SQUARE_M * 1.5) continue;
       const key = `${Math.floor((box.min.x + wide / 2) / SQUARE_M)} ${Math.floor((box.min.z + deep / 2) / SQUARE_M)}`;
@@ -384,9 +385,10 @@ export class Scenery {
       if (had) had.push({ item, box });
       else all.set(key, [{ item, box }]);
     }
+    const corners = new Corners();
     return [...all.values()].flatMap((those) => {
       const box = those.reduce((b, x) => b.union(x.box), new THREE.Box3());
-      const own = those.length > 1 ? farMesh(those.flatMap(({ item }) => piecesOf(item.own, item.some)), box.getCenter(new THREE.Vector3())) : null;
+      const own = those.length > 1 ? farMesh(those.flatMap(({ item }) => piecesOf(item.own, item.some)), box.getCenter(new THREE.Vector3()), corners) : null;
       if (!own) return [];
       const square: Square = { box, cells: new Set(), far: false, both: 0 };
       this.squares.push(square);

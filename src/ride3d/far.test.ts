@@ -12,6 +12,9 @@ function house(x: number, sides: number[], mat = flat(), color = '#808080') {
   for (const side of sides) kit.add(new THREE.BoxGeometry(side, side, side), color);
   const mesh = kit.build(mat)!;
   mesh.position.set(x, 0, 50);
+  return slimmed(mesh);
+}
+function slimmed(mesh: THREE.Mesh) {
   mesh.updateMatrixWorld();
   slim(mesh);
   return mesh;
@@ -34,6 +37,18 @@ describe('a square of the land as one', () => {
       return [box.getCenter(new THREE.Vector3()).x, box.max.x - box.min.x].map((x) => Math.round(x * 100) / 100);
     };
     expect([0, 36, 72].map(at)).toEqual([[90, 8], [120, 5], [90, 2]]);
+  });
+
+  it('has one corner where there are several too near each other to tell apart, those of the largest part', () => {
+    const one = farMesh(piecesOf(house(90, [7.8, 8])), middle)!;
+    expect(one.geometry.getAttribute('position').count).toBe(8);
+    for (const x of one.geometry.getAttribute('position').array) expect(Math.min(...[-14, -6, -4, 4].map((side) => Math.abs(x - side)))).toBeLessThan(1e-4);
+    // of a post that's as thin as that nothing is left, and what stands by it is as it was
+    const post = new Kit();
+    post.add(new THREE.BoxGeometry(0.2, 6, 0.2), '#808080');
+    const thin = slimmed(post.build(flat())!);
+    expect(farMesh([...piecesOf(thin), ...piecesOf(house(90, [8]))], middle)!.geometry.index!.count).toBe(36);
+    expect(farMesh(piecesOf(thin), middle)).toBeNull();
   });
 
   it('is nothing if there is nothing that big', () => {

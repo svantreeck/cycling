@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { Kit } from './kit';
-import { packed, slim, welded } from './slim';
+import { measure, packed, slim, welded } from './slim';
 
 const back = (p: Uint8Array) => [0, 1, 2].map((k) => (p[k] / p[3]) ** 2);
 
@@ -64,4 +64,18 @@ describe('corners that are alike', () => {
     const own = new THREE.IcosahedronGeometry(1, 0).setAttribute('hat', new THREE.InstancedBufferAttribute(new Float32Array(9), 3));
     expect(welded(own, true)).toBe(own);
   });
+});
+
+it('measures a shape as three.js does, and leaves what has been measured as it is', () => {
+  const [ours, theirs] = [0, 1].map(() => new THREE.TorusKnotGeometry(3, 1, 40, 9).translate(4, -7, 2));
+  measure(ours);
+  theirs.computeBoundingBox();
+  theirs.computeBoundingSphere();
+  expect(ours.boundingBox).toEqual(theirs.boundingBox);
+  expect(ours.boundingSphere!.center.distanceTo(theirs.boundingSphere!.center)).toBeLessThan(1e-9);
+  expect(ours.boundingSphere!.radius).toBeCloseTo(theirs.boundingSphere!.radius, 9);
+  const wide = (ours.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 99));
+  ours.boundingBox = null;
+  expect(measure(ours).boundingSphere).toBe(wide);
+  expect(ours.boundingBox).toEqual(theirs.boundingBox);
 });

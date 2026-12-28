@@ -130,6 +130,27 @@ export function slim(o: THREE.Object3D) {
   });
 }
 
+/** Works out the box and the ball round a shape, if it hasn't been yet: as three.js does, but that asks for each corner by itself, and there are millions. */
+export function measure(g: THREE.BufferGeometry) {
+  if (g.boundingBox && g.boundingSphere) return g;
+  const { array } = g.getAttribute('position');
+  let [x0, y0, z0, x1, y1, z1] = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < array.length; i += 3) {
+    x0 = Math.min(x0, array[i]);
+    y0 = Math.min(y0, array[i + 1]);
+    z0 = Math.min(z0, array[i + 2]);
+    x1 = Math.max(x1, array[i]);
+    y1 = Math.max(y1, array[i + 1]);
+    z1 = Math.max(z1, array[i + 2]);
+  }
+  g.boundingBox ??= new THREE.Box3(new THREE.Vector3(x0, y0, z0), new THREE.Vector3(x1, y1, z1));
+  const middle = new THREE.Vector3((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+  let most = 0;
+  for (let i = 0; i < array.length; i += 3) most = Math.max(most, (array[i] - middle.x) ** 2 + (array[i + 1] - middle.y) ** 2 + (array[i + 2] - middle.z) ** 2);
+  g.boundingSphere ??= new THREE.Sphere(middle, Math.sqrt(most));
+  return g;
+}
+
 /** Once the graphics card has a shape, nobody here needs its numbers. */
 export function forgetful(g: THREE.BufferGeometry) {
   for (const a of [...Object.values(g.attributes), g.index] as (THREE.BufferAttribute | null)[]) a?.onUpload(forget);
