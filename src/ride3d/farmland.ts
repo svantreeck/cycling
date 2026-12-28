@@ -34,20 +34,22 @@ interface Row {
   root: number;
   sides: string[];
   tops: string[];
+  /** what a row looks like from far off with those on it, which it's more and more the color of where there are fewer */
+  full: string;
   soil: string;
 }
 // what's tall and thin is mostly stalks, over a low heart that shows from far away: a block as high as the crop looks like a hedge
 const ROWS: Record<Crop, Row> = {
-  rapeseed: { every: 1.5, wide: 1.2, high: 0.55, top: 0.3, root: 0.12, sides: ['#8aa53c', '#94a83a'], tops: ['#d8c036', '#cdb730', '#dcc845'], soil: '#7a7a3a' },
-  barley: { every: 1.35, wide: 1.1, high: 0.42, top: 0.24, root: 0.04, sides: ['#b9964a', '#b08c42'], tops: ['#cdab5c', '#c7a453', '#d3b266'], soil: '#a08248' },
-  poppies: { every: 1.35, wide: 1.1, high: 0.42, top: 0.24, root: 0.04, sides: ['#a3984a', '#998f45'], tops: ['#c4ad5e', '#bba556', '#cbb668'], soil: '#968248' },
-  turnips: { every: 1.7, wide: 0.95, high: 0.42, top: 0.64, root: 0.36, sides: ['#4f8a4a', '#588f4a'], tops: ['#6fae5a', '#7ab562', '#65a354'], soil: '#80654a' },
-  corn: { every: 1.8, wide: 0.7, high: 1.1, top: 0.4, root: 0, sides: ['#8f7d3c', '#857538'], tops: ['#b59a4c', '#a88f45', '#bfa656'], soil: '#6b5238' },
+  rapeseed: { every: 1.5, wide: 1.2, high: 0.55, top: 0.3, root: 0.12, sides: ['#8aa53c', '#94a83a'], tops: ['#d8c036', '#cdb730', '#dcc845'], full: '#e0ca40', soil: '#7a7a3a' },
+  barley: { every: 1.35, wide: 1.1, high: 0.42, top: 0.24, root: 0.04, sides: ['#b9964a', '#b08c42'], tops: ['#cdab5c', '#c7a453', '#d3b266'], full: '#dcc07c', soil: '#a08248' },
+  poppies: { every: 1.35, wide: 1.1, high: 0.42, top: 0.24, root: 0.04, sides: ['#a3984a', '#998f45'], tops: ['#c4ad5e', '#bba556', '#cbb668'], full: '#cf5a34', soil: '#968248' },
+  turnips: { every: 1.7, wide: 0.95, high: 0.42, top: 0.64, root: 0.36, sides: ['#4f8a4a', '#588f4a'], tops: ['#6fae5a', '#7ab562', '#65a354'], full: '#7dba62', soil: '#80654a' },
+  corn: { every: 1.8, wide: 0.7, high: 1.1, top: 0.4, root: 0, sides: ['#8f7d3c', '#857538'], tops: ['#b59a4c', '#a88f45', '#bfa656'], full: '#cbb46a', soil: '#6b5238' },
   // ready to pick: the vines have withered, with bare earth between them
-  pumpkins: { every: 2.4, wide: 1, high: 0.22, top: 0.64, root: 0.2, sides: ['#7a6634', '#846c38'], tops: ['#94803f', '#a08945', '#8a803e', '#a87f3a'], soil: '#6b5238' },
-  lavender: { every: 1.9, wide: 1.15, high: 0.75, top: 0.5, root: 0.6, sides: ['#7c8f6a', '#76896a'], tops: ['#8f74c8', '#8468bf', '#9a80d2'], soil: '#a08a68' },
+  pumpkins: { every: 2.4, wide: 1, high: 0.22, top: 0.64, root: 0.2, sides: ['#7a6634', '#846c38'], tops: ['#94803f', '#a08945', '#8a803e', '#a87f3a'], full: '#c07a35', soil: '#6b5238' },
+  lavender: { every: 1.9, wide: 1.15, high: 0.75, top: 0.5, root: 0.6, sides: ['#7c8f6a', '#76896a'], tops: ['#8f74c8', '#8468bf', '#9a80d2'], full: '#9c80d4', soil: '#a08a68' },
   // clipped into long round hedges
-  tea: { every: 2.3, wide: 1.6, high: 0.95, top: 0.66, root: 0.86, sides: ['#3f7f3f', '#46883f'], tops: ['#62a848', '#6cb14c', '#5a9f45'], soil: '#7d6a48' },
+  tea: { every: 2.3, wide: 1.6, high: 0.95, top: 0.66, root: 0.86, sides: ['#3f7f3f', '#46883f'], tops: ['#62a848', '#6cb14c', '#5a9f45'], full: '#79bb50', soil: '#7d6a48' },
 };
 
 /** how far from the road a field begins, and how deep and long they are, and how far it is from one to the next: the downs are mostly grass (m) */
@@ -159,13 +161,19 @@ export class Farmland {
     const n = Math.floor((f.to - f.from) / every);
     const wide = row.wide * (low ? 1.6 : 1);
     const leafy = (color: string): Facing => ({ of: 'leaves', color, across: true });
+    const [c, full] = [new THREE.Color(), new THREE.Color(row.full)];
+    /** a row's color, which takes on that of what grows on it as that gets thinner: on low graphics there's none of it */
+    const grown = (color: string, out: number) => {
+      const much = low ? 0.7 : 1 - 1 / thinner(f.crop, out - f.near);
+      return `#${c.set(color).lerp(full, Math.min(1, much * (0.7 + rand() * 0.6))).getHexString()}`;
+    };
     const plants: Planted[] = [];
     for (let i = 0; i <= n; i++) {
       const mid = f.from + i * every;
       // the ends aren't all in line
       const [a, b] = [f.near + rand() * 0.7, f.far - rand() * 1.2];
       const steps = Math.max(4, Math.round((b - a) / STEP_M) + 2);
-      const [side, top] = [leafy(pick(rand, row.sides)), row.tops.map(leafy)];
+      const side = leafy(pick(rand, row.sides));
       let last: ReturnType<typeof section> | null = null;
       // rounded off at the ends
       const section = (out: number, end = false) => {
@@ -181,7 +189,7 @@ export class Farmland {
         const now = section(out, end);
         if (last) {
           line.face(last[0], now[0], last[1], now[1], side);
-          line.face(last[1], now[1], last[2], now[2], pick(rand, top));
+          line.face(last[1], now[1], last[2], now[2], leafy(grown(pick(rand, row.tops), out)));
           line.face(last[2], now[2], last[3], now[3], side);
         }
         if (end) line.face(now[0], now[3], now[1], now[2], side);
@@ -196,11 +204,11 @@ export class Farmland {
       }
       plants.push({ mid, a, b });
     }
-    const c = spot((f.from + f.to) / 2, (f.near + f.far) / 2, 0);
+    const middle = spot((f.from + f.to) / 2, (f.near + f.far) / 2, 0);
     const show = (mesh: THREE.Object3D | null, within: number) => {
       if (!mesh) return;
       this.group.add(mesh);
-      this.parts.push({ mesh: nearOnly(mesh), x: c.x, z: c.z, within });
+      this.parts.push({ mesh: nearOnly(mesh), x: middle.x, z: middle.z, within });
     };
     const mesh = line.build(this.solid);
     mesh?.traverse((m) => {
@@ -243,8 +251,7 @@ export class Farmland {
     mesh.receiveShadow = true;
     // what would ask for all of it: how large one is, and what they all fit in
     mesh.userData.each = shapeSize(mesh.geometry) * MOST_SIZE;
-    const deep = Math.min(f.far, f.near + DETAIL[crop][1]);
-    const corners = [f.from, (f.from + f.to) / 2, f.to].flatMap((d) => [f.near, (f.near + deep) / 2, deep].map((out) => spot(d, out, 0)));
+    const corners = [f.from, (f.from + f.to) / 2, f.to].flatMap((d) => [f.near, (f.near + f.far) / 2, f.far].map((out) => spot(d, out, 0)));
     mesh.boundingSphere = new THREE.Box3().setFromPoints(corners).expandByScalar(MOST_TALL_M).getBoundingSphere(new THREE.Sphere());
     return mesh;
   }
@@ -261,11 +268,10 @@ interface Planted {
 const [LEAST_SIZE, MOST_SIZE] = [0.8, 1.25];
 const MOST_TALL_M = 3.5;
 
-/** where they go: thick by the road, fewer further back */
+/** where they go: thick by the road, and fewer and fewer to the back of the field */
 function* plants(crop: Crop, row: Row, rows: Planted[], rand: () => number) {
-  const [step, reach] = DETAIL[crop];
   for (const { mid, a, b } of rows) {
-    for (let out = a + rand() * 0.4; out < Math.min(b, a + reach); out += step * (1 + ((out - a) / reach) * 1.2) * (0.75 + rand() * 0.5)) {
+    for (let out = a + rand() * 0.4; out < b - 0.2; out += DETAIL[crop][0] * thinner(crop, out - a) * (0.75 + rand() * 0.5)) {
       const across = (rand() - 0.5) * row.wide * (crop === 'pumpkins' ? 2 : row.root < 0.2 ? 1.15 : 0.6);
       yield { d: mid + across, out, up: row.root };
     }
@@ -274,8 +280,13 @@ function* plants(crop: Crop, row: Row, rows: Planted[], rand: () => number) {
   }
 }
 
-/** how close together along a row, and how far in from the road (m) */
+/** how close together along a row by the road, and how far in there are about half as many (m) */
 const DETAIL: Record<Crop, [number, number]> = { poppies: [0.34, 26], rapeseed: [0.38, 24], barley: [0.34, 24], turnips: [0.8, 14], corn: [0.62, 16], pumpkins: [1.2, 46], lavender: [0.5, 15], tea: [0.5, 15] };
+/** so many times as far apart as by the road, `far` into a field (m) */
+const thinner = (crop: Crop, far: number) => {
+  const t = Math.max(0, far / DETAIL[crop][1]);
+  return 1 + t * 1.2 + Math.max(0, t - 0.7) ** 2 * 1.5;
+};
 
 /** a shape from triangles, each a color and three corners, seen from both sides and lit from above */
 function drawn(tris: [string, ...[number, number, number][]][]) {
