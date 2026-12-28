@@ -8,6 +8,7 @@ import { routeAt } from '../../game/routes';
 import { lit, type Facing } from '../coverings';
 import type { Person } from '../folk';
 import { BLOB, BOX, Kit, SLAB } from '../kit';
+import { LAMPPOST } from '../lights';
 import type { Stage } from '../stage';
 import { block, fitted } from '../walls';
 import { board } from './beach';
@@ -56,6 +57,7 @@ export function buildFootbridge(stage: Stage) {
     for (const z of [LEGS.left, LEGS.right]) {
       k.add(BOX, WHITE, { x, y: deckAt(z), z, sx: 0.16, sy: 1.5, sz: 0.16 });
       (dusk ? glow : k).add(BLOB, dusk ? '#ffd98a' : '#f4ecd2', { x, y: deckAt(z) + 1.66, z, sx: 0.36, sy: 0.36, sz: 0.36 });
+      if (dusk) glow.lamp(x, deckAt(z) + 1.66, z, { ...LAMPPOST, pool: 6 });
     }
   for (const kit of [k, glow]) kit.pop();
   stage.put(k.build(stage.solid));

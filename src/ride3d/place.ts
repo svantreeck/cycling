@@ -78,6 +78,8 @@ export interface PlaceOpts {
   heights: { minY: number; maxY: number };
   dusk: boolean;
   low: boolean;
+  /** does the light of lamps fall on what's round them (lampLight.ts)? */
+  lamplit: boolean;
   wind: Wind;
   reflections?: Reflections;
   /** put things in the scene */
@@ -205,7 +207,7 @@ export class Place {
       yield;
     }
     if (jade) {
-      this.jadeScene = new JadeScene({ route, terrain, jade, dusk, low, reflections, ground });
+      this.jadeScene = new JadeScene({ route, terrain, jade, dusk, low, lamplit: this.o.lamplit, reflections, ground });
       yield* this.jadeScene.build();
       show(this.jadeScene.group);
       yield;

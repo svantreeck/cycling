@@ -1,6 +1,7 @@
 /** Outdoor furniture: tents, a camper van and picnic tables, café tables, and lamps. Each is drawn in the kit's current frame, on y = 0. */
 import * as THREE from 'three/webgpu';
 import { BLOB, BOX, CYL12, CYL8, cyl, DOME, pick, shade, SLAB, type Col, type Kit } from './kit';
+import { LAMPPOST, LANTERN } from './lights';
 import { face, fitted } from './walls';
 
 const DARK = '#23262d';
@@ -149,8 +150,8 @@ export function woodpile(k: Kit, rand: () => number) {
   k.add(SLAB, '#aab2b8', { x: 1.87, y: 0.53, z: 0.3, rz: -0.6, sx: 0.28, sy: 0.14, sz: 0.05 });
 }
 
-/** A line of lamps from one pole to another, `h` up. `g` takes the bulbs. */
-export function lampLine(k: Kit, g: Kit, from: THREE.Vector3, to: THREE.Vector3, h: number, glow: Col) {
+/** A line of lamps from one pole to another, `h` up. `g` takes the bulbs, which only light things up after dark. */
+export function lampLine(k: Kit, g: Kit, from: THREE.Vector3, to: THREE.Vector3, h: number, glow: Col, dusk: boolean) {
   for (const p of [from, to]) k.add(CYL8, '#6b4a33', { x: p.x, y: p.y - 0.4, z: p.z, sx: 0.12, sy: h + 0.45, sz: 0.12 });
   const at = (u: number) => from.clone().lerp(to, u).add(new THREE.Vector3(0, h - 0.9 * 4 * u * (1 - u), 0));
   const n = Math.max(6, Math.round(from.distanceTo(to) / 1.1));
@@ -159,6 +160,7 @@ export function lampLine(k: Kit, g: Kit, from: THREE.Vector3, to: THREE.Vector3,
     const p = at((i + 0.5) / n);
     g.add(BLOB, glow, { x: p.x, y: p.y - 0.12, z: p.z, sx: 0.17, sy: 0.22, sz: 0.17 });
   }
+  if (dusk) for (const u of [0.25, 0.75]) g.lamp(at(u).x, at(u).y, at(u).z, LANTERN);
 }
 
 /** A round café table with two chairs under a striped parasol, a coffee and a slice of cake on it. */
@@ -213,6 +215,7 @@ export function streetLamp(k: Kit, glow: Kit, x: number, y: number, z: number, d
   k.add(SLAB, IRON, { x, y: y + 3.2, z, sx: 0.62, sy: 0.05, sz: 0.05 });
   k.add(cyl(4, 0.62), IRON, { x, y: y + 3.62, z, sx: 0.24, sy: 0.1, sz: 0.24 });
   glow.add(cyl(4, 0.72), dusk ? '#ffd98a' : '#f7f0d8', { x, y: y + 3.72, z, sx: 0.34, sy: 0.55, sz: 0.34 });
+  if (dusk) glow.lamp(x, y + 4, z, LAMPPOST);
   k.add(new THREE.ConeGeometry(0.5, 1, 4).translate(0, 0.5, 0), IRON, { x, y: y + 4.27, z, sx: 0.66, sy: 0.3, sz: 0.66 });
   k.add(BLOB, IRON, { x, y: y + 4.6, z, sx: 0.12, sy: 0.12, sz: 0.12 });
 }

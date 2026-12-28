@@ -2,6 +2,7 @@
 import { routeAt } from '../../game/routes';
 import type { Person } from '../folk';
 import { BLOB, CYL8, Kit, pick, rng } from '../kit';
+import { LANTERN } from '../lights';
 import type { Stage } from '../stage';
 import { block } from '../walls';
 import { CROSSWALK_M, crosswalksOf, type Crosswalk } from './crosswalks';
@@ -44,6 +45,7 @@ function posts(k: Kit, glow: Kit, dusk: boolean) {
     k.add(CYL8, '#23262c', { ...at, y: -0.6, sx: 0.24, sy: 0.75, sz: 0.24 });
     for (let i = 0; i < bands; i++) k.add(CYL8, i % 2 ? '#23262c' : '#f4f1e8', { ...at, y: 0.15 + (i * (POST.high - 0.15)) / bands, sx: 0.11, sy: (POST.high - 0.15) / bands, sz: 0.11 });
     glow.add(BLOB, dusk ? '#ffb13d' : '#f0982a', { ...at, y: POST.high + 0.17, sx: 0.4, sy: 0.4, sz: 0.4 });
+    if (dusk) glow.lamp(at.x, POST.high + 0.17, at.z, { ...LANTERN, color: '#ffa12e' });
   }
 }
 

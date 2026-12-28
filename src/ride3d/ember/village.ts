@@ -4,6 +4,7 @@ import { EMBER_AT } from '../../game/emberLoop';
 import { routeAt } from '../../game/routes';
 import { Houses } from '../lake/houses';
 import { BLOB, BOX, CONE8, CYL12, CYL8, Kit, pick, PRISM, rng, ROCK, WHEEL, type Xf } from '../kit';
+import { FIRE, LAMPPOST, LANTERN } from '../lights';
 import { boughs } from '../foliage';
 import { door, pane } from '../openings';
 import { write } from '../signs';
@@ -199,12 +200,14 @@ export function buildVillage(stage: EmberStage) {
   for (let i = 0; i < 9; i++) k.add(ROCK, pick(rand, STONE), { x: Math.cos(i * 0.7) * 0.9, y: 0.35, z: 13.6 + Math.sin(i * 0.7) * 0.9, sx: 0.6, sy: 0.45, sz: 0.6 });
   glow.push(lodge.x, lodge.y, lodge.z, lodge.ry);
   for (const [x, z, s] of [[0, 13.6, 1.1], [0.25, 13.8, 0.7], [-0.25, 13.4, 0.75]]) glow.add(CONE8, '#ffab40', { x, y: 0.35, z, sx: s * 0.6, sy: s, sz: s * 0.6 });
+  if (dusk) glow.lamp(0, 1.2, 13.6, FIRE);
   // strings of lamps over the terrace
   for (const z of [6, 11, 16.5])
     for (let i = 0; i <= 16; i++) {
       const u = i / 16;
       glow.add(BLOB, '#ffdc94', { x: -16.5 + 33 * u, y: 3.9 - 0.9 * (1 - (2 * ((u * 2) % 1) - 1) ** 2), z, sx: 0.2, sy: 0.24, sz: 0.2 });
     }
+  if (dusk) for (const z of [6, 11, 16.5]) for (const x of [-8.25, 8.25]) glow.lamp(x, 3.1, z, { ...LANTERN, reach: 13, pool: 7 });
   glow.pop();
   for (const z of [6, 11, 16.5]) for (const x of [-16.5, 0, 16.5]) k.add(BOX, EAVES, { x, y: 0, z, sx: 0.14, sy: 4, sz: 0.14 });
   for (const a of [0.4, 1.7, 2.9, 4.1, 5.3]) {
@@ -279,6 +282,7 @@ export function buildVillage(stage: EmberStage) {
       glow.add(BLOB, pick(rand, ['#ffd45e', '#ff7a5c', '#7fd0ff', '#ffe9b0']), { x: tree.x + Math.cos(a) * s * 0.46, y: tree.y + 2 + i * 2.1, z: tree.z + Math.sin(a) * s * 0.46, sx: 0.32, sy: 0.32, sz: 0.32 });
     }
   }
+  if (dusk) glow.lamp(tree.x, tree.y + 4, tree.z, { ...LAMPPOST, pool: 8 });
   for (const rz of [0, Math.PI / 4]) glow.add(BOX, '#ffe27a', { x: tree.x, y: tree.y + 13.9, z: tree.z, ry: tree.ry, rz, sx: 0.75, sy: 0.75, sz: 0.2 });
   const ring = Array.from({ length: 25 }, (_, i) => snowNear(tree.x + Math.cos((i / 24) * Math.PI * 2) * 6.4, tree.z + Math.sin((i / 24) * Math.PI * 2) * 6.4, middle + 47));
   for (let i = 0; i < 7; i++) {

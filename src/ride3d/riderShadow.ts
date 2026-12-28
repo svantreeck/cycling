@@ -19,16 +19,69 @@ const SOFTER = 0.006;
 /** past here it fades out (m): nothing says what's in between, such as the deck of a bridge */
 const FADE_M = [12, 18];
 /** what's drawn into the picture is on this layer as well */
-const LAYER = 5;
+export const LAYER = 5;
 
-/** how far out each place it looks is, as a share of how soft it is: spread evenly over a disc */
-const TAPS = Array.from({ length: 12 }, (_, i) => Math.sqrt((i + 0.5) / 12));
+/**
+ * Pictures of a rider, side by side, of how far each part of them is from wherever it's taken: the sun, or a lamp
+ * (lampLight.ts). Whatever is behind them there is in their shadow.
+ */
+export class RiderPictures {
+  private picture: THREE.RenderTarget;
+  private casters = new THREE.Scene();
+
+  constructor(
+    private count: number,
+    private px: number,
+  ) {
+    this.picture = new THREE.RenderTarget(count * px, px, { count: 0 });
+    const depth = (this.picture.depthTexture = new THREE.DepthTexture(count * px, px, THREE.UnsignedShortType));
+    depth.compareFunction = THREE.LessEqualCompare;
+    depth.minFilter = depth.magFilter = THREE.LinearFilter;
+    this.casters.overrideMaterial = new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide });
+  }
+
+  /** Take the one at `slot`. Slot 0 comes first: that wipes them all, as clearing goes by the whole picture. */
+  take(renderer: THREE.WebGPURenderer, rider: THREE.Object3D, camera: THREE.Camera, slot: number) {
+    const { picture, casters, px } = this;
+    const was = renderer.getRenderTarget();
+    // it stays where it is in its own scene
+    casters.children = [rider];
+    picture.viewport.set(slot * px, 0, px, px);
+    picture.scissor.copy(picture.viewport);
+    picture.scissorTest = true;
+    renderer.setRenderTarget(picture);
+    renderer.autoClear = !slot;
+    renderer.render(casters, camera);
+    renderer.autoClear = true;
+    renderer.setRenderTarget(was);
+  }
+
+  /**
+   * How much light gets by the rider at `on`: how far across the picture at `slot` that is, up it and away, each 0…1.
+   * It's the average of so many `looks` round it, as far out as `soft`, spread evenly over a disc.
+   */
+  letsBy(on: Val, slot: Val, soft: Val, looks: number): Val {
+    const turn = speckle().mul(6.2832).toVar();
+    const inside = (x: Val) => clamp(x, 1 / this.px, 1 - 1 / this.px);
+    const seen = Array.from({ length: looks }, (_, i) => {
+      const [out, way] = [soft.mul(Math.sqrt((i + 0.5) / looks)), turn.add(2.39996 * i)];
+      // pictures have their tops first
+      const [x, y] = [inside(on.x.add(out.mul(cos(way)))), on.y.add(out.mul(sin(way))).oneMinus()];
+      return texture(this.picture.depthTexture!, vec2(x.add(slot).div(this.count), y)).compare(on.z);
+    });
+    return seen.reduce((a, b) => a.add(b)).div(looks);
+  }
+
+  dispose() {
+    this.picture.dispose();
+    this.picture.depthTexture?.dispose();
+    (this.casters.overrideMaterial as THREE.Material).dispose();
+  }
+}
 
 export class RiderShadow implements Dimmer {
   readonly camera = new THREE.OrthographicCamera(-REACH_M, REACH_M, REACH_M, -REACH_M, 0, 2 * REACH_M);
-  private picture = new THREE.RenderTarget(RIDERS * SIZE_PX, SIZE_PX, { count: 0 });
-  readonly material = new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide });
-  private casters = new THREE.Scene();
+  private pictures = new RiderPictures(RIDERS, SIZE_PX);
   private riders: THREE.Object3D[] = [];
   private slots = Array.from({ length: RIDERS }, () => ({
     /** where the rider is */
@@ -39,10 +92,6 @@ export class RiderShadow implements Dimmer {
   readonly letsBy: Val;
 
   constructor(private sunDir: THREE.Vector3) {
-    const depth = (this.picture.depthTexture = new THREE.DepthTexture(RIDERS * SIZE_PX, SIZE_PX, THREE.UnsignedShortType));
-    depth.compareFunction = THREE.LessEqualCompare;
-    depth.minFilter = depth.magFilter = THREE.LinearFilter;
-    this.casters.overrideMaterial = this.material;
     this.camera.layers.set(LAYER);
     this.camera.position.copy(sunDir);
     this.camera.lookAt(0, 0, 0);
@@ -64,14 +113,7 @@ export class RiderShadow implements Dimmer {
           const on = vec3(q, min(away, REACH_M)).div(2 * REACH_M).add(0.5).toVar();
           // no sharper than the picture, or than the screen
           const soft = max((1.5 * 2 * REACH_M) / SIZE_PX, max(away.mul(SOFTER), min(across.x, across.y).mul(0.5))).div(2 * REACH_M).toVar();
-          const turn = speckle().mul(6.2832).toVar();
-          const taps = TAPS.map((r, i) => {
-            const x = clamp(on.x.add(soft.mul(r).mul(cos(turn.add(2.39996 * i)))), 0.001, 0.999);
-            // pictures have their tops first
-            const y = on.y.add(soft.mul(r).mul(sin(turn.add(2.39996 * i)))).oneMinus();
-            return texture(depth, vec2(x.add(slot).div(RIDERS), y)).compare(on.z);
-          });
-          sun.mulAssign(there.mul(taps.reduce((a, b) => a.add(b)).div(TAPS.length).oneMinus()).oneMinus());
+          sun.mulAssign(there.mul(this.pictures.letsBy(on, slot, soft, 12).oneMinus()).oneMinus());
         });
       });
       return sun;
@@ -92,8 +134,6 @@ export class RiderShadow implements Dimmer {
 
   /** Fit them round the riders, before the scene is drawn. `there` is how much each of them is there, 0…1. */
   draw(renderer: THREE.WebGPURenderer, there: number[] = [1]) {
-    const { picture } = this;
-    const was = renderer.getRenderTarget();
     this.riders.forEach((rider, i) => {
       const is = there[i] ?? 0;
       const slot = this.slots[i];
@@ -102,23 +142,11 @@ export class RiderShadow implements Dimmer {
       const mid = slot.at.value as THREE.Vector3;
       mid.set(0, MIDDLE_M, 0).applyQuaternion(rider.quaternion).add(rider.position);
       this.camera.position.copy(mid).addScaledVector(this.sunDir, REACH_M);
-      // it stays where it is in its own scene
-      this.casters.children = [rider];
-      picture.viewport.set(i * SIZE_PX, 0, SIZE_PX, SIZE_PX);
-      picture.scissor.copy(picture.viewport);
-      picture.scissorTest = true;
-      renderer.setRenderTarget(picture);
-      // clearing goes by the whole picture, so only the first may
-      renderer.autoClear = i === 0;
-      renderer.render(this.casters, this.camera);
+      this.pictures.take(renderer, rider, this.camera, i);
     });
-    renderer.autoClear = true;
-    renderer.setRenderTarget(was);
   }
 
   dispose() {
-    this.picture.dispose();
-    this.picture.depthTexture?.dispose();
-    this.material.dispose();
+    this.pictures.dispose();
   }
 }

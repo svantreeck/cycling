@@ -19,6 +19,8 @@ export interface StageBase {
   terrain: Terrain;
   dusk: boolean;
   low: boolean;
+  /** does the light of lamps fall on what's round them (lampLight.ts)? */
+  lamplit?: boolean;
   reflections?: Reflections;
   /** height of the ground as drawn */
   ground: (x: number, z: number) => number;

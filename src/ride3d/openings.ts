@@ -4,6 +4,7 @@
  */
 import * as THREE from 'three/webgpu';
 import { BOX, CONE4, CYL12, cyl, ROCK, shade, SLAB, type Col, type Kit, type Paint } from './kit';
+import { LANTERN } from './lights';
 
 export const TRIM = '#f1eadb';
 export const BLOOMS = ['#d9486a', '#e8b23a', '#e86a4a', '#f3f0ea', '#b07ad0'];
@@ -147,6 +148,7 @@ export function balcony(k: Kit, w: number, stone: Col = TRIM) {
 export function lantern(k: Kit, lit: Kit, glow: Col) {
   k.add(SLAB, IRON, { y: 0.2, z: 0.17, sx: 0.05, sy: 0.05, sz: 0.34 });
   lit.add(BOX, glow, { y: -0.18, z: 0.32, sx: 0.18, sy: 0.28, sz: 0.18 });
+  if (lit !== k) lit.lamp(0, -0.04, 0.32, LANTERN);
   k.add(CONE4, IRON, { y: 0.09, z: 0.32, sx: 0.3, sy: 0.18, sz: 0.3 });
 }
 

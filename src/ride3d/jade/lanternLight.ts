@@ -1,19 +1,19 @@
 /**
- * The light that lanterns on lines over the street cast on it: a pool of color under each. It's worked out once, as a
- * picture of what falls under one line, and laid over the street, where it shows the most on what's dark. That takes one draw
- * for all of them, where a lamp of three.js's would take time for every pixel of every wall.
+ * The light that lanterns on lines over the street cast on it, for graphics that don't light things up by lamps
+ * (lampLight.ts): a pool of color under each. It's worked out once, as a picture of what falls under one line, and laid
+ * over the street, where it shows the most on what's dark. That takes one draw for all of them.
  */
 import * as THREE from 'three/webgpu';
 import type { JadeStage } from './stage';
 
 /** the picture is this many pixels along the street and across it */
-const [ALONG, ACROSS] = [24, 192];
+const [ALONG, ACROSS] = [32, 160];
 /** and it covers this much of the street each way from the middle of a line (m) */
-const [HALF_ALONG_M, HALF_ACROSS_M] = [1.4, 11];
-/** a pool is round, and ends this far out, about where the next begins (m) */
-const POOL_M = 1.2;
+const [HALF_ALONG_M, HALF_ACROSS_M] = [2.8, 11];
+/** a pool is round, and ends this far out, in the next one (m) */
+const POOL_M = 2.6;
 /** right under a lantern there's this much of its color */
-const BRIGHT = 0.125;
+const BRIGHT = 0.12;
 /** so that it's in front of what it lies on (m) */
 const OVER_M = 0.02;
 
@@ -34,8 +34,8 @@ export interface Strip {
 export function lightUnder(lanterns: Lantern[], x: number, z: number) {
   const sum = new THREE.Color(0, 0, 0);
   for (const l of lanterns) {
-    const out = Math.hypot(x, z - l.z) / POOL_M;
-    sum.add(new THREE.Color(l.color).multiplyScalar(1 - THREE.MathUtils.smoothstep(out, 0.1, 1)));
+    const out = Math.min(1, Math.hypot(x, z - l.z) / POOL_M);
+    sum.add(new THREE.Color(l.color).multiplyScalar((1 - out ** 2) ** 2));
   }
   return sum;
 }
@@ -53,16 +53,16 @@ function pictureOf(lanterns: Lantern[]) {
   return { map, most };
 }
 
-/** The light under every one of the `lines`, by where each hangs along the street, on all its strips. */
+/** The light under every one of the `lines`, by where each hangs along the street, on all its strips. Every other line is like the first in a mirror. */
 export function lanternLight(stage: JadeStage, lines: number[], lanterns: Lantern[], strips: Strip[]) {
   const [pos, uv, idx]: number[][] = [[], [], []];
-  for (const x of lines)
+  for (const [i, x] of lines.entries())
     for (const { z0, z1, y } of strips) {
       const n = pos.length / 3;
       for (const z of [z0, z1])
         for (const s of [-1, 1]) {
           pos.push(x + s * HALF_ALONG_M, y + OVER_M, z);
-          uv.push((s + 1) / 2, (z / HALF_ACROSS_M + 1) / 2);
+          uv.push((s + 1) / 2, ((i % 2 ? -z : z) / HALF_ACROSS_M + 1) / 2);
         }
       idx.push(n, n + 1, n + 2, n + 1, n + 3, n + 2);
     }

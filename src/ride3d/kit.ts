@@ -3,6 +3,7 @@ import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { coveringFor, type Covering } from './coverings';
 import { endsOf, largestFirst, sizeOf } from './farParts';
+import type { Lamp, Light } from './lights';
 import { flat, packedColor } from './slim';
 
 export type Col = THREE.ColorRepresentation;
@@ -136,6 +137,7 @@ export class Kit {
   /** roofs and stone walls, by what covers them: each covering is a picture of its own */
   private covered = new Map<Covering, THREE.BufferGeometry[]>();
   private frames: THREE.Matrix4[] = [new THREE.Matrix4()];
+  private lamps: Lamp[] = [];
   private m = new THREE.Matrix4();
   private c = new THREE.Color();
 
@@ -153,6 +155,12 @@ export class Kit {
 
   add(geo: THREE.BufferGeometry, color: Paint, t: Xf = {}) {
     this.part(geo, color, this.at(t));
+  }
+
+  /** Have light come from (x, y, z), for whatever is round there (lampLight.ts). */
+  lamp(x: number, y: number, z: number, { reach, pool, ...more }: Light) {
+    const size = this.frame.getMaxScaleOnAxis();
+    this.lamps.push({ at: this.point(x, y, z), reach: reach * size, pool: pool * size, ...more });
   }
 
   /** a piece of roof or stone wall (roofs.ts and stonework.ts build them), which keeps its place on the picture */
@@ -214,9 +222,12 @@ export class Kit {
   build(mat: THREE.Material, { inOrder = false } = {}): THREE.Mesh | null {
     const meshes = this.parts.length ? [flat(mat) ? joined(this.parts, mat, inOrder) : merged(this.parts.map(whole), mat, inOrder)] : [];
     for (const [of, geos] of this.covered) meshes.push(merged(geos, coveringFor(mat, of), inOrder));
+    const mesh = hung(meshes);
+    if (mesh && this.lamps.length) mesh.userData.lamps = this.lamps;
     this.parts = [];
     this.covered.clear();
-    return hung(meshes);
+    this.lamps = [];
+    return mesh;
   }
 }
 

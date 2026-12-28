@@ -59,6 +59,9 @@ const [RIGHT, UP] = [ivec2(1, 0), ivec2(0, -1)];
 /** a picture to draw into, of the numbers something has to tell of every spot */
 const picture = (filter: THREE.MagnificationTextureFilter = THREE.LinearFilter, count = 1) => new THREE.RenderTarget(1, 1, { count, type: THREE.HalfFloatType, depthBuffer: false, minFilter: filter, magFilter: filter });
 
+/** which way a spot faces, as the camera sees it, by what's in the picture of that (`faces`) */
+export const facingOf = (seen: Val): Val => vec3(seen.xy, sign(seen.w).mul(sqrt(max(0, dot(seen.xy, seen.xy).oneMinus()))));
+
 export class Shade {
   private facing = picture(THREE.NearestFilter, 2);
   /** the shade before it's evened out, and how far off each spot is */
@@ -90,6 +93,11 @@ export class Shade {
   private steady: THREE.NodeMaterial[];
   /** how much light is left at each spot */
   readonly texture: Val;
+
+  /** which way every spot faces, what kind of thing it is, and how far off (`faces`) */
+  get facings() {
+    return this.facing.textures[0];
+  }
 
   /** `scene` is what it's worked out from, with its depth */
   constructor(scene: THREE.RenderTarget) {
@@ -145,11 +153,6 @@ export class Shade {
     return outputStruct(seen, vec4(select(kind.lessThan(-0.4), SKY_M, select(kind.greaterThan(0.6), away, away.negate())), 0, 0, 1));
   }
 
-  /** which way a spot of that picture faces */
-  private facingOf(seen: Val): Val {
-    return vec3(seen.xy, sign(seen.w).mul(sqrt(max(0, dot(seen.xy, seen.xy).oneMinus()))));
-  }
-
   /** where a spot of the screen would be if it were 1 m from the camera */
   private towards(at: Val): Val {
     return vec3(at.mul(2).sub(1).mul(vec2(1, -1)).div(this.told.lens), -1);
@@ -168,7 +171,7 @@ export class Shade {
       If(ownKind.greaterThanEqual(-0.4).and(abs(seen.w).lessThanEqual(FADE_M[1])), () => {
         const here = this.placeAt(screenUV, this.depth.load(pixelOf(this.depth).p).r).toVar();
         const toEye = normalize(here.negate()).toVar();
-        const facing = this.facingOf(seen).toVar();
+        const facing = facingOf(seen).toVar();
 
         /** the horizon as seen so far one way, raised by whatever stands `off` from here; the further out, the less */
         const horizon = (high: Val, off: Val, share: Val) => {
@@ -234,7 +237,7 @@ export class Shade {
       const sum = shades.sample(screenUV).level(0).r.toVar();
       // white already: the sky, and what's too far off to have any shade
       If(away.lessThanEqual(FADE_M[1]), () => {
-        const facing = this.facingOf(seen).toVar();
+        const facing = facingOf(seen).toVar();
         const plane = dot(facing, this.towards(screenUV)).mul(away).toVar();
         const off = away.mul(LEVEL_PX * 2).div(size.y.mul(this.told.lens.y)).toVar();
         const weight = float(1).toVar();

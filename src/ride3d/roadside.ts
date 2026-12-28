@@ -7,7 +7,7 @@ import { BLOB, BOX, colorOf, CONE4, CONE8, cyl, CYL12, CYL8, DOME, Kit, LEAFY, p
 import { Folk } from './folk';
 import { DARK_WOOD, gardenPine, paperLantern, stoneLantern } from './jade/parts';
 import { rowingBoat, netPile } from './lake/boats';
-import { asLight } from './lights';
+import { asLight, LAMPPOST, LANTERN } from './lights';
 import { LOCALS_SEEN, LOCAL_SIZE } from './locals';
 import { BLOOMS } from './openings';
 import { FIND_R, RUN_L, RUN_STEP_M, type Find, type FindKind, type RoadsidePlan, type Run } from './roadsidePlan';
@@ -627,6 +627,7 @@ const FINDS: Record<FindKind, (s: Scene) => void> = {
     board(k, 1.3, 0.42, 1.98, '#3d5a45', '#f4efe2', 2);
     k.pop();
     g.add(BLOB, dusk ? '#ffd98a' : '#f4ecd2', { y: 1.85, z: 0, sx: 0.2, sy: 0.26, sz: 0.2 });
+    if (dusk) g.lamp(0, 1.98, 0, LANTERN);
   },
   flowerCart({ k, rand }) {
     cart(k, '#d6dfd2');
@@ -802,6 +803,7 @@ const FINDS: Record<FindKind, (s: Scene) => void> = {
     });
     k.pop();
     g.add(BOX, dusk ? '#ffc66b' : '#ffe6a8', { x: -1.12, y: 1.62, z: 0.1, sx: 0.2, sy: 0.28, sz: 0.2 });
+    if (dusk) g.lamp(-1.12, 1.76, 0.1, LANTERN);
     k.add(CONE4, IRON, { x: -1.12, y: 1.9, z: 0.1, sx: 0.3, sy: 0.16, sz: 0.3 });
     k.add(SLAB, IRON, { x: -1, y: 2.08, z: 0.1, sx: 0.3, sy: 0.05, sz: 0.05 });
     // toadstools
@@ -819,6 +821,7 @@ const FINDS: Record<FindKind, (s: Scene) => void> = {
     k.tube(LOG, IRON, new THREE.Vector3(1.45, 1.4, 0.7), new THREE.Vector3(1.45, 2.5, 0.7), 0.06);
     k.add(SLAB, IRON, { x: 1.3, y: 2.48, z: 0.7, sx: 0.36, sy: 0.05, sz: 0.05 });
     g.add(BOX, dusk ? '#ffc66b' : '#ffe6a8', { x: 1.14, y: 2.08, z: 0.7, sx: 0.22, sy: 0.28, sz: 0.22 });
+    if (dusk) g.lamp(1.14, 2.22, 0.7, LANTERN);
     k.add(CONE4, IRON, { x: 1.14, y: 2.34, z: 0.7, sx: 0.32, sy: 0.16, sz: 0.32 });
   },
 
@@ -832,6 +835,7 @@ const FINDS: Record<FindKind, (s: Scene) => void> = {
     k.add(BLOB, '#e9cfae', { y: 1.72, z: 0.45, sx: 0.16, sy: 0.18, sz: 0.14 });
     k.add(BOX, '#d8cdb8', { y: 1.05, z: 0.46, sx: 0.8, sy: 0.08, sz: 0.24 });
     for (const x of [-0.24, 0.24]) g.add(BOX, dusk ? '#ffc66b' : '#d9483b', { x, y: 1.13, z: 0.5, sx: 0.08, sy: 0.14, sz: 0.08 });
+    if (dusk) g.lamp(0, 1.3, 0.6, { ...LANTERN, pool: 2.5 });
     k.push(0, 0, 0, Math.PI / 2);
     gable(k, { of: 'clay', color: '#b0533a' }, { w: 0.85, d: 1.05, h: 0.5, y: 2.15, over: 0.18, eaves: 0.2, wall: { of: 'plaster', color: '#efe6d2' } });
     k.pop();
@@ -907,6 +911,7 @@ const FINDS: Record<FindKind, (s: Scene) => void> = {
     k.pop();
     k.add(CYL8, IRON, { x: 1.55, y: ground(1.55, -0.2) - 0.3, z: -0.2, sx: 0.12, sy: 3.4, sz: 0.12 });
     g.add(BLOB, dusk ? '#ffd98a' : '#f4ecd2', { x: 1.55, y: ground(1.55, -0.2) + 3.2, z: -0.2, sx: 0.4, sy: 0.4, sz: 0.4 });
+    if (dusk) g.lamp(1.55, ground(1.55, -0.2) + 3.2, -0.2, LAMPPOST);
     const [x, y] = [-1.5, ground(-1.5, 0)];
     k.add(cyl(4, 0.6), '#b9ae99', { x, y: y - 0.1, ry: Math.PI / 4, sx: 0.8, sy: 0.55, sz: 0.8 });
     for (let i = 0; i < 10; i++) k.add(BLOB, i % 2 ? '#4d8a48' : pick(rand, BLOOMS), { x: x + (rand() - 0.5) * 0.6, y: y + 0.55 + rand() * 0.2, z: (rand() - 0.5) * 0.6, sx: 0.28, sy: 0.28, sz: 0.28 });

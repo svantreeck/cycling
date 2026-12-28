@@ -1,11 +1,12 @@
 /**
- * The lighting effects of ultra graphics: soft shade where things meet, a glow around lights, and no harsh cut-off
- * where colors get brighter than white. The scene is drawn into a buffer that holds colors brighter than white, the shade
- * and the glow are worked out from it at half its size, and then one last step puts it all on the page: each picture of
- * the full size takes time to write and to read back.
+ * The lighting effects of ultra graphics: soft shade where things meet, a glow around lights, the light those throw on
+ * what's round them (lampLight.ts), and no harsh cut-off where colors get brighter than white. The scene is drawn into a
+ * buffer that holds colors brighter than white, the rest is worked out from it at half its size, and then one last step
+ * puts it all on the page: each picture of the full size takes time to write and to read back.
  */
 import * as THREE from 'three/webgpu';
 import { Edges } from './edges';
+import { LampLight, type Lamps } from './lampLight';
 import { drawPass, passMaterial } from './passes';
 import { MIDDLE_M } from './riderShadow';
 import { Shade } from './shade';
@@ -159,6 +160,7 @@ const SHADE_PX = 2 / 3;
 export class Effects {
   private shade?: Shade;
   private glow?: Glow;
+  private lampLight?: LampLight;
   private scene: THREE.RenderTarget;
   private last = passMaterial();
   private size = new THREE.Vector2();
@@ -175,6 +177,7 @@ export class Effects {
     private renderer: THREE.WebGPURenderer,
     look: EffectsLook,
     samples: number,
+    lamps?: Lamps,
   ) {
     // nobody looks at the colors of the samples once they're mixed, so a graphics card that can needn't write them to memory
     this.scene = new THREE.RenderTarget(1, 1, { type: THREE.HalfFloatType, samples, storeMultisampledColorBuffer: false });
@@ -183,6 +186,7 @@ export class Effects {
     this.scene.depthTexture = new THREE.DepthTexture(1, 1);
     this.shade = new Shade(this.scene);
     this.glow = new Glow(this.scene.texture, look.glow);
+    const lampLight = (this.lampLight = lamps && new LampLight(lamps, this.shade.facings));
     const [scene, shade, glow] = [texture(this.scene.texture), this.shade.texture, this.glow.texture];
     this.last.fragmentNode = Fn(() => {
       const seen = scene.sample(screenUV).level(0).toVar();
@@ -191,6 +195,7 @@ export class Effects {
       const lit = smoothstep(0.98, 1.03, max(c.r, max(c.g, c.b)));
       const takes = lit.oneMinus().mul(clamp(seen.a.negate(), 0, 1).oneMinus()).mul(look.shade);
       c.mulAssign(mix(1, shade.sample(screenUV).level(0).r, takes));
+      lampLight?.fallOn(c, lit);
       return this.finished(easedIn(c.add(glow.sample(screenUV).level(0).rgb).mul(look.exposure).toVar()));
     })();
   }
@@ -211,6 +216,7 @@ export class Effects {
     this.drawScene(scene, camera);
     this.shade?.draw(renderer, camera, dt, new THREE.Vector3(x, y + MIDDLE_M, z));
     this.glow?.draw(renderer);
+    this.lampLight?.draw(renderer, camera);
     const small = this.share < 1;
     const to = small ? this.upscale.small : null;
     if (this.smooth && this.on) {
@@ -247,15 +253,14 @@ export class Effects {
     if (this.scene.width === w && this.scene.height === h) return;
     for (const p of [this.scene, this.glow]) p?.setSize(w, h);
     const shade = Math.min(this.share / 2, SHADE_PX / this.renderer.getPixelRatio());
-    this.shade?.setSize(W * shade, H * shade);
+    for (const p of [this.shade, this.lampLight]) p?.setSize(W * shade, H * shade);
     if (this.share < 1) this.upscale.setSize(w, h);
   }
 
   /** No more shade or glow, nor colors brighter than white. */
   stop() {
-    this.shade?.dispose();
-    this.glow?.dispose();
-    this.shade = this.glow = undefined;
+    for (const x of [this.shade, this.glow, this.lampLight]) x?.dispose();
+    this.shade = this.glow = this.lampLight = undefined;
     // it's made again without
     this.scene.dispose();
     this.scene.depthTexture?.dispose();

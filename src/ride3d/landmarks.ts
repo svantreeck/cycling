@@ -26,7 +26,7 @@ import { rowingBoat } from './lake/boats';
 import { wallSide } from './lake/wall';
 import { POST_CLEAR_M, POST_M, TIMBER } from './gates';
 import { gatesFor } from './signs';
-import { asLight } from './lights';
+import { asLight, FIRE } from './lights';
 import { gridHeightAt, POND_SHORE_M, type Terrain, type TerrainGrid } from './terrain';
 import type { Reflections } from './reflections';
 import { boulder, monolith, hewn } from './rocks';
@@ -605,6 +605,7 @@ export class Landmarks {
       k.add(CYL8, '#2b2e36', { x, y: y - 0.2, z, sx: 0.42, sy: 0.6, sz: 0.42 });
       k.add(CONE4, '#2b2e36', { x, y: y + 3.5, z, sx: 0.6, sy: 0.3, sz: 0.6 });
       g.add(BOX, o_lamp(this.o.dusk), { x, y: y + 3, z, sx: 0.4, sy: 0.5, sz: 0.4 });
+      if (this.o.dusk) g.lamp(x, y + 3.25, z, { color: o_lamp(true), reach: 13, pool: 8 });
     }
   }
 
@@ -858,6 +859,7 @@ export class Landmarks {
     const flame = new Kit();
     flame.add(CONE8, '#ff9a3c', { sx: 1.1, sy: 1.7, sz: 1.1 });
     flame.add(CONE8, '#ffd36b', { sx: 0.6, sy: 1.1, sz: 0.6 });
+    if (this.o.dusk) flame.lamp(0, 1, 0, FIRE);
     const f = flame.build(this.glowMat)!;
     f.position.set(x, fy + 0.2, z);
     grp.add(f);
@@ -910,7 +912,7 @@ export class Landmarks {
     k.push(-2, deck, 5.7, 0.2);
     chalkboard(k);
     k.pop();
-    lampLine(k, g, new THREE.Vector3(-6, deck, 6), new THREE.Vector3(6, deck, 6), 3.1, o_lamp(this.o.dusk));
+    lampLine(k, g, new THREE.Vector3(-6, deck, 6), new THREE.Vector3(6, deck, 6), 3.1, o_lamp(this.o.dusk), this.o.dusk);
     // bikes in a rack beside it, pointing at the road
     const ry = this.ground(p, 7.9, 3.4);
     k.add(BOX, '#9aa3ab', { x: 7.9, y: ry + 0.65, z: 3.4, sx: 3.6, sy: 0.06, sz: 0.06 });
@@ -1057,7 +1059,7 @@ export class Landmarks {
     k.pop();
     // lamps strung over the fire, and bikes by the tents
     const pole = (x: number, z: number) => new THREE.Vector3(x, this.ground(p, x, z), z);
-    lampLine(k, g, pole(-7.5, -4.5), pole(8, -6.5), 3.4, o_lamp(this.o.dusk));
+    lampLine(k, g, pole(-7.5, -4.5), pole(8, -6.5), 3.4, o_lamp(this.o.dusk), this.o.dusk);
     for (const [x, z, ry, c] of [[8.2, 0.4, 0.5, '#d9483b'], [8.6, 1.5, 0.6, '#3d7fb5']] as const) {
       parkedBike(k, x, this.ground(p, x, z), z, ry, c);
     }
@@ -1337,6 +1339,7 @@ export class Landmarks {
           k.pop();
           g.push(v.x, v.y, v.z, v.ry);
           g.add(BOX, o_lamp(this.o.dusk), { x: Math.sign(l) * 0.7, y: 2.1, sx: 0.32, sy: 0.5, sz: 0.32 });
+          if (this.o.dusk) g.lamp(Math.sign(l) * 0.7, 2.35, 0, { color: o_lamp(true), reach: 14, pool: 9, strong: 1.2 });
           g.pop();
         }
       }

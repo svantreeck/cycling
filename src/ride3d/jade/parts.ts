@@ -3,7 +3,7 @@ import * as THREE from 'three/webgpu';
 import { lit, SPAN_M, type Facing } from '../coverings';
 import { boughs, treetop } from '../foliage';
 import { BLOB, BOX, CONE4, cyl, CYL12, CYL8, pick, shade, SLAB, type Col, type Kit } from '../kit';
-import { dimmed } from '../lights';
+import { dimmed, type Light } from '../lights';
 import { block, face, fitted } from '../walls';
 
 export const TILES: Facing = { of: 'clay', color: '#4d5b69' };
@@ -15,7 +15,7 @@ export const GOLD = '#d9ae4a';
 export const STONE = '#a7a196';
 export const PLASTER = '#f3ecdc';
 /** a lit window after dark: they're so much bigger than lanterns that they glow only this much of what those do */
-export const windowLight = (color: string) => dimmed(color, 0.75);
+export const windowLight = (color: string) => dimmed(color, 0.4);
 /** lit paper, by day and after dark */
 export const paper = (dusk: boolean): Col => (dusk ? windowLight('#ffd48a') : '#f6ecd0');
 
@@ -193,15 +193,17 @@ export function stoneLantern(k: Kit, g: Kit, dusk: boolean, { x = 0, y = 0, z = 
   k.add(cyl(8, 0.42), STONE, { y: 0.15, sx: 0.32, sy: 0.7, sz: 0.32 });
   k.add(cyl(6, 0.5), '#b5afa3', { y: 0.85, sx: 0.62, sy: 0.14, sz: 0.62 });
   g.add(BOX, dusk ? '#ffcf80' : '#57534b', { y: 0.99, sx: 0.32, sy: 0.32, sz: 0.32 });
+  if (dusk) g.lamp(0, 1.15, 0, { color: '#ffcf80', reach: 6, pool: 3.5 });
   for (const a of [-1, 1]) for (const b of [-1, 1]) k.add(BOX, STONE, { x: a * 0.18, y: 0.99, z: b * 0.18, sx: 0.09, sy: 0.32, sz: 0.09 });
   k.add(cyl(6, 0.12), '#8f8b80', { y: 1.31, sx: 0.95, sy: 0.3, sz: 0.95 });
   k.add(BLOB, STONE, { y: 1.66, sx: 0.18, sy: 0.24, sz: 0.18 });
   k.pop();
 }
 
-/** a round paper lantern with its black caps, hanging from (x, y, z) */
-export function paperLantern(k: Kit, g: Kit, dusk: boolean, x: number, y: number, z: number, size = 1, color: Col = dusk ? '#ff7a4a' : '#d8402f') {
+/** a round paper lantern with its black caps, hanging from (x, y, z). Its light may come from `lower` down than that (m), which makes for longer shadows */
+export function paperLantern(k: Kit, g: Kit, dusk: boolean, x: number, y: number, z: number, size = 1, color: Col = dusk ? '#ff7a4a' : '#d8402f', { lower = 0, ...light }: Partial<Light> & { lower?: number } = {}) {
   g.add(LANTERN, color, { x, y: y - 0.52 * size, z, sx: 0.62 * size, sy: 0.74 * size, sz: 0.62 * size });
+  if (dusk) g.lamp(x, y - 0.52 * size - lower, z, { color, reach: 9 * size, pool: 4 * size, ...light });
   for (const up of [-0.93, -0.18]) k.add(CYL8, '#2c2523', { x, y: y + up * size, z, sx: 0.28 * size, sy: 0.08 * size, sz: 0.28 * size });
   k.add(BOX, GOLD, { x, y: y - 1.16 * size, z, sx: 0.05 * size, sy: 0.24 * size, sz: 0.05 * size });
 }

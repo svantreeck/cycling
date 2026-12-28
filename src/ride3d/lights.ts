@@ -6,6 +6,26 @@ const LAMP = 1.7;
 /** lit windows and shop fronts, which are so much bigger that they'd drown the street in light at that */
 export const WINDOW = 1.04;
 
+/** Something whose light falls on what's round it (lampLight.ts). */
+export interface Lamp {
+  at: THREE.Vector3;
+  /** of the light: purer than the lamp, or red and gold would both look orange on the road */
+  color: THREE.ColorRepresentation;
+  /** the rider is lit up, and has a shadow, this far from it (m) */
+  reach: number;
+  /** the light on what's under it goes this far out (m) */
+  pool: number;
+  /** how bright that is: 1 is a lamppost's */
+  strong?: number;
+}
+/** what kind of light it is, wherever that comes from */
+export type Light = Omit<Lamp, 'at'>;
+
+export const LAMPPOST: Light = { color: '#ffdb9c', reach: 16, pool: 10 };
+/** a small one, by a door or on a cart */
+export const LANTERN: Light = { color: '#ffcf80', reach: 10, pool: 4 };
+export const FIRE: Light = { color: '#ff9a3c', reach: 14, pool: 7, strong: 1.5 };
+
 /** Turn a color up to the brightness of a light. */
 export const shine = (c: THREE.Color, to = LAMP) => c.multiplyScalar(to / Math.max(c.r, c.g, c.b, 0.01));
 

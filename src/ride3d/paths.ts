@@ -166,6 +166,7 @@ export function buildPaths(stage: Stage<StageBase>, paths: DoorPath[]) {
         const [x, z] = [p.x - p.dz * beside * side, p.z + p.dx * beside * side];
         k.add(CYL8, '#2b2e36', { x, y: p.y - 0.4, z, sx: 0.11, sy: 2.6, sz: 0.11 });
         (dusk ? glow : k).add(BOX, dusk ? '#ffdc94' : '#e9e4d2', { x, y: p.y + 2.2, z, sx: 0.3, sy: 0.38, sz: 0.3 });
+        if (dusk) glow.lamp(x, p.y + 2.39, z, { color: '#ffdc94', reach: 8, pool: 5 });
         k.add(CONE4, '#2b2e36', { x, y: p.y + 2.56, z, ry: Math.PI / 4, sx: 0.56, sy: 0.26, sz: 0.56 });
       }
     stage.put(k.build(stage.closed));

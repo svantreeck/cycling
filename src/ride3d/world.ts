@@ -24,6 +24,7 @@ import { CHARACTER, LOOK, type SceneLook } from './looks';
 import { ghostCadence, type GhostState } from './ghost';
 import { GhostModel } from './ghostModel';
 import { rng } from './kit';
+import { Lamps } from './lampLight';
 import { setLights } from './lights';
 import { detailFor, type Detail, type Quality } from './quality';
 import { Reflections } from './reflections';
@@ -170,6 +171,8 @@ export class World {
   private tags = { on: false };
   private wind = new Wind();
   private flurries?: Flurries;
+  /** those that light things up, after dark */
+  private lamps?: Lamps;
   private reflections?: Reflections;
   private forest!: Forest;
   private beacons!: Beacons;
@@ -210,8 +213,9 @@ export class World {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, this.detail.maxRatio));
     this.renderer.shadowMap.enabled = !low;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    if (opts.theme === 'dusk' && !low) this.lamps = new Lamps();
     if (withEffects) {
-      this.effects = new Effects(this.renderer, effects, this.smooth ? 4 : 0);
+      this.effects = new Effects(this.renderer, effects, this.smooth ? 4 : 0, this.lamps);
       this.tags.on = true;
     }
   }
@@ -321,7 +325,7 @@ export class World {
       const others = along.filter((o) => o !== a).flatMap((o) => o.plan);
       // the world's mountain road belongs to the mountain, whose snow is by its own height
       const heights = CHARACTER[a.route.land].alpine ? ground : a.route;
-      this.places.push({ along: a, place: new Place({ ...a, others, grid, cover, look, roadColor, heights, dusk: opts.theme === 'dusk', low, wind: this.wind, reflections, show }) });
+      this.places.push({ along: a, place: new Place({ ...a, others, grid, cover, look, roadColor, heights, dusk: opts.theme === 'dusk', low, lamplit: !!this.effects, wind: this.wind, reflections, show }) });
     }
     for (const { place } of this.places) {
       place.buildRoad();
@@ -421,6 +425,8 @@ export class World {
         tagSmall(o, this.tags);
         setLights(o, true);
       }
+      this.lamps?.take(o);
+      if (o === this.rider?.group) this.lamps?.light(o);
       this.warmUp.add(o);
     }
   }
@@ -534,7 +540,7 @@ export class World {
     this.sun.castShadow = q !== 'low';
     if (q === 'low') {
       this.rider.calm();
-      for (const x of [this.wind, this.reflections, this.sky.shadow]) if (x) x.live.on = false;
+      for (const x of [this.wind, this.reflections, this.sky.shadow, this.lamps]) if (x) x.live.on = false;
       this.flurries?.calm();
       for (const { place } of this.places) place.setLow();
       this.forest.setLow();
@@ -614,6 +620,7 @@ export class World {
     this.ghostUpdate(dt, s);
     const pacing = this.pacerUpdate(dt, s);
     this.wind.update(this.time, this.camera.position);
+    this.lamps?.update(riderPos);
     this.flurries?.update(dt, this.time, this.camera, this.changing?.shares[MOUNTAIN] ?? 1, pixel);
     const smallest = (px: number) => ({ least: px * LEAVE_OUT_PX[this.detail.quality], lit: pixel * LEAVE_OUT_PX[this.detail.quality] });
     // what's recorded holds on to the picture the water had
@@ -638,6 +645,7 @@ export class World {
     this.scenery.standing(this.camera);
     this.hidden.look(this.renderer, this.camera, level);
     this.riderShadow.draw(this.renderer, [1, pacing]);
+    if (this.effects?.on) this.lamps?.draw(this.renderer, this.rider.group);
     const mirror = this.reflections?.draw(this.renderer, this.scene, this.camera, { sky: this.sky, sun: this.sun, time: this.time, level: level ?? (this.prepared ? null : this.camera.position.y - 2), hide: this.unreflected, anyway: !this.prepared, shows: glance?.waterIn(new THREE.Matrix4().multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse)) });
     // while things are still getting ready, those that weren't yet would be missing from the pictures
     if (!this.prepared) for (const x of [this.sky, this.shadowTurns]) x.reset();
@@ -741,7 +749,7 @@ export class World {
   /** It may be only half built, or its graphics card gone: whatever breaks off, the rest is let go. */
   dispose() {
     this.keepCard();
-    for (const x of [this.effects, this.scenery, this.hidden, this.sky, this.reflections, ...this.places.map(({ place }) => place), this.sun, this.riderShadow]) letGo(x);
+    for (const x of [this.effects, this.scenery, this.hidden, this.sky, this.reflections, ...this.places.map(({ place }) => place), this.sun, this.riderShadow, this.lamps]) letGo(x);
     const away = (o: THREE.Object3D) => {
       const m = o as THREE.Mesh;
       letGo(m.geometry);

@@ -3,11 +3,12 @@
  * keeps to itself has moved since we last looked, that nothing that moves has been recorded as standing still, and that
  * Firefox will take the shaders.
  */
-import type * as THREE from 'three/webgpu';
+import * as THREE from 'three/webgpu';
 import { defaultCosmetics, lookOf } from '../game/look';
 import { routeAt, ROUTE_IDS, type RouteId } from '../game/routes';
 import { routeOf } from '../game/world/trip';
 import type { Folk } from './folk';
+import { MOST_LAMPS, type Lamps } from './lampLight';
 import { besideRoad } from './lands';
 import { ACROSS_M, overRoads, spotsAlong, type Spot } from './onTheRoad';
 import { ROAD_HALF } from './place';
@@ -84,6 +85,16 @@ function surfaces(world: World) {
   return { missing: wanted - on.size, twice: [...on].filter(([, { n, spot }]) => n > 1 && !byEdge(spot)).map(([at]) => at) };
 }
 
+/** the most lamps that are near anywhere on the roads */
+function mostLamps(world: World) {
+  const { lamps } = world as unknown as { lamps: Lamps };
+  return Math.max(...roadsOf(world).flatMap((r) => Array.from({ length: Math.floor(r.lengthM / 20) }, (_, i) => {
+    const { x, y, z } = routeAt(r, i * 20);
+    lamps.update(new THREE.Vector3(x, y, z));
+    return lamps.near.length;
+  })));
+}
+
 it.each<RouteId>([...ROUTE_IDS, 'world'])('draws %s, with nothing recorded that moves', async (id) => {
   // three.js only says so when a shader goes wrong
   const said = [vi.spyOn(console, 'error'), vi.spyOn(console, 'warn')].map((s) => s.mockImplementation(() => {}));
@@ -94,7 +105,12 @@ it.each<RouteId>([...ROUTE_IDS, 'world'])('draws %s, with nothing recorded that 
     // now, as shapes are gone from here once the graphics card has them (slim.ts)
     expect(inTheWay(world)).toEqual([]);
     expect(peopleInTheWay(world)).toEqual([]);
-    if (id === 'world') expect(surfaces(world)).toEqual({ missing: 0, twice: [] });
+    if (id === 'world') {
+      expect(surfaces(world)).toEqual({ missing: 0, twice: [] });
+      // there's room for all of them
+      expect(mostLamps(world)).toBeGreaterThan(100);
+      expect(mostLamps(world)).toBeLessThan(MOST_LAMPS);
+    }
     world.resize(800, 500);
     const ride = (i: number) => world.frame(0.7, { d: (i / FRAMES) * world.route.lengthM, v: 8, cadence: 88, powerFrac: 0.8, target: null, grades: [], guide: [] });
     for (let i = 0; i < FRAMES; i++) {

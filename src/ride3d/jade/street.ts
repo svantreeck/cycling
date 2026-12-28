@@ -19,8 +19,12 @@ const EDGE_M = 3.62;
 const [FAR, NEAR] = [-252, 226];
 /** the square for the parade, on the right of the road */
 export const PLAZA = { x0: -132, x1: -22, z: -46 };
-/** what the lanterns over the road cast on it: purer than their paper, or red and gold would both look orange there */
+/** On each line over the road hang so many lanterns: none right over the rider, so that they have shadows on both sides. Red and gold take turns, along a line and from line to line */
+const ON_LINE = 4;
+/** what they cast on the road: purer than their paper, or red and gold would both look orange there */
 const [RED_LIGHT, GOLD_LIGHT] = ['#ff5a38', '#ffce6e'];
+/** a pool under each, next to one another */
+const LINE_LIGHT = { reach: 15, pool: 3.2, strong: 2.6, lower: 2.5 };
 const CLOTHS = ['#2f4f7f', '#a8322a', '#3f6b52', '#6b3f6f', '#c98a2b', '#23404f'];
 const WALLS = [PLASTER, '#e6d3ae', '#8a5f42', '#efe2c8', '#77523b'];
 
@@ -144,17 +148,19 @@ export function buildStreet(stage: JadeStage) {
       // the line sags
       const point = (u: number) => new THREE.Vector3(x, 7.95 - Math.sin(u * Math.PI) * 1.05, -8.7 + 17.4 * u);
       for (let i = 0; i < 8; i++) k.tube(LINE, '#3a2f2a', point(i / 8), point((i + 1) / 8), 0.035);
-      for (let i = 0; i < 7; i++) {
-        const p = point((i + 1) / 8);
-        const color = i % 2 ? (dusk ? '#ffc35e' : '#f0c25a') : dusk ? '#ff7a4a' : '#d8402f';
-        paperLantern(k, g, dusk, p.x, p.y, p.z, 1.05, color);
-        if (!lines.length) hung.push({ z: p.z, color: i % 2 ? GOLD_LIGHT : RED_LIGHT });
+      for (let i = 0; i < ON_LINE; i++) {
+        const p = point((i + 1) / (ON_LINE + 1));
+        const gold = (i + lines.length) % 2 === 1;
+        const color = gold ? (dusk ? '#ffc35e' : '#f0c25a') : dusk ? '#ff7a4a' : '#d8402f';
+        const light = gold ? GOLD_LIGHT : RED_LIGHT;
+        paperLantern(k, g, dusk, p.x, p.y, p.z, 1.05, color, { color: light, ...LINE_LIGHT });
+        if (!lines.length) hung.push({ z: p.z, color: light });
       }
       lines.push(x);
     }
   });
   over.done();
-  if (dusk && !low) {
+  if (dusk && !low && !stage.o.lamplit) {
     const curb = EDGE_M + 0.24;
     const light = lanternLight(stage, lines, hung, [
       { z0: -EDGE_M, z1: EDGE_M, y: ROAD_UP_M },
