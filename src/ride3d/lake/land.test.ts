@@ -4,7 +4,7 @@ import { planLandmarks } from '../landmarkPlan';
 import { gridHeightAt, Terrain, terrainGrid } from '../terrain';
 import { GRID_HIGH_M, GRID_LOW_M } from '../world';
 import { FRONT } from './falls';
-import { BOARDWALK, FALLS_HALF_M, lakeFor } from './land';
+import { BOARDWALK, FALLS_HALF_M, HARBOR, lakeFor, PROMENADE } from './land';
 
 const route = getRoute('lake');
 const terrain = new Terrain(route);
@@ -65,6 +65,15 @@ it.each([GRID_HIGH_M, GRID_LOW_M])('as drawn (a %i m mesh), the ground stays und
       else if (p.edge > 10 && Math.abs(p.falls.along) > 40) expect(p.up, `shore at ${x}, ${z}`).toBeGreaterThan(0);
     }
   });
+});
+
+it.each([GRID_HIGH_M, GRID_LOW_M])('as drawn (a %i m mesh), the harbor is deep right up to the walls of its quay', (step) => {
+  const grid = terrainGrid(terrain, step);
+  const deep = (x: number, z: number) => lake.level - gridHeightAt(grid, x, z);
+  for (let out = 0; out < 15; out++) {
+    for (let x = HARBOR.x0 + 16; x <= PROMENADE.x0 - out; x += 3) expect(deep(x, HARBOR.z1 + out), `${out} m out at x ${x}`).toBeGreaterThan(2);
+    for (let z = HARBOR.z1 + out; z <= PROMENADE.z1 - 16; z += 3) expect(deep(PROMENADE.x0 - out, z), `${out} m out at z ${z}`).toBeGreaterThan(2);
+  }
 });
 
 it.each([GRID_HIGH_M, GRID_LOW_M])('as drawn (a %i m mesh), no rock sticks out through the falls or the river above them', (step) => {

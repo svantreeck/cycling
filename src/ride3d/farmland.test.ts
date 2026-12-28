@@ -47,7 +47,8 @@ describe('fields of crops', () => {
     const route = getRoute(id);
     const terrain = new Terrain(route);
     const ground = (x: number, z: number) => terrain.heightAt(x, z);
-    const fields = [...new Set(CROPS[id])].map((crop: Crop, i): Field => ({ crop, side: i % 2 ? 1 : -1, from: 600 + i * 90, to: 650 + i * 90, near: 14.5, far: 32, seed: i }));
+    // past the town by the lake, whose quay is no place for one
+    const fields = [...new Set(CROPS[id])].map((crop: Crop, i): Field => ({ crop, side: i % 2 ? 1 : -1, from: 1000 + i * 90, to: 1050 + i * 90, near: 14.5, far: 32, seed: i }));
     for (const low of [false, true]) {
       const land = new Farmland({ route, fields, low, ground });
       for (const _ of land.build());

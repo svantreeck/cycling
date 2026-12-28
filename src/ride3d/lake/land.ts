@@ -42,6 +42,9 @@ const VIEW_M = 90;
 const VIEW_HIGH_M = 14;
 /** the lake's floor (m) */
 const DEEP_M = 3.5;
+/** the ground is as deep as that right up to the quay's wall, and this far in under the paving, or it would slope out through the wall and the water (m); less so toward both ends of the quay, over this distance (m) */
+const UNDER_M = 6;
+const QUAY_EASE_M = 10;
 /** half the length of the beach, and of the row of hotels across the road from it (m) */
 export const BEACH_HALF_M = 236;
 export const HOTELS_HALF_M = 128;
@@ -302,10 +305,18 @@ export class LakeLand {
   ground(x: number, z: number, h: number, road: NearRoad) {
     const town = this.town(x, z);
     if (town < 170) h = mix(h, this.townY - PAVED_M, 1 - smooth((town - 8) / 162));
-    h = this.beachGround(x, z, h, road);
+    h = this.quayGround(x, z, this.beachGround(x, z, h, road));
     const park = Math.hypot(x - this.park.x, z - this.park.z);
     if (!road.right && park < PARK.flat + PARK_EASE_M) h = mix(h, this.park.y, (1 - smooth((park - PARK.flat) / PARK_EASE_M)) * smooth((road.dist - 9) / 8));
     return this.riverGround(x, z, h);
+  }
+
+  /** the bed of the harbor, which goes on under the edge of the paving: that hides it */
+  private quayGround(x: number, z: number, h: number) {
+    // how far out from the wall, and how far from the nearer end of it
+    const out = Math.min(z - HARBOR.z1, PROMENADE.x0 - x);
+    const along = Math.min(x - HARBOR.x0, PROMENADE.z1 - z);
+    return along > 0 && out > -UNDER_M && this.edge(x, z) < UNDER_M ? mix(h, Math.min(h, this.level - DEEP_M), smooth(along / QUAY_EASE_M)) : h;
   }
 
   /** down to the shore, over cliffs, banks and the beach, and under the lake */
