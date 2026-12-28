@@ -31,9 +31,10 @@ describe('groundCover', () => {
     const kinds: GroundKind[] = [{ of: 'land' }, { of: 'verge', wide: 10 }, { of: 'own' }, { of: 'own', lakeY: 3 }];
     const keys = await Promise.all(
       kinds.map(async (kind) => {
-        const mat = groundCover(new THREE.MeshLambertMaterial(), LOOK.valley.day, 0, kind);
-        const { vertex } = await written(mat, { says: { verge: 1, own: 4, facing: 4 } });
-        expect(['verge : f32', 'own : vec4', 'facing : vec4'].filter((x) => vertex.includes(x))).toEqual({ land: [], verge: ['verge : f32'], own: ['own : vec4', 'facing : vec4'] }[kind.of]);
+        const mat = withRock(groundCover(new THREE.MeshLambertMaterial(), LOOK.valley.day, 0, kind));
+        const { vertex } = await written(mat, { says: { verge: 4, own: 4, facing: 4 } });
+        const says = ['verge : vec4', 'own : vec4', 'facing : vec4'].filter((x) => vertex.includes(x));
+        expect(says).toEqual({ land: ['facing : vec4'], verge: ['verge : vec4', 'facing : vec4'], own: ['own : vec4', 'facing : vec4'] }[kind.of]);
         return mat.customProgramCacheKey();
       }),
     );

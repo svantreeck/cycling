@@ -1,6 +1,6 @@
 import { levelFor } from './farParts';
-import { banksOf, quarterOf, slopesOf, squaresOf } from './ground';
-import { FINE, gridHeightAt, type TerrainGrid } from './terrain';
+import { banksOf, quarterOf, squaresOf } from './ground';
+import { FINE, gridHeightAt } from './terrain';
 
 const [W, H, STEP] = [21, 13, 16];
 const bumpy = (i: number, j: number) => Math.sin(i * 0.7) * 6 + Math.cos(j * 0.5) * 4;
@@ -84,30 +84,5 @@ describe('the finer ground', () => {
     }
     expect(across).toBeGreaterThan(2);
     expect(across).toBeLessThan(FINE * FINE - 2);
-  });
-
-  it('says how it slopes at each corner, as its neighbors do where they meet, and runs on into the ordinary ground', () => {
-    const [cols, rows] = [4, 3];
-    const land = (high: (x: number, z: number) => number): TerrainGrid => {
-      const fine = (i: number, j: number) => cell((a, b) => high((i + a / FINE) * STEP, (j + b / FINE) * STEP));
-      const heights = Float32Array.from({ length: cols * rows }, (_, i) => high((i % cols) * STEP, Math.floor(i / cols) * STEP));
-      return { minX: 0, minZ: 0, step: STEP, cols, rows, heights, fine: new Map([[0, fine(0, 0)], [1, fine(1, 0)], [cols, fine(0, 1)]]) };
-    };
-    const even = land((x, z) => x * 0.5 - z * 0.25);
-    for (const c of [0, 1, cols])
-      for (const [a, b] of [[2, 2], [1, FINE], [FINE, 1]]) {
-        const { x, z, level } = slopesOf(even, c)(a, b);
-        expect([x, z, level].map((k) => +k.toFixed(4))).toEqual([0.5, -0.25, +(1 / Math.hypot(0.5, 1, 0.25)).toFixed(4)]);
-      }
-    const bumpy = land((x, z) => Math.sin(x * 0.3) * 5 + Math.cos(z * 0.2 + x * 0.1) * 4);
-    const [first, beside, below] = [0, 1, cols].map((c) => slopesOf(bumpy, c));
-    for (let k = 1; k < FINE; k++) {
-      expect(first(FINE, k)).toEqual(beside(0, k));
-      expect(first(k, FINE)).toEqual(below(k, 0));
-    }
-    // half of what's round the edge of a cliff is level
-    const cliff = land((x) => (x < 10 ? 0 : 40));
-    expect(slopesOf(cliff, 0)(1, 2).level).toBe(1);
-    expect(slopesOf(cliff, 0)(2, 2).level).toBeCloseTo(0.55, 1);
   });
 });

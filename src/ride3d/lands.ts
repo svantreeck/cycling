@@ -37,7 +37,9 @@ export function* landsOf(route: Route, step: number): Steps<Lands> {
   if (had) return had;
   const lands = isTrip(route) ? yield* world() : yield* one(route);
   yield;
-  const all = { ...lands, grid: yield* gridInSteps(lands.terrain, step) };
+  const grid = yield* gridInSteps(lands.terrain, step);
+  lands.terrain.drawn = grid;
+  const all = { ...lands, grid };
   known.set(key, all);
   return all;
 }

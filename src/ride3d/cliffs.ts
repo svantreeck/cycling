@@ -5,7 +5,7 @@
  */
 import type * as THREE from 'three/webgpu';
 import { extend } from './shaders';
-import { abs, cameraViewMatrix, cameraWorldMatrix, clamp, cross, dFdx, dFdy, dot, floor, fract, fwidth, length, max, mix, normalize, positionView, property, smoothstep, vec2, vec4, type Val } from './tsl';
+import { abs, cameraViewMatrix, clamp, cross, dFdx, dFdy, dot, floor, fract, fwidth, length, max, mix, normalize, positionView, property, smoothstep, vec2, vec4, type Val } from './tsl';
 
 /** how much of this pixel is rock, which way the ground faces here, in the world, and how far the rock stands out from that (m) */
 const [rocky, faces, high] = [property('float', 'rocky'), property('vec3', 'rockFaces'), property('float', 'rockHigh')];
@@ -22,11 +22,13 @@ const TOP = 0.2;
 /** nothing leans further than this from the cliff it's on */
 const LEAN = 1.1;
 
-/** Before there's any rock on a pixel: which `way` the ground faces there, if that isn't as its triangle does. */
-export function noRock(way?: Val) {
+/** Before there's any rock on a pixel: which `way` the ground faces there. */
+export function noRock(way: Val) {
   for (const none of [rocky, high, layer, leans]) none.assign(0);
-  faces.assign(way ?? cameraWorldMatrix.mul(vec4(normalize(cross(dFdx(positionView), dFdy(positionView))), 0)).xyz);
+  faces.assign(way);
 }
+/** How steep the ground is there: meters up per meter along. */
+export const steepness = () => length(faces.xz).div(max(faces.y, 0.05));
 /** Something lies on the rock and hides it, by `much`. */
 export const buryRock = (much: Val) => rocky.mulAssign(much.oneMinus());
 

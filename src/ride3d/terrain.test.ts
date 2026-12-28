@@ -39,13 +39,16 @@ describe.each(ROUTE_IDS)('%s terrain', (id) => {
   });
 
   it('knows how high the verge is, from the edge of the road down to the ground', () => {
+    const ground = ({ x, z }: { x: number; z: number }) => terrain.heightAt(x, z);
     for (let d = 0; d < route.lengthM; d += 250) {
       for (const s of [-1, 1]) {
-        const foot = side(d, s * DIP_FULL_M);
-        const [edge, middle, end] = [3.5, (3.5 + DIP_FULL_M) / 2, DIP_FULL_M].map((l) => terrain.vergeAt(d, s * l));
-        expect(edge).toBeCloseTo(foot.y + 0.03);
-        expect(end).toBeCloseTo(terrain.heightAt(foot.x, foot.z) - 0.25);
-        expect(middle).toBeCloseTo((edge + end) / 2);
+        const end = terrain.vergeEnd(d, s);
+        const [edge, middle, foot] = [3.5, (3.5 + end.l) / 2, end.l].map((l) => ({ ...side(d, s * l), is: terrain.vergeAt(d, s * l) }));
+        expect(edge.is).toBeCloseTo(edge.y + 0.03);
+        expect(middle.is).toBeCloseTo(Math.max((edge.is + end.y) / 2, ground(middle)));
+        // it goes in under the ground there
+        expect(end.y).toBeLessThan(ground(foot) - 0.2);
+        expect(foot.is).toBeCloseTo(ground(foot));
       }
     }
   });

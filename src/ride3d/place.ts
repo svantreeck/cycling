@@ -26,7 +26,7 @@ import { Farmland, inField, planFields, type Field } from './farmland';
 import { Roadside } from './roadside';
 import { FIND_R, planRoadside, RUN_L, type RoadsidePlan, type Zone } from './roadsidePlan';
 import { asphalt, wornPaint } from './asphalt';
-import type { Cover } from './ground';
+import { lushAt, type Cover } from './ground';
 import { Meadow } from './meadow';
 import { Near } from './near';
 import { inStation, RAIL_OFF_M } from './rail';
@@ -39,7 +39,7 @@ import { gatesFor, Signs } from './signs';
 import { SNOW } from './snowline';
 import type { Steps } from './steps';
 import { stretches } from './stretches';
-import { DIP_FULL_M, gridHeightAt, type Terrain, type TerrainGrid } from './terrain';
+import { DIP_FULL_M, gridHeightAt, VERGE_TUCK_M, VERGE_UP_M, type Terrain, type TerrainGrid } from './terrain';
 import { canopy, isEvergreen, JADE_WOODS, pickWood, Thicket, WOODS, type TreeSpec, type Wood } from './trees';
 import type { Wind } from './wind';
 
@@ -183,7 +183,7 @@ export class Place {
     yield;
     const { rail } = terrain;
     if (rail) {
-      this.railway = new Railway({ route, terrain, rail, turf: cover.on(new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, flatShading: true })), dress: (g) => cover.dress(g), dusk, low });
+      this.railway = new Railway({ route, terrain, rail, turf: cover.laid(), dress: (g) => cover.dress(g, this.o.grid), dusk, low });
       show(this.railway.group);
       yield;
     }
@@ -474,33 +474,54 @@ export class Place {
     }
   }
 
+  /** The verge on one side of the road (-1 left, 1 right): from its edge down to the ground, which dips beside the road (terrain.ts), and just in under it. */
+  private verge(sgn: number) {
+    const { terrain, grid, cover } = this.o;
+    const strip = this.loopStrip(sgn * ROAD_HALF, sgn * DIP_FULL_M, VERGE_UP_M, { skip: (d) => this.inTown(d), cut: (d) => this.onBridge(d) || this.joins(d, sgn) === 1 });
+    const ds = Array.from(strip.getAttribute('lay').array).filter((_, i) => i % 4 === 1);
+    const idx = Array.from(strip.index!.array);
+    const [pos, lay, says]: number[][] = [[], [], []];
+    /** a corner `out` meters from the road's edge, how much it has the look of a roadside, and how high: that's `top`, but under the ground where that `buries` it */
+    const corner = (d: number, out: number, roadside: number, top: number, buries = false) => {
+      const l = sgn * (ROAD_HALF + out);
+      const { x, z } = this.side(d, l);
+      pos.push(x, buries ? Math.min(top, gridHeightAt(grid, x, z) - VERGE_TUCK_M) : top, z);
+      lay.push(l, d);
+      says.push(...[lushAt(terrain, x, z), out / (DIP_FULL_M - ROAD_HALF), roadside, 0].map((k) => Math.round(k * 255)));
+      return lay.length / 2 - 1;
+    };
+    /** from the edge to where it ends */
+    const across = ds.map((d) => {
+      const { x, y, z } = this.side(d, sgn * ROAD_HALF, VERGE_UP_M);
+      const end = terrain.vergeEnd(d, sgn);
+      const full = end.l - ROAD_HALF;
+      // a boardwalk cuts it short
+      const out = terrain.lake?.byBoardwalk(x, z) ? Math.min(full, VERGE_BY_BOARDWALK_M - ROAD_HALF) : full;
+      const at = (l: number) => y + ((end.y - y) * l) / full;
+      // well under the pavement between two roads
+      corner(d, 0, 1, this.joins(d, sgn) === 2 ? y - 0.1 : y);
+      corner(d, out, 1 - out / full, at(out));
+      return { out, at };
+    });
+    // where a bridge begins or ends it's closed off, down to the bank below
+    for (const [end, k] of terrain.bridges.flatMap(([a, b]) => [[a, 0], [b, 1]])) {
+      const i = ds.findIndex((d) => Math.abs(d - end) < 0.02);
+      if (i < 0) continue;
+      const { out, at } = across[i];
+      const [near, mid] = [0, out / 2].map((l) => corner(ds[i], l, 0, at(l), true));
+      const faces = [[i * 2, mid, near], [i * 2, i * 2 + 1, mid]];
+      for (const [a, b, c] of faces) idx.push(...(k ? [a, c, b] : [a, b, c]));
+    }
+    const g = shaped(Float32Array.from(pos), Float32Array.from(lay), idx);
+    g.setAttribute('verge', new THREE.BufferAttribute(Uint8Array.from(says), 4, true));
+    cover.dress(g, grid);
+    return g;
+  }
+
   buildRoad() {
     const t = this.o.look;
     const { route, terrain, roadColor } = this.o;
-    // verges: from the road edge down to the ground, which dips beside the road (terrain.ts), tucked just under it
-    const vergeMat = this.o.cover.on(new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, flatShading: true }), { of: 'verge', wide: DIP_FULL_M - ROAD_HALF });
-    const verges = [-1, 1].map((sgn) => {
-      const g = this.loopStrip(sgn * ROAD_HALF, sgn * DIP_FULL_M, 0.03, { skip: (d) => this.onBridge(d) || this.inTown(d), cut: roadColor ? (d) => this.joins(d, sgn) === 1 : undefined });
-      const pos = g.getAttribute('position') as THREE.BufferAttribute;
-      const lay = g.getAttribute('lay');
-      // well under the pavement between two roads
-      for (let i = 0; i < pos.count; i += 2) if (this.joins(lay.getY(i), sgn) === 2) pos.setY(i, pos.getY(i) - 0.1);
-      for (let i = 1; i < pos.count; i += 2) pos.setY(i, this.o.terrain.heightAt(pos.getX(i), pos.getZ(i)) - 0.25);
-      const out = Float32Array.from({ length: pos.count }, (_, i) => i % 2);
-      const short = (VERGE_BY_BOARDWALK_M - ROAD_HALF) / (DIP_FULL_M - ROAD_HALF);
-      const [near, far] = [new THREE.Vector3(), new THREE.Vector3()];
-      for (let i = 1; i < pos.count; i += 2) {
-        near.fromBufferAttribute(pos, i - 1);
-        if (!this.o.terrain.lake?.byBoardwalk(near.x, near.z)) continue;
-        out[i] = short;
-        far.fromBufferAttribute(pos, i).lerpVectors(near, far, short).toArray(pos.array, i * 3);
-      }
-      g.computeVertexNormals();
-      g.setAttribute('verge', new THREE.BufferAttribute(out.map((k) => 1 - k), 1));
-      this.o.cover.dress(g);
-      return g;
-    });
-    this.lay(mergeGeometries(verges), vergeMat, { shaded: true });
+    this.lay(mergeGeometries([-1, 1].map((sgn) => this.verge(sgn))), this.o.cover.laid(DIP_FULL_M - ROAD_HALF), { shaded: true });
     const surface = route.open && roadColor ? this.besideMain(ROAD_UP_M) : this.loopStrip(-ROAD_HALF, ROAD_HALF, ROAD_UP_M, { level: true });
     // in the world roads change color from land to land, and meet
     if (roadColor) {
@@ -557,9 +578,7 @@ export class Place {
       if ((tr.water(p.x, p.z)?.edge ?? Infinity) < 2.2) return null;
       // on the shoulder, or the ground where that's higher
       const y = gridHeightAt(this.o.grid, p.x, p.z);
-      const edge = this.side(d, Math.sign(l) * DIP_FULL_M);
-      const out = (Math.abs(l) - ROAD_HALF) / (DIP_FULL_M - ROAD_HALF);
-      p.y = out < 1 && !this.onBridge(d, 5) ? Math.max(y, p.y + (tr.heightAt(edge.x, edge.z) - 0.25 - p.y) * out) : y;
+      p.y = Math.abs(l) < DIP_FULL_M && !this.onBridge(d, 5) ? tr.vergeAt(d, l) : y;
       return p;
     };
     this.meadow = new Meadow({ id: this.o.route.land, lengthM: this.o.route.lengthM, at: (d) => routeAt(this.o.route, d), ground, climbed: this.alpine ? (y) => this.climbed(y) : undefined, wind: this.o.wind });

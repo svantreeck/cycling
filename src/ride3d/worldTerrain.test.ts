@@ -27,6 +27,21 @@ describe("the world's ground", () => {
     }
   });
 
+  it('meets the verge of every road as it is drawn: nowhere does that hang over a river bank, nor fall away steeply on an even one', () => {
+    for (const { id, route, terrain: own } of along)
+      for (let d = 0; d < route.lengthM; d += 5) {
+        if (own.bridges.some(([a, b]) => d > a - 15 && d < b + 15)) continue;
+        const p = routeAt(route, d);
+        for (const s of [-1, 1]) {
+          const drawn = (l: number) => gridHeightAt(grid, p.x - p.dz * l * s, p.z + p.dx * l * s);
+          const { l, y } = own.vergeEnd(d, s);
+          const what = `${id} at ${d} m, ${s < 0 ? 'left' : 'right'}`;
+          expect(y, what).toBeLessThan(drawn(l) - 0.2);
+          if (drawn(5.5) - drawn(14) < 1.5 && p.y - drawn(14) < 2.9) expect((p.y - y) / (l - 3.5), what).toBeLessThan(0.35);
+        }
+      }
+  });
+
   it('has every landmark clear of the stations, the railway and the water', () => {
     const rail = terrain.rail!;
     for (const { plan } of along)

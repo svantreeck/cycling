@@ -36,8 +36,13 @@ const BASE_TO = 110;
 /** how far the ground sits below the road, out to DIP_FULL_M, rising back to normal by DIP_END_M */
 export const ROAD_DIP_M = 1.2;
 export const DIP_FULL_M = 14;
-/** from the middle of the road to its edge, where the verge starts */
+/** from the middle of the road to its edge, where the verge starts, a little over it (m) */
 const ROAD_HALF_M = 3.5;
+export const VERGE_UP_M = 0.03;
+/** It comes down to the ground no nearer to the middle of the road than this, and no deeper below the road, unless that's how deep the ground is there: then it goes just in under it (m). */
+const VERGE_FROM_M = 5.5;
+const VERGE_DEEP_M = 2.9;
+export const VERGE_TUCK_M = 0.25;
 const DIP_END_M = 34;
 /** how far past the loop the ground is modeled, before it flattens into the plain */
 export const MARGIN_M = 1300;
@@ -639,17 +644,45 @@ export class Terrain {
     return this.plainY + (h - this.plainY) * keep;
   }
 
+  /** The ground as it's drawn, once that's known (lands.ts). What lies on it goes by that, as its triangles are a meter off here and there. */
+  drawn: TerrainGrid | null = null;
+  private drawnAt(x: number, z: number) {
+    return this.drawn ? gridHeightAt(this.drawn, x, z) : this.heightAt(x, z);
+  }
+
   /**
-   * Height of the verge `l` meters right of the road at d: a strip that slopes from the road's edge down to the ground
-   * (world.ts buildRoad). It's drawn over the ground, which dips beside the road.
+   * Where the verge beside the road at d comes down to the ground, on its right (1) or left (-1): how far out, and how high.
+   * That's where the way down is the gentlest: as far out as the ground dips beside the road, or at the brink where it falls
+   * away to a river or over a cliff. From there on you see the ground itself.
    */
+  vergeEnd(d: number, sgn: number): { l: number; y: number } {
+    const p = routeAt(this.route, d);
+    const [dip, deepest] = [p.y - ROAD_DIP_M, p.y - VERGE_DEEP_M];
+    const ground = (l: number) => Math.min(dip, this.drawnAt(p.x - p.dz * l * sgn, p.z + p.dx * l * sgn));
+    const steep = (l: number, y: number) => (p.y + VERGE_UP_M - y + VERGE_TUCK_M) / (l - ROAD_HALF_M);
+    let last = { l: DIP_FULL_M, y: ground(DIP_FULL_M) };
+    let [end, least] = [last, last.y < deepest ? Infinity : steep(last.l, last.y)];
+    const look = (DIP_FULL_M - VERGE_FROM_M) / 10;
+    // from the outside in, until even level ground wouldn't make for a gentler one: mostly that's at once
+    for (let l = DIP_FULL_M - look; l > VERGE_FROM_M - look / 2 && steep(l, dip) < least; l -= look) {
+      const y = ground(l);
+      // as deep as it goes is somewhere on the way there
+      const ends = last.y < deepest && y > deepest ? [{ l: l + (look * (y - deepest)) / (y - last.y), y: deepest }, { l, y }] : [{ l, y }];
+      for (const to of ends) if (to.y >= deepest && steep(to.l, to.y) < least) [end, least] = [to, steep(to.l, to.y)];
+      last = { l, y };
+    }
+    if (least === Infinity) end = last;
+    return { l: end.l, y: end.y - VERGE_TUCK_M };
+  }
+
+  /** Height of the verge `l` meters right of the road at d (place.ts), or of the ground where that's higher, or the verge has come down to it. */
   vergeAt(d: number, l: number) {
     const p = routeAt(this.route, d);
-    const from = p.y + 0.03;
+    const from = p.y + VERGE_UP_M;
     if (Math.abs(l) <= ROAD_HALF_M) return from;
-    const out = Math.sign(l) * DIP_FULL_M;
-    const to = this.heightAt(p.x - p.dz * out, p.z + p.dx * out) - 0.25;
-    return from + (to - from) * Math.min(1, (Math.abs(l) - ROAD_HALF_M) / (DIP_FULL_M - ROAD_HALF_M));
+    const end = this.vergeEnd(d, Math.sign(l));
+    const ramp = from + (end.y - from) * Math.min(1, (Math.abs(l) - ROAD_HALF_M) / (end.l - ROAD_HALF_M));
+    return Math.max(ramp, this.drawnAt(p.x - p.dz * l, p.z + p.dx * l));
   }
 
   /**

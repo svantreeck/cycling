@@ -6,10 +6,10 @@
  * and roadside grass go by.
  */
 import * as THREE from 'three/webgpu';
-import { buryRock, rockAt } from './cliffs';
+import { buryRock, rockAt, steepness } from './cliffs';
 import { cover, driftAt, sharesAt, type Blend } from './groundCover';
 import { extend } from './shaders';
-import { attribute, diffuseColor, dot, floor, Fn, fract, If, max, mix, paint, positionGeometry, positionView, positionWorld, smoothstep, varying, vec2, vec3, type Val } from './tsl';
+import { diffuseColor, dot, floor, Fn, fract, If, max, mix, paint, positionGeometry, positionView, positionWorld, smoothstep, varying, vec2, vec3, type Val } from './tsl';
 
 /** heath and scree, crags, and snow, blue enough to look white in the warm light */
 export const BARE = '#8b8680';
@@ -35,14 +35,14 @@ function ragged(p: Val, size: number, away?: Val): Val {
 }
 
 /**
- * Ground that turns bare, then snowy, between the lowest point of the road and the highest. It needs an attribute
- * `steep`: meters up per meter along, as snow doesn't lie on crags. Among several lands only the mountain's own does it.
+ * Ground that turns bare, then snowy, between the lowest point of the road and the highest. Where it's steep the rock shows,
+ * as snow doesn't lie on crags. Among several lands only the mountain's own does it.
  */
 export function mountainside<M extends THREE.Material>(mat: M, minY: number, maxY: number, blend?: Blend): M {
   return extend(mat, 'mountainside', {
     colored() {
       const at = positionWorld;
-      const steep = varying(attribute('steep', 'float'));
+      const steep = steepness().toVar();
       const up = at.y.sub(minY).div(maxY - minY).toVar();
       if (blend) up.subAssign(smoothstep(0.3, 0.75, sharesAt(blend, at).y).oneMinus());
       If(up.greaterThan(0.35), () => {

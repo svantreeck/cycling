@@ -135,10 +135,11 @@ export function driftAt(p: Val): Val {
 }
 
 /**
- * What else a piece of ground says about itself, in an attribute of that name: a `verge` is 1 at the road's edge and 0 where it
- * meets the land (`wide` meters out), and `own` is how much of its own color shows, and how much of it is sand, by a lake
- * at `lakeY`: that goes on a `shoreline` material (meadow.ts). It also has `facing`: which way it faces, and by how much
- * it's too steep for grass.
+ * What else a piece of ground says about itself, in an attribute of that name, the first of which is how much of its own color
+ * shows. A `verge`: how far from the road's edge it is, as a share of `wide` meters, and how much it still has the look of a
+ * roadside, 1 at the road and 0 where it meets the land. `own`: how much of it is sand, by a lake at `lakeY`; that goes on
+ * a `shoreline` material (meadow.ts). All of them have `facing`: which way it faces, for the light (slopes.ts), and for
+ * `own` by how much it's too steep for grass.
  */
 export type GroundKind = { of: 'land' } | { of: 'verge'; wide: number } | { of: 'own'; lakeY?: number };
 const ROCK = ['#746e65', '#968d80'];
@@ -192,7 +193,7 @@ export function groundCover<M extends THREE.Material>(mat: M, look: SceneLook, l
       const { color, number } = tones(look, blend, spot);
       // the more of it there is, the thinner the clouds need to be
       const patchFrom = number((l) => 0.63 - 0.3 * l.patchShare);
-      const says = kind.of === 'land' ? null : varying(attribute(kind.of, kind.of === 'own' ? 'vec4' : 'float'));
+      const says = kind.of === 'land' ? null : varying(attribute(kind.of, 'vec4')).toVar();
       const at = turned(spot.xz, 0.8, 0.6, -0.6, 0.8).toVar();
       const near = cover(spot.xz.div(NEAR_M)).toVar();
       const wide = cover(at.div(WIDE_M)).toVar();
@@ -206,22 +207,23 @@ export function groundCover<M extends THREE.Material>(mat: M, look: SceneLook, l
       const high = clamp(spot.y.sub(number((_, i) => (blend ? blend.lowYs[i] : lowY))).div(250), 0, 1).mul(0.8);
       const grass = mix(color('grass'), color('high'), high.add(smoothstep(0.36, 0.5, lies).oneMinus().mul(0.45))).toVar();
       grass.assign(mix(grass, color('patch'), smoothstep(patchFrom, blend ? patchFrom.add(0.07) : patchFrom + 0.07, lies.add(tuft.mul(0.12))).mul(0.55)));
-      if (kind.of === 'verge') grass.assign(mix(grass, color('shoulder'), smoothstep(0.35, 1, says).mul(0.55)));
+      if (kind.of === 'verge') grass.assign(mix(grass, color('shoulder'), smoothstep(0.35, 1, says.z).mul(0.55)));
       const earth = color('earth');
       const grit = near.b.mul(0.72).add(0.62).toVar();
       const land = grass.mul(tuft.mul(1.25).add(wide.r.sub(0.5).mul(0.5)).add(1)).toVar();
       land.assign(mix(land, mix(earth, grass, 0.3).mul(grit), smoothstep(0.8, 0.86, far.mul(0.45).add(wide.a.mul(0.55)).add(tuft.mul(0.2))).mul(0.7)));
+      // lush grass
+      if (says) land.assign(mix(land, diffuseColor.rgb.mul(near.b.sub(0.5).mul(0.6).add(wide.b.sub(0.5).mul(0.4)).add(1)), says.x));
       if (kind.of === 'verge') {
         // gravel spilling out from the road, on to trodden earth
-        const out = says.oneMinus().mul(kind.wide).add(wide.a.sub(0.5).mul(1.5)).add(near.a.sub(0.5).mul(0.7)).toVar();
+        const out = says.y.mul(kind.wide).add(wide.a.sub(0.5).mul(1.5)).add(near.a.sub(0.5).mul(0.7)).toVar();
         land.assign(mix(land, mix(earth, grass, 0.45).mul(grit), smoothstep(0.9, 1.6, out).oneMinus().mul(0.75)));
         land.assign(mix(land, color('gravel').mul(near.g.mul(1.1).add(0.45)), smoothstep(0.7, 0.95, out).oneMinus()));
       }
+      const facing = varying(attribute('facing', 'vec4')).toVar();
+      noRock(normalize(facing.xyz));
       if (kind.of === 'own') {
-        // lush grass, rock where it's too steep for that, and sand
-        land.assign(mix(land, diffuseColor.rgb.mul(near.b.sub(0.5).mul(0.6).add(wide.b.sub(0.5).mul(0.4)).add(1)), says.x));
-        const facing = varying(attribute('facing', 'vec4')).toVar();
-        noRock(normalize(facing.xyz));
+        // rock where it's too steep for grass, and sand
         // its edge wanders, but not out on to level ground at the top of a cliff
         const level = smoothstep(0.94, 0.98, abs(normalize(cross(dFdx(spot), dFdy(spot))).y));
         const rocky = smoothstep(-0.03, 0.03, facing.w.add(wide.a.sub(0.5).mul(0.5)).add(tuft.mul(0.3)).sub(level.mul(2))).toVar();
@@ -233,7 +235,7 @@ export function groundCover<M extends THREE.Material>(mat: M, look: SceneLook, l
           // but for the mud on the lake's bed
           onBeach.assign(sand.and(spot.y.greaterThan(lakeY - 0.3)));
         } else onBeach.assign(false);
-      } else noRock();
+      }
       diffuseColor.rgb.assign(land);
     },
   });

@@ -8,9 +8,10 @@ import { CHARACTER, type SceneLook } from './looks';
 import { shoreline } from './meadow';
 import { extend } from './shaders';
 import { forgetful, welded } from './slim';
+import { facingInto, landSlope, slopeOn, slopesOf } from './slopes';
 import { mountainside } from './snowline';
 import type { Steps } from './steps';
-import { FINE, gridHeightAt, LANDS, smooth, splitAcross, type Terrain, type TerrainGrid } from './terrain';
+import { FINE, gridHeightAt, smooth, splitAcross, type Terrain, type TerrainGrid } from './terrain';
 import { diffuseColor, positionWorld } from './tsl';
 import type { Clock } from './water';
 
@@ -37,13 +38,18 @@ export class Cover {
 
   on<M extends THREE.Material>(mat: M, kind?: GroundKind): M {
     const { minY, maxY } = this.route;
-    const covered = groundCover(this.alpine ? mountainside(mat, minY, maxY, this.blend) : mat, this.look, minY, kind, this.blend);
-    return kind?.of === 'own' || (this.alpine && !kind) ? withRock(covered) : covered;
+    return withRock(groundCover(this.alpine ? mountainside(mat, minY, maxY, this.blend) : mat, this.look, minY, kind, this.blend));
   }
 
-  /** the same for the finer ground by water and on steep places */
-  banks(mat: THREE.MeshLambertMaterial) {
+  /** the finer ground by water and on steep places */
+  banks() {
+    const mat = new THREE.MeshLambertMaterial({ color: LUSH, flatShading: true });
     return this.on(this.shore ? shoreline(mat, this.clock) : mat, { of: 'own', lakeY: this.lakeY });
+  }
+
+  /** what's laid on the ground: the verges of a road, `wide` meters from its edges, or a railway's banks */
+  laid(wide?: number) {
+    return this.on(new THREE.MeshLambertMaterial({ color: LUSH, side: THREE.DoubleSide, flatShading: true }), wide ? { of: 'verge', wide } : undefined);
   }
 
   /** the plain it all stands on */
@@ -53,11 +59,29 @@ export class Cover {
     return extend(mat, 'plain', { colored: () => diffuseColor.rgb.assign(tones(this.look, this.blend, positionWorld).color('plain')) });
   }
 
-  /** Tell a verge, or whatever else is laid on the ground, what more its cover needs to know. */
-  dress(g: THREE.BufferGeometry) {
-    if (this.alpine) g.setAttribute('steep', new THREE.BufferAttribute(new Float32Array(g.getAttribute('position').count), 1));
+  /**
+   * Tell a verge, or whatever else is laid on the ground, which way it faces: its own way where it stands out from the ground,
+   * and as the ground does where it runs into that.
+   */
+  dress(g: THREE.BufferGeometry, grid: TerrainGrid) {
+    const slope = slopeOn(grid);
+    g.computeVertexNormals();
+    const [at, way] = [g.getAttribute('position'), g.getAttribute('normal')];
+    const facing = new Int8Array(at.count * 4);
+    for (let i = 0; i < at.count; i++) {
+      const [x, z, up] = [at.getX(i), at.getZ(i), way.getY(i)];
+      const own = smooth((at.getY(i) - gridHeightAt(grid, x, z)) / OUT_M);
+      const under = slope(x, z);
+      // never quite a wall
+      const mix = (k: 'x' | 'z', n: number) => under[k] + (-n / (Math.sign(up || 1) * Math.max(0.1, Math.abs(up))) - under[k]) * own;
+      facingInto(facing, i, { x: mix('x', way.getX(i)), z: mix('z', way.getZ(i)) });
+    }
+    g.setAttribute('facing', new THREE.BufferAttribute(facing, 4, true));
   }
 }
+
+/** what stands out from the ground by this much has only its own light (m) */
+const OUT_M = 0.8;
 
 export interface LandOpts {
   terrain: Terrain;
@@ -71,8 +95,9 @@ export interface LandOpts {
 /** the finer ground is rock where it's this steep (the up part of its normal), and in the gorge a little sooner */
 const STEEP = 0.72;
 const STEEP_IN_GORGE = 0.8;
-/** the lush grass beside water */
+/** the lush grass beside water, and how much of it there is at a place */
 const LUSH = '#4f9a45';
+export const lushAt = (tr: Terrain, x: number, z: number, water = tr.water(x, z)) => (water && !tr.lake?.isCliff(x, z) ? 0.65 * (1 - smooth((water.edge - 8) / 9)) : 0);
 
 /** the ground's squares, this many times as wide, and drawn from this many of their own widths away */
 const COARSER = [8, 4, 2];
@@ -117,8 +142,6 @@ export function squaresOf(w: number, h: number, step: number, high: (i: number, 
 export function* buildLand({ terrain: tr, grid, cover, shaded, show }: LandOpts): Steps {
   const { cols, rows, heights, step: STEP } = grid;
   const mat = cover.on(new THREE.MeshLambertMaterial({ flatShading: true }));
-  /** the ground's height at a point of the grid, or the nearest to it */
-  const high = (i: number, j: number) => heights[Math.max(0, Math.min(rows - 1, j)) * cols + Math.max(0, Math.min(cols - 1, i))];
   const TILE = 48;
   // pieces without a gap are all cut up alike, so those of a size share the list of their triangles
   const lists = new Map<string, THREE.BufferAttribute>();
@@ -127,17 +150,16 @@ export function* buildLand({ terrain: tr, grid, cover, shaded, show }: LandOpts)
       yield;
       const w = Math.min(TILE, cols - 1 - ti) + 1;
       const h = Math.min(TILE, rows - 1 - tj) + 1;
-      const pos = new Float32Array(w * h * 3);
-      const steep = cover.alpine ? new Float32Array(w * h) : null;
+      const [pos, facing] = [new Float32Array(w * h * 3), new Int8Array(w * h * 4)];
       for (let j = 0; j < h; j++)
         for (let i = 0; i < w; i++) {
           pos.set([tr.minX + (ti + i) * STEP, heights[(tj + j) * cols + ti + i], tr.minZ + (tj + j) * STEP], (j * w + i) * 3);
-          if (steep) steep[j * w + i] = Math.hypot(high(ti + i + 1, tj + j) - high(ti + i - 1, tj + j), high(ti + i, tj + j + 1) - high(ti + i, tj + j - 1)) / (2 * STEP);
+          facingInto(facing, j * w + i, landSlope(grid, ti + i, tj + j));
         }
       const { idx, levels } = squaresOf(w, h, STEP, (i, j) => pos[(j * w + i) * 3 + 1], (i, j) => grid.fine.has((tj + j) * cols + ti + i));
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-      if (steep) g.setAttribute('steep', new THREE.BufferAttribute(steep, 1));
+      g.setAttribute('facing', new THREE.BufferAttribute(facing, 4, true));
       g.computeBoundingSphere();
       const whole = levels.at(-1)!.count === (w - 1) * (h - 1) * 6;
       const list = whole ? `${w} ${h}` : `${ti},${tj}`;
@@ -217,31 +239,11 @@ export function banksOf(cells: Float32Array[], of: ArrayLike<number>, step: numb
   return { idx, levels: levels.filter((l, k) => levels.slice(k + 1).every((finer) => finer.count > l.count)) };
 }
 
-/** How the ground slopes at the corners of a finer cell: up per meter along x and z, on average round each, and how level it is there: 1 level, 0 sheer. */
-export function slopesOf(g: TerrainGrid, cell: number) {
-  const [ci, cj] = [cell % g.cols, Math.floor(cell / g.cols)];
-  const own = g.fine.get(cell)!;
-  const past = (k: number) => (k < 0 ? -1 : k > FINE ? 1 : 0);
-  const high = (a: number, b: number) => {
-    const [i, j] = [past(a), past(b)];
-    const hs = i || j ? g.fine.get(cell + j * g.cols + i) : own;
-    return hs ? hs[(b - j * FINE) * (FINE + 1) + a - i * FINE] : gridHeightAt(g, g.minX + (ci + a / FINE) * g.step, g.minZ + (cj + b / FINE) * g.step);
-  };
-  const by = FINE / g.step;
-  return (a: number, b: number) => {
-    const here = high(a, b);
-    const [x0, x1, z0, z1] = [here - high(a - 1, b), high(a + 1, b) - here, here - high(a, b - 1), high(a, b + 1) - here].map((up) => up * by);
-    const flat = (x: number, z: number) => 1 / Math.hypot(x, 1, z);
-    return { x: (x0 + x1) / 2, z: (z0 + z1) / 2, level: (flat(x0, z0) + flat(x0, z1) + flat(x1, z0) + flat(x1, z1)) / 4 };
-  };
-}
-
 /** the four corners of a quarter of a finer cell, and how many a cell's quarters have between them */
 const QUARTER = [[0, 0], [1, 0], [0, 1], [1, 1]];
 const CORNERS = FINE * FINE * QUARTER.length;
 /** where the nearest water isn't the same all over a quarter, as at the falls, their heights differ by more than this (m) */
 const APART_M = 1;
-const byte = (x: number) => Math.round(Math.max(-1, Math.min(1, x)) * 127);
 
 /**
  * The finer ground along a river or a lake, or on a mountain's steep places: covered like the rest, but for the lush
@@ -250,14 +252,14 @@ const byte = (x: number) => Math.round(Math.max(-1, Math.min(1, x)) * 127);
  * (meadow.ts, shoreline).
  */
 function* buildBanks({ terrain: tr, grid: g, cover, shaded, show }: LandOpts): Steps {
-  const mat = cover.banks(new THREE.MeshLambertMaterial({ color: LUSH, flatShading: true }));
+  const mat = cover.banks();
   const { lake } = tr;
   // in squares that the graphics card can skip when out of view, or draw more coarsely from far off
   const LOT = 24;
   const lotOf = (cell: number) => Math.floor(cell / g.cols / LOT) * g.cols + Math.floor((cell % g.cols) / LOT);
   const sizes = new Map<number, number>();
   for (const cell of g.fine.keys()) sizes.set(lotOf(cell), (sizes.get(lotOf(cell)) ?? 0) + CORNERS);
-  const lots = new Map([...sizes].map(([lot, n]) => [lot, { cells: [] as Float32Array[], pos: new Float32Array(n * 3), facing: new Int8Array(n * 4), own: new Uint8Array(n * 4), above: new Float32Array(n), steep: new Float32Array(n) }]));
+  const lots = new Map([...sizes].map(([lot, n]) => [lot, { cells: [] as Float32Array[], pos: new Float32Array(n * 3), facing: new Int8Array(n * 4), own: new Uint8Array(n * 4), above: new Float32Array(n) }]));
   for (const [cell, hs] of g.fine) {
     yield;
     const [ci, cj] = [cell % g.cols, Math.floor(cell / g.cols)];
@@ -265,24 +267,17 @@ function* buildBanks({ terrain: tr, grid: g, cover, shaded, show }: LandOpts): S
     let k = lot.cells.length * CORNERS;
     lot.cells.push(hs);
     const spot = (a: number, b: number) => [g.minX + (ci + a / FINE) * g.step, g.minZ + (cj + b / FINE) * g.step] as const;
-    // only the mountain's crags are bare
-    const crags = cover.alpine && !!tr.ember && tr.sharesAt(...spot(FINE / 2, FINE / 2))[LANDS.indexOf('emberwood')] > 0;
     const slope = slopesOf(g, cell);
     const corners = Array.from({ length: (FINE + 1) ** 2 }, (_, i) => {
       const [a, b] = [i % (FINE + 1), Math.floor(i / (FINE + 1))];
       const [x, z] = spot(a, b);
       const water = tr.water(x, z);
       const up = slope(a, b);
-      const long = Math.hypot(up.x, 1, up.z);
-      return {
-        at: [x, hs[i], z],
-        water: water?.level,
-        // which way it faces, and by how much it's too steep for grass
-        facing: [-up.x / long, 1 / long, -up.z / long, 2 * ((tr.ember?.isGorge(x, z, 6) ? STEEP_IN_GORGE : STEEP) - up.level)].map(byte),
-        // lush grass, and sand
-        own: [water && !lake?.isCliff(x, z) ? 166 * (1 - smooth((water.edge - 8) / 9)) : 0, lake?.isSand(x, z) ? 255 : 0, 0, 0],
-        steep: crags ? Math.min(10, Math.hypot(up.x, up.z)) : 0,
-      };
+      // which way it faces, and by how much it's too steep for grass
+      const facing = new Int8Array(4);
+      facingInto(facing, 0, up, 2 * ((tr.ember?.isGorge(x, z, 6) ? STEEP_IN_GORGE : STEEP) - up.level));
+      // lush grass, and sand
+      return { at: [x, hs[i], z], water: water?.level, facing, own: [255 * lushAt(tr, x, z, water), lake?.isSand(x, z) ? 255 : 0, 0, 0] };
     });
     for (let b = 0; b < FINE; b++)
       for (let a = 0; a < FINE; a++) {
@@ -294,18 +289,16 @@ function* buildBanks({ terrain: tr, grid: g, cover, shaded, show }: LandOpts): S
           lot.pos.set(c.at, k * 3);
           lot.facing.set(c.facing, k * 4);
           lot.own.set(c.own, k * 4);
-          lot.above[k] = level === undefined ? 9 : c.at[1] - level;
-          lot.steep[k++] = c.steep;
+          lot.above[k++] = level === undefined ? 9 : c.at[1] - level;
         }
       }
   }
-  for (const { cells, pos, facing, own, above, steep } of lots.values()) {
+  for (const { cells, pos, facing, own, above } of lots.values()) {
     yield;
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     geo.setAttribute('facing', new THREE.BufferAttribute(facing, 4, true));
     geo.setAttribute('own', new THREE.BufferAttribute(own, 4, true));
-    if (cover.alpine) geo.setAttribute('steep', new THREE.BufferAttribute(steep, 1));
     if (cover.shore) geo.setAttribute('above', new THREE.BufferAttribute(above, 1));
     const one = welded(geo, true);
     const which = one.index!.array;
