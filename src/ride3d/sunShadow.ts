@@ -47,7 +47,10 @@ export function thick(o: THREE.Object3D) {
   if (mat) mat.shadowSide = THREE.DoubleSide;
 }
 
-/** The insides of three.js's shadows, as shaders. */
+/**
+ * The insides of three.js's shadows, as shaders. There the pictures lie side by side in one, all of which the graphics
+ * card reads and writes again for each of them. Here each is a layer of its own, which it only has to write.
+ */
 class SunPictures extends SunShadowNode {
   private at = 0;
   // the nearest is seen so close up that its pixels show, so blur it over a few more of them: it's still the sharpest
@@ -86,7 +89,36 @@ class SunPictures extends SunShadowNode {
   override setupShadowFilter(b: THREE.NodeBuilder, how: object) {
     const nearest = --this.at === 0 && (this.shadow as SunShadow).sharp;
     // @ts-expect-error: the same
-    return super.setupShadowFilter(b, nearest ? { ...how, shadow: this.blurred } : how) as Val;
+    return super.setupShadowFilter(b, { ...how, depthLayer: this.at, ...(nearest && { shadow: this.blurred }) }) as Val;
+  }
+
+  setupRenderTarget(shadow: SunShadow, b: THREE.NodeBuilder) {
+    const { x: w, y: h } = shadow.mapSize;
+    const depth = shadow.getViewportCount();
+    const no = undefined;
+    const depthTexture = new THREE.DepthTexture(w, h, no, no, no, no, no, no, no, no, depth);
+    depthTexture.name = 'Sun Shadow / Depth';
+    depthTexture.compareFunction = b.renderer.reversedDepthBuffer ? THREE.GreaterEqualCompare : THREE.LessEqualCompare;
+    return { shadowMap: new THREE.RenderTarget(w, h, { count: 0, depth, depthTexture }), depthTexture };
+  }
+
+  // @ts-expect-error: it's given the frame, which three.js's types leave out
+  renderShadow({ renderer, scene, camera }: { renderer: THREE.WebGPURenderer; scene: THREE.Scene; camera: THREE.Camera }) {
+    const { shadow, shadowMap, light, _atlasSize: size } = this as unknown as { shadow: SunShadow; shadowMap: THREE.RenderTarget; light: THREE.Light; _atlasSize: THREE.Vector2 };
+    shadow.updateMatrices(light, camera);
+    const { x: w, y: h } = size.copy(shadow.mapSize);
+    const count = shadow.getViewportCount();
+    shadowMap.setSize(w, h, count);
+    const { name } = scene;
+    scene.name = 'Shadow Map / Sun';
+    renderer.autoClear = true;
+    for (let i = 0; i < count; i++) {
+      const at = shadow.getViewport(i);
+      shadowMap.viewport.set(w * at.x, h * (1 - at.y - at.w), w * at.z, h * at.w);
+      renderer.setRenderTarget(shadowMap, i);
+      renderer.render(scene, shadow.getCamera(i));
+    }
+    scene.name = name;
   }
 }
 
@@ -150,6 +182,17 @@ export class SunShadow extends SunLightShadow {
   private near = { camera: new THREE.OrthographicCamera(), matrix: new THREE.Matrix4(), frustum: new THREE.Frustum(), view: new THREE.Vector4(), depths: new THREE.Vector4() };
   private far = this.inside._cascadeData;
 
+  constructor() {
+    super();
+    this.inside._frameExtents.set(1, 1);
+  }
+
+  /** Each has a layer of its own, where three.js would have them side by side. */
+  _updateMatrix(camera: THREE.Camera, matrix: THREE.Matrix4, frustum: THREE.Frustum, viewport: THREE.Vector4) {
+    viewport.x %= 1;
+    (SunLightShadow.prototype as unknown as Inside)._updateMatrix.call(this, camera, matrix, frustum, viewport);
+  }
+
   /** The third picture is there while this is on; tell the sun (`reshade`) and the things that only cast into it (tellSharp). */
   get sharp() {
     return this.on;
@@ -157,7 +200,6 @@ export class SunShadow extends SunLightShadow {
   set sharp(on: boolean) {
     this.on = on;
     this.inside._viewportCount = on ? 3 : 2;
-    this.inside._frameExtents.set(on ? 3 : 2, 1);
     this.inside._cascadeData = on ? [this.near.depths, ...this.far] : this.far;
   }
 
@@ -186,9 +228,9 @@ export class SunShadow extends SunLightShadow {
     // the next one takes over from where it begins to fade
     far[0].x = near.depths.z;
 
-    // in the third place across, in from its edges by as far as it's blurred
+    // in from its edges by as far as it's blurred
     const edge = (BLUR + 1) / this.mapSize.x;
-    near.view.set(2 + edge, edge, 1 - 2 * edge, 1 - 2 * edge);
+    near.view.set(edge, edge, 1 - 2 * edge, 1 - 2 * edge);
     // the smallest ball round all that's in view that near: it's the same size whichever way the camera turns
     const corner = new THREE.Vector3(1, 1, -1).applyMatrix4((view as THREE.PerspectiveCamera).projectionMatrixInverse);
     const wide = Math.hypot(corner.x, corner.y) / -corner.z;
