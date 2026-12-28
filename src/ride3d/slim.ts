@@ -7,14 +7,19 @@ import * as THREE from 'three/webgpu';
 
 /** Colors in 4 bytes instead of 12: their square roots, as the eye tells dark shades apart better than light ones, and what they were divided by to fit (shaders.ts reads them). */
 export function packed(colors: ArrayLike<number>) {
-  const n = colors.length / 3;
-  const out = new Uint8Array(n * 4);
-  for (let i = 0; i < n; i++) {
-    const [r, g, b] = [colors[i * 3], colors[i * 3 + 1], colors[i * 3 + 2]];
+  const out = new Uint8Array((colors.length / 3) * 4);
+  // written out: this is asked of every corner there is
+  for (let i = 0, to = 0; i < colors.length; i += 3, to += 4) {
+    const r = colors[i];
+    const g = colors[i + 1];
+    const b = colors[i + 2];
     // some are brighter than white
-    const by = Math.ceil(255 / Math.sqrt(Math.max(r, g, b, 1)) - 0.999);
-    for (const [k, x] of [r, g, b].entries()) out[i * 4 + k] = Math.round(Math.sqrt(Math.max(0, x)) * by);
-    out[i * 4 + 3] = by;
+    const most = Math.max(r, g, b);
+    const by = most > 1 ? Math.ceil(255 / Math.sqrt(most) - 0.999) : 255;
+    out[to] = Math.round(Math.sqrt(Math.max(0, r)) * by);
+    out[to + 1] = Math.round(Math.sqrt(Math.max(0, g)) * by);
+    out[to + 2] = Math.round(Math.sqrt(Math.max(0, b)) * by);
+    out[to + 3] = by;
   }
   return out;
 }
