@@ -16,7 +16,7 @@ import { shareCard, takeBack } from './card';
 import { shotFor } from './chase';
 import { Effects, lively, small, tagSmall } from './effects';
 import { Crowd, type Seer } from './crowd';
-import { Flurries } from './flurries';
+import { Flurries, snowClouds } from './flurries';
 import type { Placed } from './landmarkPlan';
 import { landsOf, Looks, whereOn, type Along } from './lands';
 import { buildHorizon, FAR_M } from './horizon';
@@ -280,7 +280,7 @@ export class World {
     // the mountain's own road, whichever roads there are besides
     const ground = looks ? worldRoads().roads.mountain.route : route;
     const snowy = !!looks || CHARACTER[route.land].alpine;
-    this.sky = new Sky(t, lowest, this.detail.quality, sky?.paints);
+    this.sky = new Sky(t, lowest, this.detail.quality, sky?.paints, snowy ? snowClouds(ground) : undefined);
     if (!low) this.reflections = new Reflections(t, this.detail.quality === 'ultra', sky?.paints);
     const { reflections } = this;
     const sunDir = skyDir(t.sunAz, t.sunEl);

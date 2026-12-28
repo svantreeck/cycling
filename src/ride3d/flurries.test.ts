@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu';
 import { EMBER_AT } from '../game/emberLoop';
 import { routeAt } from '../game/routes';
 import { worldRoads } from '../game/world/roads';
-import { FLAKES, Flurries, flurryAt } from './flurries';
+import { FLAKES, Flurries, flurryAt, snowClouds } from './flurries';
 import { LOOK, snowfall, snowiness } from './looks';
 import { written } from './written';
 
@@ -94,4 +94,23 @@ it('leaves what the effects read alone', async () => {
   const { vertex, fragment } = await written(mat, { says: { spot: 4 } });
   expect(vertex).toContain('flake');
   expect(fragment).toContain('flake');
+});
+
+describe('the clouds it falls from', () => {
+  const clouds = snowClouds(road);
+  const off = (x: number, z: number) => Math.hypot(x - clouds.x, z - clouds.z);
+
+  it('are over all of the snow', () => {
+    for (let d = 0; d < road.lengthM; d += 50) {
+      const p = routeAt(road, d);
+      if (snowfall((p.y - road.minY) / (road.maxY - road.minY)) > 0.05) expect(off(p.x, p.z)).toBeLessThan(clouds.near + 30);
+    }
+  });
+
+  it('are not over the towns of the other lands', () => {
+    for (const id of ['lake', 'valley', 'jade'] as const) {
+      const { xs, zs } = roads[id].route;
+      expect(off(xs[0], zs[0]), id).toBeGreaterThan(clouds.far);
+    }
+  });
 });

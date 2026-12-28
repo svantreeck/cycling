@@ -3,7 +3,7 @@
  * the camera after everything solid, so only the pixels that show it cost anything.
  */
 import * as THREE from 'three/webgpu';
-import { Clouds } from './clouds';
+import { Clouds, type Gathering } from './clouds';
 import { CloudShadow } from './cloudShadow';
 import type { SceneLook } from './looks';
 import type { Quality } from './quality';
@@ -83,10 +83,10 @@ export class Sky {
   private cloudsAt: Val = texture(new THREE.Texture());
   private cloudsFrom = shared(new THREE.Matrix4());
 
-  /** `lowestY` is the height of the lowest point of the road */
-  constructor(look: SceneLook, lowestY: number, quality: Quality, paints: SkyPaints = skyPaints(look)) {
+  /** `lowestY` is the height of the lowest point of the road; the clouds may `gather` somewhere */
+  constructor(look: SceneLook, lowestY: number, quality: Quality, paints: SkyPaints = skyPaints(look), gather?: Gathering) {
     const sunDir = skyDir(look.sunAz, look.sunEl);
-    this.clouds = new Clouds(look.cloudCover, sunDir, lowestY, quality);
+    this.clouds = new Clouds(look.cloudCover, sunDir, lowestY, quality, gather);
     if (quality !== 'low') this.shadow = new CloudShadow(this.clouds.source, sunDir);
     const mat = new THREE.NodeMaterial();
     Object.assign(mat, { side: THREE.BackSide, depthWrite: false, fog: false });

@@ -5,6 +5,7 @@
  */
 import * as THREE from 'three/webgpu';
 import type { Route } from '../game/routes';
+import type { Gathering } from './clouds';
 import { rng } from './kit';
 import { snowfall, type SceneLook } from './looks';
 import { extend } from './shaders';
@@ -34,7 +35,19 @@ const STREAK_SEC = 0.011;
 const LEAST = 0.22;
 const EVERY_SEC = 55;
 
+/** the clouds it falls from cover this much more of the sky, all over the snowy part of the road, and thin out till this many times as far off */
+const MORE_CLOUDS = 0.24;
+const THIN_OUT = 2.4;
+
 const climbed = ({ minY, maxY }: Pick<Route, 'minY' | 'maxY'>, y: number) => (y - minY) / (maxY - minY);
+
+/** Where the clouds gather that it snows from: over the snowy part of the road. */
+export function snowClouds(road: Route): Gathering {
+  const all = Array.from(road.ys, (y, i) => ({ x: road.xs[i], z: road.zs[i], snows: snowfall(climbed(road, y)) > 0.05 })).filter((p) => p.snows);
+  const [x, z] = (['x', 'z'] as const).map((k) => all.reduce((sum, p) => sum + p[k], 0) / all.length);
+  const near = Math.max(...all.map((p) => Math.hypot(p.x - x, p.z - z)));
+  return { x, z, near, far: near * THIN_OUT, more: MORE_CLOUDS };
+}
 
 /** How hard it snows at a time, 0…1, where it does: it comes and goes. */
 export const flurryAt = (time: number) => {

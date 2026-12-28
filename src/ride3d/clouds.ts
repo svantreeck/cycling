@@ -10,7 +10,7 @@ import * as THREE from 'three/webgpu';
 import { rng } from './kit';
 import { drawPass, passMaterial } from './passes';
 import type { Quality } from './quality';
-import { acos, Break, clamp, degrees, dot, exp, float, Fn, If, int, ivec2, Loop, mat3, max, min, normalize, screenCoordinate, screenUV, select, smoothstep, texture, texture3D, uniform, vec2, vec3, vec4, type Val } from './tsl';
+import { acos, Break, clamp, degrees, distance, dot, exp, float, Fn, If, int, ivec2, Loop, mat3, max, min, normalize, screenCoordinate, screenUV, select, smoothstep, texture, texture3D, uniform, vec2, vec3, vec4, type Val } from './tsl';
 
 /** how high over the lowest point of the road the clouds' undersides are, and from there to the highest tops (m) */
 export const CLOUD_BASE_M = 700;
@@ -25,11 +25,21 @@ const DETAIL: Record<Quality, { px: number; steps: number; finest: boolean }> = 
   low: { px: 270, steps: 16, finest: false },
 };
 
+/** Where they gather, as they do over a mountain: all round a spot (m), up to `near` from it, and fewer from there on till `far`. How much more of the sky do they cover there? */
+export interface Gathering {
+  x: number;
+  z: number;
+  near: number;
+  far: number;
+  more: number;
+}
+
 /** how thick the clouds are at a place, for the shaders that need to know */
 export interface CloudSource {
   /** at p, 0…1, and how far out of the creases that is, 0…1; `fine`: 1 with the small billows too, 2 with the finest as well */
   cloudAt: (p: Val, cover: Val, time: Val, fine: 0 | 1 | Val) => Val;
-  cover: number;
+  /** how much of the sky they cover over a spot (x and z), 0…1; `gathered`: with how much of what gathers there */
+  coverAt: (at: Val, gathered?: number) => Val;
   /** how high their undersides are, and how thick the layer is (m) */
   base: number;
   thick: number;
@@ -200,7 +210,7 @@ export class Clouds {
   /** for drawing their shadows (cloudShadow.ts) */
   readonly source: CloudSource;
 
-  constructor(cover: number, sun: THREE.Vector3, lowestY: number, quality: Quality) {
+  constructor(cover: number, sun: THREE.Vector3, lowestY: number, quality: Quality, gather?: Gathering) {
     this.noise.format = THREE.RedFormat;
     this.noise.minFilter = this.noise.magFilter = THREE.LinearFilter;
     this.noise.wrapS = this.noise.wrapT = this.noise.wrapR = THREE.RepeatWrapping;
@@ -208,7 +218,8 @@ export class Clouds {
     this.noise.needsUpdate = true;
     const base = lowestY + CLOUD_BASE_M;
     const cloudAt = cloudShader(this.noise, base);
-    this.source = { cloudAt, cover, base, thick: THICK_M };
+    const coverAt = (at: Val, gathered = 1): Val => (gather ? smoothstep(gather.near, gather.far, distance(at, vec2(gather.x, gather.z))).oneMinus().mul(gather.more * gathered).add(cover) : float(cover));
+    this.source = { cloudAt, coverAt, base, thick: THICK_M };
     const { steps, wider, finest, time, eye, unproject, turn } = this.uniforms;
     const sunDir = vec3(sun.x, sun.y, sun.z);
     this.mat.fragmentNode = Fn(() => {
@@ -221,7 +232,7 @@ export class Clouds {
       If(dir.y.greaterThanEqual(0.02).and(from.lessThan(to)), () => {
         // they part round the sun, so it always shows
         const off = degrees(acos(clamp(dot(dir, sunDir), -1, 1))).toVar();
-        const here = float(cover).sub(exp(off.mul(off).div(-90)).mul(0.34)).toVar();
+        const gap = exp(off.mul(off).div(-90)).mul(0.34).toVar();
         // each pixel of a four by four square starts a little further on, and they're smoothed over just that square afterward
         const at = ivec2(screenCoordinate.xy).bitAnd(ivec2(3)).toVar();
         const x = at.x.bitXor(at.y).toVar();
@@ -230,6 +241,7 @@ export class Clouds {
         const t = from.add(stride.mul(float(order).add(0.5)).div(16)).toVar();
         Loop({ start: int(0), end: steps, type: 'int' }, () => {
           const p = eye.add(dir.mul(t)).toVar();
+          const here = coverAt(p.xz).sub(gap).toVar();
           const d = cloudAt(p, here, time, finest).toVar();
           If(d.x.greaterThan(0), () => {
             const round = smoothstep(0.3, 0.78, d.y).toVar();

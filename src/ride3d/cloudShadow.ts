@@ -6,7 +6,7 @@ import * as THREE from 'three/webgpu';
 import type { CloudSource } from './clouds';
 import { drawPass, passMaterial } from './passes';
 import type { Dimmer } from './sunShadow';
-import { abs, exp, float, Fn, max, screenUV, smoothstep, texture, shared, vec2, vec3, vec4, type Val } from './tsl';
+import { abs, exp, Fn, max, screenUV, smoothstep, texture, shared, vec2, vec3, vec4, type Val } from './tsl';
 
 /** the picture covers this much of the sky each way (m), with this many pixels */
 const SPAN_M = 6000;
@@ -17,6 +17,8 @@ const SIZE_PX = 512;
  */
 const SMALLER = 3.6;
 const MORE = 0.07;
+/** where they gather, this much of that is enough for the shadows, or next to no sun would be left on the land */
+const GATHERED = 0.35;
 const FASTER = 2.4;
 /** how much of the sun a thick cloud keeps off, 0…1 */
 const DARK = 0.8;
@@ -32,13 +34,15 @@ export class CloudShadow implements Dimmer {
   private lean: THREE.Vector2;
   readonly letsBy: Val;
 
-  constructor({ cloudAt, cover, base, thick }: CloudSource, sunDir: THREE.Vector3) {
+  constructor({ cloudAt, coverAt, base, thick }: CloudSource, sunDir: THREE.Vector3) {
     this.middle.value.y = base + thick * 0.25;
     this.lean = new THREE.Vector2(sunDir.x, sunDir.z).divideScalar(sunDir.y);
     this.mat.fragmentNode = Fn(() => {
-      const at = this.middle.xz.add(screenUV.sub(0.5).mul(SPAN_M)).mul(SMALLER).toVar();
+      const over = this.middle.xz.add(screenUV.sub(0.5).mul(SPAN_M)).toVar();
+      const at = over.mul(SMALLER).toVar();
+      const cover = coverAt(over, GATHERED).add(MORE).toVar();
       // straight down through them, not along the sun's rays: low in the sky, it would hardly find a gap
-      const through = [0, 1, 2, 3].map((i) => cloudAt(vec3(at.x, base + (0.1 + 0.15 * i) * thick, at.y), float(cover + MORE), this.time, 1).x);
+      const through = [0, 1, 2, 3].map((i) => cloudAt(vec3(at.x, base + (0.1 + 0.15 * i) * thick, at.y), cover, this.time, 1).x);
       const dark = exp(through.reduce((a, b) => a.add(b)).mul(-1.6)).oneMinus();
       return vec4(dark, dark, dark, 1);
     })();
