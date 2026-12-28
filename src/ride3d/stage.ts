@@ -1,6 +1,7 @@
 /** What the parts of a route's own scenery (a town, a beach, a ski village) are built with, and put into. */
 import * as THREE from 'three/webgpu';
 import { routeAt, type Route } from '../game/routes';
+import { nearOnly } from './far';
 import { asLight, WINDOW } from './lights';
 import type { Kit } from './kit';
 import type { Reflections } from './reflections';
@@ -68,7 +69,7 @@ export class Stage<O extends StageBase = StageOpts> {
       thick(o);
     });
     this.group.add(mesh);
-    if (within) this.small.push({ mesh, x: within.x, z: within.z, within: within.m, fine: false });
+    if (within) this.small.push({ mesh: nearOnly(mesh), x: within.x, z: within.z, within: within.m, fine: false });
   }
 
   /** lamps and lit windows */
@@ -83,7 +84,7 @@ export class Stage<O extends StageBase = StageOpts> {
     const mesh = h.fine.build(this.closed);
     if (!mesh) return;
     this.put(mesh, { casts: false });
-    this.small.push({ mesh, x, z, within: 0, fine: true });
+    this.small.push({ mesh: nearOnly(mesh), x, z, within: 0, fine: true });
   }
 
   people(list: Person[], seed: number) {

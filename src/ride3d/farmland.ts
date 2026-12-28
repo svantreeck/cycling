@@ -6,6 +6,7 @@
 import * as THREE from 'three/webgpu';
 import { routeAt, type Route, type LandId } from '../game/routes';
 import type { Facing } from './coverings';
+import { nearOnly } from './far';
 import { shapeSize } from './farParts';
 import { pick, rng } from './kit';
 import { late } from './late';
@@ -199,7 +200,7 @@ export class Farmland {
     const show = (mesh: THREE.Object3D | null, within: number) => {
       if (!mesh) return;
       this.group.add(mesh);
-      this.parts.push({ mesh, x: c.x, z: c.z, within });
+      this.parts.push({ mesh: nearOnly(mesh), x: c.x, z: c.z, within });
     };
     const mesh = line.build(this.solid);
     mesh?.traverse((m) => {

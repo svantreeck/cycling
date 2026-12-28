@@ -7,7 +7,10 @@
 import * as THREE from 'three/webgpu';
 import type { Seer } from './crowd';
 import type { Glance } from './hidden';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { FAR_M, farMesh, mergeable, NEAR_AGAIN_M, piecesOf, SQUARE_M } from './far';
 import { endFor, FIRST_M, itemSize, levelFor, solid, BIG, type Ends, type Levels } from './farParts';
+import { forgetful } from './slim';
 
 /** the smallest cells are this big, and things too big for them go in bigger ones (m) */
 const CELL_M = 140;
@@ -15,6 +18,8 @@ const CELL_M = 140;
 const HEAVY = 10_000;
 /** many of the same that stand further apart than a few cells, as the stones along a whole road do, are split into squares (m) */
 const SPLIT_M = 560;
+/** roads and the like are joined over squares this big (m) */
+const JOINED_M = 2240;
 /** detail is recorded for this much nearer than it is, and again once that's this much nearer than it need be */
 const NEARER = 0.85;
 const FARTHER = 1.6;
@@ -44,6 +49,9 @@ export interface Smallest {
   least: number;
   lit: number;
 }
+
+/** what stands in a square is drawn both ways for this many frames when it goes from one to the other, as the new way takes some to get ready */
+const BOTH = 90;
 
 interface Part {
   mesh: THREE.Mesh;
@@ -79,6 +87,17 @@ interface Thing {
   /** and what of it stands in the way of others (hidden.ts) */
   blocks?: Part;
   can: Record<View, boolean>;
+  /** the square it's in, which from far off is drawn as one, and whether it's that one (far.ts) */
+  square?: Square;
+  whole?: boolean;
+}
+/** A piece of the land, and all that stands in it that can be drawn as one. */
+interface Square {
+  box: THREE.Box3;
+  cells: Set<Cell>;
+  far: boolean;
+  /** until when it's drawn both ways, in frames */
+  both: number;
 }
 /** the same cell as the camera sees it, and the sun up close; what's drawn of it before anything else; as the water sees it; as the sun does further off; and what of it hides others */
 const VIEWS = ['color', 'first', 'mirrored', 'mid', 'wide', 'blocks'] as const;
@@ -164,6 +183,59 @@ function few({ isInstancedMesh, instanceColor }: THREE.InstancedMesh): Some | un
   return { instanceMatrix: room(16), instanceColor: instanceColor && room(3), count: 1 };
 }
 
+/** Something found in the scene, and all it's in. */
+interface Found {
+  own: THREE.Mesh;
+  above: THREE.Object3D[];
+}
+/** The same, or some of it: see Thing. */
+interface Item extends Found {
+  some?: Some;
+  square?: Square;
+  whole?: boolean;
+}
+
+/**
+ * Roads, verges and shores come in hundreds of pieces of a few materials: join those that lie in the same square of the land.
+ * Only what's always drawn whole, as buildings and the ground have detail of their own to leave out.
+ */
+function joinAlike(found: Found[], may: (f: Found) => boolean): Found[] {
+  const alike = new Map<string, Found[]>();
+  const rest: Found[] = [];
+  for (const f of found) {
+    const { geometry: g, material, userData, matrixWorld, castShadow, receiveShadow, renderOrder, children } = f.own;
+    const mat = material as THREE.Material;
+    if ((f.own as THREE.InstancedMesh).isInstancedMesh || userData.ends || userData.levels || userData.each || mat.userData.water || children.length || !may(f) || mergeable(f.own as THREE.InstancedMesh)) {
+      rest.push(f);
+      continue;
+    }
+    const { x, z } = boxOf(f.own).getCenter(new THREE.Vector3());
+    const shape = Object.entries(g.attributes).map(([name, a]) => `${name} ${a.array.constructor.name} ${a.itemSize} ${a.normalized}`).sort();
+    const key = [mat.uuid, castShadow, receiveShadow, renderOrder, !!g.index, ...shape, ...matrixWorld.elements, Math.floor(x / JOINED_M), Math.floor(z / JOINED_M)].join();
+    const had = alike.get(key);
+    if (had) had.push(f);
+    else alike.set(key, [f]);
+  }
+  for (const those of alike.values()) {
+    const [{ own, above }] = those;
+    const g = those.length > 1 ? mergeGeometries(those.map((f) => f.own.geometry)) : null;
+    if (!g) {
+      rest.push(...those);
+      continue;
+    }
+    if (own.userData.swept) forgetful(g);
+    for (const f of those) f.own.removeFromParent();
+    const one = new THREE.Mesh(g, own.material);
+    Object.assign(one, { castShadow: own.castShadow, receiveShadow: own.receiveShadow, renderOrder: own.renderOrder, userData: own.userData });
+    own.matrixWorld.decompose(one.position, one.quaternion, one.scale);
+    one.updateMatrix();
+    one.matrixWorld.copy(own.matrixWorld);
+    // in the place of the first, but not of what that's in, whose place it already has
+    rest.push({ own: one, above: above.slice(0, 0) });
+  }
+  return rest;
+}
+
 /** Is it one of those, or in one? */
 function within(o: THREE.Object3D, those: (THREE.Object3D | undefined)[]) {
   for (let p: THREE.Object3D | null = o; p; p = p.parent) if (those.includes(p)) return true;
@@ -232,48 +304,56 @@ export class Scenery {
       for (const c of o.children) look(c, [...above, o]);
     };
     for (const c of scene.children) look(c, []);
-    for (const { own, above } of found) {
+    const joined = joinAlike(found, (f) => !this.apart(f, unmirrored));
+    const items = joined.flatMap(({ own, above }): Item[] => {
+      const many = own as THREE.InstancedMesh;
+      const ball = many.isInstancedMesh ? ballOf(many) : undefined;
+      return ((ball && split(many, ball)) || [undefined]).map((some) => ({ own, above, some }));
+    });
+    const wholes = this.squaresOf(items, unmirrored);
+    for (const { own, above, some, square, whole } of [...items, ...wholes]) {
       const g = own.geometry;
       const many = own as THREE.InstancedMesh;
-      if (many.isInstancedMesh && !many.boundingSphere) many.computeBoundingSphere();
       if (!g.boundingSphere) g.computeBoundingSphere();
-      const whole = (many.isInstancedMesh ? many.boundingSphere! : g.boundingSphere!).clone().applyMatrix4(own.matrixWorld);
       const mat = own.material as THREE.MeshLambertMaterial;
       const each = (own.userData.each as number | undefined) ?? (many.isInstancedMesh ? itemSize(many) : undefined);
       const shades = own.castShadow && !own.userData.fineShadow;
       const count = g.index?.count ?? g.getAttribute('position').count;
-      for (const some of (many.isInstancedMesh && split(many, whole)) || [undefined]) {
-        const mesh = copyOf(own, some);
-        const ball = some ? ballOf(mesh as THREE.InstancedMesh) : whole;
-        const box = many.isInstancedMesh ? ball.getBoundingBox(new THREE.Box3()) : boxOf(own);
-        const cell = this.cellFor(ball, !many.isInstancedMesh && count > HEAVY * 3 ? own : undefined);
-        const thing: Thing = {
-          own,
-          above,
-          some,
-          all: many.isInstancedMesh ? many.count : undefined,
-          ends: many.isInstancedMesh ? undefined : (own.userData.ends as Ends | undefined),
-          levels: own.userData.levels as Levels | undefined,
-          each,
-          fades: (mat as unknown as { fog?: boolean }).fog !== false,
-          count,
-          scale: own.matrixWorld.getMaxScaleOnAxis(),
-          ball,
-          box,
-          lit: !!(mat as unknown as THREE.MeshBasicMaterial).isMeshBasicMaterial,
-          color: { mesh, drawn: -1 },
-          can: { color: true, first: false, mirrored: mirrored && !mat.userData.water && ![own, ...above].some((o) => unmirrored.includes(o)), mid: shades, wide: shades, blocks: false },
-        };
-        thing.can.blocks = !!thing.levels || (!!thing.ends && solid(own));
-        thing.can.first = first && !!thing.ends && solid(own);
-        if (mat.map) this.pictures.set(mat.map, [...(this.pictures.get(mat.map) ?? []), ball]);
-        cell.groups.color.add(thing.color.mesh);
-        cell.things.push(thing);
-        cell.work += 1 + count / BIG_ONE;
-        cell.box.union(box);
+      const mesh = copyOf(own, some);
+      const ball = many.isInstancedMesh ? ballOf(mesh as THREE.InstancedMesh) : g.boundingSphere!.clone().applyMatrix4(own.matrixWorld);
+      const box = many.isInstancedMesh ? ball.getBoundingBox(new THREE.Box3()) : boxOf(own);
+      const cell = this.cellFor(ball, whole || (!many.isInstancedMesh && count > HEAVY * 3) ? own : undefined);
+      const thing: Thing = {
+        own,
+        above,
+        some,
+        all: many.isInstancedMesh ? many.count : undefined,
+        ends: many.isInstancedMesh ? undefined : (own.userData.ends as Ends | undefined),
+        levels: own.userData.levels as Levels | undefined,
+        each,
+        fades: (mat as unknown as { fog?: boolean }).fog !== false,
+        count,
+        scale: own.matrixWorld.getMaxScaleOnAxis(),
+        ball,
+        box,
+        lit: !!(mat as unknown as THREE.MeshBasicMaterial).isMeshBasicMaterial,
+        color: { mesh, drawn: -1 },
+        can: { color: true, first: false, mirrored: mirrored && !mat.userData.water && ![own, ...above].some((o) => unmirrored.includes(o)), mid: shades, wide: shades, blocks: false },
+      };
+      const near = !!thing.ends && solid(own) && !whole;
+      thing.can.blocks = !!thing.levels || near;
+      thing.can.first = first && near;
+      if (mat.map) this.pictures.set(mat.map, [...(this.pictures.get(mat.map) ?? []), ball]);
+      if (square) {
+        Object.assign(thing, { square, whole });
+        square.cells.add(cell);
       }
+      cell.groups.color.add(thing.color.mesh);
+      cell.things.push(thing);
+      cell.work += 1 + count / BIG_ONE;
+      cell.box.union(box);
     }
-    for (const { own } of found) {
+    for (const { own } of joined) {
       // it may hold others that move
       if (own.children.length) this.standIn(own);
       own.removeFromParent();
@@ -283,6 +363,49 @@ export class Scenery {
     // what's drawn first goes before everything else
     for (const v of ['first', 'color', 'mirrored', 'mid', 'wide'] as const) for (const c of this.cells.values()) if (c.things.some((t) => t.can[v])) this.group.add(c.groups[v]);
     scene.add(this.group);
+  }
+
+  /** Does something in it, or it in something, come and go, or not show in the water? */
+  private apart({ own, above }: Found, unmirrored: (THREE.Object3D | undefined)[]) {
+    return [own, ...above].some((o) => !o.visible || o.userData.nearOnly || unmirrored.includes(o));
+  }
+
+  /** Put what can be drawn as one from far off in squares, and make what's drawn then. */
+  private squaresOf(items: Item[], unmirrored: (THREE.Object3D | undefined)[]): Item[] {
+    const all = new Map<string, { item: Item; box: THREE.Box3 }[]>();
+    for (const item of items) {
+      const { own, some } = item;
+      if (!mergeable(own as THREE.InstancedMesh, some) || this.apart(item, unmirrored)) continue;
+      const box = (own as THREE.InstancedMesh).isInstancedMesh ? ballOf(copyOf(own, some) as THREE.InstancedMesh).getBoundingBox(new THREE.Box3()) : boxOf(own);
+      const [wide, deep] = [box.max.x - box.min.x, box.max.z - box.min.z];
+      if (Math.max(wide, deep) > SQUARE_M * 1.5) continue;
+      const key = `${Math.floor((box.min.x + wide / 2) / SQUARE_M)} ${Math.floor((box.min.z + deep / 2) / SQUARE_M)}`;
+      const had = all.get(key);
+      if (had) had.push({ item, box });
+      else all.set(key, [{ item, box }]);
+    }
+    return [...all.values()].flatMap((those) => {
+      const box = those.reduce((b, x) => b.union(x.box), new THREE.Box3());
+      const own = those.length > 1 ? farMesh(those.flatMap(({ item }) => piecesOf(item.own, item.some)), box.getCenter(new THREE.Vector3())) : null;
+      if (!own) return [];
+      const square: Square = { box, cells: new Set(), far: false, both: 0 };
+      this.squares.push(square);
+      this.kept.add(own);
+      for (const { item } of those) item.square = square;
+      return [{ own, above: [], square, whole: true }];
+    });
+  }
+
+  private squares: Square[] = [];
+  /** Which squares are drawn as one, seen from there? `jumped`: from one frame to the next. */
+  private changeSquares(from: THREE.Vector3, jumped: boolean) {
+    for (const s of this.squares) {
+      const away = s.box.distanceToPoint(from);
+      const far = away > (s.far ? NEAR_AGAIN_M : FAR_M);
+      if (far !== s.far) [s.far, s.both] = [far, jumped ? this.frame : this.frame + BOTH];
+      else if (s.both !== this.frame) continue;
+      for (const c of s.cells) c.at = undefined;
+    }
   }
 
   /** Take out what has nothing to draw left in it, or it would still be looked through for every picture. Is there anything? */
@@ -319,6 +442,7 @@ export class Scenery {
     let left = from.distanceTo(this.from) > ELSEWHERE_M ? Infinity : AT_ONCE;
     this.from.copy(from);
     this.frame++;
+    this.changeSquares(from, left === Infinity);
     // they're as good as constant, but only known once they've been drawn
     const { mid = 0, wide = 0 } = sizes;
     if (Math.abs(mid - this.shades.mid) > mid * 0.2 || Math.abs(wide - this.shades.wide) > wide * 0.2) {
@@ -346,6 +470,8 @@ export class Scenery {
     for (const t of cell.things) {
       const seen = t.own.visible && t.above.every((o) => o.visible);
       const away = Math.max(0, t.ball.center.distanceTo(from) - t.ball.radius);
+      const { square } = t;
+      const turn = !square || square.far === !!t.whole || this.frame < square.both;
       /** how much of it to draw with nothing left out that's bigger than `least` for each meter off */
       const upTo = (m: number, least: number) => {
         if (!seen) return 0;
@@ -371,11 +497,11 @@ export class Scenery {
         stale[which] = true;
       };
       const least = (s: Smallest) => (t.lit ? s.lit : s.least);
-      set('color', (m) => upTo(m, least(view)));
+      set('color', (m) => (turn ? upTo(m, least(view)) : 0));
       // up close, whatever is as big as it would have to be a few meters away
       set('first', (m) => (away < FIRST_M ? upTo(Math.max(m, 10), view.least * BIG) : 0));
       set('blocks', (m) => (t.levels ? (seen ? levelFor(t.levels, m, view.least * COARSER) : 0) : away < BLOCKS_M ? upTo(Math.max(m, 10), view.least * BIG) : 0));
-      if (mirror) set('mirrored', (m) => upTo(m, least(mirror)));
+      if (mirror) set('mirrored', (m) => (turn ? upTo(m, least(mirror)) : 0));
       // the sun is as far from everything, and what's too small for you to see needs no shadow either
       for (const v of ['mid', 'wide'] as const) if (this.shades[v]) set(v, (m) => Math.min(upTo(m, least(view)), upTo(1, this.shades[v])));
     }

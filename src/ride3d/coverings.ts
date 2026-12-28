@@ -510,6 +510,37 @@ const fading = (of: Covering): Val => {
 /** a material of its own with a covering's picture on it, over the colors a thing already has */
 export const clad = (of: Covering, vertexColors = true) => pictured(of, { color: lit({ of, color: '#ffffff' }), vertexColors });
 
+const means = new WeakMap<THREE.Texture, THREE.Color | null>();
+/** The color of a picture as a whole, as light; null if there's no telling. */
+function meanOf(map: THREE.Texture) {
+  let mean = means.get(map);
+  if (mean !== undefined) return mean;
+  mean = null;
+  const from = map.image as HTMLCanvasElement | undefined;
+  if (from && [...pictures.values()].includes(map)) {
+    const c = document.createElement('canvas');
+    c.width = c.height = 64;
+    const g = c.getContext('2d', { willReadFrequently: true })!;
+    g.drawImage(from, 0, 0, 64, 64);
+    const { data } = g.getImageData(0, 0, 64, 64);
+    const one = new THREE.Color();
+    mean = new THREE.Color(0, 0, 0);
+    for (let i = 0; i < data.length; i += 4) mean.add(one.setRGB(data[i] / 255, data[i + 1] / 255, data[i + 2] / 255, THREE.SRGBColorSpace));
+    mean.multiplyScalar(4 / data.length);
+  }
+  means.set(map, mean);
+  return mean;
+}
+
+/** What a material multiplies the colors of its thing by, seen from so far off that its picture is a blur; null if it does more than that. */
+export function plainOf(mat: THREE.MeshLambertMaterial): THREE.Color | null {
+  const { colorNode } = mat as unknown as { colorNode?: unknown };
+  if (colorNode) return colorNode === leafy ? mat.color.clone().multiplyScalar(1 / LIFT.leaves!) : null;
+  if (!mat.map) return mat.color;
+  const mean = meanOf(mat.map);
+  return mean && mat.color.clone().multiply(mean);
+}
+
 /** the materials for coverings that go with each plain one, so a world shares its own */
 const covered = new WeakMap<THREE.Material, Map<string, THREE.Material>>();
 export function coveringFor(plain: THREE.Material, of: Covering, side: THREE.Side = THREE.FrontSide) {

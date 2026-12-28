@@ -2,6 +2,7 @@
 import * as THREE from 'three/webgpu';
 import { routeAt, type Route } from '../game/routes';
 import { coveringFor, lit, type Facing } from './coverings';
+import { nearOnly } from './far';
 import { BLOB, BOX, colorOf, CONE4, CONE8, cyl, CYL12, CYL8, DOME, Kit, LEAFY, pick, PRISM, rng, shade, SLAB, type Col } from './kit';
 import { Folk } from './folk';
 import { DARK_WOOD, gardenPine, paperLantern, stoneLantern } from './jade/parts';
@@ -96,7 +97,7 @@ export class Roadside {
       thick(m);
     });
     this.group.add(mesh);
-    this.parts.push({ mesh, x, z, within });
+    this.parts.push({ mesh: nearOnly(mesh), x, z, within });
   }
 
   /** a spot on the ground beside the road */
@@ -161,7 +162,7 @@ export class Roadside {
         mesh.castShadow = mesh.receiveShadow = !this.o.low;
         thick(mesh);
         this.group.add(mesh);
-        this.parts.push({ mesh, x: mid.x, z: mid.z, within, from });
+        this.parts.push({ mesh: nearOnly(mesh), x: mid.x, z: mid.z, within, from });
       }
     });
   }
@@ -187,7 +188,7 @@ export class Roadside {
     near.castShadow = near.receiveShadow = far.receiveShadow = !this.o.low;
     thick(near);
     this.group.add(near, far);
-    this.parts.push({ mesh: near, x: mid.x, z: mid.z, within: half + FLOWER_NEAR_M }, { mesh: far, x: mid.x, z: mid.z, within: half + FLOWER_SEEN_M, from: half + FLOWER_NEAR_M });
+    this.parts.push({ mesh: nearOnly(near), x: mid.x, z: mid.z, within: half + FLOWER_NEAR_M }, { mesh: nearOnly(far), x: mid.x, z: mid.z, within: half + FLOWER_SEEN_M, from: half + FLOWER_NEAR_M });
   }
 
   private find({ kind, d, l, seed }: Find) {
@@ -209,7 +210,7 @@ export class Roadside {
     const shining = g.build(this.glow);
     if (!shining) return;
     this.group.add(shining);
-    this.parts.push({ mesh: shining, x: p.x, z: p.z, within: FIND_SEEN_M });
+    this.parts.push({ mesh: nearOnly(shining), x: p.x, z: p.z, within: FIND_SEEN_M });
   }
 
   /** Somebody to keep it, and their customers with their bikes, if it's a place that sells something. */

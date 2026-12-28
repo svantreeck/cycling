@@ -44,9 +44,13 @@ export function slim(o: THREE.Object3D) {
     if ([material].flat().every(flat)) g.deleteAttribute('normal');
     const color = g.getAttribute('color') as THREE.BufferAttribute;
     if (color.itemSize === 3) g.setAttribute('color', new THREE.BufferAttribute(packed(color.array), 4, true));
-    // once the graphics card has them, nobody here needs them
-    for (const a of [...Object.values(g.attributes), g.index] as (THREE.BufferAttribute | null)[]) a?.onUpload(forget);
+    forgetful(g);
   });
+}
+
+/** Once the graphics card has a shape, nobody here needs its numbers. */
+export function forgetful(g: THREE.BufferGeometry) {
+  for (const a of [...Object.values(g.attributes), g.index] as (THREE.BufferAttribute | null)[]) a?.onUpload(forget);
 }
 
 function forget(this: THREE.BufferAttribute) {

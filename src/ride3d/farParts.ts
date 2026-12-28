@@ -13,10 +13,12 @@ import * as THREE from 'three/webgpu';
 /** sizes go up by this much from one step to the next, from the smallest (m) */
 const STEP = 1.15;
 const SMALLEST_M = 0.03;
-const STEPS = 44;
-const LOG = Math.log(STEP);
+export const STEPS = 44;
+export const LOG = Math.log(STEP);
 /** the step for parts this big, and the least they may be there */
-const stepFor = (size: number) => Math.floor(Math.log(Math.max(size, 1e-6) / SMALLEST_M) / LOG);
+export const stepFor = (size: number) => Math.floor(Math.log(Math.max(size, 1e-6) / SMALLEST_M) / LOG);
+/** a size at that step, well clear of the next */
+export const sizeAt = (step: number) => SMALLEST_M * STEP ** (step + 0.5);
 
 /** Where to stop drawing: after vertex `ends[i]`, to leave out the parts smaller than step i. */
 export type Ends = Uint32Array;
