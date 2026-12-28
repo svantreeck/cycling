@@ -4,6 +4,7 @@
  * and the glow are worked out from it at half its size, and then one last step puts it all on the page: each picture of
  * the full size takes time to write and to read back.
  */
+import { fxaa } from 'three/examples/jsm/tsl/display/FXAANode.js';
 import * as THREE from 'three/webgpu';
 import { drawPass, passMaterial } from './passes';
 import { MIDDLE_M } from './riderShadow';
@@ -154,6 +155,22 @@ function spread(from: THREE.RenderTarget, px: number, way: Val) {
  */
 const SHADE_PX = 2 / 3;
 
+/** Finds the jagged edges in a finished picture and blends along them (FXAA). */
+class Edges {
+  /** to be drawn into */
+  readonly rough = new THREE.RenderTarget(1, 1, { depthBuffer: false });
+  readonly even = Object.assign(passMaterial(), { fragmentNode: fxaa(texture(this.rough.texture, screenUV)) as Val });
+
+  setSize(w: number, h: number) {
+    if (this.rough.width !== w || this.rough.height !== h) this.rough.setSize(w, h);
+  }
+
+  dispose() {
+    this.rough.dispose();
+    this.even.dispose();
+  }
+}
+
 /** Draws the scene to the page by way of a buffer that smooths its edges, so the page itself needn't; with the effects until they're stopped. */
 export class Effects {
   private shade?: Shade;
@@ -164,6 +181,9 @@ export class Effects {
   private upscale = new Upscale();
   /** the scene is drawn at this share of the page's width and height, and then made bigger */
   share = 1;
+  /** smooth the edges in the finished picture: for where there's no memory to draw it with several samples for each pixel */
+  smooth = false;
+  private edges?: Edges;
 
   constructor(
     private renderer: THREE.WebGPURenderer,
@@ -200,7 +220,17 @@ export class Effects {
     this.shade?.draw(renderer, camera, dt, new THREE.Vector3(x, y + MIDDLE_M, z));
     this.glow?.draw(renderer);
     const small = this.share < 1;
-    drawPass(renderer, this.last, small ? this.upscale.small : null);
+    const to = small ? this.upscale.small : null;
+    if (this.smooth && this.on) {
+      this.edges ??= new Edges();
+      this.edges.setSize(this.scene.width, this.scene.height);
+      drawPass(renderer, this.last, this.edges.rough);
+      drawPass(renderer, this.edges.even, to);
+    } else {
+      this.edges?.dispose();
+      this.edges = undefined;
+      drawPass(renderer, this.last, to);
+    }
     if (small) this.upscale.draw(renderer);
   }
 
@@ -242,6 +272,7 @@ export class Effects {
   dispose() {
     this.stop();
     this.upscale.dispose();
+    this.edges?.dispose();
     this.last.dispose();
   }
 }

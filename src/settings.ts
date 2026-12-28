@@ -4,6 +4,12 @@ import type { BodyUnit, SpeedUnit } from './units';
 /** 3D graphics quality: Auto starts with everything and gives up what the device is too slow for; the others stay as picked. */
 export const GRAPHICS = ['auto', 'low', 'high', 'ultra'] as const;
 export type GraphicsQuality = (typeof GRAPHICS)[number];
+/**
+ * How the picture is drawn on an iPad or iPhone with everything on: with smoother edges or not, and at full size, or at 77%
+ * of it and made bigger again. Auto may make it smaller still.
+ */
+export const PICTURES = ['sharp', 'smooth', 'sharp77', 'smooth77'] as const;
+export type Picture = (typeof PICTURES)[number];
 /** Sky for the 3D ride scene. */
 export type SkyTheme = 'dusk' | 'day';
 /** 3D ride camera, in the order the camera button cycles through them. */
@@ -17,6 +23,7 @@ export interface Settings {
   /** share of the road gradient the trainer simulates in Sim mode, 0…1 */
   climbFeel: number;
   graphics: GraphicsQuality;
+  picture: Picture;
   sky: SkyTheme;
   /** the last camera picked in the ride view */
   camera: CameraMode;
@@ -37,6 +44,7 @@ export const DEFAULT_SETTINGS: Settings = {
   bodyUnit: 'imperial',
   climbFeel: 0.5,
   graphics: 'auto',
+  picture: 'smooth77',
   sky: 'dusk',
   camera: 'flow',
   ghost: true,
@@ -53,6 +61,7 @@ export function cleanSettings(saved: Partial<Settings> | undefined): Settings {
     ...s,
     climbFeel: Number.isFinite(feel) && feel >= 0 && feel <= 1 ? feel : d.climbFeel,
     graphics: GRAPHICS.includes(s.graphics) ? s.graphics : d.graphics,
+    picture: PICTURES.includes(s.picture) ? s.picture : d.picture,
     sky: s.sky === 'day' ? 'day' : 'dusk',
     camera: (CAMERA_MODES as readonly string[]).includes(s.camera) ? s.camera : d.camera,
     ghost: typeof s.ghost === 'boolean' ? s.ghost : d.ghost,

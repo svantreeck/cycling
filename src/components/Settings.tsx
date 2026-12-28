@@ -1,12 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 import { crashText, lastCrash } from '../crashes';
 import { saveBackup, saveUnreadable } from '../saveFile';
-import { CLIMB_FEEL_STEPS, GRAPHICS, type Settings } from '../settings';
+import { isIOS } from '../device';
+import { CLIMB_FEEL_STEPS, GRAPHICS, PICTURES, type Picture, type Settings } from '../settings';
 import { useGame } from '../store/gameStore';
 import { unreadableCopy } from '../store/persistence';
 import { speedLabel } from '../units';
 import { BodyFields } from './BodyFields';
 import { Segmented } from './Segmented';
+
+const PICTURE_NAMES: Record<Picture, string> = { sharp: 'Full', smooth: 'Full, smooth', sharp77: '77%', smooth77: '77%, smooth' };
 
 /** The rider's details, how rides look and feel, and their saved data. */
 export function SettingsScreen() {
@@ -57,7 +60,7 @@ function RiderSettings() {
 function RideSettings() {
   const { profile, updateProfile } = useGame();
   const set = (patch: Partial<Settings>) => updateProfile({ settings: { ...profile.settings, ...patch } });
-  const { speedUnit, climbFeel, graphics, sky, ghost, fps } = profile.settings;
+  const { speedUnit, climbFeel, graphics, picture, sky, ghost, fps } = profile.settings;
   const crash = lastCrash();
   return (
     <div className="card ride-settings">
@@ -92,6 +95,15 @@ function RideSettings() {
           <Segmented label="Graphics" value={graphics} options={GRAPHICS.map((g) => ({ value: g, label: g[0].toUpperCase() + g.slice(1) }))} onPick={(g) => set({ graphics: g })} />
         </div>
       </div>
+      {(graphics === 'ultra' || graphics === 'auto') && isIOS() && (
+        <div className="setting">
+          Picture
+          <div className="muted small">Smooth softens jagged edges, such as on far-off bends. At 77% the scene is drawn smaller and then sharpened up to full size, which is less work for the graphics. You can switch during a ride.</div>
+          <div>
+            <Segmented label="Picture" value={picture} options={PICTURES.map((p) => ({ value: p, label: PICTURE_NAMES[p] }))} onPick={(p) => set({ picture: p })} />
+          </div>
+        </div>
+      )}
       <div className="setting">
         Frame rate
         <div className="muted small">Shows how many frames a second the 3D view is drawing as you ride, with the average and the slowest 1% for the whole ride, and how long each takes the app and the graphics card. It never draws more than 100, to save power: full speed is 60 on a 60 or 120 Hz screen, and 72 on a 144 Hz one.</div>

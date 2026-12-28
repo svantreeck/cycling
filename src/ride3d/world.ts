@@ -501,7 +501,7 @@ export class World {
       setLights(this.scene, false);
     }
     if (q !== 'ultra') this.reflections?.stopMirror();
-    if (this.effects) this.effects.share = detail.share;
+    if (this.effects) Object.assign(this.effects, { share: detail.share, smooth: !!detail.smooth && !this.smooth });
     if (detail.maxRatio !== was.maxRatio) this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, detail.maxRatio));
     if (q === was.quality) return;
     this.atOnce();

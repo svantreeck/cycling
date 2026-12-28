@@ -12,12 +12,13 @@ import { wheelWatts } from '../game/pacer';
 import { routeOf, START_IDS, STARTS, type StartId, type Trip } from '../game/world/trip';
 import { WorldLoading } from '../components/ride/WorldLoading';
 import { LEVEL, saveCrash, startAgainWith } from '../crashes';
-import type { GraphicsQuality } from '../settings';
+import { isIOS } from '../device';
+import type { GraphicsQuality, Settings } from '../settings';
 import { useGame } from '../store/gameStore';
 import { frameLog, GpuClock } from './frameRate';
 import { Ghost } from './ghost';
 import { PacerView } from './pacerView';
-import { Pace, type Quality } from './quality';
+import { Pace, picturedAs, type Detail, type Quality } from './quality';
 import { World } from './world';
 import { gradeAhead, GuideEaser, guideAhead } from './guide';
 
@@ -40,6 +41,7 @@ let share = 1;
 const pace = new Pace();
 /** the graphics card was lost: until the rider picks another setting than `graphics`, scenes are built with no more than this */
 let least: { graphics: GraphicsQuality; quality: Quality } | null = null;
+const pictured = (detail: Detail, { graphics, picture }: Settings) => picturedAs(detail, graphics === 'auto' ? share : 1, isIOS() ? picture : null);
 const startAt = (g: GraphicsQuality): Quality => (least?.graphics === g ? least.quality : g !== 'auto' ? g : effectsTooSlow ? 'high' : 'ultra');
 /** The browser takes a moment to get the graphics card back, and longer if it's lost again soon: ask this often (ms), so many times. */
 const RESTART_MS = 1500;
@@ -101,6 +103,7 @@ export default function RideScene({ active, onFail }: Props) {
   const [again, setAgain] = useState({ times: 0, note: '' });
   const sky = useGame((s) => s.profile.settings.sky);
   const graphics = useGame((s) => s.profile.settings.graphics);
+  const picture = useGame((s) => s.profile.settings.picture);
   const camera = useGame((s) => s.profile.settings.camera);
   const look = useLook();
   const failRef = useRef(onFail);
@@ -133,7 +136,7 @@ export default function RideScene({ active, onFail }: Props) {
         look: lookOf(cosmetics, levels.level),
         quality: startAt(settings.graphics),
       });
-      if (settings.graphics === 'auto') w.setDetail({ ...w.detail, share });
+      w.setDetail(pictured(w.detail, settings));
     } catch (e) {
       return fail(e);
     }
@@ -177,6 +180,7 @@ export default function RideScene({ active, onFail }: Props) {
   }, [sky, graphics, again.times]);
 
   useEffect(() => world?.setCamera(camera), [world, camera]);
+  useEffect(() => world?.setDetail(pictured(world.detail, useGame.getState().profile.settings)), [world, picture]);
   useEffect(() => world?.setRider(look), [world, look]);
 
   // the frame loop, only while the ride tab is showing
@@ -327,7 +331,7 @@ export default function RideScene({ active, onFail }: Props) {
         if (next) {
           if (next.quality !== 'ultra') effectsTooSlow = true;
           share = next.share;
-          world.setDetail(next);
+          world.setDetail(pictured(next, s.profile.settings));
           settleFrom = now;
         }
       }

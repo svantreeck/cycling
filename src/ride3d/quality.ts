@@ -1,4 +1,5 @@
 /** How much detail the 3D scene draws, and how Auto graphics steps it down on a device that can't keep up. */
+import type { Picture } from '../settings';
 
 /** ultra adds the lighting effects (effects.ts) where the look has them; low drops shadows (but the rider's) and grass, and halves the trees */
 export type Quality = 'ultra' | 'high' | 'low';
@@ -9,9 +10,17 @@ export interface Detail {
   maxRatio: number;
   /** on ultra, the scene is drawn at this share of the width and height, and made bigger again without blurring it (upscale.ts) */
   share: number;
+  /** on ultra, smooth the edges in the finished picture, where they aren't smoothed as they're drawn (effects.ts) */
+  smooth?: boolean;
 }
 
 export const detailFor = (quality: Quality): Detail => ({ quality, maxRatio: quality === 'low' ? 1 : 2, share: 1 });
+
+/** What's drawn on ultra: as small as Auto has found it has to be, and as the rider picked, where that can be picked. */
+export function picturedAs(detail: Detail, auto: number, picture: Picture | null): Detail {
+  if (detail.quality !== 'ultra') return detail;
+  return picture ? { ...detail, share: Math.min(auto, picture.endsWith('77') ? 0.77 : 1), smooth: picture.startsWith('smooth') } : { ...detail, share: auto };
+}
 
 /**
  * How long most frames took: the middle one, so a few long ones, while something else keeps the device busy, don't count

@@ -56,9 +56,9 @@ describe('persistence', () => {
 
   it('ride settings default to 50% climb feel, auto graphics and a dusk sky, and bad values fall back', () => {
     expect(defaultProfile().settings).toMatchObject({ climbFeel: 0.5, graphics: 'auto', sky: 'dusk' });
-    const kept = migrate({ settings: { climbFeel: 0.75, graphics: 'low', sky: 'day' } });
-    expect(kept.settings).toMatchObject({ climbFeel: 0.75, graphics: 'low', sky: 'day' });
-    const bad = migrate({ settings: { climbFeel: 3, graphics: 'max', sky: 'night', camera: 'tv' }, lastStart: 'moon' as never });
+    const kept = migrate({ settings: { climbFeel: 0.75, graphics: 'low', picture: 'smooth77', sky: 'day' } });
+    expect(kept.settings).toMatchObject({ climbFeel: 0.75, graphics: 'low', picture: 'smooth77', sky: 'day' });
+    const bad = migrate({ settings: { climbFeel: 3, graphics: 'max', picture: 'huge' as never, sky: 'night', camera: 'tv' }, lastStart: 'moon' as never });
     expect(bad.settings).toMatchObject({ climbFeel: 0.5, graphics: 'auto', sky: 'dusk', camera: 'flow' });
     // a camera that's since been removed
     expect(migrate({ settings: { camera: 'diorama' } }).settings.camera).toBe('flow');

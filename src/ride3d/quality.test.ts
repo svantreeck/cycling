@@ -1,4 +1,4 @@
-import { cheaper, detailFor, Pace, type Detail } from './quality';
+import { cheaper, detailFor, Pace, type Detail, picturedAs } from './quality';
 
 /** every step Auto takes on a device that's always too slow */
 function stepsDown(from: Detail, deviceRatio: number) {
@@ -54,4 +54,17 @@ it('takes no notice of one slow stretch', () => {
   const pace = new Pace();
   const slow = framesOf(1 / 25, 240);
   expect([...slow, ...framesOf(1 / 55, 120), ...slow].map((sec) => pace.add(sec, detailFor('ultra'), 2)).filter(Boolean)).toEqual([]);
+});
+
+describe('the picture picked on an iPad', () => {
+  const ultra = detailFor('ultra');
+  it('is drawn that way, or smaller if Auto has found it has to be', () => {
+    expect(picturedAs(ultra, 1, 'smooth77')).toMatchObject({ share: 0.77, smooth: true });
+    expect(picturedAs(ultra, 0.67, 'smooth77')).toMatchObject({ share: 0.67, smooth: true });
+    expect(picturedAs(ultra, 1, 'sharp')).toMatchObject({ share: 1, smooth: false });
+  });
+  it('makes no difference elsewhere, nor without the effects', () => {
+    expect(picturedAs(ultra, 0.77, null)).toEqual({ ...ultra, share: 0.77 });
+    expect(picturedAs(detailFor('high'), 0.77, 'smooth77')).toEqual(detailFor('high'));
+  });
 });
