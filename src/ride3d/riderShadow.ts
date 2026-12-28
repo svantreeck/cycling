@@ -82,7 +82,10 @@ export class RiderShadow implements Dimmer {
   cast(...riders: THREE.Object3D[]) {
     for (const rider of riders)
       rider.traverse((o) => {
-        if (((o as THREE.Mesh).material as THREE.MeshLambertMaterial | undefined)?.isMeshLambertMaterial) o.layers.enable(LAYER);
+        if (!((o as THREE.Mesh).material as THREE.MeshLambertMaterial | undefined)?.isMeshLambertMaterial) return;
+        o.layers.enable(LAYER);
+        // the shadows of signs, trees and houses fall on them too: they aren't in the pictures of those themselves
+        o.receiveShadow = true;
       });
     this.riders = riders;
   }

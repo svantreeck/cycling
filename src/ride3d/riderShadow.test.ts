@@ -45,3 +45,14 @@ it('draws one shadow each for the rider and the pacer, side by side, and none fo
   shadow.draw(renderer, [1, 0.5]);
   expect(slots).toEqual([0, 0, 1]);
 });
+
+it('lets the shadows of signs and houses fall on the riders, whose own shadows stay out of those', () => {
+  const rider = new RiderModel(lookOf(defaultCosmetics(), 1));
+  new RiderShadow(sun).cast(rider.group);
+  const parts: THREE.Mesh[] = [];
+  rider.group.traverse((o) => void ((o as THREE.Mesh).isMesh && parts.push(o as THREE.Mesh)));
+  const solid = parts.filter((o) => (o.material as THREE.MeshLambertMaterial).isMeshLambertMaterial);
+  expect(solid.length).toBeGreaterThan(5);
+  expect(solid.every((o) => o.receiveShadow)).toBe(true);
+  expect(parts.some((o) => o.castShadow)).toBe(false);
+});
