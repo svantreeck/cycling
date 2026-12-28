@@ -1,4 +1,5 @@
 /** What the rider can set in Settings, or picks during a ride and finds the same next time. */
+import { isPad } from './device';
 import type { BodyUnit, SpeedUnit } from './units';
 
 /** 3D graphics quality: Auto starts with everything and gives up what the device is too slow for; the others stay as picked. */
@@ -23,7 +24,8 @@ export interface Settings {
   /** share of the road gradient the trainer simulates in Sim mode, 0…1 */
   climbFeel: number;
   graphics: GraphicsQuality;
-  picture: Picture;
+  /** only if the rider picked one: otherwise it's what suits the device (`pictureOf`), and a backup may go to another */
+  picture?: Picture;
   sky: SkyTheme;
   /** the last camera picked in the ride view */
   camera: CameraMode;
@@ -44,13 +46,15 @@ export const DEFAULT_SETTINGS: Settings = {
   bodyUnit: 'imperial',
   climbFeel: 0.5,
   graphics: 'auto',
-  picture: 'smooth77',
   sky: 'dusk',
   camera: 'flow',
   ghost: true,
   fps: false,
   hideLocked: false,
 };
+
+/** The picture the rider picked, or what suits the device: an iPad keeps up at full size, however warm it gets, and on a phone's small screen it's hard to tell. */
+export const pictureOf = ({ picture }: Settings): Picture => picture ?? (isPad() ? 'smooth' : 'smooth77');
 
 /** Saved settings with any gaps filled in. Hand-edited or imported files can hold any value: what's out of range becomes the default. */
 export function cleanSettings(saved: Partial<Settings> | undefined): Settings {
@@ -61,7 +65,7 @@ export function cleanSettings(saved: Partial<Settings> | undefined): Settings {
     ...s,
     climbFeel: Number.isFinite(feel) && feel >= 0 && feel <= 1 ? feel : d.climbFeel,
     graphics: GRAPHICS.includes(s.graphics) ? s.graphics : d.graphics,
-    picture: PICTURES.includes(s.picture) ? s.picture : d.picture,
+    picture: s.picture && PICTURES.includes(s.picture) ? s.picture : undefined,
     sky: s.sky === 'day' ? 'day' : 'dusk',
     camera: (CAMERA_MODES as readonly string[]).includes(s.camera) ? s.camera : d.camera,
     ghost: typeof s.ghost === 'boolean' ? s.ghost : d.ghost,

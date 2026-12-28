@@ -56,8 +56,8 @@ describe('persistence', () => {
 
   it('ride settings default to 50% climb feel, auto graphics and a dusk sky, and bad values fall back', () => {
     expect(defaultProfile().settings).toMatchObject({ climbFeel: 0.5, graphics: 'auto', sky: 'dusk' });
-    const kept = migrate({ settings: { climbFeel: 0.75, graphics: 'low', picture: 'smooth77', sky: 'day' } });
-    expect(kept.settings).toMatchObject({ climbFeel: 0.75, graphics: 'low', picture: 'smooth77', sky: 'day' });
+    const kept = migrate({ settings: { climbFeel: 0.75, graphics: 'low', picture: 'sharp77', sky: 'day' } });
+    expect(kept.settings).toMatchObject({ climbFeel: 0.75, graphics: 'low', picture: 'sharp77', sky: 'day' });
     const bad = migrate({ settings: { climbFeel: 3, graphics: 'max', picture: 'huge' as never, sky: 'night', camera: 'tv' }, lastStart: 'moon' as never });
     expect(bad.settings).toMatchObject({ climbFeel: 0.5, graphics: 'auto', sky: 'dusk', camera: 'flow' });
     // a camera that's since been removed
@@ -74,6 +74,15 @@ describe('persistence', () => {
     expect(migrate({ lastRoute: 'emberwood' })).toMatchObject({ lastStart: 'mountain' });
     expect(migrate({ lastRoute: 'emberwood', lastStart: 'jade' })).toMatchObject({ lastStart: 'jade' });
     expect(migrate({ lastRoute: 'emberwood' })).not.toHaveProperty('lastRoute');
+  });
+
+  it("keeps the picture the rider picked, but not the one everyone had, which then doesn't suit every device", () => {
+    const saved = (picture: string | undefined, schemaVersion?: number) => migrate({ schemaVersion, settings: { picture } }).settings.picture;
+    expect([saved('smooth77'), saved('smooth77', 2), saved('sharp', 2), saved('smooth', 2), saved(undefined, 2)]).toEqual([undefined, undefined, 'sharp', 'smooth', undefined]);
+    // picked since, and read again and again
+    const picked = migrate({ ...defaultProfile(), settings: { picture: 'smooth77' } });
+    expect(migrate(JSON.parse(JSON.stringify(picked))).settings.picture).toBe('smooth77');
+    expect(saved('huge', 3)).toBeUndefined();
   });
 
   describe('profiles from before climbs and sprints were kept together', () => {

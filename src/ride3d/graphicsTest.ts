@@ -7,13 +7,14 @@
  * It also says how long each step of loading took. graphics-test.html?trees is shorter: the wooded shores of Silvermere, riding on.
  * graphics-test.html?land takes the buildings and land apart, near and far, as an iPad draws them in a ride: with its shadows,
  * which three.js otherwise only draws once for each refresh of the screen.
- * And graphics-test.html?ride compares that with drawing as a ride does, or ?ride=full with doing so at full size (rideTest.ts).
+ * And graphics-test.html?ride compares that with drawing as a ride does, or ?ride=full and ?ride=77 with doing so at that size (rideTest.ts).
  */
 import '../fastArrays';
 import type { Box3, Mesh, Vector3 } from 'three/webgpu';
 import { defaultCosmetics, lookOf } from '../game/look';
 import { routeOf, type StartId } from '../game/world/trip';
 import { compilerOff } from '../compiler';
+import { DEFAULT_SETTINGS, pictureOf } from '../settings';
 import type { Seer } from './crowd';
 import { FAR_M } from './far';
 import { rideTest, type Row } from './rideTest';
@@ -21,7 +22,9 @@ import type { Forest } from './trees';
 import { World } from './world';
 
 const RIDE = new URLSearchParams(location.search).has('ride');
-const FULL = new URLSearchParams(location.search).get('ride') === 'full';
+const SIZE = new URLSearchParams(location.search).get('ride');
+/** as big as the app draws the scene here unless told otherwise */
+const FULL = SIZE === 'full' || (SIZE !== '77' && pictureOf(DEFAULT_SETTINGS) === 'smooth');
 const LAND = new URLSearchParams(location.search).has('land');
 const TREES = RIDE || LAND || new URLSearchParams(location.search).has('trees');
 const SPOTS: readonly { name: string; start: StartId; d: number }[] = TREES
@@ -331,7 +334,7 @@ async function run() {
       await frame(d);
     }
   };
-  if (LAND) world.setDetail({ ...world.detail, share: 0.77, smooth: true });
+  if (LAND) world.setDetail({ ...world.detail, share: FULL ? 1 : 0.77, smooth: true });
   await frame(SPOTS[0].d);
   step('First picture');
   while (!world.ready && performance.now() - since < STALLED_MS) {

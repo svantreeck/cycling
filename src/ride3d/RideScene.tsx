@@ -13,7 +13,7 @@ import { routeOf, START_IDS, STARTS, type StartId, type Trip } from '../game/wor
 import { WorldLoading } from '../components/ride/WorldLoading';
 import { LEVEL, saveCrash, startAgainWith } from '../crashes';
 import { isIOS } from '../device';
-import type { GraphicsQuality, Settings } from '../settings';
+import { pictureOf, type GraphicsQuality, type Settings } from '../settings';
 import { useGame } from '../store/gameStore';
 import { frameLog, GpuClock } from './frameRate';
 import { Ghost } from './ghost';
@@ -41,7 +41,7 @@ let share = 1;
 const pace = new Pace();
 /** the graphics card was lost: until the rider picks another setting than `graphics`, scenes are built with no more than this */
 let least: { graphics: GraphicsQuality; quality: Quality } | null = null;
-const pictured = (detail: Detail, { graphics, picture }: Settings) => picturedAs(detail, graphics === 'auto' ? share : 1, isIOS() ? picture : null);
+const pictured = (detail: Detail, settings: Settings) => picturedAs(detail, settings.graphics === 'auto' ? share : 1, isIOS() ? pictureOf(settings) : null);
 const startAt = (g: GraphicsQuality): Quality => (least?.graphics === g ? least.quality : g !== 'auto' ? g : effectsTooSlow ? 'high' : 'ultra');
 /** The browser takes a moment to get the graphics card back, and longer if it's lost again soon: ask this often (ms), so many times. */
 const RESTART_MS = 1500;

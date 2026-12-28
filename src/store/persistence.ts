@@ -13,8 +13,11 @@ import { unitsFor } from '../units';
 import { dropOldestTrack, TRACKS_KEY } from '../strava/track';
 
 export const STORAGE_KEY = 'cyclingquest.profile';
-/** 1 → 2: climbs and sprints, kept apart until then, became `segments` (in the profile and in each ride). */
-export const SCHEMA_VERSION = 2;
+/**
+ * 1 → 2: climbs and sprints, kept apart until then, became `segments` (in the profile and in each ride).
+ * 2 → 3: `settings.picture` is only there if the rider picked it. Until then it was 'smooth77' for everyone who hadn't.
+ */
+export const SCHEMA_VERSION = 3;
 const MAX_RIDES = 200;
 
 export interface RideSummary {
@@ -155,12 +158,13 @@ export function migrate(raw: unknown): Profile {
   const base = defaultProfile();
   const rides = (p.rides ?? []).map(withSegments);
   const levels = { ...base.levels, ...(p.levels ?? {}) };
+  const settings = (p.schemaVersion ?? 1) < 3 && p.settings?.picture === 'smooth77' ? { ...p.settings, picture: undefined } : p.settings;
   return {
     ...base,
     ...p,
     levels: { level: levels.level, xp: levels.xp, totalXp: levels.totalXp },
     cosmetics: cleanCosmetics(p.cosmetics),
-    settings: cleanSettings(p.settings),
+    settings: cleanSettings(settings),
     stats: { ...base.stats, ...(p.stats ?? {}) },
     rides,
     // rides from before there were totals count too

@@ -1,7 +1,8 @@
 /**
  * graphics-test.html?ride: a frame drawn as fast as it goes takes an iPad much less than one in a ride. This finds out what
  * makes the difference: keeping step with the screen, what lies over the picture in a ride, or getting warm after minutes of it.
- * It rides with the scene drawn at 77% and made bigger, as an iPad does unless told otherwise, or with ?ride=full at full size.
+ * It rides with the scene drawn as the app does there unless told otherwise (settings.ts), at full size with ?ride=full, or at
+ * 77% and made bigger with ?ride=77.
  */
 import { GpuClock } from './frameRate';
 import type { World } from './world';
@@ -94,7 +95,7 @@ export async function rideTest(world: World, { full, flatOut, show, going }: { f
     await new Promise((r) => setTimeout(r, 1500));
     show(null, rows);
     away = panels();
-    rows.push(await inStep(world, `minute ${i}${full ? ' at full size' : ''}, with the panels`, LAP_SEC, going));
+    rows.push(await inStep(world, `minute ${i} at ${full ? 'full size' : '77%'}, with the panels`, LAP_SEC, going));
     away();
   }
   await quick('as fast as it goes, at the end');
