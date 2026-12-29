@@ -40,10 +40,12 @@ const WAYS: Way[] = [
   { to: 'paddies', at: [-70, -8], paving: 'track' },
 ];
 
-const WALKS: { on: SiteId; from: At; to: At; paving: Paving; half?: number }[] = [
-  ...(['grove', 'glade'] as const).map((on) => ({ on, from: [-17, fenceOf(on) + 1.8, Math.PI / 2] as At, to: [18.5, fenceOf(on) + 1.8, Math.PI / 2] as At, paving: 'slabs' as const, half: VIEWERS_HALF_M })),
-  { on: 'range', from: [-THROW.long, THROW.z, Math.PI / 2], to: [THROW.long, THROW.z, Math.PI / 2], paving: 'slabs', half: THROW.half },
-  { on: 'paddies', from: [-70, -8, Math.PI], to: [-53, -17.8, Math.PI / 2], paving: 'track' },
+/** along a fence, with both ends in the grass */
+const BOTH: Walk['open'] = [true, true];
+const WALKS: (Pick<Walk, 'paving' | 'half' | 'open'> & { on: SiteId; from: At; to: At })[] = [
+  ...(['grove', 'glade'] as const).map((on) => ({ on, from: [-17, fenceOf(on) + 1.8, Math.PI / 2] as At, to: [18.5, fenceOf(on) + 1.8, Math.PI / 2] as At, paving: 'slabs' as const, half: VIEWERS_HALF_M, open: BOTH })),
+  { on: 'range', from: [-THROW.long, THROW.z, Math.PI / 2], to: [THROW.long, THROW.z, Math.PI / 2], paving: 'slabs', half: THROW.half, open: BOTH },
+  { on: 'paddies', from: [-70, -8, Math.PI], to: [-53, -17.8, Math.PI / 2], paving: 'track', open: [false, true] },
 ];
 
 export function jadeWays(jade: JadeLand): { doors: (Door & { d: number })[]; walks: (Walk & { d: number })[] } {

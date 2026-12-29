@@ -5,7 +5,7 @@
  */
 import { routeAt, type Route } from '../game/routes';
 import { hutDoors } from './ember/heights';
-import { bankShare } from './ember/snow';
+import { bankShare, heaps } from './ember/snow';
 import type { Facing } from './coverings';
 import { gardenGate, stoneLantern, torii } from './jade/parts';
 import { jadeWays } from './jade/ways';
@@ -18,11 +18,10 @@ import { inStation } from './rail';
 import { onRiverside, planRiverside } from './riverside';
 import { RUN_L } from './roadsidePlan';
 import { gatesFor } from './signs';
-import { SNOW } from './snowline';
 import type { Stage, StageBase } from './stage';
 import type { Steps } from './steps';
-import { Sweep, type Place } from './sweep';
-import { DIP_FULL_M, type Terrain } from './terrain';
+import { Sweep, type OnLine } from './sweep';
+import { DIP_FULL_M, smooth, type Terrain } from './terrain';
 import { hasLanes, homesOf, lanesOf, STREET_TO, WELL } from './village';
 import { planTracks, type Country, type Remote } from './wayRound';
 
@@ -108,7 +107,7 @@ function lanesIn(route: Route, p: Placed, paths: DoorPath[]): DoorPath[] {
   const out: DoorPath[] = [];
   if (!street) {
     const [from, to] = [toLand({ x: WELL.x, z: STREET_TO }), door].map((o): Spot => ({ x: o.x, z: o.z, dx: -door.dx, dz: -door.dz }));
-    out.push(...upToDoor(door, planWalks(route, [{ from, to, paving: door.paving, d: p.d }])[0]));
+    out.push(...upToDoor(door, planWalks(route, [{ from, to, paving: door.paving, d: p.d, open: [true, false] }])[0]));
   }
   const inVillage = (street ?? out[0]).line.map(({ x, z }) => ({ x: ((x - p.x) * c - (z - p.z) * s) / S, z: ((x - p.x) * s + (z - p.z) * c) / S }));
   const lanes = lanesOf(homesOf(p.seed), inVillage, route.land !== 'emberwood').map(({ corners, paving }, i): Lane & { d: number } => ({ corners: corners.map(toLand), bend: LANE_BEND_M, paving, d: p.d, joined: i > 0 }));
@@ -120,17 +119,21 @@ const STONES = ['#a39c92', '#948d84', '#b1aaa0', '#8b857c'];
 const ROW_M = 0.78;
 const JOINT_M = 0.07;
 const PAVED_M = 0.88;
-/** across it from the middle: trodden snow, and what was dug out on either side */
+/** across it from the middle: trodden snow */
 const TRODDEN: [number, number][] = [[-1.15, 0.03], [1.15, 0.03]];
-const HEAP: [number, number][] = [[1.05, -0.12], [1.3, 0.34], [1.6, 0.4], [2.25, -0.35]];
-const HEAP_TONES = ['#dfe8f7', SNOW, '#e6edfa'];
-/** the heaps begin behind the banks the plows left (m from the middle of the road) */
+/** the heaps of what was dug out begin behind the banks the plows left (m from the middle of the road) */
 const HEAPS_FROM_M = 9;
 const LAMP_EVERY_M = 11;
+/** where a path begins or ends in the open it's under the gravel or the grass, this deep, and comes up out of it over this far (m) */
+const SUNK_M = 0.125;
+const RISE_M = 0.8;
+/** across a slope it leans with that, at most this much for each meter, as evened out over so many spots each way */
+const LEAN_MOST = 0.14;
+const LEAN_OVER = 4;
 
 const EARTH: Facing = { of: 'plaster', color: '#8a7350' };
 /** a bed `half` wide, going into the ground at its edges */
-const bed = (half: number, up = 0.03): [number, number][] => [[-half - 0.12, -0.45], [-half, up], [half, up], [half + 0.12, -0.45]];
+const bed = (half: number, up = 0.03): [number, number][] => [[-half - 0.4, -0.35], [-half, up], [half, up], [half + 0.4, -0.35]];
 /** paving between curbs, a little higher in the middle for the rain to run off. On a slope one side of a wide one is well over the ground */
 const curbed = (half: number, foot = Math.max(0.45, half * 0.35)): [number, number][] => [[-half - 0.2, -foot], [-half - 0.2, 0.12], [-half, 0.12], [-half, 0.04], [0, 0.09], [half, 0.04], [half, 0.12], [half + 0.2, 0.12], [half + 0.2, -foot]];
 const CURBED: Partial<Record<Paving, { half: number; top: Facing; curb: string }>> = {
@@ -141,7 +144,7 @@ const CURBED: Partial<Record<Paving, { half: number; top: Facing; curb: string }
 /** a village lane's cobbles, trodden down along their edges: half as wide as this, and what's across it from the middle; and how soon before a gate it can still turn (m) */
 const LANE_HALF_M = 0.72;
 const LANE_BEND_M = 2;
-const LANE: [number, number][] = [[-1.05, -0.4], [-0.95, 0.02], [-LANE_HALF_M, 0.05], [LANE_HALF_M, 0.05], [0.95, 0.02], [1.05, -0.4]];
+const LANE: [number, number][] = [[-1.3, -0.35], [-0.95, 0.02], [-LANE_HALF_M, 0.05], [LANE_HALF_M, 0.05], [0.95, 0.02], [1.3, -0.35]];
 const LANE_TOP: Facing = { of: 'setts', color: '#9d9282' };
 /** a cart's wheels: how far out each rut is, and half its width (m) */
 const RUT_M = 0.95;
@@ -153,6 +156,32 @@ const LAMPS: Partial<Record<Paving, boolean>> = { flags: true, cobbles: true, br
 const LANTERN = { size: 1.2, every: 13, grand: 6.6 };
 /** a red gate over a path is this big beside one over the road */
 const TORII_SIZE = 0.62;
+
+/**
+ * How a path lies on the ground, which is as high as `over` says: along it, or `off` to its right, on the highest of what's
+ * under it for `half` each way. It leans with the ground, and goes into it where it begins or ends in the open.
+ */
+export function layOn({ line, stepM, inner, paving, open }: DoorPath, over: (x: number, z: number) => number) {
+  const long = (line.length - 1) * stepM;
+  const [starts, stops] = open ?? [!inner, paving === 'track'];
+  const sunk = (s: number) => SUNK_M * (1 - Math.min(starts ? smooth(s / RISE_M) : 1, stops ? smooth((long - s) / RISE_M) : 1));
+  return (half: number, off = 0): ((s: number) => Required<OnLine>) => {
+    const across = [off - half, off, off + half];
+    const under = line.map(({ x, z, dx, dz }) => across.map((l) => over(x - dz * l, z + dx * l)));
+    const leans = under.map((_, i) => {
+      const near = under.slice(Math.max(0, i - LEAN_OVER), i + LEAN_OVER + 1);
+      const lean = near.reduce((sum, [a, , b]) => sum + b - a, 0) / near.length / (2 * half);
+      return Math.max(-LEAN_MOST, Math.min(LEAN_MOST, lean));
+    });
+    const high = under.map((ys, i) => Math.max(...ys.map((y, j) => y - across[j] * leans[i])) - sunk(i * stepM));
+    return (s) => {
+      const f = Math.min(line.length - 1.001, Math.max(0, s / stepM));
+      const j = Math.floor(f);
+      const [a, b, t] = [line[j], line[j + 1], f - j];
+      return { x: a.x + (b.x - a.x) * t, y: high[j] + (high[j + 1] - high[j]) * t, z: a.z + (b.z - a.z) * t, dx: a.dx, dz: a.dz, tilt: leans[j] + (leans[j + 1] - leans[j]) * t };
+    };
+  };
+}
 
 export function buildPaths(stage: Stage<StageBase>, paths: DoorPath[]) {
   const { route, terrain, ground, dusk } = stage.o;
@@ -169,36 +198,15 @@ export function buildPaths(stage: Stage<StageBase>, paths: DoorPath[]) {
       const y = ground(x, z);
       return Math.abs(l) < DIP_FULL_M ? Math.max(y, terrain.vergeAt(d, l)) : y;
     };
-    /** along the path, or `off` to its right: level across for `half` each way, on the highest of what's under it */
-    const along = (half: number, off = 0) => {
-      const high = line.map(({ x, z, dx, dz }) => Math.max(...[off - half, off, off + half].map((l) => over(x - dz * l, z + dx * l))));
-      return (s: number) => {
-        const f = Math.min(line.length - 1.001, Math.max(0, s / stepM));
-        const j = Math.floor(f);
-        const [a, b, t] = [line[j], line[j + 1], f - j];
-        return { x: a.x + (b.x - a.x) * t, y: high[j] + (high[j + 1] - high[j]) * t, z: a.z + (b.z - a.z) * t, dx: a.dx, dz: a.dz };
-      };
-    };
     const long = (line.length - 1) * stepM;
+    const along = layOn(path, over);
     const at = along(path.half ?? 1);
     const sweep = begun ?? new Sweep({ at });
     sweep.follow({ at });
 
     if (snow) {
       sweep.carry(0, long, TRODDEN, [{ of: 'snow', color: '#cbd8ec' }], stepM);
-      // the heaps come up out of the snow at one end and go back into it at the other
-      const [from, to] = [HEAPS_FROM_M - path.fromM, long - 0.8];
-      const steps = Math.ceil(to - from);
-      for (const side of [-1, 1]) {
-        let last: Place[] | null = null;
-        for (let n = 0; n <= steps; n++) {
-          const s = from + ((to - from) * n) / steps;
-          const up = Math.min(1, n / 2, (steps - n) / 2);
-          const row = HEAP.map(([l, h]) => sweep.point(s, l * side, at(s).y + (h + 0.35) * up - 0.35));
-          if (last) for (let j = 0; j + 1 < row.length; j++) sweep.face(last[j], row[j], last[j + 1], row[j + 1], { of: 'snow', color: HEAP_TONES[j] });
-          last = row;
-        }
-      }
+      stage.put(heaps(HEAPS_FROM_M - path.fromM, long - 0.8, at, over), { casts: true });
     }
 
     const curbedAs = CURBED[paving] && { ...CURBED[paving], ...(path.half && { half: path.half }) };
@@ -223,9 +231,8 @@ export function buildPaths(stage: Stage<StageBase>, paths: DoorPath[]) {
       // where feet have worn the grass away, with stones to step on
       sweep.carry(0, long, bed(0.5), [EARTH], 0.5);
       for (let s = 0.5; s < long; s += 0.8 + rand() * 0.1) {
-        const p = at(s);
-        const l = (rand() - 0.5) * 0.25;
-        k.add(cyl(7, 0.46), pick(rand, STONES), { x: p.x - p.dz * l, y: p.y - 0.2, z: p.z + p.dx * l, ry: rand() * 6, sx: 0.62 + rand() * 0.2, sy: 0.28, sz: 0.5 + rand() * 0.16 });
+        const p = sweep.point(s, (rand() - 0.5) * 0.25, at(s).y);
+        k.add(cyl(7, 0.46), pick(rand, STONES), { x: p.x, y: p.y - 0.2, z: p.z, ry: rand() * 6, sx: 0.62 + rand() * 0.2, sy: 0.28, sz: 0.5 + rand() * 0.16 });
       }
     } else {
       if (!snow) sweep.carry(0, long, bed(PAVED_M + 0.12), [EARTH], 0.5);
@@ -240,7 +247,8 @@ export function buildPaths(stage: Stage<StageBase>, paths: DoorPath[]) {
         const ends = [-half, ...splits, half];
         for (let j = 1; j < ends.length; j++) {
           const [l, wide] = [(ends[j - 1] + ends[j]) / 2, ends[j] - ends[j - 1]];
-          k.add(BOX, pick(rand, STONES), { x: l, y: -0.36, ry: (rand() - 0.5) * 0.06, sx: wide - JOINT_M, sy: 0.43 + rand() * 0.025, sz: ROW_M - JOINT_M });
+          // seen the way the path goes, x is to the left
+          k.add(BOX, pick(rand, STONES), { x: l, y: -0.36 - l * p.tilt, ry: (rand() - 0.5) * 0.06, rz: -Math.atan(p.tilt), sx: wide - JOINT_M, sy: 0.43 + rand() * 0.025, sz: ROW_M - JOINT_M });
         }
         k.pop();
       }
@@ -271,16 +279,15 @@ export function buildPaths(stage: Stage<StageBase>, paths: DoorPath[]) {
         }
     } else if (LAMPS[paving] && !path.inner)
       for (let s = long - 3.4, side = 1; s > HEAPS_FROM_M - path.fromM; s -= LAMP_EVERY_M, side = -side) {
-        const p = at(s);
-        const [x, z] = [p.x - p.dz * beside * side, p.z + p.dx * beside * side];
-        k.add(CYL8, '#2b2e36', { x, y: p.y - 0.4, z, sx: 0.11, sy: 2.6, sz: 0.11 });
-        (dusk ? glow : k).add(BOX, dusk ? '#ffdc94' : '#e9e4d2', { x, y: p.y + 2.2, z, sx: 0.3, sy: 0.38, sz: 0.3 });
-        if (dusk) glow.lamp(x, p.y + 2.39, z, { color: '#ffdc94', reach: 8, pool: 5 });
-        k.add(CONE4, '#2b2e36', { x, y: p.y + 2.56, z, ry: Math.PI / 4, sx: 0.56, sy: 0.26, sz: 0.56 });
+        const { x, y, z } = sweep.point(s, beside * side, at(s).y);
+        k.add(CYL8, '#2b2e36', { x, y: y - 0.4, z, sx: 0.11, sy: 2.6, sz: 0.11 });
+        (dusk ? glow : k).add(BOX, dusk ? '#ffdc94' : '#e9e4d2', { x, y: y + 2.2, z, sx: 0.3, sy: 0.38, sz: 0.3 });
+        if (dusk) glow.lamp(x, y + 2.39, z, { color: '#ffdc94', reach: 8, pool: 5 });
+        k.add(CONE4, '#2b2e36', { x, y: y + 2.56, z, ry: Math.PI / 4, sx: 0.56, sy: 0.26, sz: 0.56 });
       }
     begun = paths[i + 1]?.joined ? sweep : null;
     if (begun) return;
-    stage.put(sweep.build(stage.solid), { casts: snow });
+    stage.put(sweep.build(stage.solid), { casts: false });
     stage.put(k.build(stage.closed));
     stage.putLights(glow.build(stage.glow));
     [k, glow] = [new Kit(), new Kit()];

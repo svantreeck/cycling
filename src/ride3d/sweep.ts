@@ -16,9 +16,17 @@ export class Place extends THREE.Vector3 {
   }
 }
 
-/** where it is at a distance along it, and which way it goes there */
+/** where it is at a distance along it, and which way it goes there; `tilt` is how much higher it is for each meter to the right */
+export interface OnLine {
+  x: number;
+  y: number;
+  z: number;
+  dx: number;
+  dz: number;
+  tilt?: number;
+}
 export interface Line {
-  at: (s: number) => { x: number; y: number; z: number; dx: number; dz: number };
+  at: (s: number) => OnLine;
 }
 
 interface Faces {
@@ -48,7 +56,7 @@ export class Sweep {
 
   point(s: number, l: number, y: number): Place {
     const p = this.line.at(s);
-    return new Place(s, l, p.x - p.dz * l, y, p.z + p.dx * l);
+    return new Place(s, l, p.x - p.dz * l, y + l * (p.tilt ?? 0), p.z + p.dx * l);
   }
 
   face(a: Place, b: Place, c: Place, d: Place, color: Col | Facing): void;

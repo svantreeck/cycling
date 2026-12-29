@@ -42,6 +42,11 @@ describe('shapes along a line', () => {
     expect(ends.expandByScalar(0.2).containsBox(box)).toBe(true);
   });
 
+  it('leans as the line does', () => {
+    const sweep = new Sweep({ at: (s) => ({ ...line.at(s), tilt: 0.1 }) });
+    expect([-2, 0, 3].map((l) => sweep.point(5, l, 1).y)).toEqual([0.8, 1, 1.3]);
+  });
+
   it('can lay boards across the line, as on a boardwalk', () => {
     const uvOf = (across: boolean) => {
       const sweep = new Sweep(line);

@@ -211,11 +211,11 @@ function* trackTo(route: Route, to: Remote, land: Country, starts: Start[]): Ste
       const { line, stepM } = rounded(turns, bend);
       if (steep(line, stepM) || line.some((p, i) => i % 4 === 0 && (astray(p) || !land.open(p.x, p.z, to)))) continue;
       const { l } = nearestAlong(route, line[0].x, line[0].z, d ?? to.d);
-      const track: DoorPath = { d: d ?? to.d, side: l > 0 ? 1 : -1, line, stepM, fromM: Math.abs(l), paving: 'track', snow: false, inner: d === undefined };
+      const track: DoorPath = { d: d ?? to.d, side: l > 0 ? 1 : -1, line, stepM, fromM: Math.abs(l), paving: 'track', snow: false, inner: d === undefined, open: [d !== undefined, !paved] };
       if (!paved) return upToDoor(door, track);
       const n = Math.round(paved / 0.5);
       const straight = Array.from({ length: n + 1 }, (_, i): Spot => ({ ...from(paved * (1 - i / n)), dx: -door.dx, dz: -door.dz }));
-      return [track, ...upToDoor(door, { ...track, line: straight, stepM: paved / n, paving: door.paving, inner: true })];
+      return [track, ...upToDoor(door, { ...track, line: straight, stepM: paved / n, paving: door.paving, inner: true, open: undefined })];
     }
   return null;
 }

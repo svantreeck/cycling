@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { getRoute, routeAt } from '../../game/routes';
 import { planLandmarks } from '../landmarkPlan';
-import { pathsFor } from '../paths';
+import { layOn, pathsFor } from '../paths';
 import { gatesFor } from '../signs';
 import { ROAD_HALF, ROAD_UP_M } from '../roadSurface';
 import { finish } from '../steps';
 import { Terrain } from '../terrain';
 import { nearestAlong } from '../pathPlan';
 import { emberFor } from './land';
-import { bankShare, blownSnow, snowbanks } from './snow';
+import { bankShare, blownSnow, heaps, snowbanks } from './snow';
 
 const route = getRoute('emberwood');
 const terrain = new Terrain(route);
@@ -46,6 +46,26 @@ describe('the snowbanks', () => {
   it('come up out of the ground little by little, and never by a gate', () => {
     for (let d = 7000; d < 11_500; d += 2.5) expect(Math.abs(share(d + 2.5) - share(d)), `${d} m`).toBeLessThan(0.25);
     for (const g of gatesFor(route)) expect(share(g.d)).toBe(0);
+  });
+});
+
+describe('a path dug through the snow', () => {
+  const dug = paths.filter((p) => p.snow);
+  const over = (x: number, z: number) => terrain.heightAt(x, z);
+
+  it('has a heap along each side, with both edges in the ground, and nothing in between', () => {
+    expect(dug.length).toBeGreaterThan(3);
+    for (const path of dug) {
+      const long = (path.line.length - 1) * path.stepM;
+      const { geometry } = heaps(5, long - 1, layOn(path, over)(1), over);
+      const [pos, lay] = [geometry.getAttribute('position'), geometry.getAttribute('lay')];
+      const all = Array.from({ length: pos.count }, (_, i) => ({ s: lay.getY(i), l: Math.abs(lay.getX(i)), up: pos.getY(i) - over(pos.getX(i), pos.getZ(i)) }));
+      for (const { l } of all) expect(l).toBeGreaterThanOrEqual(1);
+      for (const { s, l, up } of all) if (l === 1 || l > 2.4 || s === 5) expect(up, `${path.d} m`).toBeLessThan(-0.25);
+      const highest = Math.max(...all.map((a) => a.up));
+      expect(highest).toBeGreaterThan(0.4);
+      expect(highest).toBeLessThan(0.7);
+    }
   });
 });
 

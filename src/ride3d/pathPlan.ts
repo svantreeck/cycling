@@ -30,6 +30,8 @@ interface Dress {
   dark?: number;
   /** drawn in one with the path before it, as they're always seen together */
   joined?: boolean;
+  /** if its start and its end lie in the open, where they go into the ground: else it's the start of one from the road, and the end of a track */
+  open?: [start: boolean, end: boolean];
 }
 
 /** a spot in front of a door, and the way out from it */

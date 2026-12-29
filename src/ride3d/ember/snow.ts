@@ -15,6 +15,7 @@ import { stretches } from '../stretches';
 import { abs, attribute, clamp, diffuseColor, exp, max, mix, positionWorld, smoothstep, varying, vec2, type Val } from '../tsl';
 import { routeAt, type Route } from '../../game/routes';
 import type { DoorPath } from '../pathPlan';
+import type { Line } from '../sweep';
 import type { EmberStage } from './stage';
 import { byWall } from './switchbacks';
 
@@ -184,12 +185,39 @@ export function snowbanks(route: Route, terrain: Terrain, share: (d: number) => 
       return new THREE.Vector3(p.x - p.dz * out * side, h ? under + Math.max(0, top - under) * s : under, p.z + p.dx * out * side);
     };
   });
+  return softly(g);
+}
+
+/** Light gets into snow, and comes back out of it: no side of it is as dark as it would be on stone. */
+function softly(g: THREE.BufferGeometry) {
   g.deleteAttribute('deep').computeVertexNormals();
-  // light gets into snow, and comes back out of it: no side of it is as dark as it would be on stone
   const way = g.getAttribute('normal');
   const v = new THREE.Vector3();
   for (let i = 0; i < way.count; i++) way.setXYZ(i, ...v.fromBufferAttribute(way, i).setY(v.y + 0.55).normalize().toArray());
   return g;
+}
+
+/** across a heap beside a path: how far from the middle of that, and how high (m), with both its edges in the ground, this deep; and rows of those this far apart along it */
+const HEAP: [number, number][] = [[1, 0], [1.12, 0.15], [1.32, 0.35], [1.62, 0.45], [2, 0.3], [2.5, 0]];
+const HEAP_UNDER_M = 0.3;
+const HEAP_STEP_M = 0.6;
+/** it comes up out of the snow at one end, and goes back into it at the other, over this far (m) */
+const HEAP_EASE_M = 2.4;
+
+/** What was dug out of a path, in a heap along each side of it from s `from` to `to`; `over` is how high the ground is somewhere. */
+export function heaps(from: number, to: number, at: Line['at'], over: (x: number, z: number) => number) {
+  const n = Math.max(2, Math.ceil((to - from) / HEAP_STEP_M));
+  const spots = Array.from({ length: n + 1 }, (_, i) => from + ((to - from) * i) / n);
+  const g = strips(HEAP.map(([l]) => l), () => spots, (s) => smooth(Math.min(s - from, to - s) / HEAP_EASE_M), (s, side, share) => {
+    const p = at(s);
+    return (l, k) => {
+      const out = l + 0.07 * lumpy(s * 4 + k * 1.3, side * 3);
+      const [x, z] = [p.x - p.dz * out * side, p.z + p.dx * out * side];
+      const high = HEAP[k][1] && (HEAP_UNDER_M + HEAP[k][1] * (1 + 0.24 * lumpy(s * 3.2, side) + 0.13 * lumpy(s * 5 + k * 2.3, side * 5))) * share;
+      return new THREE.Vector3(x, over(x, z) - HEAP_UNDER_M + high, z);
+    };
+  });
+  return new THREE.Mesh(softly(g), plowed());
 }
 
 export function buildSnowbanks(stage: EmberStage) {

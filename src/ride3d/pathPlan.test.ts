@@ -6,7 +6,7 @@ import { makeRoom, planLandmarks } from './landmarkPlan';
 import { FARM_GATE, SCALE } from './landmarks';
 import { landsOf } from './lands';
 import { onPath, type DoorPath } from './pathPlan';
-import { pathsFor } from './paths';
+import { layOn, pathsFor } from './paths';
 import { finish } from './steps';
 import { Terrain } from './terrain';
 import { GRID_LOW_M } from './world';
@@ -44,6 +44,26 @@ describe.each(['valley', 'rolling', 'emberwood', 'lake', 'jade'] as const)('%s p
       expect(terrain.nearest(a.x, a.z).dist).toBeCloseTo(3.9, 0);
       expect((-a.dx * road.dz + a.dz * road.dx) * side).toBeGreaterThan(0.95);
       for (const p of line) expect(terrain.nearest(p.x, p.z).dist).toBeGreaterThan(3.7);
+    }
+  });
+
+  it('lie on the ground, leaning with it, and begin under the gravel of the road', () => {
+    const over = (x: number, z: number) => terrain.heightAt(x, z);
+    const half = 1;
+    for (const path of paths.filter((p) => p.paving !== 'track')) {
+      const at = layOn(path, over)(half);
+      const long = (path.line.length - 1) * path.stepM;
+      const [starts, stops] = path.open ?? [!path.inner, false];
+      if (starts) expect(at(0).y - over(at(0).x, at(0).z), `${path.d} m`).toBeLessThan(-0.05);
+      // at every spot of its line, where it isn't still coming up out of the ground
+      for (let s = starts ? 1 : 0; s <= long - (stops ? 1 : 0); s += path.stepM * 2) {
+        const p = at(s);
+        for (const l of [-half, 0, half]) {
+          const up = p.y + l * p.tilt - over(p.x - p.dz * l, p.z + p.dx * l);
+          expect(up, `${path.d} m, ${s} m on`).toBeGreaterThan(-0.05);
+          expect(up, `${path.d} m, ${s} m on`).toBeLessThan(0.3);
+        }
+      }
     }
   });
 
