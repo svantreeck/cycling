@@ -10,22 +10,24 @@ export type Move = (time: number, x: number, z: number) => void;
 
 /**
  * A site as its builder sees it: its middle, and `ry` to push a kit by, so that +z looks at the road. `at` is a spot on
- * it that way round, and `turn` the way someone there faces who'd face `a` in the kit.
+ * it that way round, and `turn` the way someone there faces who'd face `a` in the kit. `floor`: all of it stands this far
+ * over the leveled ground (m).
  */
-export function yard({ o: { jade } }: JadeStage, id: SiteId) {
+export function yard({ o: { jade } }: JadeStage, id: SiteId, floor = 0) {
   const s = jade.sites[id];
+  const y = s.y + floor;
   const side = Math.sign(s.out) || 1;
   const { x, z } = jade.from(id, 0, 0);
   const ry = Math.atan2(side * s.dz, -side * s.dx);
   const [cos, sin] = [Math.cos(ry), Math.sin(ry)];
   return {
     x,
-    y: s.y,
+    y,
     z,
     ry,
     along: s.along,
     deep: s.deep,
-    at: (lx: number, lz: number, up = 0) => ({ x: x + lx * cos + lz * sin, y: s.y + up, z: z + lz * cos - lx * sin }),
+    at: (lx: number, lz: number, up = 0) => ({ x: x + lx * cos + lz * sin, y: y + up, z: z + lz * cos - lx * sin }),
     turn: (a: number) => ry + a,
   };
 }

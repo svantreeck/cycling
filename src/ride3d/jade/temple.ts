@@ -3,7 +3,7 @@ import * as THREE from 'three/webgpu';
 import { JADE_AT } from '../../game/jadeLoop';
 import { routeAt } from '../../game/routes';
 import type { Person } from '../folk';
-import { BLOB, BOX, cyl, CYL12, CYL8, Kit, pick, rng, SLAB } from '../kit';
+import { BLOB, BOX, cyl, CYL12, CYL8, Kit, pick, rng, shade, SLAB } from '../kit';
 import { boulder } from '../rocks';
 import { block, face, fitted } from '../walls';
 import { smoke } from './gardens';
@@ -156,6 +156,7 @@ function buildLookout(stage: JadeStage) {
     const { k, g } = set;
     k.push(0, 0, -2);
     block(k, STONE, 8.6, 1.1, 8.6, { y: -0.6 });
+    k.add(BOX, shade(STONE, 1.1), { y: -0.6, z: 4.55, sx: 3, sy: 0.85, sz: 0.5 });
     for (const x of [-3.2, 3.2]) for (const z of [-3.2, 3.2]) k.add(CYL12, RED, { x, y: 0.5, z, sx: 0.4, sy: 3.7, sz: 0.4 });
     for (const s of [-1, 1]) {
       k.add(BOX, '#8a5f42', { x: s * 3, y: 0.95, sx: 0.6, sy: 0.1, sz: 5.6 });
@@ -190,6 +191,7 @@ function buildShrine(stage: JadeStage) {
     const { k, g } = set;
     for (const kit of new Set([k, g])) kit.push(0, 0, -3);
     pagoda(k, g, { w: 5.6, stories: 3, dusk });
+    for (let i = 0; i < 2; i++) k.add(BOX, shade(STONE, 1.1), { y: -0.6, z: 4.2 + i * 0.42, sx: 2.4, sy: 1.13 - i * 0.27, sz: 0.44 });
     for (const kit of new Set([k, g])) kit.pop();
     for (const s of [-1, 1]) for (const z of [3, 7]) stoneLantern(k, g, dusk, { x: s * 3, z, size: 1.2 });
     for (let i = 0; i < 9; i++) boulder(k, pick(rand, ['#8f8a80', '#a19a8c']), { x: -9 + rand() * 18, y: 0.1, z: -9 + rand() * 6, ry: i, sx: 1.3, sy: 0.9, sz: 1.1 }, 0.5);

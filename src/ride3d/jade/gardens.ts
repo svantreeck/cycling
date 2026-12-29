@@ -156,6 +156,8 @@ export function buildCarpGarden(stage: JadeStage): Move {
         else k.add(SLAB, RED, { x: ax + (s * (w - 0.2)) / 2, y: 1.3, z: (az + bz) / 2, sx: 0.12, sy: 0.12, sz: d - 3.4 > 0 ? d - 3.4 : d });
       }
     }
+    // up on to it
+    for (let i = 0; i < 2; i++) k.add(BOX, '#94663f', { x: turns[0][0], y: -0.3, z: turns[0][1] + 1.2 + i * 0.44, sx: 1.7, sy: 0.75 - i * 0.22, sz: 0.46 });
     // the pavilion, six-sided
     k.push(-1, 0, -2);
     k.add(cyl(6), STONE, { y: -0.4, sx: 9.6, sy: 1.05, sz: 9.6 });

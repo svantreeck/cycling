@@ -137,8 +137,13 @@ export function buildPandas(stage: JadeStage): Move {
       stage.group.add(mesh);
       lively.push({ mesh, ...p, ry: at.turn(a), does, phase: rand() * 9 });
     }
+    /** on the slabs along the fence (ways.ts), which lie as the ground does */
+    const onWalk = (lx: number, lz: number) => {
+      const p = at.at(lx, lz);
+      return { ...p, y: stage.o.ground(p.x, p.z) + 0.07 };
+    };
     const people: Person[] = [];
-    for (let i = 0; i < 9; i++) people.push({ ...at.at(-14 + i * 3.4 + rand(), d + 1.4 + rand() * 0.5), ry: at.turn(Math.PI + (rand() - 0.5) * 0.8), does: i % 3 ? undefined : 'jump', size: i % 3 ? 1 : 0.68, wears: i === 4 ? 'ranger' : undefined });
+    for (let i = 0; i < 9; i++) people.push({ ...onWalk(-14 + i * 3.4 + rand(), d + 1.4 + rand() * 0.5), ry: at.turn(Math.PI + (rand() - 0.5) * 0.8), does: i % 3 ? undefined : 'jump', size: i % 3 ? 1 : 0.68, wears: i === 4 ? 'ranger' : undefined });
     stage.people(people, 1402 + middles.length);
   }
   return (time, x, z) => {

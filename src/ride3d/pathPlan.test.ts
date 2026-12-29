@@ -1,12 +1,22 @@
 import { getRoute, routeAt, type SoloId } from '../game/routes';
+import { tripRoute } from '../game/world/trip';
+import type { SiteId } from './jade/land';
 import { planBoathouses } from './lake/boathouses';
 import { makeRoom, planLandmarks } from './landmarkPlan';
 import { FARM_GATE, SCALE } from './landmarks';
+import { landsOf } from './lands';
 import { onPath, type DoorPath } from './pathPlan';
 import { pathsFor } from './paths';
+import { finish } from './steps';
 import { Terrain } from './terrain';
+import { GRID_LOW_M } from './world';
 
-const planned = (id: SoloId) => {
+const planned = (id: SoloId | 'jade') => {
+  if (id === 'jade') {
+    // it's only there in the world
+    const { route, terrain, plan } = finish(landsOf(tripRoute({ start: 'jade', switched: [] }), GRID_LOW_M)).along.find((a) => a.id === id)!;
+    return { route, terrain, plan, boathouses: [], paths: pathsFor(route, terrain, plan, []) };
+  }
   const route = getRoute(id);
   const terrain = new Terrain(route);
   const plan = planLandmarks(route, terrain);
@@ -16,7 +26,7 @@ const planned = (id: SoloId) => {
 };
 const near = (paths: DoorPath[], d: number) => paths.filter((p) => !p.inner && Math.abs(p.d - d) < 60);
 
-describe.each(['valley', 'rolling', 'emberwood', 'lake'] as const)('%s paths', (id) => {
+describe.each(['valley', 'rolling', 'emberwood', 'lake', 'jade'] as const)('%s paths', (id) => {
   const { route, terrain, plan, boathouses, paths } = planned(id);
   const outer = paths.filter((p) => !p.inner);
 
@@ -76,6 +86,21 @@ describe.each(['valley', 'rolling', 'emberwood', 'lake'] as const)('%s paths', (
     expect(onPath([paths[0]], mid.x - mid.dz * 4, mid.z + mid.dx * 4)).toBe(false);
     expect(onPath([paths[0]], mid.x - mid.dz * 4, mid.z + mid.dx * 4, 2)).toBe(true);
   });
+});
+
+it('lead to all there is to see in Jadewater but the street and the palace, which are paved up to the road', () => {
+  const { terrain, paths } = planned('jade');
+  const { sites } = terrain.jade!;
+  const outer = paths.filter((p) => !p.inner);
+  for (const id of (Object.keys(sites) as SiteId[]).filter((id) => id !== 'street' && id !== 'palace')) {
+    const ends = outer.map(({ line }) => line[line.length - 1]).filter((p) => terrain.jade!.off(id, p.x, p.z) < 8);
+    expect(ends, id).toHaveLength(1);
+  }
+  // and what runs along a fence, or on round a corner, begins or goes on from the end of one
+  for (const { line } of paths.filter((p) => p.inner)) {
+    const gaps = outer.map((o) => Math.min(...line.map((p) => Math.hypot(p.x - o.line[o.line.length - 1].x, p.z - o.line[o.line.length - 1].z))));
+    expect(Math.min(...gaps)).toBeLessThan(1.6);
+  }
 });
 
 it('are dug through the snow where the plows left banks, and nowhere else', () => {

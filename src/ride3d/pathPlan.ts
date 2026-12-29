@@ -2,16 +2,32 @@
 import { routeAt, type Route } from '../game/routes';
 
 /**
- * What a path is made of: flagstones, cobbles or bricks with a curb, two wheel ruts, or stepping stones along a trodden way.
+ * What a path is made of: flagstones, cobbles, bricks or Jadewater's slabs with a curb, two wheel ruts, or stepping stones along a trodden way.
  */
-export type Paving = 'flags' | 'cobbles' | 'brick' | 'track' | 'steps';
+export type Paving = 'flags' | 'cobbles' | 'brick' | 'slabs' | 'track' | 'steps';
 
-/** a spot in front of a door, and the way out from it (a unit vector) */
-export interface Door {
+/** a spot, and a way to go from it (a unit vector) */
+export interface Spot {
   x: number;
   z: number;
   dx: number;
   dz: number;
+}
+
+/** what a path can have besides its paving */
+interface Dress {
+  /** half as wide as this, if not as wide as others of its paving (m) */
+  half?: number;
+  /** something to go in by, a few steps from the road: a red gate, or one with a small roof */
+  gate?: 'torii' | 'roofed';
+  /** a grand one has its lanterns two by two */
+  grand?: boolean;
+  /** the last of its lanterns is this far from the door, where there are some already (m) */
+  dark?: number;
+}
+
+/** a spot in front of a door, and the way out from it */
+export interface Door extends Spot, Dress {
   paving: Paving;
   /** the path ends in a paved round this wide from its middle, such as a village's well (m) */
   round?: number;
@@ -19,19 +35,26 @@ export interface Door {
   on?: number;
 }
 
-export interface DoorPath {
+/** a way from one spot to another beside the road, both looking the way it goes: along a fence, or on round a corner */
+export interface Walk extends Dress {
+  from: Spot;
+  to: Spot;
+  paving: Paving;
+}
+
+export interface DoorPath extends Dress {
   paving: Paving;
   /** dug through deep snow, with heaps along it */
   snow: boolean;
   /** a paved round at its end */
   round?: { x: number; z: number; r: number };
-  /** it goes on from the round, not from the road */
+  /** it goes on from the round or from another path, not from the road */
   inner?: boolean;
   /** where it leaves the road, and on which side */
   d: number;
   side: 1 | -1;
   /** evenly spaced from the edge of the road to the door, with the way it goes there */
-  line: { x: number; z: number; dx: number; dz: number }[];
+  line: Spot[];
   stepM: number;
   /** its start, from the middle of the road (m) */
   fromM: number;
@@ -39,6 +62,8 @@ export interface DoorPath {
 
 /** half as wide as this, with what's beside it (m) */
 export const PATH_HALF_M = 2.2;
+/** and beyond the paving of a wide one (m) */
+const EDGE_M = 0.7;
 /** no further from the road than this (m) */
 const LONGEST_M = 115;
 const POST_M = 5;
@@ -48,6 +73,33 @@ const STEP_M = 0.5;
 const BANK_FROM = 0.25;
 /** a door that looks along the road has its path leave from further along, up to this far (m) */
 const ALONG_MAX_M = 14;
+
+/** how far from a path's end its curve is still straight, as a share of how far apart its ends are */
+const STRAIGHT = 0.42;
+
+/** A smooth way from `a`, going as that looks, to `b`, coming in as that does: spots evenly spaced along it, and how far apart those are. */
+function curved(a: Spot, b: Spot) {
+  const reach = Math.hypot(b.x - a.x, b.z - a.z) * STRAIGHT;
+  const curve = [a, { x: a.x + a.dx * reach, z: a.z + a.dz * reach }, { x: b.x - b.dx * reach, z: b.z - b.dz * reach }, b];
+  const at = (t: number) => {
+    const w = [(1 - t) ** 3, 3 * t * (1 - t) ** 2, 3 * t * t * (1 - t), t ** 3];
+    return { x: curve.reduce((sum, c, i) => sum + c.x * w[i], 0), z: curve.reduce((sum, c, i) => sum + c.z * w[i], 0) };
+  };
+  const fine = Array.from({ length: 401 }, (_, i) => at(i / 400));
+  const upTo = [0];
+  for (let i = 1; i < fine.length; i++) upTo.push(upTo[i - 1] + Math.hypot(fine[i].x - fine[i - 1].x, fine[i].z - fine[i - 1].z));
+  const long = upTo[400];
+  const n = Math.max(2, Math.round(long / STEP_M));
+  let j = 1;
+  const line = Array.from({ length: n + 1 }, (_, i): Spot => {
+    const s = (long * i) / n;
+    while (j < 400 && upTo[j] < s) j++;
+    const [a, b, t] = [fine[j - 1], fine[j], Math.min(1, (s - upTo[j - 1]) / (upTo[j] - upTo[j - 1]))];
+    const len = Math.hypot(b.x - a.x, b.z - a.z);
+    return { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t, dx: (b.x - a.x) / len, dz: (b.z - a.z) / len };
+  });
+  return { line, stepM: long / n };
+}
 
 /** How far along the road the spot is, starting the search from `d`, and how far right of it. */
 export function nearestAlong(route: Route, x: number, z: number, d: number) {
@@ -77,34 +129,15 @@ export function planPaths(route: Route, doors: (Door & { d: number })[], bank: (
     // straight out from the door, and square to the road where it meets it
     const p = routeAt(route, d);
     const [ox, oz] = [-p.dz * side, p.dx * side];
-    const start = { x: p.x + ox * FROM_M, z: p.z + oz * FROM_M };
-    const reach = Math.hypot(door.x - start.x, door.z - start.z) * 0.42;
-    const curve = [start, { x: start.x + ox * reach, z: start.z + oz * reach }, { x: door.x + door.dx * reach, z: door.z + door.dz * reach }, door];
-    const at = (t: number) => {
-      const w = [(1 - t) ** 3, 3 * t * (1 - t) ** 2, 3 * t * t * (1 - t), t ** 3];
-      return { x: curve.reduce((sum, c, i) => sum + c.x * w[i], 0), z: curve.reduce((sum, c, i) => sum + c.z * w[i], 0) };
-    };
-    const fine = Array.from({ length: 401 }, (_, i) => at(i / 400));
-    const upTo = [0];
-    for (let i = 1; i < fine.length; i++) upTo.push(upTo[i - 1] + Math.hypot(fine[i].x - fine[i - 1].x, fine[i].z - fine[i - 1].z));
-    const long = upTo[400];
-    const n = Math.max(2, Math.round(long / STEP_M));
-    let j = 1;
-    const line = Array.from({ length: n + 1 }, (_, i) => {
-      const s = (long * i) / n;
-      while (j < 400 && upTo[j] < s) j++;
-      const [a, b, t] = [fine[j - 1], fine[j], Math.min(1, (s - upTo[j - 1]) / (upTo[j] - upTo[j - 1]))];
-      const len = Math.hypot(b.x - a.x, b.z - a.z);
-      return { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t, dx: (b.x - a.x) / len, dz: (b.z - a.z) / len };
-    });
+    const { line, stepM } = curved({ x: p.x + ox * FROM_M, z: p.z + oz * FROM_M, dx: ox, dz: oz }, { x: door.x, z: door.z, dx: -door.dx, dz: -door.dz });
     if (door.on && !door.round) {
       const m = Math.round(door.on / STEP_M);
       for (let i = 1; i <= m; i++) line.push({ x: door.x - (door.dx * door.on * i) / m, z: door.z - (door.dz * door.on * i) / m, dx: -door.dx, dz: -door.dz });
     }
     if (line.some((p) => !open(p.x, p.z, door))) return [];
-    const { paving, round, on } = door;
+    const { paving, round, on, half, gate, grand, dark } = door;
     const snow = bank(d) >= BANK_FROM;
-    const path: DoorPath = { d, side, line, stepM: long / n, fromM: FROM_M, paving, snow };
+    const path: DoorPath = { d, side, line, stepM, fromM: FROM_M, paving, snow, half, gate, grand, dark };
     if (!round) return [path];
     path.round = { x: door.x - door.dx * round, z: door.z - door.dz * round, r: round };
     if (!on) return [path];
@@ -117,10 +150,18 @@ export function planPaths(route: Route, doors: (Door & { d: number })[], bank: (
   });
 }
 
+/** The ways between spots beside the road at d, which don't come out on it. */
+export function planWalks(route: Route, walks: (Walk & { d: number })[]): DoorPath[] {
+  return walks.map(({ from, to, d, ...dress }) => {
+    const { l } = nearestAlong(route, from.x, from.z, d);
+    return { d, side: l > 0 ? 1 : -1, ...curved(from, to), fromM: Math.abs(l), snow: false, inner: true, ...dress };
+  });
+}
+
 /** Is it on one of the paths, or within `margin` of it? */
 export function onPath(paths: DoorPath[], x: number, z: number, margin = 0) {
-  const r = PATH_HALF_M + margin;
-  return paths.some(({ line, stepM, round }) => {
+  return paths.some(({ line, stepM, round, half = 0 }) => {
+    const r = Math.max(PATH_HALF_M, half + EDGE_M) + margin;
     if (round && Math.hypot(x - round.x, z - round.z) < round.r + margin + 0.4) return true;
     const [{ x: sx, z: sz }] = line;
     if (Math.hypot(x - sx, z - sz) > line.length * stepM + r) return false;

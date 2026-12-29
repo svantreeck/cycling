@@ -1,16 +1,20 @@
 /**
  * The paths from the road to the doors of the buildings beside it, each paved to suit them: flagstones, cobbles, bricks, a
- * track or stepping stones. In the snow they're dug out, with a low heap along each side. A lamp or two light most of them.
+ * track or stepping stones. In the snow they're dug out, with a low heap along each side. A lamp or two light most of them, or
+ * stone lanterns in Jadewater.
  */
 import { routeAt, type Route } from '../game/routes';
 import { hutDoors } from './ember/heights';
 import { bankShare } from './ember/snow';
 import type { Facing } from './coverings';
+import { gardenGate, stoneLantern, torii } from './jade/parts';
+import { jadeWays } from './jade/ways';
 import { BOX, CONE4, CYL8, cyl, Kit, pick, rng, shade } from './kit';
 import { BOATHOUSE_R, type Boathouse } from './lake/boathouses';
 import { avenueSpots, type Placed } from './landmarkPlan';
 import { doorOf } from './landmarks';
-import { nearestAlong, planPaths, type Door, type DoorPath, type Paving } from './pathPlan';
+import { nearestAlong, planPaths, planWalks, type Door, type DoorPath, type Paving } from './pathPlan';
+import { RUN_L } from './roadsidePlan';
 import { gatesFor } from './signs';
 import { SNOW } from './snowline';
 import type { Stage, StageBase } from './stage';
@@ -24,12 +28,14 @@ const POPLAR_M = 2.8;
 
 /** Every path of a route. */
 export function pathsFor(route: Route, terrain: Terrain, plan: Placed[], boathouses: Boathouse[]): DoorPath[] {
-  const { ember, rail } = terrain;
+  const { ember, jade, rail } = terrain;
   const doors: (Door & { d: number })[] = plan.flatMap((p) => {
     const door = doorOf(p);
     return door ? [{ ...door, d: p.d }] : [];
   });
   if (ember) doors.push(...hutDoors(route));
+  const { doors: jadeDoors, walks } = jade ? jadeWays(jade) : { doors: [], walks: [] };
+  doors.push(...jadeDoors);
   for (const { x, z, ry, d } of boathouses) {
     const [dx, dz] = [-Math.sin(ry), -Math.cos(ry)];
     doors.push({ x: x + dx * 1.9, z: z + dz * 1.9, dx, dz, d, paving: 'steps' });
@@ -39,12 +45,13 @@ export function pathsFor(route: Route, terrain: Terrain, plan: Placed[], boathou
     return { x: p.x - p.dz * l, z: p.z + p.dx * l, r: POPLAR_M };
   });
   const others = [...plan, ...poplars, ...boathouses.map((b) => ({ ...b, r: BOATHOUSE_R }))];
-  return planPaths(route, doors, ember ? bankShare(route, ember) : undefined, (x, z, door) => {
+  const paths = planPaths(route, doors, ember ? bankShare(route, ember) : undefined, (x, z, door) => {
     // a boathouse has its door at the water
     const atDoor = Math.hypot(x - door.x, z - door.z) < 6;
     if ((terrain.water(x, z)?.edge ?? Infinity) < (atDoor ? 0 : DRY_M) || (rail?.nearest(x, z)?.dist ?? Infinity) < RAIL_M) return false;
     return others.every((o) => Math.hypot(o.x - x, o.z - z) > o.r || Math.hypot(o.x - door.x, o.z - door.z) < o.r);
   }, gatesFor(route).map((g) => g.d));
+  return [...paths, ...planWalks(route, walks)];
 }
 
 const STONES = ['#a39c92', '#948d84', '#b1aaa0', '#8b857c'];
@@ -63,19 +70,25 @@ const LAMP_EVERY_M = 11;
 const EARTH: Facing = { of: 'plaster', color: '#8a7350' };
 /** a bed `half` wide, going into the ground at its edges */
 const bed = (half: number, up = 0.03): [number, number][] => [[-half - 0.12, -0.45], [-half, up], [half, up], [half + 0.12, -0.45]];
-/** paving between curbs, a little higher in the middle for the rain to run off */
-const curbed = (half: number): [number, number][] => [[-half - 0.2, -0.45], [-half - 0.2, 0.12], [-half, 0.12], [-half, 0.04], [0, 0.09], [half, 0.04], [half, 0.12], [half + 0.2, 0.12], [half + 0.2, -0.45]];
+/** paving between curbs, a little higher in the middle for the rain to run off. On a slope one side of a wide one is well over the ground */
+const curbed = (half: number, foot = Math.max(0.45, half * 0.35)): [number, number][] => [[-half - 0.2, -foot], [-half - 0.2, 0.12], [-half, 0.12], [-half, 0.04], [0, 0.09], [half, 0.04], [half, 0.12], [half + 0.2, 0.12], [half + 0.2, -foot]];
 const CURBED: Partial<Record<Paving, { half: number; top: Facing; curb: string }>> = {
   cobbles: { half: 1.35, top: { of: 'setts', color: '#a59b8c' }, curb: '#a8a093' },
   brick: { half: 1.05, top: { of: 'brick', color: '#b0644a', across: true }, curb: '#c4b9a5' },
+  slabs: { half: 1.3, top: { of: 'flags', color: '#b7b0a2' }, curb: '#969083' },
 };
 /** a cart's wheels: how far out each rut is, and half its width (m) */
 const RUT_M = 0.95;
 const RUT_HALF_M = 0.34;
 const LAMPS: Partial<Record<Paving, boolean>> = { flags: true, cobbles: true, brick: true };
+/** Jadewater's lanterns, by its stepping stones too: how big they are, and how far apart along a path, less by a grand one (m) */
+const LANTERN = { size: 1.2, every: 13, grand: 6.6 };
+/** a red gate over a path is this big beside one over the road */
+const TORII_SIZE = 0.62;
 
 export function buildPaths(stage: Stage<StageBase>, paths: DoorPath[]) {
   const { route, terrain, ground, dusk } = stage.o;
+  const jade = route.land === 'jade';
   paths.forEach((path, i) => {
     const rand = rng(601 + i * 31);
     const k = new Kit();
@@ -98,7 +111,7 @@ export function buildPaths(stage: Stage<StageBase>, paths: DoorPath[]) {
       };
     };
     const long = (line.length - 1) * stepM;
-    const at = along(1);
+    const at = along(path.half ?? 1);
     const sweep = new Sweep({ at });
 
     if (snow) {
@@ -118,7 +131,7 @@ export function buildPaths(stage: Stage<StageBase>, paths: DoorPath[]) {
       }
     }
 
-    const curbedAs = CURBED[paving];
+    const curbedAs = CURBED[paving] && { ...CURBED[paving], ...(path.half && { half: path.half }) };
     if (curbedAs) {
       const { half, top, curb } = curbedAs;
       sweep.carry(0, long, curbed(half), [shade(curb, 0.8), curb, shade(curb, 0.7), top, top, shade(curb, 0.7), curb, shade(curb, 0.8)], 0.5);
@@ -160,7 +173,27 @@ export function buildPaths(stage: Stage<StageBase>, paths: DoorPath[]) {
 
     // lamps, first one side and then the other, the last of them a few steps from the door
     const beside = curbedAs ? curbedAs.half + 0.55 : 1.55;
-    if (LAMPS[paving] && !path.inner)
+    if (path.gate) {
+      // in line with the fences along the road
+      const p = at(RUN_L - path.fromM);
+      const red = path.gate === 'torii';
+      k.push(p.x, over(p.x, p.z), p.z, Math.atan2(p.dx, p.dz), 0, red ? TORII_SIZE : 1);
+      if (red) torii(k, (2 * beside + 0.4) / TORII_SIZE, 6.2);
+      else gardenGate(k, 2 * beside - 0.2);
+      k.pop();
+    }
+    if (jade && paving !== 'track' && !path.inner) {
+      const both = new Set([k, dusk ? glow : k]);
+      for (let s = long - (path.dark ?? 2.6), side = 1; s > HEAPS_FROM_M - path.fromM; s -= path.grand ? LANTERN.grand : LANTERN.every, side = -side)
+        for (const e of path.grand ? [-1, 1] : [side]) {
+          const p = at(s);
+          const l = e * (beside + 0.3);
+          const [x, z] = [p.x - p.dz * l, p.z + p.dx * l];
+          both.forEach((kit) => kit.push(x, over(x, z), z, 0, 0, LANTERN.size));
+          stoneLantern(k, dusk ? glow : k, dusk);
+          both.forEach((kit) => kit.pop());
+        }
+    } else if (LAMPS[paving] && !path.inner)
       for (let s = long - 3.4, side = 1; s > HEAPS_FROM_M - path.fromM; s -= LAMP_EVERY_M, side = -side) {
         const p = at(s);
         const [x, z] = [p.x - p.dz * beside * side, p.z + p.dx * beside * side];

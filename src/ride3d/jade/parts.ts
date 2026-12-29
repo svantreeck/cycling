@@ -4,6 +4,7 @@ import { lit, SPAN_M, type Facing } from '../coverings';
 import { boughs, treetop } from '../foliage';
 import { BLOB, BOX, CONE4, cyl, CYL12, CYL8, pick, shade, SLAB, type Col, type Kit } from '../kit';
 import { dimmed, type Light } from '../lights';
+import { gable } from '../roofs';
 import { block, face, fitted } from '../walls';
 
 export const TILES: Facing = { of: 'clay', color: '#4d5b69' };
@@ -233,6 +234,17 @@ export function torii(k: Kit, w: number, h: number, { feet = 0.8, color = RED }:
     k.add(SLAB, color, { x: mid.x, y: mid.y, rz: tilt, sx: long, sy: 0.5, sz: 0.46 });
     k.add(SLAB, '#2c2523', { x: mid.x, y: mid.y + 0.34, rz: tilt, sx: long, sy: 0.2, sz: 0.74 });
   }
+}
+
+/** A garden's gate over the way through it, along z: its posts `w` apart, under a roof of their own. */
+export function gardenGate(k: Kit, w: number) {
+  for (const s of [-1, 1]) {
+    k.add(BOX, DARK_WOOD, { x: (s * w) / 2, y: -0.6, sx: 0.24, sy: 3.1, sz: 0.24 });
+    k.add(SLAB, STONE, { x: (s * w) / 2, sx: 0.46, sy: 0.4, sz: 0.46 });
+    k.add(SLAB, DARK_WOOD, { x: (s * w) / 2, y: 2.4, sx: 0.16, sy: 0.16, sz: 1.3 });
+  }
+  for (const y of [2.12, 2.52]) k.add(SLAB, DARK_WOOD, { y, sx: w + 0.8, sy: 0.18, sz: 0.2 });
+  gable(k, TILES, { w: w + 0.5, d: 1.3, h: 0.6, y: 2.55, over: 0.3, eaves: 0.3, trim: DARK_WOOD });
 }
 
 /** A plastered wall with a tiled cap from a to b, both on the ground, `h` tall. */
