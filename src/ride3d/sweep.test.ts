@@ -60,6 +60,19 @@ describe('shapes along a line', () => {
     }
   });
 
+  it('lays the stones of a wall level, or going up with the line', () => {
+    const rowsOf = (sloping: boolean) => {
+      const sweep = new Sweep(line);
+      sweep.carry(0, 40, [[3, 0], [3, 2]], [{ ...BRICK, sloping }]);
+      const { position, uv } = sweep.build(mat())!.geometry.attributes;
+      return Array.from({ length: uv.count }, (_, i) => ({ row: uv.getY(i) * SPAN_M, y: position.getY(i) }));
+    };
+    for (const { row, y } of rowsOf(false)) expect(row).toBeCloseTo(y, 4);
+    // the wall's foot and its top are in the same rows all along it
+    const rows = rowsOf(true).map(({ row }) => Math.round(row * 1000) / 1000);
+    expect(new Set(rows)).toEqual(new Set([0, 2]));
+  });
+
   it('runs the picture on from face to face, as long as the line and as high as the wall', () => {
     const sweep = new Sweep(line);
     sweep.carry(0, 40, [[0, 0], [0, 2]], [BRICK]);

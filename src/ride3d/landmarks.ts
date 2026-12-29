@@ -34,12 +34,13 @@ import type { Reflections } from './reflections';
 import { boulder, monolith, hewn } from './rocks';
 import { lakeSurface, waterMaterial } from './water';
 import { awning, belfry, BLOOMS, clock, door, onWall, pane, portal, rose } from './openings';
+import { RUN_L } from './roadsidePlan';
 import { gable, spire, type Roof } from './roofs';
 import { blades, sails, TURNS } from './rotors';
 import { abbey, castle } from './stonework';
 import { Laps, shopBoard, SHOP_DOOR, sledShop, trailRound } from './ember/snowmobiles';
 import { trodden } from './ember/snow';
-import { block, drum, face, fitted } from './walls';
+import { block, drum, face, fieldPillar, fieldWall, fitted } from './walls';
 import { Folk, type Person } from './folk';
 import { forBeach, forSnow } from './holidayClothes';
 import { parkedBike } from './parkedBike';
@@ -1213,13 +1214,11 @@ export class Landmarks {
       flock.push(at.matrixWorld.clone());
     }
     this.flock(flock);
-    // a dry-stone wall along the front of the field
-    for (let x = -p.r; x < p.r; x += 4) {
-      const y = Math.min(this.ground(p, x, p.r - 4), this.ground(p, x + 4, p.r - 4));
-      const color = rand() < 0.5 ? '#a29a8a' : '#968e7f';
-      block(k, color, 4.05, 1.4, 0.7, { x: x + 2, y: y - 0.5, z: p.r - 4 });
-      for (let i = 0; i < 5; i++) k.add(SLAB, shade(color, 0.92 + ((i * 7) % 5) * 0.05), { x: x + 0.4 + i * 0.8, y: y + 0.98, z: p.r - 4, rz: ((i * 3) % 4) * 0.08 - 0.12, sx: 0.72, sy: 0.32, sz: 0.76 });
-    }
+    // a wall along the front of the field, as far as there's room behind the one along the road
+    const front: THREE.Vector3[] = [];
+    for (let x = -p.r; x <= p.r; x += 4) if (this.offRoad(p, x, p.r - 4) > RUN_L + 2) front.push(new THREE.Vector3(x, this.ground(p, x, p.r - 4), p.r - 4));
+    front.forEach((at, i) => (i ? fieldWall(k, front[i - 1], at, i * 4) : fieldPillar(k, at, 0)));
+    fieldPillar(k, front[front.length - 1], 0);
   }
 
   /** an animal standing at (x, z), facing ry; now and then a young one */

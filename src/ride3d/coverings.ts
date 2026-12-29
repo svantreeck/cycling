@@ -14,6 +14,8 @@ export interface Facing {
   color: THREE.ColorRepresentation;
   /** on a level face of a sweep: laid across the line, not along it */
   across?: boolean;
+  /** on an upright one: its rows go up and down with the line, and aren't level */
+  sloping?: boolean;
 }
 
 /** the side of the square that a picture covers (m), and its size in pixels */

@@ -4,15 +4,15 @@ import { coveringFor, lit, SPAN_M, type Covering, type Facing } from './covering
 import { hung, type Col } from './kit';
 import { flat, packed } from './slim';
 
-/** a point that knows where it is by the line: how far along it, and how far right */
+/** a point that knows where it is by the line: how far along it, how far right, and how high over it */
 export class Place extends THREE.Vector3 {
-  constructor(readonly s: number, readonly l: number, x: number, y: number, z: number) {
+  constructor(readonly s: number, readonly l: number, readonly up: number, x: number, y: number, z: number) {
     super(x, y, z);
   }
 
   /** three.js makes a copy with x, y and z alone, which would put them in the wrong places here */
   override clone() {
-    return new Place(this.s, this.l, this.x, this.y, this.z) as this;
+    return new Place(this.s, this.l, this.up, this.x, this.y, this.z) as this;
   }
 }
 
@@ -56,7 +56,7 @@ export class Sweep {
 
   point(s: number, l: number, y: number): Place {
     const p = this.line.at(s);
-    return new Place(s, l, p.x - p.dz * l, y + l * (p.tilt ?? 0), p.z + p.dx * l);
+    return new Place(s, l, y - p.y, p.x - p.dz * l, y + l * (p.tilt ?? 0), p.z + p.dx * l);
   }
 
   face(a: Place, b: Place, c: Place, d: Place, color: Col | Facing): void;
@@ -69,7 +69,7 @@ export class Sweep {
       this.covered.set(of, to);
     }
     this.c.set(of ? lit(color as Facing) : (color as Col));
-    const flat = of && layOut([a, b, c, d] as Place[], (color as Facing).across);
+    const flat = of && layOut([a, b, c, d] as Place[], color as Facing);
     const n = to.pos.length / 3;
     to.of.push(n, n + 1, n + 2, n + 1, n + 3, n + 2);
     for (const v of [a, b, c, d]) {
@@ -129,12 +129,13 @@ function shape({ pos, col, uv, of }: Faces, mat: THREE.Material) {
 }
 
 /** Where a face's points are on its picture, in the line's own measures: the face is seen from the side it looks to most. */
-function layOut([a, b, c, d]: Place[], across = false) {
+function layOut([a, b, c, d]: Place[], { across, sloping }: Facing) {
   // a triangle has two of its corners in one place
   const [p, q] = c.distanceToSquared(a) > 1e-6 ? [b, c] : [b, d];
   const [ps, pl, py] = [p.s - a.s, p.l - a.l, p.y - a.y];
   const [qs, ql, qy] = [q.s - a.s, q.l - a.l, q.y - a.y];
   const [along, right, up] = [Math.abs(pl * qy - py * ql), Math.abs(py * qs - ps * qy), Math.abs(ps * ql - pl * qs)];
   if (up > along && up > right) return across ? (v: Place) => [v.l / SPAN_M, v.s / SPAN_M] : (v: Place) => [v.s / SPAN_M, v.l / SPAN_M];
-  return along > right ? (v: Place) => [v.l / SPAN_M, v.y / SPAN_M] : (v: Place) => [v.s / SPAN_M, v.y / SPAN_M];
+  const high = (v: Place) => (sloping ? v.up : v.y) / SPAN_M;
+  return along > right ? (v: Place) => [v.l / SPAN_M, high(v)] : (v: Place) => [v.s / SPAN_M, high(v)];
 }

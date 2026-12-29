@@ -4,7 +4,9 @@ import { getRoute, routeAt, ROUTE_IDS, type Route } from '../game/routes';
 import { onPath, planPaths } from './pathPlan';
 import { Roadside } from './roadside';
 import { BY_PATHS, FIND_R, planByPaths, planRoadside, RUN_L, THEMES, ZONES, type FindKind, type RunKind } from './roadsidePlan';
+import { SPAN_M } from './coverings';
 import { Terrain } from './terrain';
+import { FIELD_WALL } from './walls';
 
 const pen: unknown = new Proxy(() => pen, { get: (_, k) => (k === Symbol.toPrimitive ? () => 0 : pen), set: () => true });
 vi.stubGlobal('document', { createElement: () => ({ getContext: () => pen }) });
@@ -72,6 +74,27 @@ describe('beside the road', () => {
     const { finds } = planRoadside('lake', 16_000, () => true, zone);
     const where = (...kinds: FindKind[]) => new Set(finds.filter((f) => kinds.includes(f.kind)).map((f) => zone(f.d)));
     expect(where('mooredSign', 'nets', 'beachedBoat')).toEqual(new Set(['harbor']));
+  });
+
+  it('has field walls that go up and down with the land, and their stones and flat tops with them', () => {
+    const route = getRoute('rolling');
+    const terrain = new Terrain(route);
+    // the steepest there is
+    const steep = (d: number) => Math.abs(routeAt(route, d + 40).y - routeAt(route, d).y);
+    const from = Array.from({ length: Math.floor(route.lengthM / 50) - 3 }, (_, i) => 50 + i * 50).reduce((a, b) => (steep(b) > steep(a) ? b : a));
+    expect(steep(from)).toBeGreaterThan(1.2);
+    const along = new Roadside({ route, terrain, plan: { runs: [{ kind: 'drystone', side: 1, from, to: from + 40, seed: 1 }], finds: [] }, dusk: false, low: false });
+    for (const _ of along.build());
+    const [cap, stones] = [along.group.children[0] as THREE.Mesh, along.group.children[0].children[0] as THREE.Mesh];
+    // each of its lengths of 4 m has three faces, whose corners are at its beginning and its end by turns; the pillars come after them
+    const at = cap.geometry.getAttribute('position');
+    for (let i = 0; i < 10 * 3 * 4; i++) {
+      const up = at.getY(i) - terrain.vergeAt(from + (Math.floor(i / 12) + (i % 2)) * 4, RUN_L);
+      expect(up > 0.95 && up < 1.2, `${up}`).toBe(true);
+    }
+    const rows = Array.from(stones.geometry.getAttribute('uv').array).filter((_, i) => i % 2);
+    const { deep, h, capH } = FIELD_WALL;
+    expect(new Set(rows.map((v) => Math.round(v * SPAN_M * 100) / 100))).toEqual(new Set([-deep, h, h + capH]));
   });
 
   it.each(ROUTE_IDS)('builds all there is on %s, with sound shapes that keep off the road', (id) => {

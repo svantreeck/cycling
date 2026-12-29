@@ -20,7 +20,7 @@ import type { Steps } from './steps';
 import { thick } from './sunShadow';
 import { Sweep } from './sweep';
 import type { Terrain } from './terrain';
-import { block, face, fitted } from './walls';
+import { block, face, FIELD_WALL, fieldWall, fitted } from './walls';
 
 /** nothing's drawn that's further off than this (m) */
 const RUN_SEEN_M = 750;
@@ -368,15 +368,30 @@ const RUNS: Record<Run['kind'], (k: Kit, line: Line) => void> = {
     });
   },
 
-  /** a wall of field stones without mortar, with a row set on edge along its top */
-  drystone(k, line) {
-    const { at, rand, heading, low } = line;
-    const stones = ['#a19a8c', '#959083', '#aca596'];
-    rough(line, [[-0.36, -0.5], [-0.34, 0.4], [-0.24, 1], [0.24, 1], [0.34, 0.4], [0.36, -0.5]], low ? 6 : 4, 0.07, () => ({ of: 'stone', color: stones[0] }));
-    if (low) return;
-    for (const d of every(line, 0.95)) {
-      const p = at(d, 0, 0.94);
-      k.add(SLAB, pick(rand, stones), { x: p.x, y: p.y + 0.1, z: p.z, ry: heading(d) + (rand() - 0.5) * 0.3, rx: (rand() - 0.5) * 0.35, sx: 0.5 + rand() * 0.12, sy: 0.26 + rand() * 0.16, sz: 0.5 + rand() * 0.36 });
+  /** a field wall (walls.ts), with a pillar at each end: all of it is one shape, as there are miles of them */
+  drystone(_, line) {
+    const { sweep, at, from, to, low } = line;
+    const { stone, h, half, deep, cap, capH, out, pillar } = FIELD_WALL;
+    const wall: Facing = { of: 'stone', color: stone, sloping: true };
+    /** from s0 to s1, so far out to each side and so high, with flat stones on top that go on for `over` at both ends */
+    const length = (s0: number, s1: number, wide: number, high: number, over: number, step: number) => {
+      for (const s of [-1, 1]) sweep.carry(s0, s1, [[s * wide, -deep], [s * wide, high]], [wall], step);
+      const [w, foot, top] = [wide + out, high - 0.02, high + capH];
+      sweep.carry(s0 - over, s1 + over, [[-w, foot], [-w, top], [w, top], [w, foot]], [cap], step);
+    };
+    /** what closes it at `d` */
+    const end = (d: number, wide: number, from: number, to: number, color: Col | Facing) => {
+      const { y } = at(d);
+      sweep.face(sweep.point(d, -wide, y + from), sweep.point(d, wide, y + from), sweep.point(d, -wide, y + to), sweep.point(d, wide, y + to), color);
+    };
+    length(from, to, half, h, 0, low ? 8 : 4);
+    const [w, high] = [pillar / 2, h + capH];
+    for (const d of [from, to]) {
+      length(d - w, d + w, w, high, out, pillar);
+      for (const e of [-1, 1]) {
+        end(d + e * w, w, -deep, high, wall);
+        end(d + e * (w + out), w + out, high - 0.02, high + capH, cap);
+      }
     }
   },
 
@@ -666,10 +681,10 @@ const FINDS: Record<FindKind, (s: Scene) => void> = {
       y += 0.29;
     }
   },
-  stile({ k }) {
+  stile({ k, ground }) {
     // steps over a bit of wall, with the sign of the path that crosses here
-    block(k, '#a19a8c', 3.6, 1.45, 0.6, { y: -0.4 });
-    for (let i = 0; i < 6; i++) k.add(SLAB, i % 2 ? '#959083' : '#aca596', { x: (i - 2.5) * 0.6, y: 1.14, rx: (i % 3) * 0.1 - 0.1, sx: 0.5, sy: 0.3, sz: 0.62 });
+    const [a, b] = [-1.8, 1.8].map((x) => new THREE.Vector3(x, ground(x, 0), 0));
+    fieldWall(k, a, b);
     for (const [x, y, z] of [[-0.25, 0.3, 0.5], [0.1, 0.62, 0.42], [0.45, 0.94, 0.36]]) k.add(BOX, '#b5ada0', { x, y, z, sx: 0.55, sy: 0.12, sz: 0.55 });
     k.add(BOX, WOOD, { x: 1.35, y: -0.4, z: 0.55, sx: 0.14, sy: 2.7, sz: 0.14 });
     k.push(1.35, 1.95, 0.55, 0.4);
