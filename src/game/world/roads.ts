@@ -38,6 +38,8 @@ export interface Exit {
   to: LinkId;
   /** it goes off to this side: 1 right, -1 left */
   side: 1 | -1;
+  /** from one street of a town into another, round a corner: they meet in a T (ride3d/tee.ts) */
+  corner?: true;
 }
 
 /** the road's points are this far apart (m) */
@@ -294,7 +296,7 @@ function build() {
   const jade = asWorld(buildRoute(LAND_DEFS.jade));
   loop('jade', jade);
   const exits: Exit[] = [];
-  const link = (id: LinkId, route: Route, at: { from: RoadId; d: number; side: 1 | -1 }, into: { road: RoadId; d: number }) => {
+  const link = (id: LinkId, route: Route, at: Omit<Exit, 'to'>, into: { road: RoadId; d: number }) => {
     roads[id] = { id, route, into };
     exits.push({ ...at, to: id });
   };
@@ -305,7 +307,7 @@ function build() {
   {
     const [a, b] = [spot(lake, town), spot(lake, beach)];
     const corners = (k: number) => joining(a, b, HILLS.map(([x, z, r]): Corner => [x, z > HILLS_FROM ? HILLS_FROM + (z - HILLS_FROM) * k : z, r]), { ...STREET, back: 130, r2: 90 });
-    link('hills', hillsRoute(drawn(drawnTo(HILLS_M, corners, true)), { ...a, on: lake, d: town }, { ...b, on: lake, d: beach }), { from: 'lake', d: town, side: -1 }, { road: 'lake', d: beach });
+    link('hills', hillsRoute(drawn(drawnTo(HILLS_M, corners, true)), { ...a, on: lake, d: town }, { ...b, on: lake, d: beach }), { from: 'lake', d: town, side: -1, corner: true }, { road: 'lake', d: beach });
   }
   const named = (land: LandId, name: string, region: string) => ({ land, name, region });
   const between = (id: LinkId, from: RoadId, d: number, side: 1 | -1, road: RoadId, toD: number, via: Corner[], how: Ends, what: ReturnType<typeof named>) => {

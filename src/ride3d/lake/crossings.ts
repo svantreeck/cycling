@@ -1,10 +1,12 @@
 /** What stands by the crosswalks (crosswalks.ts): a striped post with an amber globe on either side, ground to step onto, and people waiting to cross or on their way over. */
+import * as THREE from 'three/webgpu';
 import { routeAt } from '../../game/routes';
 import type { Person } from '../folk';
 import { BLOB, CYL8, Kit, pick, rng } from '../kit';
 import { LANTERN } from '../lights';
 import type { Stage } from '../stage';
-import { block } from '../walls';
+import { CROSSING_M, teeOn, type Corner } from '../tee';
+import { block, face, fitted } from '../walls';
 import { CROSSWALK_M, crosswalksOf, type Crosswalk } from './crosswalks';
 import { BOARDWALK } from './land';
 
@@ -15,6 +17,8 @@ const WAIT_M = 4.6;
 /** they set out with the rider between these distances away, and are over 50 m later, well before you get there (m) */
 export const SET_OUT_M = [105, 130];
 export const CROSSED_M = 50;
+/** the ground to step onto in town, from here to here off the middle of the road, a little under it (m), and its color */
+const LANDING = { from: 3.975, to: 4.725, down: 0.025, color: '#d9b765' };
 
 export function buildCrossings(stage: Stage) {
   const { route, dusk } = stage.o;
@@ -31,17 +35,26 @@ export function buildCrossings(stage: Stage) {
       for (const k of [solid, lit]) k.pop();
       people.push(...crossers(stage, c, rng(811 + i * 7 + (at === 'beach' ? 100 : 0))));
     });
+    const tee = at === 'town' && teeOn(route);
+    if (tee) {
+      const p = tee.street(CROSSING_M);
+      for (const k of [solid, lit]) k.push(p.x, p.y, p.z, Math.atan2(-p.dz, p.dx));
+      // both on the far side of it: the street is wider on the other
+      posts(solid, dusk ? lit : solid, dusk, [1, 1]);
+      for (const k of [solid, lit]) k.pop();
+      for (const c of tee.corners) roundLanding(solid, c);
+    }
     stage.put(solid.build(stage.closed));
     stage.putLights(lit.build(stage.glow));
     stage.people(people, at === 'town' ? 75 : 76);
   }
 }
 
-/** black and white, with an amber globe on top */
-function posts(k: Kit, glow: Kit, dusk: boolean) {
+/** Black and white, with an amber globe on top: on the left and on the right, before the crosswalk (-1) or `past` it (1). */
+function posts(k: Kit, glow: Kit, dusk: boolean, past = [-1, 1]) {
   const bands = 6;
-  for (const side of [-1, 1]) {
-    const at = { x: side * POST.past, z: side * POST.out };
+  for (const [i, side] of [-1, 1].entries()) {
+    const at = { x: past[i] * POST.past, z: side * POST.out };
     k.add(CYL8, '#23262c', { ...at, y: -0.6, sx: 0.24, sy: 0.75, sz: 0.24 });
     for (let i = 0; i < bands; i++) k.add(CYL8, i % 2 ? '#23262c' : '#f4f1e8', { ...at, y: 0.15 + (i * (POST.high - 0.15)) / bands, sx: 0.11, sy: (POST.high - 0.15) / bands, sz: 0.11 });
     glow.add(BLOB, dusk ? '#ffb13d' : '#f0982a', { ...at, y: POST.high + 0.17, sx: 0.4, sy: 0.4, sz: 0.4 });
@@ -52,11 +65,28 @@ function posts(k: Kit, glow: Kit, dusk: boolean) {
 /** Ground to step onto: a strip of yellow stone in the town's paving, and flagstones over the grass at the beach. */
 function landing(k: Kit, at: Crosswalk['at']) {
   if (at === 'town') {
-    for (const side of [-1, 1]) block(k, '#d9b765', CROSSWALK_M, 0.2, 0.75, { y: -0.225, z: side * 4.35 }, 'setts');
+    const { from, to, down, color } = LANDING;
+    for (const side of [-1, 1]) block(k, color, CROSSWALK_M, 0.2, to - from, { y: -down - 0.2, z: (side * (from + to)) / 2 }, 'setts');
     return;
   }
   // up to the curb of the hotels' paving, and to the boards
   for (const [from, to] of [[-5.42, -3.5], [3.5, BOARDWALK.from + 0.02]]) block(k, '#d3c8b2', CROSSWALK_M + 0.3, 1, to - from, { y: -0.98, z: (from + to) / 2 }, 'flags');
+}
+
+/** The same behind the curb round a corner. */
+function roundLanding(k: Kit, { at, g, sAt }: Corner) {
+  const [a, b] = [-1, 1].map((e) => sAt(CROSSING_M + (e * CROSSWALK_M) / 2));
+  const N = 6;
+  const [pos, idx]: number[][] = [[], []];
+  for (let i = 0; i <= N; i++) {
+    const { x, y, z, dx, dz } = at(a + ((b - a) * i) / N);
+    for (const l of [LANDING.from, LANDING.to]) pos.push(x - dz * g * l, y - LANDING.down, z + dx * g * l);
+    const n = i * 2;
+    // its top is up
+    if (i) idx.push(...(g > 0 ? [n - 2, n - 1, n, n - 1, n + 1, n] : [n - 2, n, n - 1, n - 1, n, n + 1]));
+  }
+  const shape = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)).setIndex(idx);
+  face(k, { of: 'setts', color: LANDING.color }, fitted(shape));
 }
 
 function crossers(stage: Stage, { d, at }: Crosswalk, rand: () => number): Person[] {

@@ -30,7 +30,7 @@ export const crosswalksOf = perRoute((route): Crosswalk[] => {
 export const onCrosswalk = (route: Route, d: number, margin = 0) => crosswalksOf(route).some((c) => Math.abs(c.d - d) < CROSSWALK_M / 2 + margin);
 
 /** each stripe, from where to where along the road, and across it */
-export const stripes = ({ d }: Crosswalk) =>
+export const stripes = ({ d }: Pick<Crosswalk, 'd'>) =>
   Array.from({ length: STRIPES.n }, (_, i) => {
     const l = (i - (STRIPES.n - 1) / 2) * STRIPES.every;
     return { from: d - CROSSWALK_M / 2, to: d + CROSSWALK_M / 2, left: l - STRIPES.wide / 2, right: l + STRIPES.wide / 2 };

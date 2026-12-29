@@ -5,16 +5,18 @@
  */
 import * as THREE from 'three/webgpu';
 import { defaultCosmetics, lookOf } from '../game/look';
-import { routeAt, ROUTE_IDS, type RouteId } from '../game/routes';
+import { routeAt, ROUTE_IDS, type Route, type RouteId } from '../game/routes';
 import { routeOf } from '../game/world/trip';
 import type { Folk } from './folk';
 import { forks } from './forks';
 import { MOST_LAMPS, type Lamps } from './lampLight';
 import { besideRoad } from './lands';
 import { ACROSS_M, MIDDLE_M, overRoads, spotsAlong, type Spot } from './onTheRoad';
+import { nearestAlong } from './pathPlan';
 import { detailFor } from './quality';
 import { PAINT_M, ROAD_HALF, ROAD_UP_M } from './roadSurface';
 import { breathe, finish } from './steps';
+import { onTee, tees } from './tee';
 import type { Weebles } from './weeble';
 import { World } from './world';
 import { roadsOnMap } from './worldTerrain';
@@ -43,7 +45,11 @@ function inTheWay(world: World) {
 /** how far from the middle of a road people keep: its curb is this far out (m) */
 const OFF_ROAD_M = 3.6;
 
-/** Who a rider would go through: everyone standing on a road, or walking over one, but for those at the crosswalks, who are off it before you come. */
+/** Where a street leaves another round a corner it's only the way you go over what's paved there. Is a spot near it at d behind the curb, by more than `margin`? */
+const behindCurb = (route: Route, d: number, x: number, z: number, margin: number) =>
+  tees().some((tee) => route === tee.side && d < tee.own && !onTee(tee, x, z, margin) && Math.abs(nearestAlong(tee.main, x, z, tee.from).l) > ROAD_HALF + margin);
+
+/** Who a rider would go through: everyone standing on a road, or walking over one, but for those at the crosswalks, who are off it before you come, or wait for you. */
 function peopleInTheWay(world: World) {
   const found = new Set<string>();
   const roads = roadsOf(world);
@@ -58,17 +64,19 @@ function peopleInTheWay(world: World) {
         if (m < off) [off, at, up] = [m, d, y - p.y];
       }
       // a road may go over them, or they over it
-      if (off < OFF_ROAD_M && Math.abs(up) < 2.5) found.add(`${r.name} at ${Math.round(at / 5) * 5} m: ${what}`);
+      if (off < OFF_ROAD_M && Math.abs(up) < 2.5 && !behindCurb(r, at, x, z, OFF_ROAD_M - ROAD_HALF)) found.add(`${r.name} at ${Math.round(at / 5) * 5} m: ${what}`);
     }
   };
   const { groups } = (world as unknown as { crowd: { groups: { weebles: Weebles }[] } }).crowd;
   for (const { weebles } of groups) {
     const folk = weebles.group.userData.folk as Folk | undefined;
     if (!folk) for (let i = 0; i < weebles.count; i++) { const { x, y, z } = weebles.feet(i); look(x, y, z, 'a fan'); }
-    for (const { x, y, z, to, round, over } of folk?.people ?? []) {
+    for (const { x, y, z, to, round, over, yields } of folk?.people ?? []) {
       if (over) continue;
-      const n = to ? Math.ceil(Math.hypot(to.x - x, to.z - z)) : 0;
-      for (let i = 0; i <= n; i++) look(x + (((to?.x ?? x) - x) * i) / (n || 1), y, z + (((to?.z ?? z) - z) * i) / (n || 1), to ? 'someone walking' : 'someone standing');
+      const long = to ? Math.hypot(to.x - x, to.z - z) : 0;
+      const n = Math.ceil(long);
+      const waits = (m: number) => yields && m > yields.from && m < yields.to;
+      for (let i = 0; i <= n; i++) if (!waits((long * i) / (n || 1))) look(x + (((to?.x ?? x) - x) * i) / (n || 1), y, z + (((to?.z ?? z) - z) * i) / (n || 1), to ? 'someone walking' : 'someone standing');
       if (round) for (let a = 0; a < Math.PI * 2; a += 1 / round.r) look(round.x + Math.cos(a) * round.r, y, round.z + Math.sin(a) * round.r, 'someone walking round');
     }
   }
@@ -80,17 +88,19 @@ const EVEN_M = 0.0105;
 
 /** Spots on what's paved between two roads that meet, numbered from here on instead of being so far to the right of one. */
 const BETWEEN = 100;
-const spotsBetween = (): Spot[] =>
-  forks().flatMap(({ arms, ribs }) =>
-    ribs.flatMap((own, k) =>
-      own.slice(1).map((rib, i) => {
-        // a little off the middle of each piece, where its two halves meet
-        const corners: [{ x: number; y: number; z: number }, number][] = [[own[i].from, 0.35], [own[i].to, 0.25], [rib.from, 0.25], [rib.to, 0.15]];
-        const of = (c: 'x' | 'y' | 'z') => corners.reduce((sum, [p, share]) => sum + p[c] * share, 0);
-        return { route: arms[k].route, d: rib.d, l: BETWEEN + i, x: of('x'), y: of('y'), z: of('z') };
-      }),
-    ),
-  );
+type At = Pick<Spot, 'x' | 'y' | 'z'>;
+/** a little off the middle of a piece, where its two halves meet */
+function within(...corners: [At, At, At, At]): At {
+  const of = (c: keyof At) => [0.35, 0.25, 0.25, 0.15].reduce((sum, share, i) => sum + corners[i][c] * share, 0);
+  return { x: of('x'), y: of('y'), z: of('z') };
+}
+const spotsBetween = (): Spot[] => [
+  ...forks().flatMap(({ arms, ribs }) => ribs.flatMap((own, k) => own.slice(1).map((rib, i) => ({ route: arms[k].route, d: rib.d, l: BETWEEN + i, ...within(own[i].from, own[i].to, rib.from, rib.to) })))),
+  // in the mouth of a street, but for where it goes in under that
+  ...tees().flatMap(({ side, rows }) => rows.slice(1, -1).flatMap((row, i) => row.slice(1).map((p, j) => ({ route: side, d: i, l: BETWEEN + j, ...within(rows[i][j], rows[i][j + 1], row[j], p) })))),
+];
+
+const nameOf = ({ route, d, l }: Pick<Spot, 'route' | 'd' | 'l'>) => `${route.name} at ${Math.floor(d)} m, ${l}`;
 
 /** Where a road, or what's paved between two, hasn't one surface, but none, or two that would flicker, or where its middle isn't as high as those who ride there. */
 function surfaces(world: World) {
@@ -103,12 +113,18 @@ function surfaces(world: World) {
   const byEdge = ({ x, z }: Spot) => roads.some((r) => { const at = besideRoad(r, x, z).d; const off = Math.min(...Array.from({ length: 900 }, (_, i) => routeAt(r, at + (i - 450) * 0.1)).map((p) => Math.hypot(p.x - x, p.z - z))); return Math.abs(off - ROAD_HALF) < 0.2; });
   overRoads(roads, paved, [-0.3, 0.3], (spot, _, up, side) => {
     if (side) return;
-    const at = `${spot.route.name} at ${Math.floor(spot.d)} m, ${spot.l}`;
+    const at = nameOf(spot);
     if ((spot.l === MIDDLE_M || spot.l >= BETWEEN) && Math.abs(up - ROAD_UP_M) > EVEN_M && !(spot.l >= BETWEEN && byEdge(spot))) uneven.add(`${at}: ${((up - ROAD_UP_M) * 100).toFixed(1)} cm`);
     on.set(at, { n: (on.get(at)?.n ?? 0) + 1, spot });
   }, between);
-  const wanted = roads.reduce((sum, r) => sum + spotsAlong(r).length * ACROSS_M.length, between.length);
-  return { missing: wanted - on.size, twice: [...on].filter(([, { n, spot }]) => n > 1 && !byEdge(spot)).map(([at]) => at), uneven: [...uneven] };
+  const along = roads.flatMap((route) =>
+    spotsAlong(route).flatMap((d) => {
+      const { x, z, dx, dz } = routeAt(route, d);
+      return ACROSS_M.filter((l) => !behindCurb(route, d, x - dz * l, z + dx * l, 0.03)).map((l) => ({ route, d, l }));
+    }),
+  );
+  const missing = [...along, ...between].map(nameOf).filter((at) => !on.has(at));
+  return { missing, twice: [...on].filter(([, { n, spot }]) => n > 1 && !byEdge(spot)).map(([at]) => at), uneven: [...uneven] };
 }
 
 /** the most lamps that are near anywhere on the roads */
@@ -132,7 +148,7 @@ it.each<RouteId>([...ROUTE_IDS, 'world'])('draws %s, with nothing recorded that 
     expect(inTheWay(world)).toEqual([]);
     expect(peopleInTheWay(world)).toEqual([]);
     if (id === 'world') {
-      expect(surfaces(world)).toEqual({ missing: 0, twice: [], uneven: [] });
+      expect(surfaces(world)).toEqual({ missing: [], twice: [], uneven: [] });
       // there's room for all of them
       expect(mostLamps(world)).toBeGreaterThan(100);
       expect(mostLamps(world)).toBeLessThan(MOST_LAMPS);

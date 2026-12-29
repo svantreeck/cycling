@@ -11,6 +11,7 @@ import { crowdZones } from '../landmarkPlan';
 import type { Outfit } from '../outfits';
 import { gatesFor } from '../signs';
 import type { Stage } from '../stage';
+import { CROSSING_M, onTee, teeOn, type Tee } from '../tee';
 import { onCrosswalk } from './crosswalks';
 
 /** A straight length of street. How far out the walls are on its left, and on either side where people walk and where they stand about (m). */
@@ -42,17 +43,22 @@ const WALKER_M = 13;
 /** lamps stand at the curb this far apart (town.ts), and nobody within this of one, nor of a gate's posts (m) */
 const LAMPS = { harbor: 1580, promenade: -480, every: 26, clear: 0.75 };
 const GATE_CLEAR_M = 2;
-/** nobody stands or walks this near the middle of a road that leaves this one (m), and a walk cut short by one is at least this long (m) */
-const BRANCH_CLEAR_M = 4.6;
+/** nobody stands or walks this near the mouth of a street that leaves this one (m), nor looks into a window this near it, for there are none; and a walk cut short by one is at least this long (m) */
+const MOUTH_CLEAR_M = 1.1;
+const NO_WINDOWS_M = 8.7;
 const SHORT_WALK_M = 8;
 const CHILD = 0.68;
+/** a few do go past it, by its crosswalk, each party in a lane of its own: how far that is from the middle of this street (m), and who they are. They wait this far off the pavement (m) */
+const PAST: [out: number, party: number[]][] = [[6.6, [1.03]], [7.3, [1, CHILD]], [8, [0.95, 1.04]], [8.7, [0.98]]];
+const WAIT_M = 0.8;
 
 export function buildStreetLife(stage: Stage) {
   STREETS.forEach((s, i) => stage.people(peopleAlong(stage, s, rng(907 + i * 13)), 80 + i));
 }
 
 export function peopleAlong(stage: Pick<Stage, 'side' | 'o'>, { from, to, walls, walk, chat }: Street, rand: () => number): Person[] {
-  const { route, lake, terrain } = stage.o;
+  const { route, lake } = stage.o;
+  const tee = teeOn(route);
   const start = lakeD(...from);
   const long = Math.hypot(to[0] - from[0], to[1] - from[1]);
   const gates = gatesFor(route);
@@ -73,12 +79,12 @@ export function peopleAlong(stage: Pick<Stage, 'side' | 'o'>, { from, to, walls,
     const off = ((past % LAMPS.every) + LAMPS.every) % LAMPS.every;
     return Math.min(off, LAMPS.every - off) < LAMPS.clear;
   };
-  /** clear of the roads that leave this one, as the street to the hills does in the world */
-  const clear = (d: number, l: number) => {
+  /** clear of a street that leaves this one, as that to the hills does in the world */
+  const clear = (d: number, l: number, off = MOUTH_CLEAR_M) => {
     const { x, z } = stage.side(d, l);
-    return terrain.offBranches(x, z) > BRANCH_CLEAR_M;
+    return !tee || !onTee(tee, x, z, off);
   };
-  /** the longest stretch from `a` to `b` that's clear of them */
+  /** the longest stretch from `a` to `b` that's clear of it */
   const clearWalk = (a: number, b: number, l: number) => {
     let best = [a, a];
     let from: number | null = null;
@@ -88,8 +94,8 @@ export function peopleAlong(stage: Pick<Stage, 'side' | 'o'>, { from, to, walls,
     }
     return best;
   };
-  const stands = (d: number, l: number, p: Partial<Person> & { ry: number }) => {
-    if (onCrosswalk(route, d, 1) || !clear(d, l)) return;
+  const stands = (d: number, l: number, p: Partial<Person> & { ry: number }, off?: number) => {
+    if (onCrosswalk(route, d, 1) || !clear(d, l, off)) return;
     if (Math.abs(l) < 6 && (byLamp(d) || gates.some((g) => Math.abs(lapPos(route, d - g.d + 50) - 50) < GATE_CLEAR_M))) return;
     people.push({ ...spot(d, l), ...p });
   };
@@ -107,7 +113,7 @@ export function peopleAlong(stage: Pick<Stage, 'side' | 'o'>, { from, to, walls,
       const n = 2 + Math.floor(rand() * 2.4);
       if (side < 0 && what < 0.3) {
         // looking into a shop window
-        for (let j = 0; j < Math.min(n, 3); j++) stands(d + j * 0.85, -(walls - WINDOW_M), { ry: toRoad(d) + Math.PI + (rand() - 0.5) * 0.7, size: size(), wears: wears() });
+        for (let j = 0; j < Math.min(n, 3); j++) stands(d + j * 0.85, -(walls - WINDOW_M), { ry: toRoad(d) + Math.PI + (rand() - 0.5) * 0.7, size: size(), wears: wears() }, NO_WINDOWS_M);
       } else if (chat[name] && what < 0.6) {
         // standing in a ring, talking
         for (let j = 0; j < n; j++) {
@@ -138,5 +144,24 @@ export function peopleAlong(stage: Pick<Stage, 'side' | 'o'>, { from, to, walls,
       });
     }
   }
+  if (tee && tee.from > start && tee.to < start + long)
+    for (const [out, party] of PAST) {
+      const [d0, d1] = [tee.from - 2 - rand() * 14, tee.to + 2 + rand() * 14];
+      const [speed, phase, l] = [1.15 + rand() * 0.25, rand() * 100, tee.sgn * out];
+      people.push(...overCrosswalk(tee, party.map((tall, j) => ({ ...spot(d0 + j * 0.8, l), ry: 0, to: spot(d1 + j * 0.8, l), speed, phase, size: tall }))));
+    }
   return people;
+}
+
+/** People who walk together over the crosswalk of a street: they all wait before it while the rider is coming. */
+function overCrosswalk(tee: Tee, party: Person[]): Person[] {
+  const STEP = 0.25;
+  /** how far they've come wherever one of them is on it */
+  const on = party.flatMap(({ x, z, to }) => {
+    const [dx, dz] = [to!.x - x, to!.z - z];
+    const steps = Math.floor(Math.hypot(dx, dz) / STEP);
+    return Array.from({ length: steps }, (_, i) => i).filter((i) => onTee(tee, x + (dx * i) / steps, z + (dz * i) / steps, WAIT_M)).map((i) => i * STEP);
+  });
+  const { x, z } = tee.street(CROSSING_M);
+  return party.map((p) => ({ ...p, yields: { x, z, from: Math.min(...on) - STEP, to: Math.max(...on) + STEP } }));
 }

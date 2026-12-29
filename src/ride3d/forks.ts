@@ -51,7 +51,7 @@ export interface Rib {
   grit: [number, number];
   atGrass: boolean;
 }
-/** Half a chevron: two sides of it, point by point from the middle outward, and how far along the road that leaves or joins it is. */
+/** Half a chevron: two sides of it, point by point from the middle outward, and how far along the road that leaves or joins it is. Other paint can be told the same way. */
 export interface Stripe {
   d: number;
   sides: [Spot[], Spot[]];
@@ -162,11 +162,11 @@ function forkOf(link: Route, main: Route, at: number, way: 1 | -1): Fork {
 }
 
 let made: Fork[] | undefined;
-/** All of them. Cached: they never change. */
+/** All of them, but where a street leaves another round a corner (tee.ts). Cached: they never change. */
 export function forks(): Fork[] {
   if (made) return made;
   const { roads, exits } = worldRoads();
-  const parting = exits.map((e) => forkOf(roads[e.to].route, roads[e.from].route, e.d, 1));
+  const parting = exits.filter((e) => !e.corner).map((e) => forkOf(roads[e.to].route, roads[e.from].route, e.d, 1));
   const joining = ROAD_IDS.flatMap((id) => {
     const { route, into } = roads[id];
     return into ? [forkOf(route, roads[into.road].route, into.d, -1)] : [];

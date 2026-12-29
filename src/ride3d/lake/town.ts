@@ -7,13 +7,14 @@
 import * as THREE from 'three/webgpu';
 import { SQUARE } from '../../game/lakeLoop';
 import { routeAt } from '../../game/routes';
-import { STREET_Z, worldRoads } from '../../game/world/roads';
+import { STREET_Z } from '../../game/world/roads';
 import { treetop } from '../foliage';
 import { house as building } from '../houses';
 import { BLOB, BOX, CYL8, Kit, pick, rng, shade, SLAB } from '../kit';
 import { belfry, clock, pane, portal, rose } from '../openings';
 import { spire } from '../roofs';
 import { Sweep, type Place } from '../sweep';
+import { CROSSING_M, teeOn, type Tee } from '../tee';
 import { block, face, fitted } from '../walls';
 import type { Person } from '../folk';
 import { CROSSWALK_M, crosswalksOf } from './crosswalks';
@@ -49,8 +50,6 @@ const UPHILL_M = [17, 33, 50];
 const OFF_ROAD_M = 27;
 /** in the world a street leads off the promenade to the hills: its houses stand this far from the middle of it, from here to here (m) */
 const STREET = { house: 10.5, x0: SQUARE.x0 + 22, x1: PROMENADE.x1 };
-/** no curb this near the middle of another road (m) */
-const CURB_CLEAR_M = 3.65;
 /** within this of the end of a row, the end walls of those can be seen from outside the town (m) */
 const OPEN_END_M = 130;
 
@@ -101,6 +100,7 @@ export function streetTree(k: Kit, rand: () => number, x: number, y: number, z: 
 
 export function buildTown(stage: Stage) {
   const { lake, dusk, route } = stage.o;
+  const tee = teeOn(route);
   const rand = rng(331);
   const y = lake.townY;
 
@@ -118,7 +118,7 @@ export function buildTown(stage: Stage) {
   curb(paving, y, [HARBOR.x0 - CURB_OUT_M, PROMENADE.x0 + 0.4], [HARBOR.z1 - 0.8, HARBOR.z1 + CURB_OUT_M], 0.45);
   curb(paving, y, [PROMENADE.x0 - CURB_OUT_M, PROMENADE.x0 + 0.8], [HARBOR.z1 - 0.8, PROMENADE.z1 + CURB_OUT_M], 0.45);
   stage.put(paving.build(stage.closed), { casts: false });
-  curbs(stage);
+  curbs(stage, tee);
 
   // facing the harbor street, round the outside of the square, and facing the promenade
   const row = (from: [number, number], to: [number, number], tall?: number) => buildRow(stage, rand, from, to, { tall });
@@ -127,8 +127,7 @@ export function buildTown(stage: Stage) {
   row([2288, -621], [2311, -621], 0.6);
   row([2311, -615], [2311, -505], 0.6);
   row([2300, -499], [2214, -499], 0.6);
-  const joined = route.id === 'world';
-  if (joined) {
+  if (tee) {
     row([2211, -484], [2211, STREET_Z - STREET.house]);
     row([2211, STREET_Z + STREET.house], [2211, -95]);
   } else row([2211, -484], [2211, -95]);
@@ -145,7 +144,7 @@ export function buildTown(stage: Stage) {
     for (const x of [2195.4, 2204.6]) lamp(x, z);
     streetTree(solid, rand, 2181, y - PAVING_M, z + 13);
   }
-  if (joined) hillStreet(stage, lamp, (x, z) => streetTree(solid, rand, x, y - PAVING_M, z));
+  if (tee) hillStreet(stage, tee, lamp, (x, z) => streetTree(solid, rand, x, y - PAVING_M, z));
   const hall = new Houses();
   church(hall, y, dusk);
   stage.putHouses(hall, 2275, -634);
@@ -156,18 +155,25 @@ export function buildTown(stage: Stage) {
   const stroll = (x: number, z: number, dx: number, dz: number): Person => ({ x, y: y - PAVING_M, z, ry: 0, to: { x: x + dx, y: y - PAVING_M, z: z + dz }, speed: 1 + rand() * 0.5 });
   stage.people(Array.from({ length: 26 }, () => stroll(1620 + rand() * 520, rand() < 0.6 ? -567.5 : -550.5 + rand() * 6, 40 + rand() * 50, 0)), 72);
   const upAndDown = Array.from({ length: 22 }, () => stroll(rand() < 0.5 ? 2208 : 2184.5 + rand() * 7, -470 + rand() * 300, 0, 40 + rand() * 50));
-  // whoever would walk across the street to the hills goes along the water instead
-  if (joined) for (const p of upAndDown) if (p.x > SQUARE.x0 && p.z < STREET_Z + 7 && p.to!.z > STREET_Z - 7) p.x = p.to!.x = 2187;
+  // whoever would walk across the street to the hills goes along the water instead: those who use its crosswalk are in streetLife.ts
+  if (tee) for (const p of upAndDown) if (p.x > SQUARE.x0 && p.z < STREET_Z + 7 && p.to!.z > STREET_Z - 7) p.x = p.to!.x = 2187;
   stage.people(upAndDown, 73);
 }
 
 type Corners = [Place, Place, Place, Place];
 
-/** the shape of a curb on one side of the road */
-const stones = (g: number, up: number): [number, number][] => [[g * 3.5, 0.03], [g * 3.53, up], [g * 3.86, up], [g * 3.88, -0.1]];
+/** Curbstones on one side of the road (1 right, -1 left), from `from` to `to` along it. Where that `dips` for a crosswalk they're level with the road. */
+function curbstones(sweep: Sweep, g: number, from: number, to: number, { dips = false, step = 3 } = {}) {
+  const up = dips ? 0.03 : CURB_UP_M;
+  sweep.carry(from, to, [[g * 3.5, 0.03], [g * 3.53, up], [g * 3.86, up], [g * 3.88, -0.1]], [CURB, CURB_TOP, CURB], step);
+}
+/** and the end of those beside such a dip */
+function curbEnd(sweep: Sweep, g: number, at: number, y: number) {
+  sweep.face(...([[3.53, 0.02], [3.86, 0.02], [3.53, CURB_UP_M], [3.86, CURB_UP_M]].map(([l, up]) => sweep.point(at, g * l, y + up)) as Corners), CURB);
+}
 
 /** The street the world's road to the hills leaves the town by, between two rows of houses. */
-function hillStreet(stage: Stage, lamp: (x: number, z: number) => void, tree: (x: number, z: number) => void) {
+function hillStreet(stage: Stage, { side, corners, own, street }: Tee, lamp: (x: number, z: number) => void, tree: (x: number, z: number) => void) {
   const y = stage.o.lake.townY;
   const rand = rng(977);
   const { x0, x1, house: out } = STREET;
@@ -179,42 +185,41 @@ function hillStreet(stage: Stage, lamp: (x: number, z: number) => void, tree: (x
   // clear of the backs of those on the promenade
   buildRow(stage, rand, [x0 + 1, z0], [x1 - 2, z0], { uphill: false });
   buildRow(stage, rand, [x1 - 2, z1], [x0 + 1, z1], { uphill: false });
-  const { route } = worldRoads().roads.hills;
-  const sweep = new Sweep({ at: (d) => routeAt(route, d) });
-  const STEP = 2;
-  const spot = (d: number, l: number) => {
-    const p = routeAt(route, d);
-    return { x: p.x - p.dz * l, z: p.z + p.dx * l };
-  };
-  // from where it's a road of its own to the end of the paving
-  for (let d = 0; spot(d + STEP, 0).x < x1; d += STEP)
-    for (const g of [-1, 1]) if (spot(d, 0).x > SQUARE.x0 + 0.05 && spot(d, g * 3.7).x > SQUARE.x0 + CURB_CLEAR_M) sweep.carry(d, d + STEP, stones(g, CURB_UP_M), [CURB, CURB_TOP, CURB], STEP);
+  // round its two corners, level with the road at the crosswalk, and on to the end of the paving
+  const sweep = new Sweep(corners[0]);
+  for (const { at, g, long, sAt } of corners) {
+    sweep.follow({ at });
+    const dip = [-1, 1].map((e) => sAt(CROSSING_M + (e * DIP_M) / 2));
+    [0, ...dip].forEach((from, i, all) => curbstones(sweep, g, from, all[i + 1] ?? long, { dips: i === 1, step: 0.7 }));
+    for (const s of dip) curbEnd(sweep, g, s, y);
+  }
+  sweep.follow({ at: (d) => routeAt(side, d) });
+  for (const g of [-1, 1]) for (let d = own; routeAt(side, d + 2).x < x1; d += 2) curbstones(sweep, g, d, d + 2);
   stage.put(sweep.build(stage.solid), { casts: false });
   for (let x = x0 + 8; x < x1 - 4; x += 26) {
-    for (const g of [-1, 1]) lamp(x, STREET_Z + g * 4.7);
-    tree(x + 13, STREET_Z + (Math.round(x / 26) % 2 ? 7 : -7));
+    const [{ z }, { z: far }] = [x, x + 13].map((at) => street(at - SQUARE.x0));
+    for (const g of [-1, 1]) lamp(x, z + g * 4.7);
+    tree(x + 13, far + (Math.round(x / 26) % 2 ? 7 : -7));
   }
   const at = (x: number, z: number, dx: number): Person => ({ x, y: y - PAVING_M, z, ry: 0, to: { x: x + dx, y: y - PAVING_M, z }, speed: 1 + rand() * 0.5 });
   stage.people(Array.from({ length: 10 }, () => at(x0 + 4 + rand() * 50, STREET_Z + (rand() < 0.5 ? -9 : 9) + (rand() - 0.5), 25 + rand() * 20)), 74);
 }
 
-/** Low curbstones along both sides of the road, wherever it's a street, level with it at the crosswalks. */
-function curbs(stage: Stage) {
-  const { route, lake, terrain } = stage.o;
+/** Low curbstones along both sides of the road, wherever it's a street, level with it at the crosswalks, and none across the mouth of another. */
+function curbs(stage: Stage, tee?: Tee) {
+  const { route, lake } = stage.o;
   const sweep = new Sweep({ at: (d) => routeAt(route, d) });
   const STEP = 3;
   const dips = crosswalksOf(route).filter((c) => c.at === 'town').map(({ d }) => [d - DIP_M / 2, d + DIP_M / 2]);
-  const stops = [...Array.from({ length: Math.ceil(route.lengthM / STEP) }, (_, i) => i * STEP), ...dips.flat(), route.lengthM].sort((a, b) => a - b);
+  const mouth = tee ? [tee.from, tee.to] : [];
+  const stops = [...Array.from({ length: Math.ceil(route.lengthM / STEP) }, (_, i) => i * STEP), ...dips.flat(), ...mouth, route.lengthM].sort((a, b) => a - b);
   stops.slice(1).forEach((to, i) => {
     const d = stops[i];
     if ([d, to].some((at) => lake.town(stage.side(at, 0).x, stage.side(at, 0).z) > 0)) return;
-    const up = dips.some(([a, b]) => d >= a && to <= b) ? 0.03 : CURB_UP_M;
-    // none across another road
-    const across = (g: number) => [d, to].some((at) => terrain.offOthers(stage.side(at, g * 3.7).x, stage.side(at, g * 3.7).z) < CURB_CLEAR_M);
-    for (const g of [-1, 1]) if (!across(g)) sweep.carry(d, to, stones(g, up), [CURB, CURB_TOP, CURB], STEP);
+    const open = d >= mouth[0] && to <= mouth[1];
+    for (const g of [-1, 1]) if (!(open && g === tee!.sgn)) curbstones(sweep, g, d, to, { dips: dips.some(([a, b]) => d >= a && to <= b) });
   });
-  // the ends of the curbs on either side of a dip
-  for (const d of dips.flat()) for (const g of [-1, 1]) sweep.face(...([[3.53, 0.02], [3.86, 0.02], [3.53, CURB_UP_M], [3.86, CURB_UP_M]].map(([l, up]) => sweep.point(d, g * l, lake.townY + up)) as Corners), CURB);
+  for (const d of dips.flat()) for (const g of [-1, 1]) curbEnd(sweep, g, d, lake.townY);
   stage.put(sweep.build(stage.solid), { casts: false });
 }
 

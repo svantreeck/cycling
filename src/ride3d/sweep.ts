@@ -16,6 +16,11 @@ export class Place extends THREE.Vector3 {
   }
 }
 
+/** where it is at a distance along it, and which way it goes there */
+export interface Line {
+  at: (s: number) => { x: number; y: number; z: number; dx: number; dz: number };
+}
+
 interface Faces {
   pos: number[];
   col: number[];
@@ -34,7 +39,12 @@ export class Sweep {
   private covered = new Map<Covering, Faces>();
   private c = new THREE.Color();
 
-  constructor(private line: { at: (s: number) => { x: number; y: number; z: number; dx: number; dz: number } }) {}
+  constructor(private line: Line) {}
+
+  /** from now on along another line */
+  follow(line: Line) {
+    this.line = line;
+  }
 
   point(s: number, l: number, y: number): Place {
     const p = this.line.at(s);

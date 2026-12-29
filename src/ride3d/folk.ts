@@ -15,6 +15,8 @@ export const MOVE_M = 360;
 export const SEE_M = 900;
 /** someone cheers when the rider is this close (m) */
 const CHEER_M = 45;
+/** nobody steps onto a crosswalk with the rider this near it, or coming and within the second (m) */
+export const YIELD_M = [25, 150];
 
 export interface Person {
   x: number;
@@ -26,6 +28,8 @@ export interface Person {
   pose?: 'sit' | 'lie' | 'swim';
   /** strolls to here and back */
   to?: { x: number; y: number; z: number };
+  /** and on the way goes over a crosswalk, whose middle is at `x`, `z`: from here to here (m from where they start). They wait before it while the rider is coming */
+  yields?: { x: number; z: number; from: number; to: number };
   /** strolls round a circle */
   round?: { x: number; z: number; r: number; dir: 1 | -1 };
   /** how high the ground is along that way, at even steps from one end to the other (or once round, from +x), if it isn't level */
@@ -54,6 +58,18 @@ function upAt(ups: number[], f: number) {
   return ups[i] + (ups[i + 1] - ups[i]) * (at - i);
 }
 
+/** someone who may have to wait on their way: how far into it they are (s), when that was, how far off the rider was, and whether they stand still */
+interface Pace {
+  t: number;
+  at: number;
+  away: number;
+  coming: boolean;
+  still: boolean;
+}
+
+/** how far up someone who cheers is, and how far over they lean */
+const cheering = (t: number) => [Math.max(0, Math.sin(t * 7)) * 0.28, Math.sin(t * 3.5) * 0.22];
+
 const moves = (p: Person) => !!(p.to || p.round || p.over || p.slide || p.does || p.pose === 'swim');
 
 export class Folk {
@@ -64,6 +80,7 @@ export class Folk {
   private phase: number[];
   /** how far over the road those who cross are, 0…1, and whether they're on their way back */
   private over = new Map<Person, { f: number; back: boolean }>();
+  private paces = new Map<Person, Pace>();
   private center = new THREE.Vector3();
 
   constructor(
@@ -109,9 +126,35 @@ export class Folk {
     if (far > this.see.move) return 0;
     for (const i of this.movers) {
       const p = this.people[i];
-      this.place(i, time + this.phase[i], Math.hypot(p.x - x, p.z - z));
+      const t = p.yields ? this.paced(p, time, this.phase[i], x, z) : time + this.phase[i];
+      this.place(i, t, Math.hypot(p.x - x, p.z - z));
     }
     return this.movers.length;
+  }
+
+  /** How far along the way to where they turn round someone is after `t` seconds, and whether they're on their way back. */
+  private gone({ x, z, to, speed = 1.2 }: Person, t: number) {
+    const u = ((t * speed) / Math.hypot(to!.x - x, to!.z - z)) % 2;
+    return u < 1 ? { f: u, back: false } : { f: 2 - u, back: true };
+  }
+
+  /** How far into their walk (s) someone is who waits at a crosswalk for the rider, at `x`, `z`, to go by. Those who walk together all stop at once. */
+  private paced(p: Person, time: number, phase: number, x: number, z: number) {
+    const { yields, to } = p;
+    const away = Math.hypot(yields!.x - x, yields!.z - z);
+    const pace = this.paces.get(p) ?? { t: time + phase, at: time, away, coming: true, still: false };
+    this.paces.set(p, pace);
+    const long = Math.hypot(to!.x - p.x, to!.z - p.z);
+    const on = (t: number) => {
+      const m = this.gone(p, t).f * long;
+      return m > yields!.from && m < yields!.to;
+    };
+    const next = pace.t + time - pace.at;
+    if (away !== pace.away) pace.coming = away < pace.away;
+    pace.still = (away < YIELD_M[0] || (pace.coming && away < YIELD_M[1])) && on(next) && !on(pace.t);
+    if (!pace.still) pace.t = next;
+    [pace.at, pace.away] = [time, away];
+    return pace.t;
   }
 
   /** where someone is after `t` seconds with the rider `away` meters off, which way they face, and how far they've rocked over */
@@ -123,10 +166,12 @@ export class Folk {
     const step = Math.abs(Math.sin(t * 6)) * 0.05;
     if (p.to) {
       // there and back, turning at each end
-      const u = ((t * speed) / Math.hypot(p.to.x - p.x, p.to.z - p.z)) % 2;
-      const f = u < 1 ? u : 2 - u;
-      const ry = Math.atan2(p.to.x - p.x, p.to.z - p.z) + (u < 1 ? 0 : Math.PI);
-      return { x: p.x + (p.to.x - p.x) * f, y: (p.ups ? upAt(p.ups, f) : p.y + (p.to.y - p.y) * f) + step, z: p.z + (p.to.z - p.z) * f, ry, roll };
+      const { f, back } = this.gone(p, t);
+      const ry = Math.atan2(p.to.x - p.x, p.to.z - p.z) + (back ? Math.PI : 0);
+      const pace = this.paces.get(p);
+      // while they wait they cheer, like everyone else at the curb
+      const [up, over] = !pace?.still ? [step, roll] : pace.away < CHEER_M ? cheering(pace.at + p.x + p.z) : [0, 0];
+      return { x: p.x + (p.to.x - p.x) * f, y: (p.ups ? upAt(p.ups, f) : p.y + (p.to.y - p.y) * f) + up, z: p.z + (p.to.z - p.z) * f, ry, roll: over };
     }
     if (p.round) {
       const { x, z, r, dir } = p.round;
@@ -156,7 +201,7 @@ export class Folk {
     let up = 0;
     let sway = 0;
     if (p.does === 'jump') [up, sway] = [Math.max(0, Math.sin(t * 4)) * 0.5, Math.sin(t * 2) * 0.16];
-    if (p.does === 'cheer' && near) [up, sway] = [Math.max(0, Math.sin(t * 7)) * 0.28, Math.sin(t * 3.5) * 0.22];
+    if (p.does === 'cheer' && near) [up, sway] = cheering(t);
     if (p.pose === 'swim') up = Math.sin(t * 1.6) * 0.09 - 0.1;
     return { x: p.x, y: p.y + up, z: p.z, ry: p.ry, roll: sway };
   }

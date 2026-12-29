@@ -8,6 +8,8 @@ import { routeAt, type Route } from '../game/routes';
 export const ROAD_HALF = 3.5;
 /** the white line along each edge goes from here to here (m from the middle) */
 export const EDGE_LINE = [3.1, 3.25] as const;
+/** a dash down its middle every so far, how long each is, and half as wide as it is (m) */
+export const DASH = { every: 12, long: 5, half: 0.07 };
 /** the surface lies this far over the points of its route (m) */
 export const ROAD_UP_M = 0.05;
 /**

@@ -15,8 +15,8 @@ const apart = (a: At, b: At) => Math.hypot(a.x - b.x, a.z - b.z);
 /** how far a spot is from the middle of a road, on the side the other is on */
 const outBy = ({ route, sgn, nose }: Arm, { x, z }: At) => nearestAlong(route, x, z, nose).l * sgn;
 
-it('knows every place where a road leaves another or joins one', () => {
-  expect(forks()).toHaveLength(exits.length + ROAD_IDS.filter((id) => roads[id].into).length);
+it('knows every place where a road leaves another or joins one, but round a corner', () => {
+  expect(forks()).toHaveLength(exits.filter((e) => !e.corner).length + ROAD_IDS.filter((id) => roads[id].into).length);
 });
 
 describe.each(forks().map((f) => ({ f, name: `${nameOf(f.arms[0])} and ${nameOf(f.arms[1])}` })))('$name', ({ f: { arms, ribs, nose, stripes, longM }, f }) => {
