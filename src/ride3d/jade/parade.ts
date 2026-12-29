@@ -10,9 +10,10 @@ import { kits, yard, type JadeStage, type Move } from './stage';
 import { PLAZA } from './street';
 
 const UP_M = 0.19;
-const MIDDLE = { x: (PLAZA.x0 + PLAZA.x1) / 2, z: -29 };
-/** the way it dances: once round this circle, winding in and out of it (m) */
-const RING = { r: 11.5, wind: 1.9, waves: 5 };
+/** The way it dances, close behind the lanterns' posts, where riders see it best: once round this oval along the road, winding in and out by a share of it (m) */
+export const DANCE = { x: (PLAZA.x0 + PLAZA.x1) / 2, z: -19, along: 17, deep: 7.2, wind: 0.14, waves: 5 };
+/** the stage for the drums, behind the dance */
+const DRUMS = { x: DANCE.x + 4, z: -36.5 };
 const SPEED = 1.7;
 /** its body is so many hoops, this far apart, over a dancer for every third one (m) */
 const HOOPS = 34;
@@ -67,6 +68,31 @@ function head() {
 }
 const HORN = cyl(6, 0.32);
 
+/** Where on the street (x, z) one is `s` meters along the dance, as it runs round and round. */
+export function danceWay() {
+  const { x, z, along, deep, wind, waves } = DANCE;
+  // points close together on the oval, and how far along it each one is
+  const N = 720;
+  const points: [number, number][] = [];
+  const far = [0];
+  for (let i = 0; i <= N; i++) {
+    const a = (i / N) * Math.PI * 2;
+    const r = 1 + wind * Math.sin(a * waves);
+    points.push([x + Math.sin(a) * along * r, z + Math.cos(a) * deep * r]);
+    if (i) far.push(far[i - 1] + Math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1]));
+  }
+  const long = far[N];
+  return (s: number): [number, number] => {
+    const on = ((s % long) + long) % long;
+    let i = Math.min(N - 1, Math.floor((on / long) * N));
+    while (i > 0 && far[i] > on) i--;
+    while (i < N - 1 && far[i + 1] < on) i++;
+    const u = (on - far[i]) / (far[i + 1] - far[i]);
+    const [a, b] = [points[i], points[i + 1]];
+    return [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u];
+  };
+}
+
 export function buildParade(stage: JadeStage): Move {
   const { dusk, low } = stage.o;
   const at = yard(stage, 'street');
@@ -76,7 +102,7 @@ export function buildParade(stage: JadeStage): Move {
   set.in(at, at.ry, () => {
     const { k, g } = set;
     // a stage for the drums at the back, hung with lanterns
-    const [x, z] = [MIDDLE.x + 4, PLAZA.z + 4.2];
+    const [x, z] = [DRUMS.x, DRUMS.z];
     k.add(BOX, '#8a5f42', { x, y: 0, z, sx: 17, sy: 1.15, sz: 6 });
     k.add(BOX, RED, { x, y: 0.95, z: z + 3, sx: 17.2, sy: 0.24, sz: 0.2 });
     for (const [dx, r] of [[-5.4, 0.85], [0, 1.25], [5.4, 0.85]]) taiko(k, x + dx, 1.15, z, 0, r);
@@ -107,15 +133,16 @@ export function buildParade(stage: JadeStage): Move {
 
   // those who watch, all round, and those who play
   const people: Person[] = [];
-  const n = low ? 24 : 46;
+  const n = low ? 32 : 60;
   for (let i = 0; i < n; i++) {
     const a = (i / n) * Math.PI * 2;
-    // it's open toward the drums
-    if (Math.cos(a) < -0.82) continue;
-    const r = 16.6 + (i % 2) * 1.3;
-    people.push({ ...at.at(MIDDLE.x + Math.sin(a) * r * 1.35, Math.min(-9.4, MIDDLE.z + Math.cos(a) * r), UP_M), ry: at.turn(Math.atan2(-Math.sin(a) * 1.35, -Math.cos(a))), does: i % 3 ? 'jump' : 'cheer', size: i % 5 ? 1 : 0.7, wears: i % 3 === 0 ? 'kimono' : undefined });
+    // it's open toward the road, for those who ride by, and toward the drums
+    if (Math.cos(a) > 0.6 || Math.cos(a) < -0.9) continue;
+    const out = 1 + DANCE.wind;
+    const [x, z] = [Math.sin(a) * (DANCE.along * out + 2.6 + (i % 2) * 1.3), Math.cos(a) * (DANCE.deep * out + 2.2 + (i % 2) * 1.3)];
+    people.push({ ...at.at(DANCE.x + x, DANCE.z + z, UP_M), ry: at.turn(Math.atan2(-x, -z)), does: i % 3 ? 'jump' : 'cheer', size: i % 5 ? 1 : 0.7, wears: i % 3 === 0 ? 'kimono' : undefined });
   }
-  for (const dx of [-5.4, 0, 5.4]) people.push({ ...at.at(MIDDLE.x + 4 + dx, PLAZA.z + 6.1, 1.15), ry: at.turn(Math.PI), does: 'jump', wears: 'drummer' });
+  for (const dx of [-5.4, 0, 5.4]) people.push({ ...at.at(DRUMS.x + dx, DRUMS.z + 1.9, 1.15), ry: at.turn(Math.PI), does: 'jump', wears: 'drummer' });
   for (const sx of [PLAZA.x1 - 5, PLAZA.x1 - 12, PLAZA.x0 + 25]) people.push({ ...at.at(sx, PLAZA.z + 4.9, UP_M), ry: at.turn(0), wears: 'drummer' });
   stage.people(people, 1302);
 
@@ -138,11 +165,11 @@ export function buildParade(stage: JadeStage): Move {
   stage.group.add(dancers.group, body, face, end, ball, pole);
 
   const [p, q] = [new THREE.Vector3(), new THREE.Vector3()];
+  const way = danceWay();
   /** where it is `s` meters along its dance, and how high its back is held there */
   const path = (s: number, to: THREE.Vector3) => {
-    const a = s / RING.r;
-    const r = RING.r + RING.wind * Math.sin(a * RING.waves);
-    const spot = at.at(MIDDLE.x + Math.sin(a) * r * 1.25, MIDDLE.z + Math.cos(a) * r, UP_M);
+    const [x, z] = way(s);
+    const spot = at.at(x, z, UP_M);
     return to.set(spot.x, spot.y, spot.z);
   };
   const lift = (s: number, t: number) => 1.12 + Math.sin(s * 0.85 - t * 3.4) * 0.17;
@@ -187,8 +214,8 @@ export function buildParade(stage: JadeStage): Move {
   };
   dance(0);
 
-  const fire = fireworks(stage, at.at(MIDDLE.x, PLAZA.z - 60), 1304);
-  const here = at.at(MIDDLE.x, MIDDLE.z);
+  const fire = fireworks(stage, at.at(DANCE.x, PLAZA.z - 60), 1304);
+  const here = at.at(DANCE.x, DANCE.z);
   return (time, x, z) => {
     const away = Math.hypot(here.x - x, here.z - z);
     const near = away < DANCE_M;

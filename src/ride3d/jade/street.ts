@@ -182,6 +182,8 @@ export function buildStreet(stage: JadeStage) {
     for (const s of [-1, 1])
       for (let x = NEAR - 31; x > FAR + 20; x -= 38) {
         if (low && Math.round(x) % 2) continue;
+        // none between the riders and the dragon
+        if (s < 0 && Math.abs(x - (PLAZA.x0 + PLAZA.x1) / 2) < 22) continue;
         k.add(cyl(10), '#8f887a', { x, y: 0, z: s * 7.9, sx: 1.9, sy: PAVING_UP_M + 0.22, sz: 1.9 });
         k.add(cyl(10), '#5b4231', { x, y: 0, z: s * 7.9, sx: 1.6, sy: PAVING_UP_M + 0.26, sz: 1.6 });
         cherry(k, rand, x, PAVING_UP_M + 0.2, s * 8.1, 5.8);
