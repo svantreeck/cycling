@@ -12,6 +12,7 @@ import { BAMBOO_AT } from './jade/land';
 import { lowSpots } from './airfield/circuit';
 import { AirfieldScene } from './airfield/scene';
 import { FaireScene } from './faire/scene';
+import { HengeScene } from './henge/scene';
 import { planPatchwork, PLANTS_WITHIN_M, Plots, type Plot } from './patchwork';
 import { onPath, type DoorPath } from './pathPlan';
 import { buildPaths, pathsFor } from './paths';
@@ -111,6 +112,17 @@ export interface PlaceOpts {
   show: (...things: THREE.Object3D[]) => void;
 }
 
+/** What stands on a lot of its own beside the road (lot.ts), and moves there. */
+interface LotScene {
+  readonly group: THREE.Group;
+  /** too small to matter in the water's reflection */
+  readonly tiny?: THREE.Object3D[];
+  build(): Steps;
+  update(dt: number, time: number, d: number, v: number, x: number, z: number): void;
+  setLow(): void;
+  dispose(): void;
+}
+
 /** no tree's branches reach further than this (m) */
 const REACH_M = 14;
 /** the most room anything asks for beside a landmark (m) */
@@ -126,7 +138,7 @@ const POND_GROVES = 4;
  * What was put where it is only once all the rest had been dealt out: whatever is in its way is taken out after that. Were
  * there no room for it before, everything dealt out after it, all along the road, would stand elsewhere.
  */
-const LATER: LandmarkKind[] = ['waterpark', 'airfield', 'faire', 'castle'];
+const LATER: LandmarkKind[] = ['waterpark', 'airfield', 'faire', 'castle', 'henge'];
 /** no tall crop hides these from the road */
 const SEEN_OVER: LandmarkKind[] = ['pond', 'sheep', 'cows', 'horses', 'flowers', 'vineyard'];
 
@@ -175,8 +187,8 @@ export class Place {
   onPlots?: Plots;
   private emberScene?: EmberScene;
   private jadeScene?: JadeScene;
-  private airfieldScene?: AirfieldScene;
-  private faireScene?: FaireScene;
+  /** the airfield, the castle's faire and the stone circle */
+  private lotScenes: LotScene[] = [];
   /** from the road to the doors beside it */
   private pathStage?: Stage<StageBase>;
   private paths: DoorPath[] = [];
@@ -231,7 +243,7 @@ export class Place {
       yield;
     }
 
-    const { river, lake, ember, jade, airfield, faire } = terrain;
+    const { river, lake, ember, jade, airfield, faire, henge } = terrain;
     const ground = (x: number, z: number) => gridHeightAt(grid, x, z);
     if (river) {
       this.riverScene = new RiverScene({ route, terrain, river, plan, riverside: this.riverside, dusk, low, reflections, ground });
@@ -256,16 +268,13 @@ export class Place {
       show(this.jadeScene.group);
       yield;
     }
-    if (airfield) {
-      this.airfieldScene = new AirfieldScene({ route, terrain, airfield, grid, land, cover, dusk, low, lamplit: this.o.lamplit, reflections, ground });
-      yield* this.airfieldScene.build();
-      show(this.airfieldScene.group);
-      yield;
-    }
-    if (faire) {
-      this.faireScene = new FaireScene({ route, terrain, faire, paddock: plan.find((p) => p.kind === 'paddock'), grid, dusk, low, lamplit: this.o.lamplit, reflections, ground });
-      yield* this.faireScene.build();
-      show(this.faireScene.group);
+    const lot = { route, terrain, grid, dusk, low, lamplit: this.o.lamplit, reflections, ground };
+    if (airfield) this.lotScenes.push(new AirfieldScene({ ...lot, airfield, land, cover }));
+    if (faire) this.lotScenes.push(new FaireScene({ ...lot, faire, paddock: plan.find((p) => p.kind === 'paddock') }));
+    if (henge) this.lotScenes.push(new HengeScene({ ...lot, henge }));
+    for (const s of this.lotScenes) {
+      yield* s.build();
+      show(s.group);
       yield;
     }
   }
@@ -276,12 +285,12 @@ export class Place {
   }
   /** too small to matter in the water's reflection */
   get tiny(): (THREE.Object3D | undefined)[] {
-    return [this.meadow?.group, ...(this.faireScene?.tiny ?? [])];
+    return [this.meadow?.group, ...this.lotScenes.flatMap((s) => s.tiny ?? [])];
   }
 
   /** all that stands along the road */
   private get groups() {
-    return [this.landmarks, this.roadside, this.farmland, this.pathStage, this.railway, this.riverScene, this.lakeScene, this.emberScene, this.jadeScene, this.airfieldScene, this.faireScene].flatMap((o) => (o ? [o.group] : []));
+    return [this.landmarks, this.roadside, this.farmland, this.pathStage, this.railway, this.riverScene, this.lakeScene, this.emberScene, this.jadeScene, ...this.lotScenes].flatMap((o) => (o ? [o.group] : []));
   }
 
   /** Once what keeps still has been taken out of the scene (scenery.ts): what's left moves. */
@@ -327,8 +336,7 @@ export class Place {
     this.lakeScene?.update(time, x, z);
     this.emberScene?.update(time, x, z);
     this.jadeScene?.update(time, x, z);
-    this.airfieldScene?.update(dt, time, d, v, x, z);
-    this.faireScene?.update(dt, time, d, v, x, z);
+    for (const s of this.lotScenes) s.update(dt, time, d, v, x, z);
   }
 
   /** What depends on where the camera is. */
@@ -346,8 +354,7 @@ export class Place {
     this.lakeScene?.setLow();
     this.emberScene?.setLow();
     this.jadeScene?.setLow();
-    this.airfieldScene?.setLow();
-    this.faireScene?.setLow();
+    for (const s of this.lotScenes) s.setLow();
   }
   showMeadow(on: boolean) {
     if (this.meadow) this.meadow.group.visible = on;
@@ -362,8 +369,7 @@ export class Place {
     this.lakeScene?.dispose();
     this.emberScene?.dispose();
     this.jadeScene?.dispose();
-    this.airfieldScene?.dispose();
-    this.faireScene?.dispose();
+    for (const s of this.lotScenes) s.dispose();
   }
 
   /** world position `l` meters to the right of the road at distance d, `up` above the road surface */
@@ -806,7 +812,7 @@ export class Place {
     return this.o.plan.filter((p) => !LATER.includes(p.kind));
   }
 
-  /** Is a spot on the ground of the water park, the airfield, or the castle's faire, or within `margin` of it? (LATER) */
+  /** Is a spot on the ground of the water park, the airfield, the castle's faire or the stone circle, or within `margin` of it? (LATER) */
   private onLater(x: number, z: number, margin: number) {
     const { lake, lots } = this.o.terrain;
     return !!lake?.isParkside(x, z, margin) || lots.some((o) => o.keeps(x, z, margin));

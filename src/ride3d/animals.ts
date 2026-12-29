@@ -83,6 +83,22 @@ const IBEX: Build = {
   tail: [[1.06, -0.6, 0.04, 0.03], [1.11, -0.7, 0.035, 0.03], [1.09, -0.77, 0.01, 0.01]],
 };
 
+/** a sled dog, its tail curled over its back */
+const DOG: Build = {
+  body: [[0.57, -0.41, 0.04, 0.05], [0.54, -0.36, 0.1, 0.115], [0.51, -0.22, 0.13, 0.145], [0.5, 0, 0.14, 0.155], [0.5, 0.18, 0.145, 0.175], [0.53, 0.33, 0.115, 0.155], [0.57, 0.42, 0.05, 0.07]],
+  neck: { up: [[0.56, 0.24, 0.115, 0.17], [0.69, 0.37, 0.095, 0.125], [0.79, 0.44, 0.08, 0.095]], down: [[0.56, 0.28, 0.11, 0.15], [0.62, 0.46, 0.09, 0.115], [0.66, 0.56, 0.075, 0.09]] },
+  tilt: { up: 0.3, down: 0.25 },
+  head: [[-0.05, 0.06, 0.07], [0.03, 0.1, 0.105], [0.11, 0.088, 0.088], [0.17, 0.052, 0.056], [0.26, 0.043, 0.045], [0.3, 0.02, 0.02]],
+  legs: {
+    x: 0.088,
+    front: 0.26,
+    back: -0.29,
+    fore: [[0.5, 0, 0.07], [0.3, 0.005, 0.04], [0.24, 0.01, 0.036], [0.07, 0, 0.03], [0.03, 0.015, 0.04], [0, 0.03, 0.044]],
+    hind: [[0.53, 0, 0.105], [0.36, 0.04, 0.06], [0.22, -0.055, 0.035], [0.07, -0.025, 0.03], [0.03, 0, 0.04], [0, 0.015, 0.044]],
+  },
+  tail: [[0.6, -0.37, 0.035, 0.035], [0.73, -0.46, 0.055, 0.05], [0.87, -0.4, 0.07, 0.065], [0.9, -0.26, 0.06, 0.055], [0.83, -0.18, 0.015, 0.015]],
+};
+
 export interface Beast {
   /** how big it is next to life size; the young are smaller */
   s: number;
@@ -265,5 +281,19 @@ export function ibex(k: Kit, o: Beast, rand: () => number) {
       }
     }
     if (o.horns) h.add(CONE4, dark, 0, -0.03, 0.27, [0.05, 0.24, 0.07], Math.PI - 0.35);
+  });
+}
+
+/** A sled dog on its feet, facing +z: its coat above, white below and in its face. With its head `down` it's pulling. */
+export function dog(k: Kit, { s, coat, down = false }: { s: number; coat: Col; down?: boolean }, rand: () => number) {
+  const white = '#f4f1ea';
+  const o = { s, coat, graze: down };
+  build(k, DOG, o, { body: (_x, y, z) => (y < 0.45 || (z > 0.36 && y < 0.56) ? white : coat), neck: (_x, y, z) => (z > (y - 0.2) * 0.86 ? white : coat), head: (_x, y, z) => (z > 0.27 ? HOOF : y < 0.02 || z > 0.12 ? white : coat), legs: (_x, y) => (y > 0.42 ? coat : white), tail: (_x, y, z) => (z > -0.33 && y > 0.8 ? white : coat) }, rand, () => {
+    const h = onHead(k, s);
+    for (const side of [-1, 1]) {
+      h.add(CONE4, coat, side * 0.058, 0.075, 0.0, [0.075, 0.15, 0.04], -0.1, side * -0.12);
+      h.add(BLOB, '#7fb6d9', side * 0.048, 0.045, 0.118, [0.026, 0.024, 0.022]);
+      h.add(BLOB, HOOF, side * 0.049, 0.046, 0.126, [0.013, 0.014, 0.014]);
+    }
   });
 }

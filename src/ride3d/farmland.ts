@@ -372,7 +372,7 @@ const thinner = (crop: Crop, far: number) => {
 };
 
 /** a shape from triangles, each a color and three corners, lit from above */
-function drawn(tris: [string, ...[number, number, number][]][]) {
+export function drawn(tris: [string, ...[number, number, number][]][]) {
   const [pos, col]: number[][] = [[], []];
   const c = new THREE.Color();
   for (const [color, ...corners] of tris) {
@@ -388,7 +388,7 @@ function drawn(tris: [string, ...[number, number, number][]][]) {
   g.setAttribute('normal', new THREE.Float32BufferAttribute(pos.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
   return g;
 }
-type Tri = [string, ...[number, number, number][]];
+export type Tri = [string, ...[number, number, number][]];
 
 /** `n` blades from one root, each leaning its own way */
 const blades = (n: number, colors: string[], tall: number, out: number, wide: number): Tri[] =>
@@ -403,7 +403,7 @@ const blades = (n: number, colors: string[], tall: number, out: number, wide: nu
 const raised = (tris: Tri[], up: number) => tris.map(([c, ...p]) => [c, ...p.map(([x, y, z]) => [x, y + up, z])] as Tri);
 
 /** ripe barley from the ground up: thin stalks, each with a heavy ear that nods outward */
-function grain(n: number): Tri[] {
+export function grain(n: number): Tri[] {
   return Array.from({ length: n }, (_, i): Tri[] => {
     const a = i * 2.4;
     const [x, z] = [Math.cos(a), Math.sin(a)];

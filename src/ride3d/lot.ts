@@ -53,7 +53,7 @@ export abstract class Lot {
 
   /** `d` is where along its road it begins to count from, `side` is 1 on the right of that, and `field` is what it keeps to itself. Its frame lies along the road as far as `straight` (m) */
   constructor(
-    route: Route,
+    readonly route: Route,
     readonly d: number,
     readonly side: 1 | -1,
     readonly field: Area,
@@ -98,6 +98,11 @@ export abstract class Lot {
     return offOblong(this.outline, x, z) < 0;
   }
 
+  /** Is the ground to be drawn finer there? */
+  isFine(_x: number, _z: number, _margin: number) {
+    return false;
+  }
+
   /** how high its ground is at a spot on it */
   abstract levelAt(l: number, a?: number): number;
 
@@ -111,6 +116,11 @@ export abstract class Lot {
   /** the turn of what looks at the road from there */
   get facing() {
     return Math.atan2(this.dz * this.side, -this.dx * this.side);
+  }
+
+  /** the same, turned by `way` from there: more is the way you ride (rad) */
+  turn(way: number) {
+    return this.facing - way * this.side;
   }
 
   /** The ground at a spot in the world, where it was `h`. */

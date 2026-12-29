@@ -9,6 +9,7 @@ import { LAND_DEFS, routeAt, type LandId, type Route } from '../game/routes';
 import { airfieldFor, type Airfield } from './airfield/land';
 import { faireFor, type Faire } from './faire/land';
 import { emberFor, type EmberLand } from './ember/land';
+import { hengeFor, type Henge } from './henge/land';
 import { jadeFor, type JadeLand } from './jade/land';
 import { FALLS_HALF_M, lakeFor, type LakeLand } from './lake/land';
 import type { Lot } from './lot';
@@ -195,7 +196,9 @@ export class Terrain {
   readonly airfield: Airfield | null;
   /** the castle's faire, if it's the valley */
   readonly faire: Faire | null;
-  /** those of the two it has */
+  /** the stone circle, there too */
+  readonly henge: Henge | null;
+  /** those of the three it has */
   readonly lots: Lot[];
   /** where the road goes over water on a bridge, by distance along the road */
   readonly bridges: [number, number][];
@@ -290,7 +293,8 @@ export class Terrain {
     this.moraine = one(moraineFor)?.it ?? null;
     this.airfield = one(airfieldFor)?.it ?? null;
     this.faire = one(faireFor)?.it ?? null;
-    this.lots = [this.airfield, this.faire].filter((o) => !!o);
+    this.henge = one(hengeFor)?.it ?? null;
+    this.lots = [this.airfield, this.faire, this.henge].filter((o) => !!o);
     if (lake) this.spans.push({ on: lake.on, span: [lake.it.fallsD - FALLS_HALF_M - FALLS_BANK_M, lake.it.fallsD + FALLS_HALF_M + FALLS_BANK_M] });
     this.rail = one(railFor)?.it ?? null;
     for (const c of this.rail?.crossings ?? []) {
@@ -612,7 +616,7 @@ export class Terrain {
 
   /** Should the ground here be drawn finer than the rest, for the river's banks, a zigzag, or cliffs? (For ponds see `hollows`.) */
   fineAt(x: number, z: number, margin: number) {
-    if (this.lake?.isFine(x, z, margin) || this.ember?.isFine(x, z, margin) || this.jade?.isFine(x, z, margin) || this.faire?.isFine(x, z, margin)) return true;
+    if (this.lake?.isFine(x, z, margin) || this.ember?.isFine(x, z, margin) || this.jade?.isFine(x, z, margin) || this.lots.some((o) => o.isFine(x, z, margin))) return true;
     if (!this.river) return false;
     const w = this.river.water(x, z);
     return !!w && (w.edge < FINE_EDGE_M + margin || this.river.bridgeDist(x, z) < FINE_BRIDGE_M + margin);

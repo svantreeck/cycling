@@ -284,7 +284,7 @@ export function buildPaths(stage: Stage<StageBase>, paths: DoorPath[], turf?: Tu
       }
     } else if (paving === 'steps') {
       // where feet have worn the grass away, with stones to step on
-      carry(bed(0.5), [EARTH], 0.5);
+      if (!snow) carry(bed(0.5), [EARTH], 0.5);
       for (let s = 0.5; s < long; s += 0.8 + rand() * 0.1) {
         const p = sweep.point(s, (rand() - 0.5) * 0.25, at(s).y);
         k.add(cyl(7, 0.46), pick(rand, STONES), { x: p.x, y: p.y - 0.2, z: p.z, ry: rand() * 6, sx: 0.62 + rand() * 0.2, sy: 0.28, sz: 0.5 + rand() * 0.16 });

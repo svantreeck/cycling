@@ -183,8 +183,8 @@ export function planPaths(route: Route, doors: (Door & { d: number })[], bank: (
       for (let i = 1; i <= m; i++) line.push({ x: door.x - (door.dx * door.on * i) / m, z: door.z - (door.dz * door.on * i) / m, dx: -door.dx, dz: -door.dz });
     }
     if (line.some((p) => !open(p.x, p.z, door))) return [];
-    const { paving, half, gate, grand, dark } = door;
-    return upToDoor(door, { d, side, line, stepM, fromM: FROM_M, paving, snow: bank(d) >= BANK_FROM, half, gate, grand, dark });
+    const { paving, half, gate, grand, dark, open: ends } = door;
+    return upToDoor(door, { d, side, line, stepM, fromM: FROM_M, paving, snow: bank(d) >= BANK_FROM, half, gate, grand, dark, open: ends });
   });
 }
 

@@ -72,7 +72,7 @@ export interface Air {
 }
 
 /** what reaches up to where birds fly: how high, and how far out (m) */
-const TALL: Partial<Record<LandmarkKind, [up: number, out: number]>> = { turbine: [102, 32], windmill: [22, 14], lookout: [22, 9], observatory: [18, 14], abbey: [22, 20], chapel: [22, 12], village: [24, 36], castle: [40, 30], faire: [12, 0], elevator: [31, 24], airfield: [20, 0] };
+const TALL: Partial<Record<LandmarkKind, [up: number, out: number]>> = { turbine: [102, 32], windmill: [22, 14], lookout: [22, 9], observatory: [18, 14], abbey: [22, 20], chapel: [22, 12], village: [24, 36], castle: [40, 30], faire: [12, 0], elevator: [31, 24], watertower: [29, 10], roundbarn: [19, 16], schoolhouse: [16, 14], airfield: [20, 0], henge: [8, 0] };
 /** they pass such things with this much room (m), and balloons, which drift about */
 const ROOM_M = 10;
 const BALLOON_M = [48, 40];

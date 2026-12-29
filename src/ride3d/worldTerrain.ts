@@ -43,16 +43,16 @@ export function alongRoad(world: WorldTerrain, id: RoadId): Terrain {
   const starts = exits.flatMap((e) => (e.from === id ? [e.d] : e.to === id ? [0] : []));
   const ends = ROAD_IDS.flatMap((o) => (roads[o].into?.road === id ? [roads[o].into.d] : o === id && roads[o].into ? [route.lengthM] : []));
   const { lake, ember, jade, rail, river } = world;
-  const [airfield, faire] = [id === 'hills' ? world.airfield : null, id === 'valley' ? world.faire : null];
   const own = {
     lake: id === 'lake' ? lake : null,
     ember: id === 'mountain' ? ember : null,
     jade: id === 'jade' ? jade : null,
     moraine: id === 'hills' ? world.moraine : null,
     rail: id === 'hills' ? rail : null,
-    airfield,
-    faire,
-    lots: [airfield, faire].filter((o) => !!o),
+    airfield: id === 'hills' ? world.airfield : null,
+    faire: id === 'valley' ? world.faire : null,
+    henge: id === 'valley' ? world.henge : null,
+    lots: world.lots.filter((o) => o.route === route),
     river: id === 'valley' ? river : null,
   };
   const spans = world.spans.filter((o) => o.on === route);

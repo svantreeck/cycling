@@ -69,7 +69,7 @@ const stroke = (g: Pen, color: string, wide: number, pts: [number, number][]) =>
 };
 
 /** an ear of corn in its leaves, `h` px high, its foot at (x, y) */
-function ear(g: Pen, x: number, y: number, h: number, lean = 0) {
+export function ear(g: Pen, x: number, y: number, h: number, lean = 0) {
   g.save();
   g.translate(x, y);
   g.rotate(lean);
@@ -95,7 +95,7 @@ function ear(g: Pen, x: number, y: number, h: number, lean = 0) {
 }
 
 /** Someone on a bike, going to the right: wheels of `r` px, which stand on y. */
-function cyclist(g: Pen, x: number, y: number, r: number) {
+export function cyclist(g: Pen, x: number, y: number, r: number) {
   const at = (u: number, v: number): [number, number] => [x + u * r, y - v * r];
   const [back, front, crank, saddle, bars] = [at(-1.35, 1), at(1.35, 1), at(-0.15, 0.95), at(-0.62, 2.55), at(0.98, 2.6)];
   for (const [wx, wy] of [back, front]) {
@@ -266,7 +266,7 @@ function grainTruck(k: Kit, cab: Col, loaded: boolean) {
 }
 
 /** A pickup, its nose to +x. */
-function pickup(k: Kit, paint: Col) {
+export function pickup(k: Kit, paint: Col) {
   k.add(BOX, paint, { y: 0.48, sx: 4.5, sy: 0.56, sz: 1.85 });
   k.add(BOX, paint, { x: 1.55, y: 1, sx: 1.3, sy: 0.16, sz: 1.75 });
   k.add(BOX, paint, { x: 0.25, y: 1, sx: 1.5, sy: 0.78, sz: 1.7 });

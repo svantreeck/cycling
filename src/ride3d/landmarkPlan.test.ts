@@ -9,8 +9,8 @@ describe.each(ROUTE_IDS)('%s landmarks', (id) => {
   const route = getRoute(id);
   const terrain = new Terrain(route);
   const plan = planLandmarks(route, terrain);
-  // only the whole world has a railway, and so an airfield by its station, and a castle with its faire (airfield.test.ts, faire.test.ts)
-  const listed = SCENERY[id].points.filter((s) => !['airfield', 'faire', 'castle'].includes(s.kind));
+  // only the whole world has a railway, and so an airfield by its station, a castle with its faire, and a stone circle (airfield.test.ts, faire.test.ts, henge.test.ts)
+  const listed = SCENERY[id].points.filter((s) => !['airfield', 'faire', 'castle', 'henge'].includes(s.kind));
 
   it('finds a place for every landmark the route lists', () => {
     expect(plan.map((p) => p.kind)).toEqual(listed.map((s) => s.kind));

@@ -6,7 +6,7 @@ import type { Ends } from './farParts';
 import { beachClothes, snowClothes } from './holidayClothes';
 import { BLOB, CONE4, cyl, CYL12, CYL8, Kit, ROCK, shade, SLAB, type Col } from './kit';
 import { rougher } from './rougher';
-import { at, band, basket, brim, cap, coat, front, hood, onBody, ownColors, peak, POLE, scarf, sleeves, staff, straw, sunHat } from './tailor';
+import { at, band, basket, brim, cap, coat, front, hood, onBody, onHead, ownColors, peak, POLE, scarf, sleeves, staff, straw, sunHat } from './tailor';
 
 /** a samurai's armor: rows of plates laced together, shoulder guards, and a helmet with golden horns; a sword at the belt */
 function armor(k: Kit, plates: Col, lace: Col) {
@@ -127,6 +127,24 @@ const drawn = {
     k.add(slice(0.32, 0.36, 1, 1.12), '#d9c39a');
     k.tube(POLE, '#d9c39a', at(0.09, 0.33, 0.27), at(0.1, 0.13, 0.26), 0.022);
     hood(k, '#5d4029');
+  },
+  /** at the stone circle: a white robe with its hood up, a wreath of oak leaves, a long beard and a staff */
+  druid(k: Kit) {
+    const [wool, dark, oak] = ['#f2eee2', '#dcd5c3', '#8a6a4a'];
+    coat(k, wool, 0, NECK, 1.08);
+    band(k, GOLDEN, 0.02, 0.05, 1.12);
+    band(k, GOLDEN, 0.325, 0.36, 1.12);
+    front(k, GOLDEN, 0.06, 0.33, 0.07, 1.12, -0.12);
+    sleeves(k, dark, '#d9b48a');
+    k.add(slice(0.47, 0.58, 2, 1.17), dark);
+    hood(k, wool);
+    onHead(k, () => {
+      for (let i = 0; i < 11; i++) k.add(ROCK, i % 2 ? '#5f8a3c' : '#7da04a', { x: Math.sin((i / 11) * Math.PI * 2) * 0.262, y: 0.02 + (i % 3) * 0.012, z: Math.cos((i / 11) * Math.PI * 2) * 0.262, ry: i, sx: 0.12, sy: 0.075, sz: 0.09 });
+    });
+    front(k, '#eae6dd', 0.36, 0.645, 0.34, 1.15);
+    front(k, '#eae6dd', 0.53, 0.65, 0.7, 1.13);
+    staff(k, oak, 1.0);
+    k.add(new THREE.TorusGeometry(0.075, 0.016, 5, 12, Math.PI * 1.6), oak, { x: -0.33, y: 1.07, z: 0.12, ry: 0.5 });
   },
   lumberjack(k: Kit) {
     // a checked shirt, braces, a beard, and an axe over the shoulder

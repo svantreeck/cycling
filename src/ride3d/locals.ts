@@ -1,4 +1,11 @@
 /** Who is about at each landmark: the priest at the church door, a lumberjack at the sawmill, and those who live or call there. */
+import { MUSHERS } from './country/dogs';
+import { STAND_FOLK } from './country/farmStand';
+import { HARVEST_FOLK } from './country/harvest';
+import { BARN_FOLK } from './country/roundBarn';
+import { SCHOOL_FOLK } from './country/school';
+import { VIEW_FOLK } from './country/viewpoint';
+import { TOWER_FOLK } from './country/waterTower';
 import type { LandmarkKind } from './landmarkPlan';
 import type { Outfit } from './outfits';
 
@@ -50,6 +57,13 @@ export const LOCALS: Partial<Record<LandmarkKind, Local[]>> = {
     { x: 14.6, z: 13.6, to: [4.6, 15.4], wears: 'picker', shirt: '#8f9d57' },
     { x: -7.9, z: 16.6, ry: 0.3, does: 'jump', size: KID },
   ],
+  watertower: TOWER_FOLK,
+  roundbarn: BARN_FOLK,
+  farmstand: STAND_FOLK,
+  harvester: HARVEST_FOLK,
+  schoolhouse: SCHOOL_FOLK,
+  viewpoint: VIEW_FOLK,
+  sleddogs: MUSHERS,
   windmill: [{ x: 2.3, z: 4.6, ry: 0.2, does: 'cheer', wears: 'baker', shirt: '#e4dccb' }],
   village: [
     { x: 1.8, z: 2.6, ry: 0.1, does: 'cheer', wears: 'priest', shirt: '#24232b' },
@@ -117,10 +131,6 @@ export const LOCALS: Partial<Record<LandmarkKind, Local[]>> = {
     { x: -1.4, z: 6.1, ry: 0.1, size: KID },
     { x: 2.6, z: 3.4, ry: 1.5, does: 'cheer' },
     { x: 2.7, z: 1.9, ry: 1.7, does: 'jump', size: KID },
-  ],
-  stones: [
-    { x: 1.8, z: 10.2, ry: BACK - 0.3, wears: 'hiker', shirt: '#e87aa4' },
-    { x: 2.9, z: 10.6, ry: BACK + 0.5, size: KID },
   ],
   sheep: [{ x: 3, z: 25.4, does: 'cheer', wears: 'shepherd', shirt: '#d9cba8' }],
   cows: [{ x: 4, z: 20.6, does: 'cheer', wears: 'farmer', shirt: '#e8c23a' }],

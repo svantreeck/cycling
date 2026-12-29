@@ -1,8 +1,8 @@
 /**
  * Points of interest along a route: farms, windmills, villages, ponds, wind turbines, a grain elevator, a snowmobile shop,
- * standing stones, fire lookouts, cabins, fields of sheep, cows, horses, flowers, fruit trees and vines, deer, cafés,
- * chapels, a ruined abbey, observatories, campsites and sawmills (placed by landmarkPlan.ts), plus things that follow the
- * road (poplar avenues, lanterns up the climbs, crowds and bunting at the start line and summits) and hot-air balloons
+ * fire lookouts, cabins, fields of sheep, cows, horses, flowers, fruit trees and vines, deer, cafés, chapels, a ruined
+ * abbey, observatories, campsites, sawmills and the places in country/ (placed by landmarkPlan.ts), plus things that follow
+ * the road (poplar avenues, lanterns up the climbs, crowds and bunting at the start line and summits) and hot-air balloons
  * in the sky.
  *
  * Everything is built from primitives at load time, like the rest of the world. Each landmark's static parts are
@@ -16,7 +16,16 @@ import { onPath, type Door, type DoorPath, type Paving } from './pathPlan';
 import { lapPos, routeAt, segmentsOf, type Route, type LandId } from '../game/routes';
 import { cow, deer, horse, sheep, type Beast, type SheepPose } from './animals';
 import { cafeTable, camperVan, chalkboard, domeTent, lampLine, picnicTable, ridgeTent, woodpile } from './camp';
-import { clad, cladRound, lit } from './coverings';
+import { clad, cladRound, lit, type Covering } from './coverings';
+import { CABIN, dogCamp } from './country/dogs';
+import { farmStand, STAND_WORN } from './country/farmStand';
+import { harvest, HARVEST_WORN } from './country/harvest';
+import { BARN_WORN, roundBarn } from './country/roundBarn';
+import { school, SCHOOL, SCHOOL_WORN } from './country/school';
+import { painted } from './country/sheets';
+import { viewpoint, VIEW_WORN } from './country/viewpoint';
+import { TOWER_WORN, waterTower } from './country/waterTower';
+import type { Yard } from './country/yard';
 import { elevator, YARD, YARD_WORN } from './elevator';
 import { boughs, downhill } from './foliage';
 import { FRUITS, lavender, orchard, sunflowers, tulips, vines } from './fields';
@@ -24,6 +33,7 @@ import { frontDoor, house, type HouseSpec } from './houses';
 import { BLOB, BOX, CONE4, CONE8, cyl, CYL12, CYL8, DOME, Kit, LEAFY, pick, rng, ROCK, shade, SLAB, type Col } from './kit';
 import { crowdZones, planBalloons, sceneryOf, type Placed, avenueSpots, POPLAR_R } from './landmarkPlan';
 import { lively } from './effects';
+import { nearOnly } from './far';
 import { LOOK } from './looks';
 import type { Steps } from './steps';
 import { fineShadow } from './sunShadow';
@@ -34,7 +44,7 @@ import { gatesFor } from './signs';
 import { asLight, FIRE } from './lights';
 import { gridHeightAt, smooth, type Terrain, type TerrainGrid } from './terrain';
 import type { Reflections } from './reflections';
-import { boulder, monolith, hewn } from './rocks';
+import { boulder, hewn } from './rocks';
 import { lakeSurface, waterMaterial } from './water';
 import { awning, belfry, BLOOMS, clock, door, onWall, pane, portal, rose } from './openings';
 import { RUN_L } from './roadsidePlan';
@@ -53,6 +63,7 @@ import { GARDEN, GATE_HALF, hasLanes, homesOf, LAMPS, WELL } from './village';
 import { TALL_M, Weebles } from './weeble';
 import { WIDE } from './egg';
 import { moves } from './scenery';
+import { eitherSide } from './shaders';
 import { slopeOn } from './slopes';
 import { wornEarth, wornShape } from './worn';
 
@@ -159,6 +170,14 @@ function scatter(rand: () => number, n: number, hx: number, hz: number, gap: num
   return out;
 }
 
+/** Ground without grass, in a landmark's own measures: round spots, and ways from one to another, so wide to each side. */
+interface Bare {
+  rounds: readonly (readonly [x: number, z: number, r: number])[];
+  ways: readonly (readonly [x0: number, z0: number, x1: number, z1: number, half: number])[];
+  /** of what color, if it isn't the land's earth */
+  color?: string;
+}
+
 export interface LandmarkOpts {
   /** paths dug through the snow */
   paths?: DoorPath[];
@@ -213,7 +232,16 @@ export class Landmarks {
       turbine: (k, g, p, r, grp) => this.turbine(k, g, p, r, grp),
       elevator: (k, g, p, r, grp) => this.elevator(k, g, p, r, grp),
       snowmobiles: (k, g, p, r, grp) => this.snowmobiles(k, g, p, r, grp),
-      stones: (k, _g, p, r) => this.stones(k, p, r),
+      watertower: (...at) => this.country(...at, waterTower, TOWER_WORN),
+      roundbarn: (...at) => this.country(...at, roundBarn, BARN_WORN),
+      farmstand: (...at) => this.country(...at, farmStand, STAND_WORN),
+      harvester: (...at) => this.country(...at, harvest, HARVEST_WORN),
+      schoolhouse: (...at) => this.country(...at, school, SCHOOL_WORN),
+      viewpoint: (...at) => this.country(...at, viewpoint, VIEW_WORN),
+      sleddogs: (k, g, p, r, grp) => {
+        this.country(k, g, p, r, grp, dogCamp);
+        this.house(k, g, p, CABIN.x, CABIN.z, { ...CABIN, h: 3, kind: 'cabin', wall: '#8a6040', roof: this.look.roofs[0], roofH: 2.8, accent: '#8a2f26', chimney: true, smoke: true });
+      },
       boulders: (k, _g, p, r) => this.boulders(k, p, r),
       lookout: (k, g, p) => this.lookout(k, g, p),
       cabins: (k, g, p, r, grp) => this.cabins(k, g, p, r, grp),
@@ -236,6 +264,7 @@ export class Landmarks {
       faire: () => {},
       castle: () => {},
       paddock: () => {},
+      henge: () => {},
     };
     for (const p of o.plan) {
       const grp = new THREE.Group();
@@ -752,44 +781,6 @@ export class Landmarks {
     }
   }
 
-  private stones(k: Kit, p: Placed, rand: () => number) {
-    const R = 8.5;
-    const n = 12;
-    // three trilithons: pairs of matching uprights with a lintel across them
-    const pairs = [0, 4, 8];
-    const tops: number[] = [];
-    for (let i = 0; i < n; i++) {
-      const a = (i / n) * Math.PI * 2;
-      const x = Math.cos(a) * R;
-      const z = Math.sin(a) * R;
-      const y = this.ground(p, x, z);
-      const col = rand() < 0.3 ? '#8f9280' : rand() < 0.5 ? '#a8a299' : '#98928a';
-      const paired = pairs.includes(i) || pairs.includes(i - 1);
-      const h = paired ? 3.8 : 2.4 + rand() * 1.4;
-      tops.push(y + h - 0.5);
-      if (i === 6) {
-        // a fallen one
-        monolith(k, col, [3.2, 0.95, 1.4], { x: x * 1.15, y: y - 0.2, z: z * 1.15, ry: -a + 0.4 }, { taper: 0.08, moss: 0.3 });
-        continue;
-      }
-      const lean = paired ? 0 : 0.12;
-      monolith(k, col, [1.65, h, 1.05], { x, y: y - 0.5, z, ry: -a + Math.PI / 2, rx: (rand() - 0.5) * lean, rz: (rand() - 0.5) * lean }, { taper: paired ? 0.1 : 0.24 });
-    }
-    const chord = 2 * R * Math.sin(Math.PI / n);
-    for (const i of pairs) {
-      const am = ((i + 0.5) / n) * Math.PI * 2;
-      const rr = R * Math.cos(Math.PI / n);
-      monolith(k, '#98928a', [chord + 1.6, 0.85, 1.15], { x: Math.cos(am) * rr, y: Math.min(tops[i], tops[i + 1]) - 0.1, z: Math.sin(am) * rr, ry: -am + Math.PI / 2 }, { taper: 0.05, moss: 0.2 });
-    }
-    monolith(k, '#98928a', [2.8, 0.95, 1.5], { y: this.ground(p, 0, 0) - 0.3, ry: 0.4 }, { taper: 0.06, moss: 0.25 });
-    // smaller ones half lost in the grass, in a wider ring
-    for (let i = 0; i < 9; i++) {
-      const [a, r] = [(i / 9) * Math.PI * 2 + 0.3, R + 3.2 + ((i * 7) % 5) * 0.3];
-      const [x, z, s] = [Math.cos(a) * r, Math.sin(a) * r, 0.7 + ((i * 3) % 4) * 0.2];
-      boulder(k, '#98928a', { x, y: this.ground(p, x, z) + s * 0.1, z, ry: i, sx: s * 1.3, sy: s, sz: s }, 0.25);
-    }
-  }
-
   private lookout(k: Kit, g: Kit, p: Placed) {
     const wood = this.look.wood;
     const y = this.ground(p, 0, 0);
@@ -879,26 +870,80 @@ export class Landmarks {
     this.bare(p, { rounds: [[x, z, r]], ways: to.map(([lx, lz, half]) => [x, z, lx, lz, half]) }, [x, z, 1.9]);
   }
 
-  /** Earth without grass, in the landmark's own measures: round spots, and ways from one to another, so wide to each side. And round a fire, if there's one. */
-  private bare(p: Placed, { rounds, ways }: { rounds: readonly (readonly [x: number, z: number, r: number])[]; ways: readonly (readonly [x0: number, z0: number, x1: number, z1: number, half: number])[] }, fire?: [x: number, z: number, r: number]) {
+  /** Earth without grass, and round a fire, if there's one. */
+  private bare(p: Placed, { rounds, ways, color = LOOK[this.o.route.land][this.o.dusk ? 'dusk' : 'day'].earth }: Bare, fire?: [x: number, z: number, r: number]) {
     const S = SCALE[p.kind];
     const [c, s] = [Math.cos(p.rot), Math.sin(p.rot)];
     const spot = (lx: number, lz: number) => ({ x: p.x + (lx * c + lz * s) * S, z: p.z + (lz * c - lx * s) * S });
     const disc = ([x, z, r]: readonly [number, number, number]) => ({ ...spot(x, z), r: r * S });
     const worn = { rounds: rounds.map(disc), ways: ways.map(([x0, z0, x1, z1, half]) => ({ from: spot(x0, z0), to: spot(x1, z1), half: half * S })), fire: fire && disc(fire) };
-    const mesh = new THREE.Mesh(wornShape(worn, (px, pz) => gridHeightAt(this.o.grid, px, pz), (this.slope ??= slopeOn(this.o.grid))), (this.earth ??= wornEarth(LOOK[this.o.route.land][this.o.dusk ? 'dusk' : 'day'].earth)));
+    const mesh = new THREE.Mesh(wornShape(worn, (px, pz) => gridHeightAt(this.o.grid, px, pz), (this.slope ??= slopeOn(this.o.grid))), this.earth.get(color) ?? wornEarth(color));
+    this.earth.set(color, mesh.material);
     mesh.receiveShadow = !this.o.low;
     // before anything else that's seen through, such as smoke and pools of light
     mesh.renderOrder = -2;
     this.group.add(mesh);
   }
   private slope?: ReturnType<typeof slopeOn>;
-  private earth?: THREE.Material;
+  private earth = new Map<string, THREE.Material>();
+
+  /** One of the places in country/, with its ground worn bare here and there. */
+  private country(k: Kit, g: Kit, p: Placed, rand: () => number, grp: THREE.Group, draw: (o: Yard) => number | void, worn?: Bare) {
+    const { dusk, low } = this.o;
+    const [art, dry, rounds] = [new Kit(), k.snowy ? new Kit() : k, new Map<Covering, Kit>()];
+    const floor = draw({
+      ...this.site(k, g, p, rand),
+      dusk,
+      dry,
+      art,
+      round(of) {
+        if (!rounds.has(of)) rounds.set(of, new Kit());
+        return rounds.get(of)!;
+      },
+      turns: (one, x, y, z, ry, speed) => {
+        const m = one.build(this.moving)!;
+        m.castShadow = !low;
+        m.position.set(x, y, z);
+        m.rotation.y = ry;
+        grp.add(m);
+        this.spinners.push({ obj: moves(m), speed });
+      },
+      plants: (one, at) => {
+        if (low) return;
+        const m = new THREE.InstancedMesh(one, (this.leaves ??= eitherSide(new THREE.MeshLambertMaterial({ vertexColors: true }))), at.length);
+        at.forEach((to, i) => m.setMatrixAt(i, to));
+        m.receiveShadow = true;
+        grp.add(nearOnly(m));
+      },
+    });
+    if (typeof floor === 'number') this.floors.set(p, floor);
+    if (dry !== k) this.addKits(grp, dry);
+    for (const [of, kit] of rounds) {
+      const m = kit.build(this.smooth(of))!;
+      m.castShadow = !low;
+      grp.add(m);
+    }
+    const signs = art.build((this.sheet ??= painted(this.o.route.land === 'emberwood' ? 'emberwood' : 'rolling', dusk)));
+    if (signs) {
+      signs.castShadow = false;
+      grp.add(signs);
+    }
+    if (worn) this.bare(p, worn);
+  }
+  private sheet?: THREE.Material;
+  private leaves?: THREE.Material;
+  private smoothed = new Map<Covering, THREE.Material>();
+  /** a covering for what's round */
+  private smooth(of: Covering) {
+    const mat = this.smoothed.get(of) ?? cladRound(of);
+    this.smoothed.set(of, mat);
+    return mat;
+  }
 
   /** a grain elevator with its office, on a yard where trucks turn */
   private elevator(k: Kit, g: Kit, p: Placed, rand: () => number, grp: THREE.Group) {
     const { concrete, steel, art } = elevator(this.site(k, g, p, rand), this.o.dusk);
-    for (const m of [concrete.build(cladRound('plaster'))!, steel.build(cladRound('metal'))!]) {
+    for (const m of [concrete.build(this.smooth('plaster'))!, steel.build(this.smooth('metal'))!]) {
       m.castShadow = !this.o.low;
       grp.add(m);
     }
@@ -1691,7 +1736,13 @@ export const SCALE: Record<Placed['kind'], number> = {
   turbine: 1,
   elevator: 1,
   snowmobiles: 1.25,
-  stones: 1.3,
+  watertower: 1,
+  roundbarn: 1,
+  farmstand: 1,
+  harvester: 1,
+  schoolhouse: 1,
+  viewpoint: 1,
+  sleddogs: 1,
   boulders: 1,
   lookout: 1.3,
   cabins: 1.3,
@@ -1713,11 +1764,12 @@ export const SCALE: Record<Placed['kind'], number> = {
   faire: 1,
   castle: 1,
   paddock: 1,
+  henge: 1,
 };
 /** the airfield's, for the terminal's door, from the middle of its ground */
 const [FIELD_X, FIELD_Z] = [(FIELD.from + FIELD.to) / 2 - TERMINAL.a, (FIELD.near + FIELD.far) / 2 - TERMINAL.l];
 /** a spot in front of each kind's door or gate, in its own measures, which way it faces there, and the path from it to the road */
-const DOORS: Partial<Record<Placed['kind'], { at: [x: number, z: number, ry?: number]; paving: Paving; round?: number; on?: number }>> = {
+const DOORS: Partial<Record<Placed['kind'], { at: [x: number, z: number, ry?: number]; paving: Paving; round?: number; on?: number; open?: Door['open'] }>> = {
   observatory: { at: [0, 4.9], paving: 'flags' },
   chapel: { at: [0, 4], paving: 'flags' },
   snowmobiles: { at: SHOP_DOOR, paving: 'flags' },
@@ -1735,6 +1787,13 @@ const DOORS: Partial<Record<Placed['kind'], { at: [x: number, z: number, ry?: nu
   lookout: { at: [0, 4], paving: 'steps' },
   airfield: { at: [FIELD_X, FIELD_Z + 1.4], paving: 'brick' },
   elevator: { at: [YARD.x, YARD.z], paving: 'track' },
+  // the road is to the left of most of these, and to the right of the farm stand
+  watertower: { at: [-5.4, 9.8, -Math.PI / 2], paving: 'track' },
+  roundbarn: { at: [3.4, 9.2, -0.6], paving: 'track' },
+  farmstand: { at: [8.4, 4.2, 1.45], paving: 'track' },
+  schoolhouse: { at: [SCHOOL.x, SCHOOL.z + 4.8], paving: 'flags' },
+  viewpoint: { at: [-7, 8.2, -1.1], paving: 'steps', open: [true, true] },
+  sleddogs: { at: [-9.2, 0.6, -Math.PI / 2], paving: 'steps', open: [true, true] },
   faire: { at: [ARCH.a - 3 - (MEADOW.from + MEADOW.to) / 2, (MEADOW.near + MEADOW.far) / 2 - ARCH.l, -Math.PI / 2], paving: 'lane' },
 };
 /** Just outside a landmark's door, and the way out from it. */
@@ -1744,7 +1803,7 @@ export function doorOf({ kind, x, z, rot }: Placed): Door | null {
   const S = SCALE[kind];
   const [lx, lz, ry = 0] = [door.at[0] * S, door.at[1] * S, door.at[2]];
   const [c, s] = [Math.cos(rot), Math.sin(rot)];
-  return { x: x + lx * c + lz * s, z: z - lx * s + lz * c, dx: Math.sin(rot + ry), dz: Math.cos(rot + ry), paving: door.paving, round: door.round && door.round * S, on: door.on && door.on * S };
+  return { x: x + lx * c + lz * s, z: z - lx * s + lz * c, dx: Math.sin(rot + ry), dz: Math.cos(rot + ry), paving: door.paving, round: door.round && door.round * S, on: door.on && door.on * S, open: door.open };
 }
 /** a blade of reed, flat and pointed, and a lily pad with the notch it has */
 const REED = new THREE.ConeGeometry(0.5, 1, 3).translate(0, 0.5, 0);

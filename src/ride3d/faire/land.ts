@@ -82,7 +82,6 @@ export class Faire extends Lot {
     return h + (this.top - h) * (1 - smooth(this.offCrag(a, l) / over));
   }
 
-  /** Is the ground to be drawn finer there? */
   isFine(x: number, z: number, margin: number) {
     const { a, l } = this.on(x, z);
     return this.offCrag(a, l) < FINE_M + margin;
