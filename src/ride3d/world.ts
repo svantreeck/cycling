@@ -43,6 +43,7 @@ import { ROAD_UP_M } from './roadSurface';
 import { ShadowTurns, Sun, SunShadow, tellSharp } from './sunShadow';
 import { slim } from './slim';
 import { ChangingSky, Sky, skyDir } from './sky';
+import { Handover, type Backend } from './handover';
 import { Haze } from './haze';
 import { Hidden } from './hidden';
 import { Scenery } from './scenery';
@@ -190,6 +191,7 @@ export class World {
   readonly pulse = new Pulse();
   readonly hidden = new Hidden(this.scenery.blocks, (same, movedM) => this.pulse.answered(same, movedM));
   private later?: Later;
+  private handover?: Handover;
   private warmUp = new WarmUp();
   /** has one of each kind of thing still to come been put up to be drawn ahead of time (scenery.ts)? */
   private paints = 0;
@@ -255,6 +257,7 @@ export class World {
       void card.lost.then(() => takeBack(card));
     }
     this.later = new Later(renderer);
+    if (card) this.handover = new Handover(renderer.backend as unknown as Backend);
     // If a browser can't do one of the shaders, only what it's on should be missing. three.js leaves that out once it
     // knows, but by then it's been recorded, and one bad thing in there leaves the whole picture black
     let tries = 20;
@@ -264,6 +267,8 @@ export class World {
       // three.js's types say it's a text
       const { type, message } = e as unknown as { type: string; message: string };
       this.pulse.complained(`${type}: ${message}`, performance.now());
+      // one bad picture would take the whole frame with it
+      if (this.handover) this.handover.on = false;
       if (tries-- > 0) this.scenery.again();
     };
     // three.js would do it when it first draws, but the picture in the water is worked out before then
@@ -573,6 +578,7 @@ export class World {
   }
 
   frame(dt: number, s: FrameState) {
+    this.handover?.begin();
     // the last one may have broken off halfway through some other picture
     this.renderer.setRenderTarget(null);
     this.renderer.autoClear = true;
@@ -671,6 +677,7 @@ export class World {
     if (this.effects) this.effects.draw(this.scene, this.camera, dt, riderPos);
     else this.renderer.render(this.scene, this.camera);
     if (this.later) this.later.on = true;
+    this.handover?.end();
     this.pulse.drew();
   }
 

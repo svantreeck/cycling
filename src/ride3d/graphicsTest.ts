@@ -75,6 +75,7 @@ interface Inside {
   sky: Drawn & { shadow?: Drawn };
   riderShadow: Drawn;
   shadowTurns: { next(): boolean };
+  handover?: { on: boolean };
   forest: Forest;
   crowd: { group: { visible: boolean } };
   places: { place: { meadow?: { group: { visible: boolean } } } }[];
@@ -215,6 +216,13 @@ async function run() {
       scenery.again();
     };
   };
+  /** Hand over every picture by itself, as three.js does. */
+  const oneByOne = () => {
+    const { handover } = w;
+    if (!handover) return () => {};
+    handover.on = false;
+    return () => void (handover.on = true);
+  };
   const TREE_PARTS: [string, () => () => void][] = [
     ['all the trees', () => hide([w.forest.group])],
     ['leaving out hidden trees', allTrees],
@@ -229,6 +237,7 @@ async function run() {
     ['those nearer than that', () => onSide(false)],
     // less than nothing if it's worth it
     ['drawing far squares as one', inPieces],
+    ['handing over a frame in one go', oneByOne],
     ['all but one triangle of each thing', slivers],
     ['buildings and land in the water', () => unseen('mirror')],
     ['shadows', noShadows],
