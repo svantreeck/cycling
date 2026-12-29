@@ -60,20 +60,28 @@ export function bikeGeometry(frame: Gear['frame']) {
   const seatAt = (y: number) => bb.clone().lerp(post, (y - bb.y) / (post.y - bb.y));
   /** the line the fork turns about */
   const headAt = (y: number) => v(0, y, g.front - g.rake - (y - AXLE_Y) / Math.tan(THREE.MathUtils.degToRad(g.head)));
+  const rear = v(0, AXLE_Y, g.rear);
+  const front = v(0, AXLE_Y, g.front);
+  const headLow = headAt(g.low);
+  const stay = seatAt(g.stay);
   return {
     bb,
-    rear: v(0, AXLE_Y, g.rear),
-    front: v(0, AXLE_Y, g.front),
+    rear,
+    front,
     post,
     saddleY,
     forward: g.forward,
     hips: v(0, g.hip, -0.2 + g.forward),
     shoulder: v(0, ...g.shoulder),
     seat: seatAt(g.seat),
-    stay: seatAt(g.stay),
     headAt,
     headTop: headAt(g.top),
-    headLow: headAt(g.low),
+    headLow,
+    /** what runs either side of the wheels, down to the axles (`x` is 1 on the left, -1 on the right): the fork's legs… */
+    fork: (x: number) => [headAt(headLow.y - 0.008).setX(x * 0.042), headAt(0.56).add(v(x * 0.052, 0, 0.004)), front.clone().setX(x * 0.056)],
+    /** …and the stays */
+    chainstay: (x: number) => [v(x * 0.032, bb.y + 0.002, -0.06), rear.clone().setX(x * 0.06)],
+    seatstay: (x: number) => [v(x * 0.02, stay.y, stay.z + 0.005), rear.clone().setX(x * 0.06)],
     /** where the down tube meets the head tube */
     downTop: headAt(g.low + 0.025),
     bars: v(0, ...g.bars),

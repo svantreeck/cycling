@@ -7,6 +7,7 @@
 import * as THREE from 'three/webgpu';
 import { GLOWS, type Gear, type Look, type Self } from '../game/look';
 import { bikeGeometry, CRANK_R, RAISE_M, TIRE_R, type BikeGeometry } from './bikeGeometry';
+import { BRAKES, buildBrakes, rotor, rotorR } from './brakes';
 import { DRESS, drift, framePaint, jerseyCloth, lightDisc, oilSlick, projectFrame, shiny, skyCloth, tapeOf, type Cloth } from './finishes';
 import { headShape } from './head';
 import { asLight } from './lights';
@@ -147,7 +148,7 @@ export class RiderModel {
   /** the glow runs through these hues: the middle, and how far either side */
   private hues?: [number, number];
   private time = 0;
-private bike: BikeGeometry;
+  private bike: BikeGeometry;
 
   /** `plain` leaves out the glow, wings, sparkles and trail (for the ghost and the pacer) */
   constructor(chosen: Look, plain = false) {
@@ -345,6 +346,7 @@ private bike: BikeGeometry;
     }
     // the sprockets, on the right
     if (end === 'rear') for (let i = 0; i < 4; i++) b.tube(m.metal, v(-0.036 - i * 0.005, 0, 0), v(-0.039 - i * 0.005, 0, 0), 0.052 - i * 0.008, { seg: 14 });
+    if (BRAKES[frame] === 'disc') rotor(b, rotorR(end, frame), m);
     const w = new THREE.Group();
     b.build(w);
     w.position.copy(this.bike[end]);
@@ -354,7 +356,7 @@ private bike: BikeGeometry;
 
   private buildBike(m: { shape: Gear['frame'] } & Record<'frame' | 'black' | 'metal' | 'white' | 'light' | 'kit' | 'chain' | 'tape' | 'ring', THREE.Material>) {
     const { shape, frame, black, metal, chain } = m;
-    const { bb, rear, front, post, saddleY, forward, seat, stay, headAt, headTop, headLow, downTop, bars } = this.bike;
+    const { bb, rear, front, post, saddleY, forward, seat, headAt, headTop, headLow, downTop, bars } = this.bike;
     const track = shape === 'track';
     const steel = shape === 'steel';
     const tt = shape === 'tt' || track;
@@ -389,9 +391,9 @@ private bike: BikeGeometry;
     b.tube(frame, headLow.clone().add(v(-0.045, -0.012, 0.004)), headLow.clone().add(v(0.045, -0.012, 0.004)), 0.017);
     for (const x of [-1, 1]) {
       // the stays and the fork run either side of the wheels
-      b.tube(frame, v(x * 0.032, bb.y + 0.002, -0.06), v(x * 0.06, rear.y, rear.z), 0.012 * thin, { end: 0.009 * thin, aero: blade ? 1.6 : 1 });
-      b.tube(frame, v(x * 0.02, stay.y, stay.z + 0.005), v(x * 0.06, rear.y, rear.z), 0.01 * thin, { end: 0.008 * thin, aero: blade ? 1.6 : 1 });
-      const fork = [headAt(headLow.y - 0.008).setX(x * 0.042), headAt(0.56).add(v(x * 0.052, 0, 0.004)), front.clone().setX(x * 0.056)];
+      const [chainstay, seatstay, fork] = [this.bike.chainstay(x), this.bike.seatstay(x), this.bike.fork(x)];
+      b.tube(frame, chainstay[0], chainstay[1], 0.012 * thin, { end: 0.009 * thin, aero: blade ? 1.6 : 1 });
+      b.tube(frame, seatstay[0], seatstay[1], 0.01 * thin, { end: 0.008 * thin, aero: blade ? 1.6 : 1 });
       if (blade) {
         // a deep blade, tapering toward the axle
         const steps = [0, 0.15, 0.4, 0.65, 0.85, 1];
@@ -411,14 +413,12 @@ private bike: BikeGeometry;
       ),
     );
     b.box(m.light, v(0, saddleY - 0.06, -0.25 + forward), 0.032, 0.046, 0.02, 0.25);
-    // brakes, which a track bike does without
-    if (!track) b.box(metal, headAt(headLow.y - 0.01).add(v(0, 0, 0.026)), 0.07, 0.034, 0.022, -0.2);
-    if (!track) b.box(metal, stay.clone().lerp(rear, blade ? 0.06 : 0.125), 0.06, 0.028, 0.022, 0.5);
 
     // the TT bike's bars are lower and farther forward
     const stemEnd = tt ? v(0, 0.838, 0.475).add(bars) : v(0, 0.9, 0.455).add(bars);
     const cap = headAt(headTop.y + 0.035);
     const chrome = steel ? shiny('#dfe6ee', 'metal', 0.92) : black;
+    buildBrakes(b, shape, this.bike, blade, { frame, black, metal, chrome });
     b.tube(chrome, headTop, cap, steel ? 0.014 : 0.021, { seg: 10 });
     b.tube(chrome, cap.clone().add(v(0, -0.01, 0)), stemEnd, steel ? 0.012 : 0.016);
     if (steel) {
@@ -433,8 +433,10 @@ private bike: BikeGeometry;
       lug(bb, seat, 0.075, 0.021);
       for (const [a, z] of [[headLow, headTop], [headTop, headLow]]) lug(a, z, 0.02, 0.032);
       for (const x of [-1, 1]) {
-        lug(front.clone().setX(x * 0.056), headAt(0.56).add(v(x * 0.052, 0, 0.004)), 0.11, 0.0135);
-        lug(v(x * 0.06, rear.y, rear.z), v(x * 0.032, bb.y + 0.002, -0.06), 0.1, 0.0105);
+        const [, knee, tip] = this.bike.fork(x);
+        lug(tip, knee, 0.11, 0.0135);
+        const [from, end] = this.bike.chainstay(x);
+        lug(end, from, 0.1, 0.0105);
       }
     }
     if (tt) {
@@ -444,6 +446,10 @@ private bike: BikeGeometry;
         b.bend(m.tape, [v(x * 0.075, 0.853, 0.455), v(x * 0.06, 0.853, 0.67), v(x * 0.052, 0.868, 0.77), v(x * 0.052, 0.903, 0.805)].map((p) => p.add(bars)), 0.011, 10);
         b.box(black, v(x * 0.095, 0.87, 0.505).add(bars), 0.075, 0.018, 0.1);
         b.tube(black, v(x * 0.09, 0.833, 0.485).add(bars), v(x * 0.09, 0.868, 0.495).add(bars), 0.012);
+        if (track) continue;
+        // small brake levers in the ends of the horns
+        b.tube(black, v(x * 0.2145, 0.823, 0.584).add(bars), v(x * 0.2165, 0.821, 0.612).add(bars), 0.0145, { end: 0.011 });
+        b.bend(metal, [v(x * 0.2162, 0.823, 0.606), v(x * 0.217, 0.812, 0.638), v(x * 0.216, 0.785, 0.664), v(x * 0.214, 0.758, 0.672)].map((p) => p.add(bars)), 0.0055, 6, 5);
       }
     } else {
       const drop = (x: number) => [v(x * 0.185, 0.9, 0.462), v(x * 0.205, 0.898, 0.51), v(x * 0.206, 0.88, 0.555), v(x * 0.207, 0.82, 0.565), v(x * 0.208, 0.775, 0.52), v(x * 0.21, 0.768, 0.45)].map((p) => p.add(bars));
