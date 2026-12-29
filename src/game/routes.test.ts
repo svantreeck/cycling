@@ -43,13 +43,16 @@ describe('routes', () => {
     const r = getRoute(id);
     const turn = (a: { x: number; z: number }, b: { x: number; z: number }) => (Math.abs(Math.atan2(a.x * b.z - a.z * b.x, a.x * b.x + a.z * b.z)) * 180) / Math.PI;
     let last = facingAt(r, -0.1);
+    // the most of each, and where
+    const [turning, facing] = [{ most: 0, d: 0 }, { most: 0, d: 0 }];
     for (let d = 0; d < r.lengthM; d += 0.1) {
       const now = facingAt(r, d);
       const { dx, dz } = routeAt(r, d);
-      expect(turn(last, now), `turning at ${d} m`).toBeLessThan(1);
-      expect(turn(now, { x: dx, z: dz }), `facing at ${d} m`).toBeLessThan(12);
+      for (const [of, by] of [[turning, turn(last, now)], [facing, turn(now, { x: dx, z: dz })]] as const) if (!(by <= of.most)) [of.most, of.d] = [by, d];
       last = now;
     }
+    expect(turning.most, `turning at ${turning.d} m`).toBeLessThan(1);
+    expect(facing.most, `facing at ${facing.d} m`).toBeLessThan(12);
   });
 
   it.each(ROUTE_IDS)('%s samples are evenly spaced along the road', (id) => {

@@ -38,10 +38,12 @@ it('has a small signpost on the verge before each of the world\'s junctions, wit
     expect(sign.arms[0].name).not.toBe(sign.arms[1].name);
     for (const id of ROAD_IDS) {
       const { route } = roads[id];
+      let nearest = Infinity;
       for (let d = 0; d < route.lengthM; d += 2.5) {
         const p = routeAt(route, d);
-        expect(Math.hypot(p.x - sign.x, p.z - sign.z), `${e.from} to ${e.to}, by ${id}`).toBeGreaterThan(4.5);
+        nearest = Math.min(nearest, Math.hypot(p.x - sign.x, p.z - sign.z));
       }
+      expect(nearest, `${e.from} to ${e.to}, by ${id}`).toBeGreaterThan(4.5);
     }
   }
 });

@@ -58,14 +58,14 @@ describe('the roads of the world', () => {
   });
 
   it('never has one road cross another near a junction either', () => {
-    const cut = (a: Route, b: Route, x: number, z: number) => {
-      const of = (r: Route) => {
-        const out: number[][] = [];
-        for (let i = 0; i + 1 < r.xs.length; i++) if (Math.hypot(r.xs[i] - x, r.zs[i] - z) < 340) out.push([r.xs[i], r.zs[i], r.xs[i + 1], r.zs[i + 1]]);
-        return out;
-      };
+    const near = (r: Route, x: number, z: number) => {
+      const out: number[][] = [];
+      for (let i = 0; i + 1 < r.xs.length; i++) if (Math.hypot(r.xs[i] - x, r.zs[i] - z) < 340) out.push([r.xs[i], r.zs[i], r.xs[i + 1], r.zs[i + 1]]);
+      return out;
+    };
+    const cut = (a: number[][], b: number[][], x: number, z: number) => {
       const side = (ax: number, az: number, bx: number, bz: number, px: number, pz: number) => (bx - ax) * (pz - az) - (bz - az) * (px - ax);
-      return of(a).some(([ax, az, bx, bz]) => of(b).some(([cx, cz, dx, dz]) => {
+      return a.some(([ax, az, bx, bz]) => b.some(([cx, cz, dx, dz]) => {
         // clear of the spot where they join, where they touch
         if (Math.hypot(ax - x, az - z) < 12) return false;
         const s = [side(ax, az, bx, bz, cx, cz), side(ax, az, bx, bz, dx, dz), side(cx, cz, dx, dz, ax, az), side(cx, cz, dx, dz, bx, bz)];
@@ -73,7 +73,10 @@ describe('the roads of the world', () => {
         return s.every((v) => Math.abs(v) > 0.02) && s[0] * s[1] < 0 && s[2] * s[3] < 0;
       }));
     };
-    for (const j of joins) for (const [i, a] of ROAD_IDS.entries()) for (const b of ROAD_IDS.slice(i + 1)) expect(cut(roads[a].route, roads[b].route, j.a.x, j.a.z), `${a} and ${b} at ${j.name}`).toBe(false);
+    for (const j of joins) {
+      const pieces = ROAD_IDS.map((id) => near(roads[id].route, j.a.x, j.a.z));
+      for (const [i, a] of ROAD_IDS.entries()) for (const [k, b] of ROAD_IDS.entries()) if (k > i) expect(cut(pieces[i], pieces[k], j.a.x, j.a.z), `${a} and ${b} at ${j.name}`).toBe(false);
+    }
   });
 
   it('has all of the routes in it, as long and as hilly as they are', () => {
