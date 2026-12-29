@@ -64,7 +64,8 @@ export interface LiveRide {
 }
 
 export type Celebration =
-  | { kind: 'levelUp'; levels: number[]; tiers: AvatarTier[] }
+  /** `cheaper`: they're not from riding, but from levels costing less XP than they did */
+  | { kind: 'levelUp'; levels: number[]; tiers: AvatarTier[]; cheaper?: true }
   | { kind: 'star'; stars: number }
   | { kind: 'earned'; ids: AchievementId[] }
   | { kind: 'promotion'; rank: number; block: number; oldFtp: number; newFtp: number; xp: number }
@@ -99,12 +100,19 @@ export const newRide = (routeId: RouteId, startedAt: number, start: StartId = 't
   quests: emptyQuests(),
 });
 
+/** Going up from one level to another, with the titles it brings. */
+export const levelUp = (from: number, to: number): Extract<Celebration, { kind: 'levelUp' }> => ({
+  kind: 'levelUp',
+  levels: Array.from({ length: to - from }, (_, i) => from + 1 + i),
+  tiers: tiersReached(from, to),
+});
+
 /** Give the rider XP. A new level, or a star past the top one, is something to celebrate. */
 export function gainXp(profile: Profile, xp: number): { profile: Profile; celebrations: Celebration[] } {
   if (xp <= 0) return { profile, celebrations: [] };
   const { state, levelsGained } = addXp(profile.levels, xp);
   const celebrations: Celebration[] = [];
-  if (levelsGained.length) celebrations.push({ kind: 'levelUp', levels: levelsGained, tiers: tiersReached(profile.levels.level, state.level) });
+  if (levelsGained.length) celebrations.push(levelUp(profile.levels.level, state.level));
   const { stars } = levelProgress(state);
   if (stars > levelProgress(profile.levels).stars) celebrations.push({ kind: 'star', stars });
   return { profile: { ...profile, levels: state }, celebrations };

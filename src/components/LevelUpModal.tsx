@@ -105,6 +105,11 @@ export function CelebrationModal() {
       <div className="modal levelup">
         <div className="levelup-burst">LEVEL UP!</div>
         <div className="levelup-num">{newLevel}</div>
+        {c.cheaper && (
+          <p className="muted">
+            Levels cost less XP now, so what you've earned so far takes you from level {fromLevel} to {newLevel}.
+          </p>
+        )}
         <Avatar look={lookOf(withNewGear(cosmetics, fromLevel, newLevel), newLevel)} idleSpin width={300} />
         {c.tiers.map((t) => (
           <div key={t.title} className="tier-unlock">

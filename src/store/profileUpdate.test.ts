@@ -1,5 +1,5 @@
 import { useGame } from './gameStore';
-import { defaultProfile } from './persistence';
+import { defaultProfile, migrate } from './persistence';
 
 describe('updateProfile and the FTP history', () => {
   beforeEach(() => useGame.setState({ profile: defaultProfile() }));
@@ -25,5 +25,37 @@ describe('updateProfile and the FTP history', () => {
     g().updateProfile({ ftp: 260 });
     g().guessFtp();
     expect(g().profile.ftp).toBe(260);
+  });
+});
+
+describe('levels gained when they got cheaper', () => {
+  const g = () => useGame.getState();
+  const old = { ...defaultProfile(), schemaVersion: 3, levels: { level: 13, xp: 1000, totalXp: 22_150 } };
+  const shown = [{ kind: 'levelUp', levels: [14, 15, 16, 17, 18, 19, 20], tiers: [{ title: 'Climber' }, { title: 'Sprinter' }], cheaper: true }];
+  beforeEach(() => useGame.setState({ profile: defaultProfile(), celebrations: [] }));
+
+  it('are celebrated once when the app opens', () => {
+    useGame.setState({ profile: migrate(old) });
+    g().awardPast();
+    g().awardPast();
+    expect(g().celebrations).toMatchObject(shown);
+    expect(g().profile).not.toHaveProperty('movedUpFrom');
+    expect(g().profile.levels.level).toBe(20);
+  });
+
+  it('are celebrated when an older file is imported, but not one saved since', () => {
+    g().importJson(JSON.stringify(old));
+    expect(g().celebrations).toMatchObject(shown);
+    const file = g().exportJson();
+    useGame.setState({ celebrations: [] });
+    g().importJson(file);
+    g().awardPast();
+    expect(g().celebrations).toEqual([]);
+  });
+
+  it('are nothing to celebrate for a new rider, or one who gained none', () => {
+    g().awardPast();
+    g().importJson(JSON.stringify({ ...old, levels: { level: 3, xp: 40, totalXp: 386 } }));
+    expect(g().celebrations).toEqual([]);
   });
 });

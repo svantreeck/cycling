@@ -131,6 +131,27 @@ describe('persistence', () => {
     });
   });
 
+  describe('profiles from before levels cost what they do now', () => {
+    const old = { ...defaultProfile(), schemaVersion: 3, levels: { level: 13, xp: 1000, totalXp: 22_150 } };
+
+    it('move up to the level their XP is worth, and remember where they were', () => {
+      expect(migrate(old)).toMatchObject({ levels: { level: 20, xp: 300, totalXp: 22_150 }, movedUpFrom: 13 });
+      expect(migrate({ ...old, levels: { level: 13, xp: 1000 } }).levels).toEqual({ level: 13, xp: 1000, totalXp: 0 });
+    });
+
+    it('do it only once', () => {
+      const p = migrate(old);
+      expect(migrate(JSON.parse(JSON.stringify(p)))).toEqual(p);
+      const now = { ...old, schemaVersion: defaultProfile().schemaVersion };
+      expect(migrate(now)).toEqual(now);
+    });
+
+    it('have nothing to remember when they stay where they are', () => {
+      expect(migrate({ ...old, levels: { level: 3, xp: 40, totalXp: 386 } })).not.toHaveProperty('movedUpFrom');
+      expect(newProfile()).not.toHaveProperty('movedUpFrom');
+    });
+  });
+
   it('rejects non-profile imports', () => {
     expect(() => importProfile('{"hello":1}')).toThrow();
   });

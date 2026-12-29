@@ -7,7 +7,7 @@ import { isStartId, startIn, type StartId, type Trip } from '../game/world/trip'
 import type { SegmentKind, SegmentRecords } from '../game/segments';
 import type { RideMetrics } from '../game/rideMetrics';
 import { emptyStats, type Stats } from '../game/stats';
-import { initialLevelState, type LevelState } from '../game/xp';
+import { initialLevelState, ontoThisCurve, type LevelState } from '../game/xp';
 import { cleanSettings, DEFAULT_SETTINGS, type Settings } from '../settings';
 import { unitsFor } from '../units';
 import { dropOldestTrack, TRACKS_KEY } from '../strava/track';
@@ -16,8 +16,9 @@ export const STORAGE_KEY = 'cyclingquest.profile';
 /**
  * 1 → 2: climbs and sprints, kept apart until then, became `segments` (in the profile and in each ride).
  * 2 → 3: `settings.picture` is only there if the rider picked it. Until then it was 'smooth77' for everyone who hadn't.
+ * 3 → 4: levels cost different amounts of XP (game/xp.ts), so riders move up to the level their lifetime XP is worth.
  */
-export const SCHEMA_VERSION = 3;
+export const SCHEMA_VERSION = 4;
 const MAX_RIDES = 200;
 
 export interface RideSummary {
@@ -74,6 +75,8 @@ export interface Profile {
   ftp: number;
   ftpHistory: { at: number; ftp: number }[];
   levels: LevelState;
+  /** the level before schema 4 moved them up, until they've been shown what that brought */
+  movedUpFrom?: number;
   completed: Record<string, ChallengeRecord>;
   rides: RideSummary[];
   /** everything ridden, for good (never trimmed, unlike `rides`) */
@@ -157,12 +160,15 @@ export function migrate(raw: unknown): Profile {
   const { climbs, sprints, lastRoute, ...p } = raw as OldProfile;
   const base = defaultProfile();
   const rides = (p.rides ?? []).map(withSegments);
-  const levels = { ...base.levels, ...(p.levels ?? {}) };
+  const { level, xp, totalXp } = { ...base.levels, ...(p.levels ?? {}) };
+  const saved: LevelState = { level, xp, totalXp };
+  const levels = (p.schemaVersion ?? 1) < 4 ? ontoThisCurve(saved) : saved;
   const settings = (p.schemaVersion ?? 1) < 3 && p.settings?.picture === 'smooth77' ? { ...p.settings, picture: undefined } : p.settings;
   return {
     ...base,
     ...p,
-    levels: { level: levels.level, xp: levels.xp, totalXp: levels.totalXp },
+    levels,
+    ...(levels.level > level && { movedUpFrom: level }),
     cosmetics: cleanCosmetics(p.cosmetics),
     settings: cleanSettings(settings),
     stats: { ...base.stats, ...(p.stats ?? {}) },

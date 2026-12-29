@@ -5,6 +5,7 @@ import { guessedFtp } from '../game/zones';
 import { deleteTime } from '../game/segments';
 import { loadTrack } from '../strava/track';
 import { exportProfile, importProfile, newProfile, readProfile, saveProfile, storageProtected, type Profile } from './persistence';
+import { levelUp, type Celebration } from './rideSession';
 import { errorMessage, type GetState, type SetState } from './slice';
 import type { GameState } from './gameStore';
 
@@ -31,7 +32,7 @@ export interface ProfileSlice {
   importJson(json: string): void;
   exportJson(): string;
   resetProfile(): void;
-  /** Celebrate what past rides achieved before there were achievements. */
+  /** Celebrate what past rides achieved before there were achievements, and levels gained when those got cheaper. */
   awardPast(): void;
   dismissStorageNotice(): void;
   /** Ask the browser not to clear our data by itself, once there are rides to lose. */
@@ -40,7 +41,7 @@ export interface ProfileSlice {
 
 /**
  * The one way to change the profile: save it, then show it, along with anything else that changes with it. Anything
- * the rider achieved by it is noted and celebrated.
+ * the rider achieved by it is noted and celebrated, and so are levels an older profile gained on being read.
  */
 export type ChangeProfile = (next: Profile, also?: Partial<GameState>) => boolean;
 
@@ -75,10 +76,13 @@ export function createProfileSlice(set: SetState, get: GetState) {
     lastSaveOk = ok;
     return ok;
   };
-  const change: ChangeProfile = (next, also) => {
+  const change: ChangeProfile = ({ movedUpFrom, ...next }, also) => {
     const { profile, earned } = award(next);
     const ok = save(profile);
-    set({ ...also, profile, ...(earned.length && { celebrations: [...(also?.celebrations ?? get().celebrations), { kind: 'earned', ids: earned }] }) });
+    const more: Celebration[] = [];
+    if (movedUpFrom != null) more.push({ ...levelUp(movedUpFrom, profile.levels.level), cheaper: true });
+    if (earned.length) more.push({ kind: 'earned', ids: earned });
+    set({ ...also, profile, ...(more.length && { celebrations: [...(also?.celebrations ?? get().celebrations), ...more] }) });
     return ok;
   };
   /** During a ride the profile changes every second, so it's saved only every so often. */
@@ -130,7 +134,7 @@ export function createProfileSlice(set: SetState, get: GetState) {
 
     awardPast: () => {
       const { profile } = get();
-      if (award(profile).earned.length) change(profile);
+      if (profile.movedUpFrom != null || award(profile).earned.length) change(profile);
     },
     dismissStorageNotice: () => set((s) => (s.saveFailed ? { saveFailed: false } : { unreadable: false })),
     protectStorage: async () => set({ storageSafe: await storageProtected(get().profile.rides.length > 0) }),

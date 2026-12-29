@@ -2,17 +2,19 @@ import { zoneFor } from './zones';
 
 /** The top level. XP earned after it counts toward stars. */
 export const MAX_LEVEL = 100;
-/** Each level costs more than the one before up to here, and the same from here on. */
-const FLAT_FROM = 20;
+/** Each level costs 100 XP more than the one before below STEEP_FROM, 300 more from there, and the same from FLAT_FROM on. */
+const STEEP_FROM = 20;
+const FLAT_FROM = 30;
 /** XP for each star past the top level: about ten levels' worth */
 export const STAR_XP = 50_000;
 
 /**
- * XP needed to go from `level` to `level + 1`. At about 4 hours of riding a week, level 20 takes some two to three
- * months, level 40 ten months, and level 100 about 2.4 years.
+ * XP needed to go from `level` to `level + 1`. At about 4 hours of riding a week (3,500 XP), level 20 takes some
+ * six weeks, level 40 seven months, and level 100 about 2.3 years.
  */
 export function xpToNext(level: number): number {
-  return Math.round(100 * Math.pow(Math.min(level, FLAT_FROM), 1.3));
+  const steep = Math.min(level, FLAT_FROM - 1) - (STEEP_FROM - 1);
+  return 150 + 100 * Math.min(level, STEEP_FROM - 1) + 300 * Math.max(0, steep);
 }
 
 /** Ride XP earned for `dtSec` seconds at `power` watts. ~10 XP/min in Z1, up to 30 XP/min in Z6+. */
@@ -58,4 +60,13 @@ export function addXp(s: LevelState, amount: number): AddXpResult {
     levelsGained.push(level);
   }
   return { state: { ...s, level, xp, totalXp: s.totalXp + Math.max(0, amount) }, levelsGained };
+}
+
+/**
+ * The level a rider has on this curve, coming from the one before it: what their lifetime XP is worth here, if that's
+ * higher than the level they have. Otherwise they keep theirs, and move on if their progress covers the next one.
+ */
+export function ontoThisCurve(s: LevelState): LevelState {
+  const worth = addXp(initialLevelState(), s.totalXp).state;
+  return worth.level > s.level ? worth : addXp(s, 0).state;
 }
