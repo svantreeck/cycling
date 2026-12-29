@@ -12,8 +12,11 @@ export const ROAD_UP_M = 0.05;
  * all of it has to be drawn a little nearer than it is, or it would flicker from afar: see `onTop`.
  */
 export const PAINT_M = { edge: 0.008, middle: 0.01, sprint: 0.014, ride: 0.02 };
-/** for a material that's painted on: it goes on top of what lies `layers` below it */
-export const onTop = (layers: number) => ({ polygonOffset: true, polygonOffsetFactor: -layers, polygonOffsetUnits: -2 * layers });
+/**
+ * For a material that's painted on: it goes on top of what lies `layers` below it. It's drawn nearer by a small part of what
+ * a pixel spans: for a road seen almost edge-on that's many meters, and by a whole pixel it showed through the trees before it.
+ */
+export const onTop = (layers: number) => ({ polygonOffset: true, polygonOffsetFactor: -0.05 * layers, polygonOffsetUnits: -4 * layers });
 
 /** pieces that would miss the middle of the road by more than this are in two halves, left and right (m) */
 const WARP_M = 0.003;

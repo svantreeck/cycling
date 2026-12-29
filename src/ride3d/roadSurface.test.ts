@@ -1,6 +1,6 @@
 import { routeAt } from '../game/routes';
 import { worldRoads } from '../game/world/roads';
-import { pointsAlong, warps } from './roadSurface';
+import { onTop, pointsAlong, warps } from './roadSurface';
 
 const { lake, valley } = worldRoads().roads;
 
@@ -31,4 +31,12 @@ it('is in two halves where it turns uphill, and nowhere on a flat or a straight 
   expect(pieces(5400, 5440)).toBeGreaterThan(8);
   expect(pieces(100, 500)).toBe(0);
   expect(pieces(0, 9990, valley.route)).toBe(0);
+});
+
+it('draws paint nearer by a small part of a pixel, or it would show through the trees between you and a road seen edge-on', () => {
+  const { polygonOffsetFactor, polygonOffsetUnits } = onTop(3);
+  expect(-polygonOffsetFactor).toBeGreaterThan(0);
+  expect(-polygonOffsetFactor).toBeLessThan(0.3);
+  // WebGPU takes whole numbers only
+  expect(Number.isInteger(polygonOffsetUnits)).toBe(true);
 });
