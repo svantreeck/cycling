@@ -268,8 +268,19 @@ input[type='range'] { padding: 0; }
 /* a modal's action row stays in view at the bottom while the rest scrolls */
 .modal-foot { position: sticky; bottom: -24px; margin: 14px -24px -24px; padding: 12px 24px 16px; background: #1c1430; border-top: 1px solid var(--edge); display: flex; gap: 10px; flex-wrap: wrap; z-index: 1; }
 @keyframes modal-up { from { transform: translateY(16px); opacity: 0; } }
-.modal.levelup { text-align: center; border-color: var(--gold); box-shadow: 0 0 60px rgba(255, 213, 79, 0.25); }
+.modal.levelup { text-align: center; text-wrap: balance; border-color: var(--gold); box-shadow: 0 0 60px rgba(255, 213, 79, 0.25); }
 .modal.levelup .avatar { margin-bottom: 14px; }
+.levelup-burst + .avatar { margin-top: 10px; }
+.levelup .upgrades { text-wrap: wrap; }
+.levelup .modal-foot { justify-content: center; }
+.levelup .auto-dismiss { flex-basis: 100%; margin-top: 0; }
+/* with more than one thing to show, and room for it: the rider on the left, what's new on the right */
+@media (min-width: 700px) {
+  .modal.levelup:has(.tier-unlock ~ .tier-unlock) { max-width: 800px; }
+  .levelup:has(.tier-unlock ~ .tier-unlock) .levelup-cols { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 0 24px; }
+  .levelup:has(.tier-unlock ~ .tier-unlock) .levelup-rider { position: sticky; top: 0; align-self: start; }
+  .levelup:has(.tier-unlock ~ .tier-unlock) .levelup-gains { align-self: center; }
+}
 .levelup-burst { font-size: 1rem; font-weight: 900; letter-spacing: 6px; color: var(--gold); }
 .levelup-num { font-size: 5rem; font-weight: 800; line-height: 1; background: linear-gradient(180deg, #fff59d, #ff8f00); -webkit-background-clip: text; background-clip: text; color: transparent; animation: pop 0.6s ease-out; }
 .tier-unlock { background: rgba(255, 231, 166, 0.05); border: 1px solid rgba(255, 213, 79, 0.2); border-radius: 12px; padding: 10px; margin: 10px 0; }
