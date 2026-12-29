@@ -3,6 +3,7 @@
  * material made of nodes, which it makes itself; ours do the same and then whatever `extend` said to change.
  */
 import * as THREE from 'three/webgpu';
+import { landHaze } from './haze';
 import { attribute, diffuseColor, uv, varying, vec3, vec4, type Val } from './tsl';
 
 type Builder = THREE.NodeBuilder;
@@ -18,6 +19,8 @@ export interface Change {
   outgoing?: (light: Val) => Val;
   /** what gets written, at the very end */
   shown?: (color: Val) => Val;
+  /** it's land, some of which can be seen however thick the haze (haze.ts) */
+  land?: boolean;
 }
 
 interface Kept extends Change {
@@ -41,6 +44,9 @@ export function extend<M extends THREE.Material>(mat: M, key: string, change: Ch
   if (change.placed) (mat as unknown as { positionNode: Val }).positionNode = change.placed;
   return mat;
 }
+
+/** Have something keep a hint of its color in the thickest haze, as the land does. */
+export const asLand = <M extends THREE.Material>(mat: M) => extend(mat, 'land', { land: true });
 
 /** The colors a shape has at its corners: in 4 bytes, as slim.ts packs them, or as they are. */
 function ownColor(g: THREE.BufferGeometry) {
@@ -102,6 +108,15 @@ function changing<K extends Kind>(Base: K) {
       let light: Val = super.setupLighting(b);
       this.each('outgoing', (f) => (light = f(vec3(light).toVar())));
       return light;
+    }
+
+    setupFog(b: Builder, color: Val) {
+      const of = b as unknown as { fogNode?: object };
+      const all = of.fogNode;
+      if (all && this.changes.some((c) => c.live.on && c.land)) of.fogNode = landHaze.get(all) ?? all;
+      const out: Val = super.setupFog(b, color);
+      of.fogNode = all;
+      return out;
     }
 
     setupOutput(b: Builder, color: Val) {

@@ -78,7 +78,7 @@ export class Looks {
   }
 
   /** a color of theirs, mixed */
-  color(key: 'road' | 'line' | 'fog' | 'horizon' | 'hemiSky' | 'hemiGround' | 'sun', shares: number[], out = new THREE.Color()) {
+  color(key: 'road' | 'line' | 'fog' | 'skyMid' | 'horizon' | 'hemiSky' | 'hemiGround' | 'sun' | 'plain', shares: number[], out = new THREE.Color()) {
     out.setRGB(0, 0, 0);
     let of = this.known.get(key);
     if (!of) this.known.set(key, (of = this.all.map((l) => new THREE.Color(l[key]))));

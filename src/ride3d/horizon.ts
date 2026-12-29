@@ -1,6 +1,7 @@
 /** What stands on the horizon beyond the modeled ground: green hills, bare ridges or snowy mountains. */
 import * as THREE from 'three/webgpu';
 import type { HorizonKind } from './looks';
+import { asLand } from './shaders';
 import { snowcapped } from './snowline';
 import { peaksFor, type Terrain } from './terrain';
 
@@ -78,11 +79,11 @@ export function buildHorizon(kind: HorizonKind, t: Terrain, size: number, color:
   const { snow } = SHAPES[kind];
   if (snow) {
     // three mountains, each used many times over
-    const mat = snowcapped(new THREE.MeshLambertMaterial({ flatShading: true }), snow, '#f4f6fa');
+    const mat = asLand(snowcapped(new THREE.MeshLambertMaterial({ flatShading: true }), snow, '#f4f6fa'));
     for (let i = 0; i < 3; i++) add(crag(rand), mat, rises.filter((_, j) => j % 3 === i), () => base);
   } else {
     // no two quite the same shade
-    add(new THREE.SphereGeometry(1, 18, 9, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshLambertMaterial({ flatShading: true }), rises, () => base.clone().offsetHSL((rand() - 0.5) * 0.02, 0, (rand() - 0.5) * 0.05));
+    add(new THREE.SphereGeometry(1, 18, 9, 0, Math.PI * 2, 0, Math.PI / 2), asLand(new THREE.MeshLambertMaterial({ flatShading: true })), rises, () => base.clone().offsetHSL((rand() - 0.5) * 0.02, 0, (rand() - 0.5) * 0.05));
   }
   return group;
 }

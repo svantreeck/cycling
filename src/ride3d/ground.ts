@@ -6,7 +6,7 @@ import type { Levels } from './farParts';
 import { groundCover, sandShare, tones, type Blend, type GroundKind } from './groundCover';
 import { CHARACTER, type SceneLook } from './looks';
 import { shoreline } from './meadow';
-import { extend } from './shaders';
+import { asLand, extend } from './shaders';
 import { forgetful, welded } from './slim';
 import { facingInto, landSlope, slopeOn, slopesOf, type Slope } from './slopes';
 import { mountainside } from './snowline';
@@ -39,7 +39,7 @@ export class Cover {
   on<M extends THREE.Material>(mat: M, kind?: GroundKind): M {
     const { minY, maxY } = this.route;
     // a verge's triangles crowd together inside a bend
-    return withRock(groundCover(this.alpine ? mountainside(mat, minY, maxY, this.blend) : mat, this.look, minY, kind, this.blend), kind?.of === 'verge');
+    return asLand(withRock(groundCover(this.alpine ? mountainside(mat, minY, maxY, this.blend) : mat, this.look, minY, kind, this.blend), kind?.of === 'verge'));
   }
 
   /** the finer ground by water and on steep places */
@@ -55,7 +55,7 @@ export class Cover {
 
   /** the plain it all stands on */
   plain() {
-    const mat = new THREE.MeshLambertMaterial({ color: this.look.plain });
+    const mat = asLand(new THREE.MeshLambertMaterial({ color: this.look.plain }));
     if (!this.blend) return mat;
     return extend(mat, 'plain', { colored: () => diffuseColor.rgb.assign(tones(this.look, this.blend, positionWorld).color('plain')) });
   }

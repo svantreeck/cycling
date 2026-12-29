@@ -294,6 +294,8 @@ export class World {
     const sunDir = skyDir(t.sunAz, t.sunEl);
     const haze = (this.haze = new Haze(sunDir));
     haze.color.set(t.fog);
+    haze.mid.set(t.skyMid);
+    haze.ground.set(t.plain);
     haze.set(new THREE.Color(t.horizon), new THREE.Color(t.sun), t.fogNear, t.fogFar);
     (this.scene as unknown as { fogNode: unknown }).fogNode = haze.node;
     const hemi = new THREE.HemisphereLight(t.hemiSky, t.hemiGround, t.hemiI);
@@ -695,6 +697,8 @@ export class World {
     to.forEach((s, i) => (shares[i] = (shares[i] ?? 0) + (s - (shares[i] ?? 0)) * k));
     sky.mix(shares);
     looks.color('fog', shares, this.haze.color);
+    looks.color('skyMid', shares, this.haze.mid);
+    looks.color('plain', shares, this.haze.ground);
     looks.color('hemiSky', shares, hemi.color);
     looks.color('hemiGround', shares, hemi.groundColor);
     hemi.intensity = looks.number('hemiI', shares);

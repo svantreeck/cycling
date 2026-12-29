@@ -35,13 +35,14 @@ let renderer: THREE.WebGPURenderer | undefined;
 /** what a shape says about each of its corners, and in how many numbers */
 type Says = Record<string, number>;
 
-/** `says`: what the shape has besides places and which way they face. `light` shines on it, `shaded` has shadows fall on it, and `many` makes it one of many copies. */
-export async function written(mat: THREE.Material, { says = {}, light, shaded = false, many = false }: { says?: Says; light?: THREE.Light; shaded?: boolean; many?: boolean } = {}) {
+/** `says`: what the shape has besides places and which way they face. `light` shines on it, `shaded` has shadows fall on it, `many` makes it one of many copies, and it stands in a `haze`. */
+export async function written(mat: THREE.Material, { says = {}, light, shaded = false, many = false, haze }: { says?: Says; light?: THREE.Light; shaded?: boolean; many?: boolean; haze?: object } = {}) {
   const g = new THREE.BufferGeometry();
   for (const [name, n] of Object.entries({ position: 3, normal: 3, uv: 2, ...says })) g.setAttribute(name, new THREE.BufferAttribute(new Float32Array(3 * n), n));
   const mesh = many ? new THREE.InstancedMesh(g, mat, 2) : new THREE.Mesh(g, mat);
   mesh.receiveShadow = shaded;
   const scene = new THREE.Scene().add(mesh, light ?? new THREE.HemisphereLight());
+  if (haze) (scene as unknown as { fogNode: object }).fogNode = haze;
   return pretend(async (canvas) => {
     if (!renderer) {
       renderer = makeRenderer({ canvas });

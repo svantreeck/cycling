@@ -4,7 +4,7 @@ import type { FoamMap } from './foam';
 import { cover } from './groundCover';
 import { TILT, type Reflections } from './reflections';
 import { rippleAt } from './ripples';
-import { extend } from './shaders';
+import { asLand, extend } from './shaders';
 import { sunReaches } from './sunShadow';
 import { attribute, cameraPosition, clamp, diffuseColor, dot, exp, length, max, min, mix, normalize, paint, positionView, positionWorld, pow, property, shared, smoothstep, texture, totalSpecular, turned, varying, vec2, vec3, type Val } from './tsl';
 import { DOWNWIND, gustAt } from './wind';
@@ -141,7 +141,7 @@ export function waterMaterial({ speed, dusk, clock, color = dusk ? '#5c7690' : '
   });
   if (reflections) extend(mat, dusk ? 'reflecting dusk' : 'reflecting', { outgoing: shining(reflections, dusk) }, reflections.live);
   extend(mat, dusk ? 'dull dusk' : 'dull', { outgoing: dull(dusk ? '#c08fa6' : '#a9cade') }, { get on() { return !reflections?.live.on; } });
-  return mat;
+  return asLand(mat);
 }
 
 const clocks = new WeakMap<Clock, Val>();
