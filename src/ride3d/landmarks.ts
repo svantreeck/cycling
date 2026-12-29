@@ -20,6 +20,7 @@ import { frontDoor, house, type HouseSpec } from './houses';
 import { BLOB, BOX, CONE4, CONE8, cyl, CYL12, CYL8, DOME, Kit, LEAFY, pick, rng, ROCK, shade, SLAB, type Col } from './kit';
 import { crowdZones, planBalloons, sceneryOf, type Placed, avenueSpots, POPLAR_R } from './landmarkPlan';
 import { lively } from './effects';
+import { LOOK } from './looks';
 import type { Steps } from './steps';
 import { fineShadow } from './sunShadow';
 import { rowingBoat } from './lake/boats';
@@ -44,6 +45,8 @@ import { GARDEN, GATE_HALF, hasLanes, homesOf, LAMPS, WELL } from './village';
 import { TALL_M, Weebles } from './weeble';
 import { WIDE } from './egg';
 import { moves } from './scenery';
+import { slopeOn } from './slopes';
+import { wornEarth, wornShape } from './worn';
 
 interface Look {
   walls: string[];
@@ -838,7 +841,25 @@ export class Landmarks {
     k.add(BOX, '#aab2b8', { x: -2.84, y: 0.56, z: 1, rz: 0.7, sx: 0.32, sy: 0.18, sz: 0.06 });
     k.pop();
     this.campfire(k, p, 0, 5, rand, grp);
+    this.trodden(p, 0, 5, 4.4);
   }
+
+  /** The earth where people sit round a fire, `r` from it, and along their ways from there to these spots. */
+  private trodden(p: Placed, x: number, z: number, r: number, to: [x: number, z: number, half: number][] = []) {
+    if (this.o.snowy?.(p.y)) return;
+    const S = SCALE[p.kind];
+    const [c, s] = [Math.cos(p.rot), Math.sin(p.rot)];
+    const spot = (lx: number, lz: number) => ({ x: p.x + (lx * c + lz * s) * S, z: p.z + (lz * c - lx * s) * S });
+    const fire = spot(x, z);
+    const worn = { rounds: [{ ...fire, r: r * S }], ways: to.map(([lx, lz, half]) => ({ from: fire, to: spot(lx, lz), half: half * S })), fire: { ...fire, r: 1.9 * S } };
+    const mesh = new THREE.Mesh(wornShape(worn, (px, pz) => gridHeightAt(this.o.grid, px, pz), (this.slope ??= slopeOn(this.o.grid))), (this.earth ??= wornEarth(LOOK[this.o.route.land][this.o.dusk ? 'dusk' : 'day'].earth)));
+    mesh.receiveShadow = !this.o.low;
+    // before anything else that's seen through, such as smoke and pools of light
+    mesh.renderOrder = -2;
+    this.group.add(mesh);
+  }
+  private slope?: ReturnType<typeof slopeOn>;
+  private earth?: THREE.Material;
 
   /** a ring of stones with a flickering fire, and log benches round it */
   private campfire(k: Kit, p: Placed, x: number, z: number, rand: () => number, grp: THREE.Group) {
@@ -1035,6 +1056,8 @@ export class Landmarks {
       else ridgeTent(k, col);
       k.pop();
     });
+    // to the door of each tent, to the van and to the table
+    this.trodden(p, 0, 0, 4.6, [...spots.map(([x, z]): [number, number, number] => [x * (1 - 2.6 / Math.hypot(x, z)), z * (1 - 2.6 / Math.hypot(x, z)), 0.6]), [-7.6, 10.6, 0.7], [6, 7, 1.3]]);
     // a camper van, two-tone
     const vy = this.base(p, -9, 9, 5, 2.4, 0.4);
     const paint = pick(rand, ['#e67e22', '#3aa0a0', '#c0392b', '#7fb3d5']);
@@ -1683,6 +1706,8 @@ const DOORS: Partial<Record<Placed['kind'], { at: [x: number, z: number, ry?: nu
   // into the yard, through the gap in the fence
   farm: { at: [FARM_GATE.x, FARM_GATE.z + 1.5], paving: 'track', on: 10 },
   sawmill: { at: [4.6, 5], paving: 'track' },
+  // up to the back of the camper van
+  campsite: { at: [-12.3, 10.4, -1], paving: 'track' },
   cabins: { at: [0, 8.8], paving: 'steps' },
   lookout: { at: [0, 4], paving: 'steps' },
 };
