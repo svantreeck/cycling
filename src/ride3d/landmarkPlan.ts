@@ -21,6 +21,7 @@ export type LandmarkKind =
   | 'pond'
   | 'turbine'
   | 'castle'
+  | 'snowmobiles'
   | 'stones'
   | 'boulders'
   | 'lookout'
@@ -65,6 +66,7 @@ const RADIUS: Record<LandmarkKind, number> = {
   pond: 0,
   turbine: 12,
   castle: 24,
+  snowmobiles: 31,
   stones: 13,
   boulders: 7,
   lookout: 7,
@@ -273,8 +275,9 @@ export const SCENERY: Record<LandId, RouteScenery> = {
     balloons: [{ d: 3000, l: -260, up: 180 }, { d: 11_200, l: 260, up: 170 }],
     flocks: 3,
   },
-  // forest highlands: cabins, campsites, sawmills, deer and fire lookouts in the woods, a chapel and a keep above them,
-  // and lanterns up Emberpeak. The switchbacks, the gorge and the ski village have scenery of their own (ember/scene.ts)
+  // forest highlands: cabins, campsites, sawmills, deer and fire lookouts in the woods, a chapel and a shop that lets
+  // snowmobiles above them, and lanterns up Emberpeak. The switchbacks, the gorge and the ski village have scenery of
+  // their own (ember/scene.ts)
   emberwood: {
     points: [
       { kind: 'cafe', d: 300, side: -1, off: 26 },
@@ -292,7 +295,7 @@ export const SCENERY: Record<LandId, RouteScenery> = {
       { kind: 'cabins', d: 6380, side: -1, off: 32 },
       { kind: 'abbey', d: 6560, side: 1, off: 34 },
       { kind: 'observatory', d: 8180, side: 1, off: 28 },
-      { kind: 'castle', d: 10_050, side: -1, off: 60 },
+      { kind: 'snowmobiles', d: 10_050, side: -1, off: 44 },
       { kind: 'chapel', d: 10_450, side: 1, off: 26 },
       { kind: 'lookout', d: 10_850, side: -1, off: 20 },
       { kind: 'stones', d: 11_250, side: 1, off: 30 },
@@ -442,7 +445,7 @@ const TOO_STEEP_M = 1.8;
 /** the terrace is as high as the ground in its middle, but no further below the road or above it than this, and this much wider than what's on it (m) */
 const TERRACE_FROM_ROAD_M = [-1, 0.4];
 const TERRACE_ROUND_M = 6;
-const BUILT: LandmarkKind[] = ['farm', 'windmill', 'village', 'castle', 'lookout', 'cabins', 'cafe', 'chapel', 'abbey', 'observatory', 'campsite', 'sawmill', 'stones'];
+const BUILT: LandmarkKind[] = ['farm', 'windmill', 'village', 'castle', 'snowmobiles', 'lookout', 'cabins', 'cafe', 'chapel', 'abbey', 'observatory', 'campsite', 'sawmill', 'stones'];
 /** nothing of its own: the short roads between the world's lands */
 const BARE: RouteScenery = { points: [], avenues: [], lanterns: false, balloons: [], flocks: 1 };
 /** What stands along a route. */

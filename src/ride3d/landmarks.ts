@@ -1,8 +1,9 @@
 /**
- * Points of interest along a route: farms, windmills, villages, ponds, wind turbines, castles, standing stones, fire
- * lookouts, cabins, fields of sheep, cows, horses, flowers, fruit trees and vines, deer, cafés, chapels, a ruined abbey,
- * observatories, campsites and sawmills (placed by landmarkPlan.ts), plus things that follow the road (poplar avenues, lanterns up the
- * climbs, crowds and bunting at the start line and summits) and things in the sky (hot-air balloons, birds).
+ * Points of interest along a route: farms, windmills, villages, ponds, wind turbines, castles, a snowmobile shop,
+ * standing stones, fire lookouts, cabins, fields of sheep, cows, horses, flowers, fruit trees and vines, deer, cafés,
+ * chapels, a ruined abbey, observatories, campsites and sawmills (placed by landmarkPlan.ts), plus things that follow the
+ * road (poplar avenues, lanterns up the climbs, crowds and bunting at the start line and summits) and things in the sky
+ * (hot-air balloons, birds).
  *
  * Everything is built from primitives at load time, like the rest of the world. Each landmark's static parts are
  * merged into one mesh (and its lit windows into a second), so a whole village is two draw calls; things that move
@@ -28,7 +29,7 @@ import { wallSide } from './lake/wall';
 import { POST_CLEAR_M, POST_M, TIMBER } from './gates';
 import { gatesFor } from './signs';
 import { asLight, FIRE } from './lights';
-import { gridHeightAt, POND_SHORE_M, type Terrain, type TerrainGrid } from './terrain';
+import { gridHeightAt, POND_SHORE_M, smooth, type Terrain, type TerrainGrid } from './terrain';
 import type { Reflections } from './reflections';
 import { boulder, monolith, hewn } from './rocks';
 import { lakeSurface, waterMaterial } from './water';
@@ -36,6 +37,8 @@ import { awning, belfry, BLOOMS, clock, door, onWall, pane, portal, rose } from 
 import { gable, spire, type Roof } from './roofs';
 import { blades, sails, TURNS } from './rotors';
 import { abbey, castle } from './stonework';
+import { Laps, shopBoard, SHOP_DOOR, sledShop, trailRound } from './ember/snowmobiles';
+import { trodden } from './ember/snow';
 import { block, drum, face, fitted } from './walls';
 import { Folk, type Person } from './folk';
 import { forBeach, forSnow } from './holidayClothes';
@@ -186,6 +189,8 @@ export class Landmarks {
   private crowds: { d: number; weebles: Weebles; flags?: THREE.InstancedMesh; people: Fan[]; cheering: boolean }[] = [];
   /** those who live, work or call at each landmark */
   private folk: Folk[] = [];
+  /** and those on snowmobiles */
+  private laps: Laps[] = [];
   private dummy = new THREE.Object3D();
 
   constructor(private o: LandmarkOpts) {
@@ -203,6 +208,7 @@ export class Landmarks {
       pond: (k, _g, p, r, grp) => this.pond(k, p, r, grp),
       turbine: (k, g, p, r, grp) => this.turbine(k, g, p, r, grp),
       castle: (k, g, p, r) => castle(this.site(k, g, p, r)),
+      snowmobiles: (k, g, p, r, grp) => this.snowmobiles(k, g, p, r, grp),
       stones: (k, _g, p, r) => this.stones(k, p, r),
       boulders: (k, _g, p, r) => this.boulders(k, p, r),
       lookout: (k, g, p) => this.lookout(k, g, p),
@@ -1081,6 +1087,28 @@ export class Landmarks {
     }
   }
 
+  /** a shop that lets snowmobiles, with a few of them out on the trail beside it (ember/snowmobiles.ts) */
+  private snowmobiles(k: Kit, g: Kit, p: Placed, rand: () => number, grp: THREE.Group) {
+    const { dusk, low, grid } = this.o;
+    const clean = new Kit();
+    const { floor, smoke } = sledShop({ ...this.site(k, g, p, rand), clean, dusk });
+    this.floors.set(p, floor);
+    this.emitters.push(smoke);
+    this.addKits(grp, clean);
+    grp.add(shopBoard(floor, dusk));
+    const S = SCALE.snowmobiles;
+    const [c, s] = [Math.cos(p.rot), Math.sin(p.rot)];
+    const over = (x: number, z: number) => gridHeightAt(grid, x, z);
+    const trail = trailRound((x, z) => ({ x: p.x + (x * c + z * s) * S, z: p.z + (z * c - x * s) * S }), over);
+    // no heap on the right of it where the way in is
+    const near = (at: number) => Math.abs(((((at - trail.wayIn) % trail.long) + trail.long * 1.5) % trail.long) - trail.long / 2);
+    const snow = trodden(trail.long, trail.at, over, (at, side) => (side < 0 ? 1 : smooth((near(at) - 2) / 2.5)));
+    snow.castShadow = snow.receiveShadow = !low;
+    const laps = new Laps(trail, S, { solid: this.moving, glow: this.glowMat }, low);
+    this.laps.push(laps);
+    this.group.add(snow, laps.group);
+  }
+
   /** an open-sided sawmill: the saw under a roof, stacked logs, planks drying and a smoking sawdust burner */
   private sawmill(k: Kit, g: Kit, p: Placed, rand: () => number) {
     const wood = this.look.wood;
@@ -1627,6 +1655,7 @@ export class Landmarks {
     const lap = lapPos(this.o.route, riderD);
     const at = routeAt(this.o.route, riderD);
     for (const f of this.folk) f.update(time, at.x, at.z);
+    for (const l of this.laps) l.update(time, at.x, at.z);
     for (const c of this.crowds) {
       const seen = Math.hypot(c.people[0].p.x - at.x, c.people[0].p.z - at.z) < CROWD_SEEN_M;
       c.weebles.group.visible = seen;
@@ -1675,6 +1704,7 @@ export const SCALE: Record<Placed['kind'], number> = {
   pond: 1,
   turbine: 1,
   castle: 1.4,
+  snowmobiles: 1.25,
   stones: 1.3,
   boulders: 1,
   lookout: 1.3,
@@ -1699,6 +1729,7 @@ const DOORS: Partial<Record<Placed['kind'], { at: [x: number, z: number, ry?: nu
   observatory: { at: [0, 4.9], paving: 'flags' },
   chapel: { at: [0, 4], paving: 'flags' },
   castle: { at: [7.7, 14.6, 0.54], paving: 'flags' },
+  snowmobiles: { at: SHOP_DOOR, paving: 'flags' },
   abbey: { at: [-3.5, 6.4], paving: 'flags' },
   // to the well on the green, and on to the church
   village: { at: [WELL.x, WELL.z + WELL.round], paving: 'cobbles', round: WELL.round, on: 3 },

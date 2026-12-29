@@ -105,6 +105,17 @@ export const LOCALS: Partial<Record<LandmarkKind, Local[]>> = {
     { x: 10.1, z: 13.5, ry: 0.54, wears: 'knight', shirt: '#b8342c' },
     { x: 5.7, z: 16.2, ry: 0.54, wears: 'knight', shirt: '#b8342c' },
   ],
+  // at work in the garage, at the door, about to set off, and at the rope to watch the others
+  snowmobiles: [
+    { x: -3.7, z: -6.4, ry: -0.4, floor: true, wears: 'mechanic', shirt: '#33537a' },
+    { x: -9.3, z: -2.9, ry: 0.2, floor: true, does: 'cheer' },
+    { x: -11.95, z: 2, ry: 0.4, up: 0.72, sits: true, wears: 'skier', shirt: '#e8483f' },
+    { x: -13, z: 3.9, ry: 2.5 },
+    { x: -2.4, z: 6.2, ry: 0.5 },
+    { x: -1.4, z: 6.1, ry: 0.1, size: KID },
+    { x: 2.6, z: 3.4, ry: 1.5, does: 'cheer' },
+    { x: 2.7, z: 1.9, ry: 1.7, does: 'jump', size: KID },
+  ],
   stones: [
     { x: 1.8, z: 10.2, ry: BACK - 0.3, wears: 'hiker', shirt: '#e87aa4' },
     { x: 2.9, z: 10.6, ry: BACK + 0.5, size: KID },

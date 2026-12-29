@@ -5,7 +5,7 @@ import type { Ends } from './farParts';
 import { beachClothes, snowClothes } from './holidayClothes';
 import { BLOB, CONE4, cyl, CYL12, CYL8, Kit, ROCK, shade, SLAB, type Col } from './kit';
 import { rougher } from './rougher';
-import { at, basket, brim, cap, coat, front, hood, ownColors, peak, POLE, staff, straw, sunHat } from './tailor';
+import { at, band, basket, brim, cap, coat, front, hood, ownColors, peak, POLE, sleeves, staff, straw, sunHat } from './tailor';
 
 /** a samurai's armor: rows of plates laced together, shoulder guards, and a helmet with golden horns; a sword at the belt */
 function armor(k: Kit, plates: Col, lace: Col) {
@@ -137,6 +137,18 @@ const drawn = {
     k.add(slice(0.8, 0.86, 1, 1.42), '#4d7a52');
     k.tube(POLE, '#b9854f', at(-0.3, 0.32, 0.2), at(-0.2, 1.02, -0.14), 0.034);
     k.add(SLAB, '#aab2b8', { x: -0.205, y: 0.98, z: -0.17, rx: 0.4, sx: 0.035, sy: 0.12, sz: 0.2 });
+  },
+  mechanic(k: Kit) {
+    // overalls with a zip, a cap, and a wrench in hand
+    coat(k, '#33537a', 0.01, NECK, 1.06);
+    front(k, '#c9ced3', 0.12, 0.54, 0.025, 1.08);
+    band(k, '#23262d', 0.27, 0.305, 1.08);
+    for (const s of [-1, 1]) front(k, '#d9632a', 0.43, 0.49, 0.2, 1.08, s * 0.5);
+    sleeves(k, '#2c4869', '#d9b48a');
+    cap(k, '#d9632a');
+    peak(k, '#d9632a');
+    k.tube(POLE, '#aab2b8', at(-0.31, 0.28, 0.2), at(-0.33, 0.6, 0.24), 0.035);
+    for (const s of [-1, 1]) k.add(SLAB, '#aab2b8', { x: -0.33 + s * 0.03, y: 0.64, z: 0.245, rz: s * -0.3, sx: 0.025, sy: 0.1, sz: 0.03 });
   },
   farmer(k: Kit) {
     coat(k, '#3f5f8f', 0.08, 0.4);

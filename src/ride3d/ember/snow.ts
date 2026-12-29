@@ -220,6 +220,47 @@ export function heaps(from: number, to: number, at: Line['at'], over: (x: number
   return new THREE.Mesh(softly(g), plowed());
 }
 
+/** across a snowmobile trail: two grooves where the skis and the track run, and a heap along each side (as above) */
+const TRAIL: [number, number][] = [[-3.4, 0], [-2.8, 0.52], [-2.25, 0.7], [-1.8, 0.5], [-1.45, 0.36], [-0.7, 0.31], [0, 0.37], [0.7, 0.31], [1.45, 0.36], [1.8, 0.5], [2.25, 0.7], [2.8, 0.52], [3.4, 0]];
+
+/**
+ * A trail that goes round and round, `long` once round. `over` is how high the ground is somewhere, and `heaped` how much
+ * of the heap there is along it, 0…1: on its left (-1) or right (1).
+ */
+export function trodden(long: number, at: Line['at'], over: (x: number, z: number) => number, heaped: (s: number, side: number) => number) {
+  const n = Math.round(long / HEAP_STEP_M);
+  const each = TRAIL.length;
+  const [pos, lay, idx]: number[][] = [[], [], []];
+  for (let i = 0; i <= n; i++) {
+    const s = (long * i) / n;
+    const p = at(s);
+    TRAIL.forEach(([l, up], k) => {
+      // as uneven where it ends as where it begins
+      const turn = (s / long) * Math.PI * 2;
+      const rough = 1 + 0.2 * Math.sin(turn * 9 + k) + 0.14 * Math.sin(turn * 23 + k * 2.1);
+      const beside = Math.max(0, (Math.abs(l) - 1.45) / 1.95);
+      const heap = beside && up ? 0.33 + (up * rough - 0.33) * heaped(s, Math.sign(l)) : up;
+      const [x, z] = [p.x - p.dz * l, p.z + p.dx * l];
+      // from the trail, which may be a jump, down to the ground beside it
+      pos.push(x, p.y + (over(x, z) - p.y) * beside - HEAP_UNDER_M + heap, z);
+      lay.push(l, s);
+      if (i && k) idx.push((i - 1) * each + k - 1, (i - 1) * each + k, i * each + k - 1, (i - 1) * each + k, i * each + k, i * each + k - 1);
+    });
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('lay', new THREE.Float32BufferAttribute(lay, 2));
+  g.setIndex(idx);
+  softly(g);
+  // no seam where its end meets its start
+  const way = g.getAttribute('normal');
+  for (let k = 0; k < each; k++) {
+    const v = new THREE.Vector3().fromBufferAttribute(way, k).add(new THREE.Vector3().fromBufferAttribute(way, n * each + k)).normalize();
+    for (const i of [k, n * each + k]) way.setXYZ(i, v.x, v.y, v.z);
+  }
+  return new THREE.Mesh(g, plowed());
+}
+
 export function buildSnowbanks(stage: EmberStage) {
   const { route, ember, terrain, paths } = stage.o;
   const share = bankShare(route, ember);
