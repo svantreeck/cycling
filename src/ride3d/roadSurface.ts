@@ -48,6 +48,39 @@ export function pointsAlong(route: Route, from: number, to: number, short = fals
   return [...ds, to];
 }
 
+/** a dash bends with the road in straight pieces that turn by no more than this from one to the next (radians), and not at all where the road turns less than that */
+const PIECE_TURNS = 0.05;
+const STRAIGHT = 0.004;
+
+/**
+ * The line down the middle of a road from `from` to `to`, round its bends in a smooth curve: how far along it each point is,
+ * and how far to the right. The road itself is straight from one point of its route to the next, so between two of them
+ * the curve swings a little further out.
+ */
+export function middleLine(route: Route, from: number, to: number): { d: number; l: number }[] {
+  const { stepM } = route;
+  /** how much it turns to the right from point `i` of the route to the next: half of what it does from the piece before to the one after */
+  const turn = (i: number) => {
+    const [a, b] = [i - 1, i + 1].map((k) => routeAt(route, k * stepM));
+    return Math.asin(a.dx * b.dz - a.dz * b.dx) / 2;
+  };
+  const line = pointsAlong(route, from, to, true).map((d) => ({ d, l: 0 }));
+  const first = Math.floor(from / stepM);
+  const turns = Array.from({ length: Math.ceil(to / stepM) - first }, (_, k) => turn(first + k));
+  if (turns.every((a) => Math.abs(a) < STRAIGHT)) return line;
+  const ds = new Set(line.map(({ d }) => d));
+  turns.forEach((a, k) => {
+    const n = Math.ceil(Math.abs(a) / PIECE_TURNS) || 1;
+    for (let j = 0; j < n; j++) ds.add((first + k + j / n) * stepM);
+  });
+  const swing = (d: number) => {
+    const k = Math.min(turns.length - 1, Math.floor(d / stepM) - first);
+    const t = d / stepM - first - k;
+    return (-turns[k] * stepM * t * (1 - t)) / 2;
+  };
+  return [...ds].filter((d) => d >= from && d <= to).sort((a, b) => a - b).map((d) => ({ d, l: swing(d) }));
+}
+
 /** Where between `from` and `to`, either way round, something stops or starts to be so. */
 export function turnsAt(so: (x: number) => boolean, from: number, to: number, halvings = 9) {
   const first = so(from);

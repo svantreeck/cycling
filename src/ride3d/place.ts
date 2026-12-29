@@ -35,7 +35,7 @@ import { Railway } from './railway';
 import type { Reflections } from './reflections';
 import { onRiverside, planRiverside, type Riverside } from './riverside';
 import { RiverScene } from './riverScene';
-import { DASH, EDGE_LINE, onTop, PAINT_M, pointsAlong, ROAD_HALF, ROAD_UP_M, turnsAt, warps } from './roadSurface';
+import { DASH, EDGE_LINE, middleLine, onTop, PAINT_M, pointsAlong, ROAD_HALF, ROAD_UP_M, turnsAt, warps } from './roadSurface';
 import { gatesFor, Signs } from './signs';
 import { SNOW } from './snowline';
 import type { Steps } from './steps';
@@ -679,11 +679,11 @@ export class Place {
     };
     const [pos, lay, idx]: number[][] = [[], [], []];
     const L = this.o.route.lengthM;
-    /** a patch of paint from `from` to `to` along the road and `left` to `right` across it */
-    const patch = (from: number, to: number, left: number, right: number) => {
-      pointsAlong(route, from, to, true).forEach((d, i) => {
+    /** a patch of paint along a line on the road, from `left` to `right` of it */
+    const patch = (line: { d: number; l: number }[], left: number, right: number) => {
+      line.forEach(({ d, l: mid }, i) => {
         const n = pos.length / 3;
-        for (const l of [left, right]) {
+        for (const l of [mid + left, mid + right]) {
           const { x, y, z } = this.side(d, l, ROAD_UP_M + PAINT_M.middle);
           pos.push(x, y, z);
           lay.push(l, d);
@@ -691,9 +691,9 @@ export class Place {
         if (i) idx.push(n - 2, n - 1, n, n - 1, n + 1, n);
       });
     };
-    // center dashes and crosswalks
-    for (let d = 0; d < L - DASH.long - 1; d += DASH.every) if (!onMain(d) && !onMain(d + DASH.long)) patch(d, d + DASH.long, -DASH.half, DASH.half);
-    for (const c of crosswalksOf(this.o.route)) for (const { from, to, left, right } of stripes(c)) patch(from, to, left, right);
+    // center dashes, which bend with the road, and crosswalks, which don't
+    for (let d = 0; d < L - DASH.long - 1; d += DASH.every) if (!onMain(d) && !onMain(d + DASH.long)) patch(middleLine(route, d, d + DASH.long), -DASH.half, DASH.half);
+    for (const c of crosswalksOf(route)) for (const { from, to, left, right } of stripes(c)) patch(pointsAlong(route, from, to, true).map((d) => ({ d, l: 0 })), left, right);
     // and chevrons between this road and another, or what's painted on the mouth of a street
     for (const { d, sides: [near, far] } of [...own.flatMap((fork) => fork.stripes), ...(mouth?.paint ?? [])])
       near.forEach((_, i) => {

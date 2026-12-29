@@ -1,6 +1,6 @@
-import { routeAt } from '../game/routes';
+import { routeAt, type Route } from '../game/routes';
 import { worldRoads } from '../game/world/roads';
-import { onTop, pointsAlong, warps } from './roadSurface';
+import { DASH, middleLine, onTop, pointsAlong, warps } from './roadSurface';
 
 const { lake, valley } = worldRoads().roads;
 
@@ -23,6 +23,30 @@ it('keeps a short line on the road: no more than 4 mm off it anywhere', () => {
       }
     }
   expect(most).toBeLessThan(0.004);
+});
+
+it('takes the line down the middle round a bend in a smooth curve, and straight on where the road is', () => {
+  /** its points, in the world */
+  const placed = (route: Route, from: number) =>
+    middleLine(route, from, from + DASH.long).map(({ d, l }) => {
+      const { x, z, dx, dz } = routeAt(route, d);
+      return { x: x - dz * l, z: z + dx * l };
+    });
+  // a hairpin of 14 m, to the right
+  const angles = Array.from({ length: 16 }, (_, i) => (i * 2.5) / 14);
+  const flat = new Float32Array(16);
+  const hairpin = { ...lake.route, open: true, stepM: 2.5, lengthM: 37.5, xs: Float32Array.from(angles, (a) => 14 * Math.sin(a)), zs: Float32Array.from(angles, (a) => 14 - 14 * Math.cos(a)), ys: flat, grades: flat };
+  for (const from of [5, 11, 23.4]) for (const { x, z } of placed(hairpin, from)) expect(Math.abs(Math.hypot(x, z - 14) - 14)).toBeLessThan(0.004);
+  expect(middleLine(lake.route, 300, 305)).toEqual([{ d: 300, l: 0 }, { d: 305, l: 0 }]);
+  // nowhere does it turn by more than five degrees at once
+  let most = 0;
+  for (const { route } of Object.values(worldRoads().roads))
+    for (let d = 12; d < route.lengthM - 12; d += DASH.every) {
+      const line = placed(route, d);
+      const ways = line.slice(1).map((p, i) => Math.atan2(p.z - line[i].z, p.x - line[i].x));
+      for (let i = 1; i < ways.length; i++) most = Math.max(most, Math.abs(Math.sin(ways[i] - ways[i - 1])));
+    }
+  expect(most).toBeLessThan(0.087);
 });
 
 it('is in two halves where it turns uphill, and nowhere on a flat or a straight road', () => {
