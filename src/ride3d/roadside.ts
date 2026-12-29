@@ -997,9 +997,7 @@ const FINDS: Record<FindKind, (s: Scene) => void> = {
     }
   },
   sleds({ k }) {
-    // a wooden one pulled up by its rope, another stood on end, and a round one, on a hump that shows them over the bank
-    k.add(DOME, SNOW, { y: -0.3, sx: 5.2, sy: 1.5, sz: 3.4 });
-    k.push(0, 0.42, 0);
+    // a wooden one pulled up by its rope, another stood on end, and a round one
     const wood = '#b98f5c';
     const sled = (red: Col) => {
       for (const x of [-0.28, 0.28]) {
@@ -1018,7 +1016,6 @@ const FINDS: Record<FindKind, (s: Scene) => void> = {
     sled('#2f6fb0');
     k.pop();
     k.add(cyl(14, 0.36), '#f2b632', { x: 1.45, y: 0.05, z: 0.35, rx: 0.9, rz: -0.25, sx: 0.95, sy: 0.14, sz: 0.95 });
-    k.pop();
   },
   igloo({ k, rand }) {
     // courses of blocks, each set a little further in, and a tunnel to crawl in by
@@ -1068,6 +1065,34 @@ const FINDS: Record<FindKind, (s: Scene) => void> = {
       k.add(BOX, SNOW, { x: e * 0.52, y: 0.31, sx: 1.22, sy: 0.07, sz: 0.11 });
       k.pop();
     });
+  },
+  weatherMast({ k }) {
+    // cups and a vane for the wind, a panel for the sun, a box with louvers for the cold, and a pole marked for how deep the snow is
+    const STEEL = '#8d96a3';
+    k.add(CYL8, STEEL, { y: -0.5, sx: 0.13, sy: 5.7, sz: 0.13 });
+    for (let i = 0; i < 3; i++) {
+      const a = (i / 3) * Math.PI * 2 + 0.5;
+      k.tube(CORD, '#5d656f', new THREE.Vector3(0, 4.3, 0), new THREE.Vector3(Math.sin(a) * 2.1, -0.2, Math.cos(a) * 2.1), 0.03);
+      k.tube(CORD, IRON, new THREE.Vector3(0, 5.22, 0), new THREE.Vector3(Math.sin(a) * 0.34, 5.22, Math.cos(a) * 0.34), 0.045);
+      k.add(DOME, '#c8382c', { x: Math.sin(a) * 0.4, y: 5.22, z: Math.cos(a) * 0.4, rx: Math.PI / 2, ry: a + Math.PI / 2, sx: 0.22, sy: 0.24, sz: 0.22 });
+    }
+    k.add(SLAB, STEEL, { y: 4.55, sx: 1.7, sy: 0.07, sz: 0.07 });
+    k.add(BOX, IRON, { x: -0.78, y: 4.58, sx: 0.05, sy: 0.4, sz: 0.05 });
+    k.add(SLAB, '#f2b632', { x: -0.78, y: 5, z: 0.12, sx: 0.04, sy: 0.05, sz: 0.8 });
+    k.add(SLAB, '#f2b632', { x: -0.78, y: 5, z: -0.34, sx: 0.04, sy: 0.3, sz: 0.26 });
+    k.add(CYL12, '#f4f4ef', { x: 0.78, y: 4.6, sx: 0.24, sy: 0.3, sz: 0.24 });
+    k.push(0, 2.75, 0.2, 0, 0.75);
+    k.add(BOX, '#c9ced3', { y: -0.05, sx: 1.16, sy: 0.05, sz: 0.76 });
+    for (const x of [-0.28, 0.28]) k.add(BOX, '#223a6b', { x, sx: 0.52, sy: 0.03, sz: 0.68 });
+    k.pop();
+    k.push(-1.35, 0, 0.35);
+    for (const x of [-0.3, 0.3]) for (const z of [-0.24, 0.24]) k.add(BOX, '#f4f4ef', { x, y: -0.4, z, sx: 0.07, sy: 1.75, sz: 0.07 });
+    k.add(BOX, '#d3d8dc', { y: 1.3, sx: 0.66, sy: 0.78, sz: 0.54 });
+    for (let i = 0; i < 6; i++) k.add(SLAB, '#ffffff', { y: 1.38 + i * 0.13, sx: 0.78, sy: 0.05, sz: 0.66 });
+    k.add(BOX, '#f4f4ef', { y: 2.1, sx: 0.96, sy: 0.07, sz: 0.84 });
+    k.add(BOX, SNOW, { y: 2.17, sx: 0.98, sy: 0.13, sz: 0.86 });
+    k.pop();
+    for (let i = 0; i < 6; i++) k.add(BOX, i % 2 ? '#c8382c' : '#f4f4ef', { x: 1.3, y: -0.5 + i * 0.45, z: 0.4, sx: 0.12, sy: 0.45, sz: 0.06 });
   },
   snowyLogs({ k, rand }) {
     // firewood under a little roof, for the hut higher up

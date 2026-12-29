@@ -25,7 +25,7 @@ import { scatteredStones, snowedStones } from './rocks';
 import { Farmland, inField, planFields, type Field } from './farmland';
 import { alike, forksOn, onFork, TUCK, type Fork, type Rib } from './forks';
 import { Roadside } from './roadside';
-import { FIND_R, planRoadside, RUN_L, type RoadsidePlan, type Zone } from './roadsidePlan';
+import { FIND_R, planByPaths, planRoadside, RUN_L, type RoadsidePlan, type Zone } from './roadsidePlan';
 import { asphalt, wornPaint } from './asphalt';
 import { lushAt, type Cover } from './ground';
 import { Meadow } from './meadow';
@@ -787,8 +787,11 @@ export class Place {
     return snowiness(up) > 0.4 ? 'snow' : up > LEAVES_TO ? 'bare' : null;
   }
 
-  /** Is there room beside the road, `l` meters to the right at d, for a wall or whatever else goes there (roadside.ts)? */
-  private roomBeside(d: number, l: number, margin: number) {
+  /**
+   * Is there room beside the road, `l` meters to the right at d, for a wall or whatever else goes there (roadside.ts)?
+   * It stays `off` meters from what's kept clear round the huts and such.
+   */
+  private roomBeside(d: number, l: number, margin: number, off = 6) {
     const { terrain: tr, route: r } = this.o;
     const { x, z } = this.side(d, l);
     if (!tr.clearOfRoad(x, z, Math.min(Math.abs(l), 9) - 0.6) || tr.isZigzag(x, z)) return false;
@@ -797,7 +800,7 @@ export class Place {
     if ((tr.rail?.nearest(x, z)?.dist ?? Infinity) < 12 + margin || (tr.water(x, z)?.edge ?? Infinity) < 2.5 + margin) return false;
     if (tr.river && tr.river.bridgeDist(x, z) < 26) return false;
     if (tr.lake && (tr.lake.noGrass(x, z) || tr.lake.town(x, z) < 14 || tr.lake.isResort(x, z, 10))) return false;
-    if ((tr.ember ?? tr.jade)?.isKept(x, z, 6 + margin) || onPath(this.paths, x, z, margin) || this.onBridge(d, 14)) return false;
+    if ((tr.ember ?? tr.jade)?.isKept(x, z, off + margin) || onPath(this.paths, x, z, margin) || this.onBridge(d, 14)) return false;
     // not on the edge of a steep bank
     return Math.abs(tr.vergeAt(d, l) - tr.vergeAt(d, l + Math.sign(l) * 2)) < 1.1;
   }
@@ -855,6 +858,7 @@ export class Place {
     this.boathouses = planBoathouses(this.o.route, this.o.terrain, this.o.plan);
     this.paths = yield* pathsFor(this.o.route, this.o.terrain, this.o.plan, this.boathouses);
     const { runs, finds } = planRoadside(this.o.route.land, this.o.route.lengthM, (d, l, margin) => this.roomBeside(d, l, margin), (d) => this.zoneAt(d));
+    finds.push(...planByPaths(this.o.route, this.paths, (d, l, margin) => this.roomBeside(d, l, margin, -4)));
     this.alongRoad = { runs: runs.filter((o) => this.offPark(o.side * RUN_L, o.from, o.to)), finds: finds.filter((o) => this.offPark(o.l, o.d, o.d, FIND_R)) };
     this.fields = planFields(this.o.route.land, this.o.route.lengthM, (d, l) => this.roomForField(d, l)).filter((f) => this.offPark(f.side * f.near, f.from, f.to, 6));
     const r = this.o.route;
@@ -977,7 +981,7 @@ export class Place {
       const reach = canopy(t.kind, t.h, t.girth) + POPLAR_R + 0.4;
       if (out < 9 + reach && rows.at(t.x, t.z).some((o) => (o.x - t.x) ** 2 + (o.z - t.z) ** 2 < reach ** 2)) return true;
       if (out < 70 && cropsBy.at(t.x, t.z).some((o) => (o.x - t.x) ** 2 + (o.z - t.z) ** 2 < (3 + w) ** 2)) return true;
-      return out < 18 && keptBy.at(t.x, t.z).some((o) => (o.x - t.x) ** 2 + (o.z - t.z) ** 2 < (o.r + w) ** 2);
+      return out < 30 && keptBy.at(t.x, t.z).some((o) => (o.x - t.x) ** 2 + (o.z - t.z) ** 2 < (o.r + w) ** 2);
     };
     this.trees = trees.filter((t) => !inWay(t));
     yield;
@@ -1002,7 +1006,7 @@ export class Place {
       if ((tr.water(p.x, p.z)?.edge ?? Infinity) < s) continue;
       if ((tr.ember ?? tr.jade)?.isKept(p.x, p.z, s) || onPath(this.paths, p.x, p.z, s) || inField(this.fields, d, l, s)) continue;
       if (tr.lake && (tr.lake.town(p.x, p.z) < 6 || tr.lake.isResort(p.x, p.z, 6))) continue;
-      if (tr.lake?.isParkside(p.x, p.z, s + 1)) continue;
+      if (tr.lake?.isParkside(p.x, p.z, s + 1) || keptBy.at(p.x, p.z).some((o) => Math.hypot(o.x - p.x, o.z - p.z) < o.r + s)) continue;
       const y = tr.heightAt(p.x, p.z);
       const under = this.snowy(y);
       m.compose(new THREE.Vector3(p.x, y, p.z), q.setFromEuler(under ? new THREE.Euler(0, ry * 2, 0) : new THREE.Euler(rx, ry, rz)), new THREE.Vector3(s, s * 0.7, s));

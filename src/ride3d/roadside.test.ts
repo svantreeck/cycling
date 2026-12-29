@@ -1,12 +1,18 @@
 import * as THREE from 'three/webgpu';
 import { describe, expect, it, vi } from 'vitest';
-import { getRoute, ROUTE_IDS } from '../game/routes';
+import { getRoute, routeAt, ROUTE_IDS, type Route } from '../game/routes';
+import { onPath, planPaths } from './pathPlan';
 import { Roadside } from './roadside';
-import { FIND_R, planRoadside, RUN_L, THEMES, ZONES, type FindKind, type RunKind } from './roadsidePlan';
+import { BY_PATHS, FIND_R, planByPaths, planRoadside, RUN_L, THEMES, ZONES, type FindKind, type RunKind } from './roadsidePlan';
 import { Terrain } from './terrain';
 
 const pen: unknown = new Proxy(() => pen, { get: (_, k) => (k === Symbol.toPrimitive ? () => 0 : pen), set: () => true });
 vi.stubGlobal('document', { createElement: () => ({ getContext: () => pen }) });
+
+const beside = (route: Route, d: number, l: number): [number, number] => {
+  const p = routeAt(route, d);
+  return [p.x - p.dz * l, p.z + p.dx * l];
+};
 
 describe('beside the road', () => {
   it('puts something only where there is room for it', () => {
@@ -23,7 +29,7 @@ describe('beside the road', () => {
     for (const f of finds) expect(runs.some((r) => r.side === Math.sign(f.l) && f.d + FIND_R > r.from && f.d - FIND_R < r.to)).toBe(false);
   });
 
-  it('goes with the height: pumpkins in the woods, snowmen in the snow, and behind the snowbanks', () => {
+  it('goes with the height: pumpkins in the woods, tall signs in the snow, and behind the snowbanks', () => {
     const zone = (d: number) => (d > 6000 && d < 9000 ? 'snow' : d > 5000 && d < 10_000 ? 'bare' : null);
     const { runs, finds } = planRoadside('emberwood', 16_000, () => true, zone);
     const kinds = (z: ReturnType<typeof zone>) => finds.filter((f) => zone(f.d) === z);
@@ -34,6 +40,31 @@ describe('beside the road', () => {
     for (const f of kinds(null)) expect(THEMES.emberwood.finds).toContain(f.kind);
     for (const f of kinds('snow')) expect(Math.abs(f.l) - FIND_R).toBeGreaterThan(9.6);
     for (const r of runs) for (const d of [r.from, r.to]) expect(zone(d)).toBe(r.kind === 'snowFence' ? 'bare' : null);
+  });
+
+  it('has the rest of what is in the snow beside the paths dug through it, clear of the banks and of the paths', () => {
+    const route = getRoute('emberwood');
+    const dug = [[8000, 1], [8300, -1], [9000, 1]].map(([d, side]) => {
+      const p = routeAt(route, d);
+      const [dx, dz] = [-p.dz * side, p.dx * side];
+      return { d, side, dx, dz, paving: 'flags' as const, x: p.x + dx * 30, z: p.z + dz * 30 };
+    });
+    const paths = planPaths(route, dug, () => 1);
+    const finds = planByPaths(route, paths, (d, l, margin) => !onPath(paths, ...beside(route, d, l), margin));
+    expect(finds).toHaveLength(6);
+    for (const { d, l, kind } of finds) {
+      expect(BY_PATHS.flat()).toContain(kind);
+      expect(Math.abs(l) - FIND_R, kind).toBeGreaterThan(10.1);
+      // near enough to a path to be seen over the low banks there
+      expect(Math.min(...paths.map((p) => Math.abs(p.d - d))), kind).toBeLessThan(9);
+      expect(onPath(paths, ...beside(route, d, l), 1.5), kind).toBe(false);
+    }
+    // the first of each comes before the path, as you ride up to it
+    expect(paths.map((p) => finds.filter((f) => Math.abs(f.d - p.d) < 9).map((f) => f.d < p.d))).toEqual([[true, false], [true, false], [true, false]]);
+    // where that side is taken they're all beyond it, and where there's no room there's nothing
+    const beyond = planByPaths(route, paths, (d) => paths.some((p) => d > p.d && d < p.d + 20));
+    expect(beyond).toHaveLength(6);
+    expect(planByPaths(route, paths, () => false)).toEqual([]);
   });
 
   it('keeps anchors, nets and boats by the harbor', () => {
@@ -47,7 +78,7 @@ describe('beside the road', () => {
     const route = getRoute(id);
     const terrain = new Terrain(route);
     const themes = [THEMES[id], ...(id === 'emberwood' ? [ZONES.bare, ZONES.snow] : id === 'lake' ? [ZONES.harbor, ZONES.cliffs] : [])];
-    const [runs, finds] = [themes.flatMap((t) => t.runs), themes.flatMap((t) => t.finds)];
+    const [runs, finds] = [themes.flatMap((t) => t.runs), [...themes.flatMap((t) => t.finds), ...(id === 'emberwood' ? BY_PATHS.flat() : [])].filter((kind) => kind !== null)];
     const plan = {
       runs: [...new Set(runs)].map((kind: RunKind, i) => ({ kind, side: i % 2 ? (1 as const) : (-1 as const), from: 300 + i * 100, to: 340 + i * 100, seed: i })),
       finds: [...new Set(finds)].map((kind: FindKind, i) => ({ kind, d: 700 + i * 20, l: i % 2 ? 8.2 : -8.2, seed: i })),

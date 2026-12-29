@@ -1,6 +1,7 @@
 /** What stands beside the road between the landmarks, and gives each route a character of its own: which walls, hedges and fences run along it, and what's come across on the way. */
-import type { LandId } from '../game/routes';
+import type { LandId, Route } from '../game/routes';
 import { rng } from './kit';
+import { nearestAlong, type DoorPath } from './pathPlan';
 
 export type RunKind = 'hedge' | 'rails' | 'drystone' | 'splitRail' | 'bambooFence' | 'hydrangeas' | 'parapet' | 'snowFence';
 export type FindKind =
@@ -9,11 +10,12 @@ export type FindKind =
   | 'pumpkins' | 'scarecrow' | 'leafPile' | 'logPile' | 'trailhead' | 'harvestCart'
   | 'shrine' | 'beachedBoat' | 'nets' | 'barrels' | 'bench' | 'mooredSign'
   | 'stoneLantern' | 'teaTable' | 'bonsai' | 'riceSacks' | 'gong'
-  | 'snowman' | 'skis' | 'sleds' | 'igloo' | 'pisteSign' | 'snowyLogs';
+  | 'snowman' | 'skis' | 'sleds' | 'igloo' | 'pisteSign' | 'snowyLogs' | 'weatherMast';
 
 export interface Theme {
   runs: RunKind[];
-  finds: FindKind[];
+  /** null: nothing, that time */
+  finds: (FindKind | null)[];
 }
 /** the more often a thing is named, the more of it there is */
 export const THEMES: Record<LandId, Theme> = {
@@ -32,12 +34,15 @@ export const THEMES: Record<LandId, Theme> = {
 export type Zone = 'bare' | 'snow' | 'harbor' | 'cliffs';
 export const ZONES: Record<Zone, Theme> = {
   bare: { runs: ['snowFence'], finds: ['cairn', 'pisteSign', 'cairn', 'snowyLogs'] },
-  // plowed banks run along the road there, so nothing else does
-  snow: { runs: [], finds: ['snowman', 'skis', 'igloo', 'pisteSign', 'sleds', 'snowyLogs'] },
+  // plowed banks run along the road there, so nothing else does, and only what's tall shows over them
+  snow: { runs: [], finds: ['pisteSign', null, 'weatherMast', null] },
   // the fishermen's things stay near their boats: an anchor in a field looks like a gravestone, and a boat up a hill is odd
   harbor: { runs: THEMES.lake.runs, finds: ['mooredSign', 'nets', 'beachedBoat', 'barrels'] },
   cliffs: { runs: THEMES.lake.runs, finds: ['bench', 'trailhead'] },
 };
+
+/** what else there is in the snow stands beside the paths dug through it, by turns: two at each */
+export const BY_PATHS: [FindKind, FindKind][] = [['snowyLogs', 'snowman'], ['skis', 'igloo'], ['sleds', 'snowyLogs']];
 
 /** how far from the middle of the road the walls and fences run (m) */
 export const RUN_L = 8.4;
@@ -51,8 +56,13 @@ const FIND_M = [95, 230];
 const FIND_L = [8.2, 11.5];
 /** and in the snow, behind the banks (ember/snow.ts) */
 const SNOW_L = [12.4, 14.4];
+/** by a path in the snow the first is so far from the road, where the banks are low, and the second further on by this much, on its other side (m) */
+const FIRST_M = 14;
+const NEXT_M = 9;
 /** the ground each takes up, from its middle (m) */
 export const FIND_R = 2.4;
+/** and it's this far from the middle of a path, or a little further if there's no room (m) */
+const BY_PATH_M = [4.8, 7.8];
 
 export interface Run {
   kind: RunKind;
@@ -115,10 +125,31 @@ export function planRoadside(id: LandId, lengthM: number, open: (d: number, l: n
       if (runs.some((r) => r.side === side && d > r.from - FIND_R - 1 && d < r.to + FIND_R + 1) || !open(d, side * out, FIND_R)) continue;
       const n = had.get(theme) ?? start;
       had.set(theme, n + 1);
-      finds.push({ kind: theme.finds[n % theme.finds.length], d, l: side * out, seed: Math.floor(rand() * 1e6) });
+      const kind = theme.finds[n % theme.finds.length];
+      const seed = Math.floor(rand() * 1e6);
+      if (kind) finds.push({ kind, d, l: side * out, seed });
       break;
     }
   }
   return { runs, finds };
 }
 export type RoadsidePlan = ReturnType<typeof planRoadside>;
+
+/** What there is beside the paths dug through the snow. `open` as above. */
+export function planByPaths(route: Route, paths: DoorPath[], open: (d: number, l: number, margin: number) => boolean): Find[] {
+  const dug = paths.filter((p) => p.snow && !p.inner).sort((a, b) => a.d - b.d);
+  return dug.flatMap(({ line, stepM, fromM, d: from, side }, i) =>
+    BY_PATHS[i % BY_PATHS.length].flatMap((kind, n): Find[] => {
+      const at = line[Math.round((FIRST_M - fromM + n * NEXT_M) / stepM)];
+      if (!at) return [];
+      // the first on the side you come from, so that you see it before the path; but a hut keeps that side clear, to be seen itself
+      const first = side * (n ? 1 : -1);
+      for (const way of [first, -first])
+        for (let off = BY_PATH_M[0]; off <= BY_PATH_M[1]; off += 0.5) {
+          const { d, l } = nearestAlong(route, at.x + at.dz * off * way, at.z - at.dx * off * way, from);
+          if (open(d, l, FIND_R)) return [{ kind, d, l, seed: Math.round(d * 7) }];
+        }
+      return [];
+    }),
+  );
+}
