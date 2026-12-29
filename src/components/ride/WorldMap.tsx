@@ -88,7 +88,7 @@ export function WorldMap({ route, d, kitColor, size }: { route: TripRoute; d: nu
 function Land({ map }: { map: ReturnType<typeof useDrawn> }) {
   return (
     <>
-      {/* in one, so that they're no lighter where they meet */}
+      {/* waters in one, and roads in another, so that neither is brighter where two of them meet */}
       <g opacity={0.45} fill="#5fa8d8" stroke="#5fa8d8" strokeWidth={1.3} strokeLinejoin="round">
         {map.lakes.map((l) => (
           <path key={l} d={l} stroke="none" />
@@ -97,9 +97,11 @@ function Land({ map }: { map: ReturnType<typeof useDrawn> }) {
           <path key={r} d={r} fill="none" strokeLinecap="round" />
         ))}
       </g>
-      {map.roads.map((r) => (
-        <path key={r} d={r} fill="none" stroke="rgba(246, 236, 214, 0.32)" strokeWidth={2.4} strokeLinejoin="round" strokeLinecap="round" />
-      ))}
+      <g opacity={0.32} fill="none" stroke="#f6ecd6" strokeWidth={2.4} strokeLinejoin="round" strokeLinecap="round">
+        {map.roads.map((r) => (
+          <path key={r} d={r} />
+        ))}
+      </g>
       <g fill="none" stroke="#d3a77c">
         <path d={map.rail} strokeWidth={0.8} />
         {/* the sleepers */}
