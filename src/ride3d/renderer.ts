@@ -1,9 +1,11 @@
 /**
  * three.js's renderer, with what we change in it. Whatever leans on parts of it that it keeps to itself is here, in
- * sunShadow.ts or in ../fastArrays.ts, as of 0.188: look there first when a newer three.js breaks something, which
- * everyRoute.test.ts would tell.
+ * handover.ts, blocks.ts, sunShadow.ts or ../fastArrays.ts, as of 0.188: look there first when a newer three.js breaks
+ * something, which everyRoute.test.ts would tell.
  */
 import * as THREE from 'three/webgpu';
+import { Blocks, type Backend as BlocksBackend } from './blocks';
+import { Handover, type Backend } from './handover';
 import { KINDS } from './shaders';
 
 /** Make one that draws materials with our changes (shaders.ts), and recorded scenery (scenery.ts) well. `start` it before use. */
@@ -98,6 +100,14 @@ export async function start(renderer: THREE.WebGPURenderer, shared?: GPUDevice) 
   sendTogether(renderer);
 }
 
+/** Have whole frames handed over at once, and what's recorded lie together on the graphics card. Only WebGPU can. */
+export function gather(renderer: THREE.WebGPURenderer) {
+  const inside = renderer as unknown as Inside;
+  const { backend } = inside;
+  if (!backend.isWebGPUBackend) return;
+  return new Handover(backend, new Blocks(backend, () => inside._currentRenderBundle !== null));
+}
+
 /**
  * three.js says nothing when the reason a graphics card is gone is that it was destroyed, as only a page itself would do
  * that. But Safari gives that reason too when it takes one away, and after that it tells of no more errors.
@@ -165,8 +175,10 @@ interface Inside {
   _bundleNeedsUpdate(g: THREE.BundleGroup, data: object): boolean;
   _bundles: { get(g: THREE.BundleGroup, camera: THREE.Camera, context: object): object };
   _currentRenderContext: object;
+  /** what's being recorded, if anything is */
+  _currentRenderBundle: object | null;
   _pipelines: { updateForRender(o: { object: THREE.Object3D }): void; getForRender(o: { object: THREE.Object3D }, making?: Promise<void>[]): void };
-  backend: { get(o: object): object; addBundle(context: object, bundle: object): void; isWebGPUBackend?: boolean };
+  backend: Backend & BlocksBackend & { get(o: object): object; addBundle(context: object, bundle: object): void; isWebGPUBackend?: boolean };
 }
 
 /** Three things about how three.js plays back recorded scenery (scenery.ts), as of 0.188. */

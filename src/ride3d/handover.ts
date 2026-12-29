@@ -5,6 +5,8 @@
  * same order.
  */
 
+import { Piece, setIndex, setVertices, type Blocks } from './blocks';
+
 /** what three.js asks of a picture while it draws it */
 const enum Call {
   Pipeline,
@@ -119,10 +121,10 @@ class Picture {
           on.setBindGroup(n[i++], things[t++] as GPUBindGroup);
           break;
         case Call.Vertices:
-          on.setVertexBuffer(n[i++], things[t++] as GPUBuffer);
+          setVertices(on, n[i++], things[t++] as GPUBuffer | Piece);
           break;
         case Call.Index:
-          on.setIndexBuffer(things[t++] as GPUBuffer, things[t++] as GPUIndexFormat);
+          setIndex(on, things[t++] as GPUBuffer | Piece, things[t++] as GPUIndexFormat);
           break;
         case Call.Draw:
           on.draw(n[i], n[i + 1], n[i + 2], n[i + 3]);
@@ -189,9 +191,10 @@ export class Handover {
   /** the same on the graphics card */
   private there?: GPUBuffer;
   /** nothing that's been gathered is drawn with these, as they're only just made */
-  private fresh = new Set<GPUBuffer>();
+  private fresh = new Set<GPUBuffer | Piece>();
 
-  constructor(backend: Backend) {
+  /** `blocks`: big buffers for what stays as it is, instead of one for each thing */
+  constructor(backend: Backend, private blocks?: Blocks) {
     const { device } = backend;
     const { queue } = device;
     const { beginRender } = backend;
@@ -212,9 +215,9 @@ export class Handover {
       return (this.spare.pop() ?? new Picture()) as unknown as GPUCommandEncoder;
     };
     device.createBuffer = (how) => {
-      const b = real.buffer(how);
+      const b = blocks?.piece(how) ?? real.buffer(how);
       if (this.open) this.fresh.add(b);
-      return b;
+      return b as GPUBuffer;
     };
     queue.submit = (all) => {
       const [one] = all as unknown[];
@@ -222,8 +225,12 @@ export class Handover {
       this.send();
       real.submit(all);
     };
-    queue.writeBuffer = (b: GPUBuffer, at: number, data: Data, from = 0, size?: number) => {
-      if (!this.open || this.fresh.delete(b)) real.write(b, at, data, from, size);
+    queue.writeBuffer = (to: GPUBuffer | Piece, at: number, data: Data, from = 0, size?: number) => {
+      const straight = !this.open || this.fresh.delete(to);
+      const piece = to instanceof Piece;
+      const b = piece ? to.block.buffer : to;
+      if (piece) at += to.from;
+      if (straight) real.write(b, at, data, from, size);
       else this.change(b, at, data, from, size);
     };
   }
@@ -240,6 +247,7 @@ export class Handover {
     this.send();
     this.open = false;
     this.fresh.clear();
+    this.blocks?.tidy();
   }
 
   private add(p: Picture) {

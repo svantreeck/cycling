@@ -31,7 +31,7 @@ import { leanAt } from './lean';
 import { setLights } from './lights';
 import { detailFor, type Detail, type Quality } from './quality';
 import { Reflections } from './reflections';
-import { Later, makeRenderer, start } from './renderer';
+import { gather, Later, makeRenderer, start } from './renderer';
 import type { Look } from '../game/look';
 import { RiderModel } from './rider';
 import { PacerModel } from './pacerModel';
@@ -43,7 +43,7 @@ import { ROAD_UP_M } from './roadSurface';
 import { ShadowTurns, Sun, SunShadow, tellSharp } from './sunShadow';
 import { slim } from './slim';
 import { ChangingSky, Sky, skyDir } from './sky';
-import { Handover, type Backend } from './handover';
+import type { Handover } from './handover';
 import { Haze } from './haze';
 import { Hidden } from './hidden';
 import { Scenery } from './scenery';
@@ -257,7 +257,7 @@ export class World {
       void card.lost.then(() => takeBack(card));
     }
     this.later = new Later(renderer);
-    if (card) this.handover = new Handover(renderer.backend as unknown as Backend);
+    this.handover = gather(renderer);
     // If a browser can't do one of the shaders, only what it's on should be missing. three.js leaves that out once it
     // knows, but by then it's been recorded, and one bad thing in there leaves the whole picture black
     let tries = 20;
