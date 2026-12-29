@@ -17,8 +17,8 @@ export const skyDir = (az: number, el: number) => new THREE.Vector3(Math.sin(az 
 /** the sun from its middle to its edge (degrees): several times life size, as painters do */
 export const SUN_R = 1.5;
 
-/** clouds in front of the sun are lit from behind so far round it (degrees), and let this much of it through, 0…1; it looks that much smaller there, and its edge is blurred (degrees) */
-const VEIL = { deg: 5, letsBy: 0.3, smaller: 0.4, blurs: 0.7 };
+/** clouds in front of the sun are lit from behind so far round it (degrees), and by how much; they let this much of it through, 0…1; it looks that much smaller there, and its edge is blurred (degrees) */
+const VEIL = { deg: 5, lit: 0.13, letsBy: 0.1, smaller: 0.4, blurs: 0.7 };
 
 type SkyColor = 'skyTop' | 'skyMid' | 'horizon' | 'sun' | 'cloud' | 'cloudShade' | 'banks';
 /** What the sky is painted with, in shaders. */
@@ -111,10 +111,10 @@ export class Sky {
         const color = mix(paints.cloudShade.mul(0.9), paints.cloud, clamp(c.r.div(c.a).sub(0.06).div(0.8), 0, 1)).toVar();
         // the sun shines through the thin edges near it, and lights up what passes right in front of it from behind
         const behind = exp(off.mul(off).div(-2 * VEIL.deg ** 2)).toVar();
-        color.addAssign(sun.mul(exp(off.div(-13)).mul(c.a.oneMinus().mul(0.5).add(0.22)).add(behind.mul(0.25))));
+        color.addAssign(sun.mul(exp(off.div(-13)).mul(c.a.oneMinus().mul(0.5).add(0.17)).add(behind.mul(VEIL.lit))));
         // never past white: only the sun glows; and paler the further off
         color.assign(mix(min(color, vec3(0.96)), clear, smoothstep(0.12, 0.95, c.g.div(c.a)).mul(0.75)));
-        // no cloud hides the sun altogether
+        // no cloud hides the sun altogether, but little of it is left behind a thick one
         sky.assign(mix(sky, color, c.a.mul(smoothstep(0.02, 0.09, dir.y)).mul(behind.mul(VEIL.letsBy).oneMinus())));
       });
       return vec4(sky, 1);
