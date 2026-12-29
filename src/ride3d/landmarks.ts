@@ -1304,7 +1304,7 @@ export class Landmarks {
       m.compose(new THREE.Vector3(t.x, t.y - 0.3, t.z), q, new THREE.Vector3(0.4, 3, 0.4));
       trunk.setMatrixAt(i, m);
     });
-    crown.castShadow = !this.o.low;
+    for (const m of [crown, trunk]) m.castShadow = !this.o.low;
     this.group.add(crown, trunk);
   }
 
