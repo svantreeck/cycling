@@ -3,12 +3,14 @@
  * tower, and all along the line the telegraph poles and signals.
  */
 import * as THREE from 'three/webgpu';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { LINE, streetLamp } from './camp';
 import type { Facing } from './coverings';
 import { Folk, type Person } from './folk';
 import { BLOB, BOX, CYL12, CYL8, cyl, Kit, pick, rng, SLAB, type Col } from './kit';
 import { BLOOMS, door, onWall, pane } from './openings';
-import type { Rail, StationAt } from './rail';
+import { PLATFORM, STATION_OFF_M, type Rail, type StationAt } from './rail';
+import { BOARDS_M, ROUND_OUT_M } from './railWays';
 import { gable, lean, spire } from './roofs';
 import { moves } from './scenery';
 import { across } from './sidePath';
@@ -17,11 +19,7 @@ import { Sweep } from './sweep';
 import type { Terrain } from './terrain';
 import { block, drum } from './walls';
 
-/** the platform: half its length, its front and back edges from the middle of the track, and its height over the rails (m) */
-const HALF_M = 36;
-const EDGE = 2.1;
-const BACK = 14.4;
-const TOP = 0.7;
+const { half: HALF_M, edge: EDGE, back: BACK, top: TOP } = PLATFORM;
 
 /** between telegraph poles, and how far they stand from the line: further back behind the station (m) */
 const POLE_M = 46;
@@ -30,6 +28,18 @@ const POLE_BEHIND = 17;
 const POLE_H = 6.8;
 /** they're drawn in lots of this many, so the graphics card can skip those out of view */
 const LOT = 9;
+
+/** the ramp off the platform, down to the boards over the rails: its edges from the middle of the track, and half the landing at its foot (m) */
+const RAMP = { edge: BOARDS_M, back: 4.6, landing: 1.5 };
+/** the signal box: from the middle of the platform, from the track, and where its steps are, from its middle (m) */
+const BOX_AT = { s: HALF_M + 9, out: 7.9, steps: 3.3 };
+/** a white fence is in lengths of about this (m) */
+const PANEL_M = 1.8;
+/** the house takes up this much of the platform's back, to each side of its middle, and the way in at an end this much to each side of its own (m) */
+const HOUSE_M = 7.6;
+const WAY_IN_M = 1.4;
+/** the sign by the road: how far from the middle of that, how far before the way it's by, and how much it's turned to those who come by (m, rad) */
+const SIGN = { off: 7.4, before: 3.4, turn: 0.62 };
 
 const BRICK = '#b4664c';
 const STONE = '#d8cbad';
@@ -51,6 +61,13 @@ export function polesFor(rail: Rail, viaducts: [number, number][]) {
   return poles;
 }
 
+/** Where the signals are along the line, and how far right of it: one either side of each station, and one before each bridge. */
+export function signalsFor(rail: Rail) {
+  const at = [...rail.stations.flatMap((o) => [o.s - 62, o.s + 66]), ...rail.crossings.map((c) => c.s - 190)];
+  // on the road's side of the line, clear of the train
+  return at.filter((s) => s > 0 && s < rail.lengthM).map((s) => ({ s, l: (Math.sign(rail.sideAt(rail.dAt(s))) || rail.stations[0].side) * -3.9 }));
+}
+
 export interface LinesideOpts {
   terrain: Terrain;
   rail: Rail;
@@ -67,6 +84,7 @@ export class Station {
   private both = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide });
   private lamps = new THREE.MeshBasicMaterial({ vertexColors: true });
   private board: THREE.MeshLambertMaterial;
+  private sign: THREE.MeshLambertMaterial;
   private folk: Folk;
 
   constructor(private o: StationOpts) {
@@ -79,10 +97,22 @@ export class Station {
         write(g, o.at.name.toUpperCase(), 512, 100, 118, 900, 800, CREAM);
       }),
     });
+    this.sign = new THREE.MeshLambertMaterial({
+      map: picture(512, 256, (g) => {
+        boards(g, 512, 256, 3, GREEN, 9);
+        g.strokeStyle = CREAM;
+        g.lineWidth = 7;
+        g.strokeRect(11, 11, 490, 234);
+        write(g, o.at.name, 256, 92, 82, 430, 800, CREAM);
+        write(g, 'STATION', 256, 186, 50, 430, 700, '#e9c46a');
+      }),
+    });
     this.buildPlatform();
+    if (!o.at.end) this.buildRamp();
     this.buildHouse();
     this.buildSignalBox();
     this.buildWaterTower();
+    this.buildSign();
     this.folk = new Folk(this.waiting(), 77);
     if (o.low) this.folk.setLow();
     this.group.add(this.folk.group);
@@ -132,7 +162,7 @@ export class Station {
     }
     this.show(t, this.both);
 
-    // a fence along the back, clear of the house
+    // a fence along the back, clear of the house, and across each end but for the way in
     const rand = rng(31);
     const k = new Kit();
     const g = dusk ? new Kit() : k;
@@ -142,12 +172,18 @@ export class Station {
       draw();
       for (const kit of new Set([k, g])) kit.pop();
     };
-    for (let s = a + 0.9; s < b; s += 1.8) {
-      if (Math.abs(s - mid) < 8.5) continue;
-      each(s, BACK - 0.25, () => {
-        for (const y of [0.35, 0.85]) k.add(SLAB, CREAM, { y, sx: 1.82, sy: 0.09, sz: 0.05 });
-        for (let i = 0; i < 6; i++) k.add(BOX, CREAM, { x: (i - 2.5) * 0.3, z: 0.04, sx: 0.13, sy: 1.12, sz: 0.04 });
-      });
+    const back = BACK - 0.25;
+    this.fence(k, [a + 0.2, back, TOP], [mid - HOUSE_M, back, TOP]);
+    this.fence(k, [mid + HOUSE_M, back, TOP], [b - 0.2, back, TOP]);
+    for (const e of [-1, 1]) {
+      const s = mid + e * (HALF_M - 0.2);
+      const { end } = this.o.at;
+      const [from, to] = end === e ? [ROUND_OUT_M - WAY_IN_M, ROUND_OUT_M + WAY_IN_M] : !end && e > 0 ? [EDGE + 0.8, RAMP.back] : [0, 0];
+      if (from > EDGE + 1) this.fence(k, [s, EDGE + 0.8, TOP], [s, from, TOP]);
+      this.fence(k, [s, Math.max(to, EDGE + 0.8), TOP], [s, back, TOP]);
+      if (!to) continue;
+      // with a stouter post at each side of that
+      for (const l of [from, to].filter((l) => l > EDGE + 1)) each(s, l, () => gatepost(k));
     }
     for (const at of [-31, -21, -12.5, 12.5, 21, 31]) each(mid + at, 5.6, () => streetLamp(k, g, 0, 0, 0, dusk));
     for (const at of [-26, -16.5, 16.5, 26]) {
@@ -170,6 +206,72 @@ export class Station {
     }
     this.show(k);
     if (g !== k) this.show(g, this.lamps);
+  }
+
+  /** A white fence from one spot to another, each so far along the line, out from it, and up from the rails. */
+  private fence(k: Kit, from: [s: number, out: number, up: number], to: [s: number, out: number, up: number]) {
+    const at = (t: number) => {
+      const [s, out, up] = from.map((v, i) => v + (to[i] - v) * t);
+      const f = this.frame(s, out);
+      return new THREE.Vector3(f.x, f.y + up, f.z);
+    };
+    const n = Math.max(1, Math.round(at(0).distanceTo(at(1)) / PANEL_M));
+    for (let i = 0; i < n; i++) {
+      const [p, q] = [at(i / n), at((i + 1) / n)];
+      const long = Math.hypot(q.x - p.x, q.z - p.z);
+      k.push((p.x + q.x) / 2, (p.y + q.y) / 2, (p.z + q.z) / 2, Math.atan2(p.z - q.z, q.x - p.x));
+      for (const y of [0.35, 0.85]) k.add(SLAB, CREAM, { y, sx: long + 0.02, sy: 0.09, sz: 0.05 });
+      for (let j = 0; j < 6; j++) k.add(BOX, CREAM, { x: ((j + 0.5) / 6 - 0.5) * long, y: -0.06, z: 0.04, sx: 0.13, sy: 1.18, sz: 0.04 });
+      k.pop();
+    }
+  }
+
+  /** The way off the platform to the boards over the rails: a ramp along the line, and a landing at its foot. */
+  private buildRamp() {
+    const { rail } = this.o;
+    const { s: mid, side, way } = this.o.at;
+    const [top, foot, end] = [mid + HALF_M, way - RAMP.landing, way + RAMP.landing];
+    const up = (s: number) => TOP * Math.min(1, Math.max(0, (foot - s) / (foot - top)));
+    const t = new Sweep({ at: (s) => ({ ...rail.at(s), y: rail.at(s).y + up(s) }) });
+    const outline = [[RAMP.edge, -1.5], [RAMP.edge, 0], [RAMP.edge + 0.3, 0], [RAMP.back, 0], [RAMP.back, -2.6]].map(([l, u]): [number, number] => [side * l, u]);
+    const wall: Facing = { of: 'brick', color: BRICK };
+    for (const [from, to] of [[top, foot], [foot, end]]) t.carry(from, to, outline, [wall, '#f4f0e4', { of: 'flags', color: '#c3b69d' }, wall], 3);
+    const { y } = rail.at(end);
+    t.face(t.point(end, side * RAMP.edge, y - 2.6), t.point(end, side * RAMP.back, y - 2.6), t.point(end, side * RAMP.edge, y), t.point(end, side * RAMP.back, y), wall);
+    this.show(t, this.both);
+    // a fence on the side away from the line, with a gap for the signalman's steps
+    const k = new Kit();
+    const l = RAMP.back - 0.12;
+    const steps = mid + BOX_AT.s + BOX_AT.steps;
+    this.fence(k, [top + 0.1, l, up(top)], [steps - 0.7, l, up(steps - 0.7)]);
+    this.fence(k, [steps + 0.7, l, up(steps + 0.7)], [end - 0.1, l, 0]);
+    this.fence(k, [end - 0.1, l, 0], [end - 0.1, RAMP.edge + 0.7, 0]);
+    this.show(k);
+  }
+
+  /** The station's name by the road, where the way to it begins. */
+  private buildSign() {
+    const { terrain } = this.o;
+    const { way, side } = this.o.at;
+    const f = this.frame(way - SIGN.before, SIGN.off - STATION_OFF_M);
+    const ry = f.ry + side * SIGN.turn;
+    const [w, h, up] = [2.7, 1.35, terrain.nearest(f.x, f.z).roadY + 1.75];
+    const k = new Kit();
+    k.push(f.x, up, f.z, ry);
+    const foot = terrain.heightAt(f.x, f.z) - up - 0.5;
+    for (const e of [-1, 1]) {
+      k.add(BOX, CREAM, { x: e * (w / 2 + 0.1), y: foot, sx: 0.17, sy: h / 2 + 0.2 - foot, sz: 0.17 });
+      k.add(BLOB, CREAM, { x: e * (w / 2 + 0.1), y: h / 2 + 0.28, sx: 0.26, sy: 0.26, sz: 0.26 });
+    }
+    k.add(SLAB, GREEN, { z: -0.03, sx: w + 0.06, sy: h + 0.06, sz: 0.08 });
+    this.show(k);
+    // the same on its back
+    const faces = [new THREE.PlaneGeometry(w, h).translate(0, 0, 0.02), new THREE.PlaneGeometry(w, h).rotateY(Math.PI).translate(0, 0, -0.08)];
+    const m = new THREE.Mesh(mergeGeometries(faces), this.sign);
+    m.rotation.y = ry;
+    m.position.set(f.x, up, f.z);
+    m.receiveShadow = !this.o.low;
+    this.group.add(m);
   }
 
   /** the station's name on a board, its middle `up` from the rails */
@@ -235,7 +337,7 @@ export class Station {
   /** Where the signalman works: brick below, windows all round above, up a flight of steps. */
   private buildSignalBox() {
     const window = this.glass;
-    this.at(this.o.at.s + HALF_M + 9, 6.4, 0, (k, g) => {
+    this.at(this.o.at.s + BOX_AT.s, BOX_AT.out, 0, (k, g) => {
       const [w, d, floor] = [5.4, 3.6, 2.5];
       block(k, BRICK, w, floor + 4, d, { y: -4 }, 'brick');
       k.add(BOX, CREAM, { y: floor, sx: w + 0.3, sy: 0.18, sz: d + 0.3 });
@@ -252,11 +354,11 @@ export class Station {
       k.add(BOX, CREAM, { y: floor + 2.28, sx: w + 0.1, sy: 0.16, sz: d + 0.1 });
       gable(k, SLATE, { w, d, h: 1.5, y: floor + 2.44, trim: CREAM, wall: { of: 'planks', color: CREAM }, over: 0.4, eaves: 0.45 });
       onWall(k, g, 0, 1.1, d / 2, 0, () => pane(k, g, 1, 1, { window, trim: CREAM, head: 'lintel' }));
-      // the steps up its end
-      const n = 9;
-      for (let i = 0; i < n; i++) k.add(BOX, '#8a6a4c', { x: w / 2 + 0.6, y: ((i + 0.6) / n) * floor, z: d / 2 + 1.6 - (i / n) * 2.8, sx: 0.95, sy: 0.07, sz: 0.34 });
-      for (const e of [0.12, 1.08]) k.tube(BOX, CREAM, new THREE.Vector3(w / 2 + e, 0.9, d / 2 + 1.7), new THREE.Vector3(w / 2 + e, floor + 1, d / 2 - 1.2), 0.07);
-      for (const z of [d / 2 + 1.6, d / 2 - 1.2]) for (const e of [0.12, 1.08]) k.add(BOX, CREAM, { x: w / 2 + e, y: -2, z, sx: 0.09, sy: z > d / 2 ? 2.95 : floor + 3, sz: 0.09 });
+      // the steps up its far end
+      const [n, x] = [9, -this.o.at.side * BOX_AT.steps];
+      for (let i = 0; i < n; i++) k.add(BOX, '#8a6a4c', { x, y: ((i + 0.6) / n) * floor, z: d / 2 + 1.6 - (i / n) * 2.8, sx: 0.95, sy: 0.07, sz: 0.34 });
+      for (const e of [-0.48, 0.48]) k.tube(BOX, CREAM, new THREE.Vector3(x + e, 0.9, d / 2 + 1.7), new THREE.Vector3(x + e, floor + 1, d / 2 - 1.2), 0.07);
+      for (const z of [d / 2 + 1.6, d / 2 - 1.2]) for (const e of [-0.48, 0.48]) k.add(BOX, CREAM, { x: x + e, y: -2, z, sx: 0.09, sy: z > d / 2 ? 2.95 : floor + 3, sz: 0.09 });
     });
   }
 
@@ -278,16 +380,26 @@ export class Station {
   }
 
   private waiting(): Person[] {
-    const { s } = this.o.at;
-    const person = (at: number, out: number, turn: number, more: Partial<Person> = {}): Person => {
+    const { s, end, way } = this.o.at;
+    const person = (at: number, out: number, turn: number, more: Partial<Person> = {}, up = TOP): Person => {
       const f = this.frame(s + at, out);
-      return { x: f.x, y: f.y + TOP, z: f.z, ry: f.ry + turn, ...more };
+      return { x: f.x, y: f.y + up, z: f.z, ry: f.ry + turn, ...more };
     };
-    const strollTo = (at: number, out: number) => {
-      const { x, y, z } = person(at, out, 0);
+    const strollTo = (at: number, out: number, up = TOP) => {
+      const { x, y, z } = person(at, out, 0, {}, up);
       return { x, y, z };
     };
+    // on their way there: to the rails and back, or up to the end of the platform
+    const [over, far, near] = [way - s, end * (HALF_M + 20), end * (HALF_M - 4)];
+    const onTheWay = end
+      ? [person(far, ROUND_OUT_M - 0.4, 0, { to: strollTo(near, ROUND_OUT_M - 0.4), speed: 0.9 }, TOP - 2)]
+      : [
+          person(over - 0.5, -16, 0, { to: strollTo(over - 0.5, -6.2, 0.03), speed: 0.9 }, 0.03),
+          person(over + 0.6, -4.8, Math.PI + 0.3, { does: 'cheer' }, 0.03), person(over + 0.75, -5.6, Math.PI - 0.5, { size: 0.62, does: 'jump' }, 0.03),
+          person(over - 0.4, 3.6, 0.3, { does: 'cheer' }, 0.03),
+        ];
     return [
+      ...onTheWay,
       // the stationmaster, out by the edge
       person(0.6, 4, 0.2, { shirt: '#24365c', does: 'cheer' }),
       person(-4.6, 5, 0.7), person(-5.6, 4.7, -0.9, { does: 'cheer' }), person(-5.1, 4.1, 2.8, { size: 0.62, does: 'jump' }),
@@ -306,6 +418,7 @@ export class Station {
 
   dispose() {
     this.board.map!.dispose();
+    this.sign.map!.dispose();
   }
 }
 
@@ -360,7 +473,7 @@ export class Lineside {
     }
   }
 
-  /** A signal either side of each station, and one before each bridge. Its arm goes up to let the train by. */
+  /** A signal's arm goes up to let the train by. */
   private buildSignals() {
     const { rail } = this.o;
     const arm = new Kit();
@@ -370,11 +483,8 @@ export class Lineside {
     // they share one shape, so none of them may leave out its small parts (farParts.ts)
     const shape = arm.build(this.solid, { inOrder: true })!;
     const k = new Kit();
-    const from = [...rail.stations.flatMap((o) => [o.s - 62, o.s + 66]), ...rail.crossings.map((c) => c.s - 190)];
-    for (const s of from.filter((s) => s > 0 && s < rail.lengthM)) {
+    for (const { s, l } of signalsFor(rail)) {
       const p = rail.at(s);
-      // on the road's side of the line, clear of the train
-      const l = (Math.sign(rail.sideAt(rail.dAt(s))) || rail.stations[0].side) * -3.9;
       const [x, z] = [p.x - p.dz * l, p.z + p.dx * l];
       const ry = Math.atan2(-p.dx, -p.dz);
       k.push(x, p.y - 3, z, ry);
@@ -436,6 +546,13 @@ function tub(k: Kit, rand: () => number) {
     const a = rand() * 6.3;
     k.add(BLOB, pick(rand, BLOOMS), { x: Math.cos(a) * 0.3, y: 0.62 + rand() * 0.2, z: Math.sin(a) * 0.3, sx: 0.18, sy: 0.16, sz: 0.18 });
   }
+}
+
+/** beside the way through a fence */
+function gatepost(k: Kit) {
+  k.add(BOX, CREAM, { y: -0.1, sx: 0.24, sy: 1.5, sz: 0.24 });
+  k.add(BOX, CREAM, { y: 1.38, sx: 0.34, sy: 0.08, sz: 0.34 });
+  k.add(BLOB, CREAM, { y: 1.58, sx: 0.28, sy: 0.28, sz: 0.28 });
 }
 
 function trolley(k: Kit) {

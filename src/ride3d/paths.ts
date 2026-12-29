@@ -3,13 +3,14 @@
  * track or stepping stones. In the snow they're dug out, with a low heap along each side. A lamp or two light most of them, or
  * stone lanterns in Jadewater. Lanes go on from a village's to its homes, and tracks go round what lies before the rest.
  */
+import type * as THREE from 'three/webgpu';
 import { routeAt, type Route } from '../game/routes';
 import { hutDoors } from './ember/heights';
 import { bankShare, heaps } from './ember/snow';
 import type { Facing } from './coverings';
 import { gardenGate, stoneLantern, torii } from './jade/parts';
 import { jadeWays } from './jade/ways';
-import { BOX, CONE4, CYL8, cyl, Kit, pick, rng, shade } from './kit';
+import { BOX, CONE4, CYL8, cyl, Kit, pick, rng, shade, type Col } from './kit';
 import { BOATHOUSE_R, type Boathouse } from './lake/boathouses';
 import { avenueSpots, type Placed } from './landmarkPlan';
 import { doorOf, SCALE } from './landmarks';
@@ -17,8 +18,10 @@ import { nearestAlong, onPath, planLanes, planPaths, planWalks, upToDoor, type D
 import { inStation } from './rail';
 import { onRiverside, planRiverside } from './riverside';
 import { RUN_L } from './roadsidePlan';
+import { BOARDS_M, wayOver, waysToStations } from './railWays';
 import { gatesFor } from './signs';
 import type { Stage, StageBase } from './stage';
+import { polesFor, signalsFor } from './station';
 import type { Steps } from './steps';
 import { Sweep, type OnLine } from './sweep';
 import { DIP_FULL_M, smooth, type Terrain } from './terrain';
@@ -34,6 +37,8 @@ const BANK_M = 10;
 const APART_M = 3;
 const OFF_BRIDGE_M = 26;
 const OFF_GATE_M = 8;
+/** and a way over the rails this far from the posts beside them (m) */
+const OFF_POST_M = 3.5;
 
 /** Every path of a route. */
 export function* pathsFor(route: Route, terrain: Terrain, plan: Placed[], boathouses: Boathouse[]): Steps<DoorPath[]> {
@@ -55,13 +60,24 @@ export function* pathsFor(route: Route, terrain: Terrain, plan: Placed[], boatho
   });
   const others = [...plan, ...poplars, ...boathouses.map((b) => ({ ...b, r: BOATHOUSE_R }))];
   const gates = gatesFor(route).map((g) => g.d);
-  const paths = planPaths(route, doors, ember ? bankShare(route, ember) : undefined, (x, z, door) => {
+  const open = (x: number, z: number, door: Door) => {
     // a boathouse has its door at the water
     const atDoor = Math.hypot(x - door.x, z - door.z) < 6;
-    if ((terrain.water(x, z)?.edge ?? Infinity) < (atDoor ? 0 : DRY_M) || (rail?.nearest(x, z)?.dist ?? Infinity) < RAIL_M) return false;
+    if ((terrain.water(x, z)?.edge ?? Infinity) < (atDoor ? 0 : DRY_M)) return false;
     return others.every((o) => Math.hypot(o.x - x, o.z - z) > o.r || Math.hypot(o.x - door.x, o.z - door.z) < o.r);
-  }, gates);
+  };
+  const offRails = (x: number, z: number) => (rail?.nearest(x, z)?.dist ?? Infinity) >= RAIL_M;
+  const paths = planPaths(route, doors, ember ? bankShare(route, ember) : undefined, (x, z, door) => open(x, z, door) && offRails(x, z), gates);
   paths.push(...planWalks(route, walks));
+  if (rail) {
+    paths.push(...waysToStations(route, rail));
+    const inTheWay = [...polesFor(rail, terrain.viaducts), ...signalsFor(rail)];
+    const free = (s: number) => gates.every((g) => Math.abs(rail.dAt(s) - g) > OFF_GATE_M) && inTheWay.every((o) => Math.abs(o.s - s) > OFF_POST_M) && terrain.viaducts.every(([a, b]) => s < a - OFF_BRIDGE_M || s > b + OFF_BRIDGE_M);
+    for (const door of doors) {
+      const way = !endOf(paths, door) && wayOver(route, rail, door, free, (x, z) => open(x, z, door) && !inStation(rail, x, z, APART_M));
+      if (way) paths.push(...upToDoor(door, way));
+    }
+  }
 
   const remotes = plan.flatMap((p): Remote[] => {
     const door = doorOf(p);
@@ -151,6 +167,11 @@ const RUT_M = 0.95;
 const RUT_HALF_M = 0.34;
 /** a long track is drawn in parts of this length (m) */
 const TRACK_PART_M = 120;
+/** a bank of earth under a path: how far out it goes for each meter down, and how deep, which is well under the ground (m) */
+const BANK_OUT = 2;
+const BANK_DEEP_M = 3.4;
+/** the ground runs into its foot over about this much of its height (m) */
+const INTO_BANK_M = 0.2;
 const LAMPS: Partial<Record<Paving, boolean>> = { flags: true, cobbles: true, brick: true };
 /** Jadewater's lanterns, by its stepping stones too: how big they are, and how far apart along a path, less by a grand one (m) */
 const LANTERN = { size: 1.2, every: 13, grand: 6.6 };
@@ -159,21 +180,27 @@ const TORII_SIZE = 0.62;
 
 /**
  * How a path lies on the ground, which is as high as `over` says: along it, or `off` to its right, on the highest of what's
- * under it for `half` each way. It leans with the ground, and goes into it where it begins or ends in the open.
+ * under it for `half` each way. It leans with the ground, and goes into it where it begins or ends in the open. Where it's
+ * on a bank it's level across, and as high as that.
  */
-export function layOn({ line, stepM, inner, paving, open }: DoorPath, over: (x: number, z: number) => number) {
+export function layOn({ line, stepM, inner, paving, open, up }: DoorPath, over: (x: number, z: number) => number) {
   const long = (line.length - 1) * stepM;
   const [starts, stops] = open ?? [!inner, paving === 'track'];
   const sunk = (s: number) => SUNK_M * (1 - Math.min(starts ? smooth(s / RISE_M) : 1, stops ? smooth((long - s) / RISE_M) : 1));
   return (half: number, off = 0): ((s: number) => Required<OnLine>) => {
     const across = [off - half, off, off + half];
     const under = line.map(({ x, z, dx, dz }) => across.map((l) => over(x - dz * l, z + dx * l)));
+    const banks = under.map((ys, i) => (up ? up(i * stepM) - ys[1] : -Infinity));
     const leans = under.map((_, i) => {
       const near = under.slice(Math.max(0, i - LEAN_OVER), i + LEAN_OVER + 1);
       const lean = near.reduce((sum, [a, , b]) => sum + b - a, 0) / near.length / (2 * half);
-      return Math.max(-LEAN_MOST, Math.min(LEAN_MOST, lean));
+      return Math.max(-LEAN_MOST, Math.min(LEAN_MOST, lean)) * (1 - smooth(banks[i] / INTO_BANK_M));
     });
-    const high = under.map((ys, i) => Math.max(...ys.map((y, j) => y - across[j] * leans[i])) - sunk(i * stepM));
+    const high = under.map((ys, i) => {
+      const y = Math.max(...ys.map((y, j) => y - across[j] * leans[i]));
+      const own = up ? up(i * stepM) : -Infinity;
+      return (up ? (y + own + Math.hypot(y - own, INTO_BANK_M)) / 2 : y) - sunk(i * stepM);
+    });
     return (s) => {
       const f = Math.min(line.length - 1.001, Math.max(0, s / stepM));
       const j = Math.floor(f);
@@ -183,7 +210,28 @@ export function layOn({ line, stepM, inner, paving, open }: DoorPath, over: (x: 
   };
 }
 
-export function buildPaths(stage: Stage<StageBase>, paths: DoorPath[]) {
+/** The stretches of a path that are on a bank, by how far along it they begin and end. */
+function banked({ line, stepM }: DoorPath, at: (s: number) => OnLine, over: (x: number, z: number) => number, parts: [number, number][]) {
+  const up = line.map(({ x, z }, i) => at(i * stepM).y - over(x, z) > INTO_BANK_M / 2);
+  return parts.flatMap(([from, to]) => {
+    const out: [number, number][] = [];
+    for (let s = from; s < to - 0.01; s += stepM) {
+      const end = Math.min(to, s + stepM);
+      if (!up[Math.floor(s / stepM + 0.01)] && !up[Math.ceil(end / stepM - 0.01)]) continue;
+      if (out.length && s - out[out.length - 1][1] < 0.01) out[out.length - 1][1] = end;
+      else out.push([s, end]);
+    }
+    return out;
+  });
+}
+
+/** what banks of earth are covered with, and what tells a piece of that what it needs to know (ground.ts) */
+export interface Turf {
+  mat: THREE.Material;
+  dress: (g: THREE.BufferGeometry) => void;
+}
+
+export function buildPaths(stage: Stage<StageBase>, paths: DoorPath[], turf?: Turf) {
   const { route, terrain, ground, dusk } = stage.o;
   const jade = route.land === 'jade';
   let [k, glow] = [new Kit(), new Kit()];
@@ -203,18 +251,23 @@ export function buildPaths(stage: Stage<StageBase>, paths: DoorPath[]) {
     const at = along(path.half ?? 1);
     const sweep = begun ?? new Sweep({ at });
     sweep.follow({ at });
+    // boards take it over the rails (railway.ts)
+    const rails = path.over ? [path.over.at - BOARDS_M, path.over.at + BOARDS_M] : [long, long];
+    const parts = ([[0, rails[0]], [rails[1], long]] as [number, number][]).filter(([a, b]) => b > a);
+    const onBoards = (s: number, margin: number) => !!path.over && s > rails[0] - margin && s < rails[1] + margin;
+    const carry = (outline: [number, number][], colors: (Col | Facing)[], step: number) => parts.forEach(([a, b]) => sweep.carry(a, b, outline, colors, step));
 
     if (snow) {
-      sweep.carry(0, long, TRODDEN, [{ of: 'snow', color: '#cbd8ec' }], stepM);
+      carry(TRODDEN, [{ of: 'snow', color: '#cbd8ec' }], stepM);
       stage.put(heaps(HEAPS_FROM_M - path.fromM, long - 0.8, at, over), { casts: true });
     }
 
     const curbedAs = CURBED[paving] && { ...CURBED[paving], ...(path.half && { half: path.half }) };
     if (curbedAs) {
       const { half, top, curb } = curbedAs;
-      sweep.carry(0, long, curbed(half), [shade(curb, 0.8), curb, shade(curb, 0.7), top, top, shade(curb, 0.7), curb, shade(curb, 0.8)], 0.5);
+      carry(curbed(half), [shade(curb, 0.8), curb, shade(curb, 0.7), top, top, shade(curb, 0.7), curb, shade(curb, 0.8)], 0.5);
     } else if (paving === 'lane') {
-      sweep.carry(0, long, LANE, [EARTH, EARTH, LANE_TOP, EARTH, EARTH], 0.5);
+      carry(LANE, [EARTH, EARTH, LANE_TOP, EARTH, EARTH], 0.5);
     } else if (paving === 'track') {
       // each wheel's rut lies on the ground by itself, with the grass between them left as it is
       const parts = Math.ceil(long / TRACK_PART_M);
@@ -229,15 +282,16 @@ export function buildPaths(stage: Stage<StageBase>, paths: DoorPath[]) {
       }
     } else if (paving === 'steps') {
       // where feet have worn the grass away, with stones to step on
-      sweep.carry(0, long, bed(0.5), [EARTH], 0.5);
+      carry(bed(0.5), [EARTH], 0.5);
       for (let s = 0.5; s < long; s += 0.8 + rand() * 0.1) {
         const p = sweep.point(s, (rand() - 0.5) * 0.25, at(s).y);
         k.add(cyl(7, 0.46), pick(rand, STONES), { x: p.x, y: p.y - 0.2, z: p.z, ry: rand() * 6, sx: 0.62 + rand() * 0.2, sy: 0.28, sz: 0.5 + rand() * 0.16 });
       }
     } else {
-      if (!snow) sweep.carry(0, long, bed(PAVED_M + 0.12), [EARTH], 0.5);
+      if (!snow) carry(bed(PAVED_M + 0.12), [EARTH], 0.5);
       // two or three flagstones across, split somewhere else in each row: a single one across looks like a railway's sleepers
       for (let s = 0.4; s < long; s += ROW_M) {
+        if (onBoards(s, ROW_M / 2)) continue;
         const p = at(s);
         const half = PAVED_M + rand() * 0.14;
         // lying with the slope
@@ -257,6 +311,15 @@ export function buildPaths(stage: Stage<StageBase>, paths: DoorPath[]) {
 
     // lamps, first one side and then the other, the last of them a few steps from the door
     const beside = curbedAs ? curbedAs.half + 0.55 : 1.55;
+    if (path.up && turf) {
+      const [bank, edge] = [new Sweep({ at }), beside - 0.4];
+      const sides = [-1, 1].map((e): [number, number][] => [[0, -0.05], [e * edge, -0.05], [e * (edge + BANK_DEEP_M * BANK_OUT), -BANK_DEEP_M]]);
+      // a picture of its own colors it
+      for (const [a, b] of banked(path, at, over, parts)) for (const outline of sides) bank.carry(a, b, outline, ['#ffffff'], 1);
+      const mesh = bank.build(turf.mat);
+      if (mesh) turf.dress(mesh.geometry);
+      stage.put(mesh, { casts: false });
+    }
     if (path.gate) {
       // in line with the fences along the road
       const p = at(RUN_L - path.fromM);
@@ -274,7 +337,9 @@ export function buildPaths(stage: Stage<StageBase>, paths: DoorPath[]) {
         }
     } else if (LAMPS[paving] && !path.inner)
       for (let s = long - 3.4, side = 1; s > HEAPS_FROM_M - path.fromM; s -= LAMP_EVERY_M, side = -side) {
-        const { x, y, z } = sweep.point(s, beside * side, at(s).y);
+        if (onBoards(s, 2)) continue;
+        // by a railway, across the path from the sign that warns of trains
+        const { x, y, z } = sweep.point(s, beside * (onBoards(s, 7) ? Math.sign(s - path.over!.at) : side), at(s).y);
         k.add(CYL8, '#2b2e36', { x, y: y - 0.4, z, sx: 0.11, sy: 2.6, sz: 0.11 });
         (dusk ? glow : k).add(BOX, dusk ? '#ffdc94' : '#e9e4d2', { x, y: y + 2.2, z, sx: 0.3, sy: 0.38, sz: 0.3 });
         if (dusk) glow.lamp(x, y + 2.39, z, { color: '#ffdc94', reach: 8, pool: 5 });

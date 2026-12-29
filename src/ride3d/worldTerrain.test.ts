@@ -133,15 +133,17 @@ describe("the world's ground", () => {
   });
 });
 
-it('its paths come out clear of the bridges, go through no water and over no rails, and are easy to walk', () => {
+it('its paths come out clear of the bridges, go through no water, over no rails but on boards, and are easy to walk', () => {
   for (const { id, route, terrain: own, plan } of along)
-    for (const { d, line, stepM } of finish(pathsFor(route, own, plan, []))) {
+    for (const { d, line, stepM, over, up } of finish(pathsFor(route, own, plan, []))) {
       const what = `${id} at ${d.toFixed()} m`;
       expect(Math.min(...own.bridges.map(([a, b]) => Math.max(a - d, d - b))), what).toBeGreaterThan(15);
       for (const { x, z } of line) {
         expect(terrain.water(x, z)?.edge ?? Infinity, what).toBeGreaterThan(0);
-        expect(terrain.rail!.nearest(x, z)?.dist ?? Infinity, what).toBeGreaterThan(8);
+        if (!over) expect(terrain.rail!.nearest(x, z)?.dist ?? Infinity, what).toBeGreaterThan(8);
       }
+      // a bank evens out the rest of them
+      if (up) continue;
       const ys = line.map((p) => own.heightAt(p.x, p.z));
       for (let i = 8; i < ys.length; i++) expect(Math.abs(ys[i] - ys[i - 8]) / (8 * stepM), what).toBeLessThan(0.5);
     }

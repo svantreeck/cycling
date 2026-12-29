@@ -8,7 +8,7 @@
 import { HILLS_M } from '../game/rollers';
 import { perRoute, routeAt, type Route } from '../game/routes';
 import { HILLS_LINE_M, worldRoads } from '../game/world/roads';
-import { SidePath, sideOf } from './sidePath';
+import { SidePath, sideOf, type PathPoint } from './sidePath';
 
 interface StationDef {
   /** beside the middle of the platform */
@@ -84,15 +84,27 @@ function height(route: Route, def: RailDef, d: number) {
   return y;
 }
 
+/** a platform: half its length, its front and back edges from the middle of the track, and its height over the rails (m) */
+export const PLATFORM = { half: 36, edge: 2.1, back: 14.4, top: 0.7 };
+
 /** the ground a station takes up, from the middle of the platform, and from the line (m) */
 const ROOM_M = 52;
 const ROOM_DEEP_M = 24;
+/**
+ * The way to a platform from the road (railWays.ts), from the middle of it: over the rails by the signal box, or round the
+ * end of the line where that's no further off than so much. And the ground it takes up, to each side of its middle (m).
+ */
+const WAY = { over: 52, round: 69, endBy: 62, half: 2.6 };
 
 export interface StationAt {
   d: number;
   s: number;
   side: 1 | -1;
   name: string;
+  /** the end of the line that's right by it: before the platform, past it, or neither */
+  end: -1 | 0 | 1;
+  /** where the way to it comes over from the road's side of the line: past that end, or on boards over the rails */
+  way: number;
 }
 
 export class Rail extends SidePath {
@@ -107,7 +119,18 @@ export class Rail extends SidePath {
   ) {
     super(route, { fromD: def.fromD, toD: def.toD, lateral: (d) => lateral(def, d), height: (d) => height(route, def, d) });
     this.crossings = def.crossings.map((d) => ({ d, s: this.sAt(d) }));
-    this.stations = def.stations.map(({ d, name }) => ({ d, name, s: this.sAt(d), side: this.sideAt(d) > 0 ? 1 : -1 }));
+    this.stations = def.stations.map(({ d, name }) => {
+      const s = this.sAt(d);
+      const end = s < WAY.endBy ? -1 : this.lengthM - s < WAY.endBy ? 1 : 0;
+      return { d, name, s, side: this.sideAt(d) > 0 ? 1 : -1, end, way: s + (end ? end * WAY.round : WAY.over) };
+    });
+  }
+
+  /** The point `s` meters along the line, which goes straight on past its ends. */
+  onward(s: number): PathPoint {
+    const p = this.at(s);
+    const past = Math.min(0, s) + Math.max(0, s - this.lengthM);
+    return past ? { ...p, x: p.x + p.dx * past, z: p.z + p.dz * past } : p;
   }
 
   /** which side of the road it's on beside distance d: 1 right, -1 left, in between while it swings across */
@@ -116,13 +139,21 @@ export class Rail extends SidePath {
   }
 }
 
-/** Is this where a station stands, or within `margin` of it? Nothing else goes there. */
+/** Is this where a station stands, or the way to it from the road, or within `margin` of them? Nothing else goes there. */
 export function inStation(rail: Rail, x: number, z: number, margin: number) {
   const near = rail.nearest(x, z);
   if (!near) return false;
   const p = rail.at(near.s);
   const l = (x - p.x) * -p.dz + (z - p.z) * p.dx;
-  return rail.stations.some((o) => Math.abs(near.s - o.s) < ROOM_M + margin && l * o.side > 0 && Math.abs(l) < ROOM_DEEP_M + margin);
+  // past the end of the line it goes straight on
+  const s = near.s + (x - p.x) * p.dx + (z - p.z) * p.dz;
+  if (Math.abs(l) > ROOM_DEEP_M + margin) return false;
+  return rail.stations.some((o) => {
+    if (Math.abs(s - o.way) < WAY.half + margin) return true;
+    // where the way goes round the end of the line, as far as that
+    const at = (s - o.s) * (o.end || 1);
+    return l * o.side > 0 && at > -ROOM_M - margin && at < (o.end ? WAY.round : ROOM_M) + margin;
+  });
 }
 
 /** The road's railway: only the world's through the hills has one. */

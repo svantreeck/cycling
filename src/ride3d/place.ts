@@ -193,12 +193,13 @@ export class Place {
     show(this.farmland.group);
     yield;
     this.pathStage = new Stage({ route, terrain, dusk, low, ground: (x, z) => gridHeightAt(grid, x, z) });
-    buildPaths(this.pathStage, this.paths);
+    const { rail } = terrain;
+    const turf = rail ? { mat: cover.laid(), dress: (g: THREE.BufferGeometry) => cover.dress(g, grid) } : undefined;
+    buildPaths(this.pathStage, this.paths, turf);
     show(this.pathStage.group);
     yield;
-    const { rail } = terrain;
-    if (rail) {
-      this.railway = new Railway({ route, terrain, rail, turf: cover.laid(), dress: (g) => cover.dress(g, this.o.grid), dusk, low });
+    if (rail && turf) {
+      this.railway = new Railway({ route, terrain, rail, turf, boards: this.paths.flatMap((p) => (p.over ? [p.over.s] : [])), dusk, low });
       show(this.railway.group);
       yield;
     }

@@ -15,7 +15,7 @@ const beside = (s: number, l: number) => {
   return { x: p.x - p.dz * l, z: p.z + p.dx * l };
 };
 
-describe.each(rail.stations.map((at) => [at.name, at] as const))('the station of %s', (_name, { s, side }) => {
+describe.each(rail.stations.map((at) => [at.name, at] as const))('the station of %s', (_name, { s, side, end }) => {
   it('is across the line from the road, away from the landmarks and the viaducts', () => {
     const [front, back] = [beside(s, side * 2), beside(s, side * 14)];
     expect(terrain.nearest(back.x, back.z).dist).toBeGreaterThan(terrain.nearest(front.x, front.z).dist);
@@ -36,7 +36,7 @@ describe.each(rail.stations.map((at) => [at.name, at] as const))('the station of
   });
 
   it('is kept clear of trees, but the ground in front of it is not its own', () => {
-    const [on, front, past] = [beside(s, side * 11), beside(s, side * -11), beside(s + 90, side * 11)];
+    const [on, front, past] = [beside(s, side * 11), beside(s, side * -11), beside(s - (end || -1) * 90, side * 11)];
     expect(inStation(rail, on.x, on.z, 2)).toBe(true);
     expect(inStation(rail, front.x, front.z, 2)).toBe(false);
     expect(inStation(rail, past.x, past.z, 2)).toBe(false);

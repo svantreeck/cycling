@@ -3,12 +3,17 @@
  * bridge over the road, buffers at each end, and the steam train that runs on it (trainRun.ts says when).
  */
 import * as THREE from 'three/webgpu';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { routeAt, type Route } from '../game/routes';
 import type { Facing } from './coverings';
 import { BLOB, BOX, CYL12, Kit, pick, rng, SLAB, type Col } from './kit';
+import type { Turf } from './paths';
 import { trainNow, type Rail } from './rail';
+import { BOARDS_M } from './railWays';
 import { moves } from './scenery';
 import { BLOOMS } from './openings';
+import { across } from './sidePath';
+import { picture, write } from './signs';
 import { Lineside, Station } from './station';
 import { thick } from './sunShadow';
 import { Sweep, type Line } from './sweep';
@@ -44,26 +49,27 @@ const IRON_DARK = '#3a3d42';
 const LEAFY = ['#4f8a42', '#5b9649', '#467d3b'];
 /** its own material colors it */
 const TURF = '#ffffff';
+/** half the width of the boards a path goes over the rails on, and where the posts of the fence beside it are, from the middle of the track (m) */
+const BOARDS_HALF = 1.5;
+const FENCE_Z = [2.9, 4.5, 6.1];
+const WOOD: Facing = { of: 'planks', color: '#a88a66' };
+const WOOD_DARK = '#6d553e';
+const CREAM = '#f3ead2';
+/** the crossed boards of the sign beside it: their size, how high their middle is, and how far they're turned (rad) */
+const CROSS = [1.56, 0.27];
+const CROSS_UP = 2.55;
+const CROSS_TURN = 0.79;
 /** the bed's own shape: how far out, and how high over the rails (m). Ballast, then a grassy bank to well under the ground. */
 const [TOP, EDGE, FOOT]: [number, number][] = [[2.1, -0.2], [3.4, -0.75], [9, -3.4]];
-
-/** the line, going straight on past its ends */
-const onward = (rail: Rail): Line => ({
-  at: (s) => {
-    const p = rail.at(s);
-    const past = Math.min(0, s) + Math.max(0, s - rail.lengthM);
-    return { ...p, x: p.x + p.dx * past, z: p.z + p.dz * past };
-  },
-});
 
 export interface RailwayOpts {
   route: Route;
   terrain: Terrain;
   rail: Rail;
-  /** what its banks are covered with (groundCover.ts) */
-  turf: THREE.Material;
-  /** tells a piece of it what that needs to know */
-  dress: (g: THREE.BufferGeometry) => void;
+  /** what its banks are covered with */
+  turf: Turf;
+  /** where paths go over it, by how far along it is */
+  boards: number[];
   dusk: boolean;
   low: boolean;
 }
@@ -77,6 +83,21 @@ export class Railway {
   private stations: Station[];
   private lineside: Lineside;
   private time = 0;
+  /** the two words on its signs, one on each of the crossed boards */
+  private words = [0, 1].map((i) => {
+    const g = new THREE.PlaneGeometry(CROSS[0] - 0.08, CROSS[1] - 0.04);
+    const uv = g.getAttribute('uv');
+    for (let j = 0; j < uv.count; j++) uv.setY(j, (uv.getY(j) + 1 - i) / 2);
+    return g;
+  });
+  private warning = new THREE.MeshLambertMaterial({
+    map: picture(384, 128, (g) => {
+      g.fillStyle = '#fbf8ee';
+      g.fillRect(0, 0, 384, 128);
+      // the second board covers the middle of the first
+      for (const [word, x, y] of [['RAIL', 78, 34], ['ROAD', 306, 34], ['CROSSING', 192, 98]] as const) write(g, word, x, y, 52, word.length * 42, 800, '#1d1f24');
+    }),
+  });
 
   constructor(private o: RailwayOpts) {
     this.run = new TrainRun(o.route, o.rail);
@@ -85,6 +106,7 @@ export class Railway {
     for (const [i, c] of o.rail.crossings.entries()) this.buildViaduct(o.terrain.viaducts[i], c.s);
     this.buildBuffers(0, -1);
     this.buildBuffers(o.rail.lengthM, 1);
+    for (const s of o.boards) this.buildBoards(s);
     this.stations = o.rail.stations.map((at) => new Station({ ...o, at }));
     this.lineside = new Lineside(o);
     this.group.add(moves(this.train.group), ...this.stations.map((x) => x.group), this.lineside.group);
@@ -94,7 +116,7 @@ export class Railway {
     const m = t.build(mat);
     if (!m) return;
     m.traverse((x) => {
-      if (mat === this.o.turf && x instanceof THREE.Mesh) this.o.dress(x.geometry);
+      if (mat === this.o.turf.mat && x instanceof THREE.Mesh) this.o.turf.dress(x.geometry);
       x.receiveShadow = !this.o.low;
       x.castShadow = shadows && !this.o.low;
       thick(x);
@@ -105,7 +127,7 @@ export class Railway {
 
   private buildTrack() {
     const { rail, terrain } = this.o;
-    const line = onward(rail);
+    const line: Line = { at: (s) => rail.onward(s) };
     const n = Math.round(rail.lengthM / PIECE_M);
     for (let i = 0; i < n; i++) {
       const [from, to] = [(rail.lengthM * i) / n, (rail.lengthM * (i + 1)) / n];
@@ -129,7 +151,7 @@ export class Railway {
       }
       for (const l of [-0.78, 0.78]) t.carry(from, to, [[l - 0.07, -0.18], [l - 0.07, 0], [l + 0.07, 0], [l + 0.07, -0.18]], [STEEL]);
       this.add(t, false, this.mat, TRACK_M);
-      this.add(turf, false, this.o.turf);
+      this.add(turf, false, this.o.turf.mat);
     }
   }
 
@@ -300,6 +322,45 @@ export class Railway {
     this.group.add(m);
   }
 
+  /** Where a path goes over the rails: boards between them, and on each side a white fence, and a crossed sign that warns of trains. */
+  private buildBoards(s: number) {
+    const { rail } = this.o;
+    const t = new Sweep(rail);
+    const { y } = rail.at(s);
+    const [a, b] = [s - BOARDS_HALF, s + BOARDS_HALF];
+    for (const [l0, l1] of [[-BOARDS_M, -0.9], [-0.66, 0.66], [0.9, BOARDS_M]]) {
+      t.carry(a, b, [[l0, -0.35], [l0, 0], [l1, 0], [l1, -0.35]], [WOOD_DARK, WOOD, WOOD_DARK], 3);
+      for (const end of [a, b]) t.face(t.point(end, l0, y - 0.35), t.point(end, l1, y - 0.35), t.point(end, l0, y), t.point(end, l1, y), WOOD_DARK);
+    }
+    this.add(t, false);
+
+    const k = new Kit();
+    const words: THREE.BufferGeometry[] = [];
+    for (const side of [-1, 1] as const) {
+      // +z is the way off the rails: whoever comes to them has the sign on their right
+      const f = across(rail, s, side, 0);
+      k.push(f.x, f.y, f.z, f.ry + Math.PI);
+      const x = BOARDS_HALF + 0.35;
+      for (const e of [-1, 1]) {
+        for (const z of FENCE_Z) k.add(BOX, CREAM, { x: e * x, y: -1.3, z, sx: 0.12, sy: 2.3, sz: 0.12 });
+        for (const up of [0.45, 0.85]) k.add(SLAB, CREAM, { x: e * x, y: up, z: (FENCE_Z[0] + FENCE_Z[2]) / 2, sx: 0.06, sy: 0.12, sz: FENCE_Z[2] - FENCE_Z[0] });
+      }
+      const post = { x: x + 0.65, z: FENCE_Z[0] };
+      k.add(CYL12, '#f6f1e4', { ...post, y: -1.3, sx: 0.13, sy: 4.4, sz: 0.13 });
+      k.add(CYL12, '#2b2e36', { ...post, y: -1.3, sx: 0.15, sy: 2.1, sz: 0.15 });
+      for (const [i, turn] of [-1, 1].entries()) {
+        k.add(SLAB, '#fbf8ee', { ...post, y: CROSS_UP, z: post.z + 0.09 + i * 0.03, rz: turn * CROSS_TURN, sx: CROSS[0], sy: CROSS[1], sz: 0.03 });
+        words.push(this.words[i].clone().rotateZ(turn * CROSS_TURN).translate(post.x, CROSS_UP, post.z + 0.11 + i * 0.03).rotateY(f.ry + Math.PI).translate(f.x, f.y, f.z));
+      }
+      k.pop();
+    }
+    const m = k.build(this.mat)!;
+    m.traverse((x) => {
+      x.castShadow = x.receiveShadow = !this.o.low;
+    });
+    this.group.add(m, new THREE.Mesh(mergeGeometries(words), this.warning));
+  }
+
   /** Move the train on, for a rider at d doing `v` m/s. */
   update(dt: number, d: number, v: number) {
     const at = this.run.step(dt, d, v);
@@ -313,6 +374,7 @@ export class Railway {
 
   dispose() {
     for (const x of this.stations) x.dispose();
+    this.warning.map!.dispose();
     trainNow.s = null;
   }
 }

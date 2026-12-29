@@ -74,6 +74,10 @@ export interface DoorPath extends Dress {
   stepM: number;
   /** its start, from the middle of the road (m) */
   fromM: number;
+  /** on a bank of earth it's this high at so far along it, wherever the ground isn't (railWays.ts) */
+  up?: (s: number) => number;
+  /** it goes over a railway on boards: where along that, and how far along the path (m) */
+  over?: { s: number; at: number };
 }
 
 /** half as wide as this, with what's beside it (m) */
@@ -94,7 +98,7 @@ const ALONG_MAX_M = 14;
 const STRAIGHT = 0.42;
 
 /** Spots evenly spaced along a line that's drawn finely, with the way it goes there, and how far apart those are. */
-function evenly(fine: Point[]) {
+export function evenly(fine: Point[]) {
   const upTo = [0];
   for (let i = 1; i < fine.length; i++) upTo.push(upTo[i - 1] + Math.hypot(fine[i].x - fine[i - 1].x, fine[i].z - fine[i - 1].z));
   const last = fine.length - 1;
@@ -111,16 +115,17 @@ function evenly(fine: Point[]) {
   return { line, stepM: long / n };
 }
 
-/** A smooth way from `a`, going as that looks, to `b`, coming in as that does. */
-function curved(a: Spot, b: Spot) {
+/** A smooth way from `a`, going as that looks, to `b`, coming in as that does, drawn finely. */
+export function curve(a: Spot, b: Spot) {
   const reach = Math.hypot(b.x - a.x, b.z - a.z) * STRAIGHT;
-  const curve = [a, { x: a.x + a.dx * reach, z: a.z + a.dz * reach }, { x: b.x - b.dx * reach, z: b.z - b.dz * reach }, b];
-  const at = (t: number) => {
+  const by = [a, { x: a.x + a.dx * reach, z: a.z + a.dz * reach }, { x: b.x - b.dx * reach, z: b.z - b.dz * reach }, b];
+  return Array.from({ length: 401 }, (_, i): Point => {
+    const t = i / 400;
     const w = [(1 - t) ** 3, 3 * t * (1 - t) ** 2, 3 * t * t * (1 - t), t ** 3];
-    return { x: curve.reduce((sum, c, i) => sum + c.x * w[i], 0), z: curve.reduce((sum, c, i) => sum + c.z * w[i], 0) };
-  };
-  return evenly(Array.from({ length: 401 }, (_, i) => at(i / 400)));
+    return { x: by.reduce((sum, c, i) => sum + c.x * w[i], 0), z: by.reduce((sum, c, i) => sum + c.z * w[i], 0) };
+  });
 }
+const curved = (a: Spot, b: Spot) => evenly(curve(a, b));
 
 /** of the stretch before a corner, and of the one after, this much can be in the bend: the last may turn right up to a gate */
 const BENT = 0.5;
