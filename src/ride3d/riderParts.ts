@@ -52,14 +52,15 @@ export function loft(rings: Ring[], { seg = 12, arc, repeat = [1, 1] }: LoftOpts
     }
   if (!arc)
     for (const end of [0, rings.length - 1]) {
+      // with corners of its own, or the light would run on round its edge
       const { c } = rings[end];
       const mid = pos.length / 3;
-      pos.push(c.x, c.y, c.z);
-      uv.push(0, 0);
+      pos.push(c.x, c.y, c.z, ...pos.slice(end * w * 3, (end * w + seg) * 3));
+      uv.push(0, 0, ...uv.slice(end * w * 2, (end * w + seg) * 2));
       for (let i = 0; i < seg; i++) {
-        const a = end * w + i;
-        if (end) tri(a, a + 1, mid);
-        else tri(a + 1, a, mid);
+        const [a, b] = [mid + 1 + i, mid + 1 + ((i + 1) % seg)];
+        if (end) tri(a, b, mid);
+        else tri(b, a, mid);
       }
     }
   const g = new THREE.BufferGeometry();

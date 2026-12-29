@@ -18,6 +18,8 @@ function picture(w: number, h: number, draw: Draw, repeat = true) {
   return t;
 }
 const printed = (map: THREE.Texture, more: THREE.MeshLambertMaterialParameters = {}) => new THREE.MeshLambertMaterial({ map, flatShading: true, ...more });
+/** what the rider wears is smooth */
+const woven = (map: THREE.Texture, more: THREE.MeshLambertMaterialParameters = {}) => printed(map, { flatShading: false, ...more });
 
 /** the same scatter every time */
 function scatter(seed: number) {
@@ -129,7 +131,7 @@ const SKY_PICTURES = { aurora, night };
 /** Lit a little from within, so it shows at dusk. `drift` is how fast it moves along (picture widths a second). */
 export function skyCloth(which: keyof typeof SKY_PICTURES, drift: number) {
   const map = picture(512, 256, SKY_PICTURES[which]);
-  const m = printed(map, { emissive: '#ffffff', emissiveMap: map, emissiveIntensity: 0.45 });
+  const m = woven(map, { emissive: '#ffffff', emissiveMap: map, emissiveIntensity: 0.45 });
   m.userData.drift = drift;
   return sliding(m, shared(new THREE.Vector2()));
 }
@@ -316,11 +318,11 @@ export function jerseyCloth(look: Look, solid: THREE.Material, second: THREE.Mat
   const accent = look.accent === 'gold' ? '#ffd54f' : look.accent;
   /** a small tile, all over */
   const tile = (draw: Draw, repeat: [number, number] = [6, 4], sleeveRepeat: [number, number] = [2, 2]): Cloth => {
-    const m = printed(picture(64, 64, (g, w, h) => (fill(kit)(g, w, h), draw(g, w, h))));
+    const m = woven(picture(64, 64, (g, w, h) => (fill(kit)(g, w, h), draw(g, w, h))));
     return { torso: m, repeat, sleeves: [m, m], sleeveRepeat };
   };
   /** one picture right round the body: the left side at both edges, the back a quarter of the way along, the chest at three */
-  const wrap = (draw: Draw, sleeves: THREE.Material): Cloth => ({ torso: printed(picture(512, 256, draw)), repeat: [1, 1], sleeves: [sleeves, sleeves], sleeveRepeat: [1, 1] });
+  const wrap = (draw: Draw, sleeves: THREE.Material): Cloth => ({ torso: woven(picture(512, 256, draw)), repeat: [1, 1], sleeves: [sleeves, sleeves], sleeveRepeat: [1, 1] });
 
   switch (look.design) {
     case 'polka':
@@ -368,7 +370,7 @@ export function jerseyCloth(look: Look, solid: THREE.Material, second: THREE.Mat
         g.fillStyle = grad;
         g.fillRect(0, 0, w, h);
       };
-      return wrap(down(kit, accent), printed(picture(16, 64, down(accent, kit))));
+      return wrap(down(kit, accent), woven(picture(16, 64, down(accent, kit))));
     }
     case 'summit':
       return wrap((g, w, h) => {
@@ -391,7 +393,7 @@ export function jerseyCloth(look: Look, solid: THREE.Material, second: THREE.Mat
           for (const [a, b] of [[px, py], [px + s, py + drop], [px + s * 0.4, py + drop * 0.72], [px, py + drop * 1.12], [px - s * 0.45, py + drop * 0.74], [px - s, py + drop]]) g.lineTo(a, b);
           g.fill();
         }
-      }, new THREE.MeshLambertMaterial({ color: '#3b2a63', flatShading: true }));
+      }, new THREE.MeshLambertMaterial({ color: '#3b2a63' }));
     case 'sprint':
       return wrap((g, w, h) => {
         fill('#14a44d')(g, w, h);
@@ -399,7 +401,7 @@ export function jerseyCloth(look: Look, solid: THREE.Material, second: THREE.Mat
         for (const x of [0, 0.5, 1]) g.fillRect(x * w - 26, 0, 52, h);
         g.fillStyle = '#ffffff';
         for (const x of [0.25, 0.75]) bolt(g, x * w, h * 0.45, 130);
-      }, new THREE.MeshLambertMaterial({ color: '#14a44d', flatShading: true }));
+      }, new THREE.MeshLambertMaterial({ color: '#14a44d' }));
     case 'wool':
       // knitted: fine ribs, with a broad band round the chest and a narrow one either side
       return wrap((g, w, h) => {
@@ -409,7 +411,7 @@ export function jerseyCloth(look: Look, solid: THREE.Material, second: THREE.Mat
         for (const y of [0.25, 0.53]) g.fillRect(0, h * y, w, h * 0.022);
         g.fillStyle = 'rgba(0,0,0,0.13)';
         for (let x = 0; x < w; x += 8) g.fillRect(x, 0, 3, h);
-      }, printed(picture(64, 16, (g, w, h) => {
+      }, woven(picture(64, 16, (g, w, h) => {
         fill(kit)(g, w, h);
         g.fillStyle = 'rgba(0,0,0,0.13)';
         for (let x = 0; x < w; x += 8) g.fillRect(x, 0, 3, h);
@@ -428,7 +430,7 @@ export function jerseyCloth(look: Look, solid: THREE.Material, second: THREE.Mat
           g.ellipse(w * (0.25 + (at() - 0.5) * 0.14), h * at(), 2 + at() * 4, 3 + at() * 8, 0, 0, Math.PI * 2);
           g.fill();
         }
-      }, printed(picture(64, 64, (g, w, h) => (fill(kit)(g, w, h), mud(17, 0.3, 26)(g, w, h)))));
+      }, woven(picture(64, 64, (g, w, h) => (fill(kit)(g, w, h), mud(17, 0.3, 26)(g, w, h)))));
     case 'suit':
       // one piece, with a sweep of the second color down each side
       return wrap((g, w, h) => {
@@ -468,7 +470,7 @@ export function jerseyCloth(look: Look, solid: THREE.Material, second: THREE.Mat
           g.fillRect(cx - 120, cy + 3, 240, 5);
           g.fillRect(cx - 84, cy + 14, 168, 4);
         }
-      }, new THREE.MeshLambertMaterial({ color: '#fbf8f0', flatShading: true }));
+      }, new THREE.MeshLambertMaterial({ color: '#fbf8f0' }));
     default:
       return { torso: solid, repeat: [1, 1], sleeves: [solid, solid], sleeveRepeat: [1, 1] };
   }

@@ -157,31 +157,35 @@ export class RiderModel {
     const tt = look.frame === 'tt' || look.frame === 'track';
     const suit = look.design === 'suit';
     // one material for each color, so parts that share a color are drawn together
-    const paints = new Map<string, THREE.MeshLambertMaterial>();
-    const paint = (color: string) => {
-      const m = paints.get(color) ?? new THREE.MeshLambertMaterial({ color, flatShading: true });
-      paints.set(color, m);
-      return m;
+    const kept = (flatShading: boolean) => {
+      const mats = new Map<string, THREE.MeshLambertMaterial>();
+      return (color: string) => {
+        const m = mats.get(color) ?? new THREE.MeshLambertMaterial({ color, flatShading });
+        mats.set(color, m);
+        return m;
+      };
     };
+    const paint = kept(true);
+    // the rider and all they wear are smooth, unlike what they ride
+    const fabric = kept(false);
     const tone = (k: number) => `#${new THREE.Color(look.kit).multiplyScalar(k).getHexString()}`;
     const kit = paint(look.kit);
     const kitDark = paint(tone(0.45));
-    const seam = paint(tone(0.74));
-    const shorts = paint('#1d1f26');
-    // smooth, unlike everything they wear and ride
-    const skin = new THREE.MeshLambertMaterial({ color: look.skin });
+    const seam = fabric(tone(0.74));
+    const shorts = fabric('#1d1f26');
+    const skin = fabric(look.skin);
     const black = paint('#15161a');
     const metal = paint('#8d939c');
     const white = paint('#f5f6f8');
     const light = new THREE.MeshLambertMaterial({ color: '#ff3b30', emissive: '#d01810', flatShading: true });
-    const gold = new THREE.MeshLambertMaterial({ color: '#ffd54f', emissive: '#4a3600', flatShading: true });
+    const golden = (flatShading: boolean) => new THREE.MeshLambertMaterial({ color: '#ffd54f', emissive: '#4a3600', flatShading });
+    const [gold, goldCloth] = [golden(true), golden(false)];
     const frame = framePaint(chosen);
     const trim = look.accent === 'gold' ? gold : paint(look.accent);
-    const cloth = jerseyCloth(chosen, kit, trim);
+    const [knit, second] = [fabric(look.kit), look.accent === 'gold' ? goldCloth : fabric(look.accent)];
+    const cloth = jerseyCloth(chosen, knit, second);
     const shoes = look.shoes === 'gold' ? gold : paint(look.shoes);
     const chain = look.chain === 'gold' ? gold : look.chain === 'oil' ? oilSlick() : look.chain === 'silver' ? paint('#c3cad3') : black;
-    /** the second color, or the first where it wouldn't show */
-    const on = (cloth: string) => (look.accent === cloth ? kit : trim);
 
     this.bike = bikeGeometry(look.frame);
     const { hips, shoulder } = this.bike;
@@ -192,8 +196,8 @@ export class RiderModel {
     this.buildWheel('front', look, look.frontDisc === 'on', { kitDark, gold, black, metal, white, trim });
     this.buildBike({ shape: look.frame, frame, black, metal, white, light, kit, chain, tape: tapeOf(look.tape, paint, gold), ring: look.paint === 'gold' || look.paint === 'ivory' || chain === gold ? gold : black });
     this.raised.add(this.torso);
-    this.buildBody(hips, shoulder, { tt, cloth, kit, seam, shorts: suit ? kit : shorts, skin, black, trim, look });
-    this.buildHead(shoulder.clone().add(v(0, 0.145, 0.115)), { look, kit, skin, hair: paint(look.hair), black, white, gold, trim });
+    this.buildBody(hips, shoulder, { tt, cloth, kit: knit, seam, shorts: suit ? knit : shorts, skin, black: fabric('#15161a'), trim: second, look });
+    this.buildHead(shoulder.clone().add(v(0, 0.145, 0.115)), { look, kit: knit, skin, hair: fabric(look.hair), black: fabric('#15161a'), white: fabric('#f5f6f8'), gold: goldCloth, trim: second });
 
     for (const side of [-1, 1]) {
       const thigh = new THREE.Group();
@@ -201,18 +205,19 @@ export class RiderModel {
       const foot = new THREE.Group();
       // bib shorts to above the knee, with a gripper at the hem
       new Batch()
-        .add(suit ? kit : shorts, limb([[-0.06, 0.05], [0, 0.074], [0.2, 0.079, 0.006], [0.5, 0.071, 0.006], [0.74, 0.06]], 10))
-        .add(look.design === 'polka' || suit ? trim : kit, limb([[0.69, 0.0635], [0.74, 0.0615]], 10))
+        .add(suit ? knit : shorts, limb([[-0.06, 0.05], [0, 0.074], [0.2, 0.079, 0.006], [0.5, 0.071, 0.006], [0.74, 0.06]], 14))
+        .add(look.design === 'polka' || suit ? second : knit, limb([[0.69, 0.0635], [0.74, 0.0615]], 14))
         .add(skin, limb([[0.72, 0.056], [0.9, 0.05], [1, 0.05, -0.004], [1.07, 0.034]], 10))
         .build(thigh);
       const lower = new Batch()
         .add(skin, limb([[-0.04, 0.036], [0.04, 0.047], [0.2, 0.053, 0.012], [0.34, 0.053, 0.016], [0.52, 0.043, 0.01], [0.74, 0.032, 0.002]], 10))
-        .add(paint(SOCKS[look.socks]?.color ?? look.socks), limb([[0.66, 0.0375, 0.004], [0.8, 0.034, 0.001], [1, 0.034]], 10));
-      const rings = SOCKS[look.socks]?.rings(look.kit) ?? [null];
+        .add(fabric(SOCKS[look.socks]?.color ?? look.socks), limb([[0.66, 0.0375, 0.004], [0.8, 0.034, 0.001], [1, 0.034]], 10));
+      // the second color, or the first where it wouldn't show
+      const rings = SOCKS[look.socks]?.rings(look.kit) ?? [look.accent === look.socks ? look.kit : look.accent];
       // from under the knee down to the shoe
-      rings.forEach((c, i) => lower.add(c === null ? on(look.socks) : c === 'gold' ? gold : paint(c), limb([[0.69 + i * 0.06, 0.0385 - i * 0.0009, 0.004 - i * 0.0008], [0.725 + i * 0.06, 0.0377 - i * 0.0009, 0.003 - i * 0.0006]], 10)));
+      rings.forEach((c, i) => lower.add(c === 'gold' ? goldCloth : fabric(c), limb([[0.69 + i * 0.06, 0.0385 - i * 0.0009, 0.004 - i * 0.0008], [0.725 + i * 0.06, 0.0377 - i * 0.0009, 0.003 - i * 0.0006]], 10)));
       lower.build(shin);
-      this.buildShoe(foot, { side, shoe: shoes, black, metal, trim: on(look.shoes) });
+      this.buildShoe(foot, { side, shoe: shoes, black, metal, trim: look.accent === look.shoes ? kit : trim });
       this.raised.add(thigh, shin, foot);
       this.legs.push({ thigh, shin, foot, side });
     }
@@ -553,11 +558,11 @@ export class RiderModel {
     };
     const ring = ([t, w, d, arch]: Slice, out = 0): Ring => ({ c: hips.clone().addScaledVector(u, t * len).addScaledVector(back, arch), a: v(w + out, 0, 0), b: back.clone().multiplyScalar(d + out) });
     /** a band or panel lying on the body between two heights */
-    const over = (t0: number, t1: number, out: number, arc?: [number, number], seg = 14) => loft([t0, (t0 + t1) / 2, t1].map((t) => ring(slice(t), out)), { arc, seg });
+    const over = (t0: number, t1: number, out: number, arc?: [number, number], seg = 20) => loft([t0, (t0 + t1) / 2, t1].map((t) => ring(slice(t), out)), { arc, seg });
     const b = new Batch();
     const { bars } = this.bike;
     const HEM = 0.1;
-    b.add(m.shorts, loft([...body.filter((r) => r[0] < 0.2)].map((r) => ring(r)), { seg: 14 }));
+    b.add(m.shorts, loft([...body.filter((r) => r[0] < 0.2)].map((r) => ring(r)), { seg: 20 }));
     b.add(m.cloth.torso, loft([slice(HEM), ...body.filter((r) => r[0] > HEM)].map((r) => ring(r, 0.005)), { seg: 28, repeat: m.cloth.repeat }));
     if (m.look.design !== 'suit') b.add(m.seam, over(HEM - 0.01, HEM + 0.025, 0.009));
     // three pockets across the small of the back (only their tops on a patterned cloth, which runs on over them), a darker panel down each side
@@ -573,7 +578,7 @@ export class RiderModel {
       b.add(m.trim, over(0.56, 0.64, 0.011));
       b.add(m.seam, over(0.66, 0.69, 0.011));
     }
-    b.add(m.trim, over(0.995, 1.04, 0.01, undefined, 12));
+    b.add(m.trim, over(0.995, 1.04, 0.01, undefined, 18));
     b.limb(m.skin, shoulder.clone().addScaledVector(u, -0.02), shoulder.clone().add(v(0, 0.125, 0.085)), [[0, 0.056], [0.4, 0.048], [1, 0.047]], 10);
 
     for (const side of [-1, 1]) {
@@ -581,9 +586,9 @@ export class RiderModel {
       // road bike: a relaxed bend at the elbow, hands on the hoods; TT bike: forearms on the pads
       const el = m.tt ? v(side * 0.105, 0.923, 0.475).add(bars) : v(side * 0.2, 1.085, 0.305).add(bars);
       const hand = m.tt ? v(side * 0.056, 0.913, 0.75).add(bars) : v(side * 0.206, 0.957, 0.535).add(bars);
-      b.limb(m.cloth.sleeves[side > 0 ? 0 : 1], sh, el, [[-0.17, 0.03], [-0.1, 0.05], [0.06, 0.059], [0.35, 0.054], [0.7, 0.047]], 10, m.cloth.sleeveRepeat);
-      b.limb(m.trim, sh, el, [[0.62, 0.0505], [0.71, 0.0488]], 10);
-      if (m.look.sleeves === 'ranks') for (const t of [0.2, 0.32, 0.44]) b.limb(m.trim, sh, el, [[t, 0.0592 - t * 0.012], [t + 0.055, 0.0586 - t * 0.012]], 10);
+      b.limb(m.cloth.sleeves[side > 0 ? 0 : 1], sh, el, [[-0.17, 0.03], [-0.1, 0.05], [0.06, 0.059], [0.35, 0.054], [0.7, 0.047]], 14, m.cloth.sleeveRepeat);
+      b.limb(m.trim, sh, el, [[0.62, 0.0505], [0.71, 0.0488]], 14);
+      if (m.look.sleeves === 'ranks') for (const t of [0.2, 0.32, 0.44]) b.limb(m.trim, sh, el, [[t, 0.0592 - t * 0.012], [t + 0.055, 0.0586 - t * 0.012]], 14);
       // a speed suit's sleeves run down to the gloves
       const arm = suit ? m.kit : m.look.sleeves === 'warmers' ? m.trim : m.skin;
       b.limb(arm, sh, el, [[0.66, 0.041], [0.88, 0.038], [1.02, 0.037], [1.09, 0.024]], 9);
@@ -645,7 +650,7 @@ export class RiderModel {
       }
     } else if (head === 'leather') {
       // padded leather strips from front to back, tied by a band, over the rider's own hair
-      const leather = new THREE.MeshLambertMaterial({ color: '#7a4a24', flatShading: true });
+      const leather = new THREE.MeshLambertMaterial({ color: '#7a4a24' });
       b.at(m.look.hairStyle === 'shaved' ? m.skin : m.hair, new THREE.SphereGeometry(0.104, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2).scale(0.92, 1, 1.02), p(0, 0.02, -0.002), -0.08);
       for (let i = -2; i <= 2; i++) {
         const tilt = i * 0.46;
@@ -661,7 +666,7 @@ export class RiderModel {
       // knitted, with a turned-up brim and a bobble
       const dome = new THREE.SphereGeometry(0.112, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2).scale(0.95, 1.05, 1.02);
       b.at(m.kit, dome, p(0, 0.022, -0.006), -0.1);
-      b.at(m.trim, new THREE.CylinderGeometry(0.113, 0.111, 0.036, 14, 1).scale(0.95, 1, 1.02), p(0, 0.034, -0.007), -0.1);
+      b.at(m.trim, new THREE.CylinderGeometry(0.119, 0.117, 0.036, 18, 1).scale(0.95, 1, 1.02), p(0, 0.034, -0.007), -0.1);
       b.at(m.trim, new THREE.IcosahedronGeometry(0.033, 1), p(0, 0.152, -0.02));
     } else if (head === 'visor') {
       // a smooth, short shell, with a dark visor down over the eyes
