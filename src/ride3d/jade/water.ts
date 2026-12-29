@@ -38,7 +38,7 @@ export function buildWater(stage: JadeStage, bridges: RoadBridges) {
 
   const p = jade.beside(jade.bridgeD, 0);
   const span = terrain.bridges.find(([a, b]) => a < jade.bridgeD && b > jade.bridgeD) ?? [jade.bridgeD - 20, jade.bridgeD + 20];
-  stage.put(bridges.build({ span: [span[0], span[1]], over: jade.bridgeD, kind: 'red', waterY: jade.level }), { within: { ...p, m: 1600 } });
+  stage.put(bridges.build({ span: [span[0], span[1]], over: jade.bridgeD, kind: 'red', waterY: jade.level, flow: jade.bridgeFlow }), { within: { ...p, m: 1600 } });
 
   // lotus in the shallows, in beds, a few of them in flower
   const rand = rng(911);

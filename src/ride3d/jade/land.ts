@@ -185,6 +185,14 @@ export class JadeLand {
     return edge < FAR_M ? { edge, level: this.level } : null;
   }
 
+  /** which way the river goes under it, as a whole: it bends a little there */
+  get bridgeFlow() {
+    const at = COURSE.findIndex(([d, out]) => d === bridge && !out);
+    const [a, b] = [this.course[at - 1], this.course[at + 1]];
+    const long = Math.hypot(b.x - a.x, b.z - a.z);
+    return { dx: (b.x - a.x) / long, dz: (b.z - a.z) / long };
+  }
+
   bridgeDist(x: number, z: number) {
     return Math.hypot(x - this.bridge.x, z - this.bridge.z);
   }

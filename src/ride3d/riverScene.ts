@@ -66,7 +66,7 @@ export class RiverScene {
     this.buildWater();
     this.bridges = new RoadBridges(o);
     o.river.crossings.forEach((c, i) => {
-      const bridge: Crossing = { span: o.terrain.overRiver[i], over: c.d, kind: c.kind, archM: c.archM, waterY: o.river.at(c.s).y };
+      const bridge: Crossing = { span: o.terrain.overRiver[i], over: c.d, kind: c.kind, archM: c.archM, flow: c.flow, waterY: o.river.at(c.s).y };
       this.group.add((c.on ? new RoadBridges({ ...o, route: c.on }) : this.bridges).build(bridge));
       this.wash(bridge, c.on ?? o.route);
     });
@@ -117,7 +117,7 @@ export class RiverScene {
   /** The water parts round the piers of a bridge. */
   private wash(bridge: Crossing, road: Route) {
     const { river } = this.o;
-    for (const { d, l, wide } of piersOf(bridge)) {
+    for (const { d, l, wide } of piersOf(road, bridge).flat()) {
       const p = routeAt(road, d);
       const [x, z] = [p.x - p.dz * l, p.z + p.dx * l];
       const near = river.nearest(x, z);

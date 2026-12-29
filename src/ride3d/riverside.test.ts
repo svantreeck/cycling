@@ -100,7 +100,7 @@ it('has boats that could pass under the bridge on the lake’s road, with air al
   const [cross, span] = [on.crossings[3], world.overRiver[3]];
   expect(cross.d).toBe(RIVER_BRIDGE_D);
   const water = on.at(cross.s).y;
-  const bridge = new RoadBridges({ route: cross.on!, low: true, ground: (x, z) => world.heightAt(x, z) }).build({ span, over: cross.d, kind: cross.kind, archM: cross.archM, waterY: water });
+  const bridge = new RoadBridges({ route: cross.on!, low: true, ground: (x, z) => world.heightAt(x, z) }).build({ span, over: cross.d, kind: cross.kind, archM: cross.archM, flow: cross.flow, waterY: water });
   bridge.updateMatrixWorld(true);
   // how far to the side of its own middle everything on them is, and how high
   const boats = planRiverside(on).filter((p) => p.kind === 'boat').flatMap((boat) => {

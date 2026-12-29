@@ -105,7 +105,7 @@ export function offLake(l: { x: number; z: number; r: number }, x: number, z: nu
 export class River extends SidePath {
   readonly lakes: Lake[];
   /** where it goes under the road, by distance along the road (d) and the river (s) */
-  readonly crossings: { d: number; s: number; x: number; z: number; kind: BridgeKind; archM?: number; /** the road it's under there, if that's not its own route */ on?: Route }[];
+  readonly crossings: { d: number; s: number; x: number; z: number; kind: BridgeKind; /** which way it flows there */ flow: { dx: number; dz: number }; archM?: number; /** the road it's under there, if that's not its own route */ on?: Route }[];
 
   constructor(
     route: Route,
@@ -135,9 +135,11 @@ export class River extends SidePath {
     super(route, { fromD: a.d, toD: b.d, lateral, height: level });
     this.crossings = def.crossings.map((d, i) => {
       const { x, z } = routeAt(route, d);
-      return { d, s: this.sAt(d), x, z, kind: def.bridges[i] };
+      const s = this.sAt(d);
+      return { d, s, x, z, kind: def.bridges[i], flow: this.at(s) };
     });
-    if (last) this.crossings.push({ ...this.under(last), on: last, kind: def.bridges[def.crossings.length], archM: BOAT_ARCH_M });
+    const under = last && this.under(last);
+    if (under) this.crossings.push({ ...under, flow: this.at(under.s), on: last, kind: def.bridges[def.crossings.length], archM: BOAT_ARCH_M });
     this.lakes = def.lakes.map((_, i) => (i ? this.lengthM : 0)).map((s, i) => {
       const { x, z } = this.at(s);
       return { x, z, r: def.lakes[i].r, level: def.levels[i] };
