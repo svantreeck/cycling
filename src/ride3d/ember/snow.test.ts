@@ -4,6 +4,7 @@ import { planLandmarks } from '../landmarkPlan';
 import { pathsFor } from '../paths';
 import { gatesFor } from '../signs';
 import { ROAD_HALF, ROAD_UP_M } from '../roadSurface';
+import { finish } from '../steps';
 import { Terrain } from '../terrain';
 import { nearestAlong } from '../pathPlan';
 import { emberFor } from './land';
@@ -12,7 +13,7 @@ import { bankShare, blownSnow, snowbanks } from './snow';
 const route = getRoute('emberwood');
 const terrain = new Terrain(route);
 const share = bankShare(route, emberFor(route)!);
-const paths = pathsFor(route, terrain, planLandmarks(route, terrain), []);
+const paths = finish(pathsFor(route, terrain, planLandmarks(route, terrain), []));
 /** every corner of a strip: how far along the road, how far right of it, and how high over the road and over the ground beside it (m) */
 const corners = (strip: ReturnType<typeof blownSnow>) => {
   const [pos, lay] = [strip.getAttribute('position'), strip.getAttribute('lay')];

@@ -47,13 +47,13 @@ export const LOCALS: Partial<Record<LandmarkKind, Local[]>> = {
   village: [
     { x: 1.8, z: 2.6, ry: 0.1, does: 'cheer', wears: 'priest', shirt: '#24232b' },
     { x: -9, z: 4.8, to: [9, 4.8], wears: 'shopper', shirt: '#3f7f8a' },
-    { x: 6.4, z: 11.6, does: 'cheer', wears: 'baker', shirt: '#f4f0e6' },
-    { x: -5.5, z: 12.4, to: [5, 13.2] },
+    { x: 5.9, z: 10.6, does: 'cheer', wears: 'baker', shirt: '#f4f0e6' },
+    { x: -5.5, z: 12.4, to: [4.4, 13] },
     { x: 1.9, z: 8, ry: -1.9, wears: 'shopper', shirt: '#8a4fb0' },
     { x: -3.4, z: 9, ry: 1.2 },
     { x: -2.5, z: 9.4, ry: -1.9 },
     { x: 3.8, z: 9.8, does: 'jump', size: KID },
-    { x: -8.6, z: 10.6, does: 'cheer' },
+    { x: -5.2, z: 10.7, does: 'cheer' },
     { x: 4.7, z: 9.3, does: 'jump', size: KID },
   ],
   cafe: [

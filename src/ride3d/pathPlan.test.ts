@@ -15,14 +15,14 @@ const planned = (id: SoloId | 'jade') => {
   if (id === 'jade') {
     // it's only there in the world
     const { route, terrain, plan } = finish(landsOf(tripRoute({ start: 'jade', switched: [] }), GRID_LOW_M)).along.find((a) => a.id === id)!;
-    return { route, terrain, plan, boathouses: [], paths: pathsFor(route, terrain, plan, []) };
+    return { route, terrain, plan, boathouses: [], paths: finish(pathsFor(route, terrain, plan, [])) };
   }
   const route = getRoute(id);
   const terrain = new Terrain(route);
   const plan = planLandmarks(route, terrain);
   makeRoom(terrain, plan);
   const boathouses = planBoathouses(route, terrain, plan);
-  return { route, terrain, plan, boathouses, paths: pathsFor(route, terrain, plan, boathouses) };
+  return { route, terrain, plan, boathouses, paths: finish(pathsFor(route, terrain, plan, boathouses)) };
 };
 const near = (paths: DoorPath[], d: number) => paths.filter((p) => !p.inner && Math.abs(p.d - d) < 60);
 
@@ -60,7 +60,7 @@ describe.each(['valley', 'rolling', 'emberwood', 'lake', 'jade'] as const)('%s p
 
   it('go square through the middle of a farm\'s gate', () => {
     for (const farm of plan.filter((p) => p.kind === 'farm')) {
-      const tracks = near(paths, farm.d).filter((p) => p.paving === 'track');
+      const tracks = paths.filter((p) => p.paving === 'track' && Math.hypot(p.line[p.line.length - 1].x - farm.x, p.line[p.line.length - 1].z - farm.z) < farm.r);
       if (!tracks.length) continue;
       const [c, s] = [Math.cos(farm.rot), Math.sin(farm.rot)];
       const [gx, gz] = [FARM_GATE.x * SCALE.farm, FARM_GATE.z * SCALE.farm];
@@ -79,12 +79,29 @@ describe.each(['valley', 'rolling', 'emberwood', 'lake', 'jade'] as const)('%s p
       }
   });
 
+  it('go on to all the homes of a village, but for one far down in the valley', () => {
+    for (const village of plan.filter((p) => p.kind === 'village' && terrain.nearest(p.x, p.z).dist < 200)) {
+      const inside = paths.filter(({ inner, round, line }) => inner && !round && Math.hypot(line[line.length - 1].x - village.x, line[line.length - 1].z - village.z) < village.r);
+      for (const [paving, homes] of [['lane', 4], ['steps', 2]] as const) expect(inside.filter((path) => path.paving === paving), `${village.d} m`).toHaveLength(homes);
+      expect(paths.filter(({ round }) => round && Math.hypot(round.x - village.x, round.z - village.z) < village.r), `${village.d} m`).toHaveLength(1);
+    }
+  });
+
   it('know what is on them', () => {
     const [{ line }] = paths;
     const mid = line[line.length >> 1];
     expect(onPath(paths, mid.x, mid.z)).toBe(true);
     expect(onPath([paths[0]], mid.x - mid.dz * 4, mid.z + mid.dx * 4)).toBe(false);
     expect(onPath([paths[0]], mid.x - mid.dz * 4, mid.z + mid.dx * 4, 2)).toBe(true);
+    // the same as if every spot of theirs were looked at
+    for (const path of paths) {
+      for (let i = 1; i < path.line.length; i++) expect(Math.hypot(path.line[i].x - path.line[i - 1].x, path.line[i].z - path.line[i - 1].z)).toBeLessThan(0.65);
+      const spots = Array.from({ length: 40 }, (_, i) => ({ x: path.line[0].x + ((i * 37) % 101) - 50, z: path.line[0].z + ((i * 53) % 97) - 48 }));
+      for (const { x, z } of spots) {
+        const near = path.line.some((p) => Math.hypot(p.x - x, p.z - z) < Math.max(2.2, (path.half ?? 0) + 0.7)) || (!!path.round && Math.hypot(x - path.round.x, z - path.round.z) < path.round.r + 0.4);
+        expect(onPath([path], x, z)).toBe(near);
+      }
+    }
   });
 });
 

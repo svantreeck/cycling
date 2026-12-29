@@ -29,7 +29,13 @@ export interface HouseSpec {
   door?: boolean;
   /** no little roof over the door */
   bare?: boolean;
+  /** its back and its ends are seen as much as its front: shutters at the back too, and two windows in each end */
+  allRound?: boolean;
 }
+
+/** how many windows and doors there are along a front this wide, and how far right of its middle the door is (m) */
+const openingsIn = (w: number) => Math.max(1, Math.floor(w / 2.6));
+export const frontDoor = (w: number) => -w / 2 + (w / openingsIn(w)) * (Math.floor(openingsIn(w) / 2) + 0.5);
 
 /** The house stands on y = 0. Gives back the top of its chimney, if it has one. */
 export function house(k: Kit, g: Kit, o: HouseSpec, rand: () => number): THREE.Vector3 | null {
@@ -91,7 +97,7 @@ export function house(k: Kit, g: Kit, o: HouseSpec, rand: () => number): THREE.V
   gable(k, o.roof, { w, d, h: roofH, y: F + h, trim: kind === 'church' ? undefined : trim, wall: facing, bent: kind === 'barn', over: kind === 'cabin' ? 0.6 : 0.35, eaves: kind === 'cabin' ? 0.75 : 0.45 });
 
   // windows along the front and back, and one in each end
-  const n = Math.max(1, Math.floor(w / 2.6));
+  const n = openingsIn(w);
   const wy = F + h * 0.56;
   const tall = kind === 'church';
   const [pw, ph] = tall ? [Math.max(0.85, h * 0.13), h * 0.42] : [0.85, 1];
@@ -105,11 +111,11 @@ export function house(k: Kit, g: Kit, o: HouseSpec, rand: () => number): THREE.V
       door(k, 1.05, Math.min(2.1, h * 0.64), accent, stone, look.trim);
       k.pop();
     } else if (kind !== 'barn') onWall(k, g, x, wy, d / 2 + out, 0, () => pane(k, g, pw, ph, { ...look, shutters, box: kind === 'cottage' ? bloom : undefined }));
-    onWall(k, g, x, wy, -d / 2 - out, Math.PI, () => pane(k, g, pw, ph, look));
+    onWall(k, g, x, wy, -d / 2 - out, Math.PI, () => pane(k, g, pw, ph, { ...look, shutters: o.allRound ? shutters : undefined }));
   }
   for (const s of [-1, 1]) {
     if (tall) continue;
-    onWall(k, g, s * (w / 2 + out), wy, 0, (s * Math.PI) / 2, () => pane(k, g, pw, ph, { ...look, shutters }));
+    for (const z of o.allRound ? [-d / 4, d / 4] : [0]) onWall(k, g, s * (w / 2 + out), wy, z, (s * Math.PI) / 2, () => pane(k, g, o.allRound ? 0.72 : pw, ph, { ...look, shutters }));
     // and a little one up in the gable, or a barn's hatch for hay
     if (kind === 'barn')
       onWall(k, g, (s * w) / 2, F + h + roofH * 0.34, 0, (s * Math.PI) / 2, () => {
@@ -128,7 +134,7 @@ export function house(k: Kit, g: Kit, o: HouseSpec, rand: () => number): THREE.V
         k.add(SLAB, '#6d7280', { x, y: F + h * 0.76, z: s * (d / 2 + 0.28), rx: s * 0.6, sx: 0.66, sy: 0.12, sz: 0.9 });
       }
 
-  const doorX = -w / 2 + (w / n) * (Math.floor(n / 2) + 0.5);
+  const doorX = frontDoor(w);
   if (kind === 'cabin') {
     // a porch along the front
     const [deep, top] = [1.7, F + h * 0.92];

@@ -16,7 +16,7 @@ import { cafeTable, camperVan, chalkboard, domeTent, lampLine, picnicTable, ridg
 import { clad, lit } from './coverings';
 import { boughs, downhill } from './foliage';
 import { FRUITS, lavender, orchard, sunflowers, tulips, vines } from './fields';
-import { house, type HouseSpec } from './houses';
+import { frontDoor, house, type HouseSpec } from './houses';
 import { BLOB, BOX, CONE4, CONE8, cyl, CYL12, CYL8, DOME, Kit, LEAFY, pick, rng, ROCK, shade, SLAB, type Col } from './kit';
 import { crowdZones, planBalloons, sceneryOf, type Placed, avenueSpots, POPLAR_R } from './landmarkPlan';
 import { lively } from './effects';
@@ -40,6 +40,7 @@ import { Folk, type Person } from './folk';
 import { forBeach, forSnow } from './holidayClothes';
 import { parkedBike } from './parkedBike';
 import { LOCAL_SIZE, LOCALS, LOCALS_SEEN, LOG_OUT_M, LOGS, type Local } from './locals';
+import { GARDEN, GATE_HALF, hasLanes, homesOf, LAMPS, WELL } from './village';
 import { TALL_M, Weebles } from './weeble';
 import { WIDE } from './egg';
 import { moves } from './scenery';
@@ -195,7 +196,7 @@ export class Landmarks {
     const builders: Record<Placed['kind'], (k: Kit, g: Kit, p: Placed, rand: () => number, grp: THREE.Group) => void> = {
       farm: (k, g, p, r) => this.farm(k, g, p, r),
       windmill: (k, g, p, r, grp) => this.windmill(k, g, p, r, grp),
-      village: (k, g, p, r) => this.village(k, g, p, r),
+      village: (k, g, p) => this.village(k, g, p),
       pond: (k, _g, p, r, grp) => this.pond(k, p, r, grp),
       turbine: (k, g, p, r, grp) => this.turbine(k, g, p, r, grp),
       castle: (k, g, p, r) => castle(this.site(k, g, p, r)),
@@ -351,10 +352,10 @@ export class Landmarks {
   }
 
   /**
-   * A front garden: stepping stones from the door, bushes and flowers under the windows, and a picket fence or a hedge
-   * along the front. The house is w × d at (lx, lz), facing ry.
+   * A front garden: bushes and flowers under the windows, and a picket fence or a hedge along the front. If no path comes
+   * in to the door (paths.ts), it has its own stepping stones. The house is w × d at (lx, lz), facing ry.
    */
-  private garden(k: Kit, p: Placed, lx: number, lz: number, ry: number, w: number, d: number, seed: number) {
+  private garden(k: Kit, p: Placed, lx: number, lz: number, ry: number, w: number, d: number, seed: number, hasPath = false) {
     const rand = rng(Math.round(p.seed + seed * 97));
     const [c, s] = [Math.cos(ry), Math.sin(ry)];
     const at = (x: number, z: number, draw: (y: number) => void) => {
@@ -363,14 +364,18 @@ export class Landmarks {
       draw(0);
       k.pop();
     };
-    const n = Math.max(1, Math.floor(w / 2.6));
-    const door = -w / 2 + (w / n) * (Math.floor(n / 2) + 0.5);
-    const deep = 3.4;
-    for (let i = 0; i < 4; i++) at(door + (rand() - 0.5) * 0.3, d / 2 + 1.1 + i * 0.85, () => k.add(CYL8, shade(this.look.stone, 1.1), { y: -0.05, ry: rand() * 3, sx: 0.95, sy: 0.12, sz: 0.62 }));
+    const door = frontDoor(w);
+    const deep = GARDEN;
+    for (let i = 0; i < 4; i++) {
+      // the dice fall the same with a path, so that the rest of the garden does too
+      const [off, turn] = [(rand() - 0.5) * 0.3, rand() * 3];
+      if (!hasPath) at(door + off, d / 2 + 1.1 + i * 0.85, () => k.add(CYL8, shade(this.look.stone, 1.1), { y: -0.05, ry: turn, sx: 0.95, sy: 0.12, sz: 0.62 }));
+    }
     const bloom = pick(rand, BLOOMS);
     for (let x = -w / 2 + 0.4; x < w / 2; x += 0.85) {
       if (Math.abs(x - door) < 1.1) continue;
-      at(x, d / 2 + 0.6, () => {
+      // beside the way in, not on it
+      at(door + Math.sign(x - door) * Math.max(Math.abs(x - door), GATE_HALF + 0.6), d / 2 + 0.6, () => {
         const size = 0.7 + rand() * 0.5;
         k.add(ROCK, pick(rand, ['#4f7d3a', '#5d8b44', '#3f6e35']), { y: size * 0.3, ry: rand() * 3, sx: size, sy: size, sz: size * 0.8 });
         for (let i = 0; i < 3; i++) k.add(ROCK, bloom, { x: (rand() - 0.5) * size * 0.8, y: size * (0.5 + rand() * 0.25), z: size * (0.1 + rand() * 0.25), sx: 0.2, sy: 0.2, sz: 0.2 });
@@ -382,7 +387,7 @@ export class Landmarks {
       const long = side ? deep : w + 0.8;
       for (let u = step / 2; u < long; u += step) {
         const [x, z] = side ? [side * (w / 2 + 0.4), d / 2 + deep - u] : [-w / 2 - 0.4 + u, d / 2 + deep];
-        if (!side && Math.abs(x - door) < 0.75) continue;
+        if (!side && Math.abs(x - door) < GATE_HALF + (hedge ? 0.6 : step / 2)) continue;
         if (hedge) at(x, z, () => k.add(ROCK, pick(rand, ['#3f6e35', '#477a3a']), { y: 0.32, ry: rand() * 3, sx: 1.25, sy: 1.05, sz: 1.15 }));
         else at(x, z, () => {
           k.add(BOX, '#f1ece0', { y: -0.25, sx: 0.15, sy: 1.05, sz: 0.15 });
@@ -528,7 +533,7 @@ export class Landmarks {
     this.spinners.push({ obj: moves(m), speed: TURNS.windmill * (0.45 + rand() * 0.2) });
   }
 
-  private village(k: Kit, g: Kit, p: Placed, rand: () => number) {
+  private village(k: Kit, g: Kit, p: Placed) {
     const L = this.look;
     // the church: a nave running back from the road, a tower at its front and a spire
     const cz = -10;
@@ -560,34 +565,27 @@ export class Landmarks {
     k.pop();
     for (const kit of [k, g]) kit.pop();
     // cottages round a green with a well
-    const spots: [number, number, number][] = [
-      [-21, 2, 0.35],
-      [-13, 15, 0.1],
-      [13, 15, -0.15],
-      [22, 1, -0.4],
-      [-20, -15, 0.6],
-      [19, -15, -0.6],
-    ];
     const ember = this.o.route.land === 'emberwood';
-    spots.forEach(([x, z, ry], i) => {
-      const [w, d] = [6 + rand() * 2.5, 5 + rand() * 1.5];
+    const lanes = hasLanes(this.o.route, p);
+    homesOf(p.seed).forEach(({ x, z, ry, w, d, h, wall, roof, chimney }, i) => {
       this.house(k, g, p, x, z, {
         w,
         d,
-        h: 3.4 + rand() * 1.4,
+        h,
         ry,
         kind: ember ? 'cabin' : 'cottage',
-        wall: pick(rand, L.walls),
-        roof: pick(rand, L.roofs),
+        wall: pick(() => wall, L.walls),
+        roof: pick(() => roof, L.roofs),
         accent: L.accents[i % L.accents.length],
         beams: i % 2 ? undefined : L.beams,
-        chimney: rand() < 0.7,
+        chimney,
         smoke: i % 3 === 0,
+        allRound: true,
       });
-      if (!ember) this.garden(k, p, x, z, ry, w, d, i + 2);
+      if (!ember) this.garden(k, p, x, z, ry, w, d, i + 2, lanes);
     });
-    const wy = this.ground(p, 0, 7);
-    k.push(0, wy, 7);
+    const wy = this.ground(p, WELL.x, WELL.z);
+    k.push(WELL.x, wy, WELL.z);
     k.add(CYL12, L.stone, { y: -0.5, sx: 2.2, sy: 1.4, sz: 2.2 });
     k.add(CYL12, shade(L.stone, 1.15), { y: 0.86, sx: 2.44, sy: 0.16, sz: 2.44 });
     k.add(CYL12, '#2b3440', { y: 0.94, sx: 1.7, sy: 0.1, sz: 1.7 });
@@ -598,11 +596,7 @@ export class Landmarks {
     gable(k, { of: 'shake', color: '#7a5f48' }, { w: 2.1, d: 2, h: 0.9, y: 2.75, over: 0.2, eaves: 0.25, trim: '#5a3d2a' });
     k.pop();
     // lamp posts on the green
-    for (const [x, z] of [
-      [-7, 9],
-      [7, 9],
-      [-3.2, 1.4],
-    ]) {
+    for (const [x, z] of LAMPS) {
       const y = this.ground(p, x, z);
       k.add(BOX, '#2b2e36', { x, y: y - 0.3, z, sx: 0.14, sy: 3.4, sz: 0.14 });
       k.add(CYL8, '#2b2e36', { x, y: y - 0.2, z, sx: 0.42, sy: 0.6, sz: 0.42 });
@@ -1683,7 +1677,7 @@ const DOORS: Partial<Record<Placed['kind'], { at: [x: number, z: number, ry?: nu
   castle: { at: [7.7, 14.6, 0.54], paving: 'flags' },
   abbey: { at: [-3.5, 6.4], paving: 'flags' },
   // to the well on the green, and on to the church
-  village: { at: [0, 9.8], paving: 'cobbles', round: 2.8, on: 3 },
+  village: { at: [WELL.x, WELL.z + WELL.round], paving: 'cobbles', round: WELL.round, on: 3 },
   windmill: { at: [0, 4.2], paving: 'cobbles' },
   cafe: { at: [1.6, 6.6], paving: 'brick' },
   // into the yard, through the gap in the fence

@@ -80,6 +80,9 @@ export function pane(k: Kit, g: Kit, w: number, h: number, { window, trim = TRIM
   }
 }
 
+/** a door's step comes this far out from the wall */
+export const DOORSTEP = 0.9;
+
 /** A door in its frame, on a step, from the ground up. `over` is a window above it. */
 export function door(k: Kit, w: number, h: number, color: Col, stone: Col, trim: Col = TRIM, over?: { g: Kit; window: Col }) {
   k.add(BOX, trim, { sx: w + 0.32, sy: h + 0.16, sz: 0.14 });
@@ -87,7 +90,7 @@ export function door(k: Kit, w: number, h: number, color: Col, stone: Col, trim:
   // panels, a handle and a letter plate
   for (const x of [-0.25, 0.25]) for (const [y, tall] of [[0.24, 0.3], [0.68, 0.42]]) k.add(FLAT, shade(color, 1.4), { x: x * w, y: y * h, z: 0.17, sx: w * 0.34, sy: h * tall });
   k.add(SLAB, '#d4a73a', { x: w * 0.42, y: h * 0.46, z: 0.16, sx: 0.09, sy: 0.09, sz: 0.1 });
-  k.add(BOX, stone, { y: -0.5, z: 0.45, sx: w + 0.8, sy: 0.55, sz: 0.9 });
+  k.add(BOX, stone, { y: -0.5, z: DOORSTEP / 2, sx: w + 0.8, sy: 0.55, sz: DOORSTEP });
   if (!over) return;
   k.add(ARCH, trim, { y: h + 0.12, z: 0.08, sx: w + 0.32, sy: w + 0.32 });
   over.g.add(ARCH, over.window, { y: h + 0.14, z: 0.13, sx: w - 0.06, sy: w - 0.06 });

@@ -853,7 +853,7 @@ export class Place {
   /** `planted`: the trees along the roads before it. Those of Jadewater's roads keep clear of them, as bamboo must (trees.ts). */
   *buildTrees(planted: () => TreeSpec[] = () => []): Steps {
     this.boathouses = planBoathouses(this.o.route, this.o.terrain, this.o.plan);
-    this.paths = pathsFor(this.o.route, this.o.terrain, this.o.plan, this.boathouses);
+    this.paths = yield* pathsFor(this.o.route, this.o.terrain, this.o.plan, this.boathouses);
     const { runs, finds } = planRoadside(this.o.route.land, this.o.route.lengthM, (d, l, margin) => this.roomBeside(d, l, margin), (d) => this.zoneAt(d));
     this.alongRoad = { runs: runs.filter((o) => this.offPark(o.side * RUN_L, o.from, o.to)), finds: finds.filter((o) => this.offPark(o.l, o.d, o.d, FIND_R)) };
     this.fields = planFields(this.o.route.land, this.o.route.lengthM, (d, l) => this.roomForField(d, l)).filter((f) => this.offPark(f.side * f.near, f.from, f.to, 6));

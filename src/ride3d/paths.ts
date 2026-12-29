@@ -1,7 +1,7 @@
 /**
  * The paths from the road to the doors of the buildings beside it, each paved to suit them: flagstones, cobbles, bricks, a
  * track or stepping stones. In the snow they're dug out, with a low heap along each side. A lamp or two light most of them, or
- * stone lanterns in Jadewater.
+ * stone lanterns in Jadewater. Lanes go on from a village's to its homes, and tracks go round what lies before the rest.
  */
 import { routeAt, type Route } from '../game/routes';
 import { hutDoors } from './ember/heights';
@@ -12,22 +12,32 @@ import { jadeWays } from './jade/ways';
 import { BOX, CONE4, CYL8, cyl, Kit, pick, rng, shade } from './kit';
 import { BOATHOUSE_R, type Boathouse } from './lake/boathouses';
 import { avenueSpots, type Placed } from './landmarkPlan';
-import { doorOf } from './landmarks';
-import { nearestAlong, planPaths, planWalks, type Door, type DoorPath, type Paving } from './pathPlan';
+import { doorOf, SCALE } from './landmarks';
+import { nearestAlong, onPath, planLanes, planPaths, planWalks, upToDoor, type Door, type DoorPath, type Lane, type Paving, type Point, type Spot } from './pathPlan';
+import { inStation } from './rail';
+import { onRiverside, planRiverside } from './riverside';
 import { RUN_L } from './roadsidePlan';
 import { gatesFor } from './signs';
 import { SNOW } from './snowline';
 import type { Stage, StageBase } from './stage';
+import type { Steps } from './steps';
 import { Sweep, type Place } from './sweep';
 import { DIP_FULL_M, type Terrain } from './terrain';
+import { hasLanes, homesOf, lanesOf, STREET_TO, WELL } from './village';
+import { planTracks, type Country, type Remote } from './wayRound';
 
 /** clear of water, of a railway, and of the poplars along the road (m) */
 const DRY_M = 2.5;
 const RAIL_M = 9;
 const POPLAR_M = 2.8;
+/** a track round something keeps further off: behind the willows on a river's bank, and this far from other paths, landmarks and a road's bridge (m) */
+const BANK_M = 10;
+const APART_M = 3;
+const OFF_BRIDGE_M = 26;
+const OFF_GATE_M = 8;
 
 /** Every path of a route. */
-export function pathsFor(route: Route, terrain: Terrain, plan: Placed[], boathouses: Boathouse[]): DoorPath[] {
+export function* pathsFor(route: Route, terrain: Terrain, plan: Placed[], boathouses: Boathouse[]): Steps<DoorPath[]> {
   const { ember, jade, rail } = terrain;
   const doors: (Door & { d: number })[] = plan.flatMap((p) => {
     const door = doorOf(p);
@@ -45,13 +55,64 @@ export function pathsFor(route: Route, terrain: Terrain, plan: Placed[], boathou
     return { x: p.x - p.dz * l, z: p.z + p.dx * l, r: POPLAR_M };
   });
   const others = [...plan, ...poplars, ...boathouses.map((b) => ({ ...b, r: BOATHOUSE_R }))];
+  const gates = gatesFor(route).map((g) => g.d);
   const paths = planPaths(route, doors, ember ? bankShare(route, ember) : undefined, (x, z, door) => {
     // a boathouse has its door at the water
     const atDoor = Math.hypot(x - door.x, z - door.z) < 6;
     if ((terrain.water(x, z)?.edge ?? Infinity) < (atDoor ? 0 : DRY_M) || (rail?.nearest(x, z)?.dist ?? Infinity) < RAIL_M) return false;
     return others.every((o) => Math.hypot(o.x - x, o.z - z) > o.r || Math.hypot(o.x - door.x, o.z - door.z) < o.r);
-  }, gatesFor(route).map((g) => g.d));
-  return [...paths, ...planWalks(route, walks)];
+  }, gates);
+  paths.push(...planWalks(route, walks));
+
+  const remotes = plan.flatMap((p): Remote[] => {
+    const door = doorOf(p);
+    return door && !endOf(paths, door) ? [{ door, x: p.x, z: p.z, r: p.r, d: p.d }] : [];
+  });
+  if (remotes.length) paths.push(...(yield* planTracks(route, remotes, countryOf(terrain, others, paths, gates))));
+  for (const p of plan) if (p.kind === 'village' && hasLanes(route, p)) paths.push(...lanesIn(route, p, paths));
+  return paths;
+}
+
+/** the path that comes up to a door, if one does */
+const endOf = (paths: DoorPath[], door: Point) => paths.find(({ line }) => line.some((s) => Math.hypot(s.x - door.x, s.z - door.z) < 0.3));
+
+/** What a track that goes round something has to keep off. */
+function countryOf(terrain: Terrain, others: (Point & { r: number })[], paths: DoorPath[], gates: number[]): Country {
+  const { rail, river, lake } = terrain;
+  const kept = terrain.ember ?? terrain.jade;
+  const riverside = river ? planRiverside(river) : [];
+  const near = (x: number, z: number, o: Point & { r: number }, margin: number) => Math.hypot(o.x - x, o.z - z) < o.r + margin;
+  return {
+    open: (x, z, to) => {
+      if (others.some((o) => near(x, z, o, APART_M) && (o.x !== to.x || o.z !== to.z)) || onPath(paths, x, z, APART_M)) return false;
+      // no willows stand by a landmark
+      const bank = near(x, z, to, APART_M) ? DRY_M + 1 : BANK_M;
+      if ((terrain.water(x, z)?.edge ?? Infinity) < bank || (river && onRiverside(river, riverside, x, z, 2))) return false;
+      if (rail && ((rail.nearest(x, z)?.dist ?? Infinity) < RAIL_M + 2 || inStation(rail, x, z, APART_M))) return false;
+      if (lake && (lake.noGrass(x, z) || lake.town(x, z) < 20 || lake.isResort(x, z, 10))) return false;
+      return terrain.mine(x, z) && !terrain.taken(x, z, APART_M) && !terrain.isZigzag(x, z) && !kept?.isKept(x, z, APART_M);
+    },
+    comesOut: (d) => terrain.bridges.every(([a, b]) => d < a - OFF_BRIDGE_M || d > b + OFF_BRIDGE_M) && gates.every((g) => Math.abs(d - g) > OFF_GATE_M),
+    offRoad: (x, z) => terrain.nearest(x, z).dist,
+    heightAt: (x, z) => terrain.heightAt(x, z),
+  };
+}
+
+/** The lanes between the homes of a village, from the street that comes to its well: if there's none, then from one that goes only as far as they do. */
+function lanesIn(route: Route, p: Placed, paths: DoorPath[]): DoorPath[] {
+  const S = SCALE.village;
+  const [c, s] = [Math.cos(p.rot), Math.sin(p.rot)];
+  const toLand = ({ x, z }: Point) => ({ x: p.x + (x * c + z * s) * S, z: p.z + (z * c - x * s) * S });
+  const door = doorOf(p)!;
+  const street = paths.find(({ round }) => round && Math.hypot(round.x - p.x, round.z - p.z) < p.r);
+  const out: DoorPath[] = [];
+  if (!street) {
+    const [from, to] = [toLand({ x: WELL.x, z: STREET_TO }), door].map((o): Spot => ({ x: o.x, z: o.z, dx: -door.dx, dz: -door.dz }));
+    out.push(...upToDoor(door, planWalks(route, [{ from, to, paving: door.paving, d: p.d }])[0]));
+  }
+  const inVillage = (street ?? out[0]).line.map(({ x, z }) => ({ x: ((x - p.x) * c - (z - p.z) * s) / S, z: ((x - p.x) * s + (z - p.z) * c) / S }));
+  const lanes = lanesOf(homesOf(p.seed), inVillage, route.land !== 'emberwood').map(({ corners, paving }, i): Lane & { d: number } => ({ corners: corners.map(toLand), bend: LANE_BEND_M, paving, d: p.d, joined: i > 0 }));
+  return [...out, ...planLanes(route, lanes)];
 }
 
 const STONES = ['#a39c92', '#948d84', '#b1aaa0', '#8b857c'];
@@ -77,9 +138,16 @@ const CURBED: Partial<Record<Paving, { half: number; top: Facing; curb: string }
   brick: { half: 1.05, top: { of: 'brick', color: '#b0644a', across: true }, curb: '#c4b9a5' },
   slabs: { half: 1.3, top: { of: 'flags', color: '#b7b0a2' }, curb: '#969083' },
 };
+/** a village lane's cobbles, trodden down along their edges: half as wide as this, and what's across it from the middle; and how soon before a gate it can still turn (m) */
+const LANE_HALF_M = 0.72;
+const LANE_BEND_M = 2;
+const LANE: [number, number][] = [[-1.05, -0.4], [-0.95, 0.02], [-LANE_HALF_M, 0.05], [LANE_HALF_M, 0.05], [0.95, 0.02], [1.05, -0.4]];
+const LANE_TOP: Facing = { of: 'setts', color: '#9d9282' };
 /** a cart's wheels: how far out each rut is, and half its width (m) */
 const RUT_M = 0.95;
 const RUT_HALF_M = 0.34;
+/** a long track is drawn in parts of this length (m) */
+const TRACK_PART_M = 120;
 const LAMPS: Partial<Record<Paving, boolean>> = { flags: true, cobbles: true, brick: true };
 /** Jadewater's lanterns, by its stepping stones too: how big they are, and how far apart along a path, less by a grand one (m) */
 const LANTERN = { size: 1.2, every: 13, grand: 6.6 };
@@ -89,10 +157,11 @@ const TORII_SIZE = 0.62;
 export function buildPaths(stage: Stage<StageBase>, paths: DoorPath[]) {
   const { route, terrain, ground, dusk } = stage.o;
   const jade = route.land === 'jade';
+  let [k, glow] = [new Kit(), new Kit()];
+  /** the one that's drawn so far, when the next path is joined to it */
+  let begun: Sweep | null = null;
   paths.forEach((path, i) => {
     const rand = rng(601 + i * 31);
-    const k = new Kit();
-    const glow = new Kit();
     const { line, stepM, paving, snow } = path;
     /** the drawn ground, or the verge that lies over it beside the road */
     const over = (x: number, z: number) => {
@@ -112,7 +181,8 @@ export function buildPaths(stage: Stage<StageBase>, paths: DoorPath[]) {
     };
     const long = (line.length - 1) * stepM;
     const at = along(path.half ?? 1);
-    const sweep = new Sweep({ at });
+    const sweep = begun ?? new Sweep({ at });
+    sweep.follow({ at });
 
     if (snow) {
       sweep.carry(0, long, TRODDEN, [{ of: 'snow', color: '#cbd8ec' }], stepM);
@@ -135,12 +205,19 @@ export function buildPaths(stage: Stage<StageBase>, paths: DoorPath[]) {
     if (curbedAs) {
       const { half, top, curb } = curbedAs;
       sweep.carry(0, long, curbed(half), [shade(curb, 0.8), curb, shade(curb, 0.7), top, top, shade(curb, 0.7), curb, shade(curb, 0.8)], 0.5);
+    } else if (paving === 'lane') {
+      sweep.carry(0, long, LANE, [EARTH, EARTH, LANE_TOP, EARTH, EARTH], 0.5);
     } else if (paving === 'track') {
       // each wheel's rut lies on the ground by itself, with the grass between them left as it is
-      for (const e of [-1, 1]) {
-        const rut = new Sweep({ at: along(RUT_HALF_M, e * RUT_M) });
-        rut.carry(0, long, bed(RUT_HALF_M).map(([l, up]) => [l + e * RUT_M, up]), [EARTH], 0.5);
-        stage.put(rut.build(stage.solid), { casts: false });
+      const parts = Math.ceil(long / TRACK_PART_M);
+      const wheels = [-1, 1].map((e) => ({ line: { at: along(RUT_HALF_M, e * RUT_M) }, rut: bed(RUT_HALF_M).map(([l, up]): [number, number] => [l + e * RUT_M, up]) }));
+      for (let i = 0; i < parts; i++) {
+        const ruts = new Sweep(wheels[0].line);
+        for (const { line, rut } of wheels) {
+          ruts.follow(line);
+          ruts.carry((long * i) / parts, (long * (i + 1)) / parts, rut, [EARTH], 0.5);
+        }
+        stage.put(ruts.build(stage.solid), { casts: false });
       }
     } else if (paving === 'steps') {
       // where feet have worn the grass away, with stones to step on
@@ -148,7 +225,7 @@ export function buildPaths(stage: Stage<StageBase>, paths: DoorPath[]) {
       for (let s = 0.5; s < long; s += 0.8 + rand() * 0.1) {
         const p = at(s);
         const l = (rand() - 0.5) * 0.25;
-        k.add(cyl(7, 0.92), pick(rand, STONES), { x: p.x - p.dz * l, y: p.y - 0.2, z: p.z + p.dx * l, ry: rand() * 6, sx: 0.62 + rand() * 0.2, sy: 0.28, sz: 0.5 + rand() * 0.16 });
+        k.add(cyl(7, 0.46), pick(rand, STONES), { x: p.x - p.dz * l, y: p.y - 0.2, z: p.z + p.dx * l, ry: rand() * 6, sx: 0.62 + rand() * 0.2, sy: 0.28, sz: 0.5 + rand() * 0.16 });
       }
     } else {
       if (!snow) sweep.carry(0, long, bed(PAVED_M + 0.12), [EARTH], 0.5);
@@ -168,7 +245,6 @@ export function buildPaths(stage: Stage<StageBase>, paths: DoorPath[]) {
         k.pop();
       }
     }
-    stage.put(sweep.build(stage.solid), { casts: snow });
     if (path.round) paved(stage, path.round, over, CURBED[paving] ?? CURBED.cobbles!);
 
     // lamps, first one side and then the other, the last of them a few steps from the door
@@ -202,8 +278,12 @@ export function buildPaths(stage: Stage<StageBase>, paths: DoorPath[]) {
         if (dusk) glow.lamp(x, p.y + 2.39, z, { color: '#ffdc94', reach: 8, pool: 5 });
         k.add(CONE4, '#2b2e36', { x, y: p.y + 2.56, z, ry: Math.PI / 4, sx: 0.56, sy: 0.26, sz: 0.56 });
       }
+    begun = paths[i + 1]?.joined ? sweep : null;
+    if (begun) return;
+    stage.put(sweep.build(stage.solid), { casts: snow });
     stage.put(k.build(stage.closed));
     stage.putLights(glow.build(stage.glow));
+    [k, glow] = [new Kit(), new Kit()];
   });
 }
 
