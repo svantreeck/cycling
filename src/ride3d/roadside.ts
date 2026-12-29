@@ -497,7 +497,7 @@ function cart(k: Kit, color: Col) {
 }
 
 /** a round bale lying on its side, its ends to ±x */
-function bale(k: Kit, x: number, y: number, z: number, ry: number, r = 0.78) {
+export function bale(k: Kit, x: number, y: number, z: number, ry: number, r = 0.78) {
   k.push(x, y + r * 0.94, z, ry);
   k.add(CYL12, (_x, h) => (h < 0.02 || h > 0.98 ? '#c9a24f' : '#dcb95f'), { x: -0.65, rz: -Math.PI / 2, sx: r * 2, sy: 1.3, sz: r * 2 });
   for (const e of [-1, 1]) for (const s of [0.72, 0.4]) k.add(CYL12, s > 0.5 ? '#e3c573' : '#b8913f', { x: e * (0.655 + (0.72 - s) * 0.02) - 0.01, rz: -Math.PI / 2, sx: r * 2 * s, sy: 0.02, sz: r * 2 * s });

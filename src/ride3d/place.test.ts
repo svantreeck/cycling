@@ -3,6 +3,8 @@ import { tripRoute } from '../game/world/trip';
 import { landsOf } from './lands';
 import { lakeFor } from './lake/land';
 import { Near } from './near';
+import type { Plot, Plots } from './patchwork';
+import type { DoorPath } from './pathPlan';
 import { Place, type PlaceOpts } from './place';
 import { RUN_L, type RoadsidePlan } from './roadsidePlan';
 import { finish } from './steps';
@@ -17,14 +19,14 @@ vi.stubGlobal('document', { createElement: () => ({ getContext: () => pen }) });
 function plantAll() {
   const { along, grid } = finish(landsOf(tripRoute({ start: 'town', switched: [] }), GRID_HIGH_M));
   const heights = along.find((a) => a.id === 'mountain')!.route;
-  const places: Place[] = [];
-  for (const a of along) {
+  const places = along.map((a) => {
     const others = along.filter((o) => o !== a).flatMap((o) => o.plan);
     // what the trees don't look at is left out
-    const place = new Place({ ...a, others, grid, heights, low: false, show: () => {} } as unknown as PlaceOpts);
-    finish(place.buildTrees(() => places.flatMap((before) => before.trees)));
-    places.push(place);
-  }
+    return new Place({ ...a, others, grid, heights, low: false, show: () => {} } as unknown as PlaceOpts);
+  });
+  for (const place of places) finish(place.planBeside());
+  const plots = places.find((p) => p.onPlots)?.onPlots;
+  places.forEach((place, i) => finish(place.buildTrees(() => places.slice(0, i).flatMap((before) => before.trees), plots)));
   const fences = places.flatMap((place) =>
     (place as unknown as { alongRoad: RoadsidePlan }).alongRoad.runs.flatMap(({ from, to, side }) =>
       Array.from({ length: Math.floor((to - from) / 0.5) }, (_, i) => {
@@ -33,7 +35,7 @@ function plantAll() {
       }),
     ),
   );
-  return { trees: places.flatMap(({ trees }, i) => trees.map((t) => ({ ...t, road: along[i].id!, reach: canopy(t.kind, t.h, t.girth) }))), fences, lakeRoad: along.find((a) => a.id === 'lake')!.route };
+  return { along, places, trees: places.flatMap(({ trees }, i) => trees.map((t) => ({ ...t, road: along[i].id!, reach: canopy(t.kind, t.h, t.girth) }))), fences, lakeRoad: along.find((a) => a.id === 'lake')!.route };
 }
 
 const planted = plantAll();
@@ -63,4 +65,23 @@ it('no tree stands in the water park, on its lawn, or before it as you come from
   const lake = lakeFor(planted.lakeRoad)!;
   const inside = planted.trees.filter((t) => t.road === 'lake' && lake.isParkside(t.x, t.z, t.reach));
   expect(inside.map((t) => `${t.kind} at ${Math.round(t.x)}, ${Math.round(t.z)}`)).toEqual([]);
+});
+
+it("Hollowbrook's plots leave the trees, the landmarks, the paths, the roads, the railway and the water alone", () => {
+  const { along, places, trees } = planted;
+  const all = places as unknown as { onPlots: Plots; plots: Plot[]; paths: DoorPath[]; o: PlaceOpts }[];
+  const { onPlots, plots, o } = all[along.findIndex((a) => a.id === 'hills')];
+  expect(plots.length).toBeGreaterThan(250);
+  const inOne = (at: { x: number; z: number }[], margin = 0) => at.filter(({ x, z }) => onPlots.has(x, z, margin)).map(({ x, z }) => `${Math.round(x)}, ${Math.round(z)}`);
+  expect(inOne(trees)).toEqual([]);
+  expect(inOne(all.flatMap((p) => p.paths).flatMap((p) => p.line), 1)).toEqual([]);
+  expect(inOne(along.flatMap((a) => Array.from({ length: Math.floor(a.route.lengthM / 5) }, (_, i) => routeAt(a.route, i * 5))), 9)).toEqual([]);
+  const { rail } = o.terrain;
+  expect(inOne(Array.from({ length: Math.floor(rail!.route.lengthM / 5) }, (_, i) => routeAt(rail!.route, i * 5)), 5)).toEqual([]);
+  // to the edge of what each takes up
+  for (const p of along.flatMap((a) => a.plan)) expect(inOne([p, ...Array.from({ length: 12 }, (_, k) => ({ x: p.x + Math.cos(k * 0.52) * p.r * 0.95, z: p.z + Math.sin(k * 0.52) * p.r * 0.95 }))]), p.kind).toEqual([]);
+  for (const p of plots) for (const l of [p.near, p.far]) {
+    const q = routeAt(o.route, (p.from + p.to) / 2);
+    expect(o.terrain.water(q.x - q.dz * l * p.side, q.z + q.dx * l * p.side)?.edge ?? Infinity).toBeGreaterThan(2);
+  }
 });

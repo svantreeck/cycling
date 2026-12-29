@@ -323,7 +323,7 @@ export class World {
 
     const show = (...things: THREE.Object3D[]) => this.show(...things);
     const cover = new Cover(ground, t, terrain.lake?.level, looks?.blend(terrain), this.clock);
-    yield* buildLand({ terrain, grid, cover, shaded: !low, show });
+    const land = yield* buildLand({ terrain, grid, cover, shaded: !low, show });
     yield* this.getReady();
     const roadColor = looks && ((of: 'road' | 'line', x: number, z: number) => looks.color(of, terrain.sharesAt(x, z)));
     for (const a of along) {
@@ -331,16 +331,19 @@ export class World {
       const others = along.filter((o) => o !== a).flatMap((o) => o.plan);
       // the world's mountain road belongs to the mountain, whose snow is by its own height
       const heights = CHARACTER[a.route.land].alpine ? ground : a.route;
-      this.places.push({ along: a, place: new Place({ ...a, others, grid, cover, look, roadColor, heights, dusk: opts.theme === 'dusk', low, lamplit: !!this.effects, wind: this.wind, reflections, show }) });
+      this.places.push({ along: a, place: new Place({ ...a, others, grid, land, cover, look, roadColor, heights, dusk: opts.theme === 'dusk', low, lamplit: !!this.effects, wind: this.wind, reflections, show }) });
     }
     for (const { place } of this.places) {
       place.buildRoad();
       yield;
     }
     yield* this.getReady();
+    for (const { place } of this.places) yield* place.planBeside();
+    const plots = this.places.find(({ place }) => place.onPlots)?.place.onPlots;
+    yield* this.getReady();
     for (const [i, { place }] of this.places.entries()) {
       progress(0.5 + (0.2 * i) / this.places.length, 'Planting the trees');
-      yield* place.buildTrees(() => this.places.slice(0, i).flatMap((before) => before.place.trees));
+      yield* place.buildTrees(() => this.places.slice(0, i).flatMap((before) => before.place.trees), plots);
       if (!low) place.buildMeadow();
       yield;
       yield* this.getReady();

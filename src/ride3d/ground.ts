@@ -84,6 +84,26 @@ export class Cover {
 /** what stands out from the ground by this much has only its own light (m) */
 const OUT_M = 0.8;
 
+/** A piece of the land, as it's drawn: in squares of which sizes from how far off, and the ball round it, by which that's judged. What's cut out of it (cutout.ts) goes by the same. */
+export interface LandPiece {
+  levels: SquareLevels;
+  ball: THREE.Sphere;
+}
+/** so many squares a side */
+const PIECE = 48;
+/** all of them, by which squares they have */
+export class LandPieces {
+  private all = new Map<string, LandPiece>();
+  set(i: number, j: number, piece: LandPiece) {
+    this.all.set(this.key(i, j), piece);
+  }
+  /** the one that the square (i, j) is in, and which that is */
+  at(i: number, j: number) {
+    return this.all.get(this.key(i, j));
+  }
+  private key = (i: number, j: number) => `${Math.floor(i / PIECE)} ${Math.floor(j / PIECE)}`;
+}
+
 export interface LandOpts {
   terrain: Terrain;
   grid: TerrainGrid;
@@ -103,6 +123,8 @@ export const lushAt = (tr: Terrain, x: number, z: number, water = tr.water(x, z)
 /** the ground's squares, this many times as wide, and drawn from this many of their own widths away */
 const COARSER = [8, 4, 2];
 const COARSE_FROM = 40;
+/** and which of those sizes each level has */
+export type SquareLevels = (Levels[number] & { n: number })[];
 /** the finer ground's cells in squares of so many of their quarters, but for those where that would be more than so far off (m) */
 const COARSER_BANKS: [quarters: number, off: number][] = [[FINE, 0.5], [FINE, 0.2], [FINE / 2, 0.08]];
 
@@ -112,7 +134,7 @@ const COARSER_BANKS: [quarters: number, off: number][] = [[FINE, 0.5], [FINE, 0.
  */
 export function squaresOf(w: number, h: number, step: number, high: (i: number, j: number) => number, gap: (i: number, j: number) => boolean) {
   const idx: number[] = [];
-  const levels: Levels = [];
+  const levels: SquareLevels = [];
   for (const n of [...COARSER, 1]) {
     const start = idx.length;
     let error = 0;
@@ -133,7 +155,7 @@ export function squaresOf(w: number, h: number, step: number, high: (i: number, 
         if (all.length === (Math.min(h - 1, j + n) - j) * (Math.min(w - 1, i + n) - i)) square(i, j, n);
         else for (const [a, b] of all) square(a, b, 1);
       }
-    levels.push({ start, count: idx.length - start, error, from: n > 1 ? n * step * COARSE_FROM : 0 });
+    levels.push({ n, start, count: idx.length - start, error, from: n > 1 ? n * step * COARSE_FROM : 0 });
   }
   // round a gap the squares stay small, and a coarser level may have more of them
   return { idx, levels: levels.filter((l, k) => levels.slice(k + 1).every((finer) => finer.count > l.count)) };
@@ -146,18 +168,18 @@ function inLevels(mesh: THREE.Mesh, levels: Levels) {
   mesh.userData.levels = levels;
 }
 
-/** The land itself, and the plain beyond it. */
-export function* buildLand({ terrain: tr, grid, cover, shaded, show }: LandOpts): Steps {
+/** The land itself, and the plain beyond it: says how it's cut up. */
+export function* buildLand({ terrain: tr, grid, cover, shaded, show }: LandOpts): Steps<LandPieces> {
   const { cols, rows, heights, step: STEP } = grid;
   const mat = cover.on(new THREE.MeshLambertMaterial({ flatShading: true }));
-  const TILE = 48;
+  const pieces = new LandPieces();
   // pieces without a gap are all cut up alike, so those of a size share the list of their triangles
   const lists = new Map<string, THREE.BufferAttribute>();
-  for (let tj = 0; tj < rows - 1; tj += TILE)
-    for (let ti = 0; ti < cols - 1; ti += TILE) {
+  for (let tj = 0; tj < rows - 1; tj += PIECE)
+    for (let ti = 0; ti < cols - 1; ti += PIECE) {
       yield;
-      const w = Math.min(TILE, cols - 1 - ti) + 1;
-      const h = Math.min(TILE, rows - 1 - tj) + 1;
+      const w = Math.min(PIECE, cols - 1 - ti) + 1;
+      const h = Math.min(PIECE, rows - 1 - tj) + 1;
       const [pos, facing] = [new Float32Array(w * h * 3), new Int8Array(w * h * 4)];
       for (let j = 0; j < h; j++)
         for (let i = 0; i < w; i++) {
@@ -176,6 +198,7 @@ export function* buildLand({ terrain: tr, grid, cover, shaded, show }: LandOpts)
       const mesh = new THREE.Mesh(g, mat);
       mesh.receiveShadow = shaded;
       inLevels(mesh, levels);
+      pieces.set(ti, tj, { levels, ball: g.boundingSphere! });
       forgetful(g);
       show(mesh);
     }
@@ -185,6 +208,7 @@ export function* buildLand({ terrain: tr, grid, cover, shaded, show }: LandOpts)
   plain.rotation.x = -Math.PI / 2;
   plain.position.set((tr.minX + tr.maxX) / 2, tr.plainY - 0.5, (tr.minZ + tr.maxZ) / 2);
   show(plain);
+  return pieces;
 }
 
 /** a finer cell is drawn as this many corners, each of its quarters as two triangles, row by row */

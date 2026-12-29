@@ -343,7 +343,8 @@ export class Scenery {
         can: { color: true, first: false, mirrored: mirrored && !mat.userData.water && ![own, ...above].some((o) => unmirrored.includes(o)), mid: shades, wide: shades, blocks: false },
       };
       const near = !!thing.ends && solid(own) && !whole;
-      thing.can.blocks = !!thing.levels || near;
+      // what grows on the land hides no more than that does
+      thing.can.blocks = (!!thing.levels && !own.userData.onLand) || near;
       thing.can.first = first && near;
       if (mat.map) this.pictures.set(mat.map, [...(this.pictures.get(mat.map) ?? []), ball]);
       if (square) {
@@ -496,7 +497,7 @@ export class Scenery {
         const level = drawn ? t.levels?.[drawn - 1] : undefined;
         if (level) part.mesh.geometry.setDrawRange(level.start, level.count);
         else part.mesh.geometry.setDrawRange(0, drawn);
-        part.mesh.visible = drawn > 0;
+        part.mesh.visible = (level?.count ?? drawn) > 0;
         stale[which] = true;
       };
       const least = (s: Smallest) => (t.lit ? s.lit : s.least);

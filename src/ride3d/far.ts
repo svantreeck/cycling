@@ -62,7 +62,8 @@ const MOST = 20_000;
 export function mergeable(own: THREE.InstancedMesh, some: Many = own) {
   const { geometry: g, isInstancedMesh } = own;
   const m = own.material as THREE.MeshLambertMaterial;
-  if (!m.isMeshLambertMaterial || !m.flatShading || !m.fog || m.side === THREE.BackSide) return false;
+  // the ground, and what's cut out of it, goes by squares of its own
+  if (own.userData.levels || !m.isMeshLambertMaterial || !m.flatShading || !m.fog || m.side === THREE.BackSide) return false;
   if (m.transparent || m.alphaTest || m.normalMap || m.emissiveMap || m.emissive.getHex() || m.userData.small || m.userData.lively) return false;
   // not those that are only worked out once they're near (late.ts)
   if (isInstancedMesh && (Object.getOwnPropertyDescriptor(some.instanceMatrix, 'array')?.get || (cornersOf(g) / 3) * some.count > MOST)) return false;

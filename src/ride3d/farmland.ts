@@ -1,7 +1,8 @@
 /**
  * The farmland between the landmarks, with crops that suit each map: rapeseed and barley full of poppies in Willow
- * Valley, barley and turnips on Hollowbrook's downs, corn and pumpkins in Emberwood, lavender by the lake, tea in Jadewater. The rows run
- * away from the road. (The small plots that are landmarks of their own are in fields.ts.)
+ * Valley, corn and pumpkins in Emberwood, lavender by the lake, tea in Jadewater. The rows run away from the road. In
+ * Hollowbrook, with its corn, beans and barley, they're the front of larger plots (cropland.ts). (The small plots that are
+ * landmarks of their own are in fields.ts.)
  */
 import * as THREE from 'three/webgpu';
 import { smooth } from '../game/ease';
@@ -16,11 +17,11 @@ import type { Steps } from './steps';
 import { Sweep } from './sweep';
 import { cameraPosition, clamp, diffuseColor, distance, Fn, materialReference, mix, positionLocal, positionWorld, referenceAttribute, smoothstep, type Val } from './tsl';
 
-export type Crop = 'rapeseed' | 'poppies' | 'barley' | 'turnips' | 'corn' | 'pumpkins' | 'lavender' | 'tea';
+export type Crop = 'rapeseed' | 'poppies' | 'barley' | 'turnips' | 'corn' | 'maize' | 'beans' | 'pumpkins' | 'lavender' | 'tea';
 /** the more often one is named, the more of it there is */
 export const CROPS: Record<LandId, Crop[]> = {
   valley: ['rapeseed', 'poppies', 'turnips', 'rapeseed', 'barley'],
-  rolling: ['barley', 'turnips', 'barley', 'rapeseed'],
+  rolling: ['maize', 'beans', 'barley'],
   emberwood: ['corn', 'pumpkins', 'corn', 'barley'],
   lake: ['lavender', 'lavender', 'poppies'],
   jade: ['tea'],
@@ -50,6 +51,10 @@ const ROWS: Record<Crop, Row> = {
   poppies: { every: 1.35, wide: 1.1, high: 0.42, top: 0.24, root: 0.04, sides: ['#a3984a', '#998f45'], tops: ['#c4ad5e', '#bba556', '#cbb668'], full: '#cf5a34', ripe: '#f59f58', soil: '#968248' },
   turnips: { every: 1.7, wide: 0.95, high: 0.42, top: 0.64, root: 0.36, sides: ['#4f8a4a', '#588f4a'], tops: ['#6fae5a', '#7ab562', '#65a354'], full: '#7dba62', ripe: '#78b15b', soil: '#80654a' },
   corn: { every: 1.8, wide: 0.7, high: 1.1, top: 0.4, root: 0, sides: ['#8f7d3c', '#857538'], tops: ['#b59a4c', '#a88f45', '#bfa656'], full: '#cbb46a', ripe: '#b9a256', soil: '#6b5238' },
+  // still green, in tassel
+  maize: { every: 1.8, wide: 0.95, high: 1.3, top: 0.42, root: 0, sides: ['#3f7a34', '#478239'], tops: ['#5f9440', '#6b9c45', '#588c3c'], full: '#7f9f48', ripe: '#668f3e', soil: '#6b5238' },
+  // turning, before the leaves fall
+  beans: { every: 1.7, wide: 1.1, high: 0.5, top: 0.6, root: 0.4, sides: ['#8f9a3e', '#9aa042'], tops: ['#c2ab42', '#b7a63f', '#cdb148'], full: '#d0b244', ripe: '#c9ae42', soil: '#80654a' },
   // ready to pick: the vines have withered, with bare earth between them
   pumpkins: { every: 2.4, wide: 1, high: 0.22, top: 0.64, root: 0.2, sides: ['#7a6634', '#846c38'], tops: ['#94803f', '#a08945', '#8a803e', '#a87f3a'], full: '#c07a35', ripe: '#a76930', soil: '#6b5238' },
   lavender: { every: 1.9, wide: 1.15, high: 0.75, top: 0.5, root: 0.6, sides: ['#7c8f6a', '#76896a'], tops: ['#8f74c8', '#8468bf', '#9a80d2'], full: '#9c80d4', ripe: '#9a8bb9', soil: '#a08a68' },
@@ -57,11 +62,13 @@ const ROWS: Record<Crop, Row> = {
   tea: { every: 2.3, wide: 1.6, high: 0.95, top: 0.66, root: 0.86, sides: ['#3f7f3f', '#46883f'], tops: ['#62a848', '#6cb14c', '#5a9f45'], full: '#79bb50', ripe: '#6dac4c', soil: '#7d6a48' },
 };
 
-/** how far from the road a field begins, and how deep and long they are, and how far it is from one to the next: the downs are mostly grass (m) */
+/** the lands with a field here and there: Hollowbrook has a patchwork (patchwork.ts) */
+export type FieldLand = Exclude<LandId, 'rolling'>;
+/** how far from the road a field begins, and how deep and long they are, and how far it is from one to the next (m) */
 const NEAR_L = 14.5;
 const DEEP_M = [24, 46];
 const LONG_M = [46, 105];
-const GAP_M: Record<LandId, [number, number]> = { valley: [130, 420], rolling: [420, 1250], emberwood: [190, 620], lake: [130, 420], jade: [160, 420] };
+const GAP_M: Record<FieldLand, [number, number]> = { valley: [130, 420], emberwood: [190, 620], lake: [130, 420], jade: [160, 420] };
 /** where the room for it is measured (m) */
 const CHECK_M = 5;
 const LEAST = { long: 34, deep: 15 };
@@ -78,7 +85,7 @@ export interface Field {
 }
 
 /** `open` says whether a field can go `l` meters right of the road at d. */
-export function planFields(id: LandId, lengthM: number, open: (d: number, l: number) => boolean): Field[] {
+export function planFields(id: FieldLand, lengthM: number, open: (d: number, l: number) => boolean): Field[] {
   const crops = CROPS[id];
   const rand = rng(1733);
   const between = ([a, b]: number[]) => a + rand() * (b - a);
@@ -357,7 +364,7 @@ function* plants(crop: Crop, row: Row, rows: Planted[], rand: () => number) {
 }
 
 /** how close together along a row by the road, and how far in there are about half as many (m) */
-const DETAIL: Record<Crop, [number, number]> = { poppies: [0.34, 26], rapeseed: [0.38, 24], barley: [0.34, 24], turnips: [0.8, 14], corn: [0.62, 16], pumpkins: [1.2, 46], lavender: [0.5, 15], tea: [0.5, 15] };
+const DETAIL: Record<Crop, [number, number]> = { poppies: [0.34, 26], rapeseed: [0.38, 24], barley: [0.34, 24], turnips: [0.8, 14], corn: [0.62, 16], maize: [0.62, 16], beans: [0.55, 16], pumpkins: [1.2, 46], lavender: [0.5, 15], tea: [0.5, 15] };
 /** so many times as far apart as by the road, `far` into a field (m) */
 const thinner = (crop: Crop, far: number) => {
   const t = Math.max(0, far / DETAIL[crop][1]);
@@ -414,6 +421,19 @@ function grain(n: number): Tri[] {
   }).flat();
 }
 
+/** a stalk of corn 2.2 m tall with long leaves that arch over, and its tassel */
+function stalk(stem: string, leaves: string[], tassel: string) {
+  const tris: Tri[] = [[stem, [-0.04, 0, 0], [0.04, 0, 0], [0, 2.1, 0]], [stem, [0, 0, -0.04], [0, 0, 0.04], [0, 2.1, 0]]];
+  for (let i = 0; i < 6; i++) {
+    const [a, y, long] = [i * 2.4, 0.45 + i * 0.24, 0.62 - i * 0.04];
+    const [x, z] = [Math.cos(a), Math.sin(a)];
+    const bend: [number, number, number] = [x * long * 0.6, y + 0.36, z * long * 0.6];
+    const c = leaves[i % 3];
+    tris.push([c, [-z * 0.06, y, x * 0.06], [z * 0.06, y, -x * 0.06], bend], [c, [bend[0] - z * 0.07, bend[1], bend[2] + x * 0.07], [bend[0] + z * 0.07, bend[1], bend[2] - x * 0.07], [x * long * 1.15, y + 0.12, z * long * 1.15]]);
+  }
+  return drawn([...tris, ...raised(blades(3, [tassel], 0.4, 0.12, 0.03), 2)]);
+}
+
 const DRAWN: Record<Crop, () => THREE.BufferGeometry> = {
   poppies() {
     // four red petals like a dish, dark in the middle, over the ears of the barley
@@ -428,18 +448,9 @@ const DRAWN: Record<Crop, () => THREE.BufferGeometry> = {
   rapeseed: () => drawn([...blades(4, ['#7f9a3c', '#8ea544'], 0.72, 0.16, 0.05), ...raised(blades(6, ['#f3dc48', '#e8cb30', '#f7e463'], 0.36, 0.26, 0.075), 0.5)]),
   barley: () => drawn(grain(7)),
   turnips: () => drawn(blades(7, ['#7dba62', '#69a854', '#8cc570'], 0.36, 0.36, 0.09)),
-  corn() {
-    // a stalk 2.2 m tall with long leaves that arch over, and its tassel
-    const tris: Tri[] = [['#a8924a', [-0.04, 0, 0], [0.04, 0, 0], [0, 2.1, 0]], ['#a8924a', [0, 0, -0.04], [0, 0, 0.04], [0, 2.1, 0]]];
-    for (let i = 0; i < 6; i++) {
-      const [a, y, long] = [i * 2.4, 0.45 + i * 0.24, 0.62 - i * 0.04];
-      const [x, z] = [Math.cos(a), Math.sin(a)];
-      const bend: [number, number, number] = [x * long * 0.6, y + 0.36, z * long * 0.6];
-      const c = ['#c4aa58', '#a99245', '#d0b868'][i % 3];
-      tris.push([c, [-z * 0.06, y, x * 0.06], [z * 0.06, y, -x * 0.06], bend], [c, [bend[0] - z * 0.07, bend[1], bend[2] + x * 0.07], [bend[0] + z * 0.07, bend[1], bend[2] - x * 0.07], [x * long * 1.15, y + 0.12, z * long * 1.15]]);
-    }
-    return drawn([...tris, ...raised(blades(3, ['#e0ca84'], 0.4, 0.12, 0.03), 2)]);
-  },
+  corn: () => stalk('#a8924a', ['#c4aa58', '#a99245', '#d0b868'], '#e0ca84'),
+  maize: () => stalk('#6f9440', ['#5f9c3e', '#4f8a37', '#74ab49'], '#d9c274'),
+  beans: () => drawn([...blades(8, ['#c9b045', '#a9a840', '#dcc052'], 0.4, 0.42, 0.11), ...blades(4, ['#9aa23e'], 0.5, 0.16, 0.08)]),
   pumpkins() {
     const g = new THREE.IcosahedronGeometry(0.42, 1).scale(1, 0.72, 1);
     g.deleteAttribute('uv');

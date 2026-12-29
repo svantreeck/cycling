@@ -9,11 +9,12 @@ import { SEGMENT_KINDS } from '../game/segments';
 import type { Beacon } from './beacons';
 import { WOODS_AT } from './ember/land';
 import { BAMBOO_AT } from './jade/land';
+import { planPatchwork, PLANTS_WITHIN_M, Plots, type Plot } from './patchwork';
 import { onPath, type DoorPath } from './pathPlan';
 import { buildPaths, pathsFor } from './paths';
 import { Stage, type StageBase } from './stage';
 import { EmberScene } from './ember/scene';
-import { avenueRows, avenueSpots, blocked, crowdZones, hidesLandmark, POPLAR_R, sceneryOf, within, type Placed } from './landmarkPlan';
+import { avenueRows, avenueSpots, blocked, crowdZones, hidesLandmark, POPLAR_R, sceneryOf, within, type LandmarkKind, type Placed } from './landmarkPlan';
 import { Landmarks } from './landmarks';
 import { BOATHOUSE_R, planBoathouses, type Boathouse } from './lake/boathouses';
 import { crosswalksOf, onCrosswalk, stripes } from './lake/crosswalks';
@@ -22,12 +23,13 @@ import { JadeScene } from './jade/scene';
 import { CHARACTER, evergreen, LEAVES_TO, snowiness, treeHeight, treeShare, type SceneLook } from './looks';
 import { rng } from './kit';
 import { scatteredStones, snowedStones } from './rocks';
-import { Farmland, inField, planFields, type Field } from './farmland';
+import { buildCropland } from './cropland';
+import { Farmland, inField, planFields, type Crop, type Field } from './farmland';
 import { alike, forksOn, onFork, TUCK, type Fork, type Rib } from './forks';
 import { Roadside } from './roadside';
 import { FIND_R, planByPaths, planRoadside, RUN_L, type RoadsidePlan, type Zone } from './roadsidePlan';
 import { asphalt, wornPaint } from './asphalt';
-import { lushAt, type Cover } from './ground';
+import { lushAt, type Cover, type LandPieces } from './ground';
 import { Meadow } from './meadow';
 import { Near } from './near';
 import { inStation, RAIL_OFF_M } from './rail';
@@ -86,8 +88,9 @@ export interface PlaceOpts {
   plan: Placed[];
   /** the landmarks near it that belong to other roads */
   others?: Placed[];
-  /** the ground as drawn */
+  /** the ground as drawn, and how that's cut up */
   grid: TerrainGrid;
+  land: LandPieces;
   cover: Cover;
   look: SceneLook;
   /** the color of the road at a spot, or of the lines on it, where that changes from land to land */
@@ -110,6 +113,11 @@ const REACH_M = 14;
 const ROOM_M = 12;
 /** things that move are drawn from afar if they're this big (m, from the middle) */
 const LARGE_M = 6;
+
+/** behind the first so many meters of a large plot there are no single plants any more, or behind fewer if it's further from the road than the second (m), and what's drawn instead begins this far before they end */
+const ROWS = { deep: 26, by: 30, fewer: 7, lap: 1.6 };
+/** no tall crop hides these from the road */
+const SEEN_OVER: LandmarkKind[] = ['pond', 'sheep', 'cows', 'horses', 'flowers', 'vineyard'];
 
 /** Is x between two others, whichever of those is the larger? */
 const among = (x: number, a: number, b: number) => (x - a) * (x - b) < 0;
@@ -150,6 +158,10 @@ export class Place {
   private alongRoad!: RoadsidePlan;
   private fields: Field[] = [];
   private farmland!: Farmland;
+  /** Hollowbrook's large plots, whose first rows are among the fields */
+  private plots: Plot[] = [];
+  /** the same, to look a spot up in; every road knows them, since none of their trees may stand there */
+  onPlots?: Plots;
   private emberScene?: EmberScene;
   private jadeScene?: JadeScene;
   /** from the road to the doors beside it */
@@ -179,7 +191,7 @@ export class Place {
 
   /** What stands along the road, once there's the road itself and its trees. */
   *buildSights(): Steps {
-    const { route, terrain, plan, grid, cover, dusk, low, reflections, show } = this.o;
+    const { route, terrain, plan, grid, land, cover, dusk, low, reflections, show } = this.o;
     this.landmarks = new Landmarks({ route, terrain, grid, plan, paths: this.paths, dusk, low, reflections, snowy: this.snowy });
     yield* this.landmarks.build();
     show(this.landmarks.group);
@@ -196,6 +208,8 @@ export class Place {
     const { rail } = terrain;
     const turf = rail ? { mat: cover.laid(), dress: (g: THREE.BufferGeometry) => cover.dress(g, grid) } : undefined;
     buildPaths(this.pathStage, this.paths, turf);
+    const rows = new Map(this.fields.map((f) => [f.seed, f.far - ROWS.lap]));
+    if (this.plots.length) yield* buildCropland(this.pathStage, { plots: this.plots, grid, land, from: (p) => rows.get(p.seed) ?? p.near });
     show(this.pathStage.group);
     yield;
     if (rail && turf) {
@@ -720,7 +734,7 @@ export class Place {
     const tr = this.o.terrain;
     const ground = (d: number, l: number) => {
       const p = this.side(d, l);
-      if (!tr.clearOfRoad(p.x, p.z, ROAD_HALF + 0.5) || this.inCrowd(d, l) || inField(this.fields, d, l, 0.4)) return null;
+      if (!tr.clearOfRoad(p.x, p.z, ROAD_HALF + 0.5) || this.inCrowd(d, l) || inField(this.fields, d, l, 0.4) || this.onPlots?.has(p.x, p.z, 0.4)) return null;
       if (Math.abs(l) < 6 && onCrosswalk(this.o.route, d, 0.4)) return null;
       // another road has grass of its own, and there's none on the pavement between the two
       if (!tr.mine(p.x, p.z) || this.forks.some(({ fork }) => onFork(fork, p.x, p.z, 0.4))) return null;
@@ -824,6 +838,32 @@ export class Place {
     return Math.abs(tr.heightAt(out.x, out.z) - y) < 1.1 && Math.abs(tr.heightAt(on.x, on.z) - y) < 0.9;
   }
 
+  /** Hollowbrook's patchwork, and the rows of plants at the front of whatever is right by the road. */
+  private planPlots() {
+    const { route: r, terrain: tr, grid, plan } = this.o;
+    // whatever lies low, or has a crop of its own
+    const low = plan.filter((p) => SEEN_OVER.includes(p.kind)).map((p) => {
+      const at = routeAt(r, p.d);
+      return { d: p.d, side: Math.sign((p.z - at.z) * at.dx - (p.x - at.x) * at.dz) };
+    });
+    this.plots = planPatchwork({
+      lengthM: r.lengthM,
+      high: (d, l) => {
+        const { x, y, z } = this.side(d, l);
+        return gridHeightAt(grid, x, z) - y;
+      },
+      low: (side, from, to) => low.some((p) => p.side === side && p.d > from - 40 && p.d < to + 160),
+      room: (d, l) => {
+        const { x, z } = this.side(d, l);
+        if (tr.nearest(x, z).dist < Math.abs(l) - 1.5) return false;
+        if (blocked(this.standing.at(x, z), x, z, 8) || tr.taken(x, z, 7) || onPath(this.paths, x, z, 6)) return false;
+        return (tr.rail?.nearest(x, z)?.dist ?? Infinity) > 16 && (tr.water(x, z)?.edge ?? Infinity) > 12;
+      },
+    });
+    this.onPlots = new Plots(r, this.plots);
+    this.fields = this.plots.flatMap((p) => (p.along || p.near > PLANTS_WITHIN_M || p.crop === 'hay' || p.crop === 'plowed' ? [] : [{ ...p, crop: p.crop as Crop, far: Math.min(p.far, p.near + (p.near < ROWS.by ? ROWS.deep : ROWS.fewer)) }]));
+  }
+
   /**
    * Woods up on the slopes, in long belts a little way off the road, so that you ride through open land with forest over it.
    * `share`: how thick they are.
@@ -856,14 +896,24 @@ export class Place {
     }
   }
 
-  /** `planted`: the trees along the roads before it. Those of Jadewater's roads keep clear of them, as bamboo must (trees.ts). */
-  *buildTrees(planted: () => TreeSpec[] = () => []): Steps {
+  /** The paths, walls and fields along the road, which come before anything is planted, on this road or any other. */
+  *planBeside(): Steps {
     this.boathouses = planBoathouses(this.o.route, this.o.terrain, this.o.plan);
     this.paths = yield* pathsFor(this.o.route, this.o.terrain, this.o.plan, this.boathouses);
     const { runs, finds } = planRoadside(this.o.route.land, this.o.route.lengthM, (d, l, margin) => this.roomBeside(d, l, margin), (d) => this.zoneAt(d));
     finds.push(...planByPaths(this.o.route, this.paths, (d, l, margin) => this.roomBeside(d, l, margin, -4)));
     this.alongRoad = { runs: runs.filter((o) => this.offPark(o.side * RUN_L, o.from, o.to)), finds: finds.filter((o) => this.offPark(o.l, o.d, o.d, FIND_R)) };
-    this.fields = planFields(this.o.route.land, this.o.route.lengthM, (d, l) => this.roomForField(d, l)).filter((f) => this.offPark(f.side * f.near, f.from, f.to, 6));
+    const { land, lengthM } = this.o.route;
+    if (land === 'rolling') this.planPlots();
+    else this.fields = planFields(land, lengthM, (d, l) => this.roomForField(d, l)).filter((f) => this.offPark(f.side * f.near, f.from, f.to, 6));
+  }
+
+  /**
+   * `planted`: the trees along the roads before it. Those of Jadewater's roads keep clear of them, as bamboo must (trees.ts).
+   * `plots`: Hollowbrook's, which other roads' trees keep off as well.
+   */
+  *buildTrees(planted: () => TreeSpec[], plots?: Plots): Steps {
+    this.onPlots = plots;
     const r = this.o.route;
     const tr = this.o.terrain;
     const [rand, swap] = [rng(42), rng(87)];
@@ -977,7 +1027,7 @@ export class Place {
       if (tr.lake?.isParkside(t.x, t.z, canopy(t.kind, t.h, t.girth) + 2)) return true;
       // how wide it is low down: its branches, the stems of a clump, or a trunk
       const w = isEvergreen(t.kind) ? canopy(t.kind, t.h, t.girth) * 0.8 : t.kind === 'bamboo' ? canopy(t.kind, t.h, t.girth) * 0.5 : 0.7;
-      if (this.boathouses.some((b) => Math.hypot(b.x - t.x, b.z - t.z) < BOATHOUSE_R + w) || onPath(this.paths, t.x, t.z, w)) return true;
+      if (this.boathouses.some((b) => Math.hypot(b.x - t.x, b.z - t.z) < BOATHOUSE_R + w) || onPath(this.paths, t.x, t.z, w) || this.onPlots?.has(t.x, t.z, 1 + w)) return true;
       if (tr.rail && inStation(tr.rail, t.x, t.z, canopy(t.kind, t.h, t.girth))) return true;
       if (tr.river && onRiverside(tr.river, this.riverside, t.x, t.z, canopy(t.kind, t.h, t.girth))) return true;
       const out = tr.nearest(t.x, t.z).dist;
@@ -1007,7 +1057,7 @@ export class Place {
       const [rx, ry, rz] = [rand() * 3, rand() * 3, rand() * 3];
       if ((tr.rail?.nearest(p.x, p.z)?.dist ?? Infinity) < 11 + s) continue;
       if ((tr.water(p.x, p.z)?.edge ?? Infinity) < s) continue;
-      if ((tr.ember ?? tr.jade)?.isKept(p.x, p.z, s) || onPath(this.paths, p.x, p.z, s) || inField(this.fields, d, l, s)) continue;
+      if ((tr.ember ?? tr.jade)?.isKept(p.x, p.z, s) || onPath(this.paths, p.x, p.z, s) || inField(this.fields, d, l, s) || this.onPlots?.has(p.x, p.z, s)) continue;
       if (tr.lake && (tr.lake.town(p.x, p.z) < 6 || tr.lake.isResort(p.x, p.z, 6))) continue;
       if (tr.lake?.isParkside(p.x, p.z, s + 1) || keptBy.at(p.x, p.z).some((o) => Math.hypot(o.x - p.x, o.z - p.z) < o.r + s)) continue;
       const y = tr.heightAt(p.x, p.z);
