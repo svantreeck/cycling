@@ -1,6 +1,7 @@
 import { getRoute, routeAt, ROUTE_IDS } from '../game/routes';
-import { planLandmarks, POND_BANK_M } from './landmarkPlan';
+import { makeRoom, planLandmarks } from './landmarkPlan';
 import { moraineFor } from './moraine';
+import { outlineOf } from './pondShape';
 import { gridHeightAt, Terrain, terrainGrid } from './terrain';
 import { GRID_HIGH_M } from './world';
 
@@ -28,17 +29,20 @@ it('has ponds you can see from the road, below it in their hollows', () => {
   const ponds = planLandmarks(route, new Terrain(route)).filter((p) => p.kind === 'pond');
   expect(ponds.length).toBeGreaterThanOrEqual(9);
   const terrain = new Terrain(route);
-  for (const p of ponds) terrain.addBasin({ x: p.x, z: p.z, r: p.size!, level: p.level!, bank: POND_BANK_M, open: true });
+  makeRoom(terrain, ponds);
   const grid = terrainGrid(terrain, GRID_HIGH_M);
   for (const p of ponds) {
-    expect(p.level).toBeLessThan(routeAt(route, p.d).y - 1);
+    const { rounds, level } = p.water!;
+    const { reach } = outlineOf(rounds, 0);
+    expect(level).toBeLessThan(routeAt(route, p.d).y - 3);
     // from behind the rider, 70 m before it, to spots all over the water
     const eye = routeAt(route, p.d - 70);
     let seen = 0;
     for (let a = 0; a < 12; a++) {
-      const [x, z] = [p.x + Math.cos((a / 6) * Math.PI) * p.size! * 0.6, p.z + Math.sin((a / 6) * Math.PI) * p.size! * 0.6];
+      const [turn, far] = [(a / 6) * Math.PI, reach((a / 6) * Math.PI) * 0.6];
+      const [x, z] = [p.x + Math.cos(turn) * far, p.z + Math.sin(turn) * far];
       let clear = true;
-      for (let s = 0.05; s < 0.97; s += 0.03) if (gridHeightAt(grid, eye.x + (x - eye.x) * s, eye.z + (z - eye.z) * s) > eye.y + 3 + (p.level! - eye.y - 3) * s) clear = false;
+      for (let s = 0.05; s < 0.97; s += 0.03) if (gridHeightAt(grid, eye.x + (x - eye.x) * s, eye.z + (z - eye.z) * s) > eye.y + 3 + (level - eye.y - 3) * s) clear = false;
       if (clear) seen++;
     }
     expect(seen, `the pond at ${p.d} m`).toBeGreaterThanOrEqual(8);

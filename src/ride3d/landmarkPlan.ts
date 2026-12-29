@@ -11,9 +11,11 @@ import { LAKE_AT, LAKE_LINE } from '../game/lakeLoop';
 import { HILLS_M } from '../game/rollers';
 import { LAND_DEFS, lapPos, routeAt, segmentsOf, type Route, type LandId } from '../game/routes';
 import { KIND_ORDER, SEGMENT_KINDS } from '../game/segments';
+import { rng } from './kit';
 import { PARK } from './lake/land';
+import { edgeOf, longPond, type Round } from './pondShape';
 import { inStation } from './rail';
-import type { Terrain } from './terrain';
+import { HOLLOW_ENDS_M, HOLLOW_OFF_M, type Terrain } from './terrain';
 
 export type LandmarkKind =
   | 'farm'
@@ -50,7 +52,7 @@ export interface LandmarkSpec {
   side: 1 | -1;
   /** how far from the road center (m) */
   off: number;
-  /** a pond's radius (m) */
+  /** a pond's radius, or half as wide as a long one is (m) */
   size?: number;
   /** its front is square to the road, like those of the hotels next to it */
   square?: boolean;
@@ -87,16 +89,17 @@ const RADIUS: Record<LandmarkKind, number> = {
   sawmill: 22,
   waterpark: 28,
 };
-/** the bank around a pond's water, where the ground eases back to its own height */
-export const POND_BANK_M = 30;
 /**
- * A pond's bank raises or lowers the ground, so it stays further from the road than the coarsest terrain mesh spacing:
- * no triangle reaching over the road can have a corner on it.
+ * The bank around a pond's water, where the ground eases back to its own height, and how much of that is level. It raises
+ * or lowers the ground, so it stays further from the road than the coarsest terrain mesh spacing: no triangle reaching
+ * over the road can have a corner on it (m).
  */
-const POND_ROAD_CLEAR_M = 30;
-
-/** ponds left by a glacier lie at least this far below the road beside them (m) */
-const KETTLE_M = 2;
+const POND = { bank: 30, shore: 12, clear: 30 };
+/**
+ * Where a glacier's ice melted they lie in hollows, at least so far `below` the road beside them that you look down on to
+ * the water. They only ever lower the ground, and it's drawn finer there, so they come closer to the road (m).
+ */
+const KETTLE = { bank: 22, shore: 5, clear: 16, below: 4 };
 
 export interface RouteScenery {
   points: LandmarkSpec[];
@@ -187,7 +190,7 @@ export const SCENERY: Record<LandId, RouteScenery> = {
   rolling: {
     points: [
       { kind: 'cafe', d: 300, side: -1, off: 26 },
-      { kind: 'pond', d: 640, side: -1, off: 104, size: 40 },
+      { kind: 'pond', d: 560, side: -1, off: 92, size: 50 },
       { kind: 'village', d: 900, side: -1, off: 48 },
       { kind: 'vineyard', d: 1300, side: -1, off: 42 },
       { kind: 'windmill', d: 1420, side: 1, off: 24 },
@@ -195,17 +198,17 @@ export const SCENERY: Record<LandId, RouteScenery> = {
       { kind: 'farm', d: 1600, side: -1, off: 42 },
       { kind: 'stones', d: 1790, side: 1, off: 30 },
       { kind: 'cows', d: 1840, side: -1, off: 42 },
-      { kind: 'pond', d: 2030, side: -1, off: 100, size: 36 },
+      { kind: 'pond', d: 2000, side: -1, off: 90, size: 48 },
       ...turbines([2240, 2360, 2480], -1, 190),
       { kind: 'horses', d: 2330, side: -1, off: 38 },
       { kind: 'boulders', d: 2540, side: -1, off: 18 },
       { kind: 'orchard', d: 2880, side: 1, off: 40 },
       { kind: 'chapel', d: 3050, side: 1, off: 26 },
       { kind: 'farm', d: 3260, side: 1, off: 42 },
-      { kind: 'pond', d: 3440, side: 1, off: 100, size: 38 },
+      { kind: 'pond', d: 3410, side: 1, off: 90, size: 48 },
       { kind: 'sheep', d: 3680, side: 1, off: 44 },
       { kind: 'boulders', d: 3830, side: 1, off: 18 },
-      { kind: 'pond', d: 3980, side: 1, off: 108, size: 44 },
+      { kind: 'pond', d: 3950, side: 1, off: 94, size: 52 },
       { kind: 'abbey', d: 4200, side: 1, off: 34 },
       { kind: 'village', d: 4470, side: 1, off: 48 },
       { kind: 'cafe', d: 4590, side: 1, off: 26 },
@@ -215,12 +218,12 @@ export const SCENERY: Record<LandId, RouteScenery> = {
       { kind: 'farm', d: 5830, side: -1, off: 42 },
       { kind: 'windmill', d: 6000, side: 1, off: 24 },
       { kind: 'orchard', d: 6120, side: -1, off: 40 },
-      { kind: 'pond', d: 6300, side: -1, off: 104, size: 40 },
+      { kind: 'pond', d: 6260, side: -1, off: 92, size: 50 },
       { kind: 'vineyard', d: 6500, side: -1, off: 42 },
       { kind: 'observatory', d: 6750, side: -1, off: 28 },
       ...turbines([6600, 6720, 6840, 6960], 1, 190),
       { kind: 'cows', d: 6900, side: -1, off: 42 },
-      { kind: 'pond', d: 7080, side: -1, off: 102, size: 38 },
+      { kind: 'pond', d: 7050, side: -1, off: 92, size: 50 },
       { kind: 'stones', d: 7270, side: -1, off: 30 },
       { kind: 'cafe', d: 7430, side: -1, off: 26 },
       { kind: 'horses', d: 7550, side: -1, off: 38 },
@@ -228,16 +231,16 @@ export const SCENERY: Record<LandId, RouteScenery> = {
       { kind: 'windmill', d: 8170, side: -1, off: 24 },
       { kind: 'orchard', d: 8320, side: 1, off: 40 },
       { kind: 'sheep', d: 8580, side: 1, off: 44 },
-      { kind: 'pond', d: 8780, side: 1, off: 108, size: 44 },
+      { kind: 'pond', d: 8740, side: 1, off: 94, size: 52 },
       { kind: 'chapel', d: 8920, side: -1, off: 26 },
       ...turbines([9000, 9120], 1, 190),
       { kind: 'campsite', d: 9130, side: 1, off: 32 },
       { kind: 'boulders', d: 9280, side: 1, off: 18 },
-      { kind: 'pond', d: 9400, side: 1, off: 100, size: 36 },
+      { kind: 'pond', d: 9390, side: 1, off: 90, size: 48 },
       { kind: 'farm', d: 9600, side: 1, off: 42 },
       { kind: 'stones', d: 9800, side: -1, off: 30 },
       { kind: 'abbey', d: 9920, side: 1, off: 34 },
-      { kind: 'pond', d: 10_130, side: 1, off: 104, size: 40 },
+      { kind: 'pond', d: 10_070, side: 1, off: 92, size: 50 },
       { kind: 'flowers', d: 10_400, side: 1, off: 40 },
       { kind: 'observatory', d: 10_610, side: -1, off: 28 },
       { kind: 'boulders', d: 10_840, side: -1, off: 18 },
@@ -395,9 +398,8 @@ export interface Placed {
   /** the distance along the loop it stands beside */
   d: number;
   seed: number;
-  /** a pond's radius and water level */
-  size?: number;
-  level?: number;
+  /** a pond's: its outline (pondShape.ts), how high it is, and how wide the bank round it, and how much of that is level (m) */
+  water?: { rounds: Round[]; level: number; bank: number; shore: number };
   /** the hillside is leveled for it, at `y` */
   terrace?: boolean;
 }
@@ -432,7 +434,9 @@ export const sceneryOf = (route: Route): RouteScenery => (route.link ? BARE : SC
 /** stay this far inside the modeled ground, before it flattens into the plain (m) */
 const EDGE_M = 700;
 
-const footprint = (s: LandmarkSpec) => (s.kind === 'pond' ? (s.size ?? 30) + POND_BANK_M : RADIUS[s.kind]);
+/** How far a spot is from the ground that a landmark, or anything else that has some, keeps to itself: less than 0 is on it (m). */
+export const offFrom = (o: { x: number; z: number; r: number; water?: Placed['water'] }, x: number, z: number) =>
+  o.water ? edgeOf(o.water.rounds, x, z) - o.water.bank : Math.hypot(o.x - x, o.z - z) - o.r;
 
 /** Place one route's landmarks on its terrain, clear of any `others` already there. Those that cannot fit are left out. */
 export function planLandmarks(route: Route, terrain: Terrain, specs = sceneryOf(route).points, others: Placed[] = []): Placed[] {
@@ -441,42 +445,51 @@ export function planLandmarks(route: Route, terrain: Terrain, specs = sceneryOf(
     const p = routeAt(route, d);
     return { x: p.x - p.dz * l, z: p.z + p.dx * l };
   };
+  /** is there room for something so large? */
+  const fits = ({ x, z, r }: Round, clear: number) => {
+    if (Math.min(x - terrain.minX, terrain.maxX - x, z - terrain.minZ, terrain.maxZ - z) < EDGE_M + r) return false;
+    if (!terrain.clearOfRoad(x, z, r + clear)) return false;
+    if (terrain.rail && ((terrain.rail.nearest(x, z)?.dist ?? Infinity) < r + RAIL_CLEAR_M || inStation(terrain.rail, x, z, r))) return false;
+    if ((terrain.water(x, z)?.edge ?? Infinity) < r + RIVER_CLEAR_M) return false;
+    if (terrain.river && terrain.river.bridgeDist(x, z) < r + BRIDGE_CLEAR_M) return false;
+    if (terrain.ember?.isKept(x, z, r) || terrain.ember?.isZigzag(x, z, r) || terrain.taken(x, z, r)) return false;
+    return [...out, ...others].every((o) => offFrom(o, x, z) >= r + 6);
+  };
   specs.forEach((s, i) => {
-    const r = footprint(s);
-    const pond = s.kind === 'pond';
+    const seed = 1000 + i * 7919;
+    const pond = s.kind === 'pond' ? (terrain.moraine ? KETTLE : POND) : null;
     const offs = [0, 15, 30, 45, 65, 90];
     const shifts = [0, 30, -30, 60, -60, 100, -100];
-    let best: { x: number; z: number; d: number; y: number; rise: number; cost: number } | null = null;
+    let best: { x: number; z: number; r: number; d: number; y: number; rise: number; cost: number; rounds: Round[] } | null = null;
     search: for (const shift of shifts)
       for (const extra of offs) {
         const d = s.d + shift;
-        const { x, z } = at(d, s.side * (s.off + extra));
-        if (Math.min(x - terrain.minX, terrain.maxX - x, z - terrain.minZ, terrain.maxZ - z) < EDGE_M + r) continue;
-        if (!terrain.clearOfRoad(x, z, r + (pond ? POND_ROAD_CLEAR_M : ROAD_CLEAR_M))) continue;
-        if (terrain.rail && ((terrain.rail.nearest(x, z)?.dist ?? Infinity) < r + RAIL_CLEAR_M || inStation(terrain.rail, x, z, r))) continue;
-        if ((terrain.water(x, z)?.edge ?? Infinity) < r + RIVER_CLEAR_M) continue;
-        if (terrain.river && terrain.river.bridgeDist(x, z) < r + BRIDGE_CLEAR_M) continue;
-        if (terrain.ember?.isKept(x, z, r) || terrain.ember?.isZigzag(x, z, r) || terrain.taken(x, z, r)) continue;
-        if ([...out, ...others].some((o) => Math.hypot(o.x - x, o.z - z) < o.r + r + 6)) continue;
+        const l = s.side * (s.off + extra);
+        const { x, z } = at(d, l);
+        const rounds = pond === KETTLE ? longPond(route, d, l, s.size!, rng(seed)) : [{ x, z, r: pond ? s.size! : RADIUS[s.kind] }];
+        const room = rounds.map((o) => ({ ...o, r: o.r + (pond?.bank ?? 0) }));
+        if (!room.every((o) => fits(o, pond?.clear ?? ROAD_CLEAR_M))) continue;
         // the lowest ground under it; a pond's water sits at the middle height round its rim, for the least digging
         const ring: number[] = [];
-        for (const k of pond ? [1, 1.4] : [0.4, 0.8])
-          for (let a = 0; a < 16; a++) {
-            const rr = (pond ? s.size! : r) * k;
-            ring.push(terrain.heightAt(x + Math.cos((a / 16) * Math.PI * 2) * rr, z + Math.sin((a / 16) * Math.PI * 2) * rr));
-          }
+        for (const o of rounds)
+          for (const k of pond ? [1, 1.4] : [0.4, 0.8])
+            for (let a = 0; a < 16; a++) {
+              const [rx, rz] = [o.x + Math.cos((a / 16) * Math.PI * 2) * o.r * k, o.z + Math.sin((a / 16) * Math.PI * 2) * o.r * k];
+              if (rounds.length === 1 || edgeOf(rounds, rx, rz) > 0) ring.push(terrain.heightAt(rx, rz));
+            }
         ring.sort((a, b) => a - b);
         let y = pond ? ring[ring.length >> 1] : Math.min(terrain.heightAt(x, z), ring[0]);
-        // where a glacier's ice melted they lie in hollows, below the road, so you look down on to the water
-        if (pond && terrain.moraine) y = Math.min(y, routeAt(route, d).y - KETTLE_M);
+        if (pond === KETTLE) y = Math.min(y, routeAt(route, d).y - KETTLE.below);
         // the first spot that fits will do, but a pond looks for the flattest ground nearby, so its banks stay gentle; a
-        // glacier's has its own hollow, and stays near enough to the road to be seen from it
-        const cost = pond ? ring[ring.length - 1] - ring[0] + Math.abs(shift) * 0.02 + extra * (terrain.moraine ? 1 : 0.02) : 0;
-        if (!best || cost < best.cost) best = { x, z, d, y, rise: ring[ring.length - 1] - ring[0], cost };
+        // glacier's has its own hollow, and stays where it can be seen from the road
+        const [byShift, byExtra] = pond === KETTLE ? [0.15, 1] : [0.02, 0.02];
+        const cost = pond ? ring[ring.length - 1] - ring[0] + Math.abs(shift) * byShift + extra * byExtra : 0;
+        const r = Math.max(...room.map((o) => Math.hypot(o.x - x, o.z - z) + o.r));
+        if (!best || cost < best.cost) best = { x, z, r, d, y, rise: ring[ring.length - 1] - ring[0], cost, rounds };
         if (!pond) break search;
       }
     if (!best) return;
-    const { x, z, d } = best;
+    const { x, z, r, d, rounds } = best;
     const road = routeAt(route, d);
     const terrace = !pond && Math.hypot(x - road.x, z - road.z) < NEAR_ROAD_M && (road.y - best.y > TOO_LOW_M || (BUILT.includes(s.kind) && best.rise > TOO_STEEP_M));
     const [low, high] = TERRACE_FROM_ROAD_M.map((up) => road.y + up);
@@ -491,8 +504,8 @@ export function planLandmarks(route: Route, terrain: Terrain, specs = sceneryOf(
       rot: Math.atan2(face.x - x, face.z - z),
       r,
       d,
-      seed: 1000 + i * 7919,
-      ...(pond ? { size: s.size, level: y } : {}),
+      seed,
+      ...(pond ? { water: { rounds, level: y, bank: pond.bank, shore: pond.shore } } : {}),
       ...(terrace ? { terrace } : {}),
     });
   });
@@ -501,8 +514,11 @@ export function planLandmarks(route: Route, terrain: Terrain, specs = sceneryOf(
 
 /** Shape the ground for the landmarks: hollows for the ponds, and terraces on the hillsides. */
 export function makeRoom(terrain: Terrain, plan: Placed[]) {
-  for (const { kind, x, z, y, r, size, level, terrace } of plan) {
-    if (kind === 'pond') terrain.addBasin({ x, z, r: size!, level: level!, bank: POND_BANK_M, open: !!terrain.moraine });
+  for (const { x, z, y, r, water, terrace } of plan) {
+    if (water) {
+      const by = plan.filter((o) => !o.water && Math.hypot(o.x - x, o.z - z) < r + HOLLOW_ENDS_M[1] + HOLLOW_OFF_M + o.r);
+      terrain.addBasin({ x, z, r: r - water.bank, ...water, ...(terrain.moraine ? { open: true, by } : {}) });
+    }
     if (terrace) terrain.addTerrace({ x, z, r: r + TERRACE_ROUND_M, y });
   }
 }
@@ -535,7 +551,7 @@ export function avenueRows(route: Route): { d: number; l: number }[] {
 
 /** Is (x, z) inside a landmark's ground, give or take `margin`? (Trees and rocks keep out.) */
 export function blocked(plan: readonly Placed[], x: number, z: number, margin = 0) {
-  return plan.some((p) => (p.x - x) ** 2 + (p.z - z) ** 2 < (p.r + margin) ** 2);
+  return plan.some((p) => (p.x - x) ** 2 + (p.z - z) ** 2 < (p.r + margin) ** 2 && (!p.water || offFrom(p, x, z) < margin));
 }
 
 /**
@@ -549,7 +565,9 @@ export function hidesLandmark(route: Route, plan: Placed[], d: number, l: number
     if (ahead < -p.r) return false;
     const at = routeAt(route, p.d);
     const off = (p.z - at.z) * at.dx - (p.x - at.x) * at.dz;
-    return Math.sign(off) === Math.sign(l) && Math.abs(l) < Math.abs(off) + p.r;
+    // a long pond isn't as wide as it's long
+    const wide = p.water ? Math.max(...p.water.rounds.map((o) => o.r)) + p.water.bank : p.r;
+    return Math.sign(off) === Math.sign(l) && Math.abs(l) < Math.abs(off) + wide;
   });
 }
 

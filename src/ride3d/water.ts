@@ -218,15 +218,18 @@ export function waterSurface({ pos, idx, deep, flow, outline }: { pos: number[];
   return m;
 }
 
-/** A small round lake of it, or a pond, drawn out to well under its banks: `out` meters from its middle. */
-export function lakeSurface(l: { x: number; z: number; r: number; level: number }, deep: Depth, mat: THREE.Material, shadows: boolean, out = l.r * 1.28) {
+/** the edge of a round one, that share of the way round it, from its middle */
+const circle = (r: number) => (share: number) => ({ x: Math.cos(share * Math.PI * 2) * r, z: Math.sin(share * Math.PI * 2) * r });
+/** A small lake of it, or a pond, with an edge like that, drawn out to well under its banks: this many times as far. */
+export function lakeSurface(l: { x: number; z: number; r: number; level: number }, deep: Depth, mat: THREE.Material, shadows: boolean, rim = circle(l.r), out = 1.28) {
   const [pos, idx, outline]: number[][] = [[l.x, l.level, l.z], [], []];
   const [ROUND, RINGS] = [48, 10];
+  const edge = Array.from({ length: ROUND }, (_, i) => rim(i / ROUND));
   for (let k = 0; k < RINGS; k++)
     for (let i = 0; i < ROUND; i++) {
       // close enough together for the bed to come up to the shore as it should
-      const [a, r] = [(i / ROUND) * Math.PI * 2, THREE.MathUtils.lerp(l.r * 0.45, out, k / (RINGS - 1))];
-      pos.push(l.x + Math.cos(a) * r, l.level, l.z + Math.sin(a) * r);
+      const far = THREE.MathUtils.lerp(0.45, out, k / (RINGS - 1));
+      pos.push(l.x + edge[i].x * far, l.level, l.z + edge[i].z * far);
       const [here, next] = [1 + k * ROUND + i, 1 + k * ROUND + ((i + 1) % ROUND)];
       if (k) idx.push(here - ROUND, next - ROUND, here, next - ROUND, next, here);
       else idx.push(0, next, here);

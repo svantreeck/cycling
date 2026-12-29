@@ -12,6 +12,7 @@ import { BAMBOO_AT } from './jade/land';
 import { planPatchwork, PLANTS_WITHIN_M, Plots, type Plot } from './patchwork';
 import { onPath, type DoorPath } from './pathPlan';
 import { buildPaths, pathsFor } from './paths';
+import { outlineOf } from './pondShape';
 import { Stage, type StageBase } from './stage';
 import { EmberScene } from './ember/scene';
 import { avenueRows, avenueSpots, blocked, crowdZones, hidesLandmark, POPLAR_R, sceneryOf, within, type LandmarkKind, type Placed } from './landmarkPlan';
@@ -116,6 +117,8 @@ const LARGE_M = 6;
 
 /** behind the first so many meters of a large plot there are no single plants any more, or behind fewer if it's further from the road than the second (m), and what's drawn instead begins this far before they end */
 const ROWS = { deep: 26, by: 30, fewer: 7, lap: 1.6 };
+/** so many times one to three trees stand by each of the long ponds */
+const POND_GROVES = 4;
 /** no tall crop hides these from the road */
 const SEEN_OVER: LandmarkKind[] = ['pond', 'sheep', 'cows', 'horses', 'flowers', 'vineyard'];
 
@@ -864,6 +867,32 @@ export class Place {
     this.fields = this.plots.flatMap((p) => (p.along || p.near > PLANTS_WITHIN_M || p.crop === 'hay' || p.crop === 'plowed' ? [] : [{ ...p, crop: p.crop as Crop, far: Math.min(p.far, p.near + (p.near < ROWS.by ? ROWS.deep : ROWS.fewer)) }]));
   }
 
+  /** A few trees by the long ponds, at the far shore and the ends, where they don't hide the water from the road. */
+  private treesByPonds(woods: Wood[]): TreeSpec[] {
+    const { terrain: tr, plan } = this.o;
+    const leafy = woods.filter((w) => !isEvergreen(w.kind));
+    return plan.flatMap(({ x, z, seed, water }) => {
+      if (!water || water.rounds.length < 2) return [];
+      const rand = rng(seed + 9);
+      const { rim, longM } = outlineOf(water.rounds, 0);
+      const out: TreeSpec[] = [];
+      for (let tries = 0, groups = 0; tries < 20 && groups < POND_GROVES; tries++) {
+        const [at, n, wood] = [rand(), 1 + Math.floor(rand() * 3), pickWood(leafy, rand())];
+        if (tr.nearest(x + rim(at).x, z + rim(at).z).dist < tr.nearest(x, z).dist + 6) continue;
+        groups++;
+        for (let i = 0; i < n; i++) {
+          const edge = rim((at + (i * 7) / longM) % 1);
+          const far = 1 + (5 + rand() * 9) / Math.hypot(edge.x, edge.z);
+          const [tx, tz] = [x + edge.x * far, z + edge.z * far];
+          const [h, girth] = [6 + rand() * 6, 0.9 + rand() * 0.25];
+          if (out.some((o) => Math.hypot(o.x - tx, o.z - tz) < canopy(o.kind, o.h, o.girth) + canopy(wood.kind, h, girth))) continue;
+          out.push({ kind: wood.kind, x: tx, y: tr.heightAt(tx, tz), z: tz, h, girth, rot: rand() * Math.PI * 2, color: new THREE.Color(wood.colors[Math.floor(rand() * wood.colors.length)]) });
+        }
+      }
+      return out;
+    });
+  }
+
   /**
    * Woods up on the slopes, in long belts a little way off the road, so that you ride through open land with forest over it.
    * `share`: how thick they are.
@@ -1009,6 +1038,7 @@ export class Place {
       }
     }
     yield* this.plantWoods(WOODED[r.land] * (this.o.low ? 0.45 : 1), (d, l, main) => plant(d, l, luck() < 0.7 ? main : undefined), (d) => pickWood(woodsAt(d), luck()), (luck = rng(77)));
+    trees.push(...this.treesByPonds(woods));
     if (tr.river) this.riverside = planRiverside(tr.river);
     // none in a wall, or in front of what's by the road
     const crops = this.fields.flatMap((f) => {

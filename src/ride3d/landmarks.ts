@@ -29,7 +29,7 @@ import { wallSide } from './lake/wall';
 import { POST_CLEAR_M, POST_M, TIMBER } from './gates';
 import { gatesFor } from './signs';
 import { asLight, FIRE } from './lights';
-import { gridHeightAt, POND_SHORE_M, smooth, type Terrain, type TerrainGrid } from './terrain';
+import { gridHeightAt, smooth, type Terrain, type TerrainGrid } from './terrain';
 import type { Reflections } from './reflections';
 import { boulder, monolith, hewn } from './rocks';
 import { lakeSurface, waterMaterial } from './water';
@@ -43,6 +43,7 @@ import { block, drum, face, fitted } from './walls';
 import { Folk, type Person } from './folk';
 import { forBeach, forSnow } from './holidayClothes';
 import { parkedBike } from './parkedBike';
+import { outlineOf, waterOf } from './pondShape';
 import { LOCAL_SIZE, LOCALS, LOCALS_SEEN, LOG_OUT_M, LOGS, type Local } from './locals';
 import { GARDEN, GATE_HALF, hasLanes, homesOf, LAMPS, WELL } from './village';
 import { TALL_M, Weebles } from './weeble';
@@ -318,6 +319,12 @@ export class Landmarks {
     const c = Math.cos(p.rot);
     const s = Math.sin(p.rot);
     return (gridHeightAt(this.o.grid, p.x + (lx * c + lz * s) * S, p.z + (-lx * s + lz * c) * S) - p.y) / S;
+  }
+
+  /** how far a landmark's local point is from the nearest road */
+  private offRoad(p: Placed, lx: number, lz: number) {
+    const [c, s, S] = [Math.cos(p.rot), Math.sin(p.rot), SCALE[p.kind]];
+    return this.o.terrain.nearest(p.x + (lx * c + lz * s) * S, p.z + (lz * c - lx * s) * S).dist;
   }
 
   /** the lowest ground under a w×d footprint centered on (lx, lz), turned by ry */
@@ -617,32 +624,40 @@ export class Landmarks {
   }
 
   private pond(k: Kit, p: Placed, rand: () => number, grp: THREE.Group) {
-    const r = p.size!;
-    const level = p.level! - p.y;
+    const { rounds, shore } = p.water!;
+    const level = p.water!.level - p.y;
+    const { reach, rim, longM } = outlineOf(waterOf(rounds), p.rot);
+    const long = rounds.length > 1;
+    // as many of everything along the shore of a long one as there are on the way round one of 40 m
+    const many = (n: number) => (long ? Math.round((n * longM) / 251) : n);
+    /** on the road's side of a long one, where what's tall would stand in front of the water */
+    const before = (x: number, z: number) => long && this.offRoad(p, x, z) < this.offRoad(p, 0, 0) - rounds[0].r * 0.3;
     // the water reaches just under the bank all round, so the shoreline is wherever the ground meets it
     const water = waterMaterial({ dusk: this.o.dusk, clock: this.clock, color: this.o.dusk ? '#4b4f8c' : '#4f8fc4', reflections: this.o.reflections });
-    grp.add(lakeSurface({ x: 0, z: 0, r, level }, (x, z) => level - this.ground(p, x, z), water, !this.o.low, r + POND_SHORE_M * 0.4));
-    // reeds and bulrushes in clumps round the edge
-    for (let i = 0; i < 16; i++) {
-      const a = rand() * Math.PI * 2;
-      const rr = r * (0.92 + rand() * 0.1);
-      for (let j = 0; j < 11; j++) {
-        const x = Math.cos(a) * rr + (rand() - 0.5) * 3;
-        const z = Math.sin(a) * rr + (rand() - 0.5) * 3;
-        const tall = 1.5 + rand() * 1.1;
-        k.add(REED, pick(rand, ['#5b7a3a', '#6f8a42', '#8a8a4a']), { x, y: level - 0.4, z, rx: (rand() - 0.5) * 0.3, ry: rand() * 3, rz: (rand() - 0.5) * 0.3, sx: 0.17, sy: tall, sz: 0.09 });
-        if (j % 4) continue;
+    grp.add(lakeSurface({ x: 0, z: 0, r: rounds[0].r, level }, (x, z) => level - this.ground(p, x, z), water, !this.o.low, outlineOf(rounds, p.rot).rim, 1 + (shore * 0.4) / rounds[0].r));
+    // beds of reeds at the water's edge, with bulrushes among them
+    for (let i = 0; i < many(11); i++) {
+      const at = rand();
+      if (before(rim(at).x, rim(at).z) && i % 4) continue;
+      const wide = 3 + rand() * 8;
+      for (let j = 0; j < wide * 3; j++) {
+        const { x: ex, z: ez } = rim((at + ((rand() - 0.5) * wide) / longM + 1) % 1);
+        const far = 1 + ((rand() - 0.6) * 3) / Math.hypot(ex, ez);
+        const [x, z] = [ex * far, ez * far];
+        const tall = 1.6 + rand() * 1.1;
+        k.add(REED, pick(rand, ['#5b7a3a', '#6f8a42', '#8a9a4a']), { x, y: level - 0.4, z, rx: (rand() - 0.5) * 0.3, ry: rand() * 3, rz: (rand() - 0.5) * 0.3, sx: 0.2, sy: tall, sz: 0.11 });
+        if (j % 5) continue;
         k.add(BOX, '#7a8a4a', { x, y: level - 0.4, z, sx: 0.05, sy: tall + 0.55, sz: 0.05 });
         k.add(CYL8, '#6a4427', { x, y: level + tall - 0.1, z, sx: 0.15, sy: 0.42, sz: 0.15 });
       }
     }
     // rafts of lily pads, some in flower
-    for (let i = 0; i < 9; i++) {
-      const a = rand() * Math.PI * 2;
-      const rr = r * (0.45 + rand() * 0.42);
+    for (let i = 0; i < many(9); i++) {
+      const at = rim(rand());
+      const far = long ? 0.66 + rand() * 0.2 : 0.45 + rand() * 0.42;
       for (let j = 0; j < 6; j++) {
         const [turn, out, s] = [rand() * 6.3, 0.5 + rand() * 2.2, 0.7 + rand() * 0.6];
-        const [x, z] = [Math.cos(a) * rr + Math.cos(turn) * out, Math.sin(a) * rr + Math.sin(turn) * out];
+        const [x, z] = [at.x * far + Math.cos(turn) * out, at.z * far + Math.sin(turn) * out];
         k.add(LILY, pick(rand, ['#4f7d3a', '#5d8f42', '#6a9a4c']), { x, y: level + 0.05, z, ry: rand() * 6, sx: s, sz: s });
         if (j % 3) continue;
         const pink = rand() < 0.5 ? '#f3b3cc' : '#fbf6ee';
@@ -651,14 +666,14 @@ export class Landmarks {
       }
     }
     // stones along its edge
-    for (let i = 0; i < 18; i++) {
-      const a = rand() * Math.PI * 2;
-      const [x, z, s] = [Math.cos(a) * r * 1.01, Math.sin(a) * r * 1.01, 0.5 + rand() ** 2 * 1.3];
+    for (let i = 0; i < many(18); i++) {
+      const at = rim(rand());
+      const [x, z, s] = [at.x * 1.01, at.z * 1.01, 0.5 + rand() ** 2 * 1.3];
       if (Math.abs(x) > 2.4 || z < 0) boulder(k, pick(rand, ['#98928a', '#8a857c', '#a59d90']), { x, y: Math.max(level, this.ground(p, x, z)) + s * 0.08, z, ry: rand() * 6, sx: s * 1.4, sy: s * 0.8, sz: s }, 0.15);
     }
     // a jetty out from the road side, and a rowing boat tied to it
-    const z0 = r + 3;
-    const z1 = r * 0.62;
+    const z0 = reach(Math.PI / 2) + 3;
+    const z1 = long ? z0 - 17 : reach(Math.PI / 2) * 0.62;
     k.cover('planks', fitted(new THREE.BoxGeometry(1.8, 0.12, z0 - z1).translate(0, 0, (z0 + z1) / 2)), lit({ of: 'planks', color: '#a08462' }), { y: level + 0.5 });
     for (const s of [-1, 1]) {
       k.add(BOX, '#6b513c', { x: s * 0.7, y: level + 0.26, z: (z0 + z1) / 2, sx: 0.14, sy: 0.18, sz: z0 - z1 });
@@ -671,7 +686,8 @@ export class Landmarks {
     k.add(cyl(8, 0.42), '#c09a5e', { x: -0.45, y: level + 0.56, z: z1 + 1.5, sx: 0.5, sy: 0.32, sz: 0.4 });
     // and ducks
     for (let i = 0; i < 7; i++) {
-      const [a, rr] = [1.1 + i * 0.09 + rand() * 0.1, r * (0.72 - (i % 3) * 0.06)];
+      const a = 1.1 + i * 0.09 + rand() * 0.1;
+      const rr = reach(a) * (0.72 - (i % 3) * 0.06);
       duck(k, Math.cos(a) * rr, level, Math.sin(a) * rr, 2.6 + rand() * 0.8, i % 2 === 0);
     }
   }

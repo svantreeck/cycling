@@ -12,7 +12,7 @@ import { gardenGate, stoneLantern, torii } from './jade/parts';
 import { jadeWays } from './jade/ways';
 import { BOX, CONE4, CYL8, cyl, Kit, pick, rng, shade, type Col } from './kit';
 import { BOATHOUSE_R, type Boathouse } from './lake/boathouses';
-import { avenueSpots, type Placed } from './landmarkPlan';
+import { avenueSpots, offFrom, type Placed } from './landmarkPlan';
 import { doorOf, SCALE } from './landmarks';
 import { nearestAlong, onPath, planLanes, planPaths, planWalks, upToDoor, type Door, type DoorPath, type Lane, type Paving, type Point, type Spot } from './pathPlan';
 import { inStation } from './rail';
@@ -64,7 +64,7 @@ export function* pathsFor(route: Route, terrain: Terrain, plan: Placed[], boatho
     // a boathouse has its door at the water
     const atDoor = Math.hypot(x - door.x, z - door.z) < 6;
     if ((terrain.water(x, z)?.edge ?? Infinity) < (atDoor ? 0 : DRY_M)) return false;
-    return others.every((o) => Math.hypot(o.x - x, o.z - z) > o.r || Math.hypot(o.x - door.x, o.z - door.z) < o.r);
+    return others.every((o) => offFrom(o, x, z) > 0 || offFrom(o, door.x, door.z) < 0);
   };
   const offRails = (x: number, z: number) => (rail?.nearest(x, z)?.dist ?? Infinity) >= RAIL_M;
   const paths = planPaths(route, doors, ember ? bankShare(route, ember) : undefined, (x, z, door) => open(x, z, door) && offRails(x, z), gates);
@@ -92,11 +92,11 @@ export function* pathsFor(route: Route, terrain: Terrain, plan: Placed[], boatho
 const endOf = (paths: DoorPath[], door: Point) => paths.find(({ line }) => line.some((s) => Math.hypot(s.x - door.x, s.z - door.z) < 0.3));
 
 /** What a track that goes round something has to keep off. */
-function countryOf(terrain: Terrain, others: (Point & { r: number })[], paths: DoorPath[], gates: number[]): Country {
+function countryOf(terrain: Terrain, others: (Point & { r: number; water?: Placed['water'] })[], paths: DoorPath[], gates: number[]): Country {
   const { rail, river, lake } = terrain;
   const kept = terrain.ember ?? terrain.jade;
   const riverside = river ? planRiverside(river) : [];
-  const near = (x: number, z: number, o: Point & { r: number }, margin: number) => Math.hypot(o.x - x, o.z - z) < o.r + margin;
+  const near = (x: number, z: number, o: Point & { r: number; water?: Placed['water'] }, margin: number) => offFrom(o, x, z) < margin;
   return {
     open: (x, z, to) => {
       if (others.some((o) => near(x, z, o, APART_M) && (o.x !== to.x || o.z !== to.z)) || onPath(paths, x, z, APART_M)) return false;

@@ -78,8 +78,10 @@ it("Hollowbrook's plots leave the trees, the landmarks, the paths, the roads, th
   expect(inOne(along.flatMap((a) => Array.from({ length: Math.floor(a.route.lengthM / 5) }, (_, i) => routeAt(a.route, i * 5))), 9)).toEqual([]);
   const { rail } = o.terrain;
   expect(inOne(Array.from({ length: Math.floor(rail!.route.lengthM / 5) }, (_, i) => routeAt(rail!.route, i * 5)), 5)).toEqual([]);
-  // to the edge of what each takes up
-  for (const p of along.flatMap((a) => a.plan)) expect(inOne([p, ...Array.from({ length: 12 }, (_, k) => ({ x: p.x + Math.cos(k * 0.52) * p.r * 0.95, z: p.z + Math.sin(k * 0.52) * p.r * 0.95 }))]), p.kind).toEqual([]);
+  // to the edge of what each takes up: a pond is a few circles, with a bank round them
+  for (const p of along.flatMap((a) => a.plan))
+    for (const o of p.water?.rounds.map((c) => ({ ...c, r: c.r + p.water!.bank })) ?? [p])
+      expect(inOne([o, ...Array.from({ length: 12 }, (_, k) => ({ x: o.x + Math.cos(k * 0.52) * o.r * 0.95, z: o.z + Math.sin(k * 0.52) * o.r * 0.95 }))]), p.kind).toEqual([]);
   for (const p of plots) for (const l of [p.near, p.far]) {
     const q = routeAt(o.route, (p.from + p.to) / 2);
     expect(o.terrain.water(q.x - q.dz * l * p.side, q.z + q.dx * l * p.side)?.edge ?? Infinity).toBeGreaterThan(2);

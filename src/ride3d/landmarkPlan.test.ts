@@ -1,6 +1,7 @@
 import { getRoute, routeAt, ROUTE_IDS } from '../game/routes';
 import { avenueRows, avenueSpots, blocked, crowdZones, hidesLandmark, makeRoom, planBalloons, planLandmarks, ROAD_CLEAR_M, ROW_STEP_M, SCENERY } from './landmarkPlan';
 import { snowiness } from './looks';
+import { outlineOf } from './pondShape';
 import { gridHeightAt, Terrain, terrainGrid } from './terrain';
 import { GRID_HIGH_M, GRID_LOW_M } from './world';
 
@@ -14,7 +15,8 @@ describe.each(ROUTE_IDS)('%s landmarks', (id) => {
   });
 
   it('keeps every landmark clear of the road, on every stretch of the loop', () => {
-    for (const p of plan) expect(terrain.nearest(p.x, p.z).dist).toBeGreaterThan(p.r + ROAD_CLEAR_M);
+    // a pond is a few circles, with a bank round them
+    for (const p of plan) for (const o of p.water?.rounds.map((c) => ({ ...c, r: c.r + p.water!.bank })) ?? [p]) expect(terrain.nearest(o.x, o.z).dist).toBeGreaterThan(o.r + ROAD_CLEAR_M);
   });
 
   it('keeps a row clear for every poplar of an avenue, and between them', () => {
@@ -105,12 +107,14 @@ describe.each(ROUTE_IDS)('%s landmarks', (id) => {
     const ponds = plan.filter((p) => p.kind === 'pond');
     makeRoom(dug, plan);
     for (const p of ponds) {
-      expect(dug.heightAt(p.x, p.z)).toBeLessThan(p.level! - 1);
+      const { rounds, level } = p.water!;
+      const { reach } = outlineOf(rounds, 0);
+      expect(dug.heightAt(p.x, p.z)).toBeLessThan(level - 1);
       // the water's edge meets ground at or above it all round
       for (let a = 0; a < 24; a++) {
         const ang = (a / 24) * Math.PI * 2;
         const at = (r: number) => dug.heightAt(p.x + Math.cos(ang) * r, p.z + Math.sin(ang) * r);
-        expect(at(p.size! + 3)).toBeGreaterThan(p.level!);
+        expect(at(reach(ang) + 3)).toBeGreaterThan(level);
       }
     }
     // as drawn, at the coarsest mesh: no triangle lifted by a bank reaches over the road

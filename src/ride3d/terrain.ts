@@ -11,6 +11,7 @@ import { jadeFor, type JadeLand } from './jade/land';
 import { FALLS_HALF_M, lakeFor, type LakeLand } from './lake/land';
 import { moraineFor, type Moraine } from './moraine';
 import { Near } from './near';
+import { bedOf, edgeOf, type Round } from './pondShape';
 import { railFor, type Rail } from './rail';
 import { riverFor, type River, type Water } from './river';
 import { ROUND_M, RoadPoints } from './roadPoints';
@@ -54,8 +55,6 @@ const BETWEEN_TO = 0.85;
 const DIP_END_M = 34;
 /** how far past the loop the ground is modeled, before it flattens into the plain */
 export const MARGIN_M = 1300;
-/** a pond's level shore, before its bank eases back into the ground around (wider than the coarsest mesh's cells) */
-export const POND_SHORE_M = 12;
 
 /** the ground lies this far under a railway's rails (its bed stands on it), level out to RAIL_FLAT_M, easing back by RAIL_EASE_M */
 const RAIL_BED_M = 1.4;
@@ -75,12 +74,18 @@ const BRIDGE_BANK_M = 6;
 const ROAD_BANK_SLOPE = 0.55;
 /** with the water this close to the road, nothing rises between the two (m) */
 const VIEW_M = 130;
+/** the sides of the hollow that a glacier's pond lies in rise no more steeply than this, so that grass holds on them; from here to here that gives way to the hill as it is (m) */
+const HOLLOW_SLOPE = 0.34;
+export const HOLLOW_ENDS_M = [85, 125];
+/** and over this much round what stands near it (m) */
+export const HOLLOW_OFF_M = 22;
 /** a bridge is needed where the ground is this far below the road (m); away from a river it's ROAD_DIP_M */
 const BRIDGE_FROM_M = 1.7;
 /** the bridge over the falls reaches this far past the water at each end (m) */
 const FALLS_BANK_M = 5;
-/** the ground is drawn finer within this distance of the water's edge, and of a bridge (m) */
+/** the ground is drawn finer within this distance of the water's edge, of a pond's shore, and of a bridge (m) */
 const FINE_EDGE_M = 14;
+const FINE_SHORE_M = 8;
 const FINE_BRIDGE_M = 45;
 
 export const smooth = (x: number) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
@@ -92,15 +97,20 @@ const fbm = (x: number, z: number) =>
   Math.sin(x * 0.021 + 2) * Math.sin(z * 0.019 + 0.5) * 0.2 +
   Math.sin(x * 0.053 + z * 0.047) * 0.06;
 
-/** A pond's hollow: the ground dips below `level` inside radius r, with a level bank easing back to normal around it. */
+/** A pond's hollow: the ground dips below `level` within its outline, with a bank easing back to normal around it, level for the first `shore` meters. */
 export interface Basin {
+  /** its middle, and how far it reaches from there (m) */
   x: number;
   z: number;
   r: number;
+  rounds: Round[];
   level: number;
   bank: number;
-  /** nothing rises between it and the road */
+  shore: number;
+  /** nothing rises between it and the road, nor steeply behind it, and it's drawn finer */
   open?: boolean;
+  /** what stands near it, whose ground stays as it is */
+  by?: Round[];
 }
 
 /** Level ground for a building where the hillside drops away from the road: at `y` inside radius r, easing back into the slope. */
@@ -160,6 +170,8 @@ export class Terrain {
   private ys: Float32Array;
   private zs: Float32Array;
   private starts: number[] = [];
+  /** the ponds a glacier left, whose shores are drawn finer */
+  readonly hollows: Basin[] = [];
   private basins = new Near<Basin>((b) => b.r + Math.max(b.bank, VIEW_M));
   private terraces = new Near<Terrace>((t) => t.r + TERRACE_EASE_M);
   /** the route's railway, if it has one */
@@ -425,6 +437,7 @@ export class Terrain {
   /** Dig a pond's hollow. Ponds stand well away from the road (landmarkPlan.ts), so this never touches it. */
   addBasin(b: Basin) {
     this.basins.add(b);
+    if (b.open) this.hollows.push(b);
     this.heights.fill(NaN);
   }
 
@@ -489,20 +502,26 @@ export class Terrain {
     if (this.river) h = this.riverGround(this.river, x, z, h);
     h = this.terraced(x, z, h, road);
     for (const b of this.basins.at(x, z)) {
-      const dist = Math.hypot(x - b.x, z - b.z);
-      const gap = road.dist + dist - b.r;
+      const edge = edgeOf(b.rounds, x, z);
+      const gap = road.dist + edge;
+      const free = b.by ? b.by.reduce((most, o) => Math.min(most, smooth((Math.hypot(x - o.x, z - o.z) - o.r) / HOLLOW_OFF_M)), 1) : 1;
       // between the road and a glacier's pond, no higher than a straight slope from one to the other: the water stays in view
-      if (b.open && dist > b.r && road.dist > DIP_FULL_M && gap < VIEW_M) {
-        const t = Math.min(1, (road.dist - DIP_FULL_M) / Math.max(1, gap - DIP_FULL_M - POND_SHORE_M));
+      if (b.open && edge > 0 && road.dist > DIP_FULL_M && gap < VIEW_M) {
+        const t = Math.min(1, (road.dist - DIP_FULL_M) / Math.max(1, gap - DIP_FULL_M - b.shore));
         const slope = road.roadY - ROAD_DIP_M + (b.level + 0.5 - road.roadY + ROAD_DIP_M) * t;
-        if (h > slope) h += (slope - h) * smooth((VIEW_M - gap) / 40);
+        if (h > slope) h += (slope - h) * smooth((VIEW_M - gap) / 40) * free;
       }
-      if (dist >= b.r + b.bank) continue;
+      if (b.open && edge > b.shore && edge < HOLLOW_ENDS_M[1]) {
+        const most = b.level + 0.5 + HOLLOW_SLOPE * (edge - b.shore);
+        const offRails = (this.rail?.nearest(x, z)?.dist ?? Infinity) - RAIL_FLAT_M;
+        if (h > most) h += (most - h) * (1 - smooth((edge - HOLLOW_ENDS_M[0]) / (HOLLOW_ENDS_M[1] - HOLLOW_ENDS_M[0]))) * smooth((road.dist - DIP_FULL_M) / 12) * smooth(offRails / 20) * free;
+      }
+      if (edge >= b.bank) continue;
       // a shallow bowl under the water, then a level bank just above it, easing back into the ground around (which
       // may be higher or lower: a pond on a slope sits on a terrace rather than in a cutting)
-      if (dist < b.r) h = b.level + 0.5 - 2.3 * smooth((b.r - dist) / (b.r * 0.35));
+      if (edge < 0) h = b.level + bedOf(b.rounds, edge);
       else {
-        const w = smooth((dist - b.r - POND_SHORE_M) / (b.bank - POND_SHORE_M));
+        const w = smooth((edge - b.shore) / (b.bank - b.shore));
         h = (b.level + 0.5) * (1 - w) + h * w;
       }
     }
@@ -578,7 +597,7 @@ export class Terrain {
     return !!(this.lake?.isZigzag(x, z) || this.ember?.isZigzag(x, z));
   }
 
-  /** Should the ground here be drawn finer than the rest, for the river's banks, a zigzag, or cliffs? */
+  /** Should the ground here be drawn finer than the rest, for the river's banks, a zigzag, or cliffs? (For ponds see `hollows`.) */
   fineAt(x: number, z: number, margin: number) {
     if (this.lake?.isFine(x, z, margin) || this.ember?.isFine(x, z, margin) || this.jade?.isFine(x, z, margin)) return true;
     if (!this.river) return false;
@@ -823,8 +842,14 @@ export function* gridInSteps(t: Terrain, step: number): Steps<TerrainGrid> {
     }
   }
   const grid: TerrainGrid = { minX: t.minX, minZ: t.minZ, step, cols, rows, heights, fine: new Map() };
-  if (!t.river && !t.lake && !t.ember && !t.jade) return grid;
+  if (!t.river && !t.lake && !t.ember && !t.jade && !t.hollows.length) return grid;
   const isFine = new Set<number>();
+  for (const { x, z, r, rounds } of t.hollows) {
+    const near = FINE_SHORE_M + step * 0.7;
+    const [i0, i1, j0, j1] = [x - r - near - t.minX, x + r + near - t.minX, z - r - near - t.minZ, z + r + near - t.minZ].map((m) => Math.floor(m / step));
+    for (let j = Math.max(0, j0); j <= Math.min(rows - 2, j1); j++)
+      for (let i = Math.max(0, i0); i <= Math.min(cols - 2, i1); i++) if (Math.abs(edgeOf(rounds, t.minX + (i + 0.5) * step, t.minZ + (j + 0.5) * step)) < near) isFine.add(j * cols + i);
+  }
   for (let j = 0; j < rows - 1; j++) {
     yield;
     for (let i = 0; i < cols - 1; i++) if (t.fineAt(t.minX + (i + 0.5) * step, t.minZ + (j + 0.5) * step, step * 0.7)) isFine.add(j * cols + i);

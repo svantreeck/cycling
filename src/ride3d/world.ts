@@ -277,7 +277,7 @@ export class World {
     const { terrain, along, grid } = yield* landsOf(route, low ? GRID_LOW_M : GRID_HIGH_M);
     this.terrain = terrain;
     this.plan = along.flatMap((a) => a.plan);
-    this.ponds = this.plan.flatMap(({ kind, x, z, size, level }) => (kind === 'pond' ? [{ ball: new THREE.Sphere(new THREE.Vector3(x, level!, z), size!), level: level! }] : []));
+    this.ponds = this.plan.flatMap(({ x, z, r, water }) => (water ? [{ ball: new THREE.Sphere(new THREE.Vector3(x, water.level, z), r - water.bank), level: water.level }] : []));
     const looks = isTrip(route) ? new Looks(opts.theme) : undefined;
     const sky = looks && new ChangingSky(looks.all);
     const lowest = Math.min(...along.map((a) => a.route.minY));

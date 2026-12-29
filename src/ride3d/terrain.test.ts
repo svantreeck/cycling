@@ -113,6 +113,6 @@ it('is as high as it was made last, also where that was asked before', () => {
   terrain.addTerrace({ x, z, r: 20, y: p.y + 40 });
   const now = terrain.heightAt(x, z);
   expect(now).toBeGreaterThan(was + 5);
-  terrain.addBasin({ x, z, r: 15, level: p.y - 10, bank: 6 });
+  terrain.addBasin({ x, z, r: 15, rounds: [{ x, z, r: 15 }], level: p.y - 10, bank: 6, shore: 2 });
   expect(terrain.heightAt(x, z)).toBeLessThan(p.y - 10);
 });
