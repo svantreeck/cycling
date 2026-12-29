@@ -11,7 +11,7 @@ import { nearOnly } from './far';
 import { pick, rng } from './kit';
 import { late } from './late';
 import { moves } from './scenery';
-import { extend } from './shaders';
+import { eitherSide, extend } from './shaders';
 import type { Steps } from './steps';
 import { Sweep } from './sweep';
 import { cameraPosition, clamp, diffuseColor, distance, Fn, materialReference, mix, positionLocal, positionWorld, referenceAttribute, smoothstep, type Val } from './tsl';
@@ -133,6 +133,8 @@ const [LEAST_SIZE, MOST_SIZE] = [0.8, 1.25];
 /** how much of all that has come up, so far off: 0…1 */
 const comeUp = (away: number) => 1 - smooth((away - COMES_UP_M[1]) / (COMES_UP_M[0] - COMES_UP_M[1]));
 const comeUpAt = (at: Val): Val => smoothstep(COMES_UP_M[1], COMES_UP_M[0], distance(at.xz, cameraPosition.xz)).oneMinus();
+/** what grows on about so much of a field is drawn, or left out, together (m along the road) */
+const PATCH_M = 60;
 /** along a row (m) */
 const STEP_M = 4;
 
@@ -168,8 +170,8 @@ function ripening<M extends THREE.Material>(mat: M, full: string) {
 export class Farmland {
   readonly group = new THREE.Group();
   private solid = new Map<Crop, THREE.Material>();
-  /** lit from above on both sides, like the grass (meadow.ts) */
-  private stalks = growing(new THREE.MeshLambertMaterial({ vertexColors: true }));
+  /** lit from above, like the grass (meadow.ts) */
+  private stalks = growing(eitherSide(new THREE.MeshLambertMaterial({ vertexColors: true })));
   private round = growing(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }));
   private rows: { mesh: THREE.Object3D; x: number; z: number }[] = [];
   private plants: { mesh: THREE.InstancedMesh; all: number }[] = [];
@@ -275,20 +277,23 @@ export class Farmland {
       this.group.add(nearOnly(mesh));
       this.rows.push({ mesh, x, z });
     }
-    const crop = low ? null : this.details(f, plants);
-    if (!crop) return;
-    this.group.add(moves(crop));
-    this.plants.push({ mesh: crop, all: crop.count });
+    if (low) return;
+    const some = Math.ceil(plants.length / Math.max(1, Math.round((f.to - f.from) / PATCH_M)));
+    for (let i = 0; i < plants.length; i += some) {
+      const mesh = this.details(f, plants.slice(i, i + some), f.seed + i * 5);
+      if (!mesh) continue;
+      this.group.add(moves(mesh));
+      this.plants.push({ mesh, all: mesh.count });
+    }
   }
 
   /** The flower heads, the stalks or the pumpkins. There are half a million of them in the world, so where each stands is worked out when you come near (late.ts). */
-  private details(f: Field, rows: Planted[]) {
-    const { crop, seed } = f;
+  private details({ crop, side, near, far }: Field, rows: Planted[], seed: number) {
     // not the one above, which holds on to all that the field was built from
     const { route, ground } = this.o;
     const spot = (d: number, out: number, up: number) => {
       const p = routeAt(route, d);
-      const [x, z] = [p.x - p.dz * f.side * out, p.z + p.dx * f.side * out];
+      const [x, z] = [p.x - p.dz * side * out, p.z + p.dx * side * out];
       return new THREE.Vector3(x, ground(x, z) + up, z);
     };
     const row = ROWS[crop];
@@ -315,7 +320,7 @@ export class Farmland {
     [mesh.instanceMatrix, mesh.instanceColor, mesh.count] = [late(n, 16, { fill: matrices, once: true }), late(n, 3, { fill: tints, once: true }), n];
     mesh.receiveShadow = true;
     // three.js would ask for all of it to work this out
-    const corners = [f.from, (f.from + f.to) / 2, f.to].flatMap((d) => [f.near, (f.near + f.far) / 2, f.far].map((out) => spot(d, out, 0)));
+    const corners = [rows[0], rows[rows.length >> 1], rows.at(-1)!].flatMap(({ mid }) => [near, (near + far) / 2, far].map((out) => spot(mid, out, 0)));
     mesh.boundingSphere = new THREE.Box3().setFromPoints(corners).expandByScalar(MOST_TALL_M).getBoundingSphere(new THREE.Sphere());
     return mesh;
   }
@@ -359,13 +364,13 @@ const thinner = (crop: Crop, far: number) => {
   return 1 + t * 1.2 + Math.max(0, t - 0.7) ** 2 * 1.5;
 };
 
-/** a shape from triangles, each a color and three corners, seen from both sides and lit from above */
+/** a shape from triangles, each a color and three corners, lit from above */
 function drawn(tris: [string, ...[number, number, number][]][]) {
   const [pos, col]: number[][] = [[], []];
   const c = new THREE.Color();
   for (const [color, ...corners] of tris) {
     c.set(color);
-    for (const p of [...corners, corners[0], corners[2], corners[1]]) {
+    for (const p of corners) {
       pos.push(...p);
       col.push(c.r, c.g, c.b);
     }

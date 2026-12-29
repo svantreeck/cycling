@@ -4,7 +4,7 @@
  */
 import * as THREE from 'three/webgpu';
 import { landHaze } from './haze';
-import { attribute, diffuseColor, uv, varying, vec3, vec4, type Val } from './tsl';
+import { attribute, diffuseColor, normalViewGeometry, uv, varying, vec3, vec4, type Val } from './tsl';
 
 type Builder = THREE.NodeBuilder;
 
@@ -43,6 +43,13 @@ export function extend<M extends THREE.Material>(mat: M, key: string, change: Ch
   own.changes = [...(own.changes ?? []), { ...change, live }];
   if (change.placed) (mat as unknown as { positionNode: Val }).positionNode = change.placed;
   return mat;
+}
+
+/** Show the faces of something from either side, lit the same: blades and leaves that go by the light from above. */
+export function eitherSide<M extends THREE.Material>(mat: M): M {
+  mat.side = THREE.DoubleSide;
+  // three.js would turn it round for the back
+  return extend(mat, 'either side', { faces: () => normalViewGeometry });
 }
 
 /** Have something keep a hint of its color in the thickest haze, as the land does. */

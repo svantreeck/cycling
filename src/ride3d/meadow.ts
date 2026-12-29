@@ -7,7 +7,7 @@ import { manyLater } from './late';
 import { cover, onBeach } from './groundCover';
 import { rng } from './kit';
 import { bareness, flowerShare, grassHeight, grassShare, snowiness } from './looks';
-import { extend } from './shaders';
+import { eitherSide, extend } from './shaders';
 import { abs, attribute, cameraPosition, diffuseColor, distance, fwidth, max, mix, paint, positionWorld, select, sin, smoothstep, varying, type Val } from './tsl';
 import { bedAt, clockNode, type Clock } from './water';
 import type { Wind } from './wind';
@@ -91,7 +91,7 @@ const PATCHES = 52;
 const LEAVES = 5;
 const PEBBLES = 170;
 
-/** seven blades leaning outwards; lit from above on both sides, so they match the ground they stand on */
+/** seven blades leaning outwards; lit from above, so they match the ground they stand on */
 function tuftShape() {
   const pos: number[] = [];
   for (let i = 0; i < 7; i++) {
@@ -105,7 +105,7 @@ function tuftShape() {
       [c * r + s * 0.06, 0, s * r - c * 0.06],
       [c * lean, h, s * lean],
     ];
-    pos.push(...l, ...m, ...tip, ...m, ...l, ...tip);
+    pos.push(...l, ...m, ...tip);
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -135,7 +135,7 @@ function flowerShape() {
   return mergeGeometries([...head, shade(new THREE.CylinderGeometry(0.009, 0.012, 0.54, 3, 1, true).translate(0, 0.26, 0), 0.3, 0.42, 0.16)]);
 }
 
-/** six broad leaves lying open, like dock or plantain; seen from above, and lit so on both sides */
+/** six broad leaves lying open, like dock or plantain; lit from above */
 function rosette() {
   const pos: number[] = [];
   for (let i = 0; i < 6; i++) {
@@ -144,7 +144,7 @@ function rosette() {
     const [r, w] = [0.15 + (i % 3) * 0.035, 0.055];
     const [root, tip] = [[0, 0.02, 0], [c * r, 0.05, s * r]];
     const [l, m] = [-w, w].map((x) => [c * r * 0.6 + s * x, 0.08, s * r * 0.6 - c * x]);
-    pos.push(...root, ...l, ...m, ...l, ...tip, ...m, ...root, ...m, ...l, ...l, ...m, ...tip);
+    pos.push(...root, ...l, ...m, ...l, ...tip, ...m);
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -246,9 +246,9 @@ export class Meadow {
     const [beds, lowBeds] = [this.mostNear(false), this.mostNear(true)];
     const sway = (mat: THREE.Material) => small(wind?.grass(mat) ?? mat);
     this.growth = {
-      grass: new Growth(tuftShape(), sway(new THREE.MeshLambertMaterial()), MOST.grass, beds),
+      grass: new Growth(tuftShape(), sway(eitherSide(new THREE.MeshLambertMaterial())), MOST.grass, beds),
       flowers: new Growth(flowerShape(), sway(new THREE.MeshLambertMaterial({ vertexColors: true })), MOST.flowers, beds),
-      leaves: new Growth(rosette(), small(new THREE.MeshLambertMaterial()), MOST.leaves, lowBeds),
+      leaves: new Growth(rosette(), small(eitherSide(new THREE.MeshLambertMaterial())), MOST.leaves, lowBeds),
       pebbles: new Growth(new THREE.IcosahedronGeometry(0.13, 0).scale(1, 0.55, 0.8).deleteAttribute('uv'), small(new THREE.MeshLambertMaterial({ flatShading: true })), MOST.pebbles, lowBeds),
     };
     this.group.add(...KINDS.map((k) => this.growth[k].mesh));
