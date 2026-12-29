@@ -78,6 +78,8 @@ function sky(name: keyof typeof SKIES) {
 export const shiny = (color: string, under: keyof typeof SKIES, reflectivity: number) =>
   new THREE.MeshLambertMaterial({ color, flatShading: true, envMap: sky(under), combine: THREE.MixOperation, reflectivity });
 export const oilSlick = () => shiny('#2b2350', 'oil', 0.75);
+/** Smooth and polished, in the colors of the shapes themselves: a sky and the ground show in it, as light or dark as the day is. */
+export const polished = (reflectivity: number) => new THREE.MeshLambertMaterial({ vertexColors: true, envMap: sky('metal'), combine: THREE.MultiplyOperation, reflectivity });
 
 // ---- skies to wear ----
 

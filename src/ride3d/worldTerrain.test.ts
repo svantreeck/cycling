@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { routeAt } from '../game/routes';
 import { ROAD_IDS, worldRoads } from '../game/world/roads';
 import { tripRoute } from '../game/world/trip';
+import { edgeOf } from './airfield/land';
 import { forks } from './forks';
 import { landsOf } from './lands';
 import { LOOK } from './looks';
@@ -124,11 +125,14 @@ describe("the world's ground", () => {
   it('has every landmark clear of the stations, the railway and the water', () => {
     const rail = terrain.rail!;
     for (const { plan } of along)
-      for (const { kind, x, z, r, d } of plan) {
-        const what = `${kind} at ${d} m`;
-        expect(inStation(rail, x, z, r), what).toBe(false);
-        expect(rail.nearest(x, z)?.dist ?? Infinity, what).toBeGreaterThan(r);
-        expect(terrain.water(x, z)?.edge ?? Infinity, what).toBeGreaterThan(0);
+      for (const p of plan) {
+        const what = `${p.kind} at ${p.d} m`;
+        // one that isn't round, all along its edge
+        for (const { x, z, r } of p.outline ? edgeOf(p.outline).map((o) => ({ ...o, r: 0 })) : [p]) {
+          expect(inStation(rail, x, z, r), what).toBe(false);
+          expect(rail.nearest(x, z)?.dist ?? Infinity, what).toBeGreaterThan(r);
+          expect(terrain.water(x, z)?.edge ?? Infinity, what).toBeGreaterThan(0);
+        }
       }
   });
 });

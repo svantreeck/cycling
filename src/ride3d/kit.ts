@@ -252,7 +252,9 @@ export class Kit {
   /** One mesh, with what's covered hung from it. Its largest parts come first (farParts.ts), unless they're to stay `inOrder`. */
   build(mat: THREE.Material, { inOrder = false } = {}): THREE.Mesh | null {
     if (this.snowy) this.snowOver(this.snowy);
-    const meshes = this.parts.length ? [flat(mat) ? joined(this.parts, mat, inOrder) : merged(this.parts.map(whole), mat, inOrder)] : [];
+    // a material with a picture has to know where on it each part is
+    const pictured = !!(mat as THREE.MeshLambertMaterial).map;
+    const meshes = this.parts.length ? [flat(mat) ? joined(this.parts, mat, inOrder) : merged(this.parts.map((p) => whole(p, pictured)), mat, inOrder)] : [];
     for (const [of, geos] of this.covered) meshes.push(merged(geos, coveringFor(mat, of), inOrder));
     const mesh = hung(meshes);
     if (mesh && this.lamps.length) mesh.userData.lamps = this.lamps;
@@ -297,9 +299,9 @@ function placed(geo: THREE.BufferGeometry, colors: Float32Array, m: THREE.Matrix
   g.setAttribute('color', new THREE.BufferAttribute(col, 3));
   return g;
 }
-const whole = ({ geo, version, color, m }: Part) => {
+const whole = ({ geo, version, color, m }: Part, pictured: boolean) => {
   if ((geo.getAttribute('position') as THREE.BufferAttribute).version !== version) throw new Error('a shape was changed after it went into a kit');
-  return placed(geo, color, m, false);
+  return placed(geo, color, m, pictured);
 };
 
 /** All the parts as one shape, for a material that works out for itself which way its faces look: the corners are shared, and colors take 4 bytes (slim.ts). */

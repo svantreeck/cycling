@@ -1,15 +1,17 @@
 /**
- * Where people cross the road on the lake route: in the town, round its square, and from the hotels and the water park to the beach.
- * The stripes are painted with the rest of the road's lines (world.ts); what stands beside them is in crossings.ts.
+ * Where people cross the road: in Silvermere's town, round its square, and from the hotels and the water park to the beach, and
+ * in Hollowbrook from the station to the airfield. The stripes are painted with the rest of the road's lines (place.ts);
+ * what stands beside them is in lake/crossings.ts and airfield/scene.ts.
  */
-import { LAKE_AT, lakeD } from '../../game/lakeLoop';
-import { perRoute, type Route } from '../../game/routes';
-import { PARK_GATE } from './land';
+import { LAKE_AT, lakeD } from '../game/lakeLoop';
+import { perRoute, type Route } from '../game/routes';
+import { airfieldFor } from './airfield/land';
+import { PARK_GATE } from './lake/land';
 
 export interface Crosswalk {
   /** its middle, by distance along the road (m) */
   d: number;
-  at: 'town' | 'beach';
+  at: 'town' | 'beach' | 'station';
 }
 
 /** how long its stripes are, along the road (m) */
@@ -23,6 +25,8 @@ const TOWN: [x: number, z: number][] = [[1983, -560], [2139, -560], [2200, -585]
 export const BEACH_CROSSWALKS = [-105, 75, PARK_GATE];
 
 export const crosswalksOf = perRoute((route): Crosswalk[] => {
+  const airfield = airfieldFor(route);
+  if (airfield) return [{ d: airfield.d, at: 'station' }];
   if (route.land !== 'lake' || route.link) return [];
   return [...TOWN.map(([x, z]) => ({ d: lakeD(x, z), at: 'town' as const })), ...BEACH_CROSSWALKS.map((along) => ({ d: LAKE_AT.beach + along, at: 'beach' as const }))];
 });

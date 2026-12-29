@@ -8,7 +8,7 @@ import { gatesFor } from '../signs';
 import { CROSSING_M, onTee, tees } from '../tee';
 import type { Weebles } from '../weeble';
 import { CROSSED_M, SET_OUT_M } from './crossings';
-import { CROSSWALK_M, crosswalksOf, stripes } from './crosswalks';
+import { CROSSWALK_M, crosswalksOf, stripes } from '../crosswalks';
 import { DECK, deckAt, LEGS, STAIRS } from './footbridge';
 import { BOARDWALK, lakeFor } from './land';
 import { peopleAlong, STREETS } from './streetLife';

@@ -6,7 +6,7 @@
 import { routeAt, type Route } from '../game/routes';
 import { worldRoads } from '../game/world/roads';
 import { TUCK, type Spot, type Stripe } from './forks';
-import { CROSSWALK_M, stripes } from './lake/crosswalks';
+import { CROSSWALK_M, stripes } from './crosswalks';
 import { DASH, EDGE_LINE, ROAD_HALF } from './roadSurface';
 
 /** the curb goes round a corner in a quarter of a circle this wide (m) */

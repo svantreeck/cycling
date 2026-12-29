@@ -8,13 +8,13 @@ import { LANTERN } from '../lights';
 import type { Stage } from '../stage';
 import { CROSSING_M, teeOn, type Corner } from '../tee';
 import { block, face, fitted } from '../walls';
-import { CROSSWALK_M, crosswalksOf, type Crosswalk } from './crosswalks';
+import { CROSSWALK_M, crosswalksOf, type Crosswalk } from '../crosswalks';
 import { BOARDWALK } from './land';
 
 /** the post stands this far from the middle of the road, just past the stripes (m) */
 const POST = { out: 4.75, past: CROSSWALK_M / 2 + 0.5, high: 2.7 };
 /** where they wait (m) */
-const WAIT_M = 4.6;
+export const WAIT_M = 4.6;
 /** they set out with the rider between these distances away, and are over 50 m later, well before you get there (m) */
 export const SET_OUT_M = [105, 130];
 export const CROSSED_M = 50;
@@ -53,7 +53,7 @@ export function buildCrossings(stage: Stage) {
 }
 
 /** Black and white, with an amber globe on top: on the left and on the right, before the crosswalk (-1) or `past` it (1). */
-function posts(k: Kit, glow: Kit, dusk: boolean, past = [-1, 1]) {
+export function posts(k: Kit, glow: Kit, dusk: boolean, past = [-1, 1]) {
   const bands = 6;
   for (const [i, side] of [-1, 1].entries()) {
     const at = { x: past[i] * POST.past, z: side * POST.out };

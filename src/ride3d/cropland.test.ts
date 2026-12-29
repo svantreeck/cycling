@@ -42,7 +42,7 @@ const rough = (n: number): TerrainGrid => {
 /** the triangles of one level, but the last ones' first corners say what they are: on top, or at the side */
 function* triangles(mesh: THREE.Mesh, level: number) {
   const g = mesh.geometry;
-  const [at, rows, of] = [g.getAttribute('position'), g.getAttribute('rows'), g.index!];
+  const [at, rows, of] = [g.getAttribute('position'), g.getAttribute('more'), g.index!];
   const { start, count } = (mesh.userData.levels as Levels)[level];
   for (let i = start; i < start + count; i += 3) {
     const three = [0, 1, 2].map((k) => new THREE.Vector3().fromBufferAttribute(at, of.getX(i + k)));

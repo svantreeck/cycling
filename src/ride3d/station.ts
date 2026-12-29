@@ -547,7 +547,7 @@ function clockFace(k: Kit, g: Kit, dusk: boolean) {
 }
 
 /** a slatted seat with iron ends, its back to the wall */
-function bench(k: Kit) {
+export function bench(k: Kit) {
   for (const e of [-1, 1]) {
     k.add(BOX, '#2b2e36', { x: e * 0.85, sx: 0.07, sy: 0.45, sz: 0.5 });
     k.add(SLAB, '#2b2e36', { x: e * 0.85, y: 0.7, z: -0.27, rx: -0.15, sx: 0.07, sy: 0.6, sz: 0.06 });
@@ -557,7 +557,7 @@ function bench(k: Kit) {
 }
 
 /** half a barrel of flowers */
-function tub(k: Kit, rand: () => number) {
+export function tub(k: Kit, rand: () => number) {
   k.add(cyl(10, 0.5), '#8a5f3c', { sx: 0.75, sy: 0.45, sz: 0.75 });
   k.add(cyl(10), '#3b3f42', { y: 0.26, sx: 0.78, sy: 0.06, sz: 0.78 });
   k.add(BLOB, '#4f8a42', { y: 0.55, sx: 0.8, sy: 0.55, sz: 0.8 });
@@ -574,7 +574,7 @@ function gatepost(k: Kit) {
   k.add(BLOB, CREAM, { y: 1.58, sx: 0.28, sy: 0.28, sz: 0.28 });
 }
 
-function trolley(k: Kit) {
+export function trolley(k: Kit) {
   k.add(SLAB, '#8a6a4c', { y: 0.5, sx: 1.9, sy: 0.08, sz: 0.95 });
   for (const x of [-0.65, 0.65]) for (const z of [-0.42, 0.42]) k.add(CYL12, '#2b2e36', { x, y: 0.22, z: z - 0.04, rx: Math.PI / 2, sx: 0.44, sy: 0.08, sz: 0.44 });
   k.add(SLAB, '#8a6a4c', { x: -0.95, y: 0.95, sx: 0.06, sy: 0.9, sz: 0.9 });

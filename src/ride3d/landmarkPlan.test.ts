@@ -9,9 +9,11 @@ describe.each(ROUTE_IDS)('%s landmarks', (id) => {
   const route = getRoute(id);
   const terrain = new Terrain(route);
   const plan = planLandmarks(route, terrain);
+  // the airfield lies by the railway's station, and only the whole world has a railway (airfield.test.ts)
+  const listed = SCENERY[id].points.filter((s) => s.kind !== 'airfield');
 
   it('finds a place for every landmark the route lists', () => {
-    expect(plan.map((p) => p.kind)).toEqual(SCENERY[id].points.map((s) => s.kind));
+    expect(plan.map((p) => p.kind)).toEqual(listed.map((s) => s.kind));
   });
 
   it('keeps every landmark clear of the road, on every stretch of the loop', () => {
@@ -44,7 +46,7 @@ describe.each(ROUTE_IDS)('%s landmarks', (id) => {
   });
 
   it('stands each one near where the route lists it, so they stay spread round the loop', () => {
-    SCENERY[id].points.forEach((s, i) => expect(Math.abs(plan[i].d - s.d)).toBeLessThanOrEqual(100));
+    listed.forEach((s, i) => expect(Math.abs(plan[i].d - s.d)).toBeLessThanOrEqual(100));
   });
 
   it('has something new to look at every couple of hundred meters, and plenty of kinds', () => {

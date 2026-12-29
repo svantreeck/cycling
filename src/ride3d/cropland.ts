@@ -7,13 +7,12 @@ import * as THREE from 'three/webgpu';
 import { routeAt, type Route } from '../game/routes';
 import { clad, SPAN_M } from './coverings';
 import { cutOut, inFrom, sidesOf, type Cut } from './cutout';
-import type { Levels } from './farParts';
-import type { LandPiece, LandPieces } from './ground';
+import type { LandPieces } from './ground';
 import { Kit, rng } from './kit';
+import { HIGHER_M, Laid, SIZES, type Shape } from './laid';
 import type { Plot, PlotCrop } from './patchwork';
 import { bale } from './roadside';
 import { asLand, extend } from './shaders';
-import { forgetful, packed } from './slim';
 import { slopeOn } from './slopes';
 import type { Stage, StageBase } from './stage';
 import type { Steps } from './steps';
@@ -42,8 +41,6 @@ const LOOKS: Record<PlotCrop, Look> = {
   plowed: { high: 0.14, tops: ['#84603f', '#775639'], sides: '#6a4c33', every: 1.6, gap: 0.5, dark: 0.75 },
 };
 
-/** the sizes of the ground's squares, as many times as wide as they are up close, that anything is drawn on: the next is 5 km off (ground.ts) */
-const SIZES = [1, 2, 4];
 /** near the road a plot's edge is rounded off over so much, down to so much of its height (m) */
 const EDGE = { wide: 0.5, high: 0.62, within: 70 };
 /** what's lower than this has no sides, but slopes down into the ground, so far (m), and in larger squares the same goes for what's that much higher */
@@ -55,8 +52,6 @@ const BACK_WITHIN_M = 70;
 const BELOW = 0.68;
 /** its plants stand out from the sides one more than the other: the light on top of them comes down by up to this much of their height, and it's this dark between them */
 const RAGGED = { down: 0.42, light: 0.62, dark: 0.42 };
-/** drawn in larger squares, from far off, it stands higher by this for each time they're wider: or how near it is to the ground would be too fine to tell there (m) */
-const HIGHER_M = 0.12;
 /** a plot bends with the road, but for this much near it (m), and in larger squares or this far from it that much more; in lengths of no more than this (m) */
 const BOW = { off: 0.3, by: 40, longest: 120 };
 /** one bale for so much hay (m²), and how large they are (m) */
@@ -65,7 +60,7 @@ const BALE_R = 0.95;
 
 /** what the gaps between rows and the darker of the mown stripes do to the color of the crop */
 const [DARK, DARKER_HAY] = [vec3(0.42, 0.38, 0.36), vec3(0.86, 0.91, 0.82)];
-/** what an attribute `rows` is about */
+/** what an attribute `more` is about, here called rows */
 const [TOP, MOWN, SIDE] = [0, 1, 2];
 
 /** 0…1, at random from one to the next and gradually in between; all of it the same once it's too fine to see */
@@ -76,7 +71,7 @@ const uneven = (x: Val): Val => {
 };
 
 /**
- * Rows, as each corner says in `rows`. On top: how many of them it is along; what they are, and how much of each is a gap;
+ * Rows, as each corner says in `more`. On top: how many of them it is along; what they are, and how much of each is a gap;
  * and which way they run in the world, times how dark that is. At the side: how far along it (m); that it is one; how far
  * the light on top comes down it, and how far from the top it is (m).
  */
@@ -84,7 +79,7 @@ const rowed = <M extends THREE.Material>(mat: M) =>
   extend(mat, 'rowed', {
     faces: () => normalize(cameraViewMatrix.mul(vec4(normalize(varying(attribute('facing', 'vec4')).xyz), 0)).xyz),
     colored() {
-      const row: Val = varying(attribute('rows', 'vec4')).toVar();
+      const row: Val = varying(attribute('more', 'vec4')).toVar();
       const lit = smoothstep(0.1, -0.1, row.w.sub(uneven(row.x.mul(1.3)).mul(row.z)));
       const plants = float(1).sub(uneven(row.x.mul(2.3).add(row.w)).mul(RAGGED.dark)).mul(lit.mul(RAGGED.light).add(1));
       const facing = normalize(varying(attribute('facing', 'vec4')).xyz).toVar();
@@ -107,70 +102,6 @@ const rowed = <M extends THREE.Material>(mat: M) =>
       diffuseColor.rgb.mulAssign(select(what.equal(SIDE), vec3(plants), mix(vec3(1), select(mown, DARKER_HAY, DARK), much)));
     },
   });
-
-/** a shape as it's put together, of one plot after another */
-class Shape {
-  at: number[] = [];
-  color: number[] = [];
-  facing: number[] = [];
-  uv: number[] = [];
-  rows: number[] = [];
-  of: number[] = [];
-  private plot?: Plot;
-  private had = new Map<number, number>();
-
-  /** The corner known by that number: if this plot has none yet, `add` puts one in. */
-  corner(p: Plot, key: number, add: () => void) {
-    if (p !== this.plot) [this.plot, this.had] = [p, new Map()];
-    let n = this.had.get(key);
-    if (n === undefined) {
-      this.had.set(key, (n = this.at.length / 3));
-      add();
-    }
-    return n;
-  }
-
-  put([x, y, z]: number[], c: THREE.Color, facing: number[], uv: number[], rows: number[]) {
-    const long = Math.hypot(...facing);
-    this.at.push(x, y, z);
-    this.color.push(c.r, c.g, c.b);
-    this.facing.push(...facing.map((k) => Math.round((k / long) * 127)), 0);
-    this.uv.push(...uv);
-    this.rows.push(...rows);
-  }
-}
-
-/** What grows on a piece of the land: a shape for each of its levels, in one mesh that's drawn as the land is. */
-function drawnAs({ levels, ball }: LandPiece, shapes: Shape[], mat: THREE.Material) {
-  const corners = shapes.reduce((n, s) => n + s.at.length / 3, 0);
-  const all = (k: 'at' | 'color' | 'uv' | 'rows', size: number) => {
-    const to = new Float32Array(corners * size);
-    shapes.reduce((n, s) => (to.set(s[k], n), n + s[k].length), 0);
-    return to;
-  };
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.BufferAttribute(all('at', 3), 3));
-  g.setAttribute('color', new THREE.BufferAttribute(packed(all('color', 3)), 4, true));
-  g.setAttribute('facing', new THREE.BufferAttribute(new Int8Array(shapes.flatMap((s) => s.facing)), 4, true));
-  g.setAttribute('uv', new THREE.BufferAttribute(all('uv', 2), 2));
-  g.setAttribute('rows', new THREE.BufferAttribute(all('rows', 4), 4));
-  const of = new Uint32Array(shapes.reduce((n, s) => n + s.of.length, 0));
-  let [start, first] = [0, 0];
-  const own: Levels = levels.map(({ error, from }, k) => {
-    const { of: those, at } = shapes[k];
-    those.forEach((n, i) => (of[start + i] = n + first));
-    const level = { start, count: those.length, error, from };
-    [start, first] = [start + those.length, first + at.length / 3];
-    return level;
-  });
-  g.setIndex(new THREE.BufferAttribute(corners > 65_535 ? of : new Uint16Array(of), 1));
-  g.boundingSphere = ball.clone();
-  g.setDrawRange(own.at(-1)!.start, own.at(-1)!.count);
-  forgetful(g);
-  const mesh = new THREE.Mesh(g, mat);
-  Object.assign(mesh.userData, { levels: own, onLand: true });
-  return mesh;
-}
 
 /** a corner of a part of a plot: so far along the road and from it, and as much of the crop's height as it has there */
 type Corner = [d: number, l: number, up: number];
@@ -218,20 +149,15 @@ export interface CroplandOpts {
 export function* buildCropland(stage: Stage<StageBase>, { plots, grid, land, from }: CroplandOpts): Steps {
   // on low graphics there's no telling the rows apart
   const mat = asLand(stage.o.low ? new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }) : rowed(clad('leaves')));
-  const pieces = new Map<LandPiece, Shape[]>();
-  const grow = growing(stage.o.route, grid, plots, (i, j, n) => {
-    const piece = land.at(i, j)!;
-    const shapes = pieces.get(piece) ?? piece.levels.map(() => new Shape());
-    pieces.set(piece, shapes);
-    return shapes[piece.levels.findIndex((l) => l.n === n)];
-  });
+  const laid = new Laid(land);
+  const grow = growing(stage.o.route, grid, plots, (i, j, n) => laid.shape(i, j, n));
   for (const [k, p] of plots.entries()) {
     if (k % 8 === 0) yield;
     for (const n of SIZES) grow(p, from(p), n);
   }
-  for (const [piece, shapes] of pieces) {
+  for (const mesh of laid.meshes(mat)) {
     yield;
-    stage.put(drawnAs(piece, shapes, mat), { casts: false });
+    stage.put(mesh, { casts: false });
   }
   const one = new Kit();
   bale(one, 0, 0, 0, 0, BALE_R);

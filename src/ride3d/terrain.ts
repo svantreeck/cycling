@@ -6,6 +6,7 @@
  * middle of a loop doesn't jump between a summit on one side and a valley on the other).
  */
 import { LAND_DEFS, routeAt, type LandId, type Route } from '../game/routes';
+import { airfieldFor, type Airfield } from './airfield/land';
 import { emberFor, type EmberLand } from './ember/land';
 import { jadeFor, type JadeLand } from './jade/land';
 import { FALLS_HALF_M, lakeFor, type LakeLand } from './lake/land';
@@ -188,6 +189,8 @@ export class Terrain {
   readonly jade: JadeLand | null;
   /** the hills a glacier left round it, if it's Hollowbrook */
   readonly moraine: Moraine | null;
+  /** the airfield across from the station it has halfway */
+  readonly airfield: Airfield | null;
   /** where the road goes over water on a bridge, by distance along the road */
   readonly bridges: [number, number][];
   /** the same, with the road each is on */
@@ -279,6 +282,7 @@ export class Terrain {
     const jade = one(jadeFor);
     this.jade = jade?.it ?? null;
     this.moraine = one(moraineFor)?.it ?? null;
+    this.airfield = one(airfieldFor)?.it ?? null;
     if (lake) this.spans.push({ on: lake.on, span: [lake.it.fallsD - FALLS_HALF_M - FALLS_BANK_M, lake.it.fallsD + FALLS_HALF_M + FALLS_BANK_M] });
     this.rail = one(railFor)?.it ?? null;
     for (const c of this.rail?.crossings ?? []) {
@@ -500,6 +504,7 @@ export class Terrain {
     if (this.jade) h = this.jade.ground(x, z, h, road);
     if (this.rail) h = this.railGround(this.rail, x, z, h);
     if (this.river) h = this.riverGround(this.river, x, z, h);
+    if (this.airfield) h = this.airfield.ground(x, z, h);
     h = this.terraced(x, z, h, road);
     for (const b of this.basins.at(x, z)) {
       const edge = edgeOf(b.rounds, x, z);

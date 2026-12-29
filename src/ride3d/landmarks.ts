@@ -10,6 +10,7 @@
  * (sails, rotors, balloons, smoke, crowds) are kept apart and animated in update().
  */
 import * as THREE from 'three/webgpu';
+import { FIELD, TERMINAL } from './airfield/land';
 import { onPath, type Door, type DoorPath, type Paving } from './pathPlan';
 import { lapPos, routeAt, segmentsOf, type Route, type LandId } from '../game/routes';
 import { cow, deer, horse, sheep, type Beast, type SheepPose } from './animals';
@@ -227,8 +228,9 @@ export class Landmarks {
       observatory: (k, g, p, r, grp) => this.observatory(k, g, p, r, grp),
       campsite: (k, g, p, r, grp) => this.campsite(k, g, p, r, grp),
       sawmill: (k, g, p, r) => this.sawmill(k, g, p, r),
-      // part of the lake's own scenery (lake/waterPark.ts)
+      // scenes of their own (lake/waterPark.ts, airfield/scene.ts)
       waterpark: () => {},
+      airfield: () => {},
     };
     for (const p of o.plan) {
       const grp = new THREE.Group();
@@ -1685,7 +1687,10 @@ export const SCALE: Record<Placed['kind'], number> = {
   campsite: 1.3,
   sawmill: 1.2,
   waterpark: 1,
+  airfield: 1,
 };
+/** the airfield's, for the terminal's door, from the middle of its ground */
+const [FIELD_X, FIELD_Z] = [(FIELD.from + FIELD.to) / 2 - TERMINAL.a, (FIELD.near + FIELD.far) / 2 - TERMINAL.l];
 /** a spot in front of each kind's door or gate, in its own measures, which way it faces there, and the path from it to the road */
 const DOORS: Partial<Record<Placed['kind'], { at: [x: number, z: number, ry?: number]; paving: Paving; round?: number; on?: number }>> = {
   observatory: { at: [0, 4.9], paving: 'flags' },
@@ -1704,6 +1709,7 @@ const DOORS: Partial<Record<Placed['kind'], { at: [x: number, z: number, ry?: nu
   campsite: { at: [-12.3, 10.4, -1], paving: 'track' },
   cabins: { at: [0, 8.8], paving: 'steps' },
   lookout: { at: [0, 4], paving: 'steps' },
+  airfield: { at: [FIELD_X, FIELD_Z + 1.4], paving: 'brick' },
 };
 /** Just outside a landmark's door, and the way out from it. */
 export function doorOf({ kind, x, z, rot }: Placed): Door | null {

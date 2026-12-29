@@ -12,7 +12,7 @@ import type { Outfit } from '../outfits';
 import { gatesFor } from '../signs';
 import type { Stage } from '../stage';
 import { CROSSING_M, onTee, teeOn, type Tee } from '../tee';
-import { onCrosswalk } from './crosswalks';
+import { onCrosswalk } from '../crosswalks';
 import { STREET_LAMPS } from './streetLamps';
 
 /** A straight length of street. How far out the walls are on its left, and on either side where people walk and where they stand about (m). */

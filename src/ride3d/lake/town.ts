@@ -17,7 +17,7 @@ import { Sweep, type Place } from '../sweep';
 import { CROSSING_M, teeOn, type Tee } from '../tee';
 import { block, face, fitted } from '../walls';
 import type { Person } from '../folk';
-import { CROSSWALK_M, crosswalksOf } from './crosswalks';
+import { CROSSWALK_M, crosswalksOf } from '../crosswalks';
 import { hillHouse, house, Houses, TOWN_WALLS, type Standing } from './houses';
 import { HARBOR, PROMENADE } from './land';
 import { LAMP_EVERY_M, LAMP_OUT_M, STREET_LAMPS } from './streetLamps';

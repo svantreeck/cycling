@@ -11,7 +11,8 @@ import { spanOf, standsAt, type BirdKind } from './birdShapes';
 import { eight, Loop, MEETS_SEC, round, thereAndBack, wentFrom } from './flight';
 import { forksOn } from './forks';
 import { pick, rng } from './kit';
-import { crowdZones, planBalloons, within, type LandmarkKind, type Placed } from './landmarkPlan';
+import { onCrosswalk } from './crosswalks';
+import { crowdZones, offFrom, planBalloons, within, type LandmarkKind, type Placed } from './landmarkPlan';
 import { ROAD_UP_M } from './roadSurface';
 import { polesOn, wiresTo } from './station';
 import type { Terrain } from './terrain';
@@ -71,7 +72,7 @@ export interface Air {
 }
 
 /** what reaches up to where birds fly: how high, and how far out (m) */
-const TALL: Partial<Record<LandmarkKind, [up: number, out: number]>> = { turbine: [102, 32], windmill: [22, 14], lookout: [22, 9], observatory: [18, 14], abbey: [22, 20], chapel: [22, 12], village: [24, 36], castle: [30, 24] };
+const TALL: Partial<Record<LandmarkKind, [up: number, out: number]>> = { turbine: [102, 32], windmill: [22, 14], lookout: [22, 9], observatory: [18, 14], abbey: [22, 20], chapel: [22, 12], village: [24, 36], castle: [30, 24], airfield: [20, 0] };
 /** they pass such things with this much room (m), and balloons, which drift about */
 const ROOM_M = 10;
 const BALLOON_M = [48, 40];
@@ -86,11 +87,12 @@ const flock = (n: number, one: (i: number) => Omit<Member, 'own'>, rand: () => n
 
 /** Does nothing stand in its way, or float there? */
 export function clearOf({ route, plan }: Pick<Air, 'route' | 'plan'>, loop: Loop) {
-  const near = plan.filter((p) => TALL[p.kind] && Math.hypot(p.x - loop.middle[0], p.z - loop.middle[1]) < loop.reach + 60);
+  const near = plan.filter((p) => TALL[p.kind] && Math.hypot(p.x - loop.middle[0], p.z - loop.middle[1]) < loop.reach + Math.max(60, p.r + ROOM_M));
   const balloons = planBalloons(route);
   for (let i = 0; i < loop.n; i++) {
     const [x, y, z] = [loop.xs[i], loop.ys[i], loop.zs[i]];
-    if (near.some((p) => y < p.y + TALL[p.kind]![0] && Math.hypot(p.x - x, p.z - z) < TALL[p.kind]![1] + ROOM_M)) return false;
+    // all over an airfield, there may be a plane
+    if (near.some((p) => y < p.y + TALL[p.kind]![0] && (p.outline ? offFrom(p, x, z) : Math.hypot(p.x - x, p.z - z) - TALL[p.kind]![1]) < ROOM_M)) return false;
     if (balloons.some((b) => Math.abs(b.y - y) < BALLOON_M[1] && Math.hypot(b.x - x, b.z - z) < BALLOON_M[0])) return false;
   }
   return true;
@@ -255,11 +257,13 @@ const ON_ROAD: Partial<Record<BirdKind, { sits: number; flies: number; n: [numbe
 };
 /** they keep this far from people, from where roads meet, and from bends that would hide them till you're there (m, and how much the road may turn on the way to them) */
 const [CROWD_M, FORK_M, SEEN_FROM_M, TURNS] = [35, 70, 55, 0.6];
+/** and off the crosswalks, all of them (m) */
+const WALKED_M = 5.5;
 
 /** Would birds be left in peace on the road there, and be seen from far enough off? */
 export function quiet(route: Route, d: number) {
   if (route.open && (d < 90 || d > route.lengthM - 90)) return false;
-  if (crowdZones(route).some(([a, b]) => within(route, d, a - CROWD_M, b + CROWD_M))) return false;
+  if (crowdZones(route).some(([a, b]) => within(route, d, a - CROWD_M, b + CROWD_M)) || onCrosswalk(route, d, WALKED_M)) return false;
   if (forksOn(route).some(({ arm }) => within(route, d, Math.min(arm.start, arm.end) - FORK_M, Math.max(arm.start, arm.end) + FORK_M))) return false;
   const [p, q] = [routeAt(route, d), routeAt(route, Math.max(route.open ? 0 : -Infinity, d - SEEN_FROM_M))];
   return p.dx * q.dx + p.dz * q.dz > Math.cos(TURNS);

@@ -9,6 +9,8 @@ import { SEGMENT_KINDS } from '../game/segments';
 import type { Beacon } from './beacons';
 import { WOODS_AT } from './ember/land';
 import { BAMBOO_AT } from './jade/land';
+import { lowSpots } from './airfield/circuit';
+import { AirfieldScene } from './airfield/scene';
 import { planPatchwork, PLANTS_WITHIN_M, Plots, type Plot } from './patchwork';
 import { onPath, type DoorPath } from './pathPlan';
 import { buildPaths, pathsFor } from './paths';
@@ -18,7 +20,7 @@ import { EmberScene } from './ember/scene';
 import { avenueRows, avenueSpots, blocked, crowdZones, hidesLandmark, POPLAR_R, sceneryOf, within, type LandmarkKind, type Placed } from './landmarkPlan';
 import { Landmarks } from './landmarks';
 import { BOATHOUSE_R, planBoathouses, type Boathouse } from './lake/boathouses';
-import { crosswalksOf, onCrosswalk, stripes } from './lake/crosswalks';
+import { crosswalksOf, onCrosswalk, stripes } from './crosswalks';
 import { LakeScene } from './lake/scene';
 import { JadeScene } from './jade/scene';
 import { CHARACTER, evergreen, LEAVES_TO, snowiness, treeHeight, treeShare, type SceneLook } from './looks';
@@ -119,6 +121,11 @@ const LARGE_M = 6;
 const ROWS = { deep: 26, by: 30, fewer: 7, lap: 1.6 };
 /** so many times one to three trees stand by each of the long ponds */
 const POND_GROVES = 4;
+/**
+ * What was put where it is only once all the rest had been dealt out: whatever is in its way is taken out after that. Were
+ * there no room for it before, everything dealt out after it, all along the road, would stand elsewhere.
+ */
+const LATER: LandmarkKind[] = ['waterpark', 'airfield'];
 /** no tall crop hides these from the road */
 const SEEN_OVER: LandmarkKind[] = ['pond', 'sheep', 'cows', 'horses', 'flowers', 'vineyard'];
 
@@ -146,7 +153,7 @@ export class Place {
   private movers: THREE.Object3D[] = [];
   private away: THREE.Object3D[] = [];
   private crowds: [number, number][];
-  /** all the landmarks anywhere near, but for the water park (offPark) */
+  /** all the landmarks anywhere near, but for those that came later (offLater) */
   private standing: Near<Placed>;
   /** how much of whatever is strewn along a road it gets: less on a short one */
   private share: number;
@@ -167,6 +174,7 @@ export class Place {
   onPlots?: Plots;
   private emberScene?: EmberScene;
   private jadeScene?: JadeScene;
+  private airfieldScene?: AirfieldScene;
   /** from the road to the doors beside it */
   private pathStage?: Stage<StageBase>;
   private paths: DoorPath[] = [];
@@ -221,7 +229,7 @@ export class Place {
       yield;
     }
 
-    const { river, lake, ember, jade } = terrain;
+    const { river, lake, ember, jade, airfield } = terrain;
     const ground = (x: number, z: number) => gridHeightAt(grid, x, z);
     if (river) {
       this.riverScene = new RiverScene({ route, terrain, river, plan, riverside: this.riverside, dusk, low, reflections, ground });
@@ -246,6 +254,12 @@ export class Place {
       show(this.jadeScene.group);
       yield;
     }
+    if (airfield) {
+      this.airfieldScene = new AirfieldScene({ route, terrain, airfield, grid, land, cover, dusk, low, lamplit: this.o.lamplit, reflections, ground });
+      yield* this.airfieldScene.build();
+      show(this.airfieldScene.group);
+      yield;
+    }
   }
 
   /** what moves by itself, too often to be recorded with the rest */
@@ -259,7 +273,7 @@ export class Place {
 
   /** all that stands along the road */
   private get groups() {
-    return [this.landmarks, this.roadside, this.farmland, this.pathStage, this.railway, this.riverScene, this.lakeScene, this.emberScene, this.jadeScene].flatMap((o) => (o ? [o.group] : []));
+    return [this.landmarks, this.roadside, this.farmland, this.pathStage, this.railway, this.riverScene, this.lakeScene, this.emberScene, this.jadeScene, this.airfieldScene].flatMap((o) => (o ? [o.group] : []));
   }
 
   /** Once what keeps still has been taken out of the scene (scenery.ts): what's left moves. */
@@ -305,6 +319,7 @@ export class Place {
     this.lakeScene?.update(time, x, z);
     this.emberScene?.update(time, x, z);
     this.jadeScene?.update(time, x, z);
+    this.airfieldScene?.update(dt, time, d, v, x, z);
   }
 
   /** What depends on where the camera is. */
@@ -322,6 +337,7 @@ export class Place {
     this.lakeScene?.setLow();
     this.emberScene?.setLow();
     this.jadeScene?.setLow();
+    this.airfieldScene?.setLow();
   }
   showMeadow(on: boolean) {
     if (this.meadow) this.meadow.group.visible = on;
@@ -336,6 +352,7 @@ export class Place {
     this.lakeScene?.dispose();
     this.emberScene?.dispose();
     this.jadeScene?.dispose();
+    this.airfieldScene?.dispose();
   }
 
   /** world position `l` meters to the right of the road at distance d, `up` above the road surface */
@@ -741,7 +758,7 @@ export class Place {
       if (Math.abs(l) < 6 && onCrosswalk(this.o.route, d, 0.4)) return null;
       // another road has grass of its own, and there's none on the pavement between the two
       if (!tr.mine(p.x, p.z) || this.forks.some(({ fork }) => onFork(fork, p.x, p.z, 0.4))) return null;
-      if (tr.lake?.noGrass(p.x, p.z) || tr.lake?.isParkside(p.x, p.z) || tr.ember?.isKept(p.x, p.z) || tr.jade?.isKept(p.x, p.z) || tr.taken(p.x, p.z) || onPath(this.paths, p.x, p.z)) return null;
+      if (tr.lake?.noGrass(p.x, p.z) || tr.lake?.isParkside(p.x, p.z) || tr.airfield?.isMown(p.x, p.z) || tr.ember?.isKept(p.x, p.z) || tr.jade?.isKept(p.x, p.z) || tr.taken(p.x, p.z) || onPath(this.paths, p.x, p.z)) return null;
       if (blocked(this.standing.at(p.x, p.z), p.x, p.z) || (tr.rail?.nearest(p.x, p.z)?.dist ?? Infinity) < 9) return null;
       if ((tr.water(p.x, p.z)?.edge ?? Infinity) < 2.2) return null;
       // on the shoulder, or the ground where that's higher
@@ -775,19 +792,16 @@ export class Place {
 
   /** the landmarks that what's planted keeps off as it's dealt out */
   private get kept() {
-    return this.o.plan.filter((p) => p.kind !== 'waterpark');
+    return this.o.plan.filter((p) => !LATER.includes(p.kind));
   }
 
-  /**
-   * Is it off the water park's ground, from `from` to `to` along the road? What's in its way is only taken out once all is
-   * dealt out: were there no room for it before, everything dealt out after it, all round the lake, would stand elsewhere.
-   */
-  private offPark(l: number, from: number, to = from, margin = 0) {
-    const { lake } = this.o.terrain;
-    if (!lake) return true;
+  /** Is it off the ground of the water park, and of the airfield, from `from` to `to` along the road? (LATER) */
+  private offLater(l: number, from: number, to = from, margin = 0) {
+    const { lake, airfield } = this.o.terrain;
+    if (!lake && !airfield) return true;
     for (let d = from; d <= to; d += 4) {
       const { x, z } = this.side(d, l);
-      if (lake.isParkside(x, z, margin)) return false;
+      if (lake?.isParkside(x, z, margin) || airfield?.keeps(x, z, margin)) return false;
     }
     return true;
   }
@@ -862,7 +876,7 @@ export class Place {
         if (blocked(this.standing.at(x, z), x, z, 8) || tr.taken(x, z, 7) || onPath(this.paths, x, z, 6)) return false;
         return (tr.rail?.nearest(x, z)?.dist ?? Infinity) > 16 && (tr.water(x, z)?.edge ?? Infinity) > 12;
       },
-    });
+    }).filter((p) => Array.from({ length: Math.ceil((p.far - p.near) / 8) + 1 }, (_, i) => Math.min(p.far, p.near + i * 8)).every((l) => this.offLater(p.side * l, p.from, p.to, 8)));
     this.onPlots = new Plots(r, this.plots);
     this.fields = this.plots.flatMap((p) => (p.along || p.near > PLANTS_WITHIN_M || p.crop === 'hay' || p.crop === 'plowed' ? [] : [{ ...p, crop: p.crop as Crop, far: Math.min(p.far, p.near + (p.near < ROWS.by ? ROWS.deep : ROWS.fewer)) }]));
   }
@@ -931,10 +945,10 @@ export class Place {
     this.paths = yield* pathsFor(this.o.route, this.o.terrain, this.o.plan, this.boathouses);
     const { runs, finds } = planRoadside(this.o.route.land, this.o.route.lengthM, (d, l, margin) => this.roomBeside(d, l, margin), (d) => this.zoneAt(d));
     finds.push(...planByPaths(this.o.route, this.paths, (d, l, margin) => this.roomBeside(d, l, margin, -4)));
-    this.alongRoad = { runs: runs.filter((o) => this.offPark(o.side * RUN_L, o.from, o.to)), finds: finds.filter((o) => this.offPark(o.l, o.d, o.d, FIND_R)) };
+    this.alongRoad = { runs: runs.filter((o) => this.offLater(o.side * RUN_L, o.from, o.to)), finds: finds.filter((o) => this.offLater(o.l, o.d, o.d, FIND_R)) };
     const { land, lengthM } = this.o.route;
     if (land === 'rolling') this.planPlots();
-    else this.fields = planFields(land, lengthM, (d, l) => this.roomForField(d, l)).filter((f) => this.offPark(f.side * f.near, f.from, f.to, 6));
+    else this.fields = planFields(land, lengthM, (d, l) => this.roomForField(d, l)).filter((f) => this.offLater(f.side * f.near, f.from, f.to, 6));
   }
 
   /**
@@ -1053,15 +1067,18 @@ export class Place {
     ];
     const rows = new Near(() => REACH_M + POPLAR_R, avenueRows(r).map(({ d, l }) => this.side(d, l)), 16);
     const [cropsBy, keptBy] = [new Near(() => 3 + REACH_M, crops, 16), new Near((o: { x: number; z: number; r: number }) => o.r + REACH_M, kept, 16)];
+    const flown = tr.airfield && new Near((o: { r: number }) => o.r + REACH_M, lowSpots(tr.airfield), 16);
     const inWay = (t: TreeSpec) => {
-      if (tr.lake?.isParkside(t.x, t.z, canopy(t.kind, t.h, t.girth) + 2)) return true;
+      const wide = canopy(t.kind, t.h, t.girth);
+      if (tr.lake?.isParkside(t.x, t.z, wide + 2) || tr.airfield?.keeps(t.x, t.z, wide + 2)) return true;
+      if (flown?.at(t.x, t.z).some((o) => t.y + t.h > o.top && (o.x - t.x) ** 2 + (o.z - t.z) ** 2 < (o.r + wide) ** 2)) return true;
       // how wide it is low down: its branches, the stems of a clump, or a trunk
-      const w = isEvergreen(t.kind) ? canopy(t.kind, t.h, t.girth) * 0.8 : t.kind === 'bamboo' ? canopy(t.kind, t.h, t.girth) * 0.5 : 0.7;
+      const w = isEvergreen(t.kind) ? wide * 0.8 : t.kind === 'bamboo' ? wide * 0.5 : 0.7;
       if (this.boathouses.some((b) => Math.hypot(b.x - t.x, b.z - t.z) < BOATHOUSE_R + w) || onPath(this.paths, t.x, t.z, w) || this.onPlots?.has(t.x, t.z, 1 + w)) return true;
-      if (tr.rail && inStation(tr.rail, t.x, t.z, canopy(t.kind, t.h, t.girth))) return true;
-      if (tr.river && onRiverside(tr.river, this.riverside, t.x, t.z, canopy(t.kind, t.h, t.girth))) return true;
+      if (tr.rail && inStation(tr.rail, t.x, t.z, wide)) return true;
+      if (tr.river && onRiverside(tr.river, this.riverside, t.x, t.z, wide)) return true;
       const out = tr.nearest(t.x, t.z).dist;
-      const reach = canopy(t.kind, t.h, t.girth) + POPLAR_R + 0.4;
+      const reach = wide + POPLAR_R + 0.4;
       if (out < 9 + reach && rows.at(t.x, t.z).some((o) => (o.x - t.x) ** 2 + (o.z - t.z) ** 2 < reach ** 2)) return true;
       if (out < 70 && cropsBy.at(t.x, t.z).some((o) => (o.x - t.x) ** 2 + (o.z - t.z) ** 2 < (3 + w) ** 2)) return true;
       return out < 30 && keptBy.at(t.x, t.z).some((o) => (o.x - t.x) ** 2 + (o.z - t.z) ** 2 < (o.r + w) ** 2);
@@ -1089,7 +1106,7 @@ export class Place {
       if ((tr.water(p.x, p.z)?.edge ?? Infinity) < s) continue;
       if ((tr.ember ?? tr.jade)?.isKept(p.x, p.z, s) || onPath(this.paths, p.x, p.z, s) || inField(this.fields, d, l, s) || this.onPlots?.has(p.x, p.z, s)) continue;
       if (tr.lake && (tr.lake.town(p.x, p.z) < 6 || tr.lake.isResort(p.x, p.z, 6))) continue;
-      if (tr.lake?.isParkside(p.x, p.z, s + 1) || keptBy.at(p.x, p.z).some((o) => Math.hypot(o.x - p.x, o.z - p.z) < o.r + s)) continue;
+      if (tr.lake?.isParkside(p.x, p.z, s + 1) || tr.airfield?.keeps(p.x, p.z, s + 1) || keptBy.at(p.x, p.z).some((o) => Math.hypot(o.x - p.x, o.z - p.z) < o.r + s)) continue;
       const y = tr.heightAt(p.x, p.z);
       const under = this.snowy(y);
       m.compose(new THREE.Vector3(p.x, y, p.z), q.setFromEuler(under ? new THREE.Euler(0, ry * 2, 0) : new THREE.Euler(rx, ry, rz)), new THREE.Vector3(s, s * 0.7, s));

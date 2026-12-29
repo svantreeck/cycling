@@ -12,6 +12,7 @@ import { HILLS_M } from '../game/rollers';
 import { LAND_DEFS, lapPos, routeAt, segmentsOf, type Route, type LandId } from '../game/routes';
 import { KIND_ORDER, SEGMENT_KINDS } from '../game/segments';
 import { rng } from './kit';
+import { offOblong, type Oblong } from './airfield/land';
 import { PARK } from './lake/land';
 import { edgeOf, longPond, type Round } from './pondShape';
 import { inStation } from './rail';
@@ -42,7 +43,8 @@ export type LandmarkKind =
   | 'observatory'
   | 'campsite'
   | 'sawmill'
-  | 'waterpark';
+  | 'waterpark'
+  | 'airfield';
 
 export interface LandmarkSpec {
   kind: LandmarkKind;
@@ -88,6 +90,8 @@ const RADIUS: Record<LandmarkKind, number> = {
   campsite: 26,
   sawmill: 22,
   waterpark: 28,
+  // it lies where it lies (airfield/land.ts)
+  airfield: 0,
 };
 /**
  * The bank around a pond's water, where the ground eases back to its own height, and how much of that is level. It raises
@@ -243,6 +247,8 @@ export const SCENERY: Record<LandId, RouteScenery> = {
       { kind: 'observatory', d: 10_610, side: -1, off: 28 },
       { kind: 'boulders', d: 10_840, side: -1, off: 18 },
       { kind: 'vineyard', d: 11_000, side: 1, off: 42 },
+      // last, so that the rest keep their dice
+      { kind: 'airfield', d: 4830, side: 1, off: 67 },
     ],
     avenues: [
       [1080, 1340],
@@ -250,8 +256,8 @@ export const SCENERY: Record<LandId, RouteScenery> = {
     ],
     lanterns: false,
     balloons: [{ d: 2500, l: -260, up: 180 }, { d: 8500, l: 260, up: 170 }],
-    // the town and its station, the one halfway, and the beach
-    sights: [[0, 330], [4610, 4770], [HILLS_M - 300, HILLS_M]],
+    // the town and its station, the one halfway with the airfield, and the beach
+    sights: [[0, 330], [4610, 5050], [HILLS_M - 300, HILLS_M]],
   },
   // forest highlands: cabins, campsites, sawmills, deer and fire lookouts in the woods, a chapel and a shop that lets
   // snowmobiles above them, and lanterns up Emberpeak. The switchbacks, the gorge and the ski village have scenery of
@@ -394,6 +400,8 @@ export interface Placed {
   seed: number;
   /** a pond's: its outline (pondShape.ts), how high it is, and how wide the bank round it, and how much of that is level (m) */
   water?: { rounds: Round[]; level: number; bank: number; shore: number };
+  /** its ground isn't round, but this */
+  outline?: Oblong;
   /** the hillside is leveled for it, at `y` */
   terrace?: boolean;
 }
@@ -428,9 +436,11 @@ export const sceneryOf = (route: Route): RouteScenery => (route.link ? BARE : SC
 /** stay this far inside the modeled ground, before it flattens into the plain (m) */
 const EDGE_M = 700;
 
+/** the ground something keeps to itself: a round piece, a pond with its bank, or an oblong one */
+export type Grounds = Pick<Placed, 'x' | 'z' | 'r' | 'water' | 'outline'>;
 /** How far a spot is from the ground that a landmark, or anything else that has some, keeps to itself: less than 0 is on it (m). */
-export const offFrom = (o: { x: number; z: number; r: number; water?: Placed['water'] }, x: number, z: number) =>
-  o.water ? edgeOf(o.water.rounds, x, z) - o.water.bank : Math.hypot(o.x - x, o.z - z) - o.r;
+export const offFrom = (o: Grounds, x: number, z: number) =>
+  o.water ? edgeOf(o.water.rounds, x, z) - o.water.bank : o.outline ? offOblong(o.outline, x, z) : Math.hypot(o.x - x, o.z - z) - o.r;
 
 /** Place one route's landmarks on its terrain, clear of any `others` already there. Those that cannot fit are left out. */
 export function planLandmarks(route: Route, terrain: Terrain, specs = sceneryOf(route).points, others: Placed[] = []): Placed[] {
@@ -447,10 +457,15 @@ export function planLandmarks(route: Route, terrain: Terrain, specs = sceneryOf(
     if ((terrain.water(x, z)?.edge ?? Infinity) < r + RIVER_CLEAR_M) return false;
     if (terrain.river && terrain.river.bridgeDist(x, z) < r + BRIDGE_CLEAR_M) return false;
     if (terrain.ember?.isKept(x, z, r) || terrain.ember?.isZigzag(x, z, r) || terrain.taken(x, z, r)) return false;
+    if (terrain.airfield && offOblong(terrain.airfield.outline, x, z) < r + 6) return false;
     return [...out, ...others].every((o) => offFrom(o, x, z) >= r + 6);
   };
   specs.forEach((s, i) => {
     const seed = 1000 + i * 7919;
+    if (s.kind === 'airfield') {
+      if (terrain.airfield) out.push({ kind: s.kind, ...terrain.airfield.place(), seed });
+      return;
+    }
     const pond = s.kind === 'pond' ? (terrain.moraine ? KETTLE : POND) : null;
     const offs = [0, 15, 30, 45, 65, 90];
     const shifts = [0, 30, -30, 60, -60, 100, -100];
@@ -545,7 +560,7 @@ export function avenueRows(route: Route): { d: number; l: number }[] {
 
 /** Is (x, z) inside a landmark's ground, give or take `margin`? (Trees and rocks keep out.) */
 export function blocked(plan: readonly Placed[], x: number, z: number, margin = 0) {
-  return plan.some((p) => (p.x - x) ** 2 + (p.z - z) ** 2 < (p.r + margin) ** 2 && (!p.water || offFrom(p, x, z) < margin));
+  return plan.some((p) => (p.x - x) ** 2 + (p.z - z) ** 2 < (p.r + margin) ** 2 && (!(p.water || p.outline) || offFrom(p, x, z) < margin));
 }
 
 /**

@@ -5,7 +5,7 @@ import { getRoute } from '../../game/routes';
 import { planLandmarks } from '../landmarkPlan';
 import { gridHeightAt, Terrain, terrainGrid } from '../terrain';
 import { GRID_HIGH_M, GRID_LOW_M } from '../world';
-import { crosswalksOf } from './crosswalks';
+import { crosswalksOf } from '../crosswalks';
 import { BEACH_HALF_M, HOTELS_HALF_M, PARK, lakeFor } from './land';
 import { GATE, POOL, SLIDES } from './waterPark';
 

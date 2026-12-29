@@ -5,7 +5,7 @@ import type { Ends } from './farParts';
 import { beachClothes, snowClothes } from './holidayClothes';
 import { BLOB, CONE4, cyl, CYL12, CYL8, Kit, ROCK, shade, SLAB, type Col } from './kit';
 import { rougher } from './rougher';
-import { at, band, basket, brim, cap, coat, front, hood, ownColors, peak, POLE, sleeves, staff, straw, sunHat } from './tailor';
+import { at, band, basket, brim, cap, coat, front, hood, onBody, ownColors, peak, POLE, scarf, sleeves, staff, straw, sunHat } from './tailor';
 
 /** a samurai's armor: rows of plates laced together, shoulder guards, and a helmet with golden horns; a sword at the belt */
 function armor(k: Kit, plates: Col, lace: Col) {
@@ -231,6 +231,39 @@ const drawn = {
     front(k, '#efe6d2', 0.08, 0.44, 0.9);
     hood(k, '#c2566a');
     basket(k, -0.33, 0.1, ['#d9a25a', '#c98a45', '#6fa04a']);
+  },
+
+  // ------------------------------ Hollowbrook's airfield
+  traveler(k: Kit) {
+    // a belted coat, and a suitcase in the hand
+    coat(k, '#b0905f', 0.06, 0.57, 1.06, 0.16);
+    k.add(slice(0.31, 0.345, 1, 1.09), '#6b5236');
+    sunHat(k, '#2b2622', 0.62, '#6b5138');
+    k.add(SLAB, '#8a4f34', { x: -0.36, y: 0.17, z: 0.05, sx: 0.11, sy: 0.27, sz: 0.38 });
+    for (const z of [-0.06, 0.16]) k.add(SLAB, '#e0bf82', { x: -0.36, y: 0.17, z, sx: 0.12, sy: 0.28, sz: 0.03 });
+    k.tube(POLE, '#4a3024', at(-0.36, 0.325, -0.01), at(-0.36, 0.325, 0.11), 0.025);
+  },
+  pilot(k: Kit) {
+    // leather all over, a silk scarf, and goggles pushed up
+    coat(k, '#75492f', 0.2, 0.56, 1.06, 0.1);
+    hood(k, '#5c3a27');
+    scarf(k, '#f6f1e6', '#ddd5c4');
+    front(k, '#2b2622', 0.835, 0.86, 1.5, 1.3);
+    for (const s of [-1, 1])
+      onBody(k, 0.845, s * 0.36, 1.32, () => {
+        k.add(CYL12, '#c9ced2', { rx: Math.PI / 2, sx: 0.13, sy: 0.045, sz: 0.13 });
+        k.add(CYL12, '#3f5f78', { rx: Math.PI / 2, sx: 0.1, sy: 0.055, sz: 0.1 });
+      });
+  },
+  marshaller(k: Kit) {
+    coat(k, '#ef7f22', 0.2, 0.56, 1.06, 0.05);
+    for (const y of [0.29, 0.42]) k.add(slice(y, y + 0.035, 1, 1.085), '#f7f2c8');
+    cap(k, '#ef7f22');
+    // held up for the pilot to see
+    for (const s of [-1, 1]) {
+      k.tube(POLE, '#f3efe4', at(s * 0.31, 0.44, 0.12), at(s * 0.39, 0.82, 0.16), 0.035);
+      k.add(CYL12, '#e23b2e', { x: s * 0.42, y: 0.92, z: 0.15, rx: Math.PI / 2, sx: 0.23, sy: 0.02, sz: 0.23 });
+    }
   },
 } satisfies Record<string, (k: Kit) => void>;
 

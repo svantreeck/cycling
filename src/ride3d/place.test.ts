@@ -1,5 +1,6 @@
 import { routeAt } from '../game/routes';
 import { tripRoute } from '../game/world/trip';
+import { edgeOf } from './airfield/land';
 import { landsOf } from './lands';
 import { lakeFor } from './lake/land';
 import { Near } from './near';
@@ -81,7 +82,7 @@ it("Hollowbrook's plots leave the trees, the landmarks, the paths, the roads, th
   // to the edge of what each takes up: a pond is a few circles, with a bank round them
   for (const p of along.flatMap((a) => a.plan))
     for (const o of p.water?.rounds.map((c) => ({ ...c, r: c.r + p.water!.bank })) ?? [p])
-      expect(inOne([o, ...Array.from({ length: 12 }, (_, k) => ({ x: o.x + Math.cos(k * 0.52) * o.r * 0.95, z: o.z + Math.sin(k * 0.52) * o.r * 0.95 }))]), p.kind).toEqual([]);
+      expect(inOne(p.outline ? edgeOf(p.outline) : [o, ...Array.from({ length: 12 }, (_, k) => ({ x: o.x + Math.cos(k * 0.52) * o.r * 0.95, z: o.z + Math.sin(k * 0.52) * o.r * 0.95 }))]), p.kind).toEqual([]);
   for (const p of plots) for (const l of [p.near, p.far]) {
     const q = routeAt(o.route, (p.from + p.to) / 2);
     expect(o.terrain.water(q.x - q.dz * l * p.side, q.z + q.dx * l * p.side)?.edge ?? Infinity).toBeGreaterThan(2);

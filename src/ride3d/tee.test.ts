@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { getRoute, routeAt } from '../game/routes';
 import { worldRoads } from '../game/world/roads';
-import { CROSSWALK_M } from './lake/crosswalks';
+import { CROSSWALK_M } from './crosswalks';
 import { nearestAlong } from './pathPlan';
 import { ROAD_HALF } from './roadSurface';
 import { CROSSING_M, onTee, teeOn, tees } from './tee';
