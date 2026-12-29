@@ -11,10 +11,10 @@ const IRON = '#2b2e36';
 /** a rope or a wire: three-sided */
 export const LINE = new THREE.CylinderGeometry(0.5, 0.5, 1, 3).translate(0, 0.5, 0);
 
-/** flat faces from corner to corner, seen from both sides */
+/** flat faces from corner to corner, seen from both sides: each is there twice, as what's drawn with it may show one side only */
 function cloth(k: Kit, color: Col, ...faces: [number, number, number][][]) {
   const pos: number[] = [];
-  for (const f of faces) for (let i = 1; i + 1 < f.length; i++) pos.push(...f[0], ...f[i], ...f[i + 1]);
+  for (const f of faces) for (let i = 1; i + 1 < f.length; i++) pos.push(...f[0], ...f[i], ...f[i + 1], ...f[0], ...f[i + 1], ...f[i]);
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.computeVertexNormals();

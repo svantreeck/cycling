@@ -1,8 +1,11 @@
 import * as THREE from 'three/webgpu';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { cow, deer, horse, ibex } from './animals';
+import { ridgeTent } from './camp';
 import { FRUITS, lavender, orchard, sunflowers, tulips, vines } from './fields';
 import { house, type HouseSpec } from './houses';
+import { eaves, TILES } from './jade/parts';
+import { shop } from './jade/street';
 import { Houses, house as townHouse, TOWN_WALLS } from './lake/houses';
 import { Kit, rng } from './kit';
 import { gable, lean, spire } from './roofs';
@@ -108,5 +111,52 @@ describe('what stands beside the road', () => {
       return rand();
     });
     expect(left[0]).toBe(left[1]);
+  });
+});
+
+/** what's drawn, triangle by triangle, to look through */
+function solid(draw: (k: Kit, g: Kit) => void) {
+  const [k, g] = [new Kit(), new Kit()];
+  draw(k, g);
+  const ts: THREE.Triangle[] = [];
+  for (const kit of [k, g])
+    kit.build(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }))?.traverse((o) => {
+      const { index, attributes } = (o as THREE.Mesh).geometry;
+      const at = (i: number) => new THREE.Vector3().fromBufferAttribute(attributes.position, index ? index.getX(i) : i);
+      const n = index?.count ?? attributes.position.count;
+      for (let i = 0; i < n; i += 3) ts.push(new THREE.Triangle(at(i), at(i + 1), at(i + 2)));
+    });
+  const ray = new THREE.Ray();
+  const hit = new THREE.Vector3();
+  /** Is there anything between the two points? `facing`: that shows its front that way */
+  return (from: THREE.Vector3, to: THREE.Vector3, facing: boolean) => {
+    ray.set(from, to.clone().sub(from).normalize());
+    const far = from.distanceTo(to);
+    return ts.some((t) => ray.intersectTriangle(t.a, t.b, t.c, facing, hit) && hit.distanceTo(from) < far);
+  };
+}
+const at = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+
+describe('what stands beside the road has no gaps to look through', () => {
+  it("nowhere can you see into Jadewater's shops, low or tall", () => {
+    for (let n = 0; n < 12; n++) {
+      const [w, two] = [7.5 + (n % 4) * 1.4, n % 3 === 0];
+      const between = solid((k, g) => shop(k, g, rng(n), w, two, false));
+      for (let a = 0; a < 16; a++)
+        for (const up of [1.6, 3.4, 9]) {
+          const eye = at(Math.sin(a * 0.3927) * 17, up, -4 + Math.cos(a * 0.3927) * 17);
+          for (let x = 1.2 - w / 2; x < w / 2 - 1; x += 1.3) for (const y of [0.8, 2.4, 3.2, 3.5, 3.66, ...(two ? [5, 6] : [])]) expect(between(eye, at(x, y, -4), false), `shop ${n} at ${x.toFixed(1)}, ${y} from ${a}, ${up}`).toBe(true);
+        }
+    }
+  });
+
+  it('a curved roof has a ceiling, for those who look up from under it', () => {
+    const between = solid((k) => eaves(k, TILES, { w: 10, d: 8, top: [3, 0], h: 3, y: 4 }));
+    for (let x = -4.5; x <= 4.5; x += 0.75) for (let z = -3.5; z <= 3.5; z += 0.7) expect(between(at(x * 0.4, 1.6, z * 0.4), at(x, 9, z), true), `${x}, ${z}`).toBe(true);
+  });
+
+  it('a tent has walls on both sides', () => {
+    const between = solid((k) => ridgeTent(k, '#d9483b'));
+    for (const side of [-1, 1]) for (const x of [-1.4, -0.6, 0.3, 1.2]) for (const y of [0.4, 0.9, 1.3]) expect(between(at(x, 1.7, side * 9), at(x, y, 0), true), `${x}, ${y} from ${side}`).toBe(true);
   });
 });

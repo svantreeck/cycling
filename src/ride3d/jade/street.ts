@@ -33,8 +33,10 @@ export function shop(k: Kit, g: Kit, rand: () => number, w: number, two: boolean
   const deep = 8;
   const [wall, cloth] = [pick(rand, WALLS), pick(rand, CLOTHS)];
   const low = 3;
+  /** where the roof starts: the walls go all the way up to it, or you'd look through between the two */
+  const top = two ? 6.1 : 3.7;
   block(k, STONE, w, 0.9, deep, { y: -0.6, z: -deep / 2 });
-  k.add(BOX, wall, { y: 0.3, z: -deep / 2 - 0.15, sx: w - 0.2, sy: low, sz: deep - 0.5 });
+  k.add(BOX, wall, { y: 0.3, z: -deep / 2 - 0.15, sx: w - 0.2, sy: two ? low : top - 0.3, sz: deep - 0.5 });
   const bays = Math.max(3, Math.round(w / 2.6));
   for (let i = 0; i <= bays; i++) k.add(BOX, DARK_WOOD, { x: -w / 2 + 0.12 + ((w - 0.24) * i) / bays, y: 0.3, z: -0.32, sx: 0.2, sy: low, sz: 0.24 });
   k.add(SLAB, DARK_WOOD, { y: 2.72, z: -0.3, sx: w, sy: 0.24, sz: 0.28 });
@@ -64,7 +66,6 @@ export function shop(k: Kit, g: Kit, rand: () => number, w: number, two: boolean
   lean(k, TILES, { w: w + 0.5, long: 1.95, y: 3.72, z: -0.35, tilt: 0.36 });
   k.add(SLAB, DARK_WOOD, { y: 3.02, z: 1.35, sx: w + 0.4, sy: 0.14, sz: 0.14 });
   for (const e of [-1, 1]) k.add(BOX, DARK_WOOD, { x: e * (w / 2 - 0.1), y: -0.3, z: 1.35, sx: 0.16, sy: 3.4, sz: 0.16 });
-  const top = two ? 6.1 : 3.7;
   if (two) {
     k.add(BOX, wall, { y: 3.3, z: -deep / 2 - 0.4, sx: w - 0.5, sy: top - 3.3, sz: deep - 1.1 });
     for (const kit of new Set([k, g])) kit.push(0, 4.95, -0.86);

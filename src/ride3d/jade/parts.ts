@@ -75,6 +75,9 @@ export function eaves(k: Kit, roof: Facing, { w, d, top = [0, 0], h, lift = h * 
       quad(low, inner(a), inner(b), down(b), down(a));
     }
   }
+  // and between those a flat ceiling: you can stand under some of these roofs, and others are wider than what holds them up
+  const [cx, cz] = [w * 0.3, d * 0.3];
+  quad(low, [-cx, 0, -cz], [cx, 0, -cz], [cx, 0, cz], [-cx, 0, cz]);
   const shape = (p: number[]) => {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
