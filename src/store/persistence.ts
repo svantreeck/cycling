@@ -56,10 +56,11 @@ export interface RideRoute {
   /** through the world: which way the ride went */
   trip?: Trip;
   laps: number;
+  /** kilometers that earned their XP */
   waystones: number;
   /** climbs and sprints finished: time (s), whether it was a new best, and peak power (W; missing on older climbs) */
   segments: { id: string; kind: SegmentKind; sec: number; best: boolean; peakW?: number; avgW?: number; drafted?: true }[];
-  /** XP from waystones, climbs and sprints (included in xpEarned) */
+  /** XP from kilometers, laps, climbs and sprints (included in xpEarned) */
   questXp: number;
 }
 

@@ -1,7 +1,7 @@
 /**
  * Quests along a route, worked out as the rider moves from one distance to the next.
  *
- * - Waystones (one per km): 5 XP each, every lap.
+ * - Every kilometer: 5 XP, every lap. It comes in quietly, with no event.
  * - Each full loop (rides start at the start line): 10 XP.
  * - Climbs and sprints are timed segments (see segments.ts): an attempt starts when you pass the start arch and ends at
  *   the summit or finish line. A pause (stopping pedaling) cancels it, and starting a ride halfway along doesn't count.
@@ -18,6 +18,7 @@
 import { lapAt, type Route } from './routes';
 import { addDrafted, addTime, SEGMENT_KINDS, type Segment, type SegmentKind, type SegmentRecords } from './segments';
 
+/** for each kilometer; "waystones" are what the places it comes in used to be called, and still are in saved rides */
 export const WAYSTONE_XP = 5;
 export const LAP_XP = 10;
 
@@ -52,6 +53,7 @@ export interface SegmentResult {
 }
 
 export interface QuestState {
+  /** kilometers that have earned their XP */
   waystones: number;
   /** a climb or sprint in progress */
   attempt: Attempt | null;
@@ -74,7 +76,6 @@ interface About {
 const about = (s: Segment): About => ({ segId: s.id, segKind: s.kind, name: s.name });
 
 export type QuestEvent =
-  | { kind: 'waystone'; xp: number }
   /** its time is there unless the lap wasn't ridden from the start line */
   | { kind: 'lap'; lap: number; xp: number; time?: { sec: number; best: boolean; prevBestSec?: number; avgW: number; drafted?: true } }
   | ({ kind: 'segmentStart'; bestSec?: number; drafted?: true } & About)
@@ -179,7 +180,6 @@ export function advanceQuests(route: Route, quests: QuestState, records: Segment
         apply: () => {
           q = { ...q, waystones: q.waystones + 1 };
           xp += WAYSTONE_XP;
-          events.push({ kind: 'waystone', xp: WAYSTONE_XP });
         },
       });
     }

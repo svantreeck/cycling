@@ -90,7 +90,7 @@ describe('riding a route', () => {
     expect(s.questFeed.some((e) => e.kind === 'segmentFinish')).toBe(true);
   });
 
-  it('the ride summary records the route, waystones and climbs', () => {
+  it('the ride summary records the route, its kilometers and climbs', () => {
     useGame.getState().endRide();
     const r = useGame.getState().lastRide!;
     expect(r.route).toMatchObject({ id: 'world', laps: 0 });

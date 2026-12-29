@@ -78,7 +78,7 @@ export interface Route {
   /** the laps there are along an open one, one after another, and every start line it crosses, by distance */
   laps?: Segment[];
   lines?: number[];
-  /** waystones: one per kilometer, half a kilometer in */
+  /** where each kilometer's XP comes in: half a kilometer in, and every one after that */
   waystones: number[];
   xs: Float32Array;
   zs: Float32Array;

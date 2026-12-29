@@ -129,7 +129,7 @@ function shaped(pos: Float32Array, lay: Float32Array, idx: number[]) {
 }
 
 export class Place {
-  /** the columns of light beside its road */
+  /** the columns of light beside its road, at the tops of climbs and hills */
   readonly beacons: Beacon[] = [];
   /** the small things that move here, and those of them put away while nobody's near */
   private movers: THREE.Object3D[] = [];
@@ -1017,7 +1017,7 @@ export class Place {
     this.o.show(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, ...onTop(2) })));
   }
 
-  /** A column of light beside the road: the waystones. */
+  /** A column of light beside the road. */
   private beacon(d: number, color: string, h: number) {
     // on the right, unless another road goes off there
     const right = this.side(d, 6.5);
@@ -1029,7 +1029,6 @@ export class Place {
     const r = this.o.route;
     for (const s of r.segments) if (SEGMENT_KINDS[s.kind].uphill) this.beacon(s.endM, SEGMENT_KINDS[s.kind].color, 60);
     this.buildSprintPaint();
-    for (const w of r.waystones) this.beacon(w, '#ffd54f', 16);
     this.signs = new Signs({ route: r, terrain: this.o.terrain, dusk: this.o.dusk, low: this.o.low, snowy: (y) => this.alpine && snowiness(this.climbed(y)) > 0.5 });
     this.o.show(this.signs.group);
   }

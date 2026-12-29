@@ -31,10 +31,11 @@ function ride(from: number, to: number, mps = 5, quests = emptyQuests(), records
 }
 
 describe('route quests', () => {
-  it('waystones are worth 5 XP each, every lap', () => {
-    const { q, xp } = ride(0, ember.lengthM * 2 + 100, 50);
+  it('every kilometer is worth 5 XP, every lap, and comes in quietly', () => {
+    const { q, xp, events } = ride(0, ember.lengthM * 2 + 100, 50);
     expect(q.waystones).toBe(ember.waystones.length * 2);
     expect(xp).toBeGreaterThanOrEqual(ember.waystones.length * 2 * WAYSTONE_XP);
+    expect(events.every((e) => /^(lap|segment)/.test(e.kind))).toBe(true);
     expect(q.laps).toBe(2);
   });
 

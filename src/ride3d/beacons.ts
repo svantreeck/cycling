@@ -1,4 +1,4 @@
-/** The columns of light beside the roads, each with a gem turning in it: at every waystone, and tall ones at the top of a climb. */
+/** The columns of light beside the roads, each with a gem turning in it: at the top of every climb and hill. */
 import * as THREE from 'three/webgpu';
 import { asLight } from './lights';
 

@@ -399,7 +399,7 @@ export const FIRST_SPIN: Challenge = workout(
   'Twenty easy minutes to learn the ride screen: the colors on the road, the quest log, adjusting the targets and the workout map. The Ramp Test comes next.',
   [
     tipStep('Warm up', 'warmup', 3, 50, 'Welcome! Just pedal: the trainer sets the resistance, so your watts stay on target in any gear. The blocks behind your wheel light up as you push harder: aim for the outlined one. The stripes along the road show the steps to come.'),
-    tipStep('Warm up', 'warmup', 2, 60, 'The quest log (top left) tracks this workout, the loop and the waystones. Each waystone you pass lights up for XP.'),
+    tipStep('Warm up', 'warmup', 2, 60, 'The quest log (top left) tracks this workout, the loop, and the climbs and sprints on the way. The distance you ride earns XP too.'),
     tipStep('Try a block', 'work', 2, 75, 'Too hard or too easy? Tap +5 W or −5 W on the right: it moves every target in the workout.'),
     tipStep('Easy', 'rest', 2, 55, 'Tap the workout strip (bottom left) to see the whole workout and jump to any step. Skip moves on to the next one.'),
     tipStep('Try a block', 'work', 2, 80, 'View changes the camera. With a Zwift Click, its buttons do all of this from the handlebars.'),

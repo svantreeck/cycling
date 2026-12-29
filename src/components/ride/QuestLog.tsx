@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { localDate } from '../../dates';
 import { challengeById, isTest } from '../../game/challenges';
-import { LAP_XP, WAYSTONE_XP } from '../../game/quests';
+import { LAP_XP } from '../../game/quests';
 import { climbLeft, lapAt, lapPos, lapsDone, nextSegment, segmentsOf, type Route } from '../../game/routes';
 import { isTrip, nextTurn } from '../../game/world/trip';
 import { gapToBest, SEGMENT_KINDS, type SegmentKind, type SegmentRecord } from '../../game/segments';
@@ -31,7 +31,6 @@ function useJustDone<T extends Done>(of: (e: Done) => e is T): T | null {
   return last && Date.now() - last.at < FLASH_MS ? last : null;
 }
 const isAny = (e: Done): e is Done => !!e;
-const isWaystone = (e: Done): e is Extract<Done, { kind: 'waystone' }> => e.kind === 'waystone';
 const isLap = (e: Done): e is Extract<Done, { kind: 'lap' }> => e.kind === 'lap';
 const isClimb = (e: Done): e is Finish => e.kind === 'segmentFinish' && e.segKind === 'climb';
 const isHill = (e: Done): e is Finish => e.kind === 'segmentFinish' && e.segKind === 'hill';
@@ -39,7 +38,7 @@ const isSprint = (e: Done): e is Finish => e.kind === 'segmentFinish' && e.segKi
 
 /**
  * One quest. `just` is what's just been done for it: it's ticked and lit up for a moment, with what that earned.
- * `repeat` marks one you can do again and again (waystones, loops): once you've done it, its box shows
+ * `repeat` marks one you can do again and again (loops, sprints): once you've done it, its box shows
  * a dash rather than a tick, since there's always another.
  */
 function Quest({ done, just, repeat = false, title, detail, progress, xp }: { done: boolean; just?: Done | null; repeat?: boolean; title: string; detail: ReactNode; progress: number; xp: string }) {
@@ -81,11 +80,8 @@ export function QuestLog({ route }: { route: Route }) {
   const lap = (route.open ? 0 : lapsDone(route, d)) + 1;
   const turn = isTrip(route) && nextTurn(route, d);
   const today = localDate();
-  const nextStone = route.waystones.find((w) => w > at) ?? route.waystones[0] + route.lengthM;
-  const prevStone = [...route.waystones].reverse().find((w) => w <= at) ?? route.waystones.at(-1)! - route.lengthM;
   const nc = nextSegment(route, d, 'climb');
   const any = useJustDone(isAny);
-  const waystone = useJustDone(isWaystone);
   const summit = useJustDone(isClimb);
   // a workout or ramp test finished earlier in this ride stays in the log, ticked
   const lastRun = ride.challenges.at(-1);
@@ -182,20 +178,6 @@ export function QuestLog({ route }: { route: Route }) {
           <SeveralQuest route={route} kind="hill" />
           <SeveralQuest route={route} kind="sprint" />
           <LapQuest route={route} />
-          <Quest
-            just={waystone}
-            done={false}
-            repeat={ride.quests.waystones > 0}
-            title="Light the waystones"
-            detail={
-              <>
-                Next in {dist(nextStone - at, unit)}
-                {ride.quests.waystones > 0 && <b> · {ride.quests.waystones} lit</b>}
-              </>
-            }
-            progress={(at - prevStone) / (nextStone - prevStone)}
-            xp={`${WAYSTONE_XP} XP each`}
-          />
         </>
       )}
     </div>

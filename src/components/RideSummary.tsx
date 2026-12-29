@@ -1,4 +1,4 @@
-/** What a finished ride earned: time, work, zones, the route's laps, waystones and climbs, and the check-in. */
+/** What a finished ride earned: time, work, zones, the route's laps and climbs, and the check-in. */
 import { fmtDur } from '../game/challenges';
 import { placeOf } from '../game/world/trip';
 import { KIND_ORDER, SEGMENT_KINDS } from '../game/segments';
@@ -43,7 +43,7 @@ export function RideSummaryCard() {
   );
 }
 
-/** The route part of a ride: where, how many laps, waystones lit, and climbs, sprints and laps timed. */
+/** The route part of a ride: where, how many laps, the quest XP, and climbs, sprints and laps timed. */
 function RouteResults({ route: rr }: { route: NonNullable<RideSummary['route']> }) {
   const route = placeOf(rr.id);
   const name = (id: string) => route.segments.find((s) => s.id === id)?.name ?? id;
@@ -56,7 +56,6 @@ function RouteResults({ route: rr }: { route: NonNullable<RideSummary['route']> 
         <span className="muted">
           {[
             rr.laps > 0 && `${rr.laps} ${rr.laps === 1 ? 'lap' : 'laps'}`,
-            `${rr.waystones} ${rr.waystones === 1 ? 'waystone' : 'waystones'} lit`,
             rr.questXp > 0 && `+${rr.questXp} quest XP`,
           ]
             .filter(Boolean)

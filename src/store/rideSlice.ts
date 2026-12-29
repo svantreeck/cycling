@@ -66,7 +66,7 @@ export interface RideSlice {
   shifting: boolean;
   /** where in the world the next ride begins */
   tripStart: StartId;
-  /** recent quest events (waystones, climbs, laps), newest last */
+  /** recent quest events (climbs, sprints, laps), newest last */
   questFeed: QuestNotice[];
   todayPick: TodayPick | null;
 
