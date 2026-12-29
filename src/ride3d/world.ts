@@ -338,7 +338,7 @@ export class World {
     yield* this.getReady();
     for (const [i, { place }] of this.places.entries()) {
       progress(0.5 + (0.2 * i) / this.places.length, 'Planting the trees');
-      yield* place.buildTrees();
+      yield* place.buildTrees(() => this.places.slice(0, i).flatMap((before) => before.place.trees));
       if (!low) place.buildMeadow();
       yield;
       yield* this.getReady();

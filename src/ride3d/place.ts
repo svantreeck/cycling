@@ -43,7 +43,7 @@ import { stretches } from './stretches';
 import type { Slope } from './slopes';
 import { teeOn, type Tee } from './tee';
 import { DIP_FULL_M, gridHeightAt, VERGE_TUCK_M, VERGE_UP_M, type Terrain, type TerrainGrid } from './terrain';
-import { canopy, isEvergreen, JADE_WOODS, pickWood, Thicket, WOODS, type TreeSpec, type Wood } from './trees';
+import { BAMBOO, canopy, inGroves, isEvergreen, JADE_WOODS, pickWood, Thicket, topOf, WOODS, type TreeSpec, type Wood } from './trees';
 import type { Wind } from './wind';
 
 /** what lies beside the road is a fisherman's this near Silvermere's town, and a walker's this far above its lake (m) */
@@ -115,7 +115,7 @@ const LARGE_M = 6;
 const among = (x: number, a: number, b: number) => (x - a) * (x - b) < 0;
 
 /** how thick the woods up on the slopes are: least on Hollowbrook's open downs, and in Jadewater, which has its bamboo */
-const WOODED: Record<LandId, number> = { valley: 1, rolling: 0.75, emberwood: 1.1, lake: 1, jade: 0.6 };
+const WOODED: Record<LandId, number> = { valley: 1, rolling: 0.75, emberwood: 1.1, lake: 1, jade: 0.5 };
 /** there's room for one on each side of the road every so far (m), with this much of its patch for each tree (m², of a rectangle half as long and wide) */
 const [WOOD_EVERY_M, WOOD_TREE_M2] = [310, 24];
 
@@ -828,14 +828,15 @@ export class Place {
     }
   }
 
-  *buildTrees(): Steps {
+  /** `planted`: the trees along the roads before it. Those of Jadewater's roads keep clear of them, as bamboo must (trees.ts). */
+  *buildTrees(planted: () => TreeSpec[] = () => []): Steps {
     this.boathouses = planBoathouses(this.o.route, this.o.terrain, this.o.plan);
     this.paths = pathsFor(this.o.route, this.o.terrain, this.o.plan, this.boathouses);
     this.alongRoad = planRoadside(this.o.route.land, this.o.route.lengthM, (d, l, margin) => this.roomBeside(d, l, margin), (d) => this.zoneAt(d));
     this.fields = planFields(this.o.route.land, this.o.route.lengthM, (d, l) => this.roomForField(d, l));
     const r = this.o.route;
     const tr = this.o.terrain;
-    const rand = rng(42);
+    const [rand, swap] = [rng(42), rng(87)];
     // a long lap needs more
     const N = Math.round((this.o.low ? 2800 : 6400) * (tr.ember ? 1.35 : tr.jade ? 1.2 : 1) * this.share);
     const woods = WOODS[r.land];
@@ -846,8 +847,9 @@ export class Place {
     const thicket = new Thicket();
     for (const { d, l } of avenueSpots(r)) {
       const { x, z } = this.side(d, l);
-      thicket.add(x, z, POPLAR_R, false);
+      thicket.add(x, z, POPLAR_R, 'round');
     }
+    if (r.land === 'jade') for (const t of planted()) thicket.add(t.x, t.z, canopy(t.kind, t.h, t.girth), topOf(t.kind));
     // what they're planted by; the woods further off have dice of their own, so that they leave everything else where it was
     let luck = rand;
     const plant = (d: number, l: number, wood = pickWood(woodsAt(d), luck())) => {
@@ -874,11 +876,12 @@ export class Place {
         if (water.edge < 5 || (road + water.edge < 115 && road < 105 && luck() < 0.88)) return;
         if (tr.river && tr.river.bridgeDist(x, z) < 45) return;
       }
+      if (r.land === 'jade') wood = inGroves(wood, woodsAt(d), x, z, swap());
       let h = (wood.kind === 'bamboo' ? 8.5 + luck() * 6 : 5 + luck() * 9) * treeHeight(up);
       const girth = 0.9 + luck() * 0.25;
-      const pointed = isEvergreen(wood.kind);
-      // smaller beside a tree of the other sort, or not here at all
-      h *= thicket.fit(x, z, canopy(wood.kind, h, girth), pointed);
+      const top = topOf(wood.kind);
+      // smaller beside a tree of another sort, or not here at all
+      h *= thicket.fit(x, z, canopy(wood.kind, h, girth), top);
       if (!h) return;
       const w = canopy(wood.kind, h, girth);
       // keep the whole canopy off the road (and on a loop, off every stretch of it, not just the one it was placed by)
@@ -886,7 +889,7 @@ export class Place {
       if (blocked(this.standing.at(x, z), x, z, w + 2) || this.inCrowd(d, l - Math.sign(l) * w)) return;
       const color = new THREE.Color(wood.colors[Math.floor(luck() ** 1.4 * wood.colors.length)]);
       color.lerp(snow, snowiness(up) * 0.7);
-      thicket.add(x, z, w, pointed);
+      thicket.add(x, z, w, top);
       trees.push({ kind: wood.kind, x, y, z, h, girth, rot: luck() * Math.PI * 2, color });
     };
     if (tr.ember) {
@@ -897,12 +900,12 @@ export class Place {
         plant(a + rand() * (b - a), (rand() < 0.5 ? -1 : 1) * (9 + rand() ** 1.5 * 75));
       }
     }
-    // the bamboo stands close, right up to the road
+    // the bamboo stands close, right up to the road, and comes first: other trees only stand where it leaves room
     if (tr.jade) {
       const n = N * 0.24;
       for (let tries = 0; trees.length < n && tries < n * 4; tries++) {
         if (tries % 100 === 0) yield;
-        plant(BAMBOO_AT[0] + rand() * (BAMBOO_AT[1] - BAMBOO_AT[0]), (rand() < 0.5 ? -1 : 1) * (6 + rand() ** 1.5 * 70));
+        plant(BAMBOO_AT[0] + rand() * (BAMBOO_AT[1] - BAMBOO_AT[0]), (rand() < 0.5 ? -1 : 1) * (6 + rand() ** 1.5 * 70), BAMBOO);
       }
     }
     // half stand anywhere, thinning out away from the road; the rest grow in groves near it, between the landmarks
@@ -940,7 +943,8 @@ export class Place {
     const rows = new Near(() => REACH_M + POPLAR_R, avenueRows(r).map(({ d, l }) => this.side(d, l)), 16);
     const [cropsBy, keptBy] = [new Near(() => 3 + REACH_M, crops, 16), new Near((o: { x: number; z: number; r: number }) => o.r + REACH_M, kept, 16)];
     const inWay = (t: TreeSpec) => {
-      const w = isEvergreen(t.kind) ? canopy(t.kind, t.h, t.girth) * 0.8 : 0.7;
+      // how wide it is low down: its branches, the stems of a clump, or a trunk
+      const w = isEvergreen(t.kind) ? canopy(t.kind, t.h, t.girth) * 0.8 : t.kind === 'bamboo' ? canopy(t.kind, t.h, t.girth) * 0.5 : 0.7;
       if (this.boathouses.some((b) => Math.hypot(b.x - t.x, b.z - t.z) < BOATHOUSE_R + w) || onPath(this.paths, t.x, t.z, w)) return true;
       if (tr.rail && inStation(tr.rail, t.x, t.z, canopy(t.kind, t.h, t.girth))) return true;
       if (tr.river && onRiverside(tr.river, this.riverside, t.x, t.z, canopy(t.kind, t.h, t.girth))) return true;

@@ -66,7 +66,7 @@ export const WOODS: Record<LandId, Wood[]> = {
 };
 
 /** green culms, some of them turning yellow */
-const BAMBOO: Wood = { kind: 'bamboo', share: 100, colors: ['#74ad48', '#86ba50', '#649c42', '#9dbf58'] };
+export const BAMBOO: Wood = { kind: 'bamboo', share: 100, colors: ['#74ad48', '#86ba50', '#649c42', '#9dbf58'] };
 const CHERRY = ['#ffc6da', '#ffdbe7', '#ffafcb'];
 const MAPLE = ['#c8402c', '#d9632f', '#a8322a'];
 /** Jadewater's change along its loop (jade/land.ts): cherries by the street and the water, bamboo, then maples and pines round the temple */
@@ -105,6 +105,32 @@ export function pickWood(woods: Wood[], u: number): Wood {
   return woods.find((w) => (left -= w.share) < 0) ?? woods[woods.length - 1];
 }
 
+/** a grove of bamboo is about this wide (m) */
+const GROVE_M = 32;
+/** a steady 0…1 for each patch of land about that wide, the same all over it: a spot belongs to the patch whose middle is nearest */
+function patchAt(x: number, z: number) {
+  const [i, j] = [Math.floor(x / GROVE_M), Math.floor(z / GROVE_M)];
+  let [best, dice] = [Infinity, 0];
+  for (let a = i - 1; a <= i + 1; a++)
+    for (let b = j - 1; b <= j + 1; b++) {
+      const n = a * 59 + b * 131;
+      const far = Math.hypot((a + noise(n)) * GROVE_M - x, (b + noise(n + 0.3)) * GROVE_M - z);
+      if (far < best) [best, dice] = [far, noise(n + 0.6)];
+    }
+  return dice;
+}
+
+/**
+ * What grows at a spot in a mix with some bamboo: that has groves of its own, by its share, with none among the other
+ * trees. Where it's most of what there is, they stand among it, wherever it leaves them room. `u`, 0…1, picks another.
+ */
+export function inGroves(wood: Wood, woods: Wood[], x: number, z: number, u: number): Wood {
+  const bamboo = woods.find((w) => w.kind === 'bamboo');
+  if (bamboo && bamboo.share > 50) return wood;
+  if (bamboo && patchAt(x, z) * 100 < bamboo.share) return bamboo;
+  return wood.kind === 'bamboo' ? pickWood(woods.filter((w) => w !== bamboo), u) : wood;
+}
+
 /** a crown's radius and height, and how high it starts, for a tree 1 m tall */
 const SIZE: Record<TreeKind, { r: number; h: number; base: number }> = {
   pine: { r: 0.31, h: 1.05, base: 0.14 },
@@ -134,35 +160,45 @@ export const canopy = (kind: TreeKind, h: number, girth: number) => SIZE[kind].r
 /** pines and spruces, rather than leafy trees with round tops */
 export const isEvergreen = (kind: TreeKind) => kind === 'pine' || kind === 'spruce';
 
+/** what sort of top a tree has: those of one sort may grow together */
+export type Top = 'pointed' | 'round' | 'bamboo';
+export const topOf = (kind: TreeKind): Top => (kind === 'bamboo' ? 'bamboo' : isEvergreen(kind) ? 'pointed' : 'round');
+
 /** a tree is shrunk to this much of its size at the most, to make room for another beside it */
 const SHRINK_TO = 0.55;
 /** the gap left between them (m) */
 const APART_M = 0.4;
+/** and round bamboo, whose stems show from top to bottom (m) */
+const BAMBOO_APART_M = 1.2;
 /** more than two trees' branches reach together, so any that could touch are in neighboring squares (m) */
 const SQUARE_M = 16;
 
 /**
- * Where trees stand, to keep round tops and evergreens out of each other: a cone growing out of a round crown looks
- * wrong. Trees with the same sort of top may grow together, as they do in a wood.
+ * Where trees stand, to keep round tops, evergreens and bamboo out of each other: a cone growing out of a round crown looks
+ * wrong, and so do bamboo's stems. Trees with the same sort of top may grow together, as they do in a wood.
  */
 export class Thicket {
-  private squares = new Map<string, { x: number; z: number; reach: number; evergreen: boolean }[]>();
+  private squares = new Map<string, { x: number; z: number; reach: number; top: Top }[]>();
 
   /** `reach` is how far its branches do (canopy) */
-  add(x: number, z: number, reach: number, evergreen: boolean) {
+  add(x: number, z: number, reach: number, top: Top) {
     const key = `${Math.floor(x / SQUARE_M)},${Math.floor(z / SQUARE_M)}`;
     const here = this.squares.get(key);
-    if (here) here.push({ x, z, reach, evergreen });
-    else this.squares.set(key, [{ x, z, reach, evergreen }]);
+    if (here) here.push({ x, z, reach, top });
+    else this.squares.set(key, [{ x, z, reach, top }]);
   }
 
-  /** What size to grow a tree there, out of 1, to keep clear of the other sort; 0 if there's no room for it. */
-  fit(x: number, z: number, reach: number, evergreen: boolean) {
+  /** What size to grow a tree there, out of 1, to keep clear of the other sorts; 0 if there's no room for it. */
+  fit(x: number, z: number, reach: number, top: Top) {
     let room = reach;
     const [i, j] = [Math.floor(x / SQUARE_M), Math.floor(z / SQUARE_M)];
     for (let a = i - 1; a <= i + 1; a++)
       for (let b = j - 1; b <= j + 1; b++)
-        for (const t of this.squares.get(`${a},${b}`) ?? []) if (t.evergreen !== evergreen) room = Math.min(room, Math.hypot(t.x - x, t.z - z) - t.reach - APART_M);
+        for (const t of this.squares.get(`${a},${b}`) ?? []) {
+          if (t.top === top) continue;
+          const apart = t.top === 'bamboo' || top === 'bamboo' ? BAMBOO_APART_M : APART_M;
+          room = Math.min(room, Math.hypot(t.x - x, t.z - z) - t.reach - apart);
+        }
     return room < reach * SHRINK_TO ? 0 : room / reach;
   }
 }

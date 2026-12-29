@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { ROUTE_IDS } from '../game/routes';
 import type { Glance } from './hidden';
-import { FAR_M, Forest, FULL_LOW_M, FULL_M, NEAR_M, pickWood, Thicket, TREE_KINDS, WOODS, type TreeSpec } from './trees';
+import { FAR_M, Forest, FULL_LOW_M, FULL_M, inGroves, NEAR_M, pickWood, Thicket, TREE_KINDS, WOODS, type TreeSpec } from './trees';
 
 // a pen that takes any stroke
 const pen: object = new Proxy({}, { get: () => () => {}, set: () => true });
@@ -179,16 +179,47 @@ it('draws the farthest without a trunk, in fewer triangles still, and none beyon
 
 it('keeps round tops and evergreens out of each other, but lets a wood of one sort grow together', () => {
   const t = new Thicket();
-  t.add(0, 0, 5, false);
+  t.add(0, 0, 5, 'round');
   // plenty of room, a squeeze, and none; on every side, whichever square it falls in
   for (const [x, z] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-    expect(t.fit(x * 12, z * 12, 4, true)).toBe(1);
-    const tight = t.fit(x * 8.4, z * 8.4, 4, true);
+    expect(t.fit(x * 12, z * 12, 4, 'pointed')).toBe(1);
+    const tight = t.fit(x * 8.4, z * 8.4, 4, 'pointed');
     expect(tight).toBeCloseTo(0.75);
     expect(5 + tight * 4).toBeLessThan(8.4);
-    expect(t.fit(x * 6, z * 6, 4, true)).toBe(0);
-    expect(t.fit(x * 2, z * 2, 4, false)).toBe(1);
+    expect(t.fit(x * 6, z * 6, 4, 'pointed')).toBe(0);
+    expect(t.fit(x * 2, z * 2, 4, 'round')).toBe(1);
   }
+});
+
+it('keeps bamboo clear of every other sort, and them of it, with a gap you can see', () => {
+  for (const [first, then] of [['bamboo', 'round'], ['bamboo', 'pointed'], ['round', 'bamboo'], ['pointed', 'bamboo']] as const) {
+    const t = new Thicket();
+    t.add(0, 0, 3, first);
+    const tight = t.fit(7, 0, 4, then);
+    expect(tight).toBeGreaterThan(0);
+    expect(7 - 3 - tight * 4).toBeGreaterThan(1);
+    expect(t.fit(4, 0, 4, then)).toBe(0);
+    expect(t.fit(1, 0, 4, first)).toBe(1);
+  }
+});
+
+it('has bamboo in groves of its own, by its share of the wood', () => {
+  const woods = WOODS.jade;
+  const [bamboo, tree] = [woods.find((w) => w.kind === 'bamboo')!, woods[0]];
+  let [n, all, alike] = [0, 0, 0];
+  for (let x = 0; x < 3000; x += 11)
+    for (let z = 0; z < 3000; z += 11) {
+      const here = inGroves(tree, woods, x, z, 0.5) === bamboo;
+      // it's up to the spot, not to what was to grow there
+      expect(inGroves(bamboo, woods, x, z, 0.5) === bamboo).toBe(here);
+      all++;
+      if (!here) continue;
+      n++;
+      if (inGroves(tree, woods, x + 6, z, 0.5) === bamboo) alike++;
+    }
+  expect(Math.abs((n / all) * 100 - bamboo.share)).toBeLessThan(2);
+  expect(alike / n).toBeGreaterThan(0.7);
+  expect(inGroves(tree, WOODS.lake, 0, 0, 0.5)).toBe(tree);
 });
 
 describe.each(ROUTE_IDS)('%s woods', (id) => {
