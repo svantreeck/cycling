@@ -291,8 +291,10 @@ export class Place {
 
   /** What depends on where the camera is. */
   see(camera: THREE.PerspectiveCamera) {
-    this.meadow?.update(camera.position.x, camera.position.z);
-    this.signs.see(camera.position.x, camera.position.z);
+    const { x, z } = camera.position;
+    this.meadow?.update(x, z);
+    this.farmland.see(x, z);
+    this.signs.see(x, z);
   }
 
   setLow() {

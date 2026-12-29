@@ -4,14 +4,17 @@
  * away from the road. (The small plots that are landmarks of their own are in fields.ts.)
  */
 import * as THREE from 'three/webgpu';
+import { smooth } from '../game/ease';
 import { routeAt, type Route, type LandId } from '../game/routes';
-import type { Facing } from './coverings';
+import { coveringFor, type Facing } from './coverings';
 import { nearOnly } from './far';
-import { shapeSize } from './farParts';
 import { pick, rng } from './kit';
 import { late } from './late';
+import { moves } from './scenery';
+import { extend } from './shaders';
 import type { Steps } from './steps';
 import { Sweep } from './sweep';
+import { cameraPosition, clamp, diffuseColor, distance, Fn, materialReference, mix, positionLocal, positionWorld, referenceAttribute, smoothstep, type Val } from './tsl';
 
 export type Crop = 'rapeseed' | 'poppies' | 'barley' | 'turnips' | 'corn' | 'pumpkins' | 'lavender' | 'tea';
 /** the more often one is named, the more of it there is */
@@ -34,22 +37,24 @@ interface Row {
   root: number;
   sides: string[];
   tops: string[];
-  /** what a row looks like from far off with those on it, which it's more and more the color of where there are fewer */
+  /** what a row looks like with those on it, which it's more and more the color of where there are fewer */
   full: string;
+  /** and from far off, before any of them has come up: measured, so that the field as a whole keeps its color */
+  ripe: string;
   soil: string;
 }
 // what's tall and thin is mostly stalks, over a low heart that shows from far away: a block as high as the crop looks like a hedge
 const ROWS: Record<Crop, Row> = {
-  rapeseed: { every: 1.5, wide: 1.2, high: 0.55, top: 0.3, root: 0.12, sides: ['#8aa53c', '#94a83a'], tops: ['#d8c036', '#cdb730', '#dcc845'], full: '#e0ca40', soil: '#7a7a3a' },
-  barley: { every: 1.35, wide: 1.1, high: 0.42, top: 0.24, root: 0.04, sides: ['#b9964a', '#b08c42'], tops: ['#cdab5c', '#c7a453', '#d3b266'], full: '#dcc07c', soil: '#a08248' },
-  poppies: { every: 1.35, wide: 1.1, high: 0.42, top: 0.24, root: 0.04, sides: ['#a3984a', '#998f45'], tops: ['#c4ad5e', '#bba556', '#cbb668'], full: '#cf5a34', soil: '#968248' },
-  turnips: { every: 1.7, wide: 0.95, high: 0.42, top: 0.64, root: 0.36, sides: ['#4f8a4a', '#588f4a'], tops: ['#6fae5a', '#7ab562', '#65a354'], full: '#7dba62', soil: '#80654a' },
-  corn: { every: 1.8, wide: 0.7, high: 1.1, top: 0.4, root: 0, sides: ['#8f7d3c', '#857538'], tops: ['#b59a4c', '#a88f45', '#bfa656'], full: '#cbb46a', soil: '#6b5238' },
+  rapeseed: { every: 1.5, wide: 1.2, high: 0.55, top: 0.3, root: 0.12, sides: ['#8aa53c', '#94a83a'], tops: ['#d8c036', '#cdb730', '#dcc845'], full: '#e0ca40', ripe: '#a9af40', soil: '#7a7a3a' },
+  barley: { every: 1.35, wide: 1.1, high: 0.42, top: 0.24, root: 0.04, sides: ['#b9964a', '#b08c42'], tops: ['#cdab5c', '#c7a453', '#d3b266'], full: '#dcc07c', ripe: '#f7ca73', soil: '#a08248' },
+  poppies: { every: 1.35, wide: 1.1, high: 0.42, top: 0.24, root: 0.04, sides: ['#a3984a', '#998f45'], tops: ['#c4ad5e', '#bba556', '#cbb668'], full: '#cf5a34', ripe: '#f59f58', soil: '#968248' },
+  turnips: { every: 1.7, wide: 0.95, high: 0.42, top: 0.64, root: 0.36, sides: ['#4f8a4a', '#588f4a'], tops: ['#6fae5a', '#7ab562', '#65a354'], full: '#7dba62', ripe: '#78b15b', soil: '#80654a' },
+  corn: { every: 1.8, wide: 0.7, high: 1.1, top: 0.4, root: 0, sides: ['#8f7d3c', '#857538'], tops: ['#b59a4c', '#a88f45', '#bfa656'], full: '#cbb46a', ripe: '#b9a256', soil: '#6b5238' },
   // ready to pick: the vines have withered, with bare earth between them
-  pumpkins: { every: 2.4, wide: 1, high: 0.22, top: 0.64, root: 0.2, sides: ['#7a6634', '#846c38'], tops: ['#94803f', '#a08945', '#8a803e', '#a87f3a'], full: '#c07a35', soil: '#6b5238' },
-  lavender: { every: 1.9, wide: 1.15, high: 0.75, top: 0.5, root: 0.6, sides: ['#7c8f6a', '#76896a'], tops: ['#8f74c8', '#8468bf', '#9a80d2'], full: '#9c80d4', soil: '#a08a68' },
+  pumpkins: { every: 2.4, wide: 1, high: 0.22, top: 0.64, root: 0.2, sides: ['#7a6634', '#846c38'], tops: ['#94803f', '#a08945', '#8a803e', '#a87f3a'], full: '#c07a35', ripe: '#a76930', soil: '#6b5238' },
+  lavender: { every: 1.9, wide: 1.15, high: 0.75, top: 0.5, root: 0.6, sides: ['#7c8f6a', '#76896a'], tops: ['#8f74c8', '#8468bf', '#9a80d2'], full: '#9c80d4', ripe: '#9a8bb9', soil: '#a08a68' },
   // clipped into long round hedges
-  tea: { every: 2.3, wide: 1.6, high: 0.95, top: 0.66, root: 0.86, sides: ['#3f7f3f', '#46883f'], tops: ['#62a848', '#6cb14c', '#5a9f45'], full: '#79bb50', soil: '#7d6a48' },
+  tea: { every: 2.3, wide: 1.6, high: 0.95, top: 0.66, root: 0.86, sides: ['#3f7f3f', '#46883f'], tops: ['#62a848', '#6cb14c', '#5a9f45'], full: '#79bb50', ripe: '#6dac4c', soil: '#7d6a48' },
 };
 
 /** how far from the road a field begins, and how deep and long they are, and how far it is from one to the next: the downs are mostly grass (m) */
@@ -112,9 +117,22 @@ export function planFields(id: LandId, lengthM: number, open: (d: number, l: num
 export const inField = (fields: Field[], d: number, l: number, margin = 0) =>
   fields.some((f) => l * f.side > f.near - margin && l * f.side < f.far + margin && d > f.from - margin && d < f.to + margin);
 
-/** the flowers and so on are drawn within this of the middle of a field, and the field itself within the second (m) */
-const DETAIL_M = 230;
+/** fields are drawn within this of their middle (m) */
 const SEEN_M = 1500;
+/**
+ * What grows in a field comes up as you get nearer: the first of it this far from where you see it from, and all of it by
+ * the second distance (m). From further off the rows have its color, which they lose in the same measure.
+ */
+const COMES_UP_M = [230, 115] as const;
+/** how much of that way each plant takes, one after the other all over the field */
+const ONE_TAKES = 0.35;
+/** how much of the color of what grows on them the rows have then */
+const RIPE = 0.8;
+/** how large they are, out of 1 */
+const [LEAST_SIZE, MOST_SIZE] = [0.8, 1.25];
+/** how much of all that has come up, so far off: 0…1 */
+const comeUp = (away: number) => 1 - smooth((away - COMES_UP_M[1]) / (COMES_UP_M[0] - COMES_UP_M[1]));
+const comeUpAt = (at: Val): Val => smoothstep(COMES_UP_M[1], COMES_UP_M[0], distance(at.xz, cameraPosition.xz)).oneMinus();
 /** along a row (m) */
 const STEP_M = 4;
 
@@ -126,12 +144,35 @@ export interface FarmlandOpts {
   ground: (x: number, z: number) => number;
 }
 
+/** What grows in a field: each plant comes up out of its row when it's its turn, the largest first. */
+const growing = <M extends THREE.Material>(mat: M) => extend(mat, 'growing', { placed: (outOfTheRow ??= upInTurn()) });
+let outOfTheRow: Val;
+const upInTurn = (): Val =>
+  Fn(() => {
+    const own = referenceAttribute('instanceMatrix', 'mat4');
+    const root = own.element(3).xyz.toVar();
+    const turn = own.element(0).xyz.length().sub(MOST_SIZE).div(LEAST_SIZE - MOST_SIZE);
+    return mix(root, positionLocal, clamp(comeUpAt(root).mul(1 + ONE_TAKES).sub(turn).div(ONE_TAKES), 0, 1));
+  })();
+
+/** Rows that are the color of what grows on them until that has come up. */
+function ripening<M extends THREE.Material>(mat: M, full: string) {
+  Object.assign(mat, { ripe: new THREE.Color(full) });
+  return extend(mat, 'ripening', {
+    colored() {
+      diffuseColor.rgb.assign(mix(diffuseColor.rgb, materialReference('ripe', 'color'), comeUpAt(positionWorld).oneMinus().mul(RIPE)));
+    },
+  });
+}
+
 export class Farmland {
   readonly group = new THREE.Group();
-  private solid = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide });
+  private solid = new Map<Crop, THREE.Material>();
   /** lit from above on both sides, like the grass (meadow.ts) */
-  private stalks = new THREE.MeshLambertMaterial({ vertexColors: true });
-  private parts: { mesh: THREE.Object3D; x: number; z: number; within: number }[] = [];
+  private stalks = growing(new THREE.MeshLambertMaterial({ vertexColors: true }));
+  private round = growing(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }));
+  private rows: { mesh: THREE.Object3D; x: number; z: number }[] = [];
+  private plants: { mesh: THREE.InstancedMesh; all: number }[] = [];
 
   constructor(private o: FarmlandOpts) {}
 
@@ -144,7 +185,28 @@ export class Farmland {
 
   /** `x`, `z` is where the rider is */
   update(x: number, z: number) {
-    for (const p of this.parts) p.mesh.visible = Math.hypot(p.x - x, p.z - z) < p.within;
+    for (const r of this.rows) r.mesh.visible = Math.hypot(r.x - x, r.z - z) < SEEN_M;
+  }
+
+  /** `x`, `z` is where you see it from. The fewer of a field's plants have come up, the fewer are drawn. */
+  see(x: number, z: number) {
+    for (const { mesh, all } of this.plants) {
+      const { center, radius } = mesh.boundingSphere!;
+      // none of them is nearer than that
+      const up = comeUp(Math.hypot(center.x - x, center.z - z) - radius);
+      mesh.count = Math.min(all, Math.ceil(all * up * (1 + ONE_TAKES)));
+      mesh.visible = mesh.count > 0;
+    }
+  }
+
+  /** what the rows of a crop are made of, on low graphics the same for all */
+  private rowsOf(crop: Crop) {
+    let mat = this.solid.get(crop);
+    if (mat) return mat;
+    mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide });
+    if (!this.o.low) for (const m of [mat, coveringFor(mat, 'leaves', THREE.DoubleSide)]) ripening(m, ROWS[crop].ripe);
+    this.solid.set(crop, mat);
+    return mat;
   }
 
   private field(f: Field) {
@@ -204,18 +266,19 @@ export class Farmland {
       }
       plants.push({ mid, a, b });
     }
-    const middle = spot((f.from + f.to) / 2, (f.near + f.far) / 2, 0);
-    const show = (mesh: THREE.Object3D | null, within: number) => {
-      if (!mesh) return;
-      this.group.add(mesh);
-      this.parts.push({ mesh: nearOnly(mesh), x: middle.x, z: middle.z, within });
-    };
-    const mesh = line.build(this.solid);
-    mesh?.traverse((m) => {
-      m.receiveShadow = !low;
-    });
-    show(mesh, SEEN_M);
-    if (!low) show(this.details(f, plants), DETAIL_M);
+    const mesh = line.build(this.rowsOf(f.crop));
+    if (mesh) {
+      mesh.traverse((m) => {
+        m.receiveShadow = !low;
+      });
+      const { x, z } = spot((f.from + f.to) / 2, (f.near + f.far) / 2, 0);
+      this.group.add(nearOnly(mesh));
+      this.rows.push({ mesh, x, z });
+    }
+    const crop = low ? null : this.details(f, plants);
+    if (!crop) return;
+    this.group.add(moves(crop));
+    this.plants.push({ mesh: crop, all: crop.count });
   }
 
   /** The flower heads, the stalks or the pumpkins. There are half a million of them in the world, so where each stands is worked out when you come near (late.ts). */
@@ -233,24 +296,25 @@ export class Farmland {
     let n = 0;
     for (const _ of all()) n++;
     if (!n) return null;
+    const turn = turns(n);
     const matrices = (to: Float32Array) => {
       const [m, q, e, size, rand] = [new THREE.Matrix4(), new THREE.Quaternion(), new THREE.Euler(), new THREE.Vector3(), rng(seed + 2)];
       let i = 0;
       for (const { d, out, up } of all()) {
-        const s = LEAST_SIZE + rand() * (MOST_SIZE - LEAST_SIZE);
+        const k = turn(i++);
+        const s = MOST_SIZE + ((LEAST_SIZE - MOST_SIZE) * k) / n;
         q.setFromEuler(e.set((rand() - 0.5) * 0.25, rand() * 6.3, (rand() - 0.5) * 0.25, 'YXZ'));
-        m.compose(spot(d, out, up), q, size.set(s, s * (0.85 + rand() * 0.3), s)).toArray(to, i++ * 16);
+        m.compose(spot(d, out, up), q, size.set(s, s * (0.85 + rand() * 0.3), s)).toArray(to, k * 16);
       }
     };
     const tints = (to: Float32Array) => {
       const rand = rng(seed + 3);
       for (let i = 0; i < n; i++) to.fill(0.86 + rand() * 0.2, i * 3, i * 3 + 3);
     };
-    const mesh = new THREE.InstancedMesh(DRAWN[crop](), crop === 'pumpkins' ? this.solid : this.stalks, 0);
+    const mesh = new THREE.InstancedMesh(DRAWN[crop](), crop === 'pumpkins' ? this.round : this.stalks, 0);
     [mesh.instanceMatrix, mesh.instanceColor, mesh.count] = [late(n, 16, { fill: matrices, once: true }), late(n, 3, { fill: tints, once: true }), n];
     mesh.receiveShadow = true;
-    // what would ask for all of it: how large one is, and what they all fit in
-    mesh.userData.each = shapeSize(mesh.geometry) * MOST_SIZE;
+    // three.js would ask for all of it to work this out
     const corners = [f.from, (f.from + f.to) / 2, f.to].flatMap((d) => [f.near, (f.near + f.far) / 2, f.far].map((out) => spot(d, out, 0)));
     mesh.boundingSphere = new THREE.Box3().setFromPoints(corners).expandByScalar(MOST_TALL_M).getBoundingSphere(new THREE.Sphere());
     return mesh;
@@ -264,9 +328,16 @@ interface Planted {
   b: number;
 }
 
-/** how large they are, out of 1, and as high as any stands (m) */
-const [LEAST_SIZE, MOST_SIZE] = [0.8, 1.25];
+/** as high as any stands (m) */
 const MOST_TALL_M = 3.5;
+
+/** Whose turn it is to come up, of `n`: neighbors at very different times, so that whoever has is spread over all of the field. */
+export function turns(n: number) {
+  const gcd = (a: number, b: number): number => (b ? gcd(b, a % b) : a);
+  let step = Math.max(1, Math.round(n * 0.618));
+  while (gcd(step, n) > 1) step++;
+  return (i: number) => (i * step) % n;
+}
 
 /** where they go: thick by the road, and fewer and fewer to the back of the field */
 function* plants(crop: Crop, row: Row, rows: Planted[], rand: () => number) {

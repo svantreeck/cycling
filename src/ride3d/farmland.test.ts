@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { describe, expect, it, vi } from 'vitest';
 import { getRoute, ROUTE_IDS } from '../game/routes';
-import { CROPS, Farmland, inField, planFields, type Crop, type Field } from './farmland';
+import { CROPS, Farmland, inField, planFields, turns, type Crop, type Field } from './farmland';
 import { Terrain } from './terrain';
 
 const pen: unknown = new Proxy(() => pen, { get: (_, k) => (k === Symbol.toPrimitive ? () => 0 : pen), set: () => true });
@@ -41,6 +41,35 @@ describe('fields of crops', () => {
     expect(inField([f], 130, 20)).toBe(false);
     expect(inField([f], 165, -20)).toBe(false);
     expect(inField([f], 165, -20, 6)).toBe(true);
+  });
+
+  it('come up all over the field at once, a few at a time', () => {
+    for (const n of [1, 2, 7, 100, 987, 3100]) {
+      const turn = turns(n);
+      const all = Array.from({ length: n }, (_, i) => turn(i));
+      expect(new Set(all).size).toBe(n);
+      expect(Math.max(...all)).toBe(n - 1);
+      // by the time a tenth of them have, no long stretch of a row is without any
+      let bare = 0;
+      if (n > 90) for (const t of all) expect((bare = t < n / 10 ? 0 : bare + 1), `${n}`).toBeLessThan(26);
+    }
+  });
+
+  it('are drawn with fewer plants the further off they are, and all of them up close', () => {
+    const route = getRoute('valley');
+    const land = new Farmland({ route, fields: [{ crop: 'poppies', side: 1, from: 1000, to: 1060, near: 14.5, far: 40, seed: 3 }], low: false, ground: () => 0 });
+    for (const _ of land.build());
+    const [, plants] = land.group.children as THREE.InstancedMesh[];
+    const { x, z } = plants.boundingSphere!.center;
+    const all = plants.count;
+    const seen = (away: number) => (land.see(x + away, z), plants.visible ? plants.count : 0);
+    expect(all).toBeGreaterThan(1000);
+    expect([0, 60, 140].map(seen)).toEqual([all, all, all]);
+    const way = Array.from({ length: 30 }, (_, i) => seen(140 + i * 5));
+    for (let i = 1; i < way.length; i++) expect(way[i]).toBeLessThanOrEqual(way[i - 1]);
+    // never many more at once
+    for (let i = 1; i < way.length; i++) expect(way[i - 1] - way[i]).toBeLessThan(all * 0.12);
+    expect(way.at(-1)).toBe(0);
   });
 
   it.each(ROUTE_IDS)('grows every crop of %s on the ground, clear of the road', (id) => {
