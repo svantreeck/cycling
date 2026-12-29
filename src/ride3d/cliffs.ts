@@ -54,9 +54,9 @@ export function rockAt(p: Val, much: Val, cover: (at: Val) => Val): Val {
   return grain.sub(0.5).mul(0.5).add(1).add(tone).mul(mix(0.7, 1.03, open));
 }
 
-/** Have the light fall on a material as it would on the rock there is on it. */
-export function withRock<M extends THREE.Material>(mat: M): M {
-  return extend(mat, 'rock', {
+/** Have the light fall on a material as it would on the rock there is on it. Is it to be `even`, whatever the triangles it's drawn on? */
+export function withRock<M extends THREE.Material>(mat: M, even = false): M {
+  return extend(mat, `rock${even ? ' even' : ''}`, {
     faces(flat) {
       const [across, down] = [dFdx(positionView).toVar(), dFdy(positionView).toVar()];
       const out = cross(across, down).toVar();
@@ -64,7 +64,7 @@ export function withRock<M extends THREE.Material>(mat: M): M {
       const up = cross(down, out).mul(rise(dFdx)).add(cross(out, across).mul(rise(dFdy))).div(max(dot(out, out), 1e-20)).toVar();
       const smooth = normalize(cameraViewMatrix.mul(vec4(faces, 0)).xyz).toVar();
       // grass runs smoothly on over a gentle bend, but not over a sharp edge
-      const around = mix(flat, smooth, max(rocky, smoothstep(0.86, 0.97, dot(flat, smooth))));
+      const around = even ? smooth : mix(flat, smooth, max(rocky, smoothstep(0.86, 0.97, dot(flat, smooth))));
       return normalize(around.sub(up.div(max(1, length(up).div(LEAN))).mul(rocky)));
     },
   });

@@ -38,7 +38,8 @@ export class Cover {
 
   on<M extends THREE.Material>(mat: M, kind?: GroundKind): M {
     const { minY, maxY } = this.route;
-    return withRock(groundCover(this.alpine ? mountainside(mat, minY, maxY, this.blend) : mat, this.look, minY, kind, this.blend));
+    // a verge's triangles crowd together inside a bend
+    return withRock(groundCover(this.alpine ? mountainside(mat, minY, maxY, this.blend) : mat, this.look, minY, kind, this.blend), kind?.of === 'verge');
   }
 
   /** the finer ground by water and on steep places */

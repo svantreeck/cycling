@@ -42,6 +42,9 @@ export const VERGE_UP_M = 0.03;
 /** It comes down to the ground no nearer to the middle of the road than this, and no deeper below the road, unless that's how deep the ground is there: then it goes just in under it (m). */
 const VERGE_FROM_M = 5.5;
 const VERGE_DEEP_M = 2.9;
+/** inside a tight bend it stops this far from the middle of that (m), which is looked for so many of the road's steps either way, as no bend is quite even */
+const VERGE_SHORT_M = 0.5;
+const BEND_STEPS = 3;
 export const VERGE_TUCK_M = 0.25;
 const DIP_END_M = 34;
 /** how far past the loop the ground is modeled, before it flattens into the plain */
@@ -657,14 +660,15 @@ export class Terrain {
    */
   vergeEnd(d: number, sgn: number): { l: number; y: number } {
     const p = routeAt(this.route, d);
+    const reach = this.vergeReach(d, sgn);
     const [dip, deepest] = [p.y - ROAD_DIP_M, p.y - VERGE_DEEP_M];
     const ground = (l: number) => Math.min(dip, this.drawnAt(p.x - p.dz * l * sgn, p.z + p.dx * l * sgn));
     const steep = (l: number, y: number) => (p.y + VERGE_UP_M - y + VERGE_TUCK_M) / (l - ROAD_HALF_M);
-    let last = { l: DIP_FULL_M, y: ground(DIP_FULL_M) };
+    let last = { l: reach, y: ground(reach) };
     let [end, least] = [last, last.y < deepest ? Infinity : steep(last.l, last.y)];
     const look = (DIP_FULL_M - VERGE_FROM_M) / 10;
     // from the outside in, until even level ground wouldn't make for a gentler one: mostly that's at once
-    for (let l = DIP_FULL_M - look; l > VERGE_FROM_M - look / 2 && steep(l, dip) < least; l -= look) {
+    for (let l = reach - look; l > VERGE_FROM_M - look / 2 && steep(l, dip) < least; l -= look) {
       const y = ground(l);
       // as deep as it goes is somewhere on the way there
       const ends = last.y < deepest && y > deepest ? [{ l: l + (look * (y - deepest)) / (y - last.y), y: deepest }, { l, y }] : [{ l, y }];
@@ -673,6 +677,21 @@ export class Terrain {
     }
     if (least === Infinity) end = last;
     return { l: end.l, y: end.y - VERGE_TUCK_M };
+  }
+
+  /** It ends no further out than this: in a tight bend short of the middle of that, past which it would fold over itself. */
+  private vergeReach(d: number, sgn: number) {
+    const { route } = this;
+    let reach = DIP_FULL_M;
+    let p = routeAt(route, d - BEND_STEPS * route.stepM);
+    for (let k = 1 - BEND_STEPS; k <= BEND_STEPS; k++) {
+      const q = routeAt(route, d + k * route.stepM);
+      // how far out a line across the road at one point meets that at the next, if it's on this side
+      const l = ((q.x - p.x) * q.dx + (q.z - p.z) * q.dz) / ((p.dx * q.dz - p.dz * q.dx) * sgn);
+      if (l > 0) reach = Math.min(reach, l - VERGE_SHORT_M);
+      p = q;
+    }
+    return Math.max(VERGE_FROM_M, reach);
   }
 
   /** Height of the verge `l` meters right of the road at d (place.ts), or of the ground where that's higher, or the verge has come down to it. */

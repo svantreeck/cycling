@@ -38,7 +38,25 @@ describe("the world's ground", () => {
           const { l, y } = own.vergeEnd(d, s);
           const what = `${id} at ${d} m, ${s < 0 ? 'left' : 'right'}`;
           expect(y, what).toBeLessThan(drawn(l) - 0.2);
-          if (drawn(5.5) - drawn(14) < 1.5 && p.y - drawn(14) < 2.9) expect((p.y - y) / (l - 3.5), what).toBeLessThan(0.35);
+          // a little steeper inside a hairpin, where there's less room
+          if (drawn(5.5) - drawn(14) < 1.5 && p.y - drawn(14) < 2.9) expect((p.y - y) / (l - 3.5), what).toBeLessThan(l < 13.9 ? 0.4 : 0.35);
+        }
+      }
+  });
+
+  it('has verges that never fold over themselves inside a tight bend', () => {
+    for (const { id, route, terrain: own } of along)
+      for (const s of [-1, 1]) {
+        const end = (d: number) => {
+          const p = routeAt(route, d);
+          const { l } = own.vergeEnd(d, s);
+          return { x: p.x - p.dz * l * s, z: p.z + p.dx * l * s, dx: p.dx, dz: p.dz };
+        };
+        let last = end(0);
+        for (let d = route.stepM; d < route.lengthM; d += route.stepM) {
+          const now = end(d);
+          expect((now.x - last.x) * last.dx + (now.z - last.z) * last.dz, `${id} at ${d} m, ${s < 0 ? 'left' : 'right'}`).toBeGreaterThan(0);
+          last = now;
         }
       }
   });
