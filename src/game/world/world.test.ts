@@ -136,7 +136,7 @@ describe('a trip', () => {
     expect(rounds(trip('mountain'))).toEqual(['mountain']);
     expect(rounds(trip('valley'))).toEqual(['valley']);
     expect(rounds(trip('jade'))).toEqual(['jade']);
-    expect(rounds(trip('hills'), 26_000)).toEqual(['lake', 'hills', 'lake', 'hills']);
+    expect(rounds(trip('hills'), 22_000)).toEqual(['hills', 'lake', 'hills', 'lake']);
   });
 
   it('is one road without a gap or a step in it, whichever way it goes', () => {
@@ -184,9 +184,16 @@ describe('a trip', () => {
   it('counts a lap from a start line round to the same one', () => {
     const lake = tripRoute(trip('town'));
     expect(lake.laps!.slice(0, 2).map((l) => [l.startM, l.endM])).toEqual([[0, roads.lake.route.lengthM], [roads.lake.route.lengthM, roads.lake.route.lengthM * 2]]);
+    // round by the hills there are two lines, the station's and the town's, and laps from both
     const hills = tripRoute(trip('hills'));
-    expect(hills.laps![0]).toMatchObject({ startM: 0, id: roads.hills.route.lap.id });
-    expect(hills.laps![0].endM).toBeCloseTo(roundFacts('hills').lengthM, 0);
+    const { lengthM } = roundFacts('hills');
+    const [first, second, third] = hills.laps!;
+    expect(first).toMatchObject({ startM: 0, id: roads.hills.route.lap.id });
+    expect(first.endM).toBeCloseTo(lengthM, 0);
+    expect(roadAt(hills, second.startM)).toEqual({ road: 'lake', d: 0 });
+    expect(second.endM - second.startM).toBeCloseTo(lengthM, 0);
+    expect(third.startM).toBe(first.endM);
+    expect(hills.lines!.slice(0, 4)).toEqual([first.startM, second.startM, first.endM, second.endM]);
     // up the mountain halfway round: no lap of the lake
     const away = tripRoute(trip('town', 2));
     expect(away.laps![0].id).toBe(roads.mountain.route.lap.id);

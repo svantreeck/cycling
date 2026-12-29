@@ -94,7 +94,7 @@ export class Ghost {
       const near = next && !next.on && v > 1 && next.toStartM / v <= LEAD_SEC;
       if (near && records[next.seg.id]?.bestSec != null) return { d, beside: true, key: keyOf(next.seg.id, d + next.toStartM) };
     }
-    const round = lap && lapAt(route, d);
+    const round = lap && lapAt(route, d, lap.startD);
     const onLap = round && (!route.open || round.from === lap.startD) ? this.chasing(i, lap, round.lap) : null;
     return onLap && { ...onLap, ease: true };
   }

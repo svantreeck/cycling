@@ -145,6 +145,8 @@ const HILLS: Corner[] = [
 const HILLS_FROM = 1000;
 /** and the way off them to the valley: past the last climb */
 const HILLS_OFF_M = 10_690;
+/** their start line, by the station halfway: this road isn't a loop, but a round has it in it all the same */
+export const HILLS_LINE_M = 4640;
 
 /** how far it goes straight on at each end, and how wide the bends after and before those are (m) */
 interface Ends {
@@ -351,7 +353,7 @@ function build() {
   roads.jade.route = rename(jade);
   const rolling = buildRoute(ROUTE_DEFS.rolling);
   // times from before it wound its way round in 11.5 km were for a longer lap
-  roads.hills.route = { ...rename(roads.hills.route, rolling), lap: { ...rolling.lap, id: worldId(`${rolling.lap.id}:11k`) } };
+  roads.hills.route = { ...rename(roads.hills.route, rolling), lines: [HILLS_LINE_M], lap: { ...rolling.lap, id: worldId(`${rolling.lap.id}:11k`) } };
   return { roads, exits };
 }
 

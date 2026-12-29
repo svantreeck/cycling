@@ -24,10 +24,10 @@ export interface Gate {
   profile?: Segment;
 }
 
-/** Every gate on a route: the start line, if it's a loop, and both ends of each climb and sprint. */
+/** Every gate on a route: its start line, if it has one, and both ends of each climb and sprint. */
 export function gatesFor(r: Route): Gate[] {
   return [
-    ...(r.open ? [] : [{ kind: 'lap' as const, d: 0, title: r.name, sub: r.region }]),
+    ...(r.open ? (r.lines ?? []) : [0]).map((d): Gate => ({ kind: 'lap', d, title: r.name, sub: r.region })),
     ...r.segments.flatMap((s): Gate[] => {
       const lengthM = s.endM - s.startM;
       if (!SEGMENT_KINDS[s.kind].uphill)

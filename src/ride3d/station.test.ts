@@ -1,6 +1,8 @@
 import { ROAD_IDS, worldRoads } from '../game/world/roads';
+import { STARTS } from '../game/world/trip';
 import { planLandmarks } from './landmarkPlan';
 import { inStation } from './rail';
+import { gatesFor } from './signs';
 import { polesFor } from './station';
 import { alongRoad, WorldTerrain } from './worldTerrain';
 
@@ -39,6 +41,12 @@ describe.each(rail.stations.map((at) => [at.name, at] as const))('the station of
     expect(inStation(rail, front.x, front.z, 2)).toBe(false);
     expect(inStation(rail, past.x, past.z, 2)).toBe(false);
   });
+});
+
+it('has a start line by the platform halfway, where rides through the hills begin', () => {
+  const lines = gatesFor(roads.hills.route).filter((g) => g.kind === 'lap').map((g) => g.d);
+  expect(lines).toEqual([STARTS.hills.d]);
+  expect(Math.abs(rail.stations[1].d - STARTS.hills.d)).toBeLessThan(60);
 });
 
 it('has telegraph poles all along the line, off the road, the viaducts and the platforms', () => {

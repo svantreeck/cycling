@@ -188,7 +188,7 @@ export function QuestLog({ route }: { route: Route }) {
 function LapQuest({ route }: { route: Route }) {
   const ride = useGame((s) => s.ride)!;
   const d = useGame((s) => s.ride!.routeD);
-  const round = lapAt(route, d);
+  const round = lapAt(route, d, ride.quests.lap?.startD);
   const rec = useGame((s) => (round ? s.profile.segments[round.lap.id] : undefined));
   const unit = useGame((s) => s.profile.settings.speedUnit);
   const just = useJustDone(isLap);

@@ -9,13 +9,14 @@
  *   day but isn't kept as one of your times.
  * - Laps are counted when you cross the start line, and timed from it: the first from a standing start, the rest flying.
  *   Beating your best lap earns extra. A lap is long enough to need a drink, so stopping doesn't cancel it: the clock
- *   runs on while you're stopped.
+ *   runs on while you're stopped. In the world a round may come past two start lines; the lap is from the one you came to
+ *   first, and from the other if you then go another way.
  *
  * An attempt notes the time at evenly spaced splits along the segment, and your fastest times keep them, so the ride
  * view can show how far ahead of or behind your best you are at any point, and send a ghost along at that pace.
  */
 
-import { lapAt, type Route } from './routes';
+import type { Route } from './routes';
 import { addDrafted, addTime, SEGMENT_KINDS, type Segment, type SegmentKind, type SegmentRecords } from './segments';
 
 /** for each kilometer; "waystones" are what the places it comes in used to be called, and still are in saved rides */
@@ -59,6 +60,8 @@ export interface QuestState {
   attempt: Attempt | null;
   /** the lap in progress, alongside it */
   lap: Attempt | null;
+  /** and one from another start line you've come past on the way round, in case you don't finish that */
+  spare?: Attempt | null;
   /** climbs, sprints and laps finished, in the order ridden */
   segments: SegmentResult[];
   laps: number;
@@ -137,11 +140,20 @@ export function advanceQuests(route: Route, quests: QuestState, records: Segment
   const draft = move.drafted && { drafted: true as const };
   const begin = (seg: Segment, d: number): Attempt => ({ id: seg.id, startSec: timeAt(d), startD: d, splits: [0], peakW: power, joules: 0, ...draft });
   const effort = (a: Attempt | null) => a && { ...a, peakW: Math.max(a.peakW, power), joules: a.joules + power * (nextSec - prevSec), ...draft };
-  q = { ...q, attempt: effort(q.attempt), lap: effort(q.lap) };
+  q = { ...q, attempt: effort(q.attempt), lap: effort(q.lap), ...(q.spare && { spare: effort(q.spare) }) };
+  /** the lap that starts where this did, if it's still one that can be finished past d */
+  const lapBy = (a: Attempt | null | undefined, d: number) => (a && route.laps?.find((l) => l.startM === a.startD && l.endM > d)) || undefined;
+  /** This attempt as one at that lap: what splits it has passed there, as if ridden evenly until now. */
+  const asLap = (a: Attempt, l: Segment): Attempt => {
+    const [rode, each] = [prevD - a.startD, (l.endM - l.startM) / SEGMENT_KINDS.lap.splits];
+    return { ...a, id: l.id, splits: Array.from({ length: Math.floor(rode / each) + 1 }, (_, k) => k && ((prevSec - a.startSec) * k * each) / rode) };
+  };
   // which lap it'll be is up to the turns taken on it
   if (route.open && q.lap) {
-    const now = lapAt(route, prevD);
-    if (now && now.lap.id !== q.lap.id && now.from === q.lap.startD) q = { ...q, lap: { ...q.lap, id: now.lap.id } };
+    const [now, other] = [lapBy(q.lap, prevD), lapBy(q.spare, prevD)];
+    if (now) {
+      if (now.id !== q.lap.id) q = { ...q, lap: asLap(q.lap, now) };
+    } else if (other) q = { ...q, lap: asLap(q.spare!, other), spare: null };
   }
   /** Put a finished attempt in the records and the ride's results. */
   const finish = (seg: Segment, a: Attempt, d: number) => {
@@ -167,7 +179,7 @@ export function advanceQuests(route: Route, quests: QuestState, records: Segment
           order: 2,
           apply: () => {
             const a = q[slot];
-            if (a?.id === seg.id && a.splits.length === k) q = { ...q, [slot]: { ...a, splits: [...a.splits, timeAt(d) - a.startSec] } };
+            if (a?.id === seg.id && (!route.open || a.startD === seg.startM) && a.splits.length === k) q = { ...q, [slot]: { ...a, splits: [...a.splits, timeAt(d) - a.startSec] } };
           },
         });
   };
@@ -197,6 +209,10 @@ export function advanceQuests(route: Route, quests: QuestState, records: Segment
       order: 0,
       apply: () => {
         const lap = lapTo(d);
+        if (!lap && lapBy(q.lap, d)) {
+          q = { ...q, spare: begin(lapFrom(d), d) };
+          return;
+        }
         const done = lap && q.lap && finish(lap, q.lap, d);
         q = { ...q, laps: q.laps + (lap ? 1 : 0), lap: begin(lapFrom(d), d) };
         if (!lap) return;
@@ -246,7 +262,11 @@ export function advanceQuests(route: Route, quests: QuestState, records: Segment
 }
 
 /** Time spent stopped, which the ride's own clock leaves out: the lap's counts it. */
-export const stoppedFor = (quests: QuestState, sec: number): QuestState => (quests.lap && sec > 0 ? { ...quests, lap: { ...quests.lap, startSec: quests.lap.startSec - sec } } : quests);
+export function stoppedFor(quests: QuestState, sec: number): QuestState {
+  const { lap, spare } = quests;
+  if (!lap || sec <= 0) return quests;
+  return { ...quests, lap: { ...lap, startSec: lap.startSec - sec }, ...(spare && { spare: { ...spare, startSec: spare.startSec - sec } }) };
+}
 
 /** The ride paused (the rider stopped pedaling): a climb or sprint in progress no longer counts. A lap still does. */
 export function pauseQuests(route: Route, quests: QuestState): { quests: QuestState; events: QuestEvent[] } {

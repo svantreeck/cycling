@@ -9,7 +9,7 @@
  */
 import { WORLD_NAME, getRoute, type Route, type RouteId, type SoloId } from '../routes';
 import type { Segment } from '../segments';
-import { worldRoads, type Exit, type LoopId, type Road, type RoadId } from './roads';
+import { HILLS_LINE_M, worldRoads, type Exit, type LoopId, type Road, type RoadId } from './roads';
 
 /** what a rider goes round: one of the loops, or the hills with the beach and the town between their two ends */
 export type RoundId = LoopId | 'hills';
@@ -30,7 +30,7 @@ export const STARTS: Record<StartId, Start> = {
   town: { name: 'Silvermere', about: 'Short climb', land: 'lake', road: 'lake', d: 0, round: 'lake' },
   mountain: { name: 'Emberpeak', about: 'Big climb', land: 'emberwood', road: 'mountain', d: 2500, round: 'mountain' },
   valley: { name: 'Willow Valley', about: 'Flat', land: 'valley', road: 'valley', d: 0, round: 'valley' },
-  hills: { name: 'Hollowbrook', about: 'Rolling hills', land: 'rolling', road: 'lake', d: 0, round: 'hills' },
+  hills: { name: 'Hollowbrook', about: 'Rolling hills', land: 'rolling', road: 'hills', d: HILLS_LINE_M, round: 'hills' },
   jade: { name: 'Jadewater', about: 'Flat & one hill', road: 'jade', d: 0, round: 'jade' },
 };
 export const START_IDS = Object.keys(STARTS) as StartId[];
@@ -115,21 +115,25 @@ function plan(trip: Trip, untilM: number) {
   return { legs, turns };
 }
 
-/** Everywhere a trip crosses a start line, and the laps between them. */
+/**
+ * Everywhere a trip crosses a start line, and the laps: from one round to the same one again. Going round by the hills you
+ * come past the town's line and theirs, so there are laps from both, one overlapping the next.
+ */
 function lapsOf(legs: Leg[]) {
   const { roads } = worldRoads();
   const lines: { at: number; road: RoadId; leg: number }[] = [];
   legs.forEach((l, i) => {
-    if (l.from === 0 && !roads[l.road].into) lines.push({ at: l.at, road: l.road, leg: i });
+    const { route, into } = roads[l.road];
+    for (const d of into ? (route.lines ?? []) : [0]) if (d >= l.from && d < l.to) lines.push({ at: l.at + d - l.from, road: l.road, leg: i });
   });
   const laps: Segment[] = [];
   lines.forEach((a, i) => {
-    const b = lines[i + 1];
-    if (b?.road !== a.road) return;
-    const via = legs.slice(a.leg, b.leg);
-    const by = via.some((l) => l.road === 'hills') ? 'hills' : a.road;
-    if (via.some((l) => l.road !== a.road && l.road !== by)) return;
-    laps.push({ ...roads[by].route.lap, startM: a.at, endM: b.at });
+    const b = lines.slice(i + 1).find((l) => l.road === a.road);
+    if (!b) return;
+    const via = legs.slice(a.leg, b.leg + 1);
+    const by = via.some((l) => l.at < b.at && l.road === 'hills') ? 'hills' : roundOf(a.road);
+    // not by way of anywhere else, nor twice round something on the way
+    if (Math.abs(b.at - a.at - roundFacts(by).lengthM) < 1) laps.push({ ...roads[by].route.lap, startM: a.at, endM: b.at });
   });
   return { laps, lines: lines.map((l) => l.at) };
 }

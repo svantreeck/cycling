@@ -7,7 +7,7 @@
  */
 import { HILLS_M } from '../game/rollers';
 import { perRoute, routeAt, type Route } from '../game/routes';
-import { worldRoads } from '../game/world/roads';
+import { HILLS_LINE_M, worldRoads } from '../game/world/roads';
 import { SidePath, sideOf } from './sidePath';
 
 interface StationDef {
@@ -35,7 +35,8 @@ const RAIL: RailDef = {
   side: 1,
   stations: [
     { d: 270, name: 'Silvermere', near: [214, 330] },
-    { d: 4690, name: 'Hollowbrook', near: [4610, 4770] },
+    // rides through the hills start at the near end of its platform
+    { d: HILLS_LINE_M + 50, name: 'Hollowbrook', near: [HILLS_LINE_M - 30, HILLS_LINE_M + 130] },
     { d: HILLS_M + 44, name: 'Silvermere Beach', near: [HILLS_M - 380, HILLS_M + 100] },
   ],
 };

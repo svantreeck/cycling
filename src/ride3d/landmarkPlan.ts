@@ -562,8 +562,7 @@ export const within = (route: Route, d: number, a: number, b: number) => {
 /** Stretches of road with cheering crowds and bunting: the start line, each climb's summit and each sprint's finish. */
 export function crowdZones(route: Route): [number, number][] {
   return [
-    // an open road has no start line
-    ...(route.open ? [] : [[-45, 30] as [number, number]]),
+    ...(route.open ? (route.lines ?? []) : [0]).map((d): [number, number] => [d - 45, d + 30]),
     ...KIND_ORDER.flatMap((kind) => {
       const { beforeM, afterM } = SEGMENT_KINDS[kind].crowd;
       return segmentsOf(route, kind).map((s) => [s.endM - beforeM, s.endM + afterM] as [number, number]);

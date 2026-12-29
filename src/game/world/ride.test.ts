@@ -34,11 +34,37 @@ describe('riding through the world', () => {
     expect(quests.segments.filter((s) => s.kind === 'climb')).toHaveLength(2);
   });
 
-  it('times a lap of the hills out of the town, along the beach and back', () => {
-    const { quests, records } = ride({ start: 'hills', switched: [] }, roundFacts('hills').lengthM + 20);
-    expect(quests.laps).toBe(1);
-    expect(records[lap('hills')]).toBeDefined();
+  it('times a lap of the hills from the station, along the beach, through the town and back', () => {
+    const { lengthM } = roundFacts('hills');
+    const { quests, records } = ride({ start: 'hills', switched: [] }, lengthM * 2 + 20);
+    // the town's line on the way is no lap of its own
+    expect(quests.laps).toBe(2);
+    expect(records[lap('hills')]).toMatchObject({ count: 2 });
+    expect(records[lap('hills')]!.bestSec).toBeCloseTo(lengthM / 10, 0);
+    expect(records[lap('hills')]!.bestSplits![50]).toBeCloseTo(lengthM / 20, 0);
     expect(records[lap('lake')]).toBeUndefined();
+  });
+
+  it('times a lap of the lake from the line in the town for one who came there from the hills, and stays', () => {
+    const trip: Trip = { start: 'hills', switched: [] };
+    const off = tripRoute(trip).turns.find((t) => t.exit.to === 'hills')!;
+    const line = tripRoute(trip).lines![1];
+    const L = roads.lake.route.lengthM;
+    const { quests, records } = ride(trip, line + L + 20, (d, t) => (d === Math.floor((off.at - 100) / 5) * 5 ? switchTurn(t, off.nth) : t));
+    expect(quests.laps).toBe(1);
+    expect(records[lap('hills')]).toBeUndefined();
+    expect(records[lap('lake')]!.bestSec).toBeCloseTo(L / 10, 0);
+    // with all of its splits, though it was only known to be one of the lake after the first few
+    records[lap('lake')]!.bestSplits!.forEach((sec, k) => expect(sec).toBeCloseTo((L * k) / 1000, 0));
+  });
+
+  it('leaves the lap when you go another way', () => {
+    const trip: Trip = { start: 'hills', switched: [] };
+    const cut = tripRoute(trip).turns.find((t) => t.exit.to === 'hillsToValley')!;
+    const { quests, records } = ride({ ...trip, switched: [cut.nth] }, 21_000);
+    expect(quests.laps).toBe(1);
+    expect(records[lap('valley')]).toBeDefined();
+    expect(records[lap('hills')]).toBeUndefined();
   });
 
   it('gives no lap for part of one loop and part of another', () => {

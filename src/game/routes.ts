@@ -75,7 +75,7 @@ export interface Route {
   segments: Segment[];
   /** the whole loop, from the start line round to it again: timed like they are, and alongside them */
   lap: Segment;
-  /** the laps there are along an open one, one after another, and every start line it crosses, by distance */
+  /** the laps there are along an open one, which may overlap, and every start line it crosses, by distance */
   laps?: Segment[];
   lines?: number[];
   /** where each kilometer's XP comes in: half a kilometer in, and every one after that */
@@ -415,13 +415,14 @@ export const segmentOf = (r: Route, id: string, startD: number) => {
   return all.length > 1 ? all.reduce((a, b) => (Math.abs(b.startM - startD) < Math.abs(a.startM - startD) ? b : a)) : all[0];
 };
 
-/** The lap you're in at d, if any: from which distance to which. */
-export function lapAt(r: Route, d: number): { lap: Segment; from: number; to: number } | null {
+/** The lap you're in at d, if any: from which distance to which. An open route may have two there: then the one from the line at `from`. */
+export function lapAt(r: Route, d: number, from?: number): { lap: Segment; from: number; to: number } | null {
   if (!r.open) {
-    const from = lapsDone(r, d) * r.lengthM;
-    return { lap: r.lap, from, to: from + r.lengthM };
+    const start = lapsDone(r, d) * r.lengthM;
+    return { lap: r.lap, from: start, to: start + r.lengthM };
   }
-  const lap = r.laps?.find((l) => d >= l.startM && d < l.endM);
+  const here = r.laps?.filter((l) => d >= l.startM && d < l.endM) ?? [];
+  const lap = here.find((l) => l.startM === from) ?? here[0];
   return lap ? { lap, from: lap.startM, to: lap.endM } : null;
 }
 
