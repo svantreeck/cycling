@@ -68,7 +68,7 @@ function RideSettings() {
       <div className="setting">
         Speed units
         <div>
-          <Segmented label="Speed units" value={speedUnit} options={(['kmh', 'mph'] as const).map((u) => ({ value: u, label: speedLabel(u) }))} onPick={(u) => set({ speedUnit: u })} />
+          <Segmented label="Speed units" value={speedUnit} options={(['mph', 'kmh'] as const).map((u) => ({ value: u, label: speedLabel(u) }))} onPick={(u) => set({ speedUnit: u })} />
         </div>
       </div>
       <div className="setting">

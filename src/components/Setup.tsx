@@ -83,7 +83,7 @@ function AboutYou({ onNext }: { onNext: () => void }) {
       <div className="setting">
         Speed units
         <div>
-          <Segmented label="Speed units" value={profile.settings.speedUnit} options={(['kmh', 'mph'] as const).map((u) => ({ value: u, label: speedLabel(u) }))} onPick={(u) => set({ speedUnit: u })} />
+          <Segmented label="Speed units" value={profile.settings.speedUnit} options={(['mph', 'kmh'] as const).map((u) => ({ value: u, label: speedLabel(u) }))} onPick={(u) => set({ speedUnit: u })} />
         </div>
       </div>
       <BodyFields />
