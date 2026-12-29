@@ -14,7 +14,7 @@
 import { plateau, smooth } from '../ease';
 import { LAKE_AT } from '../lakeLoop';
 import { drawLine, resampleOpen, type Corner, type RoadLine } from '../roadLine';
-import { firstRollerGrade, rollerGrade } from '../rollers';
+import { firstRollerGrade, HILLS_M, rollerGrade } from '../rollers';
 import { JADE_AT } from '../jadeLoop';
 import { buildRoute, LAND_DEFS, ROUTE_DEFS, routeAt, type LandId, type Route } from '../routes';
 
@@ -50,7 +50,6 @@ const EMBER_UP_M = 41;
 /** the valley and its river are this much higher than on their own route, which puts the river's mouth at the lake (m) */
 export const VALLEY_UP_M = 158.7;
 const VALLEY_M = 10_000;
-export const HILLS_M = 15_000;
 
 const turned = ([x, z]: readonly [number, number]): [number, number] => [-x, -z];
 const flip = (cs: Corner[]): Corner[] => cs.map(([x, z, r]) => [-x, -z, r]);
@@ -124,28 +123,28 @@ const valleyCorners = (k: number): Corner[] => VALLEY.map(([x, z, r]) => [VALLEY
 export const STREET_Z = -233;
 /** it turns off as sharply as the corners of the square, after going along the promenade for so long (m) */
 const STREET = { r: 14, out: 30 };
-/** Out of the town, behind it, and round the back of the beach. */
+/** Out of the town and down behind it, back up into the middle of the land, down again, and up to the beach. */
 const HILLS: Corner[] = [
-  [-2560, -STREET_Z, 140],
-  [-2830, 820, 350],
-  [-3150, 1330, 500],
-  [-3600, 2150, 500],
-  [-3150, 3000, 500],
-  [-3480, 3900, 450],
-  [-2600, 4420, 500],
-  [-1850, 3850, 450],
-  [-1050, 4550, 500],
-  [-50, 4900, 550],
-  [760, 4350, 450],
-  [420, 3500, 500],
-  [920, 2700, 450],
-  [640, 1900, 450],
-  [500, 1100, 500],
+  [-2800, -STREET_Z, 150],
+  [-2960, 880, 380],
+  [-3520, 1420, 420],
+  [-3560, 2080, 420],
+  [-2980, 2560, 400],
+  [-2330, 2850, 360],
+  [-1640, 1990, 500],
+  [-1160, 1390, 380],
+  [-500, 1750, 400],
+  [-430, 2600, 400],
+  [210, 3120, 430],
+  [1000, 2820, 420],
+  [610, 2160, 420],
+  [870, 1560, 380],
+  [480, 1060, 400],
 ];
 /** how far south those are is stretched to fit, from here */
-const HILLS_FROM = 1900;
+const HILLS_FROM = 1000;
 /** and the way off them to the valley: past the last climb */
-const HILLS_OFF_M = 14_100;
+const HILLS_OFF_M = 10_690;
 
 /** how far it goes straight on at each end, and how wide the bends after and before those are (m) */
 interface Ends {
@@ -320,7 +319,7 @@ function build() {
   const beach = along(lake, 117, 605);
   {
     const [a, b] = [spot(lake, town), spot(lake, beach)];
-    const corners = (k: number) => joining(a, b, HILLS.map(([x, z, r]): Corner => [x, z > HILLS_FROM ? HILLS_FROM + (z - HILLS_FROM) * k : z, r]), { ...STREET, back: 130, r2: 90 });
+    const corners = (k: number) => joining(a, b, HILLS.map(([x, z, r]): Corner => [x, z > HILLS_FROM ? HILLS_FROM + (z - HILLS_FROM) * k : z, r]), { ...STREET, back: 190, r2: 200 });
     link('hills', hillsRoute(drawn(drawnTo(HILLS_M, corners, true)), { ...a, on: lake, d: town }, { ...b, on: lake, d: beach }), { from: 'lake', d: town, side: -1, corner: true }, { road: 'lake', d: beach });
   }
   const named = (land: LandId, name: string, region: string) => ({ land, name, region });
@@ -336,8 +335,8 @@ function build() {
   between('valleyToLake', 'valley', along(valley, 1960, 810), 1, 'lake', along(lake, 850, 615), [[1560, 830, 420], [1250, 755, 420]], { out: 160, back: 170, r: 500, r2: 420 }, named('valley', 'The Water Road', 'Willowmere Vale'));
   // and back into it from the low spot
   between('lakeToValley', 'lake', along(lake, 770, 606), -1, 'valley', along(valley, 1490, 1830), [[690, 880, 160], [880, 1240, 260]], { out: 90, back: 190, r: 55, r2: 260 }, named('lake', 'The Valley Road', 'The Silver Lakes'));
-  // which the hills' road reaches too
-  between('hillsToValley', 'hills', HILLS_OFF_M, 1, 'lakeToValley', along(roads.lakeToValley.route, 1150, 1440), [[640, 1150, 70]], { out: 110, back: 150, r: 70, r2: 130 }, named('rolling', 'The Cut', 'The Hollowbrook Moraine'));
+  // which the hills' road reaches too: it goes the other way by there, so this one swings right round
+  between('hillsToValley', 'hills', HILLS_OFF_M, 1, 'lakeToValley', along(roads.lakeToValley.route, 890, 1240), [[548, 1031, 70], [634, 1003, 70]], { out: 70, back: 120, r: 70, r2: 150 }, named('rolling', 'The Cut', 'The Hollowbrook Moraine'));
 
   // straight on where the lake's road bends round to the north shore, and in at the head of the lantern street
   between('lakeToJade', 'lake', along(lake, -2100, -285), -1, 'jade', along(jade, -2900, -1775), [[-2030, -760, 300], [-2520, -1010, 260]], { out: 110, back: 330, r: 420, r2: 300 }, named('jade', 'The Lantern Road', 'The Lantern Hills'));
@@ -351,8 +350,8 @@ function build() {
   roads.valley.route = rename(valley);
   roads.jade.route = rename(jade);
   const rolling = buildRoute(ROUTE_DEFS.rolling);
-  // times from before it left the town by a street of its own were for a shorter lap
-  roads.hills.route = { ...rename(roads.hills.route, rolling), lap: { ...rolling.lap, id: worldId(`${rolling.lap.id}:street`) } };
+  // times from before it wound its way round in 11.5 km were for a longer lap
+  roads.hills.route = { ...rename(roads.hills.route, rolling), lap: { ...rolling.lap, id: worldId(`${rolling.lap.id}:11k`) } };
   return { roads, exits };
 }
 

@@ -136,6 +136,7 @@ function copyOf(own: THREE.Mesh, some?: Some, mat = own.material as THREE.Materi
   for (const [name, a] of Object.entries(from.attributes)) if (!only || only.includes(name)) g.setAttribute(name, a as THREE.BufferAttribute);
   g.setIndex(from.index);
   g.boundingSphere = from.boundingSphere;
+  g.setDrawRange(from.drawRange.start, from.drawRange.count);
   const many = own as THREE.InstancedMesh;
   const o = many.isInstancedMesh ? new THREE.InstancedMesh(g, mat, 0) : new THREE.Mesh(g, mat);
   if (many.isInstancedMesh) Object.assign(o, { instanceMatrix: many.instanceMatrix, instanceColor: many.instanceColor, count: many.count }, some);

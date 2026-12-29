@@ -38,11 +38,10 @@ const CREAM = '#f3ead2';
 const SLATE: Facing = { of: 'slate', color: '#6d7480' };
 const smooth = (x: number) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
 
-/** Where the telegraph poles go: how far along the line, and how far right of it. None on a viaduct or in a tunnel. */
+/** Where the telegraph poles go: how far along the line, and how far right of it. None on a viaduct. */
 export function polesFor(rail: Rail, viaducts: [number, number][]) {
-  const [a, b] = rail.mouths;
   const poles: { s: number; l: number }[] = [];
-  for (let s = a + 24; s < b - 24; s += POLE_M) {
+  for (let s = 24; s < rail.lengthM - 24; s += POLE_M) {
     if (viaducts.some(([v0, v1]) => s > v0 - 12 && s < v1 + 12)) continue;
     // on the side away from the road, so they don't stand in front of the train
     const side = Math.sign(rail.sideAt(rail.dAt(s))) || 1;
@@ -371,7 +370,8 @@ export class Lineside {
     // they share one shape, so none of them may leave out its small parts (farParts.ts)
     const shape = arm.build(this.solid, { inOrder: true })!;
     const k = new Kit();
-    for (const s of [...rail.stations.flatMap((o) => [o.s - 62, o.s + 66]), ...rail.crossings.map((c) => c.s - 190)]) {
+    const from = [...rail.stations.flatMap((o) => [o.s - 62, o.s + 66]), ...rail.crossings.map((c) => c.s - 190)];
+    for (const s of from.filter((s) => s > 0 && s < rail.lengthM)) {
       const p = rail.at(s);
       // on the road's side of the line, clear of the train
       const l = (Math.sign(rail.sideAt(rail.dAt(s))) || rail.stations[0].side) * -3.9;

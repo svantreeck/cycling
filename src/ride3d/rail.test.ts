@@ -1,31 +1,36 @@
 import { getRoute, routeAt } from '../game/routes';
-import { BRIDGE_M, railFor, RAIL_OFF_M } from './rail';
-import { gridHeightAt, Terrain, terrainGrid } from './terrain';
+import { worldRoads } from '../game/world/roads';
+import { BRIDGE_M, railFor, RAIL_OFF_M, STATION_OFF_M } from './rail';
+import { gridHeightAt, terrainGrid } from './terrain';
 import { GRID_HIGH_M, GRID_LOW_M } from './world';
+import { WorldTerrain } from './worldTerrain';
 
-const route = getRoute('rolling');
+const { route } = worldRoads().roads.hills;
 const rail = railFor(route)!;
-const [from, to] = rail.mouths;
-const terrain = new Terrain(route);
-const along = (step: number) => Array.from({ length: Math.floor((to - from) / step) }, (_, i) => from + i * step);
+const terrain = new WorldTerrain();
+const along = (step: number) => Array.from({ length: Math.floor(rail.lengthM / step) }, (_, i) => i * step);
 const onViaduct = (s: number, margin = 0) => terrain.viaducts.some(([a, b]) => s > a - margin && s < b + margin);
 
-it('only Hollowbrook has a railway', () => {
-  expect(railFor(getRoute('valley'))).toBeNull();
-  expect(railFor(getRoute('emberwood'))).toBeNull();
+it("only the world's road through Hollowbrook has a railway", () => {
+  expect(railFor(getRoute('rolling'))).toBeNull();
+  expect(railFor(worldRoads().roads.valley.route)).toBeNull();
 });
 
-it('crosses high over the road three times, and keeps well away from it the rest of the way', () => {
+it('crosses high over the road three times, comes close to it at the stations, and keeps well away the rest of the way', () => {
   expect(rail.crossings).toHaveLength(3);
   for (const c of rail.crossings) {
     const [p, r] = [rail.at(c.s), routeAt(route, c.d)];
     expect(Math.hypot(p.x - r.x, p.z - r.z)).toBeLessThan(1);
     expect(p.y - r.y).toBeCloseTo(BRIDGE_M, 0);
   }
+  const off = (s: number) => {
+    const p = rail.at(s);
+    return terrain.nearest(p.x, p.z).dist;
+  };
+  for (const at of rail.stations) expect(off(at.s), at.name).toBeCloseTo(STATION_OFF_M, 0);
   for (const s of along(10)) {
     if (rail.crossings.some((c) => Math.abs(c.s - s) < 160)) continue;
-    const p = rail.at(s);
-    expect(terrain.nearest(p.x, p.z).dist, `at ${s} m`).toBeGreaterThan(RAIL_OFF_M - 3);
+    expect(off(s), `at ${s} m`).toBeGreaterThan(rail.stations.some((at) => Math.abs(at.s - s) < 620) ? STATION_OFF_M - 1 : RAIL_OFF_M - 3);
   }
 });
 
@@ -47,12 +52,8 @@ it('climbs and bends gently enough for a train', () => {
   }
 });
 
-it('finds its way between distances along the road and the line', () => {
-  for (const c of rail.crossings) expect(rail.beside(c.d + 2 * route.lengthM)).toBeCloseTo(c.s, 0);
-  // the last of the lap is beside the start of the line, and Thornback Hill is over the tunnel
-  expect(rail.beside(route.lengthM - 100)).toBeGreaterThan(from);
-  expect(rail.beside(route.lengthM - 100)).toBeLessThan(from + 500);
-  expect(rail.beside(12_500)).toBeNull();
+it('is level beside every platform', () => {
+  for (const { s } of rail.stations) for (let m = -36; m <= 36; m += 12) expect(rail.at(s + m).y).toBeCloseTo(rail.at(s).y, 1);
 });
 
 it.each([GRID_HIGH_M, GRID_LOW_M])('as drawn (a %i m mesh), the ground never covers the track, nor leaves it hanging', (step) => {
@@ -64,12 +65,5 @@ it.each([GRID_HIGH_M, GRID_LOW_M])('as drawn (a %i m mesh), the ground never cov
       expect(above, `at ${s} m`).toBeGreaterThan(0.3);
       if (!onViaduct(s, 30)) expect(above, `at ${s} m`).toBeLessThan(4);
     }
-  }
-});
-
-it('goes into a hill at both ends', () => {
-  for (const s of [from - 45, to + 45]) {
-    const p = rail.at(s);
-    expect(terrain.heightAt(p.x, p.z) - p.y).toBeGreaterThan(8);
   }
 });

@@ -76,7 +76,7 @@ describe('routes', () => {
     const rolling = getRoute('rolling');
     const ember = getRoute('emberwood');
     expect(valley.lengthM).toBe(10_000);
-    expect(rolling.lengthM).toBe(15_000);
+    expect(rolling.lengthM).toBe(11_500);
     expect(ember.lengthM).toBeGreaterThan(16_500);
     expect(ember.lengthM).toBeLessThan(17_500);
     // flat: no climb, gentle gradients
@@ -175,8 +175,8 @@ describe('Hollowbrook', () => {
   const r = getRoute('rolling');
   const thornback = ROLLERS[ROLLERS.length - 1];
 
-  it('has fifteen rollers, none of them steep, and one of them bigger than the rest', () => {
-    expect(ROLLERS).toHaveLength(15);
+  it('has twelve rollers, none of them steep, and one of them bigger than the rest', () => {
+    expect(ROLLERS).toHaveLength(12);
     for (const h of ROLLERS) {
       const most = h === thornback ? 5.2 : 4.4;
       for (let d = h.foot; d < h.dip; d += 5) expect(Math.abs(routeAt(r, d).grade), `at ${d} m`).toBeLessThan(most);
@@ -185,10 +185,10 @@ describe('Hollowbrook', () => {
       expect(gain).toBeGreaterThan(h === thornback ? 14 : 5.5);
       expect(gain).toBeLessThan(h === thornback ? 17 : 12.5);
     }
-    // about as hilly as a hilly week across Iowa: 35 to 50 feet to the mile
+    // about as hilly as a hilly day across Iowa: 40 to 60 feet to the mile
     const feetPerMile = (r.ascentM * 3.281) / (r.lengthM / 1609);
-    expect(feetPerMile).toBeGreaterThan(35);
-    expect(feetPerMile).toBeLessThan(50);
+    expect(feetPerMile).toBeGreaterThan(40);
+    expect(feetPerMile).toBeLessThan(60);
   });
 
   it.each([

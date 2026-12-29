@@ -136,7 +136,7 @@ describe('a trip', () => {
     expect(rounds(trip('mountain'))).toEqual(['mountain']);
     expect(rounds(trip('valley'))).toEqual(['valley']);
     expect(rounds(trip('jade'))).toEqual(['jade']);
-    expect(rounds(trip('hills'), 30_000)).toEqual(['lake', 'hills', 'lake', 'hills']);
+    expect(rounds(trip('hills'), 26_000)).toEqual(['lake', 'hills', 'lake', 'hills']);
   });
 
   it('is one road without a gap or a step in it, whichever way it goes', () => {

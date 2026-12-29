@@ -139,6 +139,13 @@ export function squaresOf(w: number, h: number, step: number, high: (i: number, 
   return { idx, levels: levels.filter((l, k) => levels.slice(k + 1).every((finer) => finer.count > l.count)) };
 }
 
+/** Those are drawn by how far off it is, and until that's known as from close by. */
+function inLevels(mesh: THREE.Mesh, levels: Levels) {
+  const { start, count } = levels.at(-1)!;
+  mesh.geometry.setDrawRange(start, count);
+  mesh.userData.levels = levels;
+}
+
 /** The land itself, and the plain beyond it. */
 export function* buildLand({ terrain: tr, grid, cover, shaded, show }: LandOpts): Steps {
   const { cols, rows, heights, step: STEP } = grid;
@@ -168,7 +175,7 @@ export function* buildLand({ terrain: tr, grid, cover, shaded, show }: LandOpts)
       lists.set(list, g.index!);
       const mesh = new THREE.Mesh(g, mat);
       mesh.receiveShadow = shaded;
-      mesh.userData.levels = levels;
+      inLevels(mesh, levels);
       forgetful(g);
       show(mesh);
     }
@@ -315,7 +322,7 @@ function* buildBanks({ terrain: tr, grid: g, cover, shaded, show }: LandOpts): S
     one.computeBoundingSphere();
     const mesh = new THREE.Mesh(one, mat);
     mesh.receiveShadow = shaded;
-    mesh.userData.levels = levels;
+    inLevels(mesh, levels);
     forgetful(one);
     show(mesh);
   }

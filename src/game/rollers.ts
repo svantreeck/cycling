@@ -20,12 +20,14 @@ export interface Roller {
   down: number;
 }
 
+/** how long the road through them is (m) */
+export const HILLS_M = 11_500;
 /** each run: where it starts, and its hills in order: climb (m), at (%), then fall (m), at (%) */
 const RUNS: { from: number; hills: [number, number, number, number][] }[] = [
-  { from: 2150, hills: [[6, 3, 6, 3.4], [8, 3.5, 7, 3.6], [7, 3.4, 8, 3.8], [10, 4, 9, 3.8], [8, 3.6, 9, 3.6]] },
-  { from: 6800, hills: [[7, 3.2, 6, 3.4], [9, 3.8, 9, 3.8], [8, 3.5, 9, 4], [12, 4, 11, 3.8], [7, 3.4, 8, 3.4]] },
+  { from: 1440, hills: [[8, 3.5, 7, 3.6], [7, 3.4, 8, 3.8], [10, 4, 9, 3.8], [8, 3.6, 9, 3.6]] },
+  { from: 5000, hills: [[9, 3.8, 9, 3.8], [8, 3.5, 9, 4], [12, 4, 11, 3.8], [7, 3.4, 8, 3.4]] },
   // and Thornback Rise, twice the height of most of them
-  { from: 11_000, hills: [[6, 3.2, 6, 3.4], [9, 3.8, 8, 3.6], [7, 3.4, 8, 3.8], [10, 4, 11, 4], [16, 4.7, 15, 3.8]] },
+  { from: 8150, hills: [[9, 3.8, 8, 3.6], [7, 3.4, 8, 3.8], [10, 4, 11, 4], [16, 4.7, 15, 3.8]] },
 ];
 /** the bottom of a dip is level for this long (m) */
 const DIP_M = 40;
@@ -47,8 +49,8 @@ function laidOut({ from, hills }: (typeof RUNS)[number]): Roller[] {
 }
 export const ROLLERS: Roller[] = RUNS.flatMap(laidOut);
 
-/** In the world the road comes out of Silvermere, and starts to roll right after it: small ones, each a little bigger, before the first sprint. */
-export const FIRST_ROLLERS = laidOut({ from: 170, hills: [[2.5, 2.6, 2.5, 2.6], [3.5, 3, 3.5, 3], [5, 3.4, 5, 3.4]] });
+/** In the world the road comes out of Silvermere, and starts to roll right after it: small ones, the second a little bigger, before the first sprint. */
+export const FIRST_ROLLERS = laidOut({ from: 170, hills: [[2.5, 2.6, 2.5, 2.6], [5, 3.4, 5, 3.4]] });
 
 /** the highest of each run, which are the ones that are timed */
 export const BIGGEST = RUNS.map(({ hills }, i) => {
@@ -61,5 +63,5 @@ const over = (hills: Roller[], d: number) => hills.reduce((sum, h) => sum + h.up
 /** the gradient at d (%) */
 export const rollerGrade = (d: number) =>
   // hardly a ripple on the level stretches
-  0.2 * Math.sin((d / 15_000) * Math.PI * 2 * 21) + over(ROLLERS, d);
+  0.2 * Math.sin((d / HILLS_M) * Math.PI * 2 * 16) + over(ROLLERS, d);
 export const firstRollerGrade = (d: number) => over(FIRST_ROLLERS, d);

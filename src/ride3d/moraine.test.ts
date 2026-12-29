@@ -26,7 +26,7 @@ it('is covered in low hills, longer the way the ice went than across it', () => 
 it('has ponds you can see from the road, below it in their hollows', () => {
   const route = getRoute('rolling');
   const ponds = planLandmarks(route, new Terrain(route)).filter((p) => p.kind === 'pond');
-  expect(ponds.length).toBeGreaterThanOrEqual(12);
+  expect(ponds.length).toBeGreaterThanOrEqual(9);
   const terrain = new Terrain(route);
   for (const p of ponds) terrain.addBasin({ x: p.x, z: p.z, r: p.size!, level: p.level!, bank: POND_BANK_M, open: true });
   const grid = terrainGrid(terrain, GRID_HIGH_M);

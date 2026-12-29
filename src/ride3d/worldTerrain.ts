@@ -5,6 +5,7 @@
  */
 import type { Route } from '../game/routes';
 import { ROAD_IDS, worldRoads, type RoadId } from '../game/world/roads';
+import { inStation } from './rail';
 import { Terrain } from './terrain';
 
 /** the loops come before the links between them: where a link lies on a loop's road, it's the loop's */
@@ -72,7 +73,7 @@ export function alongRoad(world: WorldTerrain, id: RoadId): Terrain {
     taken(x: number, z: number, margin = 0) {
       if (!own.lake && lake && (lake.noGrass(x, z) || lake.town(x, z) < OFF_TOWN_M + margin || lake.isResort(x, z, margin))) return true;
       if ((!own.ember && ember?.isKept(x, z, margin)) || (!own.jade && jade?.isKept(x, z, margin))) return true;
-      if (!own.rail && (rail?.nearest(x, z)?.dist ?? Infinity) < OFF_RAIL_M + margin) return true;
+      if (!own.rail && rail && ((rail.nearest(x, z)?.dist ?? Infinity) < OFF_RAIL_M + margin || inStation(rail, x, z, margin))) return true;
       return !own.river && !!river && river.bridgeDist(x, z) < OFF_BRIDGE_M + margin;
     },
   };

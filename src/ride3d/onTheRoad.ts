@@ -70,7 +70,9 @@ export function overRoads(roads: Route[], things: THREE.Object3D[], [low, high]:
         v.fromBufferAttribute(pos, n).applyMatrix4(at);
         [px[n], py[n], pz[n]] = [v.x, v.y, v.z];
       }
-      for (let t = 0; t < (index ?? pos).count; t += 3) {
+      // the ground's list also has it in larger squares, for further off
+      const to = Math.min((index ?? pos).count, g.drawRange.start + g.drawRange.count);
+      for (let t = g.drawRange.start; t < to; t += 3) {
         const [n0, n1, n2] = [index ? index.getX(t) : t, index ? index.getX(t + 1) : t + 1, index ? index.getX(t + 2) : t + 2];
         const [ax, bx, cx, az, bz, cz] = [px[n0], px[n1], px[n2], pz[n0], pz[n1], pz[n2]];
         const [x0, x1, z0, z1] = [Math.min(ax, bx, cx), Math.max(ax, bx, cx), Math.min(az, bz, cz), Math.max(az, bz, cz)];

@@ -4,7 +4,7 @@ import { NECK, slice } from './egg';
 import { BOX, CONE4, CYL12, CYL8, Kit, shade } from './kit';
 import { asLight } from './lights';
 import type { Rail } from './rail';
-import { HIDE_M, TRAIN_M, type TrainAt } from './trainRun';
+import { TRAIN_M, type TrainAt } from './trainRun';
 
 const CARS = 4;
 const ENGINE_M = 10.6;
@@ -32,6 +32,8 @@ const DISC = new THREE.CylinderGeometry(0.5, 0.5, 1, 14).rotateZ(Math.PI / 2);
 const BARREL = new THREE.CylinderGeometry(0.5, 0.5, 1, 14).rotateX(Math.PI / 2);
 const PUFF = new THREE.IcosahedronGeometry(1, 1);
 const PUFF_LIFE_S = 3.4;
+/** standing at a station there are so many times fewer */
+const AT_REST = 3.5;
 
 interface Car {
   obj: THREE.Group;
@@ -275,13 +277,10 @@ export class Train {
 
   /** Put the train where it is now; null when there's none about. */
   place(dt: number, at: TrainAt | null) {
-    const [a, b] = this.rail.mouths;
     for (const { obj, mid, reach } of this.cars) {
-      obj.visible = false;
+      obj.visible = !!at;
       if (!at) continue;
       const s = at.s - at.dir * mid;
-      if (s < a - HIDE_M || s > b + HIDE_M) continue;
-      obj.visible = true;
       // it stands on the line at both ends, so it follows the bends and the slopes
       const [f, r] = [this.rail.at(s + at.dir * reach), this.rail.at(s - at.dir * reach)];
       obj.position.set((f.x + r.x) / 2, (f.y + r.y) / 2, (f.z + r.z) / 2);
@@ -296,9 +295,8 @@ export class Train {
   }
 
   private puff(dt: number, at: TrainAt | null) {
-    const [a, b] = this.rail.mouths;
     this.sincePuff += dt;
-    if (at && at.s > a + 6 && at.s < b && this.sincePuff > this.puffEvery()) {
+    if (at && this.sincePuff > this.puffEvery() * (at.v ? 1 : AT_REST)) {
       this.sincePuff = 0;
       const engine = this.cars[0].obj;
       engine.updateMatrixWorld();

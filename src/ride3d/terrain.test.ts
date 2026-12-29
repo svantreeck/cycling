@@ -77,10 +77,7 @@ describe.each(ROUTE_IDS)('%s terrain', (id) => {
       for (let l = -300; l < 300; l += 10) {
         const a = side(d, l);
         const b = side(d, l + 10);
-        // the walls of a tunnel's mouth are meant to be steep
-        const line = terrain.rail?.nearest(a.x, a.z);
-        if (line && Math.max(terrain.rail!.mouths[0] - line.s, line.s - terrain.rail!.mouths[1]) > -60) continue;
-        // so are the cliffs by the falls, and the walls between the legs of a zigzag
+        // the cliffs by the falls are meant to be steep, and the walls between the legs of a zigzag
         if (terrain.lake?.isCliff(a.x, a.z) || terrain.isZigzag(a.x, a.z) || terrain.ember?.isGorge(a.x, a.z, 10)) continue;
         steepest = Math.max(steepest, Math.abs(terrain.heightAt(b.x, b.z) - terrain.heightAt(a.x, a.z)));
       }

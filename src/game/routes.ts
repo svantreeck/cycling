@@ -12,7 +12,7 @@
 
 import { EMBER_AT, EMBER_LINE, emberDescent, emberGrade } from './emberLoop';
 import { JADE_DEF } from './jadeLoop';
-import { BIGGEST, rollerGrade } from './rollers';
+import { BIGGEST, HILLS_M, rollerGrade } from './rollers';
 import { LAKE_AT, LAKE_LINE, lakeDescent, lakeGrade } from './lakeLoop';
 import { resample, type RoadLine } from './roadLine';
 import type { Segment, SegmentKind } from './segments';
@@ -115,8 +115,8 @@ export const ROUTE_DEFS: Record<SoloId, RouteDef> = {
     id: 'rolling',
     name: 'Hollowbrook Rollers',
     region: 'The Hollowbrook Moraine',
-    blurb: 'Fifteen rollers left by a glacier, in three runs: carry your speed down one and partway up the next. Thornback Rise, the last, is the big one.',
-    lengthM: 15_000,
+    blurb: 'Twelve rollers left by a glacier, in three runs: carry your speed down one and partway up the next. Thornback Rise, the last, is the big one.',
+    lengthM: HILLS_M,
     grade: rollerGrade,
     path: [
       [2, 0.12, 2.2],
@@ -126,8 +126,8 @@ export const ROUTE_DEFS: Record<SoloId, RouteDef> = {
     ],
     segments: [
       // on the level, between the runs of hills
-      { kind: 'sprint', name: 'Kettle Lane', startM: 1500, endM: 1800 },
-      { kind: 'sprint', name: 'Esker Dash', startM: 5950, endM: 6200 },
+      { kind: 'sprint', name: 'Kettle Lane', startM: 1060, endM: 1360 },
+      { kind: 'sprint', name: 'Esker Dash', startM: 4090, endM: 4340 },
       // the biggest of each run
       ...['Chapel Bank', 'Stargazer Hill', 'Thornback Rise'].map((name, i) => ({ kind: 'hill' as const, name, startM: BIGGEST[i].foot, endM: BIGGEST[i].top })),
     ],

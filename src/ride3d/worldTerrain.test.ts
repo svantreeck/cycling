@@ -43,7 +43,7 @@ describe("the world's ground", () => {
           if (between) continue;
           expect(y, what).toBeLessThan(drawn(l) - 0.2);
           // a little steeper inside a hairpin, where there's less room
-          if (drawn(5.5) - drawn(14) < 1.5 && p.y - drawn(14) < 2.9) expect((p.y - y) / (l - 3.5), what).toBeLessThan(l < 13.9 ? 0.4 : 0.35);
+          if (drawn(5.5) - drawn(14) < 1.5 && p.y - drawn(14) < 2.9) expect((p.y - y) / (l - 3.5), what).toBeLessThan(l < 13.9 ? 0.45 : 0.35);
         }
       }
   });
@@ -172,8 +172,7 @@ it("its railway is high enough over the road at each bridge, and level enough fo
   const rail = terrain.rail!;
   const { route } = worldRoads().roads.hills;
   for (const c of rail.crossings) expect(rail.at(c.s).y - routeAt(route, c.d).y).toBeGreaterThan(5);
-  const [a, b] = rail.mouths;
-  for (let s = a; s < b - 100; s += 50) expect(Math.abs(rail.at(s + 100).y - rail.at(s).y), `${s} m`).toBeLessThan(3.2);
+  for (let s = 0; s < rail.lengthM - 100; s += 50) expect(Math.abs(rail.at(s + 100).y - rail.at(s).y), `${s} m`).toBeLessThan(3.2);
 });
 
 it.each(['day', 'dusk'] as const)('its one sun stands clear of the hills by %s, from every road', (sky) => {

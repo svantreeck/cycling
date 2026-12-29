@@ -1,24 +1,27 @@
 /**
  * Hollowbrook's railway, built along the line rail.ts lays out: the track on its bed, brick viaducts with an iron
- * bridge over the road, a tunnel mouth at each end, and the steam train that runs on it (trainRun.ts says when).
+ * bridge over the road, buffers at each end, and the steam train that runs on it (trainRun.ts says when).
  */
 import * as THREE from 'three/webgpu';
 import { routeAt, type Route } from '../game/routes';
 import type { Facing } from './coverings';
-import type { Col } from './kit';
+import { BLOB, BOX, CYL12, Kit, pick, rng, SLAB, type Col } from './kit';
 import { trainNow, type Rail } from './rail';
 import { moves } from './scenery';
+import { BLOOMS } from './openings';
 import { Lineside, Station } from './station';
 import { thick } from './sunShadow';
-import { Sweep } from './sweep';
-import { MOUND_FROM_M, MOUND_M, type Terrain } from './terrain';
+import { Sweep, type Line } from './sweep';
+import type { Terrain } from './terrain';
 import { Train } from './train';
 import { TrainRun } from './trainRun';
 
-/** the line is built in lengths of about this (m), so the graphics card can skip those out of view */
 /** the track is left out from as far off as a thing this big would be (m) */
 const TRACK_M = 1.5;
+/** the line is built in lengths of about this (m), so the graphics card can skip those out of view */
 const PIECE_M = 400;
+/** the bed goes on past each end of the track, under the flowers behind the buffers, and is rounded off there (m) */
+const END_M = 4.6;
 /** half the iron bridge's length: enough to clear the road, which it crosses at a slant (m) */
 const SPAN_M = 18;
 /** from pier to pier of a viaduct, and how thick a pier is (m) */
@@ -37,15 +40,27 @@ const IRON = '#3f6f66';
 const BALLAST = '#948b7e';
 const SLEEPER = '#5a4738';
 const STEEL = '#c3c7cd';
-const SOOT = '#0c0a0d';
+const IRON_DARK = '#3a3d42';
+const LEAFY = ['#4f8a42', '#5b9649', '#467d3b'];
 /** its own material colors it */
 const TURF = '#ffffff';
+/** the bed's own shape: how far out, and how high over the rails (m). Ballast, then a grassy bank to well under the ground. */
+const [TOP, EDGE, FOOT]: [number, number][] = [[2.1, -0.2], [3.4, -0.75], [9, -3.4]];
+
+/** the line, going straight on past its ends */
+const onward = (rail: Rail): Line => ({
+  at: (s) => {
+    const p = rail.at(s);
+    const past = Math.min(0, s) + Math.max(0, s - rail.lengthM);
+    return { ...p, x: p.x + p.dx * past, z: p.z + p.dz * past };
+  },
+});
 
 export interface RailwayOpts {
   route: Route;
   terrain: Terrain;
   rail: Rail;
-  /** what its banks and the tunnels' mounds are covered with (groundCover.ts) */
+  /** what its banks are covered with (groundCover.ts) */
   turf: THREE.Material;
   /** tells a piece of it what that needs to know */
   dress: (g: THREE.BufferGeometry) => void;
@@ -68,8 +83,8 @@ export class Railway {
     this.train = new Train(o.rail, o.dusk, o.low);
     this.buildTrack();
     for (const [i, c] of o.rail.crossings.entries()) this.buildViaduct(o.terrain.viaducts[i], c.s);
-    this.buildMouth(o.rail.mouths[0], -1);
-    this.buildMouth(o.rail.mouths[1], 1);
+    this.buildBuffers(0, -1);
+    this.buildBuffers(o.rail.lengthM, 1);
     this.stations = o.rail.stations.map((at) => new Station({ ...o, at }));
     this.lineside = new Lineside(o);
     this.group.add(moves(this.train.group), ...this.stations.map((x) => x.group), this.lineside.group);
@@ -90,21 +105,24 @@ export class Railway {
 
   private buildTrack() {
     const { rail, terrain } = this.o;
-    const [a, b] = rail.mouths;
-    const n = Math.round((b - a) / PIECE_M);
+    const line = onward(rail);
+    const n = Math.round(rail.lengthM / PIECE_M);
     for (let i = 0; i < n; i++) {
-      const [from, to] = [a + ((b - a) * i) / n, a + ((b - a) * (i + 1)) / n];
-      const [t, turf] = [new Sweep(rail), new Sweep(rail)];
+      const [from, to] = [(rail.lengthM * i) / n, (rail.lengthM * (i + 1)) / n];
+      const [t, turf] = [new Sweep(line), new Sweep(line)];
       // the bed: ballast over a grassy bank, except on the viaducts, which have a deck of their own
-      let s = from;
+      const [first, last] = [i ? from : -END_M, i < n - 1 ? to : to + END_M];
+      let s = first;
       for (const [v0, v1] of [...terrain.viaducts, [Infinity, Infinity]]) {
-        const end = Math.min(to, Math.max(from, v0));
+        const end = Math.min(last, Math.max(first, v0));
         if (end > s) {
-          t.carry(s, end, [[-3.4, -0.75], [-2.1, -0.2], [2.1, -0.2], [3.4, -0.75]], [BALLAST]);
-          for (const g of [-1, 1]) turf.carry(s, end, [[g * 9, -3.4], [g * 3.4, -0.75]], [TURF]);
+          t.carry(s, end, [[-EDGE[0], EDGE[1]], [-TOP[0], TOP[1]], TOP, EDGE], [BALLAST]);
+          for (const g of [-1, 1]) turf.carry(s, end, [[g * FOOT[0], FOOT[1]], [g * EDGE[0], EDGE[1]]], [TURF]);
         }
-        s = Math.max(s, Math.min(to, v1));
+        s = Math.max(s, Math.min(last, v1));
       }
+      if (first < 0) this.endBed(t, turf, first, -1);
+      if (last > rail.lengthM) this.endBed(t, turf, last, 1);
       for (let x = from; x < to; x += 1.4) {
         const y = rail.at(x).y - 0.16;
         t.face(t.point(x, -1.35, y), t.point(x + 0.42, -1.35, y), t.point(x, 1.35, y), t.point(x + 0.42, 1.35, y), SLEEPER);
@@ -112,6 +130,21 @@ export class Railway {
       for (const l of [-0.78, 0.78]) t.carry(from, to, [[l - 0.07, -0.18], [l - 0.07, 0], [l + 0.07, 0], [l + 0.07, -0.18]], [STEEL]);
       this.add(t, false, this.mat, TRACK_M);
       this.add(turf, false, this.o.turf);
+    }
+  }
+
+  /** The bed's rounded end, at s; `dir` is the way out along the line. */
+  private endBed(t: Sweep, turf: Sweep, s: number, dir: 1 | -1) {
+    const { y } = this.o.rail.at(s);
+    const N = 10;
+    const on = ([out, up]: [number, number], k: number) => {
+      const a = (k / N - 0.5) * Math.PI;
+      return t.point(s + dir * Math.cos(a) * out, Math.sin(a) * out, y + up);
+    };
+    for (let k = 0; k < N; k++) {
+      t.face(t.point(s, 0, y + TOP[1]), t.point(s, 0, y + TOP[1]), on(TOP, k), on(TOP, k + 1), BALLAST);
+      t.face(on(TOP, k), on(TOP, k + 1), on(EDGE, k), on(EDGE, k + 1), BALLAST);
+      turf.face(on(EDGE, k), on(EDGE, k + 1), on(FOOT, k), on(FOOT, k + 1), TURF);
     }
   }
 
@@ -234,58 +267,44 @@ export class Railway {
     this.add(t);
   }
 
-  /** A tunnel's mouth, in a grassy mound that runs back into the hill; `dir` is the way into the hill along the line. */
-  private buildMouth(at: number, dir: 1 | -1) {
-    const { rail } = this.o;
-    const t = new Sweep(rail);
-    const y0 = rail.at(at).y;
-    const p = (into: number, l: number, up: number) => t.point(at + dir * into, l, y0 + up);
-    const [half, side, top] = [3.1, 3.4, 8.2];
-    const N = 12;
-    const arch = (k: number, r = half): [number, number] => [-Math.cos((k / N) * Math.PI) * r, side + Math.sin((k / N) * Math.PI) * r];
-    /** a course of stone along the top of the front */
-    const coping = (l0: number, l1: number, up: number) => {
-      t.beam(p(-0.05, l0, up), p(-0.05, l1, up), 0.7, STONE);
-    };
-    // the front, stepping down either side
-    for (let k = 0; k < N; k++) {
-      const [[l0, u0], [l1, u1]] = [arch(k), arch(k + 1)];
-      t.face(p(0, l0, u0), p(0, l1, u1), p(0, l0, top), p(0, l1, top), BRICK);
-      const [[m0, v0], [m1, v1]] = [arch(k, half + 0.7), arch(k + 1, half + 0.7)];
-      t.face(p(-0.12, l0, u0), p(-0.12, l1, u1), p(-0.12, m0, v0), p(-0.12, m1, v1), k % 2 ? STONE : '#bfae8c');
-      // the tunnel behind it, black with soot
-      t.face(p(0, l0, u0), p(0, l1, u1), p(14, l0, u0), p(14, l1, u1), k < 1 || k > N - 2 ? '#2a2224' : SOOT);
-      t.face(p(13, l0, -2), p(13, l1, -2), p(13, l0, u0), p(13, l1, u1), SOOT);
+  /** Where the line ends: a frame of old rails with two buffers on a red beam, a bank of earth behind it, and flowers on that. `dir` is the way out along the line. */
+  private buildBuffers(at: number, dir: 1 | -1) {
+    const p = this.o.rail.at(at);
+    const k = new Kit();
+    // +z looks back along the line, at the train
+    k.push(p.x, p.y, p.z, Math.atan2(-p.dx * dir, -p.dz * dir));
+    for (const x of [-0.78, 0.78]) {
+      k.tube(BOX, IRON_DARK, new THREE.Vector3(x, -0.5, 0.5), new THREE.Vector3(x, 1.15, 0.5), 0.16);
+      k.tube(BOX, IRON_DARK, new THREE.Vector3(x, -0.2, -1.5), new THREE.Vector3(x, 1.1, 0.42), 0.15);
+      k.tube(BOX, IRON_DARK, new THREE.Vector3(x, -0.12, 1.9), new THREE.Vector3(x, 0.95, 0.6), 0.13);
+      k.add(CYL12, IRON_DARK, { x: x * 1.08, y: 1.1, z: 0.72, rx: Math.PI / 2, sx: 0.2, sy: 0.3, sz: 0.2 });
+      k.add(CYL12, IRON_DARK, { x: x * 1.08, y: 1.1, z: 1.02, rx: Math.PI / 2, sx: 0.46, sy: 0.07, sz: 0.46 });
     }
-    for (const g of [-1, 1]) {
-      t.face(p(0, g * half, -2), p(14, g * half, -2), p(0, g * half, side), p(14, g * half, side), '#2a2224');
-      const steps: [number, number, number][] = [[half, 7.2, top], [7.2, 10.6, 6.9], [10.6, 14.6, 4.7], [14.6, 19, 2.5]];
-      for (const [l0, l1, up] of steps) {
-        t.face(p(0, g * l0, -3), p(0, g * l1, -3), p(0, g * l0, up), p(0, g * l1, up), BRICK);
-        coping(g * l0, g * l1, up);
-      }
+    k.add(BOX, '#c8382c', { y: 0.92, z: 0.58, sx: 2.5, sy: 0.36, sz: 0.24 });
+    for (const x of [-0.85, 0, 0.85]) k.add(SLAB, '#f6f1e4', { x, y: 0.95, z: 0.71, sx: 0.36, sy: 0.3, sz: 0.02 });
+    // sleepers round the bank of earth
+    for (const x of [-1.7, 1.7]) k.add(BOX, SLEEPER, { x, y: -0.9, z: -2.6, sx: 0.24, sy: 1.5, sz: 3.2 });
+    for (const z of [-4.2, -1]) k.add(BOX, SLEEPER, { y: -0.9, z, sx: 3.6, sy: 1.5, sz: 0.24 });
+    k.add(BOX, '#6a4d38', { y: -0.9, z: -2.6, sx: 3.2, sy: 1.42, sz: 3 });
+    const rand = rng(at + 5);
+    for (let i = 0; i < 16; i++) {
+      const [x, z, r] = [(rand() - 0.5) * 2.7, -2.6 + (rand() - 0.5) * 2.6, 0.45 + rand() * 0.3];
+      k.add(BLOB, pick(rand, LEAFY), { x, y: 0.55, z, sx: r, sy: r * 0.8, sz: r });
+      for (let j = 0; j < 3; j++) k.add(BLOB, pick(rand, BLOOMS), { x: x + (rand() - 0.5) * r, y: 0.62 + r * 0.42, z: z + (rand() - 0.5) * r, sx: 0.16, sy: 0.13, sz: 0.16 });
     }
-    coping(-half, half, top);
-    // the mound: over the tunnel, sloping down both sides, and back until the hill takes over
-    const outline: [number, number][] = [[-26, -3], [-18, 0.6], [-13, 3], [-9, 5.6], [-5.5, top - 0.3], [5.5, top - 0.3], [9, 5.6], [13, 3], [18, 0.6], [26, -3]];
-    const turf = new Sweep(rail);
-    const deep = [0.5, MOUND_FROM_M * 0.75, MOUND_FROM_M * 1.5 + 6];
-    for (let i = 0; i < 2; i++)
-      for (let k = 0; k + 1 < outline.length; k++) {
-        const up = (j: number) => (j === 2 ? MOUND_M - top - 2 : 0);
-        const [[l0, u0], [l1, u1]] = [outline[k], outline[k + 1]];
-        turf.face(p(deep[i], l0, u0 + up(i)), p(deep[i], l1, u1 + up(i)), p(deep[i + 1], l0, u0 + up(i + 1)), p(deep[i + 1], l1, u1 + up(i + 1)), TURF);
-      }
-    this.add(t);
-    this.add(turf, true, this.o.turf);
+    k.pop();
+    const m = k.build(this.mat)!;
+    m.traverse((x) => {
+      x.castShadow = x.receiveShadow = !this.o.low;
+    });
+    this.group.add(m);
   }
 
-  /** Move the train on, for a rider at d (any lap) doing `v` m/s. */
+  /** Move the train on, for a rider at d doing `v` m/s. */
   update(dt: number, d: number, v: number) {
     const at = this.run.step(dt, d, v);
     this.train.place(dt, at);
-    const [a, b] = this.o.rail.mouths;
-    trainNow.s = at && at.s > a && at.s < b ? at.s : null;
+    trainNow.s = at && at.s;
     this.time += dt;
     const p = routeAt(this.o.route, d);
     for (const x of this.stations) x.update(this.time, p.x, p.z);

@@ -63,9 +63,6 @@ const RAIL_FLAT_M = 18;
 const RAIL_EASE_M = 42;
 /** a railway stands on arches where it's this far above the ground, either side of a bridge over the road (m) */
 const ARCHES_FROM_M = 3.4;
-/** a tunnel's mound: how high over the rails, and how far behind the mouth the ground reaches it (m) */
-export const MOUND_M = 9;
-export const MOUND_FROM_M = 26;
 
 /** a river's bank slopes up from the bed this steeply (m per m), to just above the water, then eases up into the ground around */
 const BANK_SLOPE = 0.3;
@@ -512,34 +509,21 @@ export class Terrain {
     return h;
   }
 
-  /**
-   * Beside a railway or a river the hills begin there, not at the road, so it needn't cut deep into them: how much less than
-   * `dist` from the road to count. None at the tunnels, which need a hill to go into.
-   */
+  /** Beside a railway or a river the hills begin there, not at the road, so it needn't cut deep into them: how much less than `dist` from the road to count. */
   private corridor(x: number, z: number, dist: number) {
     const water = this.river?.water(x, z);
     if (water) return Math.max(0, dist - Math.max(0, water.edge)) * (1 - smooth((water.edge - 60) / 220));
     const near = this.rail?.nearest(x, z);
-    if (!near || near.dist >= dist) return 0;
-    const [a, b] = this.rail!.mouths;
-    const open = Math.min(near.s - a, b - near.s);
-    return (dist - near.dist) * (1 - smooth((near.dist - 60) / 220)) * smooth(open / 160);
+    return near && near.dist < dist ? (dist - near.dist) * (1 - smooth((near.dist - 60) / 220)) : 0;
   }
 
-  /** The ground along the railway: cut away or banked up to carry it, and heaped over its tunnels. */
+  /** The ground along the railway: cut away or banked up to carry it. */
   private railGround(rail: Rail, x: number, z: number, h: number): number {
     const near = rail.nearest(x, z);
     if (!near) return h;
     const { dist, s, y } = near;
-    const into = Math.max(rail.mouths[0] - s, s - rail.mouths[1]);
     const ease = 1 - smooth((dist - RAIL_FLAT_M) / (RAIL_EASE_M - RAIL_FLAT_M));
     const bed = y - RAIL_BED_M;
-    if (into > 0) {
-      // from the level bed at the mouth up on to the hill, under the mound railway.ts builds there
-      const hill = Math.max(h, h + (y + MOUND_M - h) * ease);
-      const cut = h + (bed - h) * ease;
-      return cut + (hill - cut) * smooth((into - MOUND_FROM_M / 2) / MOUND_FROM_M);
-    }
     // left alone under the arches
     if (h < bed && this.viaducts.some(([a, b]) => s > a && s < b)) return h;
     const road = this.nearest(x, z);
