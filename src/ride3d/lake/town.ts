@@ -20,6 +20,7 @@ import type { Person } from '../folk';
 import { CROSSWALK_M, crosswalksOf } from './crosswalks';
 import { hillHouse, house, Houses, TOWN_WALLS } from './houses';
 import { HARBOR, PROMENADE } from './land';
+import { LAMP_EVERY_M, LAMP_OUT_M, STREET_LAMPS } from './streetLamps';
 import { streetLamp } from '../camp';
 import type { Stage } from '../stage';
 
@@ -136,14 +137,10 @@ export function buildTown(stage: Stage) {
 
   const [solid, lit] = [new Kit(), new Kit()];
   const lamp = (x: number, z: number) => streetLamp(solid, dusk ? lit : solid, x, y - PAVING_M, z, dusk);
-  for (let x = 1580; x < 2180; x += 26) {
-    for (const z of [-564.6, -555.4]) lamp(x, z);
-    if (x > 1720) streetTree(solid, rand, x + 13, y - PAVING_M, -541);
-  }
-  for (let z = -480; z < -90; z += 26) {
-    for (const x of [2195.4, 2204.6]) lamp(x, z);
-    streetTree(solid, rand, 2181, y - PAVING_M, z + 13);
-  }
+  for (const { x, z } of STREET_LAMPS) lamp(x, z);
+  // and trees by the water, halfway between them
+  for (let x = 1749; x < 2200; x += LAMP_EVERY_M) streetTree(solid, rand, x, y - PAVING_M, -541);
+  for (let z = -467; z < -90; z += LAMP_EVERY_M) streetTree(solid, rand, 2181, y - PAVING_M, z);
   if (tee) hillStreet(stage, tee, lamp, (x, z) => streetTree(solid, rand, x, y - PAVING_M, z));
   const hall = new Houses();
   church(hall, y, dusk);
@@ -196,9 +193,10 @@ function hillStreet(stage: Stage, { side, corners, own, street }: Tee, lamp: (x:
   sweep.follow({ at: (d) => routeAt(side, d) });
   for (const g of [-1, 1]) for (let d = own; routeAt(side, d + 2).x < x1; d += 2) curbstones(sweep, g, d, d + 2);
   stage.put(sweep.build(stage.solid), { casts: false });
-  for (let x = x0 + 8; x < x1 - 4; x += 26) {
+  // the lamps take turns here too
+  for (let x = x0 + 8, g = 1; x < x1 - 4; x += LAMP_EVERY_M, g = -g) {
     const [{ z }, { z: far }] = [x, x + 13].map((at) => street(at - SQUARE.x0));
-    for (const g of [-1, 1]) lamp(x, z + g * 4.7);
+    lamp(x, z + g * LAMP_OUT_M);
     tree(x + 13, far + (Math.round(x / 26) % 2 ? 7 : -7));
   }
   const at = (x: number, z: number, dx: number): Person => ({ x, y: y - PAVING_M, z, ry: 0, to: { x: x + dx, y: y - PAVING_M, z }, speed: 1 + rand() * 0.5 });

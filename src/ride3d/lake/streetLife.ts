@@ -13,6 +13,7 @@ import { gatesFor } from '../signs';
 import type { Stage } from '../stage';
 import { CROSSING_M, onTee, teeOn, type Tee } from '../tee';
 import { onCrosswalk } from './crosswalks';
+import { STREET_LAMPS } from './streetLamps';
 
 /** A straight length of street. How far out the walls are on its left, and on either side where people walk and where they stand about (m). */
 interface Street {
@@ -40,8 +41,8 @@ const EVERY_M = 7;
 const SOMEBODY = 0.72;
 /** and somebody out for a walk for so much of the street, on either side (m) */
 const WALKER_M = 13;
-/** lamps stand at the curb this far apart (town.ts), and nobody within this of one, nor of a gate's posts (m) */
-const LAMPS = { harbor: 1580, promenade: -480, every: 26, clear: 0.75 };
+/** nobody stands within this of a lamp, nor of a gate's posts (m) */
+const LAMP_CLEAR_M = 0.8;
 const GATE_CLEAR_M = 2;
 /** nobody stands or walks this near the mouth of a street that leaves this one (m), nor looks into a window this near it, for there are none; and a walk cut short by one is at least this long (m) */
 const MOUTH_CLEAR_M = 1.1;
@@ -73,11 +74,9 @@ export function peopleAlong(stage: Pick<Stage, 'side' | 'o'>, { from, to, walls,
     const { x, z } = stage.side(d, l);
     return { x, y: lake.townY - 0.06 + 0.05, z };
   };
-  const byLamp = (d: number) => {
-    const { x, z } = stage.side(d, 0);
-    const past = Math.abs(z + 560) < 1 ? x - LAMPS.harbor : Math.abs(x - 2200) < 1 && z >= LAMPS.promenade - 1 ? z - LAMPS.promenade : NaN;
-    const off = ((past % LAMPS.every) + LAMPS.every) % LAMPS.every;
-    return Math.min(off, LAMPS.every - off) < LAMPS.clear;
+  const byLamp = (d: number, l: number) => {
+    const { x, z } = stage.side(d, l);
+    return STREET_LAMPS.some((lamp) => Math.hypot(lamp.x - x, lamp.z - z) < LAMP_CLEAR_M);
   };
   /** clear of a street that leaves this one, as that to the hills does in the world */
   const clear = (d: number, l: number, off = MOUTH_CLEAR_M) => {
@@ -96,7 +95,7 @@ export function peopleAlong(stage: Pick<Stage, 'side' | 'o'>, { from, to, walls,
   };
   const stands = (d: number, l: number, p: Partial<Person> & { ry: number }, off?: number) => {
     if (onCrosswalk(route, d, 1) || !clear(d, l, off)) return;
-    if (Math.abs(l) < 6 && (byLamp(d) || gates.some((g) => Math.abs(lapPos(route, d - g.d + 50) - 50) < GATE_CLEAR_M))) return;
+    if (Math.abs(l) < 6 && (byLamp(d, l) || gates.some((g) => Math.abs(lapPos(route, d - g.d + 50) - 50) < GATE_CLEAR_M))) return;
     people.push({ ...spot(d, l), ...p });
   };
   const size = () => (rand() < 0.2 ? CHILD + rand() * 0.1 : 0.94 + rand() * 0.12);
