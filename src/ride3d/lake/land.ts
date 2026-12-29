@@ -240,6 +240,13 @@ export class LakeLand {
     return this.tarn ? mix(wind, TARN.along, smooth((up - 330) / 420)) : wind;
   }
 
+  /** and that spot in the world */
+  upstreamAt(up: number) {
+    const { x, z, dx, dz } = this.falls;
+    const along = this.riverBend(up);
+    return { x: x + dx * along + dz * up, z: z + dz * along - dx * up };
+  }
+
   riverHeight(up: number) {
     return this.riverY + Math.min(Math.max(0, up), this.levelFrom) * RIVER_SLOPE;
   }

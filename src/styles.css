@@ -675,7 +675,7 @@ input[type='range'] { padding: 0; }
 
 /* minimap (bottom right) */
 .rv-map { position: absolute; right: 16px; bottom: 16px; border-radius: 50%; padding: 8px; }
-.rv-minimap { display: block; }
+.rv-minimap { display: block; overflow: visible; }
 
 /* control rail (right) and corner menu (top right) */
 .rv-rail { position: absolute; right: 16px; top: 50%; transform: translateY(-60%); display: flex; flex-direction: column; align-items: center; gap: 10px; }

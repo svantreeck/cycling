@@ -53,14 +53,18 @@ export class SidePath {
   /** the last answer of nearest(): the ground asks about the same spot several times over */
   private last: { x: number; z: number; near: ReturnType<SidePath['nearest']> } = { x: NaN, z: NaN, near: null };
 
-  constructor(route: Route, shape: PathShape) {
+  constructor(
+    /** the road it's laid out beside */
+    readonly route: Route,
+    shape: PathShape,
+  ) {
     // trace it finely by distance along the road, then lay the points out evenly
-    const fine: { x: number; y: number; z: number; d: number; s: number }[] = [];
+    const fine: { x: number; z: number; d: number; s: number }[] = [];
     let s = 0;
     for (let d = shape.fromD; d <= shape.toD; d += 1) {
       const p = routeAt(route, d);
       const l = shape.lateral(d);
-      const q = { x: p.x - p.dz * l, z: p.z + p.dx * l, y: shape.height(d), d, s: 0 };
+      const q = { x: p.x - p.dz * l, z: p.z + p.dx * l, d, s: 0 };
       const last = fine[fine.length - 1];
       if (last) s += Math.hypot(q.x - last.x, q.z - last.z);
       q.s = s;
@@ -76,8 +80,9 @@ export class SidePath {
       const [x, z] = [a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t];
       this.xs.push(x);
       this.zs.push(z);
-      this.ys.push(a.y + (b.y - a.y) * t);
-      this.ds.push(a.d + (b.d - a.d) * t);
+      const d = a.d + (b.d - a.d) * t;
+      this.ys.push(shape.height(d));
+      this.ds.push(d);
       if (i % COARSE && i !== n) continue;
       const key = this.key(Math.floor(x / CELL), Math.floor(z / CELL));
       const list = this.hash.get(key);
