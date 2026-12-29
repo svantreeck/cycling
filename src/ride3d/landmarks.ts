@@ -2,12 +2,12 @@
  * Points of interest along a route: farms, windmills, villages, ponds, wind turbines, castles, a snowmobile shop,
  * standing stones, fire lookouts, cabins, fields of sheep, cows, horses, flowers, fruit trees and vines, deer, cafés,
  * chapels, a ruined abbey, observatories, campsites and sawmills (placed by landmarkPlan.ts), plus things that follow the
- * road (poplar avenues, lanterns up the climbs, crowds and bunting at the start line and summits) and things in the sky
- * (hot-air balloons, birds).
+ * road (poplar avenues, lanterns up the climbs, crowds and bunting at the start line and summits) and hot-air balloons
+ * in the sky.
  *
  * Everything is built from primitives at load time, like the rest of the world. Each landmark's static parts are
  * merged into one mesh (and its lit windows into a second), so a whole village is two draw calls; things that move
- * (sails, rotors, balloons, birds, smoke, crowds) are kept apart and animated in update().
+ * (sails, rotors, balloons, smoke, crowds) are kept apart and animated in update().
  */
 import * as THREE from 'three/webgpu';
 import { onPath, type Door, type DoorPath, type Paving } from './pathPlan';
@@ -185,7 +185,6 @@ export class Landmarks {
   private balloons: { obj: THREE.Object3D; base: THREE.Vector3; phase: number; burner: THREE.Object3D }[] = [];
   private emitters: THREE.Vector3[] = [];
   private smoke?: THREE.InstancedMesh;
-  private birds?: { left: THREE.InstancedMesh; right: THREE.InstancedMesh; flocks: { c: THREE.Vector3; r: number; speed: number; n: number }[] };
   /** the crowd in each place, and where along the road it is */
   private crowds: { d: number; weebles: Weebles; flags?: THREE.InstancedMesh; people: Fan[]; cheering: boolean }[] = [];
   /** those who live, work or call at each landmark */
@@ -254,7 +253,6 @@ export class Landmarks {
     yield;
     this.buildBalloons();
     if (!o.low) {
-      this.buildBirds();
       this.buildSmoke();
     }
   }
@@ -1572,33 +1570,6 @@ export class Landmarks {
     });
   }
 
-  private buildBirds() {
-    const r = this.o.route;
-    const rand = rng(555);
-    const n = sceneryOf(r).flocks;
-    const flocks: NonNullable<Landmarks['birds']>['flocks'] = [];
-    let total = 0;
-    for (let i = 0; i < n; i++) {
-      const d = ((i + 0.3 + rand() * 0.4) / n) * r.lengthM;
-      const p = routeAt(r, d);
-      const l = (rand() < 0.5 ? -1 : 1) * (30 + rand() * 120);
-      const x = p.x - p.dz * l;
-      const z = p.z + p.dx * l;
-      const count = 6 + Math.floor(rand() * 5);
-      flocks.push({ c: new THREE.Vector3(x, this.o.terrain.heightAt(x, z) + 28 + rand() * 25, z), r: 25 + rand() * 25, speed: 0.18 + rand() * 0.1, n: count });
-      total += count;
-    }
-    const wing = new THREE.BufferGeometry();
-    wing.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0.35, 1.0, 0, -0.15, 0, 0, -0.3], 3));
-    wing.computeVertexNormals();
-    const mat = new THREE.MeshBasicMaterial({ color: this.o.dusk ? '#2a2233' : '#3a3a44', side: THREE.DoubleSide });
-    const left = new THREE.InstancedMesh(wing, mat, total);
-    const right = new THREE.InstancedMesh(wing, mat, total);
-    left.frustumCulled = right.frustumCulled = false;
-    this.birds = { left, right, flocks };
-    this.group.add(moves(left), moves(right));
-  }
-
   private buildSmoke() {
     if (!this.emitters.length) return;
     const n = this.emitters.length * PUFFS;
@@ -1626,30 +1597,6 @@ export class Landmarks {
       b.obj.rotation.y = t * 0.6;
       // the burner fires now and then
       b.burner.visible = Math.sin(time * 0.9 + b.phase * 3) > 0.6;
-    }
-
-    if (this.birds) {
-      const { left, right, flocks } = this.birds;
-      const d = this.dummy;
-      d.rotation.order = 'YZX';
-      let i = 0;
-      flocks.forEach((f, fi) => {
-        for (let j = 0; j < f.n; j++, i++) {
-          const a = time * f.speed + j * 0.16 + fi;
-          const rr = f.r + (j % 3) * 3;
-          d.position.set(f.c.x + Math.cos(a) * rr, f.c.y + Math.sin(time * 0.7 + j) * 1.5 + (j % 2) * 2, f.c.z + Math.sin(a) * rr);
-          const flap = Math.sin(time * 9 + j * 1.3) * 0.6;
-          d.scale.set(1.3, 1.3, 1.3);
-          d.rotation.set(0, -a, flap);
-          d.updateMatrix();
-          right.setMatrixAt(i, d.matrix);
-          d.scale.x = -1.3;
-          d.rotation.z = -flap;
-          d.updateMatrix();
-          left.setMatrixAt(i, d.matrix);
-        }
-      });
-      left.instanceMatrix.needsUpdate = right.instanceMatrix.needsUpdate = true;
     }
 
     if (this.smoke) {

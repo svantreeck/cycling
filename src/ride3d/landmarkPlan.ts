@@ -111,7 +111,6 @@ export interface RouteScenery {
   signs?: number[];
   /** hot-air balloons: where along the loop, how far to the right (−: left), and how high over the road there (m) */
   balloons: { d: number; l: number; up: number }[];
-  flocks: number;
   /** stretches with sights of their own, where there's no need for a landmark */
   sights?: [number, number][];
 }
@@ -181,7 +180,6 @@ export const SCENERY: Record<LandId, RouteScenery> = {
     ],
     lanterns: false,
     balloons: [{ d: 4300, l: -260, up: 170 }, { d: 9300, l: -260, up: 185 }],
-    flocks: 3,
   },
   // a glacier's leavings: ponds in the hollows where its ice melted, and boulders it carried here from far off. Farms and
   // sheep, standing stones, a ruined castle and abbeys, wind turbines on the ridges, a chapel on Chapel Bank, and an
@@ -252,7 +250,6 @@ export const SCENERY: Record<LandId, RouteScenery> = {
     ],
     lanterns: false,
     balloons: [{ d: 2500, l: -260, up: 180 }, { d: 8500, l: 260, up: 170 }],
-    flocks: 3,
     // the town and its station, the one halfway, and the beach
     sights: [[0, 330], [4610, 4770], [HILLS_M - 300, HILLS_M]],
   },
@@ -322,7 +319,6 @@ export const SCENERY: Record<LandId, RouteScenery> = {
     signs: [...BENDS, ...KM_BOARDS.map((b) => b.d)],
     // down in the valley only, out of sight from the snow
     balloons: [{ d: 2000, l: -260, up: 170 }, { d: 16_300, l: -260, up: 185 }],
-    flocks: 4,
     // the lower switchbacks; the gorge; the upper ones, and on over the snow and through the village
     sights: [
       [3800, 5400],
@@ -359,7 +355,6 @@ export const SCENERY: Record<LandId, RouteScenery> = {
     avenues: [[1150, 1350]],
     lanterns: false,
     balloons: [{ d: 4300, l: -260, up: 185 }, { d: 9500, l: 260, up: 185 }],
-    flocks: 3,
     // the zigzag, the clifftop and the falls; the beach; and the town, on past the start line
     sights: [
       [LAKE_AT.foot, LAKE_AT.falls + 120],
@@ -380,7 +375,6 @@ export const SCENERY: Record<LandId, RouteScenery> = {
     avenues: [],
     lanterns: false,
     balloons: [],
-    flocks: 3,
     sights: [[0, LAND_DEFS.jade.lengthM]],
   },
 };
@@ -427,7 +421,7 @@ const TERRACE_FROM_ROAD_M = [-1, 0.4];
 const TERRACE_ROUND_M = 6;
 const BUILT: LandmarkKind[] = ['farm', 'windmill', 'village', 'castle', 'snowmobiles', 'lookout', 'cabins', 'cafe', 'chapel', 'abbey', 'observatory', 'campsite', 'sawmill', 'stones'];
 /** nothing of its own: the short roads between the world's lands */
-const BARE: RouteScenery = { points: [], avenues: [], lanterns: false, balloons: [], flocks: 1 };
+const BARE: RouteScenery = { points: [], avenues: [], lanterns: false, balloons: [] };
 /** What stands along a route. */
 export const sceneryOf = (route: Route): RouteScenery => (route.link ? BARE : SCENERY[route.land]);
 

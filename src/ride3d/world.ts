@@ -15,7 +15,9 @@ import { Beacons } from './beacons';
 import { shareCard, takeBack } from './card';
 import { shotFor } from './chase';
 import { Effects, lively, small, tagSmall } from './effects';
+import { Birds } from './birds';
 import { Crowd, type Seer } from './crowd';
+import { flocksBy } from './flocks';
 import { Flurries, snowClouds } from './flurries';
 import type { Placed } from './landmarkPlan';
 import { landsOf, Looks, whereOn, type Along } from './lands';
@@ -175,6 +177,7 @@ export class World {
   private tags = { on: false };
   private wind = new Wind();
   private flurries?: Flurries;
+  private birds!: Birds;
   /** those that light things up, after dark */
   private lamps?: Lamps;
   private reflections?: Reflections;
@@ -368,6 +371,10 @@ export class World {
     this.show(this.beacons.group);
     this.crowd.build(!low);
     this.show(this.crowd.group);
+    this.birds = new Birds(
+      along.flatMap((a) => flocksBy({ route: a.route, terrain: a.terrain, plan: [...a.plan, ...along.filter((o) => o !== a).flatMap((o) => o.plan)], ground: (x, z) => gridHeightAt(grid, x, z), low }, a.plan)),
+    );
+    this.show(this.birds.group);
     yield;
     progress(0.9, 'Getting the light right');
 
@@ -392,8 +399,8 @@ export class World {
     }
 
     this.reflections?.find(this.scene);
-    this.unreflected = [...this.places.flatMap(({ place }) => place.tiny), this.paint.mesh, this.marker, this.flurries?.mesh];
-    this.scenery.take(this.scene, [this.rider.group, this.ghost.group, this.pacer.group, this.crowd.group, this.sky.mesh, this.paint.mesh, this.marker, this.flurries?.mesh, this.forest.group, this.beacons.group, ...this.places.flatMap(({ place }) => place.living)], this.unreflected, { first: !low, mirrored: !!this.reflections?.mirrored });
+    this.unreflected = [...this.places.flatMap(({ place }) => place.tiny), this.paint.mesh, this.marker, this.flurries?.mesh, this.birds.group];
+    this.scenery.take(this.scene, [this.rider.group, this.ghost.group, this.pacer.group, this.crowd.group, this.birds.group, this.sky.mesh, this.paint.mesh, this.marker, this.flurries?.mesh, this.forest.group, this.beacons.group, ...this.places.flatMap(({ place }) => place.living)], this.unreflected, { first: !low, mirrored: !!this.reflections?.mirrored });
     for (const { place } of this.places) place.settle();
     // three.js asks this before it draws from any camera
     this.scene.onBeforeRender = (_r, _s, camera) => this.scenery.seenBy(camera, this.seer(camera));
@@ -630,6 +637,7 @@ export class World {
     const pacing = this.pacerUpdate(dt, s);
     this.wind.update(this.time, this.camera.position);
     this.lamps?.update(riderPos, this.up.set(0, 1, 0).applyQuaternion(this.rider.group.quaternion));
+    this.birds.update(dt, this.time, riderPos, s.v, this.camera);
     this.flurries?.update(dt, this.time, this.camera, this.changing?.shares[MOUNTAIN] ?? 1, pixel);
     const smallest = (px: number) => ({ least: px * LEAVE_OUT_PX[this.detail.quality], lit: pixel * LEAVE_OUT_PX[this.detail.quality] });
     // what's recorded holds on to the picture the water had

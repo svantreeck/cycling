@@ -26,6 +26,10 @@ const POLE_M = 46;
 const POLE_OFF = 6.4;
 const POLE_BEHIND = 17;
 const POLE_H = 6.8;
+/** its wires: how far to the side of its middle, and how far below its top; how far they hang down halfway to the next, and how thick they are (m) */
+const WIRES = [[-0.98, 0.22], [0.98, 0.22], [-0.79, 0.82], [0.79, 0.82]];
+const SAG_M = 0.75;
+const WIRE_M = 0.035;
 /** they're drawn in lots of this many, so the graphics card can skip those out of view */
 const LOT = 9;
 
@@ -59,6 +63,32 @@ export function polesFor(rail: Rail, viaducts: [number, number][]) {
     poles.push({ s, l: side * (POLE_OFF + (POLE_BEHIND - POLE_OFF) * behind) });
   }
   return poles;
+}
+
+/** A telegraph pole: where it stands, how high the ground is there and its top, and which way its crossbars face. */
+export interface Pole {
+  s: number;
+  l: number;
+  x: number;
+  z: number;
+  ground: number;
+  top: number;
+  ry: number;
+}
+export const polesOn = (rail: Rail, terrain: Terrain): Pole[] =>
+  polesFor(rail, terrain.viaducts).map(({ s, l }) => {
+    const p = rail.at(s);
+    const [x, z] = [p.x - p.dz * l, p.z + p.dx * l];
+    const ground = terrain.heightAt(x, z);
+    return { s, l, x, z, ground, top: Math.max(p.y - 0.6, ground) + POLE_H, ry: Math.atan2(p.dx, p.dz) };
+  });
+/** The wires from a pole to the next, those on top first: points a straight piece apart, hanging down between the two. None if one's missing between them, or they're on different sides of the line. */
+export function wiresTo(p: Pole, next: Pole): THREE.Vector3[][] | undefined {
+  if (next.s - p.s > POLE_M * 1.5 || Math.sign(next.l) !== Math.sign(p.l)) return undefined;
+  return WIRES.map(([e, down]) => {
+    const [a, b] = [p, next].map((o) => new THREE.Vector3(e, 0, 0.17).applyAxisAngle(THREE.Object3D.DEFAULT_UP, o.ry).add(new THREE.Vector3(o.x, o.top - down, o.z)));
+    return Array.from({ length: 6 }, (_, j) => a.clone().lerp(b, j / 5).add(new THREE.Vector3(0, -SAG_M * 4 * (j / 5) * (1 - j / 5), 0)));
+  });
 }
 
 /** Where the signals are along the line, and how far right of it: one either side of each station, and one before each bridge. */
@@ -444,12 +474,7 @@ export class Lineside {
 
   private buildPoles() {
     const { rail, terrain, low } = this.o;
-    const poles = polesFor(rail, terrain.viaducts).map(({ s, l }) => {
-      const p = rail.at(s);
-      const [x, z] = [p.x - p.dz * l, p.z + p.dx * l];
-      const ground = terrain.heightAt(x, z);
-      return { s, l, x, z, ground, top: Math.max(p.y - 0.6, ground) + POLE_H, ry: Math.atan2(p.dx, p.dz) };
-    });
+    const poles = polesOn(rail, terrain);
     for (let from = 0; from < poles.length; from += LOT) {
       const k = new Kit();
       poles.slice(from, from + LOT).forEach((p, i) => {
@@ -461,13 +486,7 @@ export class Lineside {
         }
         k.pop();
         const next = poles[from + i + 1];
-        if (!next || low || next.s - p.s > POLE_M * 1.5 || Math.sign(next.l) !== Math.sign(p.l)) return;
-        for (const [e, down] of [[-0.98, 0.22], [0.98, 0.22], [-0.79, 0.82], [0.79, 0.82]]) {
-          const end = (o: typeof p) => new THREE.Vector3(e, 0, 0.17).applyAxisAngle(THREE.Object3D.DEFAULT_UP, o.ry).add(new THREE.Vector3(o.x, o.top - down, o.z));
-          const [a, b] = [end(p), end(next)];
-          const at = (u: number) => a.clone().lerp(b, u).add(new THREE.Vector3(0, -0.75 * 4 * u * (1 - u), 0));
-          for (let j = 0; j < 5; j++) k.tube(LINE, '#4a4d52', at(j / 5), at((j + 1) / 5), 0.035);
-        }
+        for (const wire of (!low && next && wiresTo(p, next)) || []) for (let j = 1; j < wire.length; j++) k.tube(LINE, '#4a4d52', wire[j - 1], wire[j], WIRE_M);
       });
       this.show(k);
     }

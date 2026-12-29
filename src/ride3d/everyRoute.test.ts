@@ -33,8 +33,8 @@ const LOW_M = 0.4;
 function inTheWay(world: World) {
   const found = new Set<string>();
   // those who ride, and what's painted for them, are let off
-  const { rider, ghost, pacer, crowd, sky, paint, marker } = world as unknown as Record<string, { group?: THREE.Object3D; mesh?: THREE.Object3D } & THREE.Object3D>;
-  const allowed = [rider.group, ghost.group, pacer.group, crowd.group, sky.mesh, paint.mesh, marker];
+  const { rider, ghost, pacer, crowd, birds, sky, paint, marker } = world as unknown as Record<string, { group?: THREE.Object3D; mesh?: THREE.Object3D } & THREE.Object3D>;
+  const allowed = [rider.group, ghost.group, pacer.group, crowd.group, birds.group, sky.mesh, paint.mesh, marker];
   const standing = world.scene.children.filter((o) => !allowed.includes(o));
   overRoads(roadsOf(world), [world.scenery.kept, ...standing], [ROAD_UP_M + PAINT_M.sprint + 0.004, 2.2], ({ route, d, l }, { material }, up) => {
     if (up > LOW_M || l === MIDDLE_M) found.add(`${route.name} at ${Math.round(d / 20) * 20} m, ${up > LOW_M ? 'in the way' : `${(up * 100).toFixed(0)} cm up`}: ${(material as THREE.MeshLambertMaterial).color?.getHexString()}`);
