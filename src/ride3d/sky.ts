@@ -17,6 +17,9 @@ export const skyDir = (az: number, el: number) => new THREE.Vector3(Math.sin(az 
 /** the sun from its middle to its edge (degrees): several times life size, as painters do */
 export const SUN_R = 1.5;
 
+/** clouds in front of the sun are lit from behind so far round it (degrees), and let this much of it through, 0…1; it looks that much smaller there, and its edge is blurred (degrees) */
+const VEIL = { deg: 5, letsBy: 0.3, smaller: 0.4, blurs: 0.7 };
+
 type SkyColor = 'skyTop' | 'skyMid' | 'horizon' | 'sun' | 'cloud' | 'cloudShade' | 'banks';
 /** What the sky is painted with, in shaders. */
 export type SkyPaints = Record<SkyColor | 'sunGlow', Val>;
@@ -97,18 +100,22 @@ export class Sky {
       const dir = normalize(varying(positionGeometry)).toVar();
       const off = offSun(dir).toVar();
       const clear = skyAt(dir).toVar();
-      const edge = max(fwidth(off), 0.02).toVar();
-      const sky = mix(clear, sun.mul(1.6).add(0.9), smoothstep(edge.oneMinus().add(SUN_R - 1), edge.add(SUN_R), off).oneMinus()).toVar();
       const p = this.cloudsFrom.mul(vec4(dir, 0)).toVar();
       const uv = p.xy.div(p.w).mul(vec2(0.5, -0.5)).add(0.5);
       const c = this.cloudsAt.sample(uv.sub(vec2(0.5).div(this.cloudsAt.size(0)))).toVar();
+      // a cloud before the sun keeps some of it off
+      const edge = max(fwidth(off), 0.02).add(c.a.mul(VEIL.blurs)).toVar();
+      const round = c.a.mul(-VEIL.smaller).add(1).mul(SUN_R).toVar();
+      const sky = mix(clear, sun.mul(1.6).add(0.9), smoothstep(round.sub(edge), round.add(edge), off).oneMinus()).toVar();
       If(dir.y.greaterThan(0.02).and(c.a.greaterThan(0.002)), () => {
         const color = mix(paints.cloudShade.mul(0.9), paints.cloud, clamp(c.r.div(c.a).sub(0.06).div(0.8), 0, 1)).toVar();
-        // the sun shines through the thin edges near it
-        color.addAssign(sun.mul(exp(off.div(-13))).mul(c.a.oneMinus().mul(0.5).add(0.22)));
+        // the sun shines through the thin edges near it, and lights up what passes right in front of it from behind
+        const behind = exp(off.mul(off).div(-2 * VEIL.deg ** 2)).toVar();
+        color.addAssign(sun.mul(exp(off.div(-13)).mul(c.a.oneMinus().mul(0.5).add(0.22)).add(behind.mul(0.25))));
         // never past white: only the sun glows; and paler the further off
         color.assign(mix(min(color, vec3(0.96)), clear, smoothstep(0.12, 0.95, c.g.div(c.a)).mul(0.75)));
-        sky.assign(mix(sky, color, c.a.mul(smoothstep(0.02, 0.09, dir.y))));
+        // no cloud hides the sun altogether
+        sky.assign(mix(sky, color, c.a.mul(smoothstep(0.02, 0.09, dir.y)).mul(behind.mul(VEIL.letsBy).oneMinus())));
       });
       return vec4(sky, 1);
     })();

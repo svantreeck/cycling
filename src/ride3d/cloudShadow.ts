@@ -18,7 +18,7 @@ const SIZE_PX = 512;
 const SMALLER = 3.6;
 const MORE = 0.07;
 /** where they gather, this much of that is enough for the shadows, or next to no sun would be left on the land */
-const GATHERED = 0.35;
+const GATHERED = 0.32;
 const FASTER = 2.4;
 /** how much of the sun a thick cloud keeps off, 0…1 */
 const DARK = 0.8;

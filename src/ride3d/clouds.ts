@@ -10,7 +10,7 @@ import * as THREE from 'three/webgpu';
 import { rng } from './kit';
 import { drawPass, passMaterial } from './passes';
 import type { Quality } from './quality';
-import { acos, Break, clamp, degrees, distance, dot, exp, float, Fn, If, int, ivec2, Loop, mat3, max, min, normalize, screenCoordinate, screenUV, select, smoothstep, texture, texture3D, uniform, vec2, vec3, vec4, type Val } from './tsl';
+import { Break, clamp, distance, exp, float, Fn, If, int, ivec2, Loop, mat3, max, min, normalize, screenCoordinate, screenUV, select, smoothstep, texture, texture3D, uniform, vec2, vec3, vec4, type Val } from './tsl';
 
 /** how high over the lowest point of the road the clouds' undersides are, and from there to the highest tops (m) */
 export const CLOUD_BASE_M = 700;
@@ -230,9 +230,6 @@ export class Clouds {
       const to = min(from.add(float(THICK_M).div(up)), FAR_M).toVar();
       const [clear, lit, far] = [float(1).toVar(), float(0).toVar(), float(0).toVar()];
       If(dir.y.greaterThanEqual(0.02).and(from.lessThan(to)), () => {
-        // they part round the sun, so it always shows
-        const off = degrees(acos(clamp(dot(dir, sunDir), -1, 1))).toVar();
-        const gap = exp(off.mul(off).div(-90)).mul(0.34).toVar();
         // each pixel of a four by four square starts a little further on, and they're smoothed over just that square afterward
         const at = ivec2(screenCoordinate.xy).bitAnd(ivec2(3)).toVar();
         const x = at.x.bitXor(at.y).toVar();
@@ -241,7 +238,7 @@ export class Clouds {
         const t = from.add(stride.mul(float(order).add(0.5)).div(16)).toVar();
         Loop({ start: int(0), end: steps, type: 'int' }, () => {
           const p = eye.add(dir.mul(t)).toVar();
-          const here = coverAt(p.xz).sub(gap).toVar();
+          const here = coverAt(p.xz).toVar();
           const d = cloudAt(p, here, time, finest).toVar();
           If(d.x.greaterThan(0), () => {
             const round = smoothstep(0.3, 0.78, d.y).toVar();

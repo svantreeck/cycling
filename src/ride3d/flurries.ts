@@ -36,7 +36,7 @@ const LEAST = 0.22;
 const EVERY_SEC = 55;
 
 /** the clouds it falls from cover this much more of the sky, all over the snowy part of the road, and thin out till this many times as far off */
-const MORE_CLOUDS = 0.24;
+const MORE_CLOUDS = 0.26;
 const THIN_OUT = 2.4;
 
 const climbed = ({ minY, maxY }: Pick<Route, 'minY' | 'maxY'>, y: number) => (y - minY) / (maxY - minY);
