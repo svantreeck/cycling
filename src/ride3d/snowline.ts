@@ -34,6 +34,12 @@ function ragged(p: Val, size: number, away?: Val): Val {
   return noise(p.div(size)).mul(0.5).add(noise(p.yx.div(size * 0.31).add(7.3)).mul(0.32)).add(there.mul(0.18)).sub(0.5);
 }
 
+/** Snow at a place, `grit` being the ground's picture there: its ripples are bright on the side the light comes from, and blue on the other. */
+export function snowAt(p: Val, grit: Val): Val {
+  const drift = driftAt(p).toVar();
+  return paint(SNOW).mul(max(0, drift).mul(0.55).add(1).sub(vec3(1.5, 1.15, 0.6).mul(max(0, drift.negate())))).mul(grit.r.mul(0.03).add(0.985));
+}
+
 /**
  * Ground that turns bare, then snowy, between the lowest point of the road and the highest. Where it's steep the rock shows,
  * as snow doesn't lie on crags. Among several lands only the mountain's own does it.
@@ -59,9 +65,7 @@ export function mountainside<M extends THREE.Material>(mat: M, minY: number, max
         const soft = mix(0.004, 0.02, smoothstep(20, 500, away)).toVar();
         // snow lies in the hollows first, with a clean edge, and only thinly on the crags
         const lies = smoothstep(soft.oneMinus().sub(0.2), soft.add(0.8), up.add(wob.mul(0.24)).add(wob2.mul(0.08)).sub(max(0, steep.sub(0.3)).mul(0.3).mul(smoothstep(1.2, 1.8, up).oneMinus())));
-        // the ripples in it are bright on the side the light comes from, and blue on the other
-        const drift = driftAt(at.xz).toVar();
-        const snow = paint(SNOW).mul(max(0, drift).mul(0.55).add(1).sub(vec3(1.5, 1.15, 0.6).mul(max(0, drift.negate())))).mul(grit.r.mul(0.03).add(0.985));
+        const snow = snowAt(at.xz, grit);
         const covered = lies.mul(crag.mul(0.8).mul(smoothstep(1.15, 1.75, up.add(wob.mul(1.6))).oneMinus()).oneMinus()).mul(0.97).toVar();
         lay(snow, covered);
         buryRock(covered);

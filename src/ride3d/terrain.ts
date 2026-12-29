@@ -722,12 +722,12 @@ export class Terrain {
     return Math.max(VERGE_FROM_M, reach);
   }
 
-  /** Height of the verge `l` meters right of the road at d (place.ts), or of the ground where that's higher, or the verge has come down to it. */
-  vergeAt(d: number, l: number) {
+  /** Height of the verge `l` meters right of the road at d (place.ts), or of the ground where that's higher, or the verge has come down to it. `ends` is where it does, if that's known. */
+  vergeAt(d: number, l: number, ends?: VergeEnd) {
     const p = routeAt(this.route, d);
     const from = p.y + VERGE_UP_M;
     if (Math.abs(l) <= ROAD_HALF) return from;
-    const end = this.vergeEnd(d, Math.sign(l));
+    const end = ends ?? this.vergeEnd(d, Math.sign(l));
     const ramp = from + (end.y - from) * Math.min(1, (Math.abs(l) - ROAD_HALF) / (end.l - ROAD_HALF));
     return Math.max(ramp, this.drawnAt(p.x - p.dz * l, p.z + p.dx * l));
   }
