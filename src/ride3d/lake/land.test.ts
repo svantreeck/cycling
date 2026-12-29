@@ -100,6 +100,24 @@ it('has a beach of sand sloping gently to the water, level with the road', () =>
   expect(lake.isSand(side(LAKE_AT.beach + 300, 20).x, side(LAKE_AT.beach + 300, 20).z)).toBe(false);
 });
 
+it('has the edge of the sand run on from one corner of the ground to the next, not to and fro between them', () => {
+  const inside = (along: number, out: number) => {
+    const { x, z } = side(LAKE_AT.beach + along, out);
+    return lake.sand(x, z);
+  };
+  for (const end of [-1, 1]) {
+    const edges = Array.from({ length: 13 }, (_, i) => {
+      let along = 180;
+      while (inside(end * along, 12 + i * 4) > 0) along += 0.5;
+      // all of it on the finer ground, which alone has sand, and clear of the trees
+      expect(along).toBeGreaterThan(205);
+      expect(along).toBeLessThan(256);
+      return along;
+    });
+    for (let i = 1; i < edges.length; i++) expect(Math.abs(edges[i] - edges[i - 1]), `${end}: ${edges}`).toBeLessThan(10);
+  }
+});
+
 it('has nothing but sand from the boardwalk on, where the roadside grass stops at it', () => {
   let beside = 0;
   for (let along = -260; along <= 260; along += 5) {

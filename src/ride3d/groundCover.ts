@@ -7,7 +7,7 @@ import * as THREE from 'three/webgpu';
 import { noRock, rockAt } from './cliffs';
 import type { SceneLook } from './looks';
 import { extend } from './shaders';
-import { abs, attribute, cameraPosition, clamp, cross, dFdx, dFdy, diffuseColor, distance, dot, float, max, mix, normalize, positionWorld, property, select, smoothstep, texture, turned, varying, vec2, vec3, vec4, paint, type Val } from './tsl';
+import { abs, attribute, cameraPosition, clamp, cross, dFdx, dFdy, diffuseColor, distance, dot, float, max, mix, normalize, positionWorld, property, smoothstep, texture, turned, varying, vec2, vec3, vec4, paint, type Val } from './tsl';
 
 /** the picture's side in pixels */
 const PX = 512;
@@ -137,8 +137,8 @@ export function driftAt(p: Val): Val {
 /**
  * What else a piece of ground says about itself, in an attribute of that name, the first of which is how much of its own color
  * shows. A `verge`: how far from the road's edge it is, as a share of `wide` meters, and how much it still has the look of a
- * roadside, 1 at the road and 0 where it meets the land. `own`: how much of it is sand, by a lake at `lakeY`; that goes on
- * a `shoreline` material (meadow.ts). All of them have `facing`: which way it faces, for the light (slopes.ts), and for
+ * roadside, 1 at the road and 0 where it meets the land. `own`: how far inside the edge of a beach's sand it is (sandShare),
+ * by a lake at `lakeY`; that goes on a `shoreline` material (meadow.ts). All of them have `facing`: which way it faces, for the light (slopes.ts), and for
  * `own` by how much it's too steep for grass.
  */
 export type GroundKind = { of: 'land' } | { of: 'verge'; wide: number } | { of: 'own'; lakeY?: number };
@@ -146,6 +146,10 @@ const ROCK = ['#746e65', '#968d80'];
 /** is this pixel on a beach? For what's added before (meadow.ts, shoreline) */
 export const onBeach = property('bool', 'onBeach');
 const SAND = '#ecd6a2';
+/** the edge of the sand is known this far either way of it (m): further than the pixels wander from it below */
+const SAND_EDGE_M = 8;
+/** What a corner says about sand, `inside` meters from its edge: a half there, more in the sand, and 0 where there's none about. */
+export const sandShare = (inside = -Infinity) => Math.min(1, Math.max(0, 0.5 + inside / (2 * SAND_EDGE_M)));
 
 /** sand: ripples across the wind, trodden here and there, and dark where the lake has wetted it */
 function sandAt(spot: Val, lakeY: number, { near, wide, far }: Record<'near' | 'wide' | 'far', Val>) {
@@ -230,10 +234,11 @@ export function groundCover<M extends THREE.Material>(mat: M, look: SceneLook, l
         const rock = mix(paint(ROCK[0]), paint(ROCK[1]), smoothstep(0.3, 0.7, far)).mul(rockAt(spot, rocky, cover));
         land.assign(mix(land, rock, rocky));
         if (lakeY !== undefined) {
-          const sand = says.y.greaterThan(0.5).toVar();
-          land.assign(select(sand, sandAt(spot, lakeY, { near, wide, far }), land));
+          // the grass comes out on to it in tongues and tufts
+          const inside = says.y.sub(0.5).mul(2 * SAND_EDGE_M).add(wide.a.sub(0.5).mul(5)).add(near.a.sub(0.5).mul(1.6)).sub(tuft.mul(1.5)).toVar();
+          land.assign(mix(land, sandAt(spot, lakeY, { near, wide, far }), smoothstep(-0.15, 0.15, inside)));
           // but for the mud on the lake's bed
-          onBeach.assign(sand.and(spot.y.greaterThan(lakeY - 0.3)));
+          onBeach.assign(inside.greaterThan(0).and(spot.y.greaterThan(lakeY - 0.3)));
         } else onBeach.assign(false);
       }
       diffuseColor.rgb.assign(land);

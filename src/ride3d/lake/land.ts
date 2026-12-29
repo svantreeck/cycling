@@ -261,10 +261,20 @@ export class LakeLand {
     return this.fromFalls(x, z) < CLIFFS_M;
   }
 
-  /** Sand from under the boardwalk on, ragged at both ends of the beach. */
-  isSand(x: number, z: number) {
+  /**
+   * About how far inside the edge of the sand this is (m), and less than 0 outside it: it lies from under the boardwalk
+   * on, and runs out in a wandering line at both ends of the beach, last along the water.
+   */
+  sand(x: number, z: number) {
     const { along, out } = this.atBeach(x, z);
-    return out > BOARDWALK.from && out < 90 && Math.abs(along) < BEACH_HALF_M + 7 * Math.sin(out * 0.9) - Math.max(0, 26 - out) * 1.2;
+    const wander = 4 * Math.sin(out * 0.17 + Math.sign(along) * 1.3) + 2 * Math.sin(out * 0.41);
+    const end = BEACH_HALF_M - Math.max(0, 26 - out) * 1.2 + 12 * smooth((out - 34) / 26) + wander;
+    // that edge is out of sight under the boardwalk, and has to stay there
+    return Math.min(end - Math.abs(along), (out - BOARDWALK.from - 1.4) * 3, 90 - out);
+  }
+
+  isSand(x: number, z: number) {
+    return this.sand(x, z) > 0;
   }
 
   /** Is there sand right up to the boardwalk here? Then the grass beside the road goes no further than that. */

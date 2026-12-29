@@ -3,7 +3,7 @@ import * as THREE from 'three/webgpu';
 import type { Route } from '../game/routes';
 import { withRock } from './cliffs';
 import type { Levels } from './farParts';
-import { groundCover, tones, type Blend, type GroundKind } from './groundCover';
+import { groundCover, sandShare, tones, type Blend, type GroundKind } from './groundCover';
 import { CHARACTER, type SceneLook } from './looks';
 import { shoreline } from './meadow';
 import { extend } from './shaders';
@@ -278,7 +278,7 @@ function* buildBanks({ terrain: tr, grid: g, cover, shaded, show }: LandOpts): S
       const facing = new Int8Array(4);
       facingInto(facing, 0, up, 2 * ((tr.ember?.isGorge(x, z, 6) ? STEEP_IN_GORGE : STEEP) - up.level));
       // lush grass, and sand
-      return { at: [x, hs[i], z], water: water?.level, facing, own: [255 * lushAt(tr, x, z, water), lake?.isSand(x, z) ? 255 : 0, 0, 0] };
+      return { at: [x, hs[i], z], water: water?.level, facing, own: [255 * lushAt(tr, x, z, water), 255 * sandShare(lake?.sand(x, z)), 0, 0] };
     });
     for (let b = 0; b < FINE; b++)
       for (let a = 0; a < FINE; a++) {
