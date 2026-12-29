@@ -66,7 +66,7 @@ export class RiverScene {
     this.buildWater();
     this.bridges = new RoadBridges(o);
     o.river.crossings.forEach((c, i) => {
-      const bridge: Crossing = { span: o.terrain.overRiver[i], over: c.d, kind: c.kind, waterY: o.river.at(c.s).y };
+      const bridge: Crossing = { span: o.terrain.overRiver[i], over: c.d, kind: c.kind, archM: c.archM, waterY: o.river.at(c.s).y };
       this.group.add((c.on ? new RoadBridges({ ...o, route: c.on }) : this.bridges).build(bridge));
       this.wash(bridge, c.on ?? o.route);
     });

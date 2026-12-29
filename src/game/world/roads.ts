@@ -70,7 +70,21 @@ function drawnTo(lengthM: number, corners: (k: number) => Corner[], open = false
 
 /** the lake's road is down from the falls sooner here, to be low where the valley's river goes under it (m past the falls) */
 const DOWN_BY_M = 1340;
-const lakeRoad = () => buildRoute({ ...ROUTE_DEFS.lake, closing: (d) => plateau(d, LAKE_AT.falls + 130, LAKE_AT.falls + DOWN_BY_M, 120) });
+/** That's here, and the bridge there is this much higher than the rest of the road, for the boats to pass under it (m). */
+export const RIVER_BRIDGE_D = 8365;
+const HUMP_M = 3.2;
+/** it goes up to the bridge and down from it over this distance each, easing in and out over the second (m): back down before the valley's road is anywhere near */
+const HUMP_LONG_M = 145;
+const HUMP_EASE_M = 45;
+/** The gradient that takes, in %: as much down as up, so the rest of the lap stays as high as it is. */
+const humpGrade = (d: number) => {
+  const side = (from: number) => plateau(d, from, from + HUMP_LONG_M, HUMP_EASE_M);
+  return ((HUMP_M * 100) / (HUMP_LONG_M - HUMP_EASE_M)) * (side(RIVER_BRIDGE_D - HUMP_LONG_M) - side(RIVER_BRIDGE_D));
+};
+const lakeRoad = () => {
+  const own = ROUTE_DEFS.lake;
+  return buildRoute({ ...own, grade: (d) => own.grade(d) + humpGrade(d), closing: (d) => plateau(d, LAKE_AT.falls + 130, LAKE_AT.falls + DOWN_BY_M, 120) });
+};
 
 /** Emberwood's own road, turned round and moved. */
 function mountainRoad(): Route {

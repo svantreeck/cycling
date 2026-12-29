@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { FIRST_ROLLERS } from '../rollers';
 import { getRoute, ROUTE_DEFS, routeAt, type Route } from '../routes';
-import { ROAD_IDS, worldRoads, type RoadId } from './roads';
+import { RIVER_BRIDGE_D, ROAD_IDS, worldRoads, type RoadId } from './roads';
 import { legAt, nextTurn, roadAt, roundFacts, START_IDS, switchTurn, tripRoute, waysAt, type Trip } from './trip';
 
 const { roads, exits } = worldRoads();
@@ -101,6 +101,22 @@ describe('the roads of the world', () => {
 
   it('is gentle between them', () => {
     for (const id of ['lakeToMountain', 'mountainToValley', 'valleyToLake', 'lakeToValley', 'lakeToJade', 'jadeToLake'] as const) for (const g of roads[id].route.grades) expect(Math.abs(g), id).toBeLessThan(4);
+  });
+
+  it('goes gently over the bridge at the river, and is the lake’s own road everywhere else', () => {
+    const [lake, own] = [roads.lake.route, getRoute('lake')];
+    const y = (d: number) => routeAt(lake, d).y;
+    const [foot, over, after] = [8260, RIVER_BRIDGE_D, 8520];
+    expect(y(over) - y(foot)).toBeGreaterThan(1.5);
+    expect(y(over) - y(after)).toBeGreaterThan(2.5);
+    for (let d = foot; d < 8840; d += 2.5) {
+      expect(Math.abs(routeAt(lake, d).grade), `at ${d} m`).toBeLessThan(3.5);
+      // no sudden change under the wheels
+      expect(Math.abs(routeAt(lake, d + 2.5).grade - routeAt(lake, d).grade), `at ${d} m`).toBeLessThan(0.4);
+    }
+    // the way down from the falls is sooner here
+    for (let d = 0; d < lake.lengthM; d += 50) if (d < 7100 || d > 8880) expect(Math.abs(y(d) - routeAt(own, d).y), `at ${d} m`).toBeLessThan(0.02);
+    for (const s of lake.segments) expect(s.endM < 8200 || s.startM > after, s.name).toBe(true);
   });
 
   it('has no way off or on in the middle of a climb or a sprint', () => {

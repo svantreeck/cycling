@@ -3,7 +3,7 @@ import * as THREE from 'three/webgpu';
 import { routeAt, type Route } from '../game/routes';
 import type { Facing } from './coverings';
 import type { Col } from './kit';
-import type { BridgeKind } from './river';
+import { ARCH_M, type BridgeKind } from './river';
 import { thick } from './sunShadow';
 import { Sweep } from './sweep';
 
@@ -23,17 +23,19 @@ export interface Crossing {
   span: [number, number];
   over: number;
   kind: BridgeKind;
+  /** how far apart the piers of a stone one are, if not ARCH_M */
+  archM?: number;
   /** the height of the water */
   waterY: number;
 }
 
 /** Where a bridge's piers stand along the road, from one end to the other. */
-function rowsOf({ span: [a, b], over, kind }: Crossing) {
+function rowsOf({ span: [a, b], over, kind, archM = ARCH_M }: Crossing) {
   // on to firm ground at both ends
   const [from, to] = [a - 6, b + 6];
   // an odd number of arches, so that one spans the middle of the river
   const side = Math.max(over - from, to - over);
-  const [start, end, n] = kind === 'stone' ? [over - side, over + side, Math.max(1, Math.round(side / 11.5 - 0.5)) * 2 + 1] : [from, to, Math.round((to - from) / 6.5)];
+  const [start, end, n] = kind === 'stone' ? [over - side, over + side, Math.max(1, Math.round(side / archM - 0.5)) * 2 + 1] : [from, to, Math.round((to - from) / 6.5)];
   return Array.from({ length: n + 1 }, (_, i) => start + ((end - start) * i) / n);
 }
 /** how far right of the middle of the road a timber bridge's piles stand (m) */
