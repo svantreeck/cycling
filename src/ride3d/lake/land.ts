@@ -50,6 +50,12 @@ export const BEACH_HALF_M = 236;
 export const HOTELS_HALF_M = 128;
 /** half the length of the boardwalk, and where it runs, right of the road (m) */
 export const BOARDWALK = { half: 225, from: 5.6, to: 10.6 };
+/** where a crowd stands on paving or boards beside the road: from here to there off the middle of it, and so far under it (m). At the beach that's the front half of them, as others walk by behind it */
+const CROWD = {
+  town: { from: 4.8, to: 7, down: 0.06 },
+  paving: { from: 6.2, to: 8.4, down: 0.1 },
+  boards: { from: 6.2, to: 7.9, down: 0.1 },
+};
 /** the water park, next to the hotels and across from the end of the beach: how far along from the middle of that, how far left of the road, how big its paving is, and the level ground round its middle (m) */
 export const PARK = { along: 186.5, out: 39, wide: 44, deep: 34, flat: 30 };
 const PARK_EASE_M = 45;
@@ -281,6 +287,14 @@ export class LakeLand {
   byBoardwalk(x: number, z: number) {
     const { along, out } = this.atBeach(x, z);
     return out > 0 && out < BOARDWALK.to && Math.abs(along) < BEACH_HALF_M - 22;
+  }
+
+  /** What a crowd beside the road has to stand on here, if there's paving or boards. */
+  crowdAt(x: number, z: number) {
+    if (this.town(x, z) <= 0) return CROWD.town;
+    const { along, out } = this.atBeach(x, z);
+    if (Math.abs(out) > BOARDWALK.to || along < -HOTELS_HALF_M || along > PARKSIDE_TO) return null;
+    return out > 0 ? CROWD.boards : CROWD.paving;
   }
 
   /** The beach and the hotels across the road from it, and `margin` meters round them. */

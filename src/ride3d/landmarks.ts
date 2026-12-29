@@ -37,6 +37,7 @@ import { blades, sails, TURNS } from './rotors';
 import { abbey, castle } from './stonework';
 import { block, drum, face, fitted } from './walls';
 import { Folk, type Person } from './folk';
+import { forBeach, forSnow } from './holidayClothes';
 import { parkedBike } from './parkedBike';
 import { LOCAL_SIZE, LOCALS, LOCALS_SEEN, LOG_OUT_M, LOGS, type Local } from './locals';
 import { TALL_M, Weebles } from './weeble';
@@ -156,6 +157,8 @@ export interface LandmarkOpts {
   dusk: boolean;
   low: boolean;
   reflections?: Reflections;
+  /** is there snow at this height? */
+  snowy?: (y: number) => boolean;
 }
 
 export class Landmarks {
@@ -285,7 +288,7 @@ export class Landmarks {
       const way = to && Array.from({ length: 9 }, (_, i) => spot(x + ((to[0] - x) * i) / 8, z + ((to[1] - z) * i) / 8, o));
       return { ...spot(x, z, o), ry: p.rot + ry, pose: sits ? 'sit' : undefined, to: way?.[8], ups: way?.map((w) => w.y), does, size: size * LOCAL_SIZE, wears, shirt, speed: size < 1 ? 1.5 : 0.9 };
     });
-    const folk = new Folk(people, p.seed + 11, LOCALS_SEEN);
+    const folk = new Folk(this.dressed(people, p, p.seed), p.seed + 11, LOCALS_SEEN);
     if (this.o.low) folk.setLow();
     this.folk.push(folk);
     this.group.add(folk.group);
@@ -1380,10 +1383,13 @@ export class Landmarks {
       for (let d = a; d < b; d += 1.4)
         for (const sgn of [-1, 1]) {
           if (rand() < 0.3) continue;
+          const [out, on] = [rand(), d + rand()];
+          const edge = this.verge(on, sgn * 5);
+          const paved = this.o.terrain.lake?.crowdAt(edge.x, edge.z);
           // in front of the wall, where there is one
-          const l = sgn * (wallSide(this.o.terrain, d) === sgn ? 4.5 + rand() * 0.6 : 4.8 + rand() * 2.2);
-          const on = d + rand();
+          const l = sgn * (paved ? paved.from + out * (paved.to - paved.from) : wallSide(this.o.terrain, d) === sgn ? 4.5 + out * 0.6 : 4.8 + out * 2.2);
           const v = this.verge(on, l);
+          if (paved) v.y = routeAt(r, on).y - paved.down;
           const inPost = Math.abs(l) < POST_M + POST_CLEAR_M && gates.some((g) => Math.abs(g.d - on) < POST_CLEAR_M);
           const fan = { p: new THREE.Vector3(v.x, v.y, v.z), ry: towardRoad(v.ry, sgn) + (rand() - 0.5), phase: rand() * 10, tall: TALL_M * (rand() < 0.25 ? 0.62 + rand() * 0.12 : 0.92 + rand() * 0.16), flag: rand() < 0.25 };
           // nobody blocks the way out of a path
@@ -1394,9 +1400,19 @@ export class Landmarks {
     this.addKits(this.group, k, g);
   }
 
+  /** People who are there, with something warm on if there's snow, or swimwear if it's by the beach. */
+  private dressed<P extends Pick<Person, 'size' | 'wears' | 'shirt'>>(people: P[], { x, y, z }: { x: number; y: number; z: number }, seed: number) {
+    if (this.o.snowy?.(y)) return forSnow(people, seed);
+    return this.o.terrain.lake?.isResort(x, z) ? forBeach(people, seed, true) : people;
+  }
+
   /** Stand a crowd of people round the road at distance d. */
   private gather(people: Fan[], d: number, rand: () => number) {
-    const weebles = new Weebles(people.map(() => pick(rand, SHIRTS)), Math.floor(rand() * 1e6));
+    const shirts = people.map(() => pick(rand, SHIRTS));
+    const seed = Math.floor(rand() * 1e6);
+    const sizes = people.map((f): Pick<Person, 'size' | 'wears' | 'shirt'> => ({ size: f.tall / TALL_M }));
+    const dressed = this.dressed(sizes, people[0].p, seed);
+    const weebles = new Weebles(shirts.map((s, i) => dressed[i].shirt ?? s), seed, dressed.map((o) => o.wears));
     // a flag in the hand of some
     const holders = people.filter((p) => p.flag);
     const fk = new Kit();

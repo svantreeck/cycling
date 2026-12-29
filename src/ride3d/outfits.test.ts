@@ -20,6 +20,26 @@ it.each(OUTFITS)('%s: is cheap, and fits the one who wears it', (o) => {
   expect(hit?.point.z ?? -1, 'in front of the eye').toBeLessThan(0);
 });
 
+it.each(OUTFITS)('%s: is much the same in its simple cut, for less', (o) => {
+  const [fine, rough] = [outfit(o), outfit(o, true)];
+  const box = ({ geometry: g }: typeof fine) => (g.computeBoundingBox(), g.boundingBox!);
+  expect(rough.geometry.getAttribute('position').count / 3).toBeLessThan(520);
+  for (const [a, b] of [[box(fine).min, box(rough).min], [box(fine).max, box(rough).max]]) expect(a.distanceTo(b)).toBeLessThan(0.075);
+  expect(rough.own).toBe(fine.own);
+  // no face is turned away from the light that falls on its corners
+  const { geometry: g } = rough;
+  const [pos, nor] = [g.getAttribute('position'), g.getAttribute('normal')];
+  const [a, b, c, n, lit] = Array.from({ length: 5 }, () => new THREE.Vector3());
+  let wrong = 0;
+  for (let i = 0; i < pos.count; i += 3) {
+    [a, b, c].forEach((v, k) => v.fromBufferAttribute(pos, i + k));
+    lit.set(0, 0, 0);
+    for (let k = 0; k < 3; k++) lit.add(n.fromBufferAttribute(nor, i + k));
+    if (b.sub(a).cross(c.sub(a)).dot(lit) < -1e-9) wrong++;
+  }
+  expect(wrong, 'faces inside out').toBe(0);
+});
+
 it('leaves nobody with two hats', () => {
   const shirts = Array.from({ length: 60 }, () => '#f00');
   const hats = (w: Weebles) => shirts.filter((_, i) => w.colors[(i * COLORS + 3) * 3] >= 0).length;

@@ -7,6 +7,7 @@ import * as THREE from 'three/webgpu';
 import { routeAt } from '../../game/routes';
 import { lit, type Facing } from '../coverings';
 import type { Person } from '../folk';
+import { forBeach } from '../holidayClothes';
 import { BLOB, BOX, Kit, SLAB } from '../kit';
 import { LAMPPOST } from '../lights';
 import type { Stage } from '../stage';
@@ -79,7 +80,7 @@ export function buildFootbridge(stage: Stage) {
       return { ...world(ends[s] + dir * 0.4, foot[s] + 0.05, z), ry, to: world(dir * DECK.half, DECK.up + 0.1, z), speed: 0.6 };
     }),
   ];
-  stage.people(people, 77);
+  stage.people(forBeach(people, 91, true), 77);
 }
 
 /** Boards on two curved beams, and a railing along both sides, open where the stairs are. */

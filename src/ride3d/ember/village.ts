@@ -10,6 +10,7 @@ import { door, pane } from '../openings';
 import { write } from '../signs';
 import { DIP_FULL_M } from '../terrain';
 import type { Person } from '../folk';
+import { forSnow } from '../holidayClothes';
 import { block, face, fitted } from '../walls';
 import { facing, plate, putBoards } from './boards';
 import { DECK, lodgeFront } from './lodge';
@@ -333,7 +334,7 @@ export function buildVillage(stage: EmberStage) {
   stage.putHouses(h, at.x, at.z);
   stage.put(k.build(stage.closed));
   stage.putLights(glow.build(stage.glow));
-  stage.people(people, 561);
+  stage.people(forSnow(people, 563), 561);
 
   const paint = (title: string, sub: string, fill: string) => (g: CanvasRenderingContext2D, W: number, H: number) =>
     plate(g, W, H, fill, '#f7eed6', () => {

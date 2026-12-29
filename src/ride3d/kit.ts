@@ -141,6 +141,9 @@ export class Kit {
   private m = new THREE.Matrix4();
   private c = new THREE.Color();
 
+  /** `instead` says which shape to use for each that's added (rougher.ts) */
+  constructor(private instead?: (geo: THREE.BufferGeometry) => THREE.BufferGeometry) {}
+
   /** `rx` tips it forwards, after turning it by `ry`; `size` makes all in it larger */
   push(x: number, y: number, z: number, ry = 0, rx = 0, size = 1) {
     const f = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, 0, 'YXZ')).scale(new THREE.Vector3(size, size, size)).setPosition(x, y, z);
@@ -154,7 +157,7 @@ export class Kit {
   }
 
   add(geo: THREE.BufferGeometry, color: Paint, t: Xf = {}) {
-    this.part(geo, color, this.at(t));
+    this.part(this.instead?.(geo) ?? geo, color, this.at(t));
   }
 
   /** Have light come from (x, y, z), for whatever is round there (lampLight.ts). */

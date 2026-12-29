@@ -180,7 +180,7 @@ export class Place {
   /** What stands along the road, once there's the road itself and its trees. */
   *buildSights(): Steps {
     const { route, terrain, plan, grid, cover, dusk, low, reflections, show } = this.o;
-    this.landmarks = new Landmarks({ route, terrain, grid, plan, paths: this.paths, dusk, low, reflections });
+    this.landmarks = new Landmarks({ route, terrain, grid, plan, paths: this.paths, dusk, low, reflections, snowy: this.snowy });
     yield* this.landmarks.build();
     show(this.landmarks.group);
     yield;
@@ -561,6 +561,9 @@ export class Place {
   private climbed(y: number) {
     return (y - this.o.heights.minY) / (this.o.heights.maxY - this.o.heights.minY);
   }
+
+  /** is there snow at height y? */
+  private snowy = (y: number) => this.alpine && snowiness(this.climbed(y)) > 0.5;
 
   /** Color part of the road by where along it each corner is. That changes slowly, so that where two roads meet they're alike. */
   private colored(strip: THREE.BufferGeometry, of: 'road' | 'line') {
@@ -1052,7 +1055,7 @@ export class Place {
     const r = this.o.route;
     for (const s of r.segments) if (SEGMENT_KINDS[s.kind].uphill) this.beacon(s.endM, SEGMENT_KINDS[s.kind].color, 60);
     this.buildSprintPaint();
-    this.signs = new Signs({ route: r, terrain: this.o.terrain, dusk: this.o.dusk, low: this.o.low, snowy: (y) => this.alpine && snowiness(this.climbed(y)) > 0.5 });
+    this.signs = new Signs({ route: r, terrain: this.o.terrain, dusk: this.o.dusk, low: this.o.low, snowy: this.snowy });
     this.o.show(this.signs.group);
   }
 }

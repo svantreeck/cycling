@@ -10,6 +10,7 @@ import { gable, skirt, spire } from '../roofs';
 import { Sweep } from '../sweep';
 import { boat, HULLS, sailingBoat } from './boats';
 import type { Person } from '../folk';
+import { forBeach } from '../holidayClothes';
 import { awning, door, lantern, pane, quoins, rose, shopFront } from '../openings';
 import { block, drum } from '../walls';
 import { AWNINGS, house, Houses } from './houses';
@@ -68,8 +69,9 @@ interface Shore {
   sand: (along: number, out: number) => Spot;
   paved: (along: number, out: number, up?: number) => Spot;
   afloat: (along: number, out: number, up?: number) => Spot;
-  /** everyone there */
+  /** everyone on the sand and in the water, and those on the boardwalk, the pier and the front */
   list: Person[];
+  passing: Person[];
   /** one mesh for all but the sunshades */
   kit: Kit;
   /** what's lit at dusk */
@@ -92,6 +94,7 @@ export function buildBeach(stage: Stage) {
     paved: (along, out, up = -0.12) => ({ ...at(along, out), y: routeAt(route, lake.beachD + along).y + up }),
     afloat: (along, out, up = 0) => ({ ...at(along, out), y: lake.level + up }),
     list: [],
+    passing: [],
     kit: new Kit(),
     lights: new Kit(),
   };
@@ -105,7 +108,7 @@ export function buildBeach(stage: Stage) {
   hotels(shore);
   stage.put(shore.kit.build(stage.solid));
   stage.putLights(shore.lights.build(stage.glow));
-  stage.people(shore.list, 74);
+  stage.people([...forBeach(shore.list, 79), ...forBeach(shore.passing, 83, true)], 74);
 }
 
 /** Paving or planks along the road, from here to there from the middle of the beach, closed at both ends. */
@@ -124,7 +127,7 @@ export function deck(stage: Stage, a0: number, a1: number, { line, faces }: Outl
 }
 
 function boardwalk(shore: Shore) {
-  const { kit, paved, sand, rand, list, lakeward } = shore;
+  const { kit, paved, sand, rand, passing, lakeward } = shore;
   deck(shore.stage, -BOARDWALK.half, BOARDWALK.half, WALK);
   const rail = (along: number, up: number) => {
     const p = paved(along, 10.42, up);
@@ -145,7 +148,7 @@ function boardwalk(shore: Shore) {
   for (let along = -210; along <= 210; along += 30) if (Math.abs(along) > 12) palm(kit, rand, sand(along, 12.2), 6.5 + rand() * 2.5);
   for (let i = 0; i < 14; i++) {
     const along = -210 + rand() * 360;
-    list.push({ ...paved(along, 9), ry: 0, to: paved(along + 40 + rand() * 40, 9), speed: 1 + rand() * 0.5 });
+    passing.push({ ...paved(along, 9), ry: 0, to: paved(along + 40 + rand() * 40, 9), speed: 1 + rand() * 0.5 });
   }
 }
 
@@ -237,7 +240,7 @@ function huts(shore: Shore) {
   kit.push(chair.x, chair.y, chair.z, lakeward);
   lifeguard(kit);
   kit.pop();
-  list.push({ ...chair, y: chair.y + 3.7, ry: lakeward, pose: 'sit', shirt: BRIGHT[0] });
+  list.push({ ...chair, y: chair.y + 3.7, ry: lakeward, pose: 'sit', wears: 'lifeguard' });
 
   for (let i = 0; i < 11; i++) {
     const p = sand(142 + i * 5.2, 18);
@@ -376,7 +379,7 @@ function bathers({ kit, sand, afloat, rand, lakeward, list }: Shore) {
 }
 
 /** Out over the water with a pavilion on the end, boats tied up along it and people strolling and sitting there. */
-function pier({ stage, kit, lights, afloat, rand, lakeward, list }: Shore) {
+function pier({ stage, kit, lights, afloat, rand, lakeward, passing }: Shore) {
   const UP = 1.35;
   const p = afloat(PIER, 88);
   const { dusk } = stage.o;
@@ -395,8 +398,8 @@ function pier({ stage, kit, lights, afloat, rand, lakeward, list }: Shore) {
     k.pop();
     k.pop();
   }
-  for (let i = 0; i < 8; i++) list.push({ ...afloat(PIER - 1 + rand() * 2, 56 + rand() * 10, UP), ry: 0, to: afloat(PIER - 1 + rand() * 2, 90 + rand() * 28, UP), speed: 0.9 + rand() * 0.4 });
-  for (let i = 0; i < 5; i++) list.push({ ...afloat(PIER - 5 + rand() * 10, 131, UP), ry: lakeward, pose: 'sit' });
+  for (let i = 0; i < 8; i++) passing.push({ ...afloat(PIER - 1 + rand() * 2, 56 + rand() * 10, UP), ry: 0, to: afloat(PIER - 1 + rand() * 2, 90 + rand() * 28, UP), speed: 0.9 + rand() * 0.4 });
+  for (let i = 0; i < 5; i++) passing.push({ ...afloat(PIER - 5 + rand() * 10, 131, UP), ry: lakeward, pose: 'sit' });
   for (let out = 66; out < 120; out += 8)
     for (const side of [-1, 1]) if (rand() < 0.75) boat(kit, { ...afloat(PIER + side * 4.6, out), ry: lakeward + (Math.PI / 2) * side, long: 5.5 + rand() * 1.5, hull: pick(rand, HULLS), near: true });
 }
@@ -452,7 +455,7 @@ function boats({ stage, kit, afloat, rand, list }: Shore) {
 
 /** A small hotel, guest houses, cafés and shops, set back behind a paved front. */
 function hotels(shore: Shore) {
-  const { stage, kit, paved, rand, lakeward, list } = shore;
+  const { stage, kit, paved, rand, lakeward, passing } = shore;
   const { dusk } = stage.o;
   deck(stage, -HOTELS_HALF_M, HOTELS_HALF_M, sidewalk(FRONT_M));
   const row = new Houses();
@@ -498,12 +501,12 @@ function hotels(shore: Shore) {
     for (let j = 0; j < 3; j++) {
       const a = j * 2.1 + i;
       const [x, z] = [Math.cos(a), Math.sin(a)];
-      list.push({ x: p.x + x * 1.2, y: p.y + 0.4, z: p.z + z * 1.2, ry: Math.atan2(-x, -z), pose: 'sit' });
+      passing.push({ x: p.x + x * 1.2, y: p.y + 0.4, z: p.z + z * 1.2, ry: Math.atan2(-x, -z), pose: 'sit' });
     }
   }
   for (let i = 0; i < 10; i++) {
     const along = -115 + rand() * 170;
-    list.push({ ...paved(along, -9.6, -0.15), ry: 0, to: paved(along + 30 + rand() * 30, -9.6, -0.15), speed: 1 + rand() * 0.4 });
+    passing.push({ ...paved(along, -9.6, -0.15), ry: 0, to: paved(along + 30 + rand() * 30, -9.6, -0.15), speed: 1 + rand() * 0.4 });
   }
 }
 

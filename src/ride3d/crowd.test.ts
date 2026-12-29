@@ -22,7 +22,7 @@ describe.each(['near', 'far', 'tiny'] as const)('a person seen from %s', (detail
   });
 
   it('is cheap enough to have hundreds of', () => {
-    expect(shapeOf(detail).getAttribute('position').count / 3).toBeLessThan({ near: 900, far: 260, tiny: 100 }[detail]);
+    expect(shapeOf(detail).getAttribute('position').count / 3).toBeLessThan({ near: 900, far: 230, tiny: 115 }[detail]);
   });
 
   it('keeps its head under its hair, and its hair under its hat', () => {
@@ -53,12 +53,16 @@ describe('drawing them all', () => {
   scene.add(w.group);
   const suns = new Map<THREE.Camera, Shade>((['sharp', 'mid', 'wide'] as const).map((s) => [new THREE.OrthographicCamera(), s]));
   const [sharp, mid, wide] = suns.keys();
-  const crowd = new Crowd(camera, (c) => (c === camera ? 'view' : (suns.get(c) ?? 'mirror')));
-  crowd.take(scene);
-  crowd.build(true);
   const reach = { sharp: 18, mid: 60, wide: 250 };
-  crowd.update(0.0002, reach);
-  const [near, far, tiny, close, shade, priests] = crowd.group.children as THREE.InstancedMesh[];
+  const crowdOf = (people: THREE.Object3D) => {
+    const crowd = new Crowd(camera, (c) => (c === camera ? 'view' : (suns.get(c) ?? 'mirror')));
+    crowd.take(people);
+    crowd.build(true);
+    crowd.update(0.0002, reach);
+    return { crowd, meshes: crowd.group.children as THREE.InstancedMesh[] };
+  };
+  const { crowd, meshes } = crowdOf(scene);
+  const [near, far, tiny, close, shade, , priests] = meshes;
   const drawn = (m: THREE.InstancedMesh, by: THREE.Camera) => (m.onBeforeRender(null as never, null as never, by, null as never, null as never, null as never), m.count);
   const m = new THREE.Matrix4();
   const at = (mesh: THREE.InstancedMesh, i: number) => (mesh.getMatrixAt(i, m), new THREE.Vector3().setFromMatrixPosition(m).z);
@@ -93,10 +97,16 @@ describe('drawing them all', () => {
     crowd.update(0.0002, reach);
   });
 
-  it('draws each kind of outfit once, on those who wear it', () => {
-    expect(crowd.group.children).toHaveLength(6);
+  it('draws each kind of outfit on those who wear it, in the fine cut only on those near', () => {
+    expect(meshes).toHaveLength(7);
     expect(drawn(priests, camera)).toBe(1);
     expect(at(priests, 0)).toBe(-300);
+    const both = new Weebles(['#f00', '#f00'], 1, ['priest', 'priest']);
+    [-300, -5].forEach((z, i) => both.place(i, 0, -1, z, { ry: 0, tall: 1 }));
+    const [fine, rough] = crowdOf(both.group).meshes.slice(5);
+    expect([fine, rough].map((c) => [drawn(c, camera), at(c, 0)])).toEqual([[1, -5], [1, -300]]);
+    // the water and the sun only see the simple one
+    for (const by of [other, sharp, mid]) expect([fine, rough].map((c) => drawn(c, by))).toEqual([0, 2]);
   });
 
   it('leaves out who has gone, and groups out of sight', () => {

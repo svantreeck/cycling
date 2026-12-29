@@ -2,6 +2,7 @@
 import * as THREE from 'three/webgpu';
 import { routeAt } from '../../game/routes';
 import type { Person } from '../folk';
+import { forBeach } from '../holidayClothes';
 import { BLOB, CYL8, Kit, pick, rng } from '../kit';
 import { LANTERN } from '../lights';
 import type { Stage } from '../stage';
@@ -46,7 +47,8 @@ export function buildCrossings(stage: Stage) {
     }
     stage.put(solid.build(stage.closed));
     stage.putLights(lit.build(stage.glow));
-    stage.people(people, at === 'town' ? 75 : 76);
+    if (at === 'town') stage.people(people, 75);
+    else stage.people(forBeach(people, 89, true), 76);
   }
 }
 

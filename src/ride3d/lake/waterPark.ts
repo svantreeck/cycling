@@ -3,6 +3,7 @@ import * as THREE from 'three/webgpu';
 import { streetLamp } from '../camp';
 import { parkedBike } from '../parkedBike';
 import type { Person } from '../folk';
+import { forBeach } from '../holidayClothes';
 import { BLOB, BOX, CONE8, cyl, CYL12, CYL8, DOME, Kit, pick, rng, SLAB, type Col } from '../kit';
 import type { Placed } from '../landmarkPlan';
 import { awning, onWall, pane } from '../openings';
@@ -318,8 +319,9 @@ export function buildWaterPark(stage: Stage, at: Placed) {
   for (const [x, y, z] of [[-3, TOWER.high, -10.4], [-5.2, TOWER.high, -7.4], [-0.2, TOWER.high, -12.6], [-4.8, TOWER.low, -10], [-18, TOP, -9.6], [-15.6, TOP, -9.4]]) people.push({ ...p(x, y, z), ry: at.rot + rand() * 0.8, does: 'cheer', size: pick(rand, [0.7, 1]) });
   people.push({ ...p(-19, TOP, 12.4), ry: 0, to: p(8, TOP, 12.4) }, { ...p(19.5, TOP, -8), ry: 0, to: p(18.8, TOP, 1) });
   // to and from the gate, and along the sidewalk
-  for (const [x, z, tx, tz] of [[GATE.x - 1.5, SIDEWALK_Z - 0.5, GATE.x - 1.7, 14.2], [GATE.x + 1.6, 14.4, GATE.x + 1.4, SIDEWALK_Z], [GATE.x + 0.2, 23, GATE.x + 0.1, 14.6], [-50, 30.4, -4, 30.4], [16, 29.4, -40, 29.4], [-30, 31.2, 12, 31.2]]) people.push({ ...p(x, TOP, z), ry: 0, to: p(tx, TOP, tz), speed: 0.9 + rand() * 0.4, size: pick(rand, [0.7, 1, 1]) });
-  stage.people(people, at.seed + 1);
+  const passing: Person[] = [];
+  for (const [x, z, tx, tz] of [[GATE.x - 1.5, SIDEWALK_Z - 0.5, GATE.x - 1.7, 14.2], [GATE.x + 1.6, 14.4, GATE.x + 1.4, SIDEWALK_Z], [GATE.x + 0.2, 23, GATE.x + 0.1, 14.6], [-50, 30.4, -4, 30.4], [16, 29.4, -40, 29.4], [-30, 31.2, 12, 31.2]]) passing.push({ ...p(x, TOP, z), ry: 0, to: p(tx, TOP, tz), speed: 0.9 + rand() * 0.4, size: pick(rand, [0.7, 1, 1]) });
+  stage.people([...forBeach(people, at.seed + 3), ...forBeach(passing, at.seed + 4, true)], at.seed + 1);
 
   const sign = p(GATE.x, 0, DEEP_M / 2 - 0.4);
   const posts = new Kit();

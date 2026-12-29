@@ -4,7 +4,7 @@
  */
 import * as THREE from 'three/webgpu';
 import { pick, rng } from './kit';
-import { hasHat, isBald, type Outfit } from './outfits';
+import { hasHat, isBald, isShirtless, type Outfit } from './outfits';
 
 /** a grown-up's height (m) */
 export const TALL_M = 1.3;
@@ -26,13 +26,15 @@ export interface Stance {
 
 /** the colors a person has, in this order: shirt, skin, hair and hat */
 export const COLORS = 4;
+/** the red of a hat that isn't there is this much below 0, and as much more as it had */
+const NO_HAT = 0.001;
 
 export class Weebles {
   /** nothing in it is drawn; they're out of sight while it, or anything it's in, isn't visible */
   readonly group = new THREE.Group();
   /** how many are there: the first so many */
   count: number;
-  /** where each stands, sixteen numbers apiece, and their colors; a hat less than 0 red is none at all */
+  /** where each stands, sixteen numbers apiece, and their colors; a hat less than 0 red isn't on their head, but some of what they wear may be in its color */
   readonly at: Float32Array;
   readonly colors: Float32Array;
   private m = new THREE.Matrix4();
@@ -53,11 +55,12 @@ export class Weebles {
     this.at = new Float32Array(shirts.length * 16);
     this.colors = new Float32Array(shirts.length * COLORS * 3);
     shirts.forEach((shirt, i) => {
-      [shirt, pick(rand, SKINS), pick(rand, HAIR), pick(rand, HATS)].forEach((x, k) => c.set(x).toArray(this.colors, (i * COLORS + k) * 3));
-      const hat = rand() < HAT_SHARE;
       const own = wears[i];
-      if (!hat || (own && hasHat(own))) this.colors[(i * COLORS + 3) * 3] = -1;
-      if (isBald(own)) this.colors.copyWithin((i * COLORS + 2) * 3, (i * COLORS + 1) * 3, (i * COLORS + 2) * 3);
+      const [skin, hair, hat] = [pick(rand, SKINS), pick(rand, HAIR), pick(rand, HATS)];
+      const bare = isShirtless(own);
+      [bare ? skin : shirt, skin, isBald(own) ? skin : hair, bare ? shirt : hat].forEach((x, k) => c.set(x).toArray(this.colors, (i * COLORS + k) * 3));
+      const red = (i * COLORS + 3) * 3;
+      if (rand() >= HAT_SHARE || (own && hasHat(own))) this.colors[red] = -this.colors[red] - NO_HAT;
     });
     this.group.userData.weebles = this;
   }

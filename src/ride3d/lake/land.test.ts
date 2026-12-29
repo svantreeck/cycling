@@ -134,6 +134,19 @@ it('has nothing but sand from the boardwalk on, where the roadside grass stops a
   expect(beside).toBeGreaterThan(80);
 });
 
+it('has crowds stand on the boards or the paving beside the road, where there are any', () => {
+  const at = (d: number, l: number) => lake.crowdAt(side(d, l).x, side(d, l).z);
+  for (const l of [-5, 5]) {
+    const { from, to } = at(LAKE_AT.beach + 40, l)!;
+    // clear of the curb and the beam along the boards, and of those who walk there
+    expect(from).toBeGreaterThan(BOARDWALK.from + 0.5);
+    expect(to).toBeLessThan(8.6);
+    expect(at(LAKE_AT.beach + 300, l)).toBeNull();
+    expect(at(5640, l)).toBeNull();
+    expect(at(11_580, l)!.down).toBeLessThan(0.1);
+  }
+});
+
 it('has level ground for the town, just under its paving', () => {
   for (let d = 11_300; d < route.lengthM + 900; d += 20)
     for (const l of [-14, -8]) {

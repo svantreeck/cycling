@@ -2,39 +2,11 @@
 import * as THREE from 'three/webgpu';
 import { NECK, reach, slice } from './egg';
 import type { Ends } from './farParts';
+import { beachClothes, snowClothes } from './holidayClothes';
 import { BLOB, CONE4, cyl, CYL12, CYL8, Kit, ROCK, shade, SLAB, type Col } from './kit';
+import { rougher } from './rougher';
+import { at, basket, brim, cap, coat, front, hood, ownColors, peak, POLE, staff, straw, sunHat } from './tailor';
 
-const at = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
-const POLE = cyl(5);
-const BRIM = cyl(16);
-
-/** a garment round the body, open at the front by `gap` radians each way */
-const coat = (k: Kit, color: Col, from: number, to: number, grow = 1.05, gap = 0) => k.add(slice(from, to, 9, grow, [gap, Math.PI * 2 - gap * 2]), color);
-/** something across the front, `half` radians each way */
-const front = (k: Kit, color: Col, from: number, to: number, half: number, grow = 1.05, mid = 0) => k.add(slice(from, to, 8, grow, [mid - half, half * 2]), color);
-/** close over the hair */
-const cap = (k: Kit, color: Col) => k.add(slice(0.8, 1, 4, 1.3).translate(0, -0.8, 0), color, { y: 0.845, z: -0.008, rx: -0.14, sy: 1.16 });
-const brim = (k: Kit, color: Col, wide: number) => k.add(BRIM, color, { y: 0.85, z: -0.01, rx: -0.12, sx: wide, sy: 0.022, sz: wide });
-/** over the head, open at the face */
-const hood = (k: Kit, color: Col) => {
-  k.add(slice(0.56, 0.99, 6, 1.24, [0.95, Math.PI * 2 - 1.9]), color);
-  cap(k, color);
-};
-const peak = (k: Kit, color: Col) => k.add(SLAB, color, { y: 0.865, z: 0.21, rx: 0.12, sx: 0.24, sy: 0.02, sz: 0.14 });
-/** a stick in the right hand, from the ground up to `h` */
-const staff = (k: Kit, color: Col, h: number, w = 0.03) => k.tube(POLE, color, at(-0.33, 0, 0.12), at(-0.33, h, 0.12), w);
-const basket = (k: Kit, x: number, z: number, of: Col[]) => {
-  k.add(cyl(10, 0.62), '#a87a4c', { x, y: 0.3, z, sx: 0.26, sy: 0.14, sz: 0.22 });
-  k.add(new THREE.TorusGeometry(0.11, 0.012, 4, 8, Math.PI), '#8a5f3c', { x, y: 0.43, z });
-  of.forEach((c, i) => k.add(BLOB, c, { x: x + Math.cos(i * 2.1) * 0.06, y: 0.45, z: z + Math.sin(i * 2.1) * 0.05, sx: 0.09, sy: 0.09, sz: 0.09 }));
-};
-
-/** a wide pointed hat of straw */
-const straw = (k: Kit, wide: number) => {
-  k.add(STRAW, '#dcbf78', { y: 0.84, z: -0.01, rx: -0.12, sx: wide, sy: 0.27, sz: wide });
-  k.add(STRAW, '#c4a45c', { y: 0.905, z: -0.02, rx: -0.12, sx: wide * 0.62, sy: 0.215, sz: wide * 0.62 });
-};
-const STRAW = new THREE.ConeGeometry(0.5, 1, 16).translate(0, 0.5, 0);
 /** a samurai's armor: rows of plates laced together, shoulder guards, and a helmet with golden horns; a sword at the belt */
 function armor(k: Kit, plates: Col, lace: Col) {
   for (let i = 0; i < 3; i++) k.add(slice(0.03 + i * 0.075, 0.1 + i * 0.075, 1, 1.16 - i * 0.03), i % 2 ? shade(plates, 0.8) : plates);
@@ -59,6 +31,9 @@ function armor(k: Kit, plates: Col, lace: Col) {
 const GOLDEN = '#e0b34c';
 
 const drawn = {
+  ...snowClothes,
+  ...beachClothes,
+
   // ------------------------------ Jadewater
   samurai(k: Kit) {
     armor(k, '#9c2b26', '#e0b34c');
@@ -165,20 +140,16 @@ const drawn = {
   },
   farmer(k: Kit) {
     coat(k, '#3f5f8f', 0.08, 0.4);
-    front(k, '#3f5f8f', 0.4, 0.52, 0.7);
+    front(k, '#3f5f8f', 0.38, 0.52, 0.7);
     for (const s of [-1, 1]) front(k, '#35507a', 0.5, 0.57, 0.09, 1.07, s * 0.55);
-    brim(k, '#dcb95f', 0.8);
-    cap(k, '#dcb95f');
-    k.add(slice(0.86, 0.9, 1, 1.52), '#8a3b2f');
+    sunHat(k, '#8a3b2f', 0.8, '#dcb95f');
     staff(k, '#9a7550', 0.92);
     k.add(SLAB, '#7d858c', { x: -0.33, y: 0.93, z: 0.12, sx: 0.16, sy: 0.022, sz: 0.022 });
     for (const x of [-0.07, 0, 0.07]) k.tube(POLE, '#7d858c', at(-0.33 + x, 0.93, 0.12), at(-0.33 + x, 1.13, 0.15), 0.018);
   },
   picker(k: Kit) {
     front(k, '#7f9a5a', 0.1, 0.5, 1);
-    brim(k, '#e3c878', 0.8);
-    cap(k, '#e3c878');
-    k.add(slice(0.86, 0.9, 1, 1.52), '#c8553d');
+    sunHat(k, '#c8553d', 0.8, '#e3c878');
     basket(k, 0, 0.33, ['#d63a2f', '#e8a33a', '#d63a2f']);
   },
   baker(k: Kit) {
@@ -199,9 +170,7 @@ const drawn = {
   ranger(k: Kit) {
     k.add(slice(0.2, 0.24, 1, 1.05), '#4a3626');
     front(k, '#d9b34a', 0.44, 0.49, 0.12, 1.05, 0.5);
-    brim(k, '#9a7748', 0.78);
-    cap(k, '#9a7748');
-    k.add(slice(0.86, 0.9, 1, 1.52), '#4a3626');
+    sunHat(k, '#4a3626', 0.78, '#9a7748');
     // binoculars round the neck
     for (const s of [-1, 1]) k.add(CYL8, '#26262c', { x: s * 0.045, y: 0.41, z: reach(0.42) + 0.02, rx: 0.5, sx: 0.075, sy: 0.12, sz: 0.075 });
   },
@@ -261,11 +230,16 @@ const BARE: Outfit[] = ['hiker'];
 const BALD: Outfit[] = ['bonze'];
 export const isBald = (o?: Outfit) => !!o && BALD.includes(o);
 export const hasHat = (o: Outfit) => !BARE.includes(o);
+/** who has no shirt on: what they do wear is in the color it would have */
+export const isShirtless = (o?: Outfit) => !!o && o in beachClothes;
 
-/** its shape, and where to stop drawing it to leave out the smallest parts (farParts.ts) */
-export function outfit(o: Outfit) {
-  const k = new Kit();
+/** simpler clothes are this much wider: with fewer sides they come closer to what's under them */
+const ROUGH_GROW = 1.05;
+/** its shape, in a simpler cut for those further off if it's `rough`; where to stop drawing it to leave out the smallest parts (farParts.ts), and whether any of it is in the wearer's own colors */
+export function outfit(o: Outfit, rough = false) {
+  const k = new Kit(rough ? rougher : undefined);
   drawn[o](k);
   const { geometry, userData } = k.build(new THREE.Material())!;
-  return { geometry, ends: userData.ends as Ends };
+  if (rough) geometry.scale(ROUGH_GROW, 1, ROUGH_GROW);
+  return { geometry, ends: userData.ends as Ends, own: ownColors(geometry) };
 }

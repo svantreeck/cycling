@@ -1,7 +1,8 @@
 /**
  * Draws all the people (weeble.ts) of a world. Every group of them used to be drawn on its own, a body, a head, hair and hats
  * at a time, and again for the shadows and the reflections. Now those near enough for you to see their faces are one draw,
- * the others, in a simpler shape, are another, those only a few pixels tall one more, and so is each kind of outfit.
+ * the others, in a simpler shape, are another, those only a few pixels tall one more, and so is each kind of outfit, in its
+ * fine and its simple cut.
  * Reflections make do with the simpler shapes, and shadows, but for the nearest, with hardly any shape at all.
  */
 import * as THREE from 'three/webgpu';
@@ -32,10 +33,9 @@ const BEHIND_M = 60;
 /** room round someone's feet for the rest of them (m) */
 const ROOM_M = 2;
 
-/** which of a person's colors a part takes (weeble.ts) */
-
-/** all the way round, and a shape of eight triangles */
+/** all the way round, with as many sides as clothes in their simple cut have, so nothing comes through those (rougher.ts), and a shape of eight triangles */
 const ROUND: [number, number] = [0, Math.PI * 2];
+const SIDES = 7;
 const EIGHT = new THREE.OctahedronGeometry(0.5, 0);
 
 /** Shapes one unit tall, on y = 0 and facing +z. What's white takes each person's own color; the rest is tinted by it. */
@@ -66,28 +66,28 @@ const PARTS = {
   ],
   far: [
     (k: Kit) => {
-      k.add(slice(0, 0.2, 2, 1.02, ROUND, 9), '#5b5f70');
-      k.add(slice(0.2, NECK, 2, 1.02, ROUND, 9), '#ffffff');
+      k.add(slice(0, 0.2, 2, 1.03, ROUND, SIDES), '#5b5f70');
+      k.add(slice(0.2, NECK, 2, 1.03, ROUND, SIDES), '#ffffff');
       for (const s of [-1, 1]) k.add(EIGHT, '#e4e4e4', { x: s * (reach(0.4) + 0.01), y: 0.4, z: 0.04, rz: s * 0.25, sx: 0.1, sy: 0.27, sz: 0.13 });
     },
     (k: Kit) => {
-      k.add(slice(NECK, 0.97, 2, 1.02, ROUND, 9), '#ffffff');
+      k.add(slice(NECK, 0.97, 2, 1.03, ROUND, SIDES), '#ffffff');
       for (const s of [-1, 1]) face(k, '#17141c', s * 0.075, 0.745, 0.05, 0.08, 0.05, EIGHT);
     },
-    (k: Kit) => k.add(slice(0.76, 1, 3, 1.15, ROUND, 9).translate(0, -0.76, 0), '#ffffff', { y: 0.795, z: -0.01, rx: -0.2, sy: 1.1 }),
+    (k: Kit) => k.add(slice(0.76, 1, 3, 1.16, ROUND, SIDES).translate(0, -0.76, 0), '#ffffff', { y: 0.795, z: -0.01, rx: -0.2, sy: 1.1 }),
     (k: Kit) => {
-      k.add(slice(0.8, 1, 3, 1.32, ROUND, 9).translate(0, -0.8, 0), '#ffffff', { y: 0.845, z: -0.008, rx: -0.14, sy: 1.16 });
+      k.add(slice(0.8, 1, 3, 1.33, ROUND, SIDES).translate(0, -0.8, 0), '#ffffff', { y: 0.845, z: -0.008, rx: -0.14, sy: 1.16 });
       k.add(EIGHT, '#f4efe6', { y: 1.09, z: -0.07, sx: 0.12, sy: 0.12, sz: 0.12 });
     },
   ],
   tiny: [
     (k: Kit) => {
-      k.add(slice(0, 0.2, 1, 1.05, ROUND, 6), '#5b5f70');
-      k.add(slice(0.2, NECK, 1, 1.1, ROUND, 6), '#ffffff');
+      k.add(slice(0, 0.2, 1, 1.05, ROUND, SIDES), '#5b5f70');
+      k.add(slice(0.2, NECK, 1, 1.05, ROUND, SIDES), '#ffffff');
     },
-    (k: Kit) => k.add(slice(NECK, 0.96, 2, 1.05, ROUND, 6), '#ffffff'),
-    (k: Kit) => k.add(slice(0.76, 1, 2, 1.25, ROUND, 6).translate(0, -0.76, 0), '#ffffff', { y: 0.795, z: -0.01, rx: -0.2, sy: 1.1 }),
-    (k: Kit) => k.add(slice(0.8, 1, 2, 1.46, ROUND, 6).translate(0, -0.8, 0), '#ffffff', { y: 0.85, z: -0.008, rx: -0.14, sy: 1.25 }),
+    (k: Kit) => k.add(slice(NECK, 0.96, 2, 1.04, ROUND, SIDES), '#ffffff'),
+    (k: Kit) => k.add(slice(0.76, 1, 2, 1.2, ROUND, SIDES).translate(0, -0.76, 0), '#ffffff', { y: 0.795, z: -0.01, rx: -0.2, sy: 1.1 }),
+    (k: Kit) => k.add(slice(0.8, 1, 2, 1.42, ROUND, SIDES).translate(0, -0.8, 0), '#ffffff', { y: 0.85, z: -0.008, rx: -0.14, sy: 1.25 }),
   ],
 };
 
@@ -118,6 +118,9 @@ const takes = attribute('takes', 'float');
 const [shirt, skin, hair, hat] = NAMES.map((n) => attribute(n, 'vec3'));
 const takenColor = select(takes.lessThan(0.5), shirt, select(takes.lessThan(1.5), skin, select(takes.lessThan(2.5), hair, hat)));
 const hatOff = select(takes.greaterThan(2.5).and(hat.x.lessThan(0)), vec3(0), positionLocal);
+/** Clothes can be in the color of a hat that isn't on the head, and parts of them in a color of their own. */
+const tailored = <M extends THREE.Material>(mat: M) => extend(mat, 'clothes', { colored: () => diffuseColor.rgb.mulAssign(varying(wornColor)) });
+const wornColor = select(takes.lessThan(0.5), shirt, select(takes.lessThan(1.5), skin, select(takes.lessThan(3.5), vec3(hat.x.abs(), hat.y, hat.z), vec3(1))));
 
 /** Some of the people, drawn at once: `order` is who. */
 class Draw {
@@ -178,6 +181,15 @@ function send(a: THREE.InstancedBufferAttribute | THREE.InterleavedBuffer, n: nu
   a.needsUpdate = true;
 }
 
+/** One kind of them, in one cut, on whoever has it on: those in view come first. */
+interface Clothes {
+  draw: Draw;
+  ends: Ends;
+  inView: number;
+  /** how far off the nearest of them is, as often as they're tall */
+  nearest: number;
+}
+
 export class Crowd {
   readonly group = new THREE.Group();
   private groups: { weebles: Weebles; from: number }[] = [];
@@ -192,7 +204,8 @@ export class Crowd {
   private close?: Draw;
   private shade?: Draw;
   private shadeMid = 0;
-  private outfits: { draw: Draw; ends: Ends; inView: number; nearest: number }[] = [];
+  /** each kind of clothes, for those who are near and for the others, whose simple cut is also what shows in the water and casts shadows */
+  private outfits: { fine: Clothes; rough: Clothes }[] = [];
   /** which outfit each person wears, or -1 */
   private worn = new Int8Array(0);
   private all = { at: new Float32Array(0), colors: new Float32Array(0) };
@@ -256,16 +269,20 @@ export class Crowd {
       for (const { mesh } of casting) mesh.castShadow = true;
     }
     const plain = lively(new THREE.MeshLambertMaterial({ vertexColors: true }));
+    const inTheirs = lively(tailored(new THREE.MeshLambertMaterial({ vertexColors: true })));
     this.outfits = kinds.map((o, k) => {
-      const { geometry, ends } = outfit(o);
-      const draw = new Draw(geometry, plain, this.worn.filter((w) => w === k).length, false, this.all);
-      const made = { draw, ends, inView: 0, nearest: Infinity };
-      const casts = (by: Seer) => by === 'sharp' || (by === 'mid' && made.nearest < OUTFIT_SHADOW_M);
-      counted(draw, (by) => (by === 'view' ? made.inView : by === 'mirror' || casts(by) ? draw.n : 0));
-      if (shadows) fineShadow(draw.mesh);
-      return made;
+      const wearers = this.worn.filter((w) => w === k).length;
+      const [fine, rough] = [false, true].map((simply): Clothes => {
+        const { geometry, ends, own } = outfit(o, simply);
+        return { draw: new Draw(geometry, own ? inTheirs : plain, wearers, own, this.all), ends, inView: 0, nearest: Infinity };
+      });
+      const casts = (by: Seer) => by === 'sharp' || (by === 'mid' && rough.nearest < OUTFIT_SHADOW_M);
+      counted(fine.draw, (by) => (by === 'view' ? fine.inView : 0));
+      counted(rough.draw, (by) => (by === 'view' ? rough.inView : by === 'mirror' || casts(by) ? rough.draw.n : 0));
+      if (shadows) fineShadow(rough.draw.mesh);
+      return { fine, rough };
     });
-    this.group.add(...[near, far, tiny, ...casting, ...this.outfits.map((o) => o.draw)].map((d) => d.mesh));
+    this.group.add(...[near, far, tiny, ...casting, ...this.outfits.flatMap((o) => [o.fine.draw, o.rough.draw])].map((d) => d.mesh));
   }
 
   /** Before each frame, with the camera in its place. `pixel` is how big something 1 m away has to be to cover one, and `reach` how far from the camera each picture of the shadows goes (m). */
@@ -278,10 +295,11 @@ export class Crowd {
     const { x, y, z } = camera.position;
     camera.getWorldDirection(AHEAD);
     for (const d of [near, far, tiny, close, shade]) d?.start();
-    for (const o of outfits) {
-      o.draw.start();
-      o.nearest = Infinity;
-    }
+    for (const { fine, rough } of outfits)
+      for (const o of [fine, rough]) {
+        o.draw.start();
+        o.nearest = Infinity;
+      }
     how.fill(0);
     casts.fill(0);
     for (const { weebles, from } of this.groups) {
@@ -299,7 +317,10 @@ export class Crowd {
         const ahead = ball.center.sub(camera.position).dot(AHEAD) - SHADOW_M;
         if (ahead > -2 * SHADOW_M) casts[i] = ahead < sharp ? 1 : ahead < mid ? 2 : ahead < wide ? 3 : 0;
         const k = worn[i];
-        if (k >= 0) outfits[k].nearest = Math.min(outfits[k].nearest, away / tall);
+        if (k < 0) continue;
+        const { fine, rough } = outfits[k];
+        rough.nearest = Math.min(rough.nearest, away / tall);
+        if (how[i] === 3) fine.nearest = Math.min(fine.nearest, away / tall);
       }
     }
     // those in view come first, so that drawing only them is a matter of stopping early
@@ -307,25 +328,26 @@ export class Crowd {
       const at = how[i] & 3;
       if (at === 3) near.add(i);
       if (at === 2) (how[i] > 3 ? tiny : far).add(i);
-      if (at >= 2 && worn[i] >= 0) outfits[worn[i]].draw.add(i);
+      if (at >= 2 && worn[i] >= 0) outfits[worn[i]][at === 3 ? 'fine' : 'rough'].draw.add(i);
       if (casts[i] === 1) close?.add(i);
       if (casts[i] === 2) shade?.add(i);
     }
     this.farInView = far.n;
     this.tinyInView = tiny.n;
     this.shadeMid = shade?.n ?? 0;
-    for (const o of outfits) o.inView = o.draw.n;
+    for (const { fine, rough } of outfits) for (const o of [fine, rough]) o.inView = o.draw.n;
     for (let i = 0; i < how.length; i++) {
       const at = how[i] & 3;
       if (at === 3 || at === 1) (how[i] > 3 ? tiny : far).add(i);
-      if (at === 1 && worn[i] >= 0) outfits[worn[i]].draw.add(i);
+      if ((at === 3 || at === 1) && worn[i] >= 0) outfits[worn[i]].rough.draw.add(i);
       if (casts[i] === 3) shade?.add(i);
     }
     for (const d of [near, far, tiny, close, shade]) d?.done();
-    for (const o of outfits) {
-      o.draw.done();
-      if (o.draw.n) o.draw.mesh.geometry.setDrawRange(0, endFor(o.ends, o.nearest * pixel) ?? Infinity);
-    }
+    for (const { fine, rough } of outfits)
+      for (const o of [fine, rough]) {
+        o.draw.done();
+        if (o.draw.n) o.draw.mesh.geometry.setDrawRange(0, endFor(o.ends, o.nearest * pixel) ?? Infinity);
+      }
   }
 }
 

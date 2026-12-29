@@ -134,7 +134,7 @@ function buildLift(stage: EmberStage) {
   const mat = lively(stage.closed.clone());
   const chairs = stage.many(chair, Array.from({ length: n }, () => new THREE.Matrix4()), { mat })!;
   const seats = Array.from({ length: n }, () => [rand() < 0.72, rand() < 0.6]);
-  const riders = new Weebles(Array.from({ length: n * 2 }, () => pick(rand, JACKETS)), 573);
+  const riders = new Weebles(Array.from({ length: n * 2 }, () => pick(rand, JACKETS)), 573, Array(n * 2).fill('skier'));
   stage.group.add(riders.group);
   const m = new THREE.Matrix4();
   const move = (time: number) => {
@@ -214,7 +214,7 @@ function buildSkiers(stage: EmberStage) {
       tall: TALL_M * (rand() < 0.2 ? 0.7 : 1),
     };
   });
-  const weebles = new Weebles(list.map(() => pick(rand, JACKETS)), 579);
+  const weebles = new Weebles(list.map(() => pick(rand, JACKETS)), 579, list.map(() => 'skier'));
   const ski = new Kit();
   for (const x of [-0.13, 0.13]) {
     ski.add(BOX, '#ffffff', { x, y: 0.02, z: 0.08, sx: 0.11, sy: 0.035, sz: 1.5 });
