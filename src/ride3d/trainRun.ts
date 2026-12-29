@@ -8,7 +8,7 @@ import { lapPos, type Route } from '../game/routes';
 import type { Rail } from './rail';
 
 /** the whole train, buffers to buffers (m) */
-export const TRAIN_M = 68;
+export const TRAIN_M = 77;
 /** its speed when nothing's to be met (m/s) */
 const CRUISE = 17;
 const SLOWEST = 5;

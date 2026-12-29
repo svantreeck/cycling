@@ -1,6 +1,7 @@
-/** Hollowbrook's steam train: a green engine and its tender, and four carriages in crimson and cream. */
+/** Hollowbrook's steam train: a green engine and its tender, four carriages in crimson and cream, and a red caboose. */
 import * as THREE from 'three/webgpu';
-import { BOX, CYL12, CYL8, Kit } from './kit';
+import { NECK, slice } from './egg';
+import { BOX, CONE4, CYL12, CYL8, Kit, shade } from './kit';
 import { asLight } from './lights';
 import type { Rail } from './rail';
 import { HIDE_M, TRAIN_M, type TrainAt } from './trainRun';
@@ -8,8 +9,9 @@ import { HIDE_M, TRAIN_M, type TrainAt } from './trainRun';
 const CARS = 4;
 const ENGINE_M = 10.6;
 const TENDER_M = 6.4;
+const CABOOSE_M = 8.4;
 const GAP_M = 0.6;
-const CAR_M = (TRAIN_M - ENGINE_M - TENDER_M - GAP_M * (CARS + 1)) / CARS;
+const CAR_M = (TRAIN_M - ENGINE_M - TENDER_M - CABOOSE_M - GAP_M * (CARS + 2)) / CARS;
 /** the driving wheels */
 const WHEEL_R = 0.88;
 const CRANK_R = 0.36;
@@ -64,7 +66,8 @@ export class Train {
     };
     couple(this.engine(), ENGINE_M);
     couple(this.tender(), TENDER_M);
-    for (let i = 0; i < CARS; i++) couple(this.carriage(i === CARS - 1), CAR_M);
+    for (let i = 0; i < CARS; i++) couple(this.carriage(), CAR_M);
+    couple(this.caboose(), CABOOSE_M);
 
     const n = Math.ceil(PUFF_LIFE_S / this.puffEvery());
     this.puffs = new THREE.InstancedMesh(PUFF, new THREE.MeshLambertMaterial({ color: dusk ? '#d9c2bd' : '#fbfaf7', emissive: dusk ? '#3a2830' : '#4a4a4a', transparent: true, opacity: 0.8, flatShading: true }), n + 1);
@@ -172,7 +175,7 @@ export class Train {
     return this.finish(new THREE.Group(), k);
   }
 
-  private carriage(last: boolean) {
+  private carriage() {
     const k = new Kit();
     const glow = new Kit();
     const L = CAR_M;
@@ -193,8 +196,76 @@ export class Train {
         (this.dusk ? glow : k).add(BOX, this.dusk ? '#ffd27a' : '#54707f', { x: g * 1.37, y: 2.45, z, sx: 0.05, sy: 0.78, sz: i % 3 ? 1.05 : 0.5 });
       }
     for (const g of [-1, 1]) k.add(BOX, '#3a2a2a', { y: 1.2, z: g * (L / 2 + 0.12), sx: 1.1, sy: 2, sz: 0.3 });
-    if (last) (this.dusk ? glow : k).add(BOX, '#ff5a4a', { x: 0.9, y: 1.5, z: -L / 2 - 0.1, sx: 0.28, sy: 0.32, sz: 0.2 });
     this.wheels(k, [-L / 2 + 1.4, -L / 2 + 3, L / 2 - 3, L / 2 - 1.4]);
+    return this.finish(new THREE.Group(), k, glow);
+  }
+
+  /** Where the crew rides: a platform at both ends, and a lookout on the roof. */
+  private caboose() {
+    const [k, glow] = [new Kit(), new Kit()];
+    const [L, body, wide, floor, top] = [CABOOSE_M, 5.5, 2.6, 1, 3.3];
+    const pane = (t: object) => (this.dusk ? glow : k).add(BOX, this.dusk ? '#ffd27a' : '#54707f', t);
+    k.add(BOX, BLACK, { y: 0.62, sx: 2.1, sy: 0.4, sz: L - 0.2 });
+    k.add(BOX, '#6b4a33', { y: floor - 0.02, sx: wide, sy: 0.1, sz: L });
+    // red boards, with a dark line between each two
+    k.add(BOX, RED, { y: floor + 0.08, sx: wide, sy: top - floor - 0.08, sz: body });
+    for (const g of [-1, 1]) {
+      for (let z = -body / 2 + 0.34; z < body / 2 - 0.2; z += 0.34) k.add(BOX, shade(RED, 0.72), { x: (g * wide) / 2, y: floor + 0.1, z, sx: 0.03, sy: top - floor - 0.3, sz: 0.045 });
+      k.add(BOX, GOLD, { x: (g * wide) / 2, y: floor + 0.42, sx: 0.05, sy: 0.09, sz: body });
+      for (const z of [-1.55, 1.55]) {
+        k.add(BOX, CREAM, { x: (g * wide) / 2, y: 2.02, z, sx: 0.07, sy: 0.96, sz: 0.86 });
+        pane({ x: (g * wide) / 2, y: 2.12, z, sx: 0.11, sy: 0.76, sz: 0.66 });
+      }
+      // the number board, and the end wall's door
+      k.add(BOX, CREAM, { x: (g * wide) / 2, y: 2.24, sx: 0.06, sy: 0.4, sz: 1.3 });
+      k.add(BOX, shade(RED, 0.6), { x: (g * wide) / 2, y: 2.36, sx: 0.08, sy: 0.16, sz: 0.94 });
+      k.add(BOX, '#7a2224', { x: -0.45, y: floor + 0.08, z: (g * body) / 2, sx: 0.8, sy: 1.95, sz: 0.06 });
+      pane({ x: -0.45, y: 2.2, z: (g * body) / 2, sx: 0.46, sy: 0.5, sz: 0.1 });
+    }
+    // the roof reaches out over both platforms
+    k.add(BOX, '#4a4b54', { y: top, sx: wide + 0.24, sy: 0.14, sz: L });
+    k.add(BOX, '#565760', { y: top + 0.14, sx: wide - 0.5, sy: 0.12, sz: L });
+    // the lookout, with windows all round
+    const up = top + 0.24;
+    k.add(BOX, RED, { y: up, sx: 2.1, sy: 0.92, sz: 2.1 });
+    k.add(BOX, '#4a4b54', { y: up + 0.92, sx: 2.4, sy: 0.1, sz: 2.46 });
+    k.add(BOX, '#565760', { y: up + 1.02, sx: 1.6, sy: 0.09, sz: 2.46 });
+    for (const g of [-1, 1])
+      for (const at of [-0.5, 0.5]) {
+        pane({ x: g * 1.05, y: up + 0.28, z: at, sx: 0.06, sy: 0.48, sz: 0.68 });
+        pane({ x: at, y: up + 0.28, z: g * 1.05, sx: 0.68, sy: 0.48, sz: 0.06 });
+      }
+    // the stove's pipe
+    k.add(CYL8, BLACK, { x: 0.7, y: top, z: 2, sx: 0.2, sy: 1.05, sz: 0.2 });
+    k.add(CONE4, BLACK, { x: 0.7, y: top + 1.05, z: 2, sx: 0.4, sy: 0.2, sz: 0.4 });
+    for (const g of [-1, 1]) {
+      const end = (g * (L - 0.16)) / 2;
+      // posts, rails with a gap for the steps, and a ladder up the outside
+      for (const x of [-1.2, 1.2]) k.add(BOX, GOLD, { x, y: floor, z: end, sx: 0.07, sy: top - floor, sz: 0.07 });
+      for (const y of [1.45, 1.9]) k.add(BOX, GOLD, { y, z: end, sx: 2.4, sy: 0.06, sz: 0.06 });
+      for (const x of [-0.8, -0.4, 0]) k.add(BOX, GOLD, { x, y: floor, z: end, sx: 0.05, sy: 0.92, sz: 0.05 });
+      for (const x of [0.42, 0.86]) k.add(BOX, BLACK, { x, y: floor, z: end + g * 0.07, sx: 0.06, sy: top - floor + 0.5, sz: 0.06 });
+      for (let y = floor + 0.25; y < top + 0.4; y += 0.32) k.add(BOX, BLACK, { x: 0.64, y, z: end + g * 0.07, sx: 0.44, sy: 0.05, sz: 0.05 });
+      for (const x of [-1.2, 1.2]) for (const [y, out] of [[0.36, 0.16], [0.68, 0]]) k.add(BOX, BLACK, { x: x + Math.sign(x) * out, y, z: end - g * 0.5, sx: 0.4, sy: 0.07, sz: 0.62 });
+      // the brake
+      k.add(CYL8, BLACK, { x: -1, y: floor, z: end - g * 0.16, sx: 0.06, sy: 1.25, sz: 0.06 });
+      k.add(new THREE.TorusGeometry(0.24, 0.035, 4, 12).rotateX(Math.PI / 2), BLACK, { x: -1, y: floor + 1.25, z: end - g * 0.16 });
+      // red lamps at the back, at both corners
+      if (g < 0) for (const x of [-1.32, 1.32]) (this.dusk ? glow : k).add(BOX, '#ff5a4a', { x, y: 2.3, z: end, sx: 0.24, sy: 0.3, sz: 0.24 });
+    }
+    // the conductor, seeing you off
+    const [cx, cz, tall] = [-0.35, -L / 2 + 0.72, 1.32];
+    const coat = '#27406e';
+    k.push(cx, floor + 0.08, cz, Math.PI, 0, tall);
+    k.add(slice(0, NECK, 4, 1, undefined, 10), coat);
+    k.add(slice(NECK, 1, 4, 1, undefined, 10), '#d9a47e');
+    for (const y of [0.24, 0.36, 0.48]) k.add(BOX, GOLD, { y, z: 0.25, sx: 0.045, sy: 0.045, sz: 0.03 });
+    for (const x of [-0.07, 0.07]) k.add(BOX, '#26201e', { x, y: 0.7, z: 0.2, sx: 0.03, sy: 0.055, sz: 0.03 });
+    k.add(CYL12, coat, { y: 0.84, sx: 0.4, sy: 0.17, sz: 0.4 });
+    k.add(CYL12, GOLD, { y: 0.85, sx: 0.41, sy: 0.035, sz: 0.41 });
+    k.add(BOX, '#26201e', { y: 0.845, z: 0.21, sx: 0.26, sy: 0.025, sz: 0.14 });
+    k.pop();
+    this.wheels(k, [-L / 2 + 1.1, -L / 2 + 2.3, L / 2 - 2.3, L / 2 - 1.1]);
     return this.finish(new THREE.Group(), k, glow);
   }
 
