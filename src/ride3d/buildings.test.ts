@@ -91,11 +91,11 @@ describe('what stands beside the road', () => {
       for (const dusk of [false, true]) {
         const h = new Houses();
         h.push(n * 13, 2, -n * 7, n * 0.3);
-        const sides = townHouse(h, rng(n), dusk, { wide: 6.5 + (n % 5) * 0.8, deep: 9, floors: 2 + (n % 3), shop: n % 2 > 0, walls: TOWN_WALLS });
+        const it = townHouse(h, rng(n), dusk, { wide: 6.5 + (n % 5) * 0.8, deep: 9, floors: 2 + (n % 3), shop: n % 2 > 0, walls: TOWN_WALLS });
         h.pop();
         const width = () => new THREE.Box3().setFromObject(h.fine.build(new THREE.MeshLambertMaterial())!).getSize(new THREE.Vector3()).length();
         // what's on its sides goes on its own sides, wherever it stands
-        sides([-1, 1]);
+        for (const e of [-1, 1] as const) it.side(e);
         expect(width()).toBeLessThan(28);
         for (const kit of [h.solid, h.lit, h.fine]) expect(kit.frame.equals(new THREE.Matrix4())).toBe(true);
         expect(h.lit.build(new THREE.MeshBasicMaterial()) !== null).toBe(dusk);

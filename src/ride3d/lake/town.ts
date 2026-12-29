@@ -18,7 +18,7 @@ import { CROSSING_M, teeOn, type Tee } from '../tee';
 import { block, face, fitted } from '../walls';
 import type { Person } from '../folk';
 import { CROSSWALK_M, crosswalksOf } from './crosswalks';
-import { hillHouse, house, Houses, TOWN_WALLS } from './houses';
+import { hillHouse, house, Houses, TOWN_WALLS, type Standing } from './houses';
 import { HARBOR, PROMENADE } from './land';
 import { LAMP_EVERY_M, LAMP_OUT_M, STREET_LAMPS } from './streetLamps';
 import { streetLamp } from '../camp';
@@ -179,9 +179,9 @@ function hillStreet(stage: Stage, { side, corners, own, street }: Tee, lamp: (x:
   slab(paving, y, [x0, x1], [z0 - 1, z1 + 1], QUAY, -PAVING_M - 0.03);
   pave(paving, 'setts', PAVING, y - PAVING_M, [x0, x1], [z0 - 1, z1 + 1]);
   stage.put(paving.build(stage.closed), { casts: false });
-  // clear of the backs of those on the promenade
-  buildRow(stage, rand, [x0 + 1, z0], [x1 - 2, z0], { uphill: false });
-  buildRow(stage, rand, [x1 - 2, z1], [x0 + 1, z1], { uphill: false });
+  // clear of the backs of those on the promenade; their own are seen across the lawn from the square, and from over the promenade
+  buildRow(stage, rand, [x0 + 1, z0], [x1 - 2, z0], { uphill: false, backs: true });
+  buildRow(stage, rand, [x1 - 2, z1], [x0 + 1, z1], { uphill: false, backs: true });
   // round its two corners, level with the road at the crosswalk, and on to the end of the paving
   const sweep = new Sweep(corners[0]);
   for (const { at, g, long, sAt } of corners) {
@@ -221,28 +221,33 @@ function curbs(stage: Stage, tee?: Tee) {
   stage.put(sweep.build(stage.solid), { casts: false });
 }
 
-/** A row of houses from one corner to another, facing right as you go: `tall` is the share with four floors. */
-function buildRow(stage: Stage, rand: () => number, [ax, az]: [number, number], [bx, bz]: [number, number], { tall = 0.35, uphill = true }) {
+/** A row of houses from one corner to another, facing right as you go: `tall` is the share with four floors. There are others up the hill behind it, or their `backs` can be seen. */
+function buildRow(stage: Stage, rand: () => number, [ax, az]: [number, number], [bx, bz]: [number, number], { tall = 0.35, uphill = true, backs = false }) {
   const { lake, dusk, ground } = stage.o;
   const len = Math.hypot(bx - ax, bz - az);
   const [ux, uz] = [(bx - ax) / len, (bz - az) / len];
   const ry = Math.atan2(-uz, ux);
   let houses = new Houses();
   let from = 0;
-  // nothing stands against the first house's near side
-  let open = true;
+  // the last house, unless there's an alley after it: what the next one doesn't hide of its far side can be seen, and the other way round
+  let last: Standing | undefined;
   const finish = (d: number) => {
     const mid = (from + d) / 2;
     stage.putHouses(houses, ax + ux * mid, az + uz * mid);
-    houses = new Houses();
     from = d;
   };
   for (let d = 0; d < len - 5; ) {
+    const into = d - from > ROW_M ? new Houses() : houses;
     const wide = Math.min(6.5 + rand() * 3.5, len - d);
     const [x, z] = [ax + ux * (d + wide / 2), az + uz * (d + wide / 2)];
-    houses.push(x, lake.townY, z, ry);
-    const sides = house(houses, rand, dusk, { wide, deep: HOUSE_DEEP_M, floors: rand() < tall ? 4 : rand() < 0.6 ? 3 : 2, shop: rand() < 0.55, walls: TOWN_WALLS });
-    houses.pop();
+    into.push(x, lake.townY, z, ry);
+    const it = house(into, rand, dusk, { wide, deep: HOUSE_DEEP_M, floors: rand() < tall ? 4 : rand() < 0.6 ? 3 : 2, shop: rand() < 0.55, walls: TOWN_WALLS });
+    into.pop();
+    last?.side(1, it);
+    it.side(-1, last);
+    if (backs) it.back();
+    if (into !== houses) finish(d);
+    houses = into;
     if (uphill)
       for (const out of UPHILL_M) {
         if (rand() > 0.6) continue;
@@ -255,10 +260,9 @@ function buildRow(stage: Stage, rand: () => number, [ax, az]: [number, number], 
       }
     // an alley now and then
     const alley = rand() < 0.1;
-    sides([...(open ? [-1 as const] : []), ...(alley || d + wide >= len - 5 ? [1 as const] : [])]);
-    open = alley;
+    if (alley || d + wide >= len - 5) it.side(1);
+    last = alley ? undefined : it;
     d += wide + (alley ? 3.5 : 0.12);
-    if (d - from > ROW_M) finish(d);
   }
   finish(len);
 }

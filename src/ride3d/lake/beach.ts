@@ -471,9 +471,9 @@ function hotels(shore: Shore) {
   for (const [along, wide, floors, shop] of HOUSES) {
     const p = paved(along, -15.5, -0.15);
     row.push(p.x, p.y, p.z, lakeward);
-    const sides = house(row, rand, dusk, { wide, deep: 10, floors, shop, walls: PASTEL });
+    const it = house(row, rand, dusk, { wide, deep: 10, floors, shop, walls: PASTEL });
     row.pop();
-    sides([-1, 1]);
+    for (const e of [-1, 1] as const) it.side(e);
   }
   const h = paved(-14, -17, -0.15);
   row.push(h.x, h.y, h.z, lakeward);

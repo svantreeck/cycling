@@ -80,6 +80,17 @@ export function pane(k: Kit, g: Kit, w: number, h: number, { window, trim = TRIM
   }
 }
 
+/** A window for a wall that's only seen from some way off: the same from there, of far fewer parts. */
+export function farPane(k: Kit, g: Kit, w: number, h: number, { window, trim = TRIM, shutters }: Pick<Pane, 'window' | 'trim' | 'shutters'>) {
+  k.add(FLAT, trim, { z: 0.06, sx: w + 0.26, sy: h + 0.26 });
+  g.add(FLAT, glint(window), { z: 0.1, sx: w, sy: h });
+  // its bars, and the sill
+  k.add(FLAT, trim, { z: 0.14, sx: 0.07, sy: h });
+  k.add(FLAT, trim, { y: h * 0.1, z: 0.14, sx: w, sy: 0.07 });
+  k.add(RELIEF, trim, { y: -h / 2 - 0.16, z: 0.1, sx: w + 0.4, sy: 0.12, sz: 0.28 });
+  if (shutters) for (const e of [-1, 1]) k.add(RELIEF, shutters, { x: e * (w / 2 + 0.38), z: 0.04, sx: 0.46, sy: h + 0.1, sz: 0.12 });
+}
+
 /** a door's step comes this far out from the wall */
 export const DOORSTEP = 0.9;
 
