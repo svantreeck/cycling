@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { routeAt } from '../game/routes';
 import { ROAD_IDS, worldRoads } from '../game/world/roads';
 import { tripRoute } from '../game/world/trip';
-import { edgeOf } from './airfield/land';
+import { edgeOf } from './lot';
 import { forks } from './forks';
 import { landsOf } from './lands';
 import { LOOK } from './looks';

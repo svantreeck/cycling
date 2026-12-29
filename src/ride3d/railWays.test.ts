@@ -60,7 +60,7 @@ describe.each(rail.stations.map((at) => [at.name, at] as const))('the way to the
   });
 });
 
-it('nothing behind the line is out of reach: the castle and the chapel there have a way over it', () => {
+it('nothing behind the line is out of reach: the grain elevator and the chapel there have a way over it', () => {
   const doors = plan.flatMap((p) => doorOf(p) ?? []);
   const behind = doors.filter((door) => {
     const { d, l } = nearestAlong(route, door.x, door.z, plan.find((p) => Math.hypot(p.x - door.x, p.z - door.z) < p.r + 1)!.d);

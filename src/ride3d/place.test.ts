@@ -1,6 +1,6 @@
 import { routeAt } from '../game/routes';
 import { tripRoute } from '../game/world/trip';
-import { edgeOf } from './airfield/land';
+import { edgeOf } from './lot';
 import { landsOf } from './lands';
 import { lakeFor } from './lake/land';
 import { Near } from './near';

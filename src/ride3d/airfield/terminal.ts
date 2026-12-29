@@ -7,7 +7,7 @@ import * as THREE from 'three/webgpu';
 import { BLOB, BOX, CYL12, CYL8, cyl, shade, SLAB, type Col, type Kit } from '../kit';
 import { LANTERN } from '../lights';
 import { clock } from '../openings';
-import { lid, roundedBox, spotsOn, wall, type Outline } from './rounded';
+import { lid, roundedBox, spotsOn, wall, type Outline } from '../rounded';
 import { flatSign } from './signs';
 
 export const WHITE = '#f1ece0';

@@ -43,6 +43,13 @@ export const LOCALS: Partial<Record<LandmarkKind, Local[]>> = {
     { x: -13.2, z: 8, ry: -1.2, wears: 'picker', shirt: '#7fb0c8' },
     { x: 3.5, z: 12.6, to: [-6, 14.6], size: KID },
   ],
+  elevator: [
+    { x: -3.6, z: 11.6, ry: -0.5, does: 'cheer', wears: 'farmer', shirt: '#c8553d' },
+    { x: 9.4, z: 12.2, ry: -1.9, wears: 'farmer', shirt: '#7fb0c8' },
+    { x: 8.4, z: 12.8, ry: 1.3 },
+    { x: 14.6, z: 13.6, to: [4.6, 15.4], wears: 'picker', shirt: '#8f9d57' },
+    { x: -7.9, z: 16.6, ry: 0.3, does: 'jump', size: KID },
+  ],
   windmill: [{ x: 2.3, z: 4.6, ry: 0.2, does: 'cheer', wears: 'baker', shirt: '#e4dccb' }],
   village: [
     { x: 1.8, z: 2.6, ry: 0.1, does: 'cheer', wears: 'priest', shirt: '#24232b' },
@@ -99,11 +106,6 @@ export const LOCALS: Partial<Record<LandmarkKind, Local[]>> = {
   lookout: [
     { x: 0.5, z: 2.62, floor: true, does: 'cheer', wears: 'ranger', shirt: '#5a7a48' },
     { x: -0.9, z: 4.6, does: 'cheer', wears: 'hiker', shirt: '#e8c23a' },
-  ],
-  // either side of the gate
-  castle: [
-    { x: 10.1, z: 13.5, ry: 0.54, wears: 'knight', shirt: '#b8342c' },
-    { x: 5.7, z: 16.2, ry: 0.54, wears: 'knight', shirt: '#b8342c' },
   ],
   // at work in the garage, at the door, about to set off, and at the rope to watch the others
   snowmobiles: [

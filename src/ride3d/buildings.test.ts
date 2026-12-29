@@ -9,7 +9,7 @@ import { shop } from './jade/street';
 import { Houses, house as townHouse, TOWN_WALLS } from './lake/houses';
 import { Kit, rng } from './kit';
 import { gable, lean, spire } from './roofs';
-import { abbey, castle } from './stonework';
+import { abbey } from './stonework';
 
 // a pen that takes any stroke: the pictures themselves don't matter here
 beforeAll(() => {
@@ -80,10 +80,10 @@ describe('what stands beside the road', () => {
     },
   );
 
-  it.each([['castle', castle, 18], ['abbey', abbey, 12]] as const)('the %s is built of stone', (_n, build, tall) => {
-    const { box, covered } = sound((k, g) => build({ k, g, ground: slope, base: (x, z) => slope(x, z) - 0.5, rand: rng(9), glow: '#ffcf6b' }));
+  it('the abbey is built of stone', () => {
+    const { box, covered } = sound((k, g) => abbey({ k, g, ground: slope, base: (x, z) => slope(x, z) - 0.5, rand: rng(9), glow: '#ffcf6b' }));
     expect(covered).toBeGreaterThan(0);
-    expect(box.max.y).toBeGreaterThan(tall);
+    expect(box.max.y).toBeGreaterThan(12);
   });
 
   it('town houses of every size are sound, by day and with their lights on', () => {

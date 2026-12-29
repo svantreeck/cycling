@@ -1,6 +1,9 @@
-/** Walls that run round a building with rounded corners, smooth all the way: its bands of windows, its stripes and its roof follow the same outline. */
+/**
+ * Shapes that are smooth all the way round, for materials that aren't flat-shaded: the walls of a building with rounded corners,
+ * whose bands of windows, stripes and roof follow the same outline, and towers and their pointed roofs, as if turned on a wheel.
+ */
 import * as THREE from 'three/webgpu';
-import { SPAN_M } from '../coverings';
+import { SPAN_M } from './coverings';
 
 /** a spot on an outline seen from above, and which way is out there */
 interface Spot {
@@ -84,6 +87,72 @@ export function spotsOn(outline: Outline, every: number, from = 0, to = 1): Spot
     const long = Math.hypot(nx, nz);
     return { x: p.x + (q.x - p.x) * t, z: p.z + (q.z - p.z) * t, nx: nx / long, nz: nz / long };
   });
+}
+
+/** one side of a tower, from the bottom up: how far out it is, and how high */
+export type Side = [r: number, y: number][];
+
+/**
+ * What a side makes when it's turned all the way round, in so many pieces. It has an edge at each of its corners, unless it `bends`:
+ * then it's smooth from the bottom up too. A covering's picture goes a whole number of times round it.
+ */
+export function turned(side: Side, pieces = 28, bends = false): THREE.BufferGeometry {
+  const [pos, way, uv, of]: number[][] = [[], [], [], []];
+  const round = Math.max(1, Math.round((2 * Math.PI * Math.max(...side.map(([r]) => r))) / SPAN_M));
+  // which way each part of it faces: out, and up
+  const facing = side.slice(1).map(([r, y], i) => new THREE.Vector2(y - side[i][1], side[i][0] - r).normalize());
+  const between = (i: number, k: number) => (bends && facing[k] ? facing[i].clone().add(facing[k]).normalize() : facing[i]);
+  let up = side[0][1];
+  for (let i = 0; i < facing.length; i++) {
+    const ends = [side[i], side[i + 1]];
+    const long = Math.hypot(ends[1][0] - ends[0][0], ends[1][1] - ends[0][1]);
+    const first = pos.length / 3;
+    ends.forEach(([r, y], e) => {
+      const n = between(i, e ? i + 1 : i - 1);
+      for (let j = 0; j <= pieces; j++) {
+        const a = (j / pieces) * Math.PI * 2;
+        const [sin, cos] = [Math.sin(a), Math.cos(a)];
+        pos.push(r * sin, y, r * cos);
+        way.push(n.x * sin, n.y, n.x * cos);
+        uv.push((j / pieces) * round, (up + e * long) / SPAN_M);
+      }
+    });
+    up += long;
+    for (let j = 0; j < pieces; j++) {
+      const [a, b, c, d] = [first + j, first + j + 1, first + pieces + 1 + j, first + pieces + 2 + j];
+      if (ends[0][0]) of.push(a, b, d);
+      if (ends[1][0]) of.push(a, d, c);
+    }
+  }
+  return shape(pos, way, uv, of);
+}
+
+/** Blocks round the top of a round wall, on y = 0, with as wide gaps between them: `r` to their outside, `thick`, and `h` high. */
+export function crown(r: number, n: number, h: number, thick = 0.6): THREE.BufferGeometry {
+  const [pos, way, uv, of]: number[][] = [[], [], [], []];
+  const half = Math.PI / n / 1.75;
+  const inside = r - thick;
+  const quad = (corners: [a: number, r: number, y: number][], facing: (a: number) => [number, number, number]) => {
+    const first = pos.length / 3;
+    for (const [a, out, y] of corners) {
+      pos.push(Math.sin(a) * out, y, Math.cos(a) * out);
+      way.push(...facing(a));
+      uv.push((a * r) / SPAN_M, (y + r - out) / SPAN_M);
+    }
+    of.push(first, first + 1, first + 2, first, first + 2, first + 3);
+  };
+  for (let i = 0; i < n; i++) {
+    const mid = (i / n) * Math.PI * 2;
+    const [from, to] = [mid - half, mid + half];
+    for (const [a, b] of [[from, mid], [mid, to]]) {
+      quad([[a, r, 0], [b, r, 0], [b, r, h], [a, r, h]], (t) => [Math.sin(t), 0, Math.cos(t)]);
+      quad([[b, inside, 0], [a, inside, 0], [a, inside, h], [b, inside, h]], (t) => [-Math.sin(t), 0, -Math.cos(t)]);
+      quad([[a, r, h], [b, r, h], [b, inside, h], [a, inside, h]], () => [0, 1, 0]);
+    }
+    quad([[to, r, 0], [to, inside, 0], [to, inside, h], [to, r, h]], (t) => [Math.cos(t), 0, -Math.sin(t)]);
+    quad([[from, inside, 0], [from, r, 0], [from, r, h], [from, inside, h]], (t) => [-Math.cos(t), 0, Math.sin(t)]);
+  }
+  return shape(pos, way, uv, of);
 }
 
 function shape(pos: number[], way: number[], uv: number[], of: number[]) {

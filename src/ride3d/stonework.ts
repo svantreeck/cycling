@@ -1,8 +1,7 @@
-/** Old stone: walls of coursed blocks, pointed arches, battlements and ivy, and the castle and abbey built of them. */
+/** Old stone: walls of coursed blocks, pointed arches, battlements and ivy, and the ruined abbey built of them. */
 import * as THREE from 'three/webgpu';
 import { BOX, CONE4, CYL12, cyl, Kit, ROCK, shade, SLAB, type Col } from './kit';
 import { rose } from './openings';
-import { spire } from './roofs';
 import { hewn } from './rocks';
 import { block, drum, face, fitted, type Spot } from './walls';
 import type { Ground } from './fields';
@@ -19,22 +18,22 @@ function halfArch(w: number, spring: number): [number, number][] {
   });
 }
 /** how high a pointed arch reaches above its spring */
-const RISE = Math.sin(Math.PI / 3);
-function archPath(w: number, y0: number, spring: number) {
+export const RISE = Math.sin(Math.PI / 3);
+export function archPath(w: number, y0: number, spring: number) {
   const left = halfArch(w, spring);
   const pts = [[-w / 2, y0], ...left, ...left.slice(0, -1).reverse().map(([x, y]) => [-x, y]), [w / 2, y0]];
   return pts.map(([x, y]) => new THREE.Vector2(x, y));
 }
 
 /** A wall that faces +z, `t` thick, with this outline and pointed or round openings through it. */
-function pierced(k: Kit, color: Col, outline: [number, number][], holes: THREE.Vector2[][], t: number, at: Spot = {}) {
+export function pierced(k: Kit, color: Col, outline: [number, number][], holes: THREE.Vector2[][], t: number, at: Spot = {}) {
   const s = new THREE.Shape(outline.map(([x, y]) => new THREE.Vector2(x, y)));
   s.holes.push(...holes.map((h) => new THREE.Path(h)));
   face(k, { of: 'stone', color }, fitted(new THREE.ExtrudeGeometry(s, { depth: t, bevelEnabled: false }).translate(0, 0, -t / 2)), at);
 }
 
 /** the molding round an arch, on both faces of a wall `t` thick */
-function molding(k: Kit, color: Col, w: number, spring: number, t: number, from = spring) {
+export function molding(k: Kit, color: Col, w: number, spring: number, t: number, from = spring) {
   const side = halfArch(w + 0.24, spring);
   const pts = [[-w / 2 - 0.12, from], ...side].map(([x, y]) => new THREE.Vector3(x, y, 0));
   for (const s of [-1, 1])
@@ -43,13 +42,6 @@ function molding(k: Kit, color: Col, w: number, spring: number, t: number, from 
         const [a, b] = [pts[i - 1], pts[i]].map((v) => new THREE.Vector3(v.x * s, v.y, (z * t) / 2));
         if (a.distanceTo(b) > 0.05) k.tube(BOX, color, a, b, 0.26);
       }
-}
-
-/** a narrow slit of a window in a wall that faces +z */
-function slit(k: Kit, g: Kit, glow: Col, h = 1.5) {
-  k.add(SLAB, shade(STONE, 1.16), { sx: 1.1, sy: h + 0.5, sz: 0.2 });
-  k.add(CONE4, shade(STONE, 1.16), { y: h / 2 + 0.25, sx: 1.1, sy: 0.5, sz: 0.2 });
-  g.add(SLAB, glow, { z: 0.09, sx: 0.42, sy: h, sz: 0.06 });
 }
 
 /** ivy up a wall that faces +z, from its foot at the origin; `round` is the radius of a tower's wall */
@@ -79,7 +71,7 @@ function rubble(k: Kit, ground: Ground, rand: () => number, n: number, spot: () 
 }
 
 /** a parapet with gaps along a wall top `long` m along x, facing +z, held out on little brackets */
-function battlement(k: Kit, color: Col, long: number, brackets = true) {
+export function battlement(k: Kit, color: Col, long: number, brackets = true) {
   block(k, color, long, 0.55, 0.6);
   const n = Math.max(2, Math.round(long / 1.7));
   const step = long / n;
@@ -102,159 +94,6 @@ export interface Site {
   glow: Col;
 }
 
-export function castle({ k, g, ground, base, rand, glow }: Site) {
-  // ---- the keep
-  const ky = base(0, -6, 10);
-  k.push(0, ky, -6);
-  g.push(0, ky, -6);
-  block(k, STONE, 10, 21, 10, { y: -5 });
-  block(k, DARK, 11, 6.4, 11, { y: -5 });
-  k.add(SLAB, shade(STONE, 1.2), { y: 1.45, sx: 10.7, sy: 0.24, sz: 10.7 });
-  k.add(SLAB, shade(STONE, 1.2), { y: 9, sx: 10.35, sy: 0.26, sz: 10.35 });
-  // square turrets on its corners
-  for (const a of [-1, 1])
-    for (const b of [-1, 1]) {
-      block(k, STONE, 2.5, 23.4, 2.5, { x: a * 4.7, y: -5, z: b * 4.7 });
-      for (let s = 0; s < 4; s++) {
-        k.push(a * 4.7, 18.4, b * 4.7, (s * Math.PI) / 2);
-        for (const x of [-0.95, 0.95]) block(k, STONE, 0.8, 0.9, 0.45, { x, z: 1.15 });
-        k.pop();
-      }
-    }
-  for (let s = 0; s < 4; s++) {
-    const ry = (s * Math.PI) / 2;
-    k.push(Math.sin(ry) * 5.1, 16, Math.cos(ry) * 5.1, ry);
-    battlement(k, STONE, 7);
-    k.pop();
-    for (const [x, y] of [[-2, 6], [2, 6], [-2, 12], [2, 12]]) {
-      const [c, n] = [Math.cos(ry), Math.sin(ry)];
-      for (const kit of [k, g]) kit.push(x * c + n * 5.02, y, -x * n + c * 5.02, ry);
-      slit(k, g, glow);
-      for (const kit of [k, g]) kit.pop();
-    }
-  }
-  // the door at the top of some steps
-  k.push(0, 0, 5.5);
-  pierced(k, shade(STONE, 1.12), [[-1.7, -0.5], [1.7, -0.5], [1.7, 4.4], [-1.7, 4.4]], [archPath(2, 0.9, 2)], 0.5);
-  k.add(BOX, '#4a3324', { y: 0.9, z: -0.1, sx: 2, sy: 2.7, sz: 0.16 });
-  for (const x of [-0.5, 0, 0.5]) k.add(BOX, '#35241a', { x, y: 0.9, z: 0.0, sx: 0.06, sy: 2.6, sz: 0.06 });
-  for (let i = 0; i < 4; i++) block(k, DARK, 3, 3 - i * 0.01, 0.55, { y: 0.9 - i * 0.28 - 3, z: 0.4 + i * 0.5 });
-  k.pop();
-  // its flag
-  k.add(cyl(6), '#2b2e36', { y: 16, sx: 0.16, sy: 7, sz: 0.16 });
-  k.add(SLAB, '#c0392b', { x: 0.8, y: 22, ry: 0.12, sx: 1.6, sy: 1.6, sz: 0.06 });
-  for (const s of [-1, 1]) k.add(SLAB, '#c0392b', { x: 2.1, y: 22 + s * 0.42, ry: -0.15, rz: s * -0.1, sx: 1.4, sy: 0.7, sz: 0.06 });
-  k.pop();
-  g.pop();
-
-  // ---- round towers: one with a slate roof, one broken off, one with battlements
-  const towers: [number, number, number][] = [[-15, 6, 12], [14, 8, 9], [-4, 16, 7.5]];
-  towers.forEach(([x, z, h], i) => {
-    const y = base(x, z, 7);
-    const color = i === 1 ? DARK : STONE;
-    k.push(x, y, z);
-    g.push(x, y, z);
-    drum(k, color, 7, h + 4, { y: -4 });
-    drum(k, DARK, 7.05, 4.6, { y: -3 }, 9);
-    k.add(cyl(18), shade(STONE, 1.2), { y: h * 0.62, sx: 7.3, sy: 0.24, sz: 7.3 });
-    if (i === 1) {
-      // what's left of its rim, highest at the back
-      k.add(cyl(18), '#57504a', { y: h, sx: 6.2, sy: 0.05, sz: 6.2 });
-      for (let j = 0; j < 14; j++) {
-        const a = (j / 14) * Math.PI * 2;
-        const up = Math.max(0.15, 1.5 - Math.sin(a) * 1.7 + (rand() - 0.5) * 1.3);
-        block(k, color, 1.6, up, 0.8, { x: Math.cos(a) * 3.08, y: h - 0.05, z: Math.sin(a) * 3.08, ry: Math.PI / 2 - a });
-      }
-    } else {
-      drum(k, color, 8, 1, { y: h - 0.2 }, 7);
-      if (i === 0) {
-        drum(k, color, 7.4, 0.9, { y: h + 0.8 });
-        spire(k, { of: 'slate', color: '#55607a' }, { wide: 9, h: 7, sides: 16, y: h + 1.6 });
-        k.add(cyl(6), '#2b2e36', { y: h + 8.3, sx: 0.12, sy: 2.2, sz: 0.12 });
-        k.add(SLAB, '#d4a73a', { x: 0.75, y: h + 10, sx: 1.4, sy: 0.7, sz: 0.05 });
-      } else
-        for (let j = 0; j < 10; j++) {
-          const a = (j / 10) * Math.PI * 2;
-          block(k, color, 1.35, 1, 0.6, { x: Math.cos(a) * 3.65, y: h + 0.8, z: Math.sin(a) * 3.65, ry: Math.PI / 2 - a });
-        }
-    }
-    for (const a of [-0.7, 0.35, 1.4]) {
-      for (const kit of [k, g]) kit.push(Math.sin(a) * 3.47, h * (a > 0 && a < 1 ? 0.78 : 0.42), Math.cos(a) * 3.47, a);
-      slit(k, g, glow, 1.2);
-      for (const kit of [k, g]) kit.pop();
-    }
-    k.pop();
-    g.pop();
-  });
-
-  // ---- the walls between them, with a walk along the top
-  const wall = (a: [number, number], b: [number, number], h: number, color: Col, ends = 0) => {
-    const long = Math.hypot(b[0] - a[0], b[1] - a[1]);
-    const [mx, mz] = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-    const ry = -Math.atan2(b[1] - a[1], b[0] - a[0]);
-    const y = Math.min(ground(...a), ground(...b), ground(mx, mz));
-    k.push(mx, y, mz, ry);
-    block(k, color, long, h + 3, 1.6, { y: -3 });
-    block(k, DARK, long, 3.9, 2.2, { y: -3 });
-    k.push(0, h, 0.65);
-    battlement(k, color, long - ends, false);
-    k.pop();
-    k.pop();
-    return { y, ry };
-  };
-  wall([-15, 6], [-5, -1], 6, STONE);
-  wall([5, -1], [9, 4], 6, STONE);
-  wall([-15, 6], [-9, 13], 5, DARK);
-  // broken off where the wall has fallen
-  const stub = base(9.6, 4.8, 2);
-  for (let i = 0; i < 3; i++) block(k, STONE, 0.9, 7.4 - i * 1.7, 1.6, { x: 9.2 + i * 0.55, y: stub - 3, z: 4.3 + i * 0.7, ry: -0.9 });
-  // the gate, in the wall nearest the road
-  const [from, to]: [number, number][] = [[-1, 17], [14, 8]];
-  const along = (t: number): [number, number] => [from[0] + (to[0] - from[0]) * t, from[1] + (to[1] - from[1]) * t];
-  wall(from, along(0.34), 4, STONE);
-  const { ry } = wall(along(0.66), to, 4, STONE);
-  const [gx, gz] = along(0.5);
-  const gy = base(gx, gz, 5);
-  k.push(gx, gy, gz, ry);
-  g.push(gx, gy, gz, ry);
-  const front: [number, number][] = [[-2.1, -3], [2.1, -3], [2.1, 6.6], [-2.1, 6.6]];
-  for (const z of [-1.3, 1.3]) pierced(k, STONE, front, [archPath(2.6, -0.5, 1.9)], 0.7, { z });
-  for (const s of [-1, 1]) {
-    block(k, DARK, 1.5, 11, 3.8, { x: s * 2.5, y: -3 });
-    for (const z of [-1.4, 0, 1.4]) block(k, STONE, 1.6, 0.95, 0.85, { x: s * 2.5, y: 8, z });
-  }
-  block(k, STONE, 3.6, 2.4, 2.2, { y: 4.3 });
-  k.push(0, 6.6, 1.35);
-  battlement(k, STONE, 3.5);
-  k.pop();
-  k.push(0, 0, 1.7);
-  molding(k, shade(STONE, 1.2), 2.6, 1.9, 0.1, 0);
-  k.pop();
-  // a portcullis, half raised
-  for (let x = -1.1; x <= 1.15; x += 0.44) k.add(BOX, '#2f2b2a', { x, y: 1.7, z: 1.1, sx: 0.12, sy: 2.6, sz: 0.12 });
-  for (const y of [2.1, 2.8, 3.5]) k.add(BOX, '#2f2b2a', { y, z: 1.1, sx: 2.5, sy: 0.12, sz: 0.1 });
-  for (const s of [-1, 1]) {
-    k.add(SLAB, '#c0392b', { x: s * 2.5, y: 5.6, z: 1.98, sx: 0.85, sy: 2.6, sz: 0.06 });
-    k.add(SLAB, '#d4a73a', { x: s * 2.5, y: 5.9, z: 2.02, rz: Math.PI / 4, sx: 0.4, sy: 0.4, sz: 0.05 });
-  }
-  k.pop();
-  g.pop();
-
-  // ---- ivy, and what's fallen
-  const onTower = (x: number, z: number, a: number) => k.push(x + Math.sin(a) * 3.5, base(x, z, 7), z + Math.cos(a) * 3.5, a);
-  onTower(-15, 6, 0.1);
-  ivy(k, rand, 5, 7, 60, 3.5);
-  k.pop();
-  k.push(-3, ky + 1.4, -0.95);
-  ivy(k, rand, 2.2, 3.4, 26);
-  k.pop();
-  onTower(14, 8, 0.3);
-  ivy(k, rand, 5, 5.4, 56, 3.5);
-  k.pop();
-  rubble(k, ground, rand, 20, () => [9 + rand() * 5, 3.5 + rand() * 4]);
-}
-
-/** A ruined abbey: an arcade of tall pointed windows, half fallen on the road side, and a west front still standing. */
 export function abbey({ k, ground, base, rand }: Site) {
   const half = 4.5;
   const pale = shade(STONE, 1.18);

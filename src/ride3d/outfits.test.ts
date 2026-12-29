@@ -48,7 +48,8 @@ it('leaves nobody with two hats', () => {
 });
 
 it('has somebody at every building on every route', () => {
-  const empty: LandmarkKind[] = ['pond', 'turbine', 'boulders', 'deer', 'waterpark'];
+  // the water park and the jousters' camp have their own (lake/waterPark.ts, faire/people.ts)
+  const empty: LandmarkKind[] = ['pond', 'turbine', 'boulders', 'deer', 'waterpark', 'paddock'];
   for (const id of ROUTE_IDS) {
     const route = getRoute(id);
     for (const { kind } of planLandmarks(route, new Terrain(route))) expect(!!LOCALS[kind]?.length, kind).toBe(!empty.includes(kind));

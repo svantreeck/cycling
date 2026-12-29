@@ -511,6 +511,12 @@ const fading = (of: Covering): Val => {
 
 /** a material of its own with a covering's picture on it, over the colors a thing already has */
 export const clad = (of: Covering, vertexColors = true) => pictured(of, { color: lit({ of, color: '#ffffff' }), vertexColors });
+/** the same for what's round, so that no edges show on it */
+export function cladRound(of: Covering) {
+  const mat = clad(of);
+  mat.flatShading = false;
+  return mat;
+}
 
 const means = new WeakMap<THREE.Texture, THREE.Color | null>();
 /** The color of a picture as a whole, as light; null if there's no telling. */

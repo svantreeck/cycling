@@ -15,7 +15,8 @@ import { slopeOn } from '../slopes';
 import type { Stage, StageBase } from '../stage';
 import type { TerrainGrid } from '../terrain';
 import { abs, attribute, cameraPosition, diffuseColor, distance, dot, exp, float, floor, fract, fwidth, max, min, mix, positionWorld, sin, smoothstep, turned, varying, vec2 } from '../tsl';
-import { APRON, FIELD, RUNWAY, STANDS, TAXIWAYS, TERMINAL_SIDE, type Airfield, type Area } from './land';
+import type { Area } from '../lot';
+import { APRON, FIELD, RUNWAY, STANDS, TAXIWAYS, TERMINAL_SIDE, type Airfield } from './land';
 import { strokesOf } from './strokes';
 
 /** what stands on the apron stands this far over the ground (m); the lawn lies under that, and paint on it */

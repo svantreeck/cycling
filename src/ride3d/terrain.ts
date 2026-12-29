@@ -7,9 +7,11 @@
  */
 import { LAND_DEFS, routeAt, type LandId, type Route } from '../game/routes';
 import { airfieldFor, type Airfield } from './airfield/land';
+import { faireFor, type Faire } from './faire/land';
 import { emberFor, type EmberLand } from './ember/land';
 import { jadeFor, type JadeLand } from './jade/land';
 import { FALLS_HALF_M, lakeFor, type LakeLand } from './lake/land';
+import type { Lot } from './lot';
 import { moraineFor, type Moraine } from './moraine';
 import { Near } from './near';
 import { bedOf, edgeOf, type Round } from './pondShape';
@@ -191,6 +193,10 @@ export class Terrain {
   readonly moraine: Moraine | null;
   /** the airfield across from the station it has halfway */
   readonly airfield: Airfield | null;
+  /** the castle's faire, if it's the valley */
+  readonly faire: Faire | null;
+  /** those of the two it has */
+  readonly lots: Lot[];
   /** where the road goes over water on a bridge, by distance along the road */
   readonly bridges: [number, number][];
   /** the same, with the road each is on */
@@ -283,6 +289,8 @@ export class Terrain {
     this.jade = jade?.it ?? null;
     this.moraine = one(moraineFor)?.it ?? null;
     this.airfield = one(airfieldFor)?.it ?? null;
+    this.faire = one(faireFor)?.it ?? null;
+    this.lots = [this.airfield, this.faire].filter((o) => !!o);
     if (lake) this.spans.push({ on: lake.on, span: [lake.it.fallsD - FALLS_HALF_M - FALLS_BANK_M, lake.it.fallsD + FALLS_HALF_M + FALLS_BANK_M] });
     this.rail = one(railFor)?.it ?? null;
     for (const c of this.rail?.crossings ?? []) {
@@ -504,7 +512,7 @@ export class Terrain {
     if (this.jade) h = this.jade.ground(x, z, h, road);
     if (this.rail) h = this.railGround(this.rail, x, z, h);
     if (this.river) h = this.riverGround(this.river, x, z, h);
-    if (this.airfield) h = this.airfield.ground(x, z, h);
+    for (const lot of this.lots) h = lot.ground(x, z, h);
     h = this.terraced(x, z, h, road);
     for (const b of this.basins.at(x, z)) {
       const edge = edgeOf(b.rounds, x, z);
@@ -604,7 +612,7 @@ export class Terrain {
 
   /** Should the ground here be drawn finer than the rest, for the river's banks, a zigzag, or cliffs? (For ponds see `hollows`.) */
   fineAt(x: number, z: number, margin: number) {
-    if (this.lake?.isFine(x, z, margin) || this.ember?.isFine(x, z, margin) || this.jade?.isFine(x, z, margin)) return true;
+    if (this.lake?.isFine(x, z, margin) || this.ember?.isFine(x, z, margin) || this.jade?.isFine(x, z, margin) || this.faire?.isFine(x, z, margin)) return true;
     if (!this.river) return false;
     const w = this.river.water(x, z);
     return !!w && (w.edge < FINE_EDGE_M + margin || this.river.bridgeDist(x, z) < FINE_BRIDGE_M + margin);

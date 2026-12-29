@@ -72,7 +72,7 @@ export interface Air {
 }
 
 /** what reaches up to where birds fly: how high, and how far out (m) */
-const TALL: Partial<Record<LandmarkKind, [up: number, out: number]>> = { turbine: [102, 32], windmill: [22, 14], lookout: [22, 9], observatory: [18, 14], abbey: [22, 20], chapel: [22, 12], village: [24, 36], castle: [30, 24], airfield: [20, 0] };
+const TALL: Partial<Record<LandmarkKind, [up: number, out: number]>> = { turbine: [102, 32], windmill: [22, 14], lookout: [22, 9], observatory: [18, 14], abbey: [22, 20], chapel: [22, 12], village: [24, 36], castle: [40, 30], faire: [12, 0], elevator: [31, 24], airfield: [20, 0] };
 /** they pass such things with this much room (m), and balloons, which drift about */
 const ROOM_M = 10;
 const BALLOON_M = [48, 40];
@@ -91,7 +91,7 @@ export function clearOf({ route, plan }: Pick<Air, 'route' | 'plan'>, loop: Loop
   const balloons = planBalloons(route);
   for (let i = 0; i < loop.n; i++) {
     const [x, y, z] = [loop.xs[i], loop.ys[i], loop.zs[i]];
-    // all over an airfield, there may be a plane
+    // all over an airfield, there may be a plane, and over the faire there are flags
     if (near.some((p) => y < p.y + TALL[p.kind]![0] && (p.outline ? offFrom(p, x, z) : Math.hypot(p.x - x, p.z - z) - TALL[p.kind]![1]) < ROOM_M)) return false;
     if (balloons.some((b) => Math.abs(b.y - y) < BALLOON_M[1] && Math.hypot(b.x - x, b.z - z) < BALLOON_M[0])) return false;
   }

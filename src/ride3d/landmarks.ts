@@ -1,5 +1,5 @@
 /**
- * Points of interest along a route: farms, windmills, villages, ponds, wind turbines, castles, a snowmobile shop,
+ * Points of interest along a route: farms, windmills, villages, ponds, wind turbines, a grain elevator, a snowmobile shop,
  * standing stones, fire lookouts, cabins, fields of sheep, cows, horses, flowers, fruit trees and vines, deer, cafés,
  * chapels, a ruined abbey, observatories, campsites and sawmills (placed by landmarkPlan.ts), plus things that follow the
  * road (poplar avenues, lanterns up the climbs, crowds and bunting at the start line and summits) and hot-air balloons
@@ -11,11 +11,13 @@
  */
 import * as THREE from 'three/webgpu';
 import { FIELD, TERMINAL } from './airfield/land';
+import { ARCH, MEADOW } from './faire/land';
 import { onPath, type Door, type DoorPath, type Paving } from './pathPlan';
 import { lapPos, routeAt, segmentsOf, type Route, type LandId } from '../game/routes';
 import { cow, deer, horse, sheep, type Beast, type SheepPose } from './animals';
 import { cafeTable, camperVan, chalkboard, domeTent, lampLine, picnicTable, ridgeTent, woodpile } from './camp';
-import { clad, lit } from './coverings';
+import { clad, cladRound, lit } from './coverings';
+import { elevator, YARD, YARD_WORN } from './elevator';
 import { boughs, downhill } from './foliage';
 import { FRUITS, lavender, orchard, sunflowers, tulips, vines } from './fields';
 import { frontDoor, house, type HouseSpec } from './houses';
@@ -38,7 +40,7 @@ import { awning, belfry, BLOOMS, clock, door, onWall, pane, portal, rose } from 
 import { RUN_L } from './roadsidePlan';
 import { gable, spire, type Roof } from './roofs';
 import { blades, sails, TURNS } from './rotors';
-import { abbey, castle } from './stonework';
+import { abbey } from './stonework';
 import { Laps, shopBoard, SHOP_DOOR, sledShop, trailRound } from './ember/snowmobiles';
 import { trodden } from './ember/snow';
 import { block, drum, face, fieldPillar, fieldWall, fitted } from './walls';
@@ -209,7 +211,7 @@ export class Landmarks {
       village: (k, g, p) => this.village(k, g, p),
       pond: (k, _g, p, r, grp) => this.pond(k, p, r, grp),
       turbine: (k, g, p, r, grp) => this.turbine(k, g, p, r, grp),
-      castle: (k, g, p, r) => castle(this.site(k, g, p, r)),
+      elevator: (k, g, p, r, grp) => this.elevator(k, g, p, r, grp),
       snowmobiles: (k, g, p, r, grp) => this.snowmobiles(k, g, p, r, grp),
       stones: (k, _g, p, r) => this.stones(k, p, r),
       boulders: (k, _g, p, r) => this.boulders(k, p, r),
@@ -228,9 +230,12 @@ export class Landmarks {
       observatory: (k, g, p, r, grp) => this.observatory(k, g, p, r, grp),
       campsite: (k, g, p, r, grp) => this.campsite(k, g, p, r, grp),
       sawmill: (k, g, p, r) => this.sawmill(k, g, p, r),
-      // scenes of their own (lake/waterPark.ts, airfield/scene.ts)
+      // scenes of their own (lake/waterPark.ts, airfield/scene.ts, faire/scene.ts)
       waterpark: () => {},
       airfield: () => {},
+      faire: () => {},
+      castle: () => {},
+      paddock: () => {},
     };
     for (const p of o.plan) {
       const grp = new THREE.Group();
@@ -871,11 +876,16 @@ export class Landmarks {
   /** The earth where people sit round a fire, `r` from it, and along their ways from there to these spots. */
   private trodden(p: Placed, x: number, z: number, r: number, to: [x: number, z: number, half: number][] = []) {
     if (this.o.snowy?.(p.y)) return;
+    this.bare(p, { rounds: [[x, z, r]], ways: to.map(([lx, lz, half]) => [x, z, lx, lz, half]) }, [x, z, 1.9]);
+  }
+
+  /** Earth without grass, in the landmark's own measures: round spots, and ways from one to another, so wide to each side. And round a fire, if there's one. */
+  private bare(p: Placed, { rounds, ways }: { rounds: readonly (readonly [x: number, z: number, r: number])[]; ways: readonly (readonly [x0: number, z0: number, x1: number, z1: number, half: number])[] }, fire?: [x: number, z: number, r: number]) {
     const S = SCALE[p.kind];
     const [c, s] = [Math.cos(p.rot), Math.sin(p.rot)];
     const spot = (lx: number, lz: number) => ({ x: p.x + (lx * c + lz * s) * S, z: p.z + (lz * c - lx * s) * S });
-    const fire = spot(x, z);
-    const worn = { rounds: [{ ...fire, r: r * S }], ways: to.map(([lx, lz, half]) => ({ from: fire, to: spot(lx, lz), half: half * S })), fire: { ...fire, r: 1.9 * S } };
+    const disc = ([x, z, r]: readonly [number, number, number]) => ({ ...spot(x, z), r: r * S });
+    const worn = { rounds: rounds.map(disc), ways: ways.map(([x0, z0, x1, z1, half]) => ({ from: spot(x0, z0), to: spot(x1, z1), half: half * S })), fire: fire && disc(fire) };
     const mesh = new THREE.Mesh(wornShape(worn, (px, pz) => gridHeightAt(this.o.grid, px, pz), (this.slope ??= slopeOn(this.o.grid))), (this.earth ??= wornEarth(LOOK[this.o.route.land][this.o.dusk ? 'dusk' : 'day'].earth)));
     mesh.receiveShadow = !this.o.low;
     // before anything else that's seen through, such as smoke and pools of light
@@ -884,6 +894,18 @@ export class Landmarks {
   }
   private slope?: ReturnType<typeof slopeOn>;
   private earth?: THREE.Material;
+
+  /** a grain elevator with its office, on a yard where trucks turn */
+  private elevator(k: Kit, g: Kit, p: Placed, rand: () => number, grp: THREE.Group) {
+    const { concrete, steel, art } = elevator(this.site(k, g, p, rand), this.o.dusk);
+    for (const m of [concrete.build(cladRound('plaster'))!, steel.build(cladRound('metal'))!]) {
+      m.castShadow = !this.o.low;
+      grp.add(m);
+    }
+    grp.add(art);
+    this.house(k, g, p, 13, 9.6, { w: 6.6, d: 4.2, h: 2.9, wall: '#f4efe2', roof: { of: 'metal', color: '#3f7a58' }, accent: '#2f6b4a', roofH: 1.7 });
+    this.bare(p, YARD_WORN);
+  }
 
   /** a ring of stones with a flickering fire, and log benches round it */
   private campfire(k: Kit, p: Placed, x: number, z: number, rand: () => number, grp: THREE.Group) {
@@ -1667,7 +1689,7 @@ export const SCALE: Record<Placed['kind'], number> = {
   village: 1.35,
   pond: 1,
   turbine: 1,
-  castle: 1.4,
+  elevator: 1,
   snowmobiles: 1.25,
   stones: 1.3,
   boulders: 1,
@@ -1688,6 +1710,9 @@ export const SCALE: Record<Placed['kind'], number> = {
   sawmill: 1.2,
   waterpark: 1,
   airfield: 1,
+  faire: 1,
+  castle: 1,
+  paddock: 1,
 };
 /** the airfield's, for the terminal's door, from the middle of its ground */
 const [FIELD_X, FIELD_Z] = [(FIELD.from + FIELD.to) / 2 - TERMINAL.a, (FIELD.near + FIELD.far) / 2 - TERMINAL.l];
@@ -1695,7 +1720,6 @@ const [FIELD_X, FIELD_Z] = [(FIELD.from + FIELD.to) / 2 - TERMINAL.a, (FIELD.nea
 const DOORS: Partial<Record<Placed['kind'], { at: [x: number, z: number, ry?: number]; paving: Paving; round?: number; on?: number }>> = {
   observatory: { at: [0, 4.9], paving: 'flags' },
   chapel: { at: [0, 4], paving: 'flags' },
-  castle: { at: [7.7, 14.6, 0.54], paving: 'flags' },
   snowmobiles: { at: SHOP_DOOR, paving: 'flags' },
   abbey: { at: [-3.5, 6.4], paving: 'flags' },
   // to the well on the green, and on to the church
@@ -1710,6 +1734,8 @@ const DOORS: Partial<Record<Placed['kind'], { at: [x: number, z: number, ry?: nu
   cabins: { at: [0, 8.8], paving: 'steps' },
   lookout: { at: [0, 4], paving: 'steps' },
   airfield: { at: [FIELD_X, FIELD_Z + 1.4], paving: 'brick' },
+  elevator: { at: [YARD.x, YARD.z], paving: 'track' },
+  faire: { at: [ARCH.a - 3 - (MEADOW.from + MEADOW.to) / 2, (MEADOW.near + MEADOW.far) / 2 - ARCH.l, -Math.PI / 2], paving: 'lane' },
 };
 /** Just outside a landmark's door, and the way out from it. */
 export function doorOf({ kind, x, z, rot }: Placed): Door | null {

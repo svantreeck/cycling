@@ -6,7 +6,7 @@ import { loft, v } from './riderParts';
 const TUBE = cyl(5, 0.36);
 
 /** a point along a body, neck or tail: height, how far forward, and half its width and depth there (m) */
-type Step = [y: number, z: number, w: number, h: number];
+export type Step = [y: number, z: number, w: number, h: number];
 /** a point down a leg: height, how far forward of its top, and how thick */
 type LegStep = [y: number, z: number, r: number];
 
@@ -38,7 +38,8 @@ const COW: Build = {
   },
   tail: [[1.36, -0.96, 0.035, 0.035], [1.2, -1.06, 0.03, 0.03], [0.76, -1.08, 0.025, 0.025], [0.62, -1.08, 0.06, 0.06], [0.42, -1.07, 0.02, 0.02]],
 };
-const HORSE: Build = {
+/** (the knights' own are drawn from it too, in faire/horse.ts) */
+export const HORSE: Build = {
   body: [[1.42, -0.92, 0.08, 0.1], [1.37, -0.85, 0.22, 0.24], [1.31, -0.6, 0.3, 0.33], [1.25, -0.2, 0.31, 0.33], [1.24, 0.2, 0.29, 0.35], [1.3, 0.56, 0.25, 0.37], [1.36, 0.82, 0.14, 0.22]],
   neck: { up: [[1.38, 0.52, 0.19, 0.36], [1.63, 0.8, 0.125, 0.25], [1.87, 1, 0.095, 0.17], [2.03, 1.13, 0.08, 0.12]], down: [[1.32, 0.58, 0.19, 0.34], [1.15, 0.98, 0.125, 0.24], [0.94, 1.25, 0.095, 0.17], [0.76, 1.42, 0.08, 0.12]] },
   tilt: { up: 0.85, down: 1.25 },
@@ -98,7 +99,7 @@ export interface Beast {
 }
 
 /** a rounded shape along a row of steps, up the middle or `x` to the side */
-function along(steps: Step[], seg: number, x = 0) {
+export function along(steps: Step[], seg: number, x = 0) {
   return loft(
     steps.map(([y, z, w, h], i) => {
       const [a, b] = [steps[Math.max(0, i - 1)], steps[Math.min(steps.length - 1, i + 1)]];

@@ -6,6 +6,7 @@
 import type * as THREE from 'three/webgpu';
 import { routeAt, type Route } from '../game/routes';
 import { hutDoors } from './ember/heights';
+import { castleWay } from './faire/ways';
 import { bankShare, heaps } from './ember/snow';
 import type { Facing } from './coverings';
 import { gardenGate, stoneLantern, torii } from './jade/parts';
@@ -69,6 +70,7 @@ export function* pathsFor(route: Route, terrain: Terrain, plan: Placed[], boatho
   const offRails = (x: number, z: number) => (rail?.nearest(x, z)?.dist ?? Infinity) >= RAIL_M;
   const paths = planPaths(route, doors, ember ? bankShare(route, ember) : undefined, (x, z, door) => open(x, z, door) && offRails(x, z), gates);
   paths.push(...planWalks(route, walks));
+  if (terrain.faire) paths.push(...planLanes(route, [castleWay(terrain.faire)]));
   if (rail) {
     paths.push(...waysToStations(route, rail));
     const inTheWay = [...polesFor(rail, terrain.viaducts), ...signalsFor(rail)];

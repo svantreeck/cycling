@@ -1,6 +1,7 @@
 /** What people wear and carry for their work, so you can tell a priest from a lumberjack. Drawn over the egg (egg.ts), one unit tall and facing +z. */
 import * as THREE from 'three/webgpu';
 import { NECK, reach, slice } from './egg';
+import { costumes } from './faire/costumes';
 import type { Ends } from './farParts';
 import { beachClothes, snowClothes } from './holidayClothes';
 import { BLOB, CONE4, cyl, CYL12, CYL8, Kit, ROCK, shade, SLAB, type Col } from './kit';
@@ -33,6 +34,7 @@ const GOLDEN = '#e0b34c';
 const drawn = {
   ...snowClothes,
   ...beachClothes,
+  ...costumes,
 
   // ------------------------------ Jadewater
   samurai(k: Kit) {

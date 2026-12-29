@@ -12,7 +12,7 @@ import { HILLS_M } from '../game/rollers';
 import { LAND_DEFS, lapPos, routeAt, segmentsOf, type Route, type LandId } from '../game/routes';
 import { KIND_ORDER, SEGMENT_KINDS } from '../game/segments';
 import { rng } from './kit';
-import { offOblong, type Oblong } from './airfield/land';
+import { offOblong, type Oblong } from './lot';
 import { PARK } from './lake/land';
 import { edgeOf, longPond, type Round } from './pondShape';
 import { inStation } from './rail';
@@ -25,6 +25,8 @@ export type LandmarkKind =
   | 'pond'
   | 'turbine'
   | 'castle'
+  | 'elevator'
+  | 'paddock'
   | 'snowmobiles'
   | 'stones'
   | 'boulders'
@@ -44,7 +46,8 @@ export type LandmarkKind =
   | 'campsite'
   | 'sawmill'
   | 'waterpark'
-  | 'airfield';
+  | 'airfield'
+  | 'faire';
 
 export interface LandmarkSpec {
   kind: LandmarkKind;
@@ -70,7 +73,8 @@ const RADIUS: Record<LandmarkKind, number> = {
   village: 36,
   pond: 0,
   turbine: 12,
-  castle: 24,
+  elevator: 24,
+  paddock: 20,
   snowmobiles: 31,
   stones: 13,
   boulders: 7,
@@ -90,8 +94,10 @@ const RADIUS: Record<LandmarkKind, number> = {
   campsite: 26,
   sawmill: 22,
   waterpark: 28,
-  // it lies where it lies (airfield/land.ts)
+  // these lie where they lie (airfield/land.ts, faire/land.ts)
   airfield: 0,
+  faire: 0,
+  castle: 0,
 };
 /**
  * The bank around a pond's water, where the ground eases back to its own height, and how much of that is level. It raises
@@ -161,7 +167,8 @@ export const SCENERY: Record<LandId, RouteScenery> = {
       { kind: 'farm', d: 3330, side: -1, off: 42 },
       { kind: 'orchard', d: 3480, side: 1, off: 40 },
       { kind: 'windmill', d: 3950, side: 1, off: 24 },
-      { kind: 'abbey', d: 4450, side: -1, off: 34 },
+      // the jousters' camp, just before the faire
+      { kind: 'paddock', d: 4450, side: -1, off: 34 },
       { kind: 'vineyard', d: 4760, side: -1, off: 42 },
       { kind: 'horses', d: 5020, side: 1, off: 38 },
       { kind: 'sheep', d: 5330, side: 1, off: 44 },
@@ -177,6 +184,9 @@ export const SCENERY: Record<LandId, RouteScenery> = {
       { kind: 'sheep', d: 8450, side: 1, off: 44 },
       { kind: 'cows', d: 9180, side: 1, off: 42 },
       { kind: 'farm', d: 9930, side: -1, off: 42 },
+      // last, so that the rest keep their dice
+      { kind: 'faire', d: 4600, side: -1, off: 35 },
+      { kind: 'castle', d: 4592, side: -1, off: 87 },
     ],
     avenues: [
       [1950, 2350],
@@ -186,7 +196,7 @@ export const SCENERY: Record<LandId, RouteScenery> = {
     balloons: [{ d: 4300, l: -260, up: 170 }, { d: 9300, l: -260, up: 185 }],
   },
   // a glacier's leavings: ponds in the hollows where its ice melted, and boulders it carried here from far off. Farms and
-  // sheep, standing stones, a ruined castle and abbeys, wind turbines on the ridges, a chapel on Chapel Bank, and an
+  // sheep, standing stones, ruined abbeys, wind turbines on the ridges, a grain elevator by the railway, a chapel on Chapel Bank, and an
   // observatory at the top of Stargazer Hill and of Thornback Rise. The ponds are across the road from the railway, and so is
   // most of what needs room
   rolling: {
@@ -214,7 +224,7 @@ export const SCENERY: Record<LandId, RouteScenery> = {
       { kind: 'abbey', d: 4200, side: 1, off: 34 },
       { kind: 'village', d: 4470, side: 1, off: 48 },
       { kind: 'cafe', d: 4590, side: 1, off: 26 },
-      { kind: 'castle', d: 5200, side: -1, off: 120 },
+      { kind: 'elevator', d: 5200, side: -1, off: 89, square: true },
       { kind: 'boulders', d: 5480, side: 1, off: 18 },
       { kind: 'flowers', d: 5520, side: 1, off: 40 },
       { kind: 'farm', d: 5830, side: -1, off: 42 },
@@ -427,7 +437,7 @@ const TOO_STEEP_M = 1.8;
 /** the terrace is as high as the ground in its middle, but no further below the road or above it than this, and this much wider than what's on it (m) */
 const TERRACE_FROM_ROAD_M = [-1, 0.4];
 const TERRACE_ROUND_M = 6;
-const BUILT: LandmarkKind[] = ['farm', 'windmill', 'village', 'castle', 'snowmobiles', 'lookout', 'cabins', 'cafe', 'chapel', 'abbey', 'observatory', 'campsite', 'sawmill', 'stones'];
+const BUILT: LandmarkKind[] = ['farm', 'windmill', 'village', 'elevator', 'paddock', 'snowmobiles', 'lookout', 'cabins', 'cafe', 'chapel', 'abbey', 'observatory', 'campsite', 'sawmill', 'stones'];
 /** nothing of its own: the short roads between the world's lands */
 const BARE: RouteScenery = { points: [], avenues: [], lanterns: false, balloons: [] };
 /** What stands along a route. */
@@ -457,13 +467,14 @@ export function planLandmarks(route: Route, terrain: Terrain, specs = sceneryOf(
     if ((terrain.water(x, z)?.edge ?? Infinity) < r + RIVER_CLEAR_M) return false;
     if (terrain.river && terrain.river.bridgeDist(x, z) < r + BRIDGE_CLEAR_M) return false;
     if (terrain.ember?.isKept(x, z, r) || terrain.ember?.isZigzag(x, z, r) || terrain.taken(x, z, r)) return false;
-    if (terrain.airfield && offOblong(terrain.airfield.outline, x, z) < r + 6) return false;
+    if (terrain.lots.some((o) => offOblong(o.outline, x, z) < r + 6)) return false;
     return [...out, ...others].every((o) => offFrom(o, x, z) >= r + 6);
   };
   specs.forEach((s, i) => {
     const seed = 1000 + i * 7919;
-    if (s.kind === 'airfield') {
-      if (terrain.airfield) out.push({ kind: s.kind, ...terrain.airfield.place(), seed });
+    if (s.kind === 'airfield' || s.kind === 'faire' || s.kind === 'castle') {
+      const place = s.kind === 'castle' ? terrain.faire?.castle() : terrain[s.kind]?.place();
+      if (place) out.push({ kind: s.kind, ...place, seed });
       return;
     }
     const pond = s.kind === 'pond' ? (terrain.moraine ? KETTLE : POND) : null;
