@@ -46,6 +46,8 @@ const VERGE_DEEP_M = 2.9;
 const VERGE_SHORT_M = 0.5;
 const BEND_STEPS = 3;
 export const VERGE_TUCK_M = 0.25;
+/** two roads less than this apart are on the same line (m) */
+const APART_M = 0.02;
 /** Between two roads that part it's this deep halfway, where they're so far apart that each has all of its own verge (m). From this much of that on it goes over into those. */
 const BETWEEN_DEEP_M = VERGE_UP_M + ROAD_DIP_M + VERGE_TUCK_M;
 const BETWEEN_TO = 0.85;
@@ -697,7 +699,8 @@ export class Terrain {
    */
   private halfway(p: { x: number; y: number; z: number; dx: number; dz: number }, sgn: number): VergeEnd | null {
     const other = (l: number) => this.linked(p.x - p.dz * l * sgn, p.z + p.dx * l * sgn);
-    if (other(DIP_FULL_M).off > DIP_FULL_M) return null;
+    // on this side of it, that is: not on the other, nor on the very same line
+    if (other(DIP_FULL_M).off > DIP_FULL_M - APART_M) return null;
     let [l, at] = [ROAD_HALF, other(ROAD_HALF)];
     if (at.off < ROAD_HALF) return null;
     // every meter out is nearly one nearer to the other
@@ -728,8 +731,10 @@ export class Terrain {
     const from = p.y + VERGE_UP_M;
     if (Math.abs(l) <= ROAD_HALF) return from;
     const end = ends ?? this.vergeEnd(d, Math.sign(l));
-    const ramp = from + (end.y - from) * Math.min(1, (Math.abs(l) - ROAD_HALF) / (end.l - ROAD_HALF));
-    return Math.max(ramp, this.drawnAt(p.x - p.dz * l, p.z + p.dx * l));
+    const ground = this.drawnAt(p.x - p.dz * l, p.z + p.dx * l);
+    // past its end the ground may fall away, down to a river or the next leg of a zigzag; but between two roads the other's verge begins there
+    if (Math.abs(l) > end.l && !end.between) return ground;
+    return Math.max(from + (end.y - from) * Math.min(1, (Math.abs(l) - ROAD_HALF) / (end.l - ROAD_HALF)), ground);
   }
 
   /**

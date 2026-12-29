@@ -78,6 +78,32 @@ describe("the world's ground", () => {
     }
   });
 
+  it('has what grows and stands beside a road on the ground, even where that falls away past the verge', () => {
+    for (const { id, route, terrain: own } of along)
+      for (let d = 0; d < route.lengthM; d += 5) {
+        const p = routeAt(route, d);
+        for (const s of [-1, 1]) {
+          const end = own.vergeEnd(d, s);
+          if (end.between) continue;
+          for (let l = end.l + 0.1; l < DIP_FULL_M; l += 1.5)
+            expect(own.vergeAt(d, s * l), `${id} at ${d} m, ${(s * l).toFixed(1)} m to the right`).toBe(gridHeightAt(grid, p.x - p.dz * l * s, p.z + p.dx * l * s));
+        }
+      }
+  });
+
+  it('has a verge on both sides where two roads lie on the same line', () => {
+    let seen = 0;
+    for (const { id, route, terrain: own } of along)
+      for (const [from, to] of own.meets)
+        for (let d = from; d <= to; d += route.stepM) {
+          const { x, z } = routeAt(route, d);
+          if (own.linked(x, z).off > 0.01) continue;
+          seen++;
+          for (const s of [-1, 1]) expect(own.vergeEnd(d, s).l, `${id} at ${d} m, ${s < 0 ? 'left' : 'right'}`).toBeGreaterThan(5);
+        }
+    expect(seen).toBeGreaterThan(20);
+  });
+
   it('has verges that never fold over themselves inside a tight bend', () => {
     for (const { id, route, terrain: own } of along)
       for (const s of [-1, 1]) {
