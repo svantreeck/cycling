@@ -323,7 +323,7 @@ export class World {
     const cover = new Cover(ground, t, terrain.lake?.level, looks?.blend(terrain), this.clock);
     yield* buildLand({ terrain, grid, cover, shaded: !low, show });
     yield* this.getReady();
-    const roadColor = looks && ((x: number, z: number) => looks.color('road', terrain.sharesAt(x, z)));
+    const roadColor = looks && ((of: 'road' | 'line', x: number, z: number) => looks.color(of, terrain.sharesAt(x, z)));
     for (const a of along) {
       const look = looks ? LOOK[a.route.land][opts.theme] : t;
       const others = along.filter((o) => o !== a).flatMap((o) => o.plan);

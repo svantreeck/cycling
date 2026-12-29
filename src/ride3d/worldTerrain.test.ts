@@ -2,14 +2,17 @@ import { describe, expect, it } from 'vitest';
 import { routeAt } from '../game/routes';
 import { ROAD_IDS, worldRoads } from '../game/world/roads';
 import { tripRoute } from '../game/world/trip';
+import { forks } from './forks';
 import { landsOf } from './lands';
 import { LOOK } from './looks';
+import { nearestAlong } from './pathPlan';
 import { pathsFor } from './paths';
 import { inStation } from './rail';
 import { skyDir, SUN_R } from './sky';
 import { finish } from './steps';
-import { gridHeightAt } from './terrain';
+import { DIP_FULL_M, gridHeightAt } from './terrain';
 import { GRID_LOW_M } from './world';
+import { PARTED_M } from './worldTerrain';
 
 const { terrain, along, grid } = finish(landsOf(tripRoute({ start: 'town', switched: [] }), GRID_LOW_M));
 const lake = terrain.lake!;
@@ -35,13 +38,44 @@ describe("the world's ground", () => {
         const p = routeAt(route, d);
         for (const s of [-1, 1]) {
           const drawn = (l: number) => gridHeightAt(grid, p.x - p.dz * l * s, p.z + p.dx * l * s);
-          const { l, y } = own.vergeEnd(d, s);
+          const { l, y, between } = own.vergeEnd(d, s);
           const what = `${id} at ${d} m, ${s < 0 ? 'left' : 'right'}`;
+          if (between) continue;
           expect(y, what).toBeLessThan(drawn(l) - 0.2);
           // a little steeper inside a hairpin, where there's less room
           if (drawn(5.5) - drawn(14) < 1.5 && p.y - drawn(14) < 2.9) expect((p.y - y) / (l - 3.5), what).toBeLessThan(l < 13.9 ? 0.4 : 0.35);
         }
       }
+  });
+
+  it('has the verges of two roads that part meet halfway, with no step between them and no ground coming through', () => {
+    for (const { arms } of forks()) {
+      const [a, b] = arms.map((arm) => ({ ...arm, id: along.find((o) => o.route === arm.route)!.id, own: along.find((o) => o.route === arm.route)!.terrain }));
+      const way = Math.sign(a.nose - a.tip);
+      let far = 0;
+      // until they're so far apart that each goes down to the ground by itself
+      for (; ; far += 2.5) {
+        const end = a.own.vergeEnd(a.nose + way * far, a.sgn);
+        if (!end.between || end.l > 12) break;
+        const p = routeAt(a.route, a.nose + way * far);
+        const [x, z] = [p.x - p.dz * end.l * a.sgn, p.z + p.dx * end.l * a.sgn];
+        const what = `${a.id} and ${b.id}, ${far} m on`;
+        // a town has none
+        if (a.own.paved(x, z)) continue;
+        const other = nearestAlong(b.route, x, z, b.nose + way * far);
+        const its = b.own.vergeEnd(other.d, b.sgn);
+        expect(other.l * b.sgn, what).toBeCloseTo(end.l, 1);
+        expect(its.l, what).toBeCloseTo(end.l, 1);
+        expect(Math.abs(its.y - end.y), what).toBeLessThan(0.02);
+        expect(gridHeightAt(grid, x, z), what).toBeLessThan(end.y);
+      }
+      expect(far).toBeGreaterThan(5);
+      // and further on they're well apart
+      for (const { route, start, tip, own } of [a, b]) {
+        const { x, z } = routeAt(route, start + Math.sign(tip - start) * PARTED_M);
+        expect(own.linked(x, z).off, `${a.id} and ${b.id}`).toBeGreaterThan(2 * DIP_FULL_M);
+      }
+    }
   });
 
   it('has verges that never fold over themselves inside a tight bend', () => {

@@ -1,5 +1,5 @@
 import { getRoute, routeAt, ROUTE_IDS } from '../game/routes';
-import { DIP_FULL_M, gridHeightAt, ROAD_DIP_M, Terrain, terrainGrid } from './terrain';
+import { DIP_FULL_M, gridHeightAt, ROAD_DIP_M, Terrain, terrainGrid, VERGE_UP_M } from './terrain';
 import { GRID_HIGH_M, GRID_LOW_M } from './world';
 
 describe.each(ROUTE_IDS)('%s terrain', (id) => {
@@ -44,7 +44,7 @@ describe.each(ROUTE_IDS)('%s terrain', (id) => {
       for (const s of [-1, 1]) {
         const end = terrain.vergeEnd(d, s);
         const [edge, middle, foot] = [3.5, (3.5 + end.l) / 2, end.l].map((l) => ({ ...side(d, s * l), is: terrain.vergeAt(d, s * l) }));
-        expect(edge.is).toBeCloseTo(edge.y + 0.03);
+        expect(edge.is).toBeCloseTo(edge.y + VERGE_UP_M);
         expect(middle.is).toBeCloseTo(Math.max((edge.is + end.y) / 2, ground(middle)));
         // it goes in under the ground there
         expect(end.y).toBeLessThan(ground(foot) - 0.2);

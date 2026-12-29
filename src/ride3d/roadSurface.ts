@@ -4,6 +4,10 @@
  */
 import { routeAt, type Route } from '../game/routes';
 
+/** it's this wide, from its middle (m) */
+export const ROAD_HALF = 3.5;
+/** the white line along each edge goes from here to here (m from the middle) */
+export const EDGE_LINE = [3.1, 3.25] as const;
 /** the surface lies this far over the points of its route (m) */
 export const ROAD_UP_M = 0.05;
 /**
@@ -40,4 +44,15 @@ export function pointsAlong(route: Route, from: number, to: number, short = fals
   const ds = [from];
   for (let i = Math.floor(from / stepM + 1.001); i * stepM < to - 0.001; i++) if (!short || Math.abs(up(i - 1) + up(i + 1) - 2 * up(i)) / 2 > DENT_M) ds.push(i * stepM);
   return [...ds, to];
+}
+
+/** Where between `from` and `to`, either way round, something stops or starts to be so. */
+export function turnsAt(so: (x: number) => boolean, from: number, to: number, halvings = 9) {
+  const first = so(from);
+  for (let i = 0; i < halvings; i++) {
+    const mid = (from + to) / 2;
+    if (so(mid) === first) from = mid;
+    else to = mid;
+  }
+  return to;
 }

@@ -23,6 +23,7 @@ import { CHARACTER, evergreen, LEAVES_TO, snowiness, treeHeight, treeShare, type
 import { rng } from './kit';
 import { scatteredStones } from './rocks';
 import { Farmland, inField, planFields, type Field } from './farmland';
+import { alike, forksOn, onFork, TUCK, type Fork, type Rib } from './forks';
 import { Roadside } from './roadside';
 import { FIND_R, planRoadside, RUN_L, type RoadsidePlan, type Zone } from './roadsidePlan';
 import { asphalt, wornPaint } from './asphalt';
@@ -34,27 +35,42 @@ import { Railway } from './railway';
 import type { Reflections } from './reflections';
 import { onRiverside, planRiverside, type Riverside } from './riverside';
 import { RiverScene } from './riverScene';
-import { onTop, PAINT_M, pointsAlong, ROAD_UP_M, warps } from './roadSurface';
+import { EDGE_LINE, onTop, PAINT_M, pointsAlong, ROAD_HALF, ROAD_UP_M, turnsAt, warps } from './roadSurface';
 import { gatesFor, Signs } from './signs';
 import { SNOW } from './snowline';
 import type { Steps } from './steps';
 import { stretches } from './stretches';
+import type { Slope } from './slopes';
 import { DIP_FULL_M, gridHeightAt, VERGE_TUCK_M, VERGE_UP_M, type Terrain, type TerrainGrid } from './terrain';
 import { canopy, isEvergreen, JADE_WOODS, pickWood, Thicket, WOODS, type TreeSpec, type Wood } from './trees';
 import type { Wind } from './wind';
 
-export const ROAD_HALF = 3.5;
 /** what lies beside the road is a fisherman's this near Silvermere's town, and a walker's this far above its lake (m) */
 const HARBOR_M = 450;
 const CLIFFS_UP_M = 14;
 /** a road between two lands has as many trees as this much of a whole route (m) */
 const FULL_M = 12_000;
-/** where two roads part, it's paved from one to the other until they're this far apart (m) */
-const PAVED_M = 3.2;
-/** while they're nearer than this they're the same (m): neither goes round a bend quite as the other does */
+/** while two roads are nearer than this they're the same (m): neither goes round a bend quite as the other does */
 const SAME_M = 0.1;
-/** the edge of a road's surface that meets another's goes this far in under it, which is less than SAME_M, and this far down (m): no more, as wheels go over it */
-const TUCK = { in: 0.07, down: 0.004 };
+/** but once they do part, the surface of the one that leaves begins from where its edge is this far off the other's (m) */
+const PARTS_M = 0.005;
+/** the edge lines of two roads end where they're this near each other, so they meet in a point: that of the road that leaves, and that of the other a little later (m) */
+const LINES_MEET_M = [0.014, 0.02];
+/** no other road is near this far from a fork (m) */
+const FORK_M = 25;
+/** a side of a road that's no higher or lower than its middle than this is level (m) */
+const FLAT_M = 0.001;
+/** how far across the road the pavement beside it is, for its shader (m): past where that has repairs */
+const BESIDE_M = 3.7;
+/** where that ends in the grass its side is this high (m) */
+const SIDE_M = 0.2;
+/** the verges of two roads that meet lie over each other by this much (m), and where they do, less gravel spills out on them: by so much, until they're this wide (m) */
+const VERGES_LAP_M = 0.1;
+const SPILLS = { less: 0.6, wide: 4.5 };
+/** they begin this far under the pavement between the two (m) */
+const VERGE_UNDER_M = 0.03;
+/** the color of a road is worked out every so far (m) */
+const COLOR_EVERY_M = 10;
 /** the dashes down the middle of a road stop where that's this near one it leaves or joins (m) */
 const DASH_OFF_M = 3.7;
 /** its lines are left out where something this big would be too small to see (m): a kilometer off, where they'd be a small part of a pixel wide */
@@ -73,8 +89,8 @@ export interface PlaceOpts {
   grid: TerrainGrid;
   cover: Cover;
   look: SceneLook;
-  /** the color of the road at a spot, where that changes from land to land */
-  roadColor?: (x: number, z: number) => THREE.Color;
+  /** the color of the road at a spot, or of the lines on it, where that changes from land to land */
+  roadColor?: (of: 'road' | 'line', x: number, z: number) => THREE.Color;
   /** the lowest and the highest the road goes: an alpine land's woods and snow are by how far up it is between them */
   heights: { minY: number; maxY: number };
   dusk: boolean;
@@ -94,16 +110,8 @@ const ROOM_M = 12;
 /** things that move are drawn from afar if they're this big (m, from the middle) */
 const LARGE_M = 6;
 
-/** Where between `from` and `to`, either way round, something stops or starts to be so. */
-function turnsAt(so: (x: number) => boolean, from: number, to: number) {
-  const first = so(from);
-  for (let i = 0; i < 9; i++) {
-    const mid = (from + to) / 2;
-    if (so(mid) === first) from = mid;
-    else to = mid;
-  }
-  return to;
-}
+/** Is x between two others, whichever of those is the larger? */
+const among = (x: number, a: number, b: number) => (x - a) * (x - b) < 0;
 
 /** how thick the woods up on the slopes are: least on Hollowbrook's open downs, and in Jadewater, which has its bamboo */
 const WOODED: Record<LandId, number> = { valley: 1, rolling: 0.75, emberwood: 1.1, lake: 1, jade: 0.6 };
@@ -151,12 +159,15 @@ export class Place {
   private meadow?: Meadow;
   /** does the land change with height, from forest to snow (looks.ts)? */
   private alpine: boolean;
+  /** where other roads leave it or join it, and it others */
+  private forks: ReturnType<typeof forksOn>;
 
   constructor(readonly o: PlaceOpts) {
     this.crowds = crowdZones(o.route);
     this.standing = new Near((p) => p.r + ROOM_M, [...o.plan, ...(o.others ?? [])]);
     this.share = o.route.link ? o.route.lengthM / FULL_M : 1;
     this.alpine = CHARACTER[o.route.land].alpine;
+    this.forks = o.roadColor ? forksOn(o.route) : [];
   }
 
   /** does it move: are you near enough? It's asked once, wherever you are, to put away what's too far off to be seen */
@@ -312,22 +323,25 @@ export class Place {
   /**
    * A strip along the whole road between two lateral offsets, `lift` above it; on a loop it's closed, so it has no seam. `lay` is where
    * each point is across the road and along it. It's left out where `skip` says so at either end of a piece, and just
-   * where `cut` does. `level`: its middle is as high as the road, wherever that `warps`.
+   * where `cut` does. It has points at `also` too. `level`: its middle is as high as the road, wherever that `warps`.
    */
-  private loopStrip(l0: number, l1: number, lift: number, { skip, cut, level }: { skip?: (d: number) => boolean; cut?: (d: number) => boolean; level?: boolean } = {}) {
+  private loopStrip(l0: number, l1: number, lift: number, { skip, cut, also = [], level }: { skip?: (d: number) => boolean; cut?: (d: number) => boolean; also?: number[]; level?: boolean } = {}) {
     const { lengthM, stepM: step, open } = this.o.route;
     const n = Math.round(lengthM / step);
     const ds: number[] = [];
     for (let i = 0; i <= n; i++) {
-      ds.push(i * step);
+      const [from, to] = [i * step, (i + 1) * step];
+      ds.push(from);
+      if (i === n) break;
       // where it stops or starts in between
-      if (cut && i < n && cut(i * step) !== cut((i + 1) * step)) ds.push(turnsAt(cut, i * step, (i + 1) * step));
+      const turns = cut && cut(from) !== cut(to) ? [turnsAt(cut, from, to)] : [];
+      ds.push(...[...turns, ...also.filter((d) => d > from && d < to)].sort((a, b) => a - b));
     }
     const [pos, lay, idx]: number[][] = [[], [], []];
     const point = (i: number, l: number) => {
       // the last points are in the same places as the first
       const { x, y, z } = this.side(i === ds.length - 1 && !open ? 0 : ds[i], l, lift);
-      pos.push(x, y, z);
+      pos.push(x, y + this.tilt(ds[i], l), z);
       lay.push(l, ds[i]);
       return pos.length / 3 - 1;
     };
@@ -348,49 +362,80 @@ export class Place {
     return shaped(Float32Array.from(pos), Float32Array.from(lay), idx);
   }
 
-  /**
-   * Where two roads meet they're one piece of pavement. This is how one side of the road (-1 left, 1 right) goes over into
-   * another at d: not at all (0), its edge is on the other road (1), or it's near enough for the grass between to be paved (2).
-   */
-  private joins(d: number, sgn: number): 0 | 1 | 2 {
-    if (!this.o.roadColor) return 0;
-    const key = d * sgn + (sgn > 0 ? 0 : -0.5);
-    let how = this.joined.get(key);
-    if (how === undefined) this.joined.set(key, (how = this.joining(d, sgn)));
-    return how;
+  /** Is another road so near at d that this one's surface and lines have to do with it? */
+  private atFork(d: number) {
+    return this.forks.some(({ arm: { start, end } }) => (start < end ? d > start - FORK_M && d < end + FORK_M : d > end - FORK_M && d < start + FORK_M));
   }
-  private joined = new Map<number, 0 | 1 | 2>();
 
-  private joining(d: number, sgn: number): 0 | 1 | 2 {
+  /** Where two roads meet they're one piece of pavement. Is one side of this one (-1 left, 1 right) on another at d? */
+  private joins(d: number, sgn: number): boolean {
+    if (!this.atFork(d)) return false;
+    const key = d * sgn + (sgn > 0 ? 0 : -0.5);
+    let is = this.joined.get(key);
+    if (is === undefined) this.joined.set(key, (is = this.joining(d, sgn)));
+    return is;
+  }
+  private joined = new Map<number, boolean>();
+
+  private joining(d: number, sgn: number) {
     const { terrain } = this.o;
     const [edge, mid] = [this.side(d, sgn * ROAD_HALF), this.side(d, 0)];
     // where they're the same road, its edges are those of the one the other leaves or joins
-    const main = terrain.mainRoad(edge.x, edge.z).off;
-    if (main < ROAD_HALF + SAME_M) return 1;
-    const branch = terrain.offBranches(edge.x, edge.z);
-    const branchMid = terrain.offBranches(mid.x, mid.z);
-    if (branch < ROAD_HALF && branchMid > SAME_M) return 1;
-    // only on the side the other road is on
-    const near = (off: number, offMid: number) => off < ROAD_HALF + PAVED_M && off < offMid;
-    return near(main, terrain.mainRoad(mid.x, mid.z).off) || near(branch, branchMid) ? 2 : 0;
+    return terrain.mainRoad(edge.x, edge.z).off < ROAD_HALF + SAME_M || (terrain.offBranches(edge.x, edge.z) < ROAD_HALF && terrain.offBranches(mid.x, mid.z) > SAME_M);
+  }
+
+  /** Is there more pavement beyond that side of it? It's on another road, or there's no grass between the two yet. */
+  private pavedOn(d: number, sgn: number) {
+    return this.joins(d, sgn) || this.forks.some(({ arm }) => arm.sgn === sgn && among(d, arm.tip, arm.nose));
+  }
+
+  /**
+   * How much higher than its middle the road is `l` meters to the right of that at d. It lies level, but for where it leaves
+   * another road or joins one: on a slope their sides aren't quite as high there. It's as high as the other where it lies on
+   * that, and comes to its own height beside it.
+   */
+  private tilt(d: number, l: number): number {
+    if (!this.o.route.open || !l || !this.atFork(d)) return 0;
+    const { x, y, z } = this.side(d, l);
+    const { off, y: other } = this.o.terrain.mainRoad(x, z);
+    if (off > ROAD_HALF && Math.abs(l) < ROAD_HALF) return (this.tilt(d, Math.sign(l) * ROAD_HALF) * Math.abs(l)) / ROAD_HALF;
+    return off === Infinity ? 0 : (other - y) * alike(off - ROAD_HALF);
+  }
+
+  /** Has it no grass along that side, for grit to gather by? */
+  private clean(d: number, sgn: number) {
+    return this.forks.some(({ arm, k }) => arm.sgn === sgn && (k ? this.joins(d, sgn) || among(d, arm.tip, arm.end) : arm.end > arm.tip ? d < arm.end : d > arm.end));
   }
 
   /**
    * The surface of a road that leaves another, or joins one: only what isn't the other's already, for two that lie on each
-   * other flicker. Beside it, the pavement between the two.
+   * other flicker.
    */
   private besideMain(lift: number) {
     const { route, terrain } = this.o;
     const { lengthM, stepM: step } = route;
-    const n = Math.round(lengthM / step);
     const offAt = (d: number, l: number) => {
       const { x, z } = this.side(d, l);
       return terrain.mainRoad(x, z).off;
     };
-    /** where the way across from l0, which is on the other road or nearer to it, to l1 crosses that road's edge */
+    // it begins and ends as thin as a hair, where one of its edges comes out from under the other road
+    const outBy = (d: number) => Math.max(offAt(d, -ROAD_HALF), offAt(d, ROAD_HALF)) - ROAD_HALF;
+    const [from, to] = [0, lengthM].map((end) => {
+      const way = end ? -0.5 : 0.5;
+      let d = end;
+      while (outBy(d) < SAME_M) d += way;
+      while (d !== end && outBy(d) > PARTS_M) d -= way;
+      return d;
+    });
+    /** at both its ends: where the edge on the side of the other road comes out from under that, or goes back under it */
+    const tips = this.forks.filter(({ k }) => k === 0).map(({ arm }) => ({ ...arm, starts: arm.nose > arm.tip }));
+    const under = (d: number, sgn: number) => tips.some((t) => t.sgn === sgn && (t.starts ? d < t.tip : d > t.tip));
+    /** where the way across from l0, which is on the other road, to l1 crosses that road's edge */
     const meets = (d: number, l0: number, l1: number) => {
       const off = (l: number) => offAt(d, l) > ROAD_HALF - TUCK.in;
-      const l = off(l0) ? l0 : turnsAt(off, l0, l1);
+      // while the two are almost one, l0 is at that road's other edge
+      const on = offAt(d, l0) < offAt(d, 0) ? l0 : 0;
+      const l = off(on) ? on : turnsAt(off, on, l1);
       const p = this.side(d, l);
       return { p: p.setY(terrain.mainRoad(p.x, p.z).y + lift - TUCK.down), l };
     };
@@ -402,49 +447,71 @@ export class Place {
       lay.push(l, d);
       return pos.length / 3 - 1;
     };
-    /** the corners across the road at a point of it, from left to right: of its own surface, and of the pavement on either side; null where it's all the other's */
+    /** the corners across the road at a point of it, from left to right */
     const across = (d: number) => {
-      const [left, right] = [-1, 1].map((sgn) => ({ p: this.side(d, sgn * ROAD_HALF, lift), l: sgn * ROAD_HALF }));
-      const on = [left, right].map(({ l }) => offAt(d, l) < ROAD_HALF + SAME_M);
-      if (on[0] && on[1]) return null;
-      const ends = [on[0] ? meets(d, left.l, right.l) : left, on[1] ? meets(d, right.l, left.l) : right];
+      const ends = [-1, 1].map((sgn) => {
+        const l = sgn * ROAD_HALF;
+        if (under(d, sgn)) return { ...meets(d, l, -l), met: true };
+        const tilt = this.tilt(d, l);
+        return { p: this.side(d, l, lift + tilt), l, met: Math.abs(tilt) > FLAT_M };
+      });
       const [a, b] = ends.map((c) => point(c, d));
       // where it has its own middle, that's as high as the road, whatever the other's height
       let mid: number | undefined;
       const all = () => (ends[0].l < 0 && ends[1].l > 0 ? [a, (mid ??= point({ p: this.side(d, 0, lift), l: 0 }, d)), b] : [a, b]);
-      const apron = [-1, 1].map((sgn, k) => {
-        if (on[k] || this.joins(d, sgn) !== 2) return null;
-        // the other road is out that way, no further off than that
-        const [from, to] = [sgn * ROAD_HALF, sgn * (ROAD_HALF + PAVED_M * 2)];
-        const l = Array.from({ length: 33 }, (_, t) => from + ((to - from) * t) / 32).find((x) => offAt(d, x) < ROAD_HALF - TUCK.in);
-        return l === undefined ? null : point(meets(d, l, from), d);
-      });
-      return { d, a, b, all, apron, on };
+      return { d, a, b, all, met: ends.some((c) => c.met) };
     };
     const face = (a: number, b: number, c: number) => a !== b && b !== c && a !== c && idx.push(a, b, c);
     /** a piece from i to j on the left and on the right */
     const piece = (a: number, b: number, a1: number, b1: number) => (face(a, b, a1), face(b, b1, a1));
-    let was = across(0);
     // closer together where the other road is near, which may turn off sharply
-    const ds = Array.from({ length: n * 2 }, (_, i) => ((i + 1) * step) / 2).filter((d, i) => i % 2 || offAt(d, 0) < ROAD_HALF * 3);
-    for (const d of ds) {
+    const steps = Array.from({ length: Math.round(lengthM / step) * 2 }, (_, i) => (i * step) / 2).filter((d, i) => d > from && d < to && (i % 2 === 0 || offAt(d, 0) < ROAD_HALF * 3));
+    const [first, ...rest] = [from, ...steps, ...tips.map((t) => t.tip), to].sort((a, b) => a - b);
+    let was = across(first);
+    for (const d of rest) {
       const now = across(d);
-      // where it has crossed from one side of the other road to the other, there's nothing between
-      if (was && now && !(was.on[0] && now.on[1]) && !(was.on[1] && now.on[0])) {
-        if (was.on.includes(true) || now.on.includes(true) || warps(route, was.d, now.d, 2 * ROAD_HALF)) {
-          const [near, far] = [was.all(), now.all()];
-          // one of them may be without a middle
-          const [m, n] = [near.length > 2 ? near[1] : near[0], far.length > 2 ? far[1] : far[0]];
-          if (near.length > 2 || far.length > 2) piece(was.a, m, now.a, n);
-          piece(m, was.b, n, now.b);
-        } else piece(was.a, was.b, now.a, now.b);
-        const [l, r] = [was.apron, now.apron];
-        if (l[0] !== null || r[0] !== null) piece(l[0] ?? was.a, was.a, r[0] ?? now.a, now.a);
-        if (l[1] !== null || r[1] !== null) piece(was.b, l[1] ?? was.b, now.b, r[1] ?? now.b);
-      }
+      if (was.met || now.met || warps(route, was.d, now.d, 2 * ROAD_HALF)) {
+        const [near, far] = [was.all(), now.all()];
+        // one of them may be without a middle
+        const [m, n] = [near.length > 2 ? near[1] : near[0], far.length > 2 ? far[1] : far[0]];
+        if (near.length > 2 || far.length > 2) piece(was.a, m, now.a, n);
+        piece(m, was.b, n, now.b);
+      } else piece(was.a, was.b, now.a, now.b);
       was = now;
     }
     return shaped(Float32Array.from(pos), Float32Array.from(lay), idx);
+  }
+
+  /** What's paved between this road and the one it leaves or joins, up to the grass (forks.ts), with grit along that. */
+  private between({ arms, ribs }: Fork, lift: number) {
+    const [pos, normal, lay, joined, idx]: number[][] = [[], [], [], [], []];
+    const flat = new THREE.Vector3();
+    ribs.forEach((own, k) => {
+      const { route, sgn, tip, nose } = arms[k];
+      const right = sgn * (nose - tip) > 0;
+      const point = (rib: Rib, i: number, end: 'from' | 'to', down = 0) => {
+        const { x, y, z } = rib[end];
+        const p = routeAt(route, rib.d);
+        pos.push(x, y + lift - down, z);
+        normal.push(...flat.set((-p.dx * p.grade) / 100, 1, (-p.dz * p.grade) / 100).normalize().toArray());
+        // along this road, and beside it
+        lay.push(BESIDE_M * sgn, ribs[0][i].d);
+        joined.push(1 - rib.grit[end === 'from' ? 0 : 1]);
+        return lay.length / 2 - 1;
+      };
+      /** a piece between two ribs, or of its side */
+      const piece = (a: number, b: number, a1: number, b1: number) => idx.push(...(right ? [a, b, a1, b, b1, a1] : [a, a1, b, b, a1, b1]));
+      own.forEach((rib, i) => {
+        const was = own[i - 1];
+        if (!was) return;
+        piece(point(was, i - 1, 'from'), point(was, i - 1, 'to'), point(rib, i, 'from'), point(rib, i, 'to'));
+        if (was.atGrass) piece(point(was, i - 1, 'to'), point(was, i - 1, 'to', SIDE_M), point(rib, i, 'to'), point(rib, i, 'to', SIDE_M));
+      });
+    });
+    const g = shaped(Float32Array.from(pos), Float32Array.from(lay), idx);
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3));
+    g.setAttribute('joined', new THREE.Float32BufferAttribute(joined, 1));
+    return g;
   }
 
   /** is the road on a bridge at d, give or take `margin` meters? */
@@ -463,6 +530,23 @@ export class Place {
     return (y - this.o.heights.minY) / (this.o.heights.maxY - this.o.heights.minY);
   }
 
+  /** Color part of the road by where along it each corner is. That changes slowly, so that where two roads meet they're alike. */
+  private colored(strip: THREE.BufferGeometry, of: 'road' | 'line') {
+    const lay = strip.getAttribute('lay');
+    const known = new Map<number, THREE.Color>();
+    const colors = new THREE.BufferAttribute(new Float32Array(lay.count * 3), 3);
+    for (let i = 0; i < lay.count; i++) {
+      const at = Math.round(lay.getY(i) / COLOR_EVERY_M);
+      if (!known.has(at)) {
+        const { x, z } = this.side(at * COLOR_EVERY_M, 0);
+        known.set(at, this.o.roadColor!(of, x, z));
+      }
+      const { r, g, b } = known.get(at)!;
+      colors.setXYZ(i, r, g, b);
+    }
+    return strip.setAttribute('color', colors);
+  }
+
   /** Put part of the road in the scene, in stretches. `seen`: it's left out where something this big would be too small to see (m). */
   private lay(strip: THREE.BufferGeometry, mat: THREE.Material, { shaded = false, seen }: { shaded?: boolean; seen?: number }) {
     for (const g of stretches(strip, this.o.route.lengthM)) {
@@ -477,29 +561,39 @@ export class Place {
   /** The verge on one side of the road (-1 left, 1 right): from its edge down to the ground, which dips beside the road (terrain.ts), and just in under it. */
   private verge(sgn: number) {
     const { terrain, grid, cover } = this.o;
-    const strip = this.loopStrip(sgn * ROAD_HALF, sgn * DIP_FULL_M, VERGE_UP_M, { skip: (d) => this.inTown(d), cut: (d) => this.onBridge(d) || this.joins(d, sgn) === 1 });
+    const meets = this.forks.flatMap(({ arm }) => (arm.sgn === sgn ? [arm] : []));
+    const strip = this.loopStrip(sgn * ROAD_HALF, sgn * DIP_FULL_M, VERGE_UP_M, { skip: (d) => this.inTown(d), cut: (d) => this.onBridge(d) || this.pavedOn(d, sgn), also: meets.map((arm) => arm.end) });
     const ds = Array.from(strip.getAttribute('lay').array).filter((_, i) => i % 4 === 1);
     const idx = Array.from(strip.index!.array);
     const [pos, lay, says]: number[][] = [[], [], []];
-    /** a corner `out` meters from the road's edge, how much it has the look of a roadside, and how high: that's `top`, but under the ground where that `buries` it */
-    const corner = (d: number, out: number, roadside: number, top: number, buries = false) => {
+    const most = DIP_FULL_M - ROAD_HALF;
+    /** a corner `out` meters from the road's edge, how much it has the look of a roadside, and how high: that's `top`, but under the ground where that `buries` it. Gravel gets as far as if it were `more` meters further out */
+    const corner = (d: number, out: number, roadside: number, top: number, { buries = false, more = 0 } = {}) => {
       const l = sgn * (ROAD_HALF + out);
       const { x, z } = this.side(d, l);
       pos.push(x, buries ? Math.min(top, gridHeightAt(grid, x, z) - VERGE_TUCK_M) : top, z);
       lay.push(l, d);
-      says.push(...[lushAt(terrain, x, z), out / (DIP_FULL_M - ROAD_HALF), roadside, 0].map((k) => Math.round(k * 255)));
+      says.push(...[lushAt(terrain, x, z), Math.min(1, (out + more) / most), roadside, 0].map((k) => Math.round(k * 255)));
       return lay.length / 2 - 1;
     };
+    /** those halfway between two roads, where it goes neither up nor down but along them */
+    const level = new Map<number, Slope>();
     /** from the edge to where it ends */
     const across = ds.map((d) => {
-      const { x, y, z } = this.side(d, sgn * ROAD_HALF, VERGE_UP_M);
+      const { x, y, z } = this.side(d, sgn * ROAD_HALF, VERGE_UP_M + this.tilt(d, sgn * ROAD_HALF));
       const end = terrain.vergeEnd(d, sgn);
       const full = end.l - ROAD_HALF;
+      const at = (l: number) => y + ((end.y - y) * l) / full;
+      if (end.between) {
+        const more = SPILLS.less * Math.max(0, 1 - full / SPILLS.wide);
+        corner(d, 0, 1, meets.some((arm) => among(d, arm.tip, arm.end)) ? y - VERGE_UNDER_M : y, { more });
+        const { dx, dz, grade } = routeAt(this.o.route, d);
+        level.set(corner(d, full + VERGES_LAP_M, 1 - full / most, end.y, { more }), { x: (dx * grade) / 100, z: (dz * grade) / 100 });
+        return { out: full, at };
+      }
       // a boardwalk cuts it short
       const out = terrain.lake?.byBoardwalk(x, z) ? Math.min(full, VERGE_BY_BOARDWALK_M - ROAD_HALF) : full;
-      const at = (l: number) => y + ((end.y - y) * l) / full;
-      // well under the pavement between two roads
-      corner(d, 0, 1, this.joins(d, sgn) === 2 ? y - 0.1 : y);
+      corner(d, 0, 1, y);
       corner(d, out, 1 - out / full, at(out));
       return { out, at };
     });
@@ -508,13 +602,13 @@ export class Place {
       const i = ds.findIndex((d) => Math.abs(d - end) < 0.02);
       if (i < 0) continue;
       const { out, at } = across[i];
-      const [near, mid] = [0, out / 2].map((l) => corner(ds[i], l, 0, at(l), true));
+      const [near, mid] = [0, out / 2].map((l) => corner(ds[i], l, 0, at(l), { buries: true }));
       const faces = [[i * 2, mid, near], [i * 2, i * 2 + 1, mid]];
       for (const [a, b, c] of faces) idx.push(...(k ? [a, c, b] : [a, b, c]));
     }
     const g = shaped(Float32Array.from(pos), Float32Array.from(lay), idx);
     g.setAttribute('verge', new THREE.BufferAttribute(Uint8Array.from(says), 4, true));
-    cover.dress(g, grid);
+    cover.dress(g, grid, level);
     return g;
   }
 
@@ -522,21 +616,29 @@ export class Place {
     const t = this.o.look;
     const { route, terrain, roadColor } = this.o;
     this.lay(mergeGeometries([-1, 1].map((sgn) => this.verge(sgn))), this.o.cover.laid(DIP_FULL_M - ROAD_HALF), { shaded: true });
-    const surface = route.open && roadColor ? this.besideMain(ROAD_UP_M) : this.loopStrip(-ROAD_HALF, ROAD_HALF, ROAD_UP_M, { level: true });
+    let surface = route.open && roadColor ? this.besideMain(ROAD_UP_M) : this.loopStrip(-ROAD_HALF, ROAD_HALF, ROAD_UP_M, { level: true });
+    // the forks where it's this road that leaves or joins the other
+    const own = this.forks.filter(({ k }) => k === 0).map(({ fork }) => fork);
     // in the world roads change color from land to land, and meet
     if (roadColor) {
-      const [at, lay] = [surface.getAttribute('position'), surface.getAttribute('lay')];
-      const each = <T>(of: (i: number) => T) => Array.from({ length: at.count }, (_, i) => of(i));
+      const lay = surface.getAttribute('lay');
       // no dust gathers but along the edges
-      const joined = (l: number, d: number): number => (l ? (Math.abs(l) !== ROAD_HALF || this.joins(d, Math.sign(l)) ? 1 : 0) : (joined(-ROAD_HALF, d) + joined(ROAD_HALF, d)) / 2);
-      surface.setAttribute('joined', new THREE.Float32BufferAttribute(each((i) => joined(lay.getX(i), lay.getY(i))), 1));
-      surface.setAttribute('color', new THREE.Float32BufferAttribute(each((i) => roadColor(at.getX(i), at.getZ(i)).toArray()).flat(), 3));
+      const joined = (l: number, d: number): number => (l ? (Math.abs(l) !== ROAD_HALF || this.clean(d, Math.sign(l)) ? 1 : 0) : (joined(-ROAD_HALF, d) + joined(ROAD_HALF, d)) / 2);
+      surface.setAttribute('joined', new THREE.BufferAttribute(Float32Array.from({ length: lay.count }, (_, i) => joined(lay.getX(i), lay.getY(i))), 1));
+      surface = this.colored(mergeGeometries([surface, ...own.map((fork) => this.between(fork, ROAD_UP_M))]), 'road');
     }
     const paved = asphalt(new THREE.MeshLambertMaterial({ color: roadColor ? '#ffffff' : t.road, vertexColors: !!roadColor, side: THREE.DoubleSide }), ROAD_HALF, t.gravel, !!roadColor);
     this.lay(surface, paved, { shaded: true });
-    const lineMat = wornPaint(new THREE.MeshBasicMaterial({ color: t.line, side: THREE.DoubleSide, ...onTop(1) }));
-    // both roads' edge lines stop where the pavement goes on into the other
-    const edges = [[3.1, 3.25], [-3.25, -3.1]].map(([l0, l1]) => this.loopStrip(l0, l1, ROAD_UP_M + PAINT_M.edge, { cut: roadColor ? (d) => this.joins(d, Math.sign(l0)) > 0 : undefined }));
+    const lineMat = wornPaint(new THREE.MeshBasicMaterial({ color: roadColor ? '#ffffff' : t.line, vertexColors: !!roadColor, side: THREE.DoubleSide, ...onTop(1) }));
+    // where two roads meet, the lines along their edges run into each other
+    const [inner, outer] = EDGE_LINE;
+    const mid = (inner + outer) / 2;
+    const over = (d: number, sgn: number) => {
+      if (!this.atFork(d)) return false;
+      const { x, z } = this.side(d, sgn * mid);
+      return terrain.mainRoad(x, z).off < mid + LINES_MEET_M[0] || terrain.offBranches(x, z) < mid - LINES_MEET_M[1];
+    };
+    const edges = [-1, 1].map((sgn) => this.loopStrip(sgn * (sgn > 0 ? inner : outer), sgn * (sgn > 0 ? outer : inner), ROAD_UP_M + PAINT_M.edge, { cut: (d) => over(d, sgn) }));
     const onMain = (d: number) => {
       const { x, z } = this.side(d, 0);
       return terrain.mainRoad(x, z).off < DASH_OFF_M;
@@ -558,8 +660,18 @@ export class Place {
     // center dashes and crosswalks
     for (let d = 0; d < L - 6; d += 12) if (!onMain(d) && !onMain(d + 5)) patch(d, d + 5, -0.07, 0.07);
     for (const c of crosswalksOf(this.o.route)) for (const { from, to, left, right } of stripes(c)) patch(from, to, left, right);
+    // and chevrons between this road and another
+    for (const { d, sides: [near, far] } of own.flatMap((fork) => fork.stripes))
+      near.forEach((_, i) => {
+        const n = pos.length / 3;
+        for (const { x, y, z } of [near[i], far[i]]) {
+          pos.push(x, y + ROAD_UP_M + PAINT_M.middle, z);
+          lay.push(0, d);
+        }
+        if (i) idx.push(n - 2, n - 1, n, n - 1, n + 1, n);
+      });
     const lines = mergeGeometries([...edges, ...(idx.length ? [shaped(Float32Array.from(pos), Float32Array.from(lay), idx)] : [])]);
-    this.lay(lines, lineMat, { seen: LINES_SEEN_AS_M });
+    this.lay(roadColor ? this.colored(lines, 'line') : lines, lineMat, { seen: LINES_SEEN_AS_M });
     if (this.alpine) this.buildLeaves();
   }
 
@@ -570,9 +682,8 @@ export class Place {
       const p = this.side(d, l);
       if (!tr.clearOfRoad(p.x, p.z, ROAD_HALF + 0.5) || this.inCrowd(d, l) || inField(this.fields, d, l, 0.4)) return null;
       if (Math.abs(l) < 6 && onCrosswalk(this.o.route, d, 0.4)) return null;
-      // nor on the pavement between two roads
-      const mid = this.side(d, 0);
-      if (Math.abs(l) < ROAD_HALF + PAVED_M && tr.offOthers(p.x, p.z) < Math.min(ROAD_HALF + PAVED_M, tr.offOthers(mid.x, mid.z))) return null;
+      // another road has grass of its own, and there's none on the pavement between the two
+      if (!tr.mine(p.x, p.z) || this.forks.some(({ fork }) => onFork(fork, p.x, p.z, 0.4))) return null;
       if (tr.lake?.noGrass(p.x, p.z) || tr.ember?.isKept(p.x, p.z) || tr.jade?.isKept(p.x, p.z) || tr.taken(p.x, p.z) || onPath(this.paths, p.x, p.z)) return null;
       if (blocked(this.standing.at(p.x, p.z), p.x, p.z) || (tr.rail?.nearest(p.x, p.z)?.dist ?? Infinity) < 9) return null;
       if ((tr.water(p.x, p.z)?.edge ?? Infinity) < 2.2) return null;

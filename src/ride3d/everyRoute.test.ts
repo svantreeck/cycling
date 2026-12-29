@@ -8,12 +8,12 @@ import { defaultCosmetics, lookOf } from '../game/look';
 import { routeAt, ROUTE_IDS, type RouteId } from '../game/routes';
 import { routeOf } from '../game/world/trip';
 import type { Folk } from './folk';
+import { forks } from './forks';
 import { MOST_LAMPS, type Lamps } from './lampLight';
 import { besideRoad } from './lands';
 import { ACROSS_M, MIDDLE_M, overRoads, spotsAlong, type Spot } from './onTheRoad';
-import { ROAD_HALF } from './place';
 import { detailFor } from './quality';
-import { PAINT_M, ROAD_UP_M } from './roadSurface';
+import { PAINT_M, ROAD_HALF, ROAD_UP_M } from './roadSurface';
 import { breathe, finish } from './steps';
 import type { Weebles } from './weeble';
 import { World } from './world';
@@ -78,21 +78,36 @@ function peopleInTheWay(world: World) {
 /** wheels may be this far over the road, or this deep in it (m): where two roads part they aren't quite as high as each other */
 const EVEN_M = 0.0105;
 
-/** Where a road hasn't one surface, but none, or two that would flicker, or where its middle isn't as high as those who ride there. */
+/** Spots on what's paved between two roads that meet, numbered from here on instead of being so far to the right of one. */
+const BETWEEN = 100;
+const spotsBetween = (): Spot[] =>
+  forks().flatMap(({ arms, ribs }) =>
+    ribs.flatMap((own, k) =>
+      own.slice(1).map((rib, i) => {
+        // a little off the middle of each piece, where its two halves meet
+        const corners: [{ x: number; y: number; z: number }, number][] = [[own[i].from, 0.35], [own[i].to, 0.25], [rib.from, 0.25], [rib.to, 0.15]];
+        const of = (c: 'x' | 'y' | 'z') => corners.reduce((sum, [p, share]) => sum + p[c] * share, 0);
+        return { route: arms[k].route, d: rib.d, l: BETWEEN + i, x: of('x'), y: of('y'), z: of('z') };
+      }),
+    ),
+  );
+
+/** Where a road, or what's paved between two, hasn't one surface, but none, or two that would flicker, or where its middle isn't as high as those who ride there. */
 function surfaces(world: World) {
   const on = new Map<string, { n: number; spot: Spot }>();
   const uneven = new Set<string>();
   const paved: THREE.Object3D[] = [];
   world.scenery.kept.traverse((o) => (o as THREE.Mesh).geometry?.getAttribute('joined') && paved.push(o));
-  const roads = roadsOnMap();
-  overRoads(roads, paved, [-0.3, 0.3], (spot, _, up) => {
-    const at = `${spot.route.name} at ${Math.floor(spot.d)} m, ${spot.l}`;
-    if (spot.l === MIDDLE_M && Math.abs(up - ROAD_UP_M) > EVEN_M) uneven.add(`${at}: ${((up - ROAD_UP_M) * 100).toFixed(1)} cm`);
-    on.set(at, { n: (on.get(at)?.n ?? 0) + 1, spot });
-  });
-  const wanted = roads.reduce((sum, r) => sum + spotsAlong(r).length * ACROSS_M.length, 0);
+  const [roads, between] = [roadsOnMap(), spotsBetween()];
   // a road's edge goes in a little way under the one it meets
   const byEdge = ({ x, z }: Spot) => roads.some((r) => { const at = besideRoad(r, x, z).d; const off = Math.min(...Array.from({ length: 900 }, (_, i) => routeAt(r, at + (i - 450) * 0.1)).map((p) => Math.hypot(p.x - x, p.z - z))); return Math.abs(off - ROAD_HALF) < 0.2; });
+  overRoads(roads, paved, [-0.3, 0.3], (spot, _, up, side) => {
+    if (side) return;
+    const at = `${spot.route.name} at ${Math.floor(spot.d)} m, ${spot.l}`;
+    if ((spot.l === MIDDLE_M || spot.l >= BETWEEN) && Math.abs(up - ROAD_UP_M) > EVEN_M && !(spot.l >= BETWEEN && byEdge(spot))) uneven.add(`${at}: ${((up - ROAD_UP_M) * 100).toFixed(1)} cm`);
+    on.set(at, { n: (on.get(at)?.n ?? 0) + 1, spot });
+  }, between);
+  const wanted = roads.reduce((sum, r) => sum + spotsAlong(r).length * ACROSS_M.length, between.length);
   return { missing: wanted - on.size, twice: [...on].filter(([, { n, spot }]) => n > 1 && !byEdge(spot)).map(([at]) => at), uneven: [...uneven] };
 }
 

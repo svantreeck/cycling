@@ -14,6 +14,7 @@ import { Near } from './near';
 import { railFor, type Rail } from './rail';
 import { riverFor, type River, type Water } from './river';
 import { ROUND_M, RoadPoints } from './roadPoints';
+import { ROAD_HALF } from './roadSurface';
 import { finish, type Steps } from './steps';
 
 /** coarse field spacing for far-away distances and blended heights (m) */
@@ -36,9 +37,8 @@ const BASE_TO = 110;
 /** how far the ground sits below the road, out to DIP_FULL_M, rising back to normal by DIP_END_M */
 export const ROAD_DIP_M = 1.2;
 export const DIP_FULL_M = 14;
-/** from the middle of the road to its edge, where the verge starts, a little over it (m) */
-const ROAD_HALF_M = 3.5;
-export const VERGE_UP_M = 0.03;
+/** the verge starts this far over the points of a route (m): a hair under the surface of the road, or you'd see the ground through the gap from beside it */
+export const VERGE_UP_M = 0.045;
 /** It comes down to the ground no nearer to the middle of the road than this, and no deeper below the road, unless that's how deep the ground is there: then it goes just in under it (m). */
 const VERGE_FROM_M = 5.5;
 const VERGE_DEEP_M = 2.9;
@@ -46,6 +46,9 @@ const VERGE_DEEP_M = 2.9;
 const VERGE_SHORT_M = 0.5;
 const BEND_STEPS = 3;
 export const VERGE_TUCK_M = 0.25;
+/** Between two roads that part it's this deep halfway, where they're so far apart that each has all of its own verge (m). From this much of that on it goes over into those. */
+const BETWEEN_DEEP_M = VERGE_UP_M + ROAD_DIP_M + VERGE_TUCK_M;
+const BETWEEN_TO = 0.85;
 const DIP_END_M = 34;
 /** how far past the loop the ground is modeled, before it flattens into the plain */
 export const MARGIN_M = 1300;
@@ -121,6 +124,13 @@ export interface Nearest {
   right?: boolean;
   /** which of the terrain's roads it is, likewise */
   road?: number;
+}
+
+/** Where a verge ends: how far from the middle of its road, how high, and is that where the verge of another road begins? (m) */
+export interface VergeEnd {
+  l: number;
+  y: number;
+  between?: boolean;
 }
 
 /** the lands in the order their shares of the ground are kept in */
@@ -656,14 +666,16 @@ export class Terrain {
   /**
    * Where the verge beside the road at d comes down to the ground, on its right (1) or left (-1): how far out, and how high.
    * That's where the way down is the gentlest: as far out as the ground dips beside the road, or at the brink where it falls
-   * away to a river or over a cliff. From there on you see the ground itself.
+   * away to a river or over a cliff. From there on you see the ground itself. With another road near it ends sooner: see `halfway`.
    */
-  vergeEnd(d: number, sgn: number): { l: number; y: number } {
+  vergeEnd(d: number, sgn: number): VergeEnd {
     const p = routeAt(this.route, d);
+    const half = this.meets.some(([a, b]) => d > a && d < b) && this.halfway(p, sgn);
+    if (half) return half;
     const reach = this.vergeReach(d, sgn);
     const [dip, deepest] = [p.y - ROAD_DIP_M, p.y - VERGE_DEEP_M];
     const ground = (l: number) => Math.min(dip, this.drawnAt(p.x - p.dz * l * sgn, p.z + p.dx * l * sgn));
-    const steep = (l: number, y: number) => (p.y + VERGE_UP_M - y + VERGE_TUCK_M) / (l - ROAD_HALF_M);
+    const steep = (l: number, y: number) => (p.y + VERGE_UP_M - y + VERGE_TUCK_M) / (l - ROAD_HALF);
     let last = { l: reach, y: ground(reach) };
     let [end, least] = [last, last.y < deepest ? Infinity : steep(last.l, last.y)];
     const look = (DIP_FULL_M - VERGE_FROM_M) / 10;
@@ -677,6 +689,22 @@ export class Terrain {
     }
     if (least === Infinity) end = last;
     return { l: end.l, y: end.y - VERGE_TUCK_M };
+  }
+
+  /**
+   * Where another road leaves this one or joins it, their verges meet halfway between the two. That's as high as both roads
+   * where those part, and lower the further apart they are: one gentle hollow, with no crease along the middle.
+   */
+  private halfway(p: { x: number; y: number; z: number; dx: number; dz: number }, sgn: number): VergeEnd | null {
+    const other = (l: number) => this.linked(p.x - p.dz * l * sgn, p.z + p.dx * l * sgn);
+    if (other(DIP_FULL_M).off > DIP_FULL_M) return null;
+    let [l, at] = [ROAD_HALF, other(ROAD_HALF)];
+    if (at.off < ROAD_HALF) return null;
+    // every meter out is nearly one nearer to the other
+    for (let i = 0; i < 8 && Math.abs(at.off - l) > 0.001; i++) at = other((l += (at.off - l) / 2));
+    const wide = (l - ROAD_HALF) / (DIP_FULL_M - ROAD_HALF);
+    const by = ((at.y - p.y) / 2) * (1 - smooth((wide - BETWEEN_TO) / (1 - BETWEEN_TO)));
+    return { l, y: p.y + by + VERGE_UP_M - BETWEEN_DEEP_M * wide ** 2, between: true };
   }
 
   /** It ends no further out than this: in a tight bend short of the middle of that, past which it would fold over itself. */
@@ -698,9 +726,9 @@ export class Terrain {
   vergeAt(d: number, l: number) {
     const p = routeAt(this.route, d);
     const from = p.y + VERGE_UP_M;
-    if (Math.abs(l) <= ROAD_HALF_M) return from;
+    if (Math.abs(l) <= ROAD_HALF) return from;
     const end = this.vergeEnd(d, Math.sign(l));
-    const ramp = from + (end.y - from) * Math.min(1, (Math.abs(l) - ROAD_HALF_M) / (end.l - ROAD_HALF_M));
+    const ramp = from + (end.y - from) * Math.min(1, (Math.abs(l) - ROAD_HALF) / (end.l - ROAD_HALF));
     return Math.max(ramp, this.drawnAt(p.x - p.dz * l, p.z + p.dx * l));
   }
 
@@ -744,6 +772,11 @@ export class Terrain {
   offBranches(_x: number, _z: number) {
     return Infinity;
   }
+  /** And whichever of all those is the nearest, which can only be near it from here to here along it (m). */
+  linked(_x: number, _z: number) {
+    return { off: Infinity, y: 0 };
+  }
+  readonly meets: [number, number][] = [];
 
   /** Is it on the paving of a town? */
   paved(x: number, z: number) {

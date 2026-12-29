@@ -20,25 +20,26 @@ export const ACROSS_M = [-2.6, -1.3, MIDDLE_M, 1.3, 2.6];
 export const spotsAlong = ({ lengthM }: Route) => Array.from({ length: Math.ceil((lengthM - 0.37) / EVERY_M) }, (_, i) => 0.37 + i * EVERY_M);
 
 /**
- * Go through every triangle, where it was last drawn, over one of those roads' spots, from `low` to `high` above the road there: `found` is told
- * how far `up` it is. What stands straight up counts for spots within 0.4 m of it.
+ * Go through every triangle, where it was last drawn, over one of those roads' spots, or one of `more`, from `low` to `high` above the road there:
+ * `found` is told how far `up` it is. What stands straight up (`upright`) counts for spots within 0.4 m of it.
  */
-export function overRoads(roads: Route[], things: THREE.Object3D[], [low, high]: [number, number], found: (spot: Spot, mesh: THREE.Mesh, up: number) => void) {
+export function overRoads(roads: Route[], things: THREE.Object3D[], [low, high]: [number, number], found: (spot: Spot, mesh: THREE.Mesh, up: number, upright: boolean) => void, more: Spot[] = []) {
   // numbers for the squares and plain sums below, as there are millions of triangles to go through
   const grid = new Map<number, Spot[]>();
   const cell = (m: number) => Math.floor(m / CELL_M);
   const key = (i: number, j: number) => (i + 5000) * 10000 + j + 5000;
+  const add = (spot: Spot) => {
+    const k = key(cell(spot.x), cell(spot.z));
+    const had = grid.get(k);
+    if (had) had.push(spot);
+    else grid.set(k, [spot]);
+  };
   for (const route of roads)
     for (const d of spotsAlong(route)) {
       const p = routeAt(route, d);
-      for (const l of ACROSS_M) {
-        const spot = { route, d, l, x: p.x - p.dz * l, y: p.y, z: p.z + p.dx * l };
-        const k = key(cell(spot.x), cell(spot.z));
-        const had = grid.get(k);
-        if (had) had.push(spot);
-        else grid.set(k, [spot]);
-      }
+      for (const l of ACROSS_M) add({ route, d, l, x: p.x - p.dz * l, y: p.y, z: p.z + p.dx * l });
     }
+  more.forEach(add);
   const nearRoad = (x0: number, x1: number, z0: number, z1: number) => {
     for (let a = cell(x0); a <= cell(x1); a++) for (let b = cell(z0); b <= cell(z1); b++) if (grid.has(key(a, b))) return true;
     return false;
@@ -100,7 +101,7 @@ export function overRoads(roads: Route[], things: THREE.Object3D[], [low, high]:
                 up = wa * ys[0] + wb * ys[1] + (1 - wa - wb) * ys[2] - s.y;
                 if (up < low || up > high) continue;
               }
-              found(s, mesh, up);
+              found(s, mesh, up, upright);
             }
       }
     }

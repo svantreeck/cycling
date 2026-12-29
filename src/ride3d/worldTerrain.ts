@@ -23,6 +23,8 @@ export class WorldTerrain extends Terrain {
   }
 }
 
+/** this far from where one leaves another, or joins it, two roads have nothing to do with each other any more (m) */
+export const PARTED_M = 320;
 /** other lands keep off the railway by this much, and off the river's bridges and the shore (m) */
 const OFF_RAIL_M = 13;
 const OFF_BRIDGE_M = 40;
@@ -35,7 +37,10 @@ export function alongRoad(world: WorldTerrain, id: RoadId): Terrain {
   const nth = ROAD_IDS.indexOf(id);
   const mainsOf = (r: RoadId) => ROAD_IDS.filter((o) => roads[r].into?.road === o || exits.some((e) => e.to === r && e.from === o));
   const others = world.nearestOf(ROAD_IDS.filter((o) => o !== id));
-  const branches = world.nearestOf(ROAD_IDS.filter((o) => mainsOf(o).includes(id)));
+  const branchIds = ROAD_IDS.filter((o) => mainsOf(o).includes(id));
+  const branches = world.nearestOf(branchIds);
+  const starts = exits.flatMap((e) => (e.from === id ? [e.d] : e.to === id ? [0] : []));
+  const ends = ROAD_IDS.flatMap((o) => (roads[o].into?.road === id ? [roads[o].into.d] : o === id && roads[o].into ? [route.lengthM] : []));
   const { lake, ember, jade, rail, river } = world;
   const own = {
     lake: id === 'lake' ? lake : null,
@@ -61,6 +66,8 @@ export function alongRoad(world: WorldTerrain, id: RoadId): Terrain {
     offOthers: (x: number, z: number) => others(x, z).off,
     mainRoad: world.nearestOf(mainsOf(id)),
     offBranches: (x: number, z: number) => branches(x, z).off,
+    linked: world.nearestOf([...mainsOf(id), ...branchIds]),
+    meets: [...starts.map((d) => [d, d + PARTED_M]), ...ends.map((d) => [d - PARTED_M, d])],
     mine: (x: number, z: number) => (world.nearest(x, z).road ?? nth) === nth,
     taken(x: number, z: number, margin = 0) {
       if (!own.lake && lake && (lake.noGrass(x, z) || lake.town(x, z) < OFF_TOWN_M + margin || lake.isResort(x, z, margin))) return true;

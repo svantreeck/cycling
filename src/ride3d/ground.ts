@@ -8,7 +8,7 @@ import { CHARACTER, type SceneLook } from './looks';
 import { shoreline } from './meadow';
 import { extend } from './shaders';
 import { forgetful, welded } from './slim';
-import { facingInto, landSlope, slopeOn, slopesOf } from './slopes';
+import { facingInto, landSlope, slopeOn, slopesOf, type Slope } from './slopes';
 import { mountainside } from './snowline';
 import type { Steps } from './steps';
 import { FINE, gridHeightAt, smooth, splitAcross, type Terrain, type TerrainGrid } from './terrain';
@@ -62,9 +62,9 @@ export class Cover {
 
   /**
    * Tell a verge, or whatever else is laid on the ground, which way it faces: its own way where it stands out from the ground,
-   * and as the ground does where it runs into that.
+   * and as the ground does where it runs into that. The corners in `known` slope as that says.
    */
-  dress(g: THREE.BufferGeometry, grid: TerrainGrid) {
+  dress(g: THREE.BufferGeometry, grid: TerrainGrid, known?: Map<number, Slope>) {
     const slope = slopeOn(grid);
     g.computeVertexNormals();
     const [at, way] = [g.getAttribute('position'), g.getAttribute('normal')];
@@ -75,7 +75,7 @@ export class Cover {
       const under = slope(x, z);
       // never quite a wall
       const mix = (k: 'x' | 'z', n: number) => under[k] + (-n / (Math.sign(up || 1) * Math.max(0.1, Math.abs(up))) - under[k]) * own;
-      facingInto(facing, i, { x: mix('x', way.getX(i)), z: mix('z', way.getZ(i)) });
+      facingInto(facing, i, known?.get(i) ?? { x: mix('x', way.getX(i)), z: mix('z', way.getZ(i)) });
     }
     g.setAttribute('facing', new THREE.BufferAttribute(facing, 4, true));
   }
