@@ -13,7 +13,7 @@ import type { Person } from '../folk';
 import { awning, door, lantern, pane, quoins, rose, shopFront } from '../openings';
 import { block, drum } from '../walls';
 import { AWNINGS, house, Houses } from './houses';
-import { BOARDWALK, HOTELS_HALF_M } from './land';
+import { BOARDWALK, HOTELS_HALF_M, PARK_GATE } from './land';
 import { planter } from './town';
 import type { Stage } from '../stage';
 
@@ -37,13 +37,15 @@ const WALK: Outline = {
   line: [[BOARDWALK.from, -1.4], [BOARDWALK.from, -0.05], [5.9, -0.05], [5.9, -0.1], [10.3, -0.12], [10.3, -0.07], [BOARDWALK.to, -0.07], [BOARDWALK.to, -2.4]],
   faces: [EDGE, EDGE, EDGE, BOARDS, EDGE, EDGE, EDGE],
 };
-/** the paved front of the hotels, on the other side: a curb, a band of setts and broad flagstones */
-const FRONT: Outline = {
-  line: [[-5.4, -1.4], [-5.4, 0], [-5.75, 0], [-5.75, -0.1], [-7.6, -0.11], [-30, -0.14], [-30, -2.4]],
+/** paving on the other side, as far as `out` from the road: a curb, a band of setts and broad flagstones */
+export const sidewalk = (out: number): Outline => ({
+  line: [[-5.4, -1.4], [-5.4, 0], [-5.75, 0], [-5.75, -0.1], [-7.6, -0.11], [-out, -0.14], [-out, -2.4]],
   faces: [CURBSTONE, CURBSTONE, CURBSTONE, SETTS, FLAGS, CURBSTONE],
-};
+});
+/** the paved front of the hotels goes this far back (m) */
+const FRONT_M = 30;
 /** steps go down from the boardwalk to the sand here: midway between two posts of its railing */
-const STEPS = [-165, -105, -45, 21, 75, 165];
+const STEPS = [-165, -105, -45, 21, 75, 165, PARK_GATE];
 /** the railing's posts are this far apart (m) */
 const POSTS_M = 6;
 /** where the pier leaves the beach, and the volleyball court */
@@ -106,11 +108,11 @@ export function buildBeach(stage: Stage) {
   stage.people(shore.list, 74);
 }
 
-/** Paving or planks along the road, closed at both ends. */
-function deck({ stage }: Shore, half: number, { line, faces }: Outline) {
+/** Paving or planks along the road, from here to there from the middle of the beach, closed at both ends. */
+export function deck(stage: Stage, a0: number, a1: number, { line, faces }: Outline) {
   const { route, lake } = stage.o;
   const sweep = new Sweep({ at: (d) => routeAt(route, d) });
-  const [from, to] = [lake.beachD - half, lake.beachD + half];
+  const [from, to] = [lake.beachD + a0, lake.beachD + a1];
   sweep.carry(from, to, line, faces, 5);
   for (const d of [from, to]) {
     const { y } = routeAt(route, d);
@@ -123,7 +125,7 @@ function deck({ stage }: Shore, half: number, { line, faces }: Outline) {
 
 function boardwalk(shore: Shore) {
   const { kit, paved, sand, rand, list, lakeward } = shore;
-  deck(shore, BOARDWALK.half, WALK);
+  deck(shore.stage, -BOARDWALK.half, BOARDWALK.half, WALK);
   const rail = (along: number, up: number) => {
     const p = paved(along, 10.42, up);
     return new THREE.Vector3(p.x, p.y, p.z);
@@ -452,7 +454,7 @@ function boats({ stage, kit, afloat, rand, list }: Shore) {
 function hotels(shore: Shore) {
   const { stage, kit, paved, rand, lakeward, list } = shore;
   const { dusk } = stage.o;
-  deck(shore, HOTELS_HALF_M, FRONT);
+  deck(stage, -HOTELS_HALF_M, HOTELS_HALF_M, sidewalk(FRONT_M));
   const row = new Houses();
   const HOUSES: [along: number, wide: number, floors: number, shop: boolean][] = [
     [-112, 11, 2, true],

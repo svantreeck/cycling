@@ -50,6 +50,8 @@ export interface LandmarkSpec {
   off: number;
   /** a pond's radius (m) */
   size?: number;
+  /** its front is square to the road, like those of the hotels next to it */
+  square?: boolean;
 }
 
 /**
@@ -362,11 +364,13 @@ export const SCENERY: Record<LandId, RouteScenery> = {
       { kind: 'chapel', d: 8100, side: -1, off: 30 },
       { kind: 'vineyard', d: 8500, side: -1, off: 42 },
       { kind: 'orchard', d: 8830, side: -1, off: 44 },
-      { kind: 'waterpark', d: PARK.d, side: -1, off: PARK.out },
+      { kind: 'orchard', d: 9170, side: -1, off: 42 },
       { kind: 'farm', d: 9350, side: -1, off: 44 },
       { kind: 'orchard', d: 10_170, side: -1, off: 44 },
       { kind: 'cafe', d: 10_450, side: -1, off: 28 },
       { kind: 'vineyard', d: 10_850, side: -1, off: 42 },
+      // out of order, so that those after it keep their dice
+      { kind: 'waterpark', d: LAKE_AT.beach + PARK.along, side: -1, off: PARK.out, square: true },
     ],
     avenues: [[1150, 1350]],
     lanterns: false,
@@ -496,13 +500,13 @@ export function planLandmarks(route: Route, terrain: Terrain, specs = sceneryOf(
     const terrace = !pond && Math.hypot(x - road.x, z - road.z) < NEAR_ROAD_M && (road.y - best.y > TOO_LOW_M || (BUILT.includes(s.kind) && best.rise > TOO_STEEP_M));
     const [low, high] = TERRACE_FROM_ROAD_M.map((up) => road.y + up);
     const y = terrace ? Math.min(high, Math.max(low, terrain.heightAt(x, z))) : best.y;
-    const face = routeAt(route, d - 80);
+    const face = s.square ? road : routeAt(route, d - 80);
     out.push({
       kind: s.kind,
       x,
       z,
       y,
-      // face a little back down the road, toward riders coming up to it
+      // most face a little back down the road, toward riders coming up to it
       rot: Math.atan2(face.x - x, face.z - z),
       r,
       d,

@@ -50,9 +50,18 @@ export const BEACH_HALF_M = 236;
 export const HOTELS_HALF_M = 128;
 /** half the length of the boardwalk, and where it runs, right of the road (m) */
 export const BOARDWALK = { half: 225, from: 5.6, to: 10.6 };
-/** the water park: where along the road, how far left of it, and the level ground it has round its middle (m) */
-export const PARK = { d: 9170, out: 42, flat: 34 };
-const PARK_EASE_M = 58;
+/** the water park, next to the hotels and across from the end of the beach: how far along from the middle of that, how far left of the road, how big its paving is, and the level ground round its middle (m) */
+export const PARK = { along: 186.5, out: 39, wide: 44, deep: 34, flat: 30 };
+const PARK_EASE_M = 45;
+/** the park's ground is this far under the road (m) */
+const PARK_DOWN_M = 0.5;
+/** its gate, from the middle of the beach: across from steps down to the sand (beach.ts) */
+export const PARK_GATE = PARK.along + 14.5;
+/** the sidewalk goes on from the hotels to here, from the middle of the beach (m) */
+export const PARKSIDE_TO = PARK.along + PARK.wide / 2;
+/** the ground is level with the road this far past the last hotel and past the park, and slopes away over the next (m) */
+const LEVEL_PAST_M = 12;
+const LEVEL_EASE_M = 50;
 /** the water's edge at the beach, from the road (m) */
 const BEACH_WIDE_M = 62;
 /** along the clifftop it's straight down from this far from the road, so the falls are seen from it (m) */
@@ -108,8 +117,8 @@ export class LakeLand {
       const { x, z, dx, dz } = this.falls;
       this.tarn = { x: x + dx * TARN.along + dz * TARN.up, z: z + dz * TARN.along - dx * TARN.up, r: TARN.r, level: this.riverHeight(TARN.up) };
     }
-    const by = routeAt(route, PARK.d);
-    this.park = { x: by.x + by.dz * PARK.out, y: by.y - 0.9, z: by.z - by.dx * PARK.out };
+    const by = routeAt(route, this.beachD + PARK.along);
+    this.park = { x: by.x + by.dz * PARK.out, y: by.y - PARK_DOWN_M, z: by.z - by.dx * PARK.out };
     this.shoreline = this.trace(route);
     const file = (to: Map<number, number[]>, key: number, i: number) => {
       const list = to.get(key);
@@ -271,6 +280,12 @@ export class LakeLand {
     return out > -38 - margin && Math.abs(along) < HOTELS_HALF_M + 22 + margin;
   }
 
+  /** The water park, its lawn and the sidewalk to it, and `margin` meters round them. */
+  isParkside(x: number, z: number, margin = 0) {
+    const { along, out } = this.atBeach(x, z);
+    return out < -5 && out > -PARK.out - PARK.deep / 2 - margin && along > HOTELS_HALF_M && along < PARKSIDE_TO + margin;
+  }
+
   /** the hillside the zigzag climbs, whose legs are only a cell or two of the ground apart */
   isZigzag(x: number, z: number) {
     return x > TOP[0] - 45 && x < FOOT[0] + 45 && z > FOOT[1] + 11 && z < TOP[1] + 40;
@@ -322,8 +337,9 @@ export class LakeLand {
   /** down to the shore, over cliffs, banks and the beach, and under the lake */
   private beachGround(x: number, z: number, h: number, road: NearRoad) {
     const { along, out } = this.atBeach(x, z);
-    // level ground for the hotels
-    if (out < 0 && out > -90) h = mix(h, road.roadY - PAVED_M, smooth((190 - Math.abs(along)) / 50) * (1 - smooth((-out - 36) / 50)));
+    // level ground for the hotels, and on to the end of the water park
+    const past = along > 0 ? along - PARKSIDE_TO : -along - HOTELS_HALF_M;
+    if (out < 0 && out > -90) h = mix(h, road.roadY - PAVED_M, smooth((LEVEL_PAST_M + LEVEL_EASE_M - past) / LEVEL_EASE_M) * (1 - smooth((-out - 36) / 50)));
     const beach = out > 0 && out < FAR_M ? smooth((BEACH_HALF_M + 54 - Math.abs(along)) / 60) : 0;
     const edge = this.edge(x, z);
     if (edge < 0) return this.level + Math.max(-DEEP_M, edge * mix(0.3, 0.08, beach));

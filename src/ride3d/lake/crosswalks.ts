@@ -1,9 +1,10 @@
 /**
- * Where people cross the road on the lake route: in the town, round its square, and between the hotels and the beach.
+ * Where people cross the road on the lake route: in the town, round its square, and from the hotels and the water park to the beach.
  * The stripes are painted with the rest of the road's lines (world.ts); what stands beside them is in crossings.ts.
  */
 import { LAKE_AT, lakeD } from '../../game/lakeLoop';
 import { perRoute, type Route } from '../../game/routes';
+import { PARK_GATE } from './land';
 
 export interface Crosswalk {
   /** its middle, by distance along the road (m) */
@@ -19,7 +20,7 @@ const STRIPES = { n: 7, wide: 0.5, every: 0.9 };
 /** clear of the gates, and midway between two lamps: on the harbor street, at each side of the square, and on the promenade */
 const TOWN: [x: number, z: number][] = [[1983, -560], [2139, -560], [2200, -585], [2250, -610], [2300, -560], [2250, -510], [2200, -441], [2200, -285], [2200, -155]];
 /** from the middle of the beach: where steps go down to the sand (beach.ts) */
-export const BEACH_CROSSWALKS = [-105, 75];
+export const BEACH_CROSSWALKS = [-105, 75, PARK_GATE];
 
 export const crosswalksOf = perRoute((route): Crosswalk[] => {
   if (route.land !== 'lake' || route.link) return [];

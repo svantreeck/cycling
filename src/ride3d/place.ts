@@ -135,7 +135,7 @@ export class Place {
   private movers: THREE.Object3D[] = [];
   private away: THREE.Object3D[] = [];
   private crowds: [number, number][];
-  /** all the landmarks anywhere near */
+  /** all the landmarks anywhere near, but for the water park (offPark) */
   private standing: Near<Placed>;
   /** how much of whatever is strewn along a road it gets: less on a short one */
   private share: number;
@@ -167,7 +167,7 @@ export class Place {
 
   constructor(readonly o: PlaceOpts) {
     this.crowds = crowdZones(o.route);
-    this.standing = new Near((p) => p.r + ROOM_M, [...o.plan, ...(o.others ?? [])]);
+    this.standing = new Near((p) => p.r + ROOM_M, [...this.kept, ...(o.others ?? [])]);
     this.share = o.route.link ? o.route.lengthM / FULL_M : 1;
     this.alpine = CHARACTER[o.route.land].alpine;
     this.forks = o.roadColor ? forksOn(o.route) : [];
@@ -718,7 +718,7 @@ export class Place {
       if (Math.abs(l) < 6 && onCrosswalk(this.o.route, d, 0.4)) return null;
       // another road has grass of its own, and there's none on the pavement between the two
       if (!tr.mine(p.x, p.z) || this.forks.some(({ fork }) => onFork(fork, p.x, p.z, 0.4))) return null;
-      if (tr.lake?.noGrass(p.x, p.z) || tr.ember?.isKept(p.x, p.z) || tr.jade?.isKept(p.x, p.z) || tr.taken(p.x, p.z) || onPath(this.paths, p.x, p.z)) return null;
+      if (tr.lake?.noGrass(p.x, p.z) || tr.lake?.isParkside(p.x, p.z) || tr.ember?.isKept(p.x, p.z) || tr.jade?.isKept(p.x, p.z) || tr.taken(p.x, p.z) || onPath(this.paths, p.x, p.z)) return null;
       if (blocked(this.standing.at(p.x, p.z), p.x, p.z) || (tr.rail?.nearest(p.x, p.z)?.dist ?? Infinity) < 9) return null;
       if ((tr.water(p.x, p.z)?.edge ?? Infinity) < 2.2) return null;
       // on the shoulder, or the ground where that's higher
@@ -748,6 +748,25 @@ export class Place {
     }
     leaves.count = n;
     this.o.show(leaves);
+  }
+
+  /** the landmarks that what's planted keeps off as it's dealt out */
+  private get kept() {
+    return this.o.plan.filter((p) => p.kind !== 'waterpark');
+  }
+
+  /**
+   * Is it off the water park's ground, from `from` to `to` along the road? What's in its way is only taken out once all is
+   * dealt out: were there no room for it before, everything dealt out after it, all round the lake, would stand elsewhere.
+   */
+  private offPark(l: number, from: number, to = from, margin = 0) {
+    const { lake } = this.o.terrain;
+    if (!lake) return true;
+    for (let d = from; d <= to; d += 4) {
+      const { x, z } = this.side(d, l);
+      if (lake.isParkside(x, z, margin)) return false;
+    }
+    return true;
   }
 
   /** where the crowds stand (landmarks.ts), which trees and rocks keep clear of */
@@ -832,8 +851,9 @@ export class Place {
   *buildTrees(planted: () => TreeSpec[] = () => []): Steps {
     this.boathouses = planBoathouses(this.o.route, this.o.terrain, this.o.plan);
     this.paths = pathsFor(this.o.route, this.o.terrain, this.o.plan, this.boathouses);
-    this.alongRoad = planRoadside(this.o.route.land, this.o.route.lengthM, (d, l, margin) => this.roomBeside(d, l, margin), (d) => this.zoneAt(d));
-    this.fields = planFields(this.o.route.land, this.o.route.lengthM, (d, l) => this.roomForField(d, l));
+    const { runs, finds } = planRoadside(this.o.route.land, this.o.route.lengthM, (d, l, margin) => this.roomBeside(d, l, margin), (d) => this.zoneAt(d));
+    this.alongRoad = { runs: runs.filter((o) => this.offPark(o.side * RUN_L, o.from, o.to)), finds: finds.filter((o) => this.offPark(o.l, o.d, o.d, FIND_R)) };
+    this.fields = planFields(this.o.route.land, this.o.route.lengthM, (d, l) => this.roomForField(d, l)).filter((f) => this.offPark(f.side * f.near, f.from, f.to, 6));
     const r = this.o.route;
     const tr = this.o.terrain;
     const [rand, swap] = [rng(42), rng(87)];
@@ -845,6 +865,7 @@ export class Place {
     const snow = new THREE.Color(SNOW);
     const trees: TreeSpec[] = [];
     const thicket = new Thicket();
+    const landmarks = this.kept;
     for (const { d, l } of avenueSpots(r)) {
       const { x, z } = this.side(d, l);
       thicket.add(x, z, POPLAR_R, 'round');
@@ -853,7 +874,7 @@ export class Place {
     // what they're planted by; the woods further off have dice of their own, so that they leave everything else where it was
     let luck = rand;
     const plant = (d: number, l: number, wood = pickWood(woodsAt(d), luck())) => {
-      if (hidesLandmark(r, this.o.plan, d, l)) return;
+      if (hidesLandmark(r, landmarks, d, l)) return;
       const { x, z } = this.side(d, l);
       if ((tr.lake ?? tr.ember ?? tr.jade)?.noTrees(x, z, luck())) return;
       if (!tr.mine(x, z) || tr.taken(x, z, 6)) return;
@@ -943,6 +964,7 @@ export class Place {
     const rows = new Near(() => REACH_M + POPLAR_R, avenueRows(r).map(({ d, l }) => this.side(d, l)), 16);
     const [cropsBy, keptBy] = [new Near(() => 3 + REACH_M, crops, 16), new Near((o: { x: number; z: number; r: number }) => o.r + REACH_M, kept, 16)];
     const inWay = (t: TreeSpec) => {
+      if (tr.lake?.isParkside(t.x, t.z, canopy(t.kind, t.h, t.girth) + 2)) return true;
       // how wide it is low down: its branches, the stems of a clump, or a trunk
       const w = isEvergreen(t.kind) ? canopy(t.kind, t.h, t.girth) * 0.8 : t.kind === 'bamboo' ? canopy(t.kind, t.h, t.girth) * 0.5 : 0.7;
       if (this.boathouses.some((b) => Math.hypot(b.x - t.x, b.z - t.z) < BOATHOUSE_R + w) || onPath(this.paths, t.x, t.z, w)) return true;
@@ -975,6 +997,7 @@ export class Place {
       if ((tr.water(p.x, p.z)?.edge ?? Infinity) < s) continue;
       if ((tr.ember ?? tr.jade)?.isKept(p.x, p.z, s) || onPath(this.paths, p.x, p.z, s) || inField(this.fields, d, l, s)) continue;
       if (tr.lake && (tr.lake.town(p.x, p.z) < 6 || tr.lake.isResort(p.x, p.z, 6))) continue;
+      if (tr.lake?.isParkside(p.x, p.z, s + 1)) continue;
       const y = tr.heightAt(p.x, p.z);
       m.compose(new THREE.Vector3(p.x, y, p.z), q, new THREE.Vector3(s, s * 0.7, s));
       rocks.setColorAt(nr, c.copy(stone).lerp(snow, this.alpine ? snowiness(this.climbed(y)) * 0.6 : 0));

@@ -1,6 +1,7 @@
-/** A water park on the south shore: a tower with three slides into a pool, a splash pool for the children, and sunbeds under palms. */
+/** A water park next to the hotels on the south shore: a tower with three slides into a pool, a splash pool for the children, and sunbeds under palms. */
 import * as THREE from 'three/webgpu';
 import { streetLamp } from '../camp';
+import { parkedBike } from '../parkedBike';
 import type { Person } from '../folk';
 import { BLOB, BOX, CONE8, cyl, CYL12, CYL8, DOME, Kit, pick, rng, SLAB, type Col } from '../kit';
 import type { Placed } from '../landmarkPlan';
@@ -9,10 +10,13 @@ import { skirt } from '../roofs';
 import type { Stage } from '../stage';
 import { waterMaterial, waterSurface } from '../water';
 import { block, face, fitted } from '../walls';
-import { board, BRIGHT, lounger, palm, panels } from './beach';
+import { board, BRIGHT, deck, lounger, palm, panels, sidewalk } from './beach';
+import { HOTELS_HALF_M, PARK, PARK_GATE, PARKSIDE_TO } from './land';
+import { planter } from './town';
 
 /** the paving, and how high it stands on the ground (m); the front (+z) is toward the road */
-const [WIDE_M, DEEP_M, TOP] = [44, 34, 0.35];
+const { wide: WIDE_M, deep: DEEP_M } = PARK;
+const TOP = 0.35;
 /** the pool: its edge, and the water in it */
 export const POOL = { x0: -15, x1: 7, z0: 0, z1: 11 };
 const RIM = 0.45;
@@ -25,6 +29,14 @@ const SPLASH = { x: 14.5, z: 8, r: 4.6 };
 const POST = { x: 10, z: -5, r: 4 };
 const STEEL = '#e9eef0';
 const WHITE = '#f8f5ec';
+/** the gate in the fence along the front: its middle, and half as wide as it is */
+export const GATE = { x: PARK_GATE - PARK.along, half: 4.4 };
+/** the fence stands this far in from the edge of the paving, and has a post about every so often */
+const FENCE = { in: 0.15, high: 1.05, every: 2.2 };
+/** the sidewalk's edge, as far out from the road and as far in front of the middle of the park, and half the width of the way from there to the gate */
+const SIDEWALK_M = 11;
+const SIDEWALK_Z = PARK.out - SIDEWALK_M;
+const WAY_HALF_M = 3.2;
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 
 export interface Slide {
@@ -164,9 +176,11 @@ function pools(k: Kit) {
   face(k, paving, fitted(new THREE.PlaneGeometry(WIDE_M, DEEP_M).rotateX(-Math.PI / 2)), { y: TOP });
   block(k, '#c9bfac', WIDE_M, 4, DEEP_M, { y: TOP - 4.02 });
   for (const e of [-1, 1]) {
-    k.add(BOX, WHITE, { y: TOP - 0.2, z: e * (DEEP_M / 2 - 0.15), sx: WIDE_M + 0.1, sy: 0.3, sz: 0.4 });
     k.add(BOX, WHITE, { x: e * (WIDE_M / 2 - 0.15), y: TOP - 0.2, sx: 0.4, sy: 0.3, sz: DEEP_M });
   }
+  // the edge at the back, and at the front on either side of the gate
+  const [side, front] = [WIDE_M / 2 + 0.05, DEEP_M / 2 - 0.15];
+  for (const [a, b, z] of [[-side, side, -front], [-side, GATE.x - GATE.half, front], [GATE.x + GATE.half, side, front]]) k.add(BOX, WHITE, { x: (a + b) / 2, y: TOP - 0.2, z, sx: b - a, sy: 0.3, sz: 0.4 });
   const { x0, x1, z0, z1 } = POOL;
   const [cx, cz, w, d] = [(x0 + x1) / 2, (z0 + z1) / 2, x1 - x0, z1 - z0];
   k.add(BOX, '#7fd3e0', { x: cx, y: TOP, z: cz, sx: w, sy: 0.05, sz: d });
@@ -192,6 +206,44 @@ function pools(k: Kit) {
   for (let i = 0; i < 22; i++) {
     const a = (i / 22) * Math.PI * 2;
     k.add(BOX, i % 2 ? '#d8f1f6' : '#eefafc', { x: x + Math.cos(a) * 2.2, y: TOP + 0.2, z: z + Math.sin(a) * 2.2, ry: -a, sx: 0.05, sy: 2.55, sz: 0.24 });
+  }
+}
+
+/** White posts and rails all round, but for the gate. */
+function fence(k: Kit) {
+  const [x, z] = [WIDE_M / 2 - FENCE.in, DEEP_M / 2 - FENCE.in];
+  const run = (ax: number, az: number, bx: number, bz: number) => {
+    const n = Math.round(Math.hypot(bx - ax, bz - az) / FENCE.every);
+    for (let i = 0; i < n; i++) k.add(BOX, WHITE, { x: ax + ((bx - ax) * i) / n, y: TOP, z: az + ((bz - az) * i) / n, sx: 0.13, sy: FENCE.high, sz: 0.13 });
+    for (const up of [0.45, 0.92]) k.tube(BOX, WHITE, V(ax, TOP + up, az), V(bx, TOP + up, bz), 0.08);
+  };
+  run(GATE.x - GATE.half, z, -x, z);
+  run(-x, z, -x, -z);
+  run(-x, -z, x, -z);
+  run(x, -z, x, z);
+  run(x, z, GATE.x + GATE.half, z);
+}
+
+/** The sidewalk from the hotels, along a lawn, and the way from there to the gate. */
+function approach(stage: Stage, k: Kit, g: Kit, rand: () => number) {
+  deck(stage, HOTELS_HALF_M, PARKSIDE_TO, sidewalk(SIDEWALK_M));
+  const front = DEEP_M / 2;
+  block(k, '#d3c8b2', WAY_HALF_M * 2, 1, SIDEWALK_Z - front, { x: GATE.x, y: TOP - 1, z: (SIDEWALK_Z + front) / 2 }, 'flags');
+  const lawn = (x: number, z: number) => {
+    const at = k.point(x, 0, z);
+    return { x, y: stage.o.ground(at.x, at.z) - at.y, z };
+  };
+  for (const e of [-1, 1]) {
+    for (const z of [front + 1.8, SIDEWALK_Z - 1.6]) planter(k, rng(Math.round(500 + z * 7 + e)), GATE.x + e * (WAY_HALF_M + 1.3), lawn(GATE.x + e * (WAY_HALF_M + 1.3), z).y, z);
+    const { x, y, z } = lawn(GATE.x + e * (WAY_HALF_M + 0.5), (SIDEWALK_Z + front) / 2);
+    streetLamp(k, g, x, y, z, stage.o.dusk);
+  }
+  // flowers by the sidewalk, and palms where they don't stand before the slides as you come up to them
+  for (const x of [-50, -36, -22, -8]) planter(k, rng(600 - x), x, lawn(x, 25.5).y, 25.5);
+  for (const [x, z] of [[-53, -12], [-43, -15], [-33, -11], [20.4, 22.6]]) palm(k, rand, lawn(x, z), 6.5 + rand() * 2.5);
+  for (const [i, color] of ['#2f7fd0', '#e8483f', '#f2b632', '#2fb0a8'].entries()) {
+    const { x, y, z } = lawn(3.6 + i * 1.1, front + 2.4);
+    parkedBike(k, x, y, z, Math.PI / 2 + 0.12, color);
   }
 }
 const HOOP = new THREE.TorusGeometry(0.5, 0.04, 5, 10, Math.PI);
@@ -223,8 +275,10 @@ export function buildWaterPark(stage: Stage, at: Placed) {
   tower(k, g, dusk);
   slides(k, low);
   snacks(k, g, dusk);
+  fence(k);
   for (const [x, z] of [[-20.6, 13], [20.6, 14.8], [20.4, -2], [-20.8, -8], [9.6, 14.6], [20, -14.6], [-9.4, -15.4]]) palm(k, rand, { x, y: TOP, z }, 7 + rand() * 3);
   for (const [x, z] of [[-17.5, 15.8], [2.5, 15.8], [18.8, 2.4], [8.6, -14.5]]) streetLamp(k, g, x, TOP, z, dusk);
+  approach(stage, k, g, rng(at.seed + 2));
   // sunbeds along the front, by twos under their sunshades
   const people: Person[] = [];
   const p = (x: number, y: number, z: number) => k.point(x, y, z);
@@ -263,14 +317,16 @@ export function buildWaterPark(stage: Stage, at: Placed) {
   }
   for (const [x, y, z] of [[-3, TOWER.high, -10.4], [-5.2, TOWER.high, -7.4], [-0.2, TOWER.high, -12.6], [-4.8, TOWER.low, -10], [-18, TOP, -9.6], [-15.6, TOP, -9.4]]) people.push({ ...p(x, y, z), ry: at.rot + rand() * 0.8, does: 'cheer', size: pick(rand, [0.7, 1]) });
   people.push({ ...p(-19, TOP, 12.4), ry: 0, to: p(8, TOP, 12.4) }, { ...p(19.5, TOP, -8), ry: 0, to: p(18.8, TOP, 1) });
+  // to and from the gate, and along the sidewalk
+  for (const [x, z, tx, tz] of [[GATE.x - 1.5, SIDEWALK_Z - 0.5, GATE.x - 1.7, 14.2], [GATE.x + 1.6, 14.4, GATE.x + 1.4, SIDEWALK_Z], [GATE.x + 0.2, 23, GATE.x + 0.1, 14.6], [-50, 30.4, -4, 30.4], [16, 29.4, -40, 29.4], [-30, 31.2, 12, 31.2]]) people.push({ ...p(x, TOP, z), ry: 0, to: p(tx, TOP, tz), speed: 0.9 + rand() * 0.4, size: pick(rand, [0.7, 1, 1]) });
   stage.people(people, at.seed + 1);
 
-  const sign = p(14.5, 0, DEEP_M / 2 - 0.4);
+  const sign = p(GATE.x, 0, DEEP_M / 2 - 0.4);
   const posts = new Kit();
   posts.push(sign.x, sign.y, sign.z, at.rot);
-  for (const x of [-4.4, 4.4]) posts.add(CYL12, '#2f7fd0', { x, y: TOP, sx: 0.36, sy: 5.6, sz: 0.36 });
+  for (const x of [-GATE.half, GATE.half]) posts.add(CYL12, '#2f7fd0', { x, y: TOP, sx: 0.36, sy: 5.6, sz: 0.36 });
   posts.add(BOX, '#f2b632', { y: TOP + 3.35, z: -0.12, sx: 9.1, sy: 2.3, sz: 0.16 });
-  for (const x of [-4.4, 4.4]) posts.add(BLOB, '#f2b632', { x, y: TOP + 5.8, sx: 0.7, sy: 0.7, sz: 0.7 });
+  for (const x of [-GATE.half, GATE.half]) posts.add(BLOB, '#f2b632', { x, y: TOP + 5.8, sx: 0.7, sy: 0.7, sz: 0.7 });
   const front = posts.point(0, TOP + 4.5, 0.02);
   stage.put(posts.build(stage.solid));
   board(stage, 'SILVERMERE SPLASH', '#1f78c8', '#ffffff', 8.6, front, at.rot);
