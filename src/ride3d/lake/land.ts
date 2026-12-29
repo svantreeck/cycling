@@ -6,12 +6,13 @@
  * No three.js here: the map on the ride screen draws the lake too, and the ground can be tested.
  */
 import { smooth } from '../../game/ease';
-import { FOOT, LAKE_AT, lakeD, SQUARE, TOP } from '../../game/lakeLoop';
+import { FOOT, LAKE_AT, lakeD, SQUARE, TOP, TOWN } from '../../game/lakeLoop';
 import { perRoute, routeAt, type Route, type RoutePoint } from '../../game/routes';
 import { offLake, softMin, type Lake, type Water } from '../river';
 
-/** the lake lies this far below the town's streets (m) */
-const QUAY_M = 4.8;
+/** the lake lies this far below the town's streets, and the quay's edge is this far from the middle of the road (m): low and near enough to look down from a bike on to the boats that lie there */
+const QUAY_M = 0.85;
+export const QUAY_OUT_M = 19.5;
 /** half the width of the falls, and of the river above them (m) */
 export const FALLS_HALF_M = 22;
 /** the river runs this far below the road at the bridge, and rises this much for each meter upstream */
@@ -29,14 +30,17 @@ const BANKS_OUT_M = 24;
 /** the cliffs rise from the water this far either way from the falls (m) */
 const CLIFFS_M = 520;
 /** the two arms of the town: the harbor street with the square at its end, and the promenade */
-export const HARBOR = { x0: 1540, x1: 2330, z0: -650, z1: -534 };
-export const PROMENADE = { x0: SQUARE.x0 - 26, x1: 2330, z0: -534, z1: -80 };
+export const HARBOR = { x0: TOWN.from[0], x1: 2330, z0: -650, z1: TOWN.from[1] + QUAY_OUT_M };
+export const PROMENADE = { x0: SQUARE.x0 - QUAY_OUT_M, x1: 2330, z0: HARBOR.z1, z1: TOWN.to[1] };
 /** the paving stands this far above the ground in the town and across the road from the beach (m) */
 const PAVED_M = 0.25;
 /** the ground beside the road is this far under it (terrain.ts), and falls away from there where the shore is close */
 const SHOULDER_M = 1.2;
 const SHOULDER_OUT_M = 14;
 const HILLSIDE = 0.62;
+/** by the town the road is so low that the ground beside it would lie lower than the lake: it stays this much above that, but this far under the road (m) */
+const DRY_M = 0.65;
+const UNDER_ROAD_M = 0.3;
 /** with the shore this close to a road no higher above the lake than this, the ground is one even slope down to it (m) */
 const VIEW_M = 90;
 const VIEW_HIGH_M = 14;
@@ -149,7 +153,7 @@ export class LakeLand {
     const winding = (d: number) => 33 + 9 * Math.sin(d / 310) + 5 * Math.sin(d / 97);
     const [quay, quayEnd, cliffs] = [lakeD(2200, -490), lakeD(2200, -110), lakeD(-2240, 625)];
     const { falls, beach, foot } = LAKE_AT;
-    for (let d = quay; d < foot; d += 12) right(d, mix(26, winding(d), smooth((d - quayEnd) / 200)));
+    for (let d = quay; d < foot; d += 12) right(d, mix(QUAY_OUT_M, winding(d), smooth((d - quayEnd) / 200)));
     // the hillside under the zigzag stands back from the water a little
     pts.push([-1600, 700], [-1730, 712], [-1860, 690], [-1980, 640], [-2090, 570]);
     for (let d = cliffs + 70; d < falls + 40; d += 8) right(d, CLIFFTOP_M);
@@ -367,6 +371,12 @@ export class LakeLand {
 
   /** down to the shore, over cliffs, banks and the beach, and under the lake */
   private beachGround(x: number, z: number, h: number, road: NearRoad) {
+    const land = this.shoreGround(x, z, h, road);
+    const edge = this.edge(x, z);
+    return edge > 0 ? Math.max(land, Math.min(this.level + Math.min(edge * 0.3, DRY_M), road.roadY - UNDER_ROAD_M)) : land;
+  }
+
+  private shoreGround(x: number, z: number, h: number, road: NearRoad) {
     const { along, out } = this.atBeach(x, z);
     // level ground for the hotels, and on to the end of the water park
     const past = along > 0 ? along - PARKSIDE_TO : -along - HOTELS_HALF_M;

@@ -13,6 +13,8 @@ export const SQUARE = { x0: 2200, x1: 2300, z0: -610, z1: -510 };
 export const FALLS = [-2344, 172] as const;
 /** the middle of the beach, on the road */
 export const BEACH = [176, -640] as const;
+/** the town's streets begin and end here */
+export const TOWN = { from: [1540, -560], to: [2200, -80] } as const;
 /** the zigzag: the foot of the climb, and the top of its last leg */
 export const FOOT = [-1420, 764] as const;
 export const TOP = [-1650, 962] as const;
@@ -65,22 +67,32 @@ export const LAKE_LINE = drawLine(CORNERS);
 export const lakeD = (x: number, z: number) => nearestAlong(LAKE_LINE, x, z);
 
 /** the same places by distance along the loop (m) */
-export const LAKE_AT = { foot: lakeD(...FOOT), top: lakeD(...TOP), falls: lakeD(...FALLS), beach: lakeD(...BEACH) };
+export const LAKE_AT = { foot: lakeD(...FOOT), top: lakeD(...TOP), falls: lakeD(...FALLS), beach: lakeD(...BEACH), town: { from: lakeD(...TOWN.from), to: lakeD(...TOWN.to) } };
 
 /** the last of the climb is steeper (m) */
 const KICK_M = 300;
 
+/**
+ * The town lies low, right by the water. On either side of it the road is this much higher, since the ground beside it is lower
+ * than the road there: it gets there over so much, easing in and out (m).
+ */
+const BY_TOWN = { up: 1.35, long: 330, ease: 100 };
+const BY_TOWN_GRADE = (BY_TOWN.up * 100) / (BY_TOWN.long - BY_TOWN.ease);
+
 /** The gradient in %, but for the way down from the falls, which is whatever brings the lap back to its own height (lakeDescent). */
 export function lakeGrade(d: number) {
-  const { foot, top, beach } = LAKE_AT;
+  const { foot, top, beach, town } = LAKE_AT;
+  const roll = Math.sin(d / 420);
   return (
-    // barely rolling, and dead level in the town
-    0.3 * Math.sin(d / 420) * plateau(d, 1300, LAKE_LINE.lengthM - 900, 300) +
+    // dead level in the town, and barely rolling along the shore
+    BY_TOWN_GRADE * (plateau(d, town.to, town.to + BY_TOWN.long, BY_TOWN.ease) - plateau(d, town.from - BY_TOWN.long, town.from, BY_TOWN.ease)) -
+    0.15 * roll * plateau(d, town.to + BY_TOWN.long, foot, 300) +
     7 * plateau(d, foot, top - KICK_M, 40) +
-    10 * plateau(d, top - KICK_M - 20, top + 20, 40) -
-    // down to the beach, and back up from it
+    10 * plateau(d, top - KICK_M - 20, top + 20, 40) +
+    0.3 * roll * plateau(d, top, beach + 330, 300) -
+    // down to the beach
     0.95 * plateau(d, beach - 700, beach - 270, 60) +
-    0.95 * plateau(d, beach + 180, beach + 610, 60)
+    0.06 * plateau(d, beach + 180, beach + 610, 60)
   );
 }
 

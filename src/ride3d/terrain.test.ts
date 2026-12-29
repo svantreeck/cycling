@@ -31,6 +31,8 @@ describe.each(ROUTE_IDS)('%s terrain', (id) => {
         if (terrain.bridges.some(([a, b]) => d > a - 20 && d < b + 20)) continue;
         // and in a zigzag, the next leg is higher or lower
         if (terrain.isZigzag(s.x, s.z)) continue;
+        // under the quay it's as deep as the harbor
+        if (terrain.paved(s.x, s.z)) continue;
         const gap = terrain.heightAt(s.x, s.z) - s.y;
         expect(gap).toBeGreaterThan(-ROAD_DIP_M - 0.6);
         expect(gap).toBeLessThan(0);

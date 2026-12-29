@@ -4,7 +4,7 @@ import { planLandmarks } from '../landmarkPlan';
 import { gridHeightAt, Terrain, terrainGrid } from '../terrain';
 import { GRID_HIGH_M, GRID_LOW_M } from '../world';
 import { FRONT } from './falls';
-import { BOARDWALK, FALLS_HALF_M, HARBOR, lakeFor, PROMENADE } from './land';
+import { BOARDWALK, FALLS_HALF_M, HARBOR, lakeFor, PROMENADE, QUAY_OUT_M } from './land';
 
 const route = getRoute('lake');
 const terrain = new Terrain(route);
@@ -24,10 +24,33 @@ it('is on your right all the way round, and never under the road but at the fall
     if (Math.abs(d - LAKE_AT.falls) < 60) continue;
     const p = side(d, 0);
     expect(lake.edge(p.x, p.z), `at ${d} m`).toBeGreaterThan(13);
-    expect(lake.level).toBeLessThan(p.y - 1.5);
+    expect(lake.level).toBeLessThan(p.y - (lake.town(p.x, p.z) ? 0.8 : 0.7));
   }
   // open water in the middle
   expect(lake.edge(0, 80)).toBeLessThan(-150);
+});
+
+it('lies just under the edge of the quay, near enough to look down on to the boats there from a bike', () => {
+  const eye = 2.3;
+  for (const d of [route.lengthM - 300, route.lengthM - 60, 500, 800]) {
+    const p = side(d, 0);
+    let l = 0;
+    while (lake.edge(side(d, l).x, side(d, l).z) > 0) l += 0.25;
+    expect(l).toBeCloseTo(QUAY_OUT_M, 0);
+    // where the water comes into view behind it
+    expect((l * (eye + p.y - lake.level)) / eye - l).toBeLessThan(10);
+  }
+});
+
+it('has dry land beside the road where that comes down into the town', () => {
+  for (const [a, b] of [[LAKE_AT.town.from - 330, LAKE_AT.town.from], [LAKE_AT.town.to, LAKE_AT.town.to + 330]])
+    for (let d = a; d <= b; d += 5)
+      for (const l of [-20, -14, -8, 8, 14, 20]) {
+        const p = side(d, l);
+        if (lake.edge(p.x, p.z) < 3) continue;
+        expect(terrain.heightAt(p.x, p.z) - lake.level, `at ${d} m, ${l}`).toBeGreaterThan(0.5);
+        expect(terrain.heightAt(p.x, p.z) - p.y, `at ${d} m, ${l}`).toBeLessThan(-0.2);
+      }
 });
 
 it('is close enough to see: within 100 m of the road nearly everywhere but on the climb', () => {

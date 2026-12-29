@@ -153,7 +153,7 @@ export const ROUTE_DEFS: Record<SoloId, RouteDef> = {
       // into town along the harbor, done before the start line
       { kind: 'sprint', name: 'Harbor Street', timesAs: 'Harbour Street', startM: 11_300, endM: 11_600 },
     ],
-    baseAltM: 200,
+    baseAltM: 196.05,
     scenery: { hills: 1.3 },
   },
   emberwood: {

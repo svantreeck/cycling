@@ -282,14 +282,18 @@ describe('the lake', () => {
     expect(hairpins).toBe(4);
   });
 
-  it('is dead level through the town, from the end of the harbor sprint to the promenade', () => {
-    for (let d = 11_300; d < r.lengthM + 1200; d += 10) expect(routeAt(r, d).y).toBeCloseTo(r.def.baseAltM, 1);
+  it('is dead level through the town, and the lowest there', () => {
+    const { from, to } = LAKE_AT.town;
+    for (let d = from; d < r.lengthM + to; d += 10) expect(routeAt(r, d).y).toBeCloseTo(r.def.baseAltM, 1);
+    expect(r.minY).toBeCloseTo(r.def.baseAltM, 1);
+    // but for that it's never as low as the ground beside it would be then
+    for (let d = to + 300; d < from - 300; d += 10) expect(routeAt(r, d).y, `at ${d} m`).toBeGreaterThan(r.def.baseAltM + 1.1);
   });
 
   it('comes down gently from the falls, and dips to the beach', () => {
     expect(Math.min(...r.grades)).toBeGreaterThan(-5);
     const beach = routeAt(r, LAKE_AT.beach).y;
     expect(beach).toBeLessThan(routeAt(r, LAKE_AT.beach - 900).y - 2);
-    expect(beach).toBeLessThan(r.def.baseAltM - 2);
+    expect(beach).toBeLessThan(r.def.baseAltM + 2);
   });
 });

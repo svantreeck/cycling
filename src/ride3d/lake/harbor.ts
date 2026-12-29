@@ -8,13 +8,15 @@ import { boulder } from '../rocks';
 import type { Stage } from '../stage';
 import { block, drum, fitted } from '../walls';
 import { boat, fishingBoat, HULLS, LINE, MOLE_D, netPile, rowingBoat } from './boats';
-import { HARBOR } from './land';
+import { HARBOR, QUAY_OUT_M } from './land';
 
 const JETTIES = [-270, -215, -160, -105, -50, 5];
 /** how far from the road they begin and end, and how high they stand over the water (m) */
-const JETTY = { from: 25, to: 65, up: 1.15, wide: 2.4 };
+const JETTY = { from: QUAY_OUT_M - 1, to: QUAY_OUT_M + 39, up: 0.6, wide: 2.4 };
 /** berths along them, this far apart, on both sides (m) */
 const BERTH_M = 7;
+/** boats lie along the quay as well, from here to here, clear of the jetties by so much, and a little off the wall (m) */
+const ALONGSIDE = { from: -335, to: 112, clear: 3.4, off: 0.4 };
 const PILE = '#6b513c';
 const IRON = '#2b2e36';
 const ROCKS = ['#8f8a80', '#9c958a', '#827d76', '#a59c8e'];
@@ -33,7 +35,13 @@ export function buildHarbor(stage: Stage) {
     stage.put(k.build(stage.solid));
     stage.putLights(lit.build(stage.glow));
   };
-  JETTIES.forEach((d, i) => part((k, lit) => jetty(stage, k, lit, d, rng(401 + i))));
+  JETTIES.forEach((d, i) =>
+    part((k, lit) => {
+      jetty(stage, k, lit, d, rng(401 + i));
+      if (!i) alongside(stage, k, ALONGSIDE.from, d, rng(421));
+      alongside(stage, k, d, JETTIES[i + 1] ?? ALONGSIDE.to, rng(422 + i));
+    }),
+  );
   part((k, lit) => mole(stage, k, lit));
   part((k) => quay(stage, k));
 }
@@ -57,25 +65,17 @@ function jetty(stage: Stage, k: Kit, lit: Kit, d: number, rand: () => number) {
       // weed on them, as high as the water has stood
       k.add(CYL8, '#4c5a3a', { x: e * 1.27, y: -0.3, z, sx: 0.35, sy: 0.62, sz: 0.35 });
     }
-    k.tube(BOX, PILE, new THREE.Vector3(-1.2, -0.4, z), new THREE.Vector3(1.2, 0.85, z), 0.12);
-    k.tube(BOX, PILE, new THREE.Vector3(1.2, -0.4, z + 0.1), new THREE.Vector3(-1.2, 0.85, z + 0.1), 0.12);
+    for (const [e, at] of [[-1, z], [1, z + 0.1]]) k.tube(BOX, PILE, new THREE.Vector3(e * 1.2, -0.4, at), new THREE.Vector3(-e * 1.2, JETTY.up - 0.3, at), 0.12);
   }
-  // stone steps up to the quay, with a rail each side
-  const rise = stage.o.lake.townY - y - JETTY.up;
-  const STEPS = 12;
-  for (let i = 0; i < STEPS; i++) block(k, '#aaa190', JETTY.wide + 0.4, JETTY.up + 3 + (rise * (i + 1)) / STEPS, 0.44, { y: -3, z: 6 - i * 0.42 });
-  const hand = (e: number, u: number) => new THREE.Vector3(e * (JETTY.wide / 2 + 0.1), JETTY.up + rise * u + 0.95, 6.1 - 5 * u);
-  for (const e of [-1, 1]) {
-    k.tube(CYL8, IRON, hand(e, 0), hand(e, 1), 0.06);
-    for (const u of [0, 0.33, 0.67, 1]) k.add(CYL8, IRON, { x: hand(e, u).x, y: hand(e, u).y - 1.1, z: hand(e, u).z, sx: 0.06, sy: 1.1, sz: 0.06 });
-  }
+  // it's just a step down from the quay, which has a broad stone there
+  block(k, '#aaa190', JETTY.wide + 0.4, 3 + stage.o.lake.townY - y, 1.3, { y: -3, z: 0.7 });
   // a lamp, a life ring and a ladder at the end, and what the boats have left on it
   k.add(CYL8, IRON, { x: 0.9, y: JETTY.up, z: long - 0.5, sx: 0.12, sy: 2.7, sz: 0.12 });
   glow.add(BLOB, stage.o.dusk ? '#ffd98a' : '#f4ecd2', { x: 0.9, y: JETTY.up + 2.9, z: long - 0.5, sx: 0.4, sy: 0.4, sz: 0.4 });
   k.add(BOX, '#f1ede2', { x: -0.9, y: JETTY.up, z: long - 0.4, sx: 0.1, sy: 1.35, sz: 0.1 });
   k.add(WHEEL, '#e0563c', { x: -0.9, y: JETTY.up + 1.05, z: long - 0.5, sx: 0.95, sy: 0.95, sz: 2.4 });
-  for (const e of [-0.25, 0.25]) k.add(BOX, IRON, { x: e, y: -0.6, z: long + 0.08, sx: 0.06, sy: 2.6, sz: 0.06 });
-  for (let i = 0; i < 6; i++) k.add(BOX, IRON, { y: -0.3 + i * 0.3, z: long + 0.08, sx: 0.5, sy: 0.05, sz: 0.05 });
+  for (const e of [-0.25, 0.25]) k.add(BOX, IRON, { x: e, y: -0.6, z: long + 0.08, sx: 0.06, sy: 1.4 + JETTY.up, sz: 0.06 });
+  for (let i = 0; i < 4; i++) k.add(BOX, IRON, { y: -0.3 + i * 0.3, z: long + 0.08, sx: 0.5, sy: 0.05, sz: 0.05 });
   for (let z = 9; z < long - 3; z += 6 + rand() * 5) {
     const x = (rand() < 0.5 ? -1 : 1) * 0.75;
     const what = rand();
@@ -103,6 +103,26 @@ function jetty(stage: Stage, k: Kit, lit: Kit, d: number, rand: () => number) {
         k.tube(LINE, '#d9cdb0', from.setY(y + long * 0.1), to.setY(y + JETTY.up), 0.045);
       }
     }
+}
+
+/** Those that lie along the quay, in full view of the road, from one jetty to the next. */
+function alongside(stage: Stage, k: Kit, from: number, to: number, rand: () => number) {
+  const { level: y, townY } = stage.o.lake;
+  const p = routeAt(stage.o.route, (from + to) / 2);
+  const along = Math.atan2(p.dx, p.dz);
+  for (let d = from + ALONGSIDE.clear; ; ) {
+    const [fishes, long] = [rand() < 0.45, 6.8 + rand() * 2.2];
+    if (d + long > to - ALONGSIDE.clear) return;
+    const { x, z } = stage.side(d + long / 2, QUAY_OUT_M + ALONGSIDE.off + long * (fishes ? 0.2 : 0.18));
+    const spec = { x, y, z, ry: along + (rand() < 0.5 ? Math.PI : 0), long, hull: pick(rand, HULLS), near: true };
+    if (fishes) fishingBoat(k, rand, spec);
+    else boat(k, spec);
+    for (const e of [-1, 1]) {
+      const [own, wall] = [stage.side(d + long * (0.5 + e * 0.46), QUAY_OUT_M + ALONGSIDE.off + long * 0.16), stage.side(d + long * 0.5 + e * (long * 0.5 + 0.9), QUAY_OUT_M)];
+      k.tube(LINE, '#d9cdb0', own.setY(y + long * 0.11), wall.setY(townY + 0.1), 0.045);
+    }
+    d += long + 2 + rand() * 6;
+  }
 }
 
 function crate(k: Kit, rand: () => number, x: number, y: number, z: number) {
@@ -134,8 +154,8 @@ function mole(stage: Stage, k: Kit, lit: Kit) {
   const { lake, dusk } = stage.o;
   const rand = rng(433);
   const y = lake.level;
-  const top = lake.townY - 0.3 - y;
-  const at = stage.side(MOLE_D, 25);
+  const top = lake.townY - 0.05 - y;
+  const at = stage.side(MOLE_D, QUAY_OUT_M - 1);
   const [long, wide, end] = [92, 6.4, 85];
   for (const kit of [k, lit]) kit.push(at.x, y, at.z, outward(stage, MOLE_D));
   block(k, '#a89f8f', wide, top + 4, long, { y: -4, z: long / 2 });
@@ -143,12 +163,12 @@ function mole(stage: Stage, k: Kit, lit: Kit) {
   for (const e of [-1, 1]) k.add(BOX, '#c9c0af', { x: e * (wide / 2 - 0.2), y: top - 0.25, z: long / 2, sx: 0.5, sy: 0.4, sz: long + 0.1 });
   block(k, '#b0a797', 0.6, 1.1, long - 17, { x: -wide / 2 + 0.35, y: top, z: long / 2 - 5.5 });
   k.add(BOX, '#d2c9b8', { x: -wide / 2 + 0.35, y: top + 1.1, z: long / 2 - 5.5, sx: 0.8, sy: 0.14, sz: long - 16.8 });
-  // it slopes down into the water in three rows, round the end as well
+  // it slopes down into the water in two rows, round the end as well
   const heap = (x: number, z: number, h: number) => {
     const size = 1.9 + rand() * 1.1;
     boulder(k, pick(rand, ROCKS), { x, y: h + rand() * 0.4, z, rx: rand(), ry: rand() * 6, sx: size * (1 + rand() * 0.4), sy: size * 0.85, sz: size });
   };
-  for (const [out, h] of [[0.3, top - 1.7], [1.7, top - 3.1], [3.1, -0.3]]) {
+  for (const [out, h] of [[0.4, top - 0.9], [1.9, -0.75]]) {
     for (let z = 3; z < long; z += 2.1) for (const e of [-1, 1]) heap(e * (wide / 2 + out + rand() * 0.6), z + rand(), h);
     for (let i = 0, n = 7 + Math.round(out * 2); i <= n; i++) heap(Math.cos((i / n) * Math.PI) * (wide / 2 + out), long + Math.sin((i / n) * Math.PI) * (out + 0.8), h);
   }

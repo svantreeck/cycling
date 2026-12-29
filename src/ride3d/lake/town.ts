@@ -5,7 +5,7 @@
  * It's laid out square to the map: the harbor street runs along x into the square, the promenade along z out of it.
  */
 import * as THREE from 'three/webgpu';
-import { SQUARE } from '../../game/lakeLoop';
+import { SQUARE, TOWN } from '../../game/lakeLoop';
 import { routeAt } from '../../game/routes';
 import { STREET_Z } from '../../game/world/roads';
 import { treetop } from '../foliage';
@@ -40,8 +40,12 @@ const LEAVES = ['#4f8f45', '#5f9f4c', '#458648'];
 /** the paving lies this far under the road, and goes this deep, so no ground shows below the quay (m) */
 const PAVING_M = 0.06;
 const PAVING_DEEP_M = 7;
-/** the curb along the quay stands this far out from the paving: with their faces in the same place, the wall flickered (m) */
+/** the curb along the quay stands this far out from the paving: with their faces in the same place, the wall flickered. It's low, so it hides little of the water behind it (m) */
 const CURB_OUT_M = 0.08;
+const QUAY_CURB_UP_M = 0.16;
+/** along the water there are trees so far from the middle of the road, and people out for a walk between those and the road, from here to here (m) */
+const TREES_OUT_M = 14;
+const WALK_M = [8.9, 12.2];
 /** a row of houses is drawn in lengths of about this (m), so the graphics card can skip those out of view */
 const ROW_M = 150;
 /** a town house is this deep, and those up the hill stand this far behind its front (m) */
@@ -116,8 +120,8 @@ export function buildTown(stage: Stage) {
     pave(paving, 'setts', PAVING, y - PAVING_M, xs, zs);
   }
   // the edge of the quay
-  curb(paving, y, [HARBOR.x0 - CURB_OUT_M, PROMENADE.x0 + 0.4], [HARBOR.z1 - 0.8, HARBOR.z1 + CURB_OUT_M], 0.45);
-  curb(paving, y, [PROMENADE.x0 - CURB_OUT_M, PROMENADE.x0 + 0.8], [HARBOR.z1 - 0.8, PROMENADE.z1 + CURB_OUT_M], 0.45);
+  curb(paving, y, [HARBOR.x0 - CURB_OUT_M, PROMENADE.x0 + 0.4], [HARBOR.z1 - 0.8, HARBOR.z1 + CURB_OUT_M], QUAY_CURB_UP_M);
+  curb(paving, y, [PROMENADE.x0 - CURB_OUT_M, PROMENADE.x0 + 0.8], [HARBOR.z1 - 0.8, PROMENADE.z1 + CURB_OUT_M], QUAY_CURB_UP_M);
   stage.put(paving.build(stage.closed), { casts: false });
   curbs(stage, tee);
 
@@ -138,9 +142,9 @@ export function buildTown(stage: Stage) {
   const [solid, lit] = [new Kit(), new Kit()];
   const lamp = (x: number, z: number) => streetLamp(solid, dusk ? lit : solid, x, y - PAVING_M, z, dusk);
   for (const { x, z } of STREET_LAMPS) lamp(x, z);
-  // and trees by the water, halfway between them
-  for (let x = 1749; x < 2200; x += LAMP_EVERY_M) streetTree(solid, rand, x, y - PAVING_M, -541);
-  for (let z = -467; z < -90; z += LAMP_EVERY_M) streetTree(solid, rand, 2181, y - PAVING_M, z);
+  // and trees by the water, halfway between them: fewer by the harbor, so as not to hide its boats
+  for (let x = 1749; x < 2200; x += LAMP_EVERY_M * 2) streetTree(solid, rand, x, y - PAVING_M, TOWN.from[1] + TREES_OUT_M);
+  for (let z = -467; z < -90; z += LAMP_EVERY_M) streetTree(solid, rand, SQUARE.x0 - TREES_OUT_M, y - PAVING_M, z);
   if (tee) hillStreet(stage, tee, lamp, (x, z) => streetTree(solid, rand, x, y - PAVING_M, z));
   const hall = new Houses();
   church(hall, y, dusk);
@@ -149,11 +153,13 @@ export function buildTown(stage: Stage) {
   stage.putLights(lit.build(stage.glow));
 
   // along the shop fronts and the water, and up and down the promenade, clear of the trees
+  const byWater = () => WALK_M[0] + rand() * (WALK_M[1] - WALK_M[0]);
   const stroll = (x: number, z: number, dx: number, dz: number): Person => ({ x, y: y - PAVING_M, z, ry: 0, to: { x: x + dx, y: y - PAVING_M, z: z + dz }, speed: 1 + rand() * 0.5 });
-  stage.people(Array.from({ length: 26 }, () => stroll(1620 + rand() * 520, rand() < 0.6 ? -567.5 : -550.5 + rand() * 6, 40 + rand() * 50, 0)), 72);
-  const upAndDown = Array.from({ length: 22 }, () => stroll(rand() < 0.5 ? 2208 : 2184.5 + rand() * 7, -470 + rand() * 300, 0, 40 + rand() * 50));
+  // no further than where the road turns off round the square
+  stage.people(Array.from({ length: 26 }, () => stroll(1620 + rand() * 470, rand() < 0.6 ? -567.5 : TOWN.from[1] + byWater(), 40 + rand() * 50, 0)), 72);
+  const upAndDown = Array.from({ length: 22 }, () => stroll(rand() < 0.5 ? 2208 : SQUARE.x0 - byWater(), -470 + rand() * 300, 0, 40 + rand() * 50));
   // whoever would walk across the street to the hills goes along the water instead: those who use its crosswalk are in streetLife.ts
-  if (tee) for (const p of upAndDown) if (p.x > SQUARE.x0 && p.z < STREET_Z + 7 && p.to!.z > STREET_Z - 7) p.x = p.to!.x = 2187;
+  if (tee) for (const p of upAndDown) if (p.x > SQUARE.x0 && p.z < STREET_Z + 7 && p.to!.z > STREET_Z - 7) p.x = p.to!.x = SQUARE.x0 - 10.5;
   stage.people(upAndDown, 73);
 }
 
