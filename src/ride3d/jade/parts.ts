@@ -192,7 +192,8 @@ export function pagoda(k: Kit, g: Kit, { w, stories, h = w * 0.55, roof = TILES,
 
 /** a stone lantern, 1.7 m tall */
 export function stoneLantern(k: Kit, g: Kit, dusk: boolean, { x = 0, y = 0, z = 0, size = 1 } = {}) {
-  k.push(x, y, z, 0, 0, size);
+  const both = new Set([k, g]);
+  both.forEach((kit) => kit.push(x, y, z, 0, 0, size));
   k.add(cyl(6), '#8f8b80', { y: -0.4, sx: 0.8, sy: 0.55, sz: 0.8 });
   k.add(cyl(8, 0.42), STONE, { y: 0.15, sx: 0.32, sy: 0.7, sz: 0.32 });
   k.add(cyl(6, 0.5), '#b5afa3', { y: 0.85, sx: 0.62, sy: 0.14, sz: 0.62 });
@@ -201,7 +202,7 @@ export function stoneLantern(k: Kit, g: Kit, dusk: boolean, { x = 0, y = 0, z = 
   for (const a of [-1, 1]) for (const b of [-1, 1]) k.add(BOX, STONE, { x: a * 0.18, y: 0.99, z: b * 0.18, sx: 0.09, sy: 0.32, sz: 0.09 });
   k.add(cyl(6, 0.12), '#8f8b80', { y: 1.31, sx: 0.95, sy: 0.3, sz: 0.95 });
   k.add(BLOB, STONE, { y: 1.66, sx: 0.18, sy: 0.24, sz: 0.18 });
-  k.pop();
+  both.forEach((kit) => kit.pop());
 }
 
 /** a round paper lantern with its black caps, hanging from (x, y, z). Its light may come from `lower` down than that (m), which makes for longer shadows */

@@ -267,15 +267,10 @@ export function buildPaths(stage: Stage<StageBase>, paths: DoorPath[]) {
       k.pop();
     }
     if (jade && paving !== 'track' && !path.inner) {
-      const both = new Set([k, dusk ? glow : k]);
       for (let s = long - (path.dark ?? 2.6), side = 1; s > HEAPS_FROM_M - path.fromM; s -= path.grand ? LANTERN.grand : LANTERN.every, side = -side)
         for (const e of path.grand ? [-1, 1] : [side]) {
-          const p = at(s);
-          const l = e * (beside + 0.3);
-          const [x, z] = [p.x - p.dz * l, p.z + p.dx * l];
-          both.forEach((kit) => kit.push(x, over(x, z), z, 0, 0, LANTERN.size));
-          stoneLantern(k, dusk ? glow : k, dusk);
-          both.forEach((kit) => kit.pop());
+          const { x, z } = sweep.point(s, e * (beside + 0.3), 0);
+          stoneLantern(k, dusk ? glow : k, dusk, { x, y: over(x, z), z, size: LANTERN.size });
         }
     } else if (LAMPS[paving] && !path.inner)
       for (let s = long - 3.4, side = 1; s > HEAPS_FROM_M - path.fromM; s -= LAMP_EVERY_M, side = -side) {
