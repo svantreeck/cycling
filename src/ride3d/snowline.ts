@@ -9,12 +9,12 @@ import * as THREE from 'three/webgpu';
 import { buryRock, rockAt, steepness } from './cliffs';
 import { cover, driftAt, sharesAt, type Blend } from './groundCover';
 import { extend } from './shaders';
+import { SNOW } from './snowCap';
 import { diffuseColor, dot, floor, Fn, fract, If, max, mix, paint, positionGeometry, positionView, positionWorld, smoothstep, varying, vec2, vec3, type Val } from './tsl';
 
-/** heath and scree, crags, and snow, blue enough to look white in the warm light */
+/** heath and scree, and crags */
 export const BARE = '#8b8680';
 const CRAG = '#77716c';
-export const SNOW = '#dde9ff';
 
 /** smooth noise, 0…1, and three sizes of it together, about -0.5…0.5; the smallest goes where it would only shimmer, if it says how far `away` it is */
 const hash = Fn(([p]: Val[]) => {

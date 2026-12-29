@@ -21,7 +21,7 @@ import { LakeScene } from './lake/scene';
 import { JadeScene } from './jade/scene';
 import { CHARACTER, evergreen, LEAVES_TO, snowiness, treeHeight, treeShare, type SceneLook } from './looks';
 import { rng } from './kit';
-import { scatteredStones } from './rocks';
+import { scatteredStones, snowedStones } from './rocks';
 import { Farmland, inField, planFields, type Field } from './farmland';
 import { alike, forksOn, onFork, TUCK, type Fork, type Rib } from './forks';
 import { Roadside } from './roadside';
@@ -37,7 +37,7 @@ import { onRiverside, planRiverside, type Riverside } from './riverside';
 import { RiverScene } from './riverScene';
 import { DASH, EDGE_LINE, middleLine, onTop, PAINT_M, pointsAlong, ROAD_HALF, ROAD_UP_M, turnsAt, warps } from './roadSurface';
 import { gatesFor, Signs } from './signs';
-import { SNOW } from './snowline';
+import { SNOW } from './snowCap';
 import type { Steps } from './steps';
 import { stretches } from './stretches';
 import type { Slope } from './slopes';
@@ -217,7 +217,7 @@ export class Place {
       yield;
     }
     if (ember) {
-      this.emberScene = new EmberScene({ route, terrain, ember, paths: this.paths, dusk, low, reflections, ground });
+      this.emberScene = new EmberScene({ route, terrain, ember, paths: this.paths, snowy: this.snowy, dusk, low, reflections, ground });
       yield* this.emberScene.build();
       show(this.emberScene.group);
       yield;
@@ -987,28 +987,43 @@ export class Place {
     const R = Math.ceil(520 * this.share);
     const rocks = scatteredStones(R, this.o.low);
     const [stone, c] = [new THREE.Color('#8d877c'), new THREE.Color()];
+    /** where those lie that have snow on them */
+    const snowed: THREE.Matrix4[] = [];
     let nr = 0;
-    for (let tries = 0; nr < R && tries < R * 3; tries++) {
+    for (let tries = 0; nr + snowed.length < R && tries < R * 3; tries++) {
       const d = rand() * r.lengthM;
       const l = (rand() < 0.5 ? -1 : 1) * (7 + rand() * 120);
       const p = this.side(d, l);
       const s = 0.4 + rand() ** 2 * 3;
       if (!tr.clearOfRoad(p.x, p.z, 5 + s)) continue;
       if (!tr.mine(p.x, p.z) || tr.taken(p.x, p.z, s) || blocked(this.standing.at(p.x, p.z), p.x, p.z, s + 1) || this.inCrowd(d, l - Math.sign(l) * s)) continue;
-      q.setFromEuler(new THREE.Euler(rand() * 3, rand() * 3, rand() * 3));
+      const [rx, ry, rz] = [rand() * 3, rand() * 3, rand() * 3];
       if ((tr.rail?.nearest(p.x, p.z)?.dist ?? Infinity) < 11 + s) continue;
       if ((tr.water(p.x, p.z)?.edge ?? Infinity) < s) continue;
       if ((tr.ember ?? tr.jade)?.isKept(p.x, p.z, s) || onPath(this.paths, p.x, p.z, s) || inField(this.fields, d, l, s)) continue;
       if (tr.lake && (tr.lake.town(p.x, p.z) < 6 || tr.lake.isResort(p.x, p.z, 6))) continue;
       if (tr.lake?.isParkside(p.x, p.z, s + 1)) continue;
       const y = tr.heightAt(p.x, p.z);
-      m.compose(new THREE.Vector3(p.x, y, p.z), q, new THREE.Vector3(s, s * 0.7, s));
-      rocks.setColorAt(nr, c.copy(stone).lerp(snow, this.alpine ? snowiness(this.climbed(y)) * 0.6 : 0));
-      rocks.setMatrixAt(nr++, m);
+      const under = this.snowy(y);
+      m.compose(new THREE.Vector3(p.x, y, p.z), q.setFromEuler(under ? new THREE.Euler(0, ry * 2, 0) : new THREE.Euler(rx, ry, rz)), new THREE.Vector3(s, s * 0.7, s));
+      if (under) snowed.push(m.clone());
+      else {
+        rocks.setColorAt(nr, c.copy(stone).lerp(snow, this.alpine ? snowiness(this.climbed(y)) * 0.6 : 0));
+        rocks.setMatrixAt(nr++, m);
+      }
     }
     rocks.count = nr;
-    rocks.castShadow = !this.o.low;
-    this.o.show(rocks);
+    const all: THREE.InstancedMesh[] = [rocks];
+    if (snowed.length)
+      snowedStones(snowed.length).forEach((mesh, i) => {
+        snowed.forEach((at, k) => {
+          mesh.setMatrixAt(k, at);
+          if (!i) mesh.setColorAt(k, stone);
+        });
+        all.push(mesh);
+      });
+    for (const mesh of all) mesh.castShadow = !this.o.low;
+    this.o.show(...all);
   }
 
   /** A sprint on the road: a green start line, green edge lines through it, and a checkered finish line. */

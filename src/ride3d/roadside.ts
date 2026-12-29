@@ -15,7 +15,7 @@ import { parkedBike } from './parkedBike';
 import { boulder, monolith } from './rocks';
 import { gable } from './roofs';
 import { TRADES } from './sellers';
-import { SNOW } from './snowline';
+import { SNOW } from './snowCap';
 import type { Steps } from './steps';
 import { thick } from './sunShadow';
 import { Sweep } from './sweep';

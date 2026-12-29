@@ -1,10 +1,11 @@
 /** What the landmarks and the railway are built from: unit shapes, and a kit that merges colored parts into one mesh. */
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { coveringFor, type Covering } from './coverings';
+import { coveringFor, lit, SPAN_M, type Covering } from './coverings';
 import { endsOf, largestFirst, sizeOf } from './farParts';
 import type { Lamp, Light } from './lights';
 import { flat, packedColor } from './slim';
+import { SNOW, snowOn } from './snowCap';
 
 export type Col = THREE.ColorRepresentation;
 /** one color, or one for each triangle, by where its middle is on the shape before it's placed */
@@ -141,6 +142,9 @@ export class Kit {
   private m = new THREE.Matrix4();
   private c = new THREE.Color();
 
+  /** Does snow lie at a spot, in the kit's own coordinates? Said before anything goes in, it'll be on all that's built (snowCap.ts). */
+  snowy?: (x: number, y: number, z: number) => boolean;
+
   /** `instead` says which shape to use for each that's added (rougher.ts) */
   constructor(private instead?: (geo: THREE.BufferGeometry) => THREE.BufferGeometry) {}
 
@@ -221,8 +225,33 @@ export class Kit {
     return new THREE.Vector3(x, y, z).applyMatrix4(this.frame);
   }
 
+  /** Lay snow on whatever faces up, instead of the faces it covers. */
+  private snowOver(snowy: (x: number, y: number, z: number) => boolean) {
+    const clad = [...this.covered.values()].flatMap((geos) => geos.map((geo, i) => ({ geos, geo, i })));
+    const shapes = [...this.parts.map(({ at, of }) => Float32Array.from({ length: of.length * 3 }, (_, i) => at[of[Math.floor(i / 3)] * 3 + (i % 3)])), ...clad.map(({ geo }) => geo.getAttribute('position').array)];
+    const fresh: THREE.BufferGeometry[] = [];
+    snowOn(shapes.map((at) => ({ at, snowy: snowy(at[0], at[1], at[2]) }))).forEach(({ bare, snow }, k) => {
+      if (!snow) return;
+      const part = this.parts[k];
+      if (part) part.of = part.of.filter((_, i) => bare.includes(Math.floor(i / 3)));
+      else {
+        const { geos, geo, i } = clad[k - this.parts.length];
+        geos[i] = only(geo, bare);
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(snow, 3));
+      g.setAttribute('uv', new THREE.BufferAttribute(Float32Array.from({ length: (snow.length / 3) * 2 }, (_, i) => snow[Math.floor(i / 2) * 3 + (i % 2) * 2] / SPAN_M), 2));
+      g.computeVertexNormals();
+      fresh.push(placed(g, Float32Array.from(lit({ of: 'snow', color: SNOW }).toArray()), new THREE.Matrix4(), true));
+    });
+    if (fresh.length) this.covered.set('snow', [...(this.covered.get('snow') ?? []), ...fresh]);
+    this.parts = this.parts.filter((p) => p.of.length);
+    for (const [of, geos] of this.covered) this.covered.set(of, geos.filter((g) => g.getAttribute('position').count));
+  }
+
   /** One mesh, with what's covered hung from it. Its largest parts come first (farParts.ts), unless they're to stay `inOrder`. */
   build(mat: THREE.Material, { inOrder = false } = {}): THREE.Mesh | null {
+    if (this.snowy) this.snowOver(this.snowy);
     const meshes = this.parts.length ? [flat(mat) ? joined(this.parts, mat, inOrder) : merged(this.parts.map(whole), mat, inOrder)] : [];
     for (const [of, geos] of this.covered) meshes.push(merged(geos, coveringFor(mat, of), inOrder));
     const mesh = hung(meshes);
@@ -239,6 +268,20 @@ export function hung([first, ...others]: THREE.Mesh[]): THREE.Mesh | null {
   if (!first) return null;
   for (const m of others) first.add(m);
   return first;
+}
+
+/** Only those triangles of a shape, by number, each of which has its own corners. */
+function only(geo: THREE.BufferGeometry, which: number[]) {
+  const g = new THREE.BufferGeometry();
+  for (const [name, { array, itemSize }] of Object.entries(geo.attributes) as [string, THREE.BufferAttribute][]) {
+    const each = itemSize * 3;
+    const kept = new Float32Array(which.length * each);
+    which.forEach((i, k) => {
+      for (let c = 0; c < each; c++) kept[k * each + c] = array[i * each + c];
+    });
+    g.setAttribute(name, new THREE.BufferAttribute(kept, itemSize));
+  }
+  return g;
 }
 
 /** A shape in its place, each triangle with its own corners. */

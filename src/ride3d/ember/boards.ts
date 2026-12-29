@@ -37,6 +37,7 @@ const INK = '#2a2230';
 /** Put boards up on posts, all painted on one picture. */
 export function putBoards(stage: EmberStage, boards: Board[]) {
   const k = new Kit();
+  k.snowy = (_x, y) => stage.o.snowy(y);
   const cells = boards.map(({ w, h }) => [Math.ceil(w * PX), Math.ceil(h * PX)]);
   const COLS = 4;
   const [cw, ch] = [Math.max(...cells.map((c) => c[0])), Math.max(...cells.map((c) => c[1]))];

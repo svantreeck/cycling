@@ -1,7 +1,7 @@
 /** Boulders, standing stones and fallen blocks: rough shapes with the grain of stone on them, and moss where they face the sky. */
 import * as THREE from 'three/webgpu';
 import { clad, lit } from './coverings';
-import { ROCK, rng, type Col, type Kit, type Xf } from './kit';
+import { Kit, ROCK, rng, type Col, type Xf } from './kit';
 import { fitted } from './walls';
 
 /** how many shapes of boulder there are: turned every way, no two look alike */
@@ -60,11 +60,11 @@ function facingUp(g: THREE.BufferGeometry, than: number) {
   return pos.length ? out : null;
 }
 
-/** Any shape as rough stone. With `moss` (0…1), that grows on what faces up: the more of it, the steeper it still does. */
+/** Any shape as rough stone. With `moss` (0…1), that grows on what faces up: the more of it, the steeper it still does. None does in the snow. */
 export function hewn(k: Kit, shape: THREE.BufferGeometry, color: Col, { x = 0, y = 0, z = 0, ...at }: Xf, moss = 0) {
   const g = turned(shape, at);
   k.cover('rock', g, lit({ of: 'rock', color }), { x, y, z });
-  const top = moss && facingUp(g, 1 - moss);
+  const top = moss && !k.snowy?.(...k.point(x, y, z).toArray()) && facingUp(g, 1 - moss);
   if (top) k.cover('leaves', top, lit({ of: 'leaves', color: MOSS }), { x, y, z });
 }
 
@@ -94,4 +94,13 @@ export function scatteredStones(count: number, low: boolean) {
   const g = low ? ROCK.clone().scale(2, 2, 2) : boulders()[2].clone().scale(2, 2, 2);
   // most are a little larger than that
   return new THREE.InstancedMesh(fitted(g.scale(1.4, 1.4, 1.4)).scale(1 / 1.4, 1 / 1.4, 1 / 1.4), clad('rock', false), count);
+}
+
+/** The same for those in the snow, and what lies on them, which has them all the same way up. */
+export function snowedStones(count: number) {
+  const k = new Kit();
+  k.snowy = () => true;
+  hewn(k, boulders()[2], '#ffffff', { sx: 2, sy: 2, sz: 2 });
+  const stone = k.build(new THREE.MeshLambertMaterial())!;
+  return [stone, ...stone.children].map((m) => new THREE.InstancedMesh((m as THREE.Mesh).geometry, (m as THREE.Mesh).material, count));
 }

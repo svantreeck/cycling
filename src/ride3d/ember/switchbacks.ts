@@ -23,9 +23,10 @@ const POST_L = 4.7;
 export const byWall = (d: number) => BENDS.some((b) => Math.abs(d - b) < WALL_HALF_M + 1);
 
 export function buildSwitchbacks(stage: EmberStage) {
-  const { route, terrain, ground, low } = stage.o;
+  const { route, terrain, ground, low, snowy } = stage.o;
   const rand = rng(523);
   const k = new Kit();
+  k.snowy = (_x, y) => snowy(y);
   for (const b of BENDS) {
     const side = downhill(terrain, b);
     for (let d = b - WALL_HALF_M; d < b + WALL_HALF_M; d += PIECE_M) {

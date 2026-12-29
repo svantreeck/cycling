@@ -4,7 +4,8 @@ import { withRock } from './cliffs';
 import { clouds, groundCover, level, type GroundKind } from './groundCover';
 import { rng } from './kit';
 import { LOOK } from './looks';
-import { mountainside, SNOW } from './snowline';
+import { SNOW } from './snowCap';
+import { mountainside } from './snowline';
 import { written } from './written';
 
 describe('the ground picture', () => {

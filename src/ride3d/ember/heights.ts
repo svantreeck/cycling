@@ -28,7 +28,7 @@ export const hutDoors = (route: Route): (Door & { d: number })[] =>
   });
 
 export function buildHeights(stage: EmberStage) {
-  const { ground, dusk, terrain, low } = stage.o;
+  const { ground, dusk, terrain, low, snowy } = stage.o;
   const rand = rng(593);
   const by = (d: number, l: number) => {
     const p = stage.side(d, l);
@@ -36,6 +36,7 @@ export function buildHeights(stage: EmberStage) {
     return { x: p.x, y: ground(p.x, p.z), z: p.z, ry: Math.atan2(q.x - p.x, q.z - p.z) };
   };
   const k = new Kit();
+  k.snowy = (_x, y) => snowy(y);
   HUTS.forEach(([d, l], i) => {
     const p = by(d, l);
     // far apart, so each is put there on its own: its door and windows are only drawn from near by
@@ -90,6 +91,7 @@ export function buildHeights(stage: EmberStage) {
   for (const [d, l] of [[6470, -15], [6476, -19], [6484, -16], [7990, -14], [7998, -18], [8006, -13], [8150, 15], [8158, 18]]) spots.push(by(d, l));
   // billies, nannies and their kids, looking about or grazing; every third is up on a rock
   const rocks = new Kit();
+  rocks.snowy = (_x, y) => snowy(y);
   const herd = HERD.map(() => [] as THREE.Matrix4[]);
   spots.filter(({ x, z }) => terrain.nearest(x, z).dist > 9).forEach(({ x, z }, i) => {
     const s = 1.1 + rand() * 0.3;

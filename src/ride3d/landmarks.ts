@@ -230,6 +230,7 @@ export class Landmarks {
       grp.scale.setScalar(SCALE[p.kind]);
       grp.updateMatrixWorld();
       const solid = new Kit();
+      if (o.snowy?.(p.y)) solid.snowy = () => true;
       const glow = new Kit();
       const smokeFrom = this.emitters.length;
       builders[p.kind](solid, glow, p, rng(p.seed), grp);
@@ -977,7 +978,7 @@ export class Landmarks {
         if (i % 2) hewn(k, ROUND, col, { ...at(high), sx: 0.75, sy: 0.75, sz: 0.2 });
         k.add(SLAB, shade(col, 0.72), { ...at(high - 0.32), z: z + 0.105, sx: 0.42, sy: 0.05, sz: 0.02 });
         k.add(SLAB, shade(col, 0.72), { ...at(high - 0.46), z: z + 0.105, sx: 0.32, sy: 0.05, sz: 0.02 });
-        if (i % 3 === 0) for (let j = 0; j < 3; j++) k.add(BLOB, ['#e0584f', '#f4f0e4', '#e98bb0'][j], { x: x - 0.2 + j * 0.2, y: gy + 0.42, z: z + 0.35, sx: 0.2, sy: 0.18, sz: 0.2 });
+        if (i % 3 === 0 && !k.snowy) for (let j = 0; j < 3; j++) k.add(BLOB, ['#e0584f', '#f4f0e4', '#e98bb0'][j], { x: x - 0.2 + j * 0.2, y: gy + 0.42, z: z + 0.35, sx: 0.2, sy: 0.18, sz: 0.2 });
       }
     }
     // a yew, and a low wall with a gate along the front
