@@ -60,7 +60,7 @@ export function PowerCenter() {
       ) : (
         <>
           <div className="rv-target">{line}</div>
-          <div className="rv-step">{iv ? iv.snap.step.label : 'hills show in color'}</div>
+          {iv && <div className="rv-step">{iv.snap.step.label}</div>}
         </>
       )}
       {iv && !iv.workout && (
