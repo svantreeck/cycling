@@ -106,7 +106,7 @@ function RideSettings() {
       )}
       <div className="setting">
         Frame rate
-        <div className="muted small">Shows how many frames a second the 3D view is drawing as you ride, with the average and the slowest 1% for the whole ride, and how long each takes the app and the graphics card. It never draws more than 100, to save power: full speed is 60 on a 60 or 120 Hz screen, and 72 on a 144 Hz one.</div>
+        <div className="muted small">Shows how many frames a second the 3D view is drawing as you ride, with the average and the slowest 1% for the whole ride, and how long each takes the app and the graphics card. {isIOS() ? 'Full speed is 60.' : 'Full speed is up to 120: 60 on a 60 Hz screen, 72 on a 144 Hz one, and 120 on 120 or 240 Hz. If your graphics can\'t keep that up evenly, it draws fewer.'}</div>
         <div>
           <Segmented label="Frame rate" value={fps ? 'on' : 'off'} options={[{ value: 'on', label: 'On' }, { value: 'off', label: 'Off' }]} onPick={(f) => set({ fps: f === 'on' })} />
         </div>

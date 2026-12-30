@@ -15,6 +15,7 @@ import { LEVEL, saveCrash, startAgainWith } from '../crashes';
 import { isIOS } from '../device';
 import { pictureOf, type GraphicsQuality, type Settings } from '../settings';
 import { useGame } from '../store/gameStore';
+import { Beat } from './beat';
 import { frameLog, GpuClock } from './frameRate';
 import { Ghost } from './ghost';
 import { PacerView } from './pacerView';
@@ -73,8 +74,6 @@ const whenShown = (then: () => void) => {
 const TIME_GPU_MS = 250;
 /** with no ride on, or paused, draw about 30 times a second: less heat and battery (just under 1/30 s, as frames never land exactly) */
 const IDLE_FRAME_MS = 30;
-/** while riding, every other frame on a 120 Hz screen (8.3 ms apart), and every frame on a 60 Hz one */
-const RIDE_FRAME_MS = 10;
 /** smoothing of the speed used to lay out the workout ahead (s) */
 const LAYOUT_SPEED_SEC = 4;
 
@@ -208,6 +207,7 @@ export default function RideScene({ active, onFail }: Props) {
     let settleFrom = 0;
     let first = true;
     const gpu = new GpuClock();
+    const beat = new Beat(!isIOS());
     const began = last;
     // the frame rate counts from one frame of the ride to the next, but not while the browser tab was hidden; paused, only for how it is now
     let riding = false;
@@ -220,7 +220,7 @@ export default function RideScene({ active, onFail }: Props) {
       const s = useGame.getState();
       const { ride } = s;
       const idle = !ride || ride.paused;
-      if (now - last < (idle && !first ? IDLE_FRAME_MS : RIDE_FRAME_MS)) return;
+      if (now - last < (idle && !first ? IDLE_FRAME_MS : beat.ms)) return;
       const gap = now - last;
       const dt = Math.min(0.1, gap / 1000);
       last = now;
@@ -228,6 +228,7 @@ export default function RideScene({ active, onFail }: Props) {
       if (ride && (riding || paused)) frameLog.add(ride.startedAt, gap, paused);
       frameLog.detail = world.detail;
       frameLog.by = (world.renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend ? 'WebGPU' : 'WebGL';
+      if (riding && !idle) beat.add(now, gap);
       riding = !idle;
       paused = !!ride?.paused;
       const ftp = s.run?.ftp ?? s.profile.ftp;
