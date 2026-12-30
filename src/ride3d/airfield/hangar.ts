@@ -24,6 +24,8 @@ const PIECES = 16;
 const archAt = (x: number) => HIGH - DOWN + Math.sqrt(R * R - x * x);
 /** the way in: half as wide as it is, and how high (m) */
 const DOOR = { half: 8.3, high: 4.7 };
+/** a door's width, and where the two on each side stand, slid open: as far out as they go under the arch */
+const LEAF = { w: 2.7, x: [8.5, 9.05] };
 /** the band of the roof that has the name of the place on it, facing the road: from here to here up the arch, from its eaves (m), and how long it is */
 export const ROOF_SIGN = { from: 1.1, to: 3.5, long: 23 };
 
@@ -110,17 +112,17 @@ export function hangar(k: Kit, lit: Kit, signs: Kit, dusk: boolean) {
 
 /** The rail its doors hang from, the doors themselves, slid to either side, and what's over them. */
 function front(k: Kit) {
-  k.add(SLAB, STEEL, { y: DOOR.high + 0.12, z: 0.24, sx: WIDE - 0.6, sy: 0.26, sz: 0.4 });
+  k.add(SLAB, STEEL, { y: DOOR.high + 0.12, z: 0.24, sx: 21, sy: 0.26, sz: 0.4 });
   for (const s of [-1, 1])
-    for (const [i, x] of [9.9, 10.5].entries()) {
+    for (const [i, x] of LEAF.x.entries()) {
       k.push(s * x, 0, 0.18 + i * 0.16);
-      const [w, h] = [3.3, DOOR.high + 0.05];
+      const [w, h] = [LEAF.w, DOOR.high + 0.05];
       k.add(BOX, i ? TEAL : shade(TEAL, 0.85), { y: -0.6, sx: w, sy: h + 0.6, sz: 0.1 });
       for (const y of [0.25, 2.75, h - 0.2]) k.add(SLAB, WHITE, { y, z: 0.07, sx: w, sy: 0.14, sz: 0.06 });
       for (const e of [-1, 1]) k.add(BOX, WHITE, { x: e * (w / 2 - 0.08), z: 0.07, sx: 0.14, sy: h, sz: 0.06 });
       // braced below, with small windows above
       k.tube(BOX, WHITE, V(-w / 2 + 0.1, 0.3, 0.07), V(w / 2 - 0.1, 2.7, 0.07), 0.1);
-      for (const e of [-1, 0, 1]) k.add(SLAB, '#4a6476', { x: e * 0.98, y: 3.62, z: 0.06, sx: 0.84, sy: 1.35, sz: 0.04 });
+      for (const e of [-1, 0, 1]) k.add(SLAB, '#4a6476', { x: e * 0.8, y: 3.62, z: 0.06, sx: 0.68, sy: 1.35, sz: 0.04 });
       k.pop();
     }
   // a propeller over the sign
