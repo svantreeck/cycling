@@ -80,6 +80,8 @@ const SPILLS = { less: 0.6, wide: 4.5 };
 const VERGE_UNDER_M = 0.03;
 /** the color of a road is worked out every so far (m) */
 const COLOR_EVERY_M = 10;
+/** a road's walls, and what else there is along it, stand within this of its middle (m) */
+const BY_ROAD_M = 11;
 /** the dashes down the middle of a road stop where that's this near one it leaves or joins (m) */
 const DASH_OFF_M = 3.7;
 /** its lines are left out where something this big would be too small to see (m): a kilometer off, where they'd be a small part of a pixel wide */
@@ -853,6 +855,8 @@ export class Place {
     const { terrain: tr, route: r } = this.o;
     const { x, z } = this.side(d, l);
     if (!tr.clearOfRoad(x, z, Math.min(Math.abs(l), 9) - 0.6) || tr.isZigzag(x, z)) return false;
+    // beside the road it leaves or joins, there's what that one has
+    if (tr.mainRoad(x, z).off < BY_ROAD_M + margin) return false;
     if (blocked(this.standing.at(x, z), x, z, margin) || tr.taken(x, z, margin) || this.crowds.some(([a, b]) => within(r, d, a - 12, b + 12))) return false;
     if (sceneryOf(r).avenues.some(([a, b]) => d > a - 12 && d < b + 12) || gatesFor(r).some((g) => Math.abs(lapPos(r, d - g.d + 40) - 40) < 8)) return false;
     if ((tr.rail?.nearest(x, z)?.dist ?? Infinity) < 12 + margin || (tr.water(x, z)?.edge ?? Infinity) < 2.5 + margin) return false;
