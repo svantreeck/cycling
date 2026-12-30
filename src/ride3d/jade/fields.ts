@@ -96,6 +96,8 @@ export function buildTeaHouse(stage: JadeStage) {
       k.add(UMBRELLA, color, { x: x + 1.7, y: 2.6, z: z - 0.5, sx: 3.7, sy: 0.75, sz: 3.7 });
       k.add(CYL12, '#f3ecdc', { x: x + 1.7, y: 2.72, z: z - 0.5, sx: 3.02, sy: 0.05, sz: 3.02 });
       k.add(BLOB, '#3f7f6d', { x: x + 0.1, y: 0.62, z, sx: 0.3, sy: 0.26, sz: 0.26 });
+      // and who serves the tea, under each of them
+      people.push({ ...at.at(x + 0.95, z - 1.15), ry: at.turn(0.1), does: 'cheer', wears: 'kimono', shirt: '#8a2f5a' });
       for (const e of [-0.85, 0.85]) people.push({ ...at.at(x + e, z, 0.5), ry: at.turn(e * 0.3), pose: 'sit', wears: rand() < 0.6 ? 'kimono' : undefined });
     }
     for (const x of [-26, 0]) stoneLantern(k, g, dusk, { x, z: 14, size: 1.3 });

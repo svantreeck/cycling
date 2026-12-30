@@ -65,6 +65,12 @@ export const TRADES: Partial<Record<FindKind, Trade[]>> = {
       ],
     },
   ],
+  // whoever pours the tea, in the shade of the umbrella behind the bench
+  teaTable: [
+    { people: [{ x: -0.62, z: -1.05, does: 'cheer', wears: 'kimono', shirt: '#3f6b8a' }] },
+    { people: [{ x: -0.7, z: -1.05, ry: 0.15, does: 'cheer', wears: 'kimono', shirt: '#c2566a' }] },
+    { people: [{ x: -0.62, z: -1.05, ry: 0.1, does: 'cheer', wears: 'kimono', shirt: '#4f7a5a' }] },
+  ],
   churns: [{ people: [{ x: -1.65, z: 0.35, ry: 0.1, does: 'cheer', wears: 'farmer', shirt: '#7fb0c8' }] }],
   pumpkins: [
     {
