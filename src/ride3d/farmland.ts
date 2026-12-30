@@ -11,6 +11,7 @@ import { coveringFor, type Facing } from './coverings';
 import { nearOnly } from './far';
 import { pick, rng } from './kit';
 import { late } from './late';
+import { pumpkin } from './pumpkin';
 import { moves } from './scenery';
 import { eitherSide, extend } from './shaders';
 import type { Steps } from './steps';
@@ -179,7 +180,7 @@ export class Farmland {
   private solid = new Map<Crop, THREE.Material>();
   /** lit from above, like the grass (meadow.ts) */
   private stalks = growing(eitherSide(new THREE.MeshLambertMaterial({ vertexColors: true })));
-  private round = growing(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }));
+  private round = growing(new THREE.MeshLambertMaterial({ vertexColors: true }));
   private rows: { mesh: THREE.Object3D; x: number; z: number }[] = [];
   private plants: { mesh: THREE.InstancedMesh; all: number }[] = [];
 
@@ -266,12 +267,20 @@ export class Farmland {
         if (end) line.face(now[0], now[3], now[1], now[2], side);
         last = now;
       }
-      // bare earth between this row and the next
+      // bare earth between this row and the next, which goes under the grass at its ends
       if (i < n && every - wide > 0.25) {
-        const [l0, l1] = [f.near - 0.3, f.far - 0.6];
-        const m = Math.max(3, Math.round((l1 - l0) / 3));
-        const at = (d: number, j: number) => spot(d, l0 + ((l1 - l0) * j) / m, 0.07);
-        for (let j = 0; j < m; j++) line.face(at(mid + wide / 2, j), at(mid + wide / 2, j + 1), at(mid + every - wide / 2, j), at(mid + every - wide / 2, j + 1), row.soil);
+        const [l0, l1] = [a - 0.5, b + 0.3];
+        const m = Math.max(3, Math.round((l1 - l0) / 3)) + 2;
+        const across = (j: number): [THREE.Vector3, THREE.Vector3] => {
+          const end = !j || j === m;
+          const out = end ? (j ? l1 : l0) : l0 + 0.7 + ((l1 - l0 - 1.4) * (j - 1)) / (m - 2);
+          const from = wide / 2 + (end ? (every - wide) * 0.28 : 0);
+          return [spot(mid + from, out, end ? -0.05 : 0.07), spot(mid + every - from, out, end ? -0.05 : 0.07)];
+        };
+        for (let j = 0; j < m; j++) {
+          const [here, there] = [across(j), across(j + 1)];
+          line.face(here[0], there[0], here[1], there[1], row.soil);
+        }
       }
       plants.push({ mid, a, b });
     }
@@ -321,7 +330,11 @@ export class Farmland {
     };
     const tints = (to: Float32Array) => {
       const rand = rng(seed + 3);
-      for (let i = 0; i < n; i++) to.fill(0.86 + rand() * 0.2, i * 3, i * 3 + 3);
+      for (let i = 0; i < n; i++) {
+        to.fill(0.86 + rand() * 0.2, i * 3, i * 3 + 3);
+        // from deep orange to nearly yellow
+        if (crop === 'pumpkins') to[i * 3 + 1] *= 0.78 + rand() ** 2 * 0.75;
+      }
     };
     const mesh = new THREE.InstancedMesh(DRAWN[crop](), crop === 'pumpkins' ? this.round : this.stalks, 0);
     [mesh.instanceMatrix, mesh.instanceColor, mesh.count] = [late(n, 16, { fill: matrices, once: true }), late(n, 3, { fill: tints, once: true }), n];
@@ -451,16 +464,7 @@ const DRAWN: Record<Crop, () => THREE.BufferGeometry> = {
   corn: () => stalk('#a8924a', ['#c4aa58', '#a99245', '#d0b868'], '#e0ca84'),
   maize: () => stalk('#6f9440', ['#5f9c3e', '#4f8a37', '#74ab49'], '#d9c274'),
   beans: () => drawn([...blades(8, ['#c9b045', '#a9a840', '#dcc052'], 0.4, 0.42, 0.11), ...blades(4, ['#9aa23e'], 0.5, 0.16, 0.08)]),
-  pumpkins() {
-    const g = new THREE.IcosahedronGeometry(0.42, 1).scale(1, 0.72, 1);
-    g.deleteAttribute('uv');
-    const c = new THREE.Color();
-    const n = g.getAttribute('position').count;
-    const col = new Float32Array(n * 3);
-    for (let i = 0; i < n; i++) c.set(Math.floor(i / 3) % 3 ? '#e07a26' : '#d56c1e').toArray(col, i * 3);
-    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    return g;
-  },
+  pumpkins: pumpkin,
   lavender: () => drawn(blades(9, ['#a58bdc', '#8a6cc8', '#b7a0e6'], 0.44, 0.3, 0.05)),
   // the young leaves, bright on top of the bush
   tea: () => drawn(raised([...blades(8, ['#7cc052', '#72b64d', '#8ac95a'], 0.2, 0.3, 0.055), ...blades(5, ['#86c658', '#98d264'], 0.27, 0.13, 0.045)], 0.86)),
