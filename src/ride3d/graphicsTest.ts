@@ -14,7 +14,7 @@ import type { Box3, Mesh, Vector3 } from 'three/webgpu';
 import { defaultCosmetics, lookOf } from '../game/look';
 import { routeOf, type StartId } from '../game/world/trip';
 import { compilerOff } from '../compiler';
-import { DEFAULT_SETTINGS, pictureOf } from '../settings';
+import { autoLevel } from '../settings';
 import type { Seer } from './crowd';
 import { FAR_M } from './far';
 import type { Forest } from './forest';
@@ -24,7 +24,7 @@ import { World } from './world';
 const RIDE = new URLSearchParams(location.search).has('ride');
 const SIZE = new URLSearchParams(location.search).get('ride');
 /** as big as the app draws the scene here unless told otherwise */
-const FULL = SIZE === 'full' || (SIZE !== '77' && pictureOf(DEFAULT_SETTINGS) === 'smooth');
+const FULL = SIZE === 'full' || (SIZE !== '77' && autoLevel() === 'ultra');
 const LAND = new URLSearchParams(location.search).has('land');
 const TREES = RIDE || LAND || new URLSearchParams(location.search).has('trees');
 const SPOTS: readonly { name: string; start: StartId; d: number }[] = TREES

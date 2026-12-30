@@ -8,7 +8,7 @@ import type { SegmentKind, SegmentRecords } from '../game/segments';
 import type { RideMetrics } from '../game/rideMetrics';
 import { emptyStats, type Stats } from '../game/stats';
 import { initialLevelState, ontoThisCurve, type LevelState } from '../game/xp';
-import { cleanSettings, DEFAULT_SETTINGS, type Settings } from '../settings';
+import { cleanSettings, DEFAULT_SETTINGS, fromOldPicture, type Settings } from '../settings';
 import { unitsFor } from '../units';
 import { dropOldestTrack, TRACKS_KEY } from '../strava/track';
 
@@ -17,8 +17,9 @@ export const STORAGE_KEY = 'cyclingquest.profile';
  * 1 → 2: climbs and sprints, kept apart until then, became `segments` (in the profile and in each ride).
  * 2 → 3: `settings.picture` is only there if the rider picked it. Until then it was 'smooth77' for everyone who hadn't.
  * 3 → 4: levels cost different amounts of XP (game/xp.ts), so riders move up to the level their lifetime XP is worth.
+ * 4 → 5: `settings.graphics` has a Medium, which was called High, and High and `smooth` took the place of `picture`.
  */
-export const SCHEMA_VERSION = 4;
+export const SCHEMA_VERSION = 5;
 const MAX_RIDES = 200;
 
 export interface RideSummary {
@@ -164,14 +165,16 @@ export function migrate(raw: unknown): Profile {
   const { level, xp, totalXp } = { ...base.levels, ...(p.levels ?? {}) };
   const saved: LevelState = { level, xp, totalXp };
   const levels = (p.schemaVersion ?? 1) < 4 ? ontoThisCurve(saved) : saved;
-  const settings = (p.schemaVersion ?? 1) < 3 && p.settings?.picture === 'smooth77' ? { ...p.settings, picture: undefined } : p.settings;
+  const version = p.schemaVersion ?? 1;
+  const { picture, ...old } = (p.settings ?? {}) as Partial<Settings> & { picture?: string };
+  const settings = version < 5 ? fromOldPicture({ ...old, picture: version < 3 && picture === 'smooth77' ? undefined : picture }) : old;
   return {
     ...base,
     ...p,
     levels,
     ...(levels.level > level && { movedUpFrom: level }),
     cosmetics: cleanCosmetics(p.cosmetics),
-    settings: cleanSettings(settings),
+    settings: cleanSettings(settings as Partial<Settings>),
     stats: { ...base.stats, ...(p.stats ?? {}) },
     rides,
     // rides from before there were totals count too

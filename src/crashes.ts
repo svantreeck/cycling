@@ -2,7 +2,7 @@
  * The graphics card can be taken away while you ride: by an iPad that's short of memory, or a driver that restarts. The 3D
  * view then starts again, as it does if the picture stops for another reason (pulse.ts), and what happened is kept for Settings to show, as nothing else tells why.
  */
-import type { Quality } from './ride3d/quality';
+import { levelName, type Quality } from './ride3d/quality';
 
 export interface Crash {
   /** when (ms) */
@@ -35,7 +35,9 @@ export function saveCrash(c: Crash, storage: Storage | undefined = globalThis.lo
 export function lastCrash(storage: Storage | undefined = globalThis.localStorage): Crash | null {
   try {
     const c = JSON.parse(storage?.getItem(CRASH_KEY) ?? 'null');
-    return typeof c?.at === 'number' && typeof c.quality === 'string' ? c : null;
+    if (typeof c?.at !== 'number' || typeof c.quality !== 'string') return null;
+    // what Medium was called before
+    return c.quality === 'high' ? { ...c, quality: 'medium' } : c;
   } catch {
     return null;
   }
@@ -50,14 +52,12 @@ const SOON_MS = 15 * 60_000;
  */
 export function startAgainWith(was: Quality, away: boolean, stopped?: { now: number; before?: number }): Quality | null {
   if (away || (stopped && !(stopped.now - (stopped.before ?? -Infinity) < SOON_MS))) return was;
-  return was === 'ultra' ? 'high' : was === 'high' ? 'low' : null;
+  return was === 'ultra' ? 'medium' : was === 'medium' ? 'low' : null;
 }
-
-export const LEVEL: Record<Quality, string> = { ultra: 'Ultra', high: 'High', low: 'Low' };
 
 /** All there is to know about one, in a line. */
 export function crashText({ at, by, why, quality, share, mb, shownSec, away }: Crash) {
   const when = new Date(at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
   const size = share < 1 ? ` ${Math.round(share * 100)}%` : '';
-  return `${when}: ${LEVEL[quality]}${size}, ${by}, about ${mb} MB, after ${shownSec} s${away ? ', in the background' : ''}. “${why}”`;
+  return `${when}: ${levelName({ quality, share })}${size}, ${by}, about ${mb} MB, after ${shownSec} s${away ? ', in the background' : ''}. “${why}”`;
 }

@@ -30,7 +30,7 @@ const world = new World(canvas, route, {
   camera: 'flow',
   look: lookAt(+(q.get('level') ?? 14), q.get('kit') ?? '#e0573b'),
   oldGraphics: q.has('gl'),
-  quality: q.get('quality') === 'low' ? 'low' : q.get('quality') === 'ultra' ? 'ultra' : 'high',
+  quality: q.get('quality') === 'low' ? 'low' : q.get('quality') === 'ultra' ? 'ultra' : 'medium',
 });
 await world.start();
 finish(world.build());

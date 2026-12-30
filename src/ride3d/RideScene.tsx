@@ -11,15 +11,15 @@ import { useLook } from '../store/useLook';
 import { wheelWatts } from '../game/pacer';
 import { routeOf, START_IDS, STARTS, type StartId, type Trip } from '../game/world/trip';
 import { WorldLoading } from '../components/ride/WorldLoading';
-import { LEVEL, saveCrash, startAgainWith } from '../crashes';
+import { saveCrash, startAgainWith } from '../crashes';
 import { isIOS } from '../device';
-import { pictureOf, type GraphicsQuality, type Settings } from '../settings';
+import { type GraphicsQuality, type Settings } from '../settings';
 import { useGame } from '../store/gameStore';
 import { Beat } from './beat';
 import { frameLog, GpuClock } from './frameRate';
 import { Ghost } from './ghost';
 import { PacerView } from './pacerView';
-import { Pace, picturedAs, type Detail, type Quality } from './quality';
+import { levelName, Pace, picturedAs, type Detail, type Quality } from './quality';
 import { World } from './world';
 import { gradeAhead, GuideEaser, guideAhead } from './guide';
 
@@ -42,8 +42,8 @@ let share = 1;
 const pace = new Pace();
 /** the graphics card was lost: until the rider picks another setting than `graphics`, scenes are built with no more than this */
 let least: { graphics: GraphicsQuality; quality: Quality } | null = null;
-const pictured = (detail: Detail, settings: Settings) => picturedAs(detail, settings.graphics === 'auto' ? share : 1, isIOS() ? pictureOf(settings) : null);
-const startAt = (g: GraphicsQuality): Quality => (least?.graphics === g ? least.quality : g !== 'auto' ? g : effectsTooSlow ? 'high' : 'ultra');
+const pictured = (detail: Detail, settings: Settings) => picturedAs(detail, share, settings);
+const startAt = (g: GraphicsQuality): Quality => (least?.graphics === g ? least.quality : g === 'auto' ? (effectsTooSlow ? 'medium' : 'ultra') : g === 'high' ? 'ultra' : g);
 /** The browser takes a moment to get the graphics card back, and longer if it's lost again soon: ask this often (ms), so many times. */
 const RESTART_MS = 1500;
 const RESTART_TRIES = 7;
@@ -102,7 +102,9 @@ export default function RideScene({ active, onFail }: Props) {
   const [again, setAgain] = useState({ times: 0, note: '' });
   const sky = useGame((s) => s.profile.settings.sky);
   const graphics = useGame((s) => s.profile.settings.graphics);
-  const picture = useGame((s) => s.profile.settings.picture);
+  const smooth = useGame((s) => s.profile.settings.smooth);
+  /** High is Ultra drawn smaller: from one to the other it needn't be built again */
+  const build = graphics === 'high' ? 'ultra' : graphics;
   const camera = useGame((s) => s.profile.settings.camera);
   const look = useLook();
   const failRef = useRef(onFail);
@@ -157,10 +159,10 @@ export default function RideScene({ active, onFail }: Props) {
       if (stopped) stoppedAt = now;
       if (!next) return failRef.current();
       if (next !== quality) {
-        least = { graphics: settings.graphics, quality: next };
+        least = { graphics: useGame.getState().profile.settings.graphics, quality: next };
         share = 1;
       }
-      const note = next === quality && !stopped ? '' : `The graphics stopped, so they're starting again${next === quality ? '' : ` on ${LEVEL[next]}`}.${useGame.getState().ride ? ' Your ride goes on.' : ''}`;
+      const note = next === quality && !stopped ? '' : `The graphics stopped, so they're starting again${next === quality ? '' : ` on ${levelName({ quality: next, share: 1 })}`}.${useGame.getState().ride ? ' Your ride goes on.' : ''}`;
       setWorld(null);
       setLoading({ share: 0, doing: '', done: false });
       setAgain((a) => ({ ...a, note }));
@@ -176,10 +178,14 @@ export default function RideScene({ active, onFail }: Props) {
       setWorld(null);
       w.dispose();
     };
-  }, [sky, graphics, again.times]);
+  }, [sky, build, again.times]);
 
   useEffect(() => world?.setCamera(camera), [world, camera]);
-  useEffect(() => world?.setDetail(pictured(world.detail, useGame.getState().profile.settings)), [world, picture]);
+  useEffect(() => {
+    // it was built with less, as the graphics card was lost, and the rider picked again
+    if (world && least && least.graphics !== graphics) return setAgain((a) => ({ note: '', times: a.times + 1 }));
+    world?.setDetail(pictured(world.detail, useGame.getState().profile.settings));
+  }, [world, graphics, smooth]);
   useEffect(() => world?.setRider(look), [world, look]);
 
   // the frame loop, only while the ride tab is showing

@@ -2,14 +2,12 @@ import { useEffect, useRef, useState } from 'react';
 import { crashText, lastCrash } from '../crashes';
 import { saveBackup, saveUnreadable } from '../saveFile';
 import { isIOS } from '../device';
-import { CLIMB_FEEL_STEPS, GRAPHICS, PICTURES, pictureOf, type Picture, type Settings } from '../settings';
+import { autoLevel, CLIMB_FEEL_STEPS, GRAPHICS, type Settings } from '../settings';
 import { useGame } from '../store/gameStore';
 import { unreadableCopy } from '../store/persistence';
 import { speedLabel } from '../units';
 import { BodyFields } from './BodyFields';
 import { Segmented } from './Segmented';
-
-const PICTURE_NAMES: Record<Picture, string> = { sharp: 'Full', smooth: 'Full, smooth', sharp77: '77%', smooth77: '77%, smooth' };
 
 /** The rider's details, how rides look and feel, and their saved data. */
 export function SettingsScreen() {
@@ -60,7 +58,7 @@ function RiderSettings() {
 function RideSettings() {
   const { profile, updateProfile } = useGame();
   const set = (patch: Partial<Settings>) => updateProfile({ settings: { ...profile.settings, ...patch } });
-  const { speedUnit, climbFeel, graphics, sky, ghost, fps } = profile.settings;
+  const { speedUnit, climbFeel, graphics, smooth, sky, ghost, fps } = profile.settings;
   const crash = lastCrash();
   return (
     <div className="card ride-settings">
@@ -90,17 +88,17 @@ function RideSettings() {
       </div>
       <div className="setting">
         Graphics
-        <div className="muted small">Auto starts on Ultra and eases off if your device can't keep up. The others stay as you set them: Low saves battery on older tablets, High adds shadows, grass and moving clouds, and Ultra adds glowing lights, softer shade and mirrored water.</div>
+        <div className="muted small">Auto starts on {autoLevel() === 'high' ? 'High' : 'Ultra'} and eases off if your device can't keep up. The others stay as you set them: Low saves battery on older tablets, Medium adds shadows, grass and moving clouds, and Ultra adds glowing lights, softer shade and mirrored water. High looks like Ultra but draws the scene at 77% and sharpens it up to full size, which is less work for the graphics.</div>
         <div>
           <Segmented label="Graphics" value={graphics} options={GRAPHICS.map((g) => ({ value: g, label: g[0].toUpperCase() + g.slice(1) }))} onPick={(g) => set({ graphics: g })} />
         </div>
       </div>
-      {(graphics === 'ultra' || graphics === 'auto') && isIOS() && (
+      {graphics !== 'low' && graphics !== 'medium' && isIOS() && (
         <div className="setting">
-          Picture
-          <div className="muted small">Smooth softens jagged edges, such as on far-off bends. At 77% the scene is drawn smaller and then sharpened up to full size, which is less work for the graphics. You can switch during a ride.</div>
+          Smooth edges
+          <div className="muted small">Softens jagged edges, such as on far-off bends. Off is less work for the graphics. You can switch during a ride, and between High and Ultra too.</div>
           <div>
-            <Segmented label="Picture" value={pictureOf(profile.settings)} options={PICTURES.map((p) => ({ value: p, label: PICTURE_NAMES[p] }))} onPick={(p) => set({ picture: p })} />
+            <Segmented label="Smooth edges" value={smooth ? 'on' : 'off'} options={[{ value: 'on', label: 'On' }, { value: 'off', label: 'Off' }]} onPick={(v) => set({ smooth: v === 'on' })} />
           </div>
         </div>
       )}

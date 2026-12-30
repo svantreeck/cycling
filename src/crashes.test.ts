@@ -7,13 +7,13 @@ function fakeStorage(full = false) {
 }
 
 it('starts again a level lower each time, then does without', () => {
-  expect(startAgainWith('ultra', false)).toBe('high');
-  expect(startAgainWith('high', false)).toBe('low');
+  expect(startAgainWith('ultra', false)).toBe('medium');
+  expect(startAgainWith('medium', false)).toBe('low');
   expect(startAgainWith('low', false)).toBeNull();
 });
 
 it('gives up nothing for a page that was in the background', () => {
-  for (const q of ['ultra', 'high', 'low'] as const) expect(startAgainWith(q, true)).toBe(q);
+  for (const q of ['ultra', 'medium', 'low'] as const) expect(startAgainWith(q, true)).toBe(q);
 });
 
 it('keeps the last one', () => {
@@ -36,13 +36,13 @@ it('does without when storage is full, or holds something else', () => {
 });
 
 it('says it in a line', () => {
-  expect(crashText(crash).replace(/\s/g, ' ')).toBe('Dec 26, 2:10 PM: Ultra 67%, WebGPU, about 650 MB, after 15 s. “GPU process gone”');
+  expect(crashText(crash).replace(/\s/g, ' ')).toBe('Dec 26, 2:10 PM: High 67%, WebGPU, about 650 MB, after 15 s. “GPU process gone”');
 });
 
 it('starts again as it was when only the picture stopped, and with less if that comes again soon', () => {
   const min = 60_000;
   expect(startAgainWith('ultra', false, { now: 20 * min })).toBe('ultra');
-  expect(startAgainWith('ultra', false, { now: 25 * min, before: 20 * min })).toBe('high');
+  expect(startAgainWith('ultra', false, { now: 25 * min, before: 20 * min })).toBe('medium');
   expect(startAgainWith('low', false, { now: 25 * min, before: 20 * min })).toBeNull();
   expect(startAgainWith('ultra', false, { now: 60 * min, before: 20 * min })).toBe('ultra');
 });

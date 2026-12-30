@@ -50,15 +50,15 @@ describe('persistence', () => {
     expect(old).toMatchObject({ heightCm: 177.8, weightKg: 81.65, settings: { onboarded: true, speedUnit: 'mph', bodyUnit: 'imperial', climbFeel: 0.5, graphics: 'auto', sky: 'dusk', camera: 'flow' } });
   });
 
-  it.each(['auto', 'low', 'high', 'ultra'])('keeps %s graphics', (graphics) => {
-    expect(migrate({ settings: { graphics } }).settings.graphics).toBe(graphics);
+  it.each(['auto', 'low', 'medium', 'high', 'ultra'])('keeps %s graphics', (graphics) => {
+    expect(migrate({ ...defaultProfile(), settings: { graphics } }).settings.graphics).toBe(graphics);
   });
 
   it('ride settings default to 50% climb feel, auto graphics and a dusk sky, and bad values fall back', () => {
     expect(defaultProfile().settings).toMatchObject({ climbFeel: 0.5, graphics: 'auto', sky: 'dusk' });
-    const kept = migrate({ settings: { climbFeel: 0.75, graphics: 'low', picture: 'sharp77', sky: 'day' } });
-    expect(kept.settings).toMatchObject({ climbFeel: 0.75, graphics: 'low', picture: 'sharp77', sky: 'day' });
-    const bad = migrate({ settings: { climbFeel: 3, graphics: 'max', picture: 'huge' as never, sky: 'night', camera: 'tv' }, lastStart: 'moon' as never });
+    const kept = migrate({ ...defaultProfile(), settings: { climbFeel: 0.75, graphics: 'low', smooth: false, sky: 'day' } });
+    expect(kept.settings).toMatchObject({ climbFeel: 0.75, graphics: 'low', smooth: false, sky: 'day' });
+    const bad = migrate({ settings: { climbFeel: 3, graphics: 'max', sky: 'night', camera: 'tv' }, lastStart: 'moon' as never });
     expect(bad.settings).toMatchObject({ climbFeel: 0.5, graphics: 'auto', sky: 'dusk', camera: 'flow' });
     // a camera that's since been removed
     expect(migrate({ settings: { camera: 'diorama' } }).settings.camera).toBe('flow');
@@ -76,13 +76,12 @@ describe('persistence', () => {
     expect(migrate({ lastRoute: 'emberwood' })).not.toHaveProperty('lastRoute');
   });
 
-  it("keeps the picture the rider picked, but not the one everyone had, which then doesn't suit every device", () => {
-    const saved = (picture: string | undefined, schemaVersion?: number) => migrate({ schemaVersion, settings: { picture } }).settings.picture;
-    expect([saved('smooth77'), saved('smooth77', 2), saved('sharp', 2), saved('smooth', 2), saved(undefined, 2)]).toEqual([undefined, undefined, 'sharp', 'smooth', undefined]);
-    // picked since, and read again and again
-    const picked = migrate({ ...defaultProfile(), settings: { picture: 'smooth77' } });
-    expect(migrate(JSON.parse(JSON.stringify(picked))).settings.picture).toBe('smooth77');
-    expect(saved('huge', 3)).toBeUndefined();
+  it('what was High is Medium now, once', () => {
+    const old = migrate({ schemaVersion: 4, settings: { graphics: 'high', picture: 'sharp77' } });
+    expect(old.settings).toMatchObject({ graphics: 'medium', smooth: false });
+    expect(old.settings).not.toHaveProperty('picture');
+    const picked = migrate({ ...old, settings: { ...old.settings, graphics: 'high' } });
+    expect(picked.settings).toMatchObject({ graphics: 'high', smooth: false });
   });
 
   describe('profiles from before climbs and sprints were kept together', () => {

@@ -1,16 +1,15 @@
 /** What the rider can set in Settings, or picks during a ride and finds the same next time. */
-import { isPad } from './device';
+import { isIOS, isPad } from './device';
 import type { BodyUnit, SpeedUnit } from './units';
 
-/** 3D graphics quality: Auto starts with everything and gives up what the device is too slow for; the others stay as picked. */
-export const GRAPHICS = ['auto', 'low', 'high', 'ultra'] as const;
-export type GraphicsQuality = (typeof GRAPHICS)[number];
 /**
- * How the picture is drawn on an iPad or iPhone with everything on: with smoother edges or not, and at full size, or at 77%
- * of it and made bigger again. Auto may make it smaller still.
+ * 3D graphics quality. Low, Medium and Ultra each draw more than the one before; High is Ultra drawn smaller and made bigger
+ * again. Auto starts with what suits the device and gives up what it's too slow for; the others stay as picked.
  */
-export const PICTURES = ['sharp', 'smooth', 'sharp77', 'smooth77'] as const;
-export type Picture = (typeof PICTURES)[number];
+export const GRAPHICS = ['auto', 'low', 'medium', 'high', 'ultra'] as const;
+export type GraphicsQuality = (typeof GRAPHICS)[number];
+/** High is drawn at this share of the width and height */
+export const HIGH_SHARE = 0.77;
 /** Sky for the 3D ride scene. */
 export type SkyTheme = 'dusk' | 'day';
 /** 3D ride camera, in the order the camera button cycles through them. */
@@ -24,8 +23,8 @@ export interface Settings {
   /** share of the road gradient the trainer simulates in Sim mode, 0…1 */
   climbFeel: number;
   graphics: GraphicsQuality;
-  /** only if the rider picked one: otherwise it's what suits the device (`pictureOf`), and a backup may go to another */
-  picture?: Picture;
+  /** on an iPad or iPhone, smooth the edges in the finished picture (High and Ultra); computers always smooth them, as they draw */
+  smooth: boolean;
   sky: SkyTheme;
   /** the last camera picked in the ride view */
   camera: CameraMode;
@@ -51,6 +50,7 @@ export const DEFAULT_SETTINGS: Settings = {
   bodyUnit: 'imperial',
   climbFeel: 0.5,
   graphics: 'auto',
+  smooth: true,
   sky: 'dusk',
   camera: 'flow',
   ghost: true,
@@ -59,8 +59,16 @@ export const DEFAULT_SETTINGS: Settings = {
   simWatts: 150,
 };
 
-/** The picture the rider picked, or what suits the device: an iPad keeps up at full size, however warm it gets, and on a phone's small screen it's hard to tell. */
-export const pictureOf = ({ picture }: Settings): Picture => picture ?? (isPad() ? 'smooth' : 'smooth77');
+/** The level Auto starts with: an iPad keeps up at full size, however warm it gets, and on a phone's small screen it's hard to tell. */
+export const autoLevel = () => (isIOS() && !isPad() ? 'high' : 'ultra');
+
+/** `graphics` and `smooth` from before saved version 5, when there was no Medium, and on iPads and iPhones the size and the smoothing were one setting. */
+export function fromOldPicture<S extends { graphics?: unknown; picture?: unknown }>({ picture, ...s }: S) {
+  const picked = typeof picture === 'string' && /^(sharp|smooth)(77)?$/.test(picture) ? picture : undefined;
+  const size = !isIOS() ? 'ultra' : !picked ? autoLevel() : picked.endsWith('77') ? 'high' : 'ultra';
+  const graphics = s.graphics === 'high' ? 'medium' : s.graphics === 'ultra' || (s.graphics === 'auto' && size !== autoLevel()) ? size : s.graphics;
+  return { ...s, graphics, smooth: !picked?.startsWith('sharp') };
+}
 
 /** Saved settings with any gaps filled in. Hand-edited or imported files can hold any value: what's out of range becomes the default. */
 export function cleanSettings(saved: Partial<Settings> | undefined): Settings {
@@ -72,7 +80,7 @@ export function cleanSettings(saved: Partial<Settings> | undefined): Settings {
     ...s,
     climbFeel: Number.isFinite(feel) && feel >= 0 && feel <= 1 ? feel : d.climbFeel,
     graphics: GRAPHICS.includes(s.graphics) ? s.graphics : d.graphics,
-    picture: s.picture && PICTURES.includes(s.picture) ? s.picture : undefined,
+    smooth: s.smooth !== false,
     sky: s.sky === 'day' ? 'day' : 'dusk',
     camera: (CAMERA_MODES as readonly string[]).includes(s.camera) ? s.camera : d.camera,
     ghost: typeof s.ghost === 'boolean' ? s.ghost : d.ghost,

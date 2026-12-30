@@ -132,7 +132,7 @@ const TOGETHER = 16;
 export type Progress = (share: number, doing: string) => void;
 
 /** parts of buildings that look smaller than this are left out (pixels across, scenery.ts) */
-const LEAVE_OUT_PX = { low: 1.5, high: 1, ultra: 1 };
+const LEAVE_OUT_PX = { low: 1.5, medium: 1, ultra: 1 };
 
 /** and those smaller than this in a picture of the sun's shadows cast none there (its pixels, sunShadow.ts) */
 const SHADE_PX = 1.5;
@@ -223,7 +223,7 @@ export class World {
     // effects smooth the edges themselves; the page doing it as well would take several times its memory
     this.renderer = makeRenderer({ canvas, antialias: this.smooth && !effects, depth: !effects, powerPreference: 'high-performance', forceWebGL: opts.oldGraphics });
     const withEffects = effects;
-    this.detail = detailFor(opts.quality === 'ultra' && !withEffects ? 'high' : opts.quality);
+    this.detail = detailFor(opts.quality === 'ultra' && !withEffects ? 'medium' : opts.quality);
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, this.detail.maxRatio));
     this.renderer.shadowMap.enabled = !low;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;

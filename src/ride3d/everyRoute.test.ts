@@ -165,7 +165,7 @@ it.each<RouteId>([...ROUTE_IDS, 'world'])('draws %s, with nothing recorded that 
       expect(world.ready).toBe(true);
     }
     expect(world.scenery.astray().map((o) => o.parent)).toEqual([]);
-    for (const q of ['high', 'low'] as const) {
+    for (const q of ['medium', 'low'] as const) {
       world.setDetail(detailFor(q));
       ride(0);
     }
