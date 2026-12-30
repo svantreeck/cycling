@@ -119,6 +119,8 @@ it('has a beach of sand sloping gently to the water, level with the road', () =>
     const drop = terrain.heightAt(top.x, top.z) - terrain.heightAt(edge.x, edge.z);
     expect(drop).toBeGreaterThan(0);
     expect(drop).toBeLessThan(5);
+    // never up again on the way, which would hide the sand behind it
+    for (let out = 14; out < 60; out += 2) expect(terrain.heightAt(at(out + 2).x, at(out + 2).z), `${along} m along, ${out} m out`).toBeLessThan(terrain.heightAt(at(out).x, at(out).z));
   }
   expect(lake.isSand(side(LAKE_AT.beach + 300, 20).x, side(LAKE_AT.beach + 300, 20).z)).toBe(false);
 });

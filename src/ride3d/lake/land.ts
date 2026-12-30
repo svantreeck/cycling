@@ -373,7 +373,19 @@ export class LakeLand {
   private beachGround(x: number, z: number, h: number, road: NearRoad) {
     const land = this.shoreGround(x, z, h, road);
     const edge = this.edge(x, z);
-    return edge > 0 ? Math.max(land, Math.min(this.level + Math.min(edge * 0.3, DRY_M), road.roadY - UNDER_ROAD_M)) : land;
+    if (edge <= 0) return land;
+    const dry = Math.max(land, Math.min(this.level + Math.min(edge * 0.3, DRY_M), road.roadY - UNDER_ROAD_M));
+    const { along, out } = this.atBeach(x, z);
+    const beach = this.beachShare(along, out);
+    if (!beach) return dry;
+    // the sand slopes down all the way from the road to the water, a little steeper toward that, so that all of it is in view
+    const t = Math.min(1, edge / (edge + Math.max(0, out - SHOULDER_OUT_M)));
+    return mix(dry, this.level + (road.roadY - SHOULDER_M - this.level) * (1 - (1 - t) ** 1.5), beach);
+  }
+
+  /** how much of a beach it is: all of it in front of the hotels, and none from a little past them */
+  private beachShare(along: number, out: number) {
+    return out > 0 && out < FAR_M ? smooth((BEACH_HALF_M + 54 - Math.abs(along)) / 60) : 0;
   }
 
   private shoreGround(x: number, z: number, h: number, road: NearRoad) {
@@ -381,7 +393,7 @@ export class LakeLand {
     // level ground for the hotels, and on to the end of the water park
     const past = along > 0 ? along - PARKSIDE_TO : -along - HOTELS_HALF_M;
     if (out < 0 && out > -90) h = mix(h, road.roadY - PAVED_M, smooth((LEVEL_PAST_M + LEVEL_EASE_M - past) / LEVEL_EASE_M) * (1 - smooth((-out - 36) / 50)));
-    const beach = out > 0 && out < FAR_M ? smooth((BEACH_HALF_M + 54 - Math.abs(along)) / 60) : 0;
+    const beach = this.beachShare(along, out);
     const edge = this.edge(x, z);
     if (edge < 0) return this.level + Math.max(-DEEP_M, edge * mix(0.3, 0.08, beach));
     if (edge >= FAR_M - 1) return h;
