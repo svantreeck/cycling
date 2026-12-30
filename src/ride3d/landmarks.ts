@@ -1491,8 +1491,9 @@ export class Landmarks {
           const [out, on] = [rand(), d + rand()];
           const edge = this.verge(on, sgn * 5);
           const paved = this.o.terrain.lake?.crowdAt(edge.x, edge.z);
-          // in front of the wall, where there is one
-          const l = sgn * (paved ? paved.from + out * (paved.to - paved.from) : wallSide(this.o.terrain, d) === sgn ? 4.5 + out * 0.6 : 4.8 + out * 2.2);
+          // there's no room for them in front of the climb's wall
+          if (!paved && wallSide(this.o.terrain, on) === sgn) continue;
+          const l = sgn * (paved ? paved.from + out * (paved.to - paved.from) : 4.8 + out * 2.2);
           const v = this.verge(on, l);
           if (paved) v.y = routeAt(r, on).y - paved.down;
           const inPost = Math.abs(l) < POST_M + POST_CLEAR_M && gates.some((g) => Math.abs(g.d - on) < POST_CLEAR_M);
