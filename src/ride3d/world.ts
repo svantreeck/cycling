@@ -19,6 +19,7 @@ import { Birds } from './birds';
 import { Crowd, type Seer } from './crowd';
 import { flocksBy } from './flocks';
 import { Flurries, snowClouds } from './flurries';
+import { Forest } from './forest';
 import type { Placed } from './landmarkPlan';
 import { landsOf, Looks, whereOn, type Along } from './lands';
 import { buildHorizon, FAR_M } from './horizon';
@@ -53,7 +54,6 @@ import { gridHeightAt, LANDS, type Terrain } from './terrain';
 import { buildLand, Cover } from './ground';
 import { Place } from './place';
 import { Pulse } from './pulse';
-import { Forest } from './trees';
 import { WarmUp } from './warmUp';
 import { Wind } from './wind';
 import type { GradeSeg, GuideSeg } from './guide';
@@ -357,7 +357,8 @@ export class World {
       yield* this.getReady();
     }
     // all the woods together: a few kinds of tree, drawn once each however many roads they stand by
-    this.forest = new Forest(this.places.flatMap(({ place }) => place.trees), low, { sun: sunDir, ground: (x, z) => gridHeightAt(grid, x, z) }, low ? undefined : this.wind);
+    this.wind.live.on = !low;
+    this.forest = new Forest(this.places.flatMap(({ place }) => place.trees), low, this.wind, { sun: sunDir, ground: (x, z) => gridHeightAt(grid, x, z) });
     this.show(this.forest.group);
     for (const { place } of this.places) place.trees = [];
     yield;
@@ -412,6 +413,7 @@ export class World {
       const as = this.seer(camera);
       this.scenery.seenBy(camera, as);
       this.crowd.seenBy(as);
+      this.forest.seenBy(as);
     };
   }
 
@@ -637,10 +639,10 @@ export class World {
     this.beacons.update(dt, this.camera.position);
     const glance = this.hidden.glance(this.camera);
     const seen = glance && { glance, version: this.hidden.version };
-    this.forest.update(this.camera, this.reflections?.mirrored ? level : null, hazeM, seen);
     // how big something 1 m away has to be to cover a pixel
     const pixelOf = (tall: number) => (2 * Math.tan((this.camera.fov * Math.PI) / 360)) / tall;
     const pixel = pixelOf(this.renderer.domElement.height * this.detail.share);
+    this.forest.update(this.camera, this.reflections?.mirrored ? level : null, hazeM, seen, pixel);
     const shades = this.shadow.measure();
     this.crowd.update(pixel, { sharp: shades.sharp?.reach, mid: shades.mid?.reach, wide: shades.wide?.reach });
     this.ghostUpdate(dt, s);

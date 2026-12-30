@@ -1,0 +1,179 @@
+import * as THREE from 'three/webgpu';
+import { ENDS } from './crowns';
+import { Forest, SHADED_M } from './forest';
+import { EACH } from './greens';
+import type { Glance } from './hidden';
+import { TREE_KINDS, type TreeSpec } from './trees';
+import { Wind } from './wind';
+
+// a pen that takes any stroke
+const pen: object = new Proxy({}, { get: () => () => {}, set: () => true });
+vi.stubGlobal('document', { createElement: () => ({ getContext: () => pen }) });
+
+const N = 400;
+/** a tree every 5 m along x, of each kind in turn */
+const row = (n = N): TreeSpec[] =>
+  Array.from({ length: n }, (_, i) => ({ kind: TREE_KINDS[i % 5], x: i * 5, y: 0, z: 0, h: 10, girth: 1, rot: 0, color: new THREE.Color(i / n, 0, 0) }));
+const light = { sun: new THREE.Vector3(0.5, 0.7, 0.5).normalize(), ground: () => 0 };
+const forest = (low = false, specs = row()) => new Forest(specs, low, new Wind(), light);
+/** on a screen as sharp as an iPad's, or so many times as sharp */
+const pixel = (sharp = 1) => 1 / (1312 * sharp);
+
+type Drawn = { x: number; mesh: THREE.Mesh<THREE.InstancedBufferGeometry>; end: number };
+const meshes = (g: THREE.Object3D) => g.children as THREE.Mesh<THREE.InstancedBufferGeometry>[];
+const numbers = (mesh: THREE.Mesh) => (mesh.geometry.getAttribute('spot') as THREE.InterleavedBufferAttribute).data as THREE.InstancedInterleavedBuffer;
+/** what's drawn of a group of the forest's: where each tree is (its x), and up to where it has that shape */
+const inIt = (g: THREE.Object3D): Drawn[] =>
+  meshes(g).flatMap((mesh) => {
+    const { array } = numbers(mesh);
+    expect(mesh.visible).toBe(mesh.geometry.instanceCount > 0);
+    return Array.from({ length: mesh.geometry.instanceCount }, (_, i) => {
+      const [x, end, red] = [0, 7, 8].map((k) => array[i * EACH + k]);
+      // it kept its own color wherever it was moved to
+      expect(red).toBeCloseTo(x / 5 / N, 5);
+      return { x, mesh, end };
+    });
+  }).sort((a, b) => a.x - b.x);
+const crowns = (f: Forest) => inIt(f.group.children[0]);
+const shades = (f: Forest) => f.group.children.slice(1).map(inIt);
+const at = (all: Drawn[]) => all.map(({ x }) => x);
+
+/** a camera 3 m up at (x, z), looking along `yaw`: 0 is down the row */
+function camera(x: number, z = 0, yaw = 0) {
+  const c = new THREE.PerspectiveCamera(60, 1.6, 0.5, 6000);
+  c.position.set(x, 3, z);
+  c.lookAt(x + Math.cos(yaw), 3, z + Math.sin(yaw));
+  return c;
+}
+
+it('draws every tree in view once, in the shape for how far off it is, wherever the camera goes and turns', () => {
+  const f = forest();
+  for (const x of [0, 30, 60, 1000, 1995, 400, -5000])
+    for (const yaw of [0, Math.PI, 1.2, -1.2]) {
+      const c = camera(x, 0, yaw);
+      f.update(c, null);
+      const all = crowns(f);
+      expect(new Set(at(all)).size).toBe(all.length);
+      const view = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse));
+      for (const { x: tx } of row()) if ([0, 5, 10].some((y) => view.containsPoint(new THREE.Vector3(tx, y, 0)))) expect(at(all)).toContain(tx);
+      for (const t of all) expect(t.end).toBe(Math.min(1e9, ENDS.find((end) => Math.abs(t.x - x) < end)!));
+    }
+});
+
+it('keeps up with a camera that goes past them: none is in the shape for another distance by more than a few meters', () => {
+  const f = forest();
+  for (let x = -40; x < 700; x += 0.7) {
+    f.update(camera(x), null);
+    for (const { x: tx, end } of crowns(f)) {
+      const m = Math.abs(tx - x);
+      expect(m - end).toBeLessThan(end > ENDS[0] ? 4 : 0.01);
+    }
+  }
+});
+
+it('draws none of the trees behind the camera, but for those close by', () => {
+  const f = forest();
+  f.update(camera(1000), null);
+  expect(at(crowns(f))[0]).toBeGreaterThan(900);
+  // and finds them again on turning round, without the camera moving
+  f.update(camera(1000, 0, Math.PI), null);
+  expect(at(crowns(f))[0]).toBe(0);
+  expect(at(crowns(f)).at(-1)).toBeLessThan(1100);
+});
+
+it('gives them more detail the sharper the picture is, without waiting for the camera to move', () => {
+  const f = forest();
+  const near = () => crowns(f).filter(({ end }) => end === ENDS[0]).length;
+  const c = camera(1000);
+  const counts = [0.5, 1, 1.3].map((sharp) => (f.update(c, null, Infinity, undefined, pixel(sharp)), near()));
+  expect(counts[1]).toBeGreaterThan(counts[0]);
+  expect(counts[2]).toBeGreaterThan(counts[1]);
+});
+
+it('has simple shapes cast the shadows, for the sun only, of the trees nearby, in view or not', () => {
+  const f = forest();
+  f.update(camera(1000), null);
+  const [near, far] = shades(f).map(at);
+  expect(new Set([...near, ...far]).size).toBe(near.length + far.length);
+  // some of those behind you cast one into view
+  expect(Math.min(...near)).toBeLessThan(1000);
+  expect(Math.max(...near)).toBeLessThanOrEqual(Math.min(...far));
+  expect(Math.max(...far)).toBeLessThan(1000 + SHADED_M + 60);
+  for (let x = 1000; x < 1000 + SHADED_M - 5; x += 5) expect([...near, ...far]).toContain(x);
+  const [all, ...some] = f.group.children;
+  expect(meshes(all).some((m) => m.castShadow)).toBe(false);
+  expect(some.flatMap(meshes).every((m) => m.castShadow && !m.receiveShadow)).toBe(true);
+  const seen = (as: Parameters<Forest['seenBy']>[0]) => (f.seenBy(as), f.group.children.map((g) => g.visible));
+  expect(seen('view')).toEqual([true, false, false]);
+  expect(seen('mirror')).toEqual([true, false, false]);
+  expect(seen('sharp')).toEqual([false, true, false]);
+  expect(seen('mid')).toEqual([false, true, false]);
+  expect(seen('wide')).toEqual([false, true, true]);
+});
+
+it('leaves out trees behind a hill, but not their shadows; once in sight they stay a while', () => {
+  const f = forest();
+  const look = (yes: boolean, version: number) => ({ glance: { hidesFar: () => yes } as unknown as Glance, version });
+  const c = camera(0);
+  const far = () => crowns(f).filter(({ x }) => x > 150).length;
+  f.update(c, null);
+  const before = far();
+  const shaded = shades(f).flat().length;
+  expect(before).toBeGreaterThan(300);
+  f.update(c, null, Infinity, look(true, 1));
+  expect(far()).toBe(0);
+  expect(shades(f).flat().length).toBe(shaded);
+  // shown at once, and not hidden again by every other look
+  f.update(c, null, Infinity, look(false, 2));
+  expect(far()).toBe(before);
+  for (let v = 3; v < 15; v++) f.update(c, null, Infinity, look(v % 2 === 1, v));
+  expect(far()).toBe(before);
+  f.update(c, null, Infinity, look(true, 40));
+  expect(far()).toBe(0);
+});
+
+it('tells the graphics card of many changed trees in few pieces, with all of them in there', () => {
+  const f = forest();
+  f.update(camera(0), null);
+  const all = f.group.children.flatMap(meshes);
+  const before = all.map((m) => (numbers(m).clearUpdateRanges(), { all: numbers(m), was: numbers(m).array.slice() }));
+  f.update(camera(300), null);
+  let pieces = 0;
+  all.forEach((m, i) => {
+    const now = numbers(m);
+    // it has got more room, and is sent as a whole
+    if (now !== before[i].all) return;
+    pieces += now.updateRanges.length;
+    for (let k = 0; k < m.geometry.instanceCount * EACH; k++) if (now.array[k] !== before[i].was[k]) expect(now.updateRanges.some((r) => k >= r.start && k < r.start + r.count)).toBe(true);
+  });
+  expect(pieces).toBeGreaterThan(0);
+  expect(pieces).toBeLessThanOrEqual(all.length * 2);
+});
+
+it('finds trees that come out of the haze as the camera goes on, or as the haze lifts', () => {
+  const f = forest();
+  const last = () => at(crowns(f)).at(-1)!;
+  for (let x = 0; x <= 500; x += 7) {
+    f.update(camera(x), null, 600);
+    expect(last()).toBeGreaterThan(x + 540);
+    expect(last()).toBeLessThan(x + 700);
+  }
+  for (let haze = 600; haze <= 1200; haze += 40) {
+    f.update(camera(500), null, haze);
+    expect(last()).toBeGreaterThan(500 + haze - 60);
+  }
+});
+
+it('makes do with fewer triangles and no shadows on low graphics, also when they drop to it', () => {
+  const tris = (f: Forest) => crowns(f).reduce((n, { mesh }) => n + mesh.geometry.index!.count / 3, 0);
+  const [f, low] = [forest(), forest(true)];
+  const c = camera(1000);
+  for (const x of [f, low]) x.update(c, null, Infinity, undefined, pixel());
+  const before = tris(f);
+  expect(tris(low)).toBeLessThan(before * 0.7);
+  f.setLow();
+  f.update(c, null, Infinity, undefined, pixel());
+  expect(tris(f)).toBe(tris(low));
+  expect(at(crowns(f))).toEqual(at(crowns(low)));
+  expect(shades(f).flat().length + shades(low).flat().length).toBe(0);
+});

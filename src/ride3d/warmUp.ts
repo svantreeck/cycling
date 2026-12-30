@@ -12,10 +12,17 @@ let many: { at: THREE.InstancedBufferAttribute; color: THREE.InstancedBufferAttr
 
 /** A shape with the same kinds of numbers as `g`, all 0. The real ones may be forgotten once the graphics card has them (slim.ts), so they aren't touched. */
 function nothingLike(g: THREE.BufferGeometry) {
-  const out = new THREE.BufferGeometry();
+  const some = (g as THREE.InstancedBufferGeometry).isInstancedBufferGeometry;
+  const out = some ? Object.assign(new THREE.InstancedBufferGeometry(), { instanceCount: 1 }) : new THREE.BufferGeometry();
+  const each = new Map<THREE.InterleavedBuffer, THREE.InterleavedBuffer>();
   for (const [name, a] of Object.entries(g.attributes)) {
     const Kind = a.array.constructor as new (n: number) => THREE.TypedArray;
-    out.setAttribute(name, new THREE.BufferAttribute(new Kind(3 * a.itemSize), a.itemSize, a.normalized));
+    if (a instanceof THREE.InterleavedBufferAttribute) {
+      const { data } = a;
+      const own = each.get(data) ?? new (data instanceof THREE.InstancedInterleavedBuffer ? THREE.InstancedInterleavedBuffer : THREE.InterleavedBuffer)(new Kind(3 * data.stride), data.stride);
+      each.set(data, own);
+      out.setAttribute(name, new THREE.InterleavedBufferAttribute(own, a.itemSize, a.offset, a.normalized));
+    } else out.setAttribute(name, new THREE.BufferAttribute(new Kind(3 * a.itemSize), a.itemSize, a.normalized));
   }
   return out;
 }

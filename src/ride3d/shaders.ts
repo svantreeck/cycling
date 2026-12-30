@@ -24,6 +24,10 @@ export interface Change {
   faces?: (way: Val) => Val;
   /** where each point of the shape goes; a node made once for all the materials that share it, as each makes a shader */
   placed?: Val;
+  /** where in the world it's looked up whether a pixel is in the shade, if not where it is: made once, as `placed` */
+  shaded?: Val;
+  /** how much of the sun gets to a pixel, for how much of it its shadows let by, 0…1 */
+  sunlit?: (letBy: Val) => Val;
   /** the light that leaves it, before any fog */
   outgoing?: (light: Val) => Val;
   /** what gets written, at the very end */
@@ -50,7 +54,10 @@ export function extend<M extends THREE.Material>(mat: M, key: string, change: Ch
   mat.customProgramCacheKey = () => (live.on ? `${key} ${base.call(mat)}` : base.call(mat));
   const own = mat as Changed;
   own.changes = [...(own.changes ?? []), { ...change, live }];
-  if (change.placed) (mat as unknown as { positionNode: Val }).positionNode = change.placed;
+  const nodes = mat as unknown as { positionNode: Val; receivedShadowPositionNode: Val; receivedShadowNode: (letBy: Val) => Val };
+  if (change.placed) nodes.positionNode = change.placed;
+  if (change.shaded) nodes.receivedShadowPositionNode = change.shaded;
+  if (change.sunlit) nodes.receivedShadowNode = change.sunlit;
   return mat;
 }
 

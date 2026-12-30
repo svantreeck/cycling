@@ -17,8 +17,8 @@ import { compilerOff } from '../compiler';
 import { DEFAULT_SETTINGS, pictureOf } from '../settings';
 import type { Seer } from './crowd';
 import { FAR_M } from './far';
+import type { Forest } from './forest';
 import { rideTest, type Row } from './rideTest';
-import type { Forest } from './trees';
 import { World } from './world';
 
 const RIDE = new URLSearchParams(location.search).has('ride');
@@ -189,7 +189,7 @@ async function run() {
   /** Draw the trees that can't be seen as well. */
   const allTrees = () => {
     const { update } = w.forest;
-    w.forest.update = (camera, level, hazeM) => update.call(w.forest, camera, level, hazeM);
+    w.forest.update = (camera, level, hazeM, _hidden, pixel) => update.call(w.forest, camera, level, hazeM, undefined, pixel);
     return () => void delete (w.forest as Partial<Forest>).update;
   };
   /** As many things to draw as ever, but a single triangle of each. */

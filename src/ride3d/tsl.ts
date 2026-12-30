@@ -10,7 +10,7 @@ import * as TSL from 'three/tsl';
 export type Val = any;
 
 export const {
-  abs, acos, array, asin, attribute, Break, bool, cameraPosition, ceil, cameraProjectionMatrix, cameraViewMatrix, cameraWorldMatrix, clamp, cos, cross, degrees, dFdx, dFdy, diffuseColor, Discard, distance, dot, exp, float, floor, Fn, fog, fract, getViewPosition,
+  abs, acos, array, asin, attribute, Break, bool, cameraPosition, ceil, cameraProjectionMatrix, cameraViewMatrix, cameraWorldMatrix, clamp, cos, cross, degrees, dFdx, dFdy, diffuseColor, Discard, distance, dot, exp, float, floor, Fn, fog, fract, frontFacing, getViewPosition,
   fwidth, If, int, inverseSqrt, ivec2, length, log2, Loop, mat3, materialReference, max, min, mix, mod, normalize, normalViewGeometry, normalWorld, outputStruct, perspectiveDepthToViewZ, positionGeometry, positionLocal, positionView, positionWorld, pow, property, reflect,
   referenceAttribute, renderGroup, screenCoordinate, screenSize, screenUV, select, sign, sin, smoothstep, sRGBTransferEOTF, sRGBTransferOETF, sqrt, step, texture, texture3D, textureSize, uniform, uniformArray, uv, varying, varyingProperty, vec2, vec3, vec4,
 } = TSL as unknown as Record<string, Val>;

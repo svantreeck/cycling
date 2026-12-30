@@ -468,7 +468,7 @@ const DRAW: Record<Covering, (g: Pen, rand: () => number) => void> = {
   },
 };
 /** How much lighter to make a color, as the pictures darken it. Trees need it exact: those far off are drawn without a picture. */
-const LIFT: Partial<Record<Covering, number>> = { plaster: 1.04, brick: 1.22, planks: 1.25, flags: 1.12, snow: 1.05, needles: 1.64, rock: 1.58, leaves: 1.43, bark: 1.67, timber: 1.94 };
+export const LIFT: Partial<Record<Covering, number>> = { plaster: 1.04, brick: 1.22, planks: 1.25, flags: 1.12, snow: 1.05, needles: 1.64, rock: 1.58, leaves: 1.43, bark: 1.67, timber: 1.94 };
 export const lit = ({ of, color }: Facing) => new THREE.Color(color).multiplyScalar(LIFT[of] ?? 1.28);
 
 const pictures = new Map<Covering, THREE.Texture>();
@@ -483,18 +483,44 @@ function picture(of: Covering) {
     g.scale(sharp, sharp);
     let s = 4711;
     DRAW[of](g, () => (s = (s * 16807) % 2147483647) / 2147483647);
-    t = new THREE.CanvasTexture(c);
-    t.colorSpace = THREE.SRGBColorSpace;
-    t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    // seen at a slant from the road
-    t.anisotropy = 4;
-    pictures.set(of, t);
+    pictures.set(of, (t = repeating(c)));
   }
   return t;
 }
+function repeating(c: HTMLCanvasElement) {
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  // seen at a slant from the road
+  t.anisotropy = 4;
+  return t;
+}
+
+let foliage: THREE.Texture | undefined;
+/** Leaves, needles and bark as one picture, in its red, green and blue: a tree has more than one of them on it (greens.ts), and they're gray but for a hint. */
+export function foliagePicture() {
+  if (foliage) return foliage;
+  const side = PX * 2;
+  const page = () => {
+    const c = document.createElement('canvas');
+    c.width = c.height = side;
+    return { c, g: c.getContext('2d')! };
+  };
+  const { c, g } = page();
+  g.globalCompositeOperation = 'lighter';
+  for (const [of, only] of [['leaves', '#f00'], ['needles', '#0f0'], ['bark', '#00f']] as const) {
+    const one = page();
+    one.g.drawImage(picture(of).image as HTMLCanvasElement, 0, 0, side, side);
+    one.g.globalCompositeOperation = 'multiply';
+    one.g.fillStyle = only;
+    one.g.fillRect(0, 0, side, side);
+    g.drawImage(one.c, 0, 0);
+  }
+  return (foliage = repeating(c));
+}
 
 /** how far off leaves begin to blend into the plain color of the tree, and where they're gone (m): small and thick as they are, they'd turn to speckles */
-const LEAVES_FADE_M = [10, 100];
+export const LEAVES_FADE_M = [10, 100];
 /** a material with a covering's picture on it */
 function pictured(of: Covering, how: THREE.MeshLambertMaterialParameters) {
   const mat = new THREE.MeshLambertMaterial({ map: picture(of), flatShading: true, ...how });

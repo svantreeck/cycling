@@ -3,6 +3,7 @@ import { asphalt, wornPaint } from './asphalt';
 import { clad } from './coverings';
 import { lively, small, tagSmall } from './effects';
 import { FoamMap } from './foam';
+import { Greens } from './greens';
 import { Haze } from './haze';
 import { LOOK } from './looks';
 import { Reflections } from './reflections';
@@ -58,13 +59,22 @@ it("has the riders' shadows dim the sun, but not on the riders themselves", asyn
   expect(await lit([rider], true)).toBe(plain);
 });
 
-it('bends trees and grass in the wind, each copy where it stands', async () => {
-  const wind = new Wind();
-  for (const mat of [wind.tree(new THREE.MeshLambertMaterial()), wind.grass(new THREE.MeshLambertMaterial())]) {
-    const { vertex } = await written(mat, { many: true });
-    expect(vertex).toMatch(/-0\.94\b[^]*positionLocal/);
-  }
+it('bends grass in the wind, each copy where it stands', async () => {
+  const { vertex } = await written(new Wind().grass(new THREE.MeshLambertMaterial()), { many: true });
+  expect(vertex).toMatch(/-0\.94\b[^]*positionLocal/);
   expect((await written(new THREE.MeshLambertMaterial(), { many: true })).vertex).not.toMatch(/-0\.94\b/);
+});
+
+it('draws all of a tree in one go: bent in the wind, with a picture on it only up close', async () => {
+  const pen = new Proxy({}, { get: () => () => {}, set: () => true });
+  vi.stubGlobal('document', { createElement: () => ({ getContext: () => pen }) });
+  const { near, far } = new Greens(new Wind(), new THREE.Vector3(0, 1, 0));
+  const says = { position: 3, off: 4, facing: 4, axis: 4, shade: 4, spot: 4, turn: 4, tint: 4 };
+  const [a, b] = [await written(near, { says }), await written(far, { says })];
+  vi.unstubAllGlobals();
+  for (const { vertex } of [a, b]) expect(vertex).toMatch(/-0\.94\b/);
+  expect(pictures(a.fragment)).toBe(1);
+  expect(pictures(b.fragment)).toBe(0);
 });
 
 it('blends leaves into the tree far off, but not needles', async () => {

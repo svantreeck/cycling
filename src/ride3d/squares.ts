@@ -39,30 +39,38 @@ export function shadowEnd(ball: THREE.Sphere, sun: THREE.Vector3, ground: (x: nu
 export class View {
   private frustum = new THREE.Frustum();
   private m = new THREE.Matrix4();
-  private ball = new THREE.Sphere();
+  /** its six sides, four numbers each: written out, as it's asked of every wood there is, for every frame */
+  private sides = new Float64Array(24);
   private level: number | null = null;
 
   /** `level` is the height of water that shows reflections, if any */
   look(camera: THREE.PerspectiveCamera, level: number | null) {
     camera.updateMatrixWorld();
     this.frustum.setFromProjectionMatrix(this.m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    this.frustum.planes.forEach(({ normal: { x, y, z }, constant }, i) => this.sides.set([x, y, z, constant], i * 4));
     this.level = level;
   }
 
-  /** Is any of what's inside `ball` in the picture? Or of its shadow, all the way to `shadow` (shadowEnd), if it casts one. */
-  sees(ball: THREE.Sphere, shadow: THREE.Vector3 | null) {
-    const { center, radius } = ball;
-    // written out: it's asked of every wood there is, for every frame
-    let seen = true;
-    for (const p of this.frustum.planes) if (p.distanceToPoint(center) < -radius && !(shadow && p.distanceToPoint(shadow) >= -radius)) {
-      seen = false;
-      break;
-    }
-    if (seen) return true;
-    if (this.level === null) return false;
+  /** Is any of a ball there in the picture, or in the water? */
+  holds(x: number, y: number, z: number, r: number) {
     // what water shows of a thing is where the thing would be upside down below it
-    const b = this.ball.copy(ball);
-    b.center.y = 2 * this.level - center.y;
-    return this.frustum.intersectsSphere(b);
+    return this.within(x, y, z, r) || (this.level !== null && this.within(x, 2 * this.level - y, z, r));
+  }
+  private within(x: number, y: number, z: number, r: number) {
+    const { sides: s } = this;
+    for (let i = 0; i < 24; i += 4) if (s[i] * x + s[i + 1] * y + s[i + 2] * z + s[i + 3] < -r) return false;
+    return true;
+  }
+
+  /** Is any of what's inside `ball` in the picture or in the water? Or, in the picture, of its shadow, all the way to `shadow` (shadowEnd), if it casts one. */
+  sees({ center: { x, y, z }, radius: r }: THREE.Sphere, shadow?: THREE.Vector3 | null) {
+    if (this.holds(x, y, z, r)) return true;
+    if (!shadow) return false;
+    const { sides: s } = this;
+    for (let i = 0; i < 24; i += 4) {
+      const [a, b, c, d] = [s[i], s[i + 1], s[i + 2], s[i + 3]];
+      if (a * x + b * y + c * z + d < -r && a * shadow.x + b * shadow.y + c * shadow.z + d < -r) return false;
+    }
+    return true;
   }
 }

@@ -8,6 +8,7 @@ import { lapPos, routeAt, segmentsOf, type Route, type LandId } from '../game/ro
 import { SEGMENT_KINDS } from '../game/segments';
 import type { Beacon } from './beacons';
 import { WOODS_AT } from './ember/land';
+import { asNumber } from './greens';
 import { BAMBOO_AT } from './jade/land';
 import { lowSpots } from './airfield/circuit';
 import { AirfieldScene } from './airfield/scene';
@@ -50,7 +51,7 @@ import { stretches } from './stretches';
 import type { Slope } from './slopes';
 import { teeOn, type Tee } from './tee';
 import { DIP_FULL_M, gridHeightAt, VERGE_TUCK_M, VERGE_UP_M, type Terrain, type TerrainGrid } from './terrain';
-import { BAMBOO, canopy, inGroves, isEvergreen, JADE_WOODS, pickWood, Thicket, topOf, WOODS, type TreeSpec, type Wood } from './trees';
+import { BAMBOO, canopy, inGroves, isEvergreen, JADE_WOODS, pickWood, STEMS, Thicket, topOf, WOODS, type TreeSpec, type Wood } from './trees';
 import type { Wind } from './wind';
 
 /** what lies beside the road is a fisherman's this near Silvermere's town, and a walker's this far above its lake (m) */
@@ -987,7 +988,7 @@ export class Place {
     const woods = WOODS[r.land];
     const woodsAt = (d: number) => (tr.jade ? JADE_WOODS[tr.jade.part(d)] : woods);
     const evergreens = woods.filter((w) => isEvergreen(w.kind));
-    const snow = new THREE.Color(SNOW);
+    const stems = STEMS.map((c) => asNumber(new THREE.Color(c)));
     const trees: TreeSpec[] = [];
     const thicket = new Thicket();
     const landmarks = this.kept;
@@ -1034,9 +1035,8 @@ export class Place {
       if (!tr.clearOfRoad(x, z, ROAD_HALF + 1 + w)) return;
       if (blocked(this.standing.at(x, z), x, z, w + 2) || this.inCrowd(d, l - Math.sign(l) * w)) return;
       const color = new THREE.Color(wood.colors[Math.floor(luck() ** 1.4 * wood.colors.length)]);
-      color.lerp(snow, snowiness(up) * 0.7);
       thicket.add(x, z, w, top);
-      trees.push({ kind: wood.kind, x, y, z, h, girth, rot: luck() * Math.PI * 2, color });
+      trees.push({ kind: wood.kind, x, y, z, h, girth, rot: luck() * Math.PI * 2, color, snow: snowiness(up) * 0.8, second: stems[trees.length % stems.length] });
     };
     if (tr.ember) {
       const n = N * 0.36;
@@ -1112,7 +1112,7 @@ export class Place {
     const q = new THREE.Quaternion();
     const R = Math.ceil(520 * this.share);
     const rocks = scatteredStones(R, this.o.low);
-    const [stone, c] = [new THREE.Color('#8d877c'), new THREE.Color()];
+    const [stone, snow, c] = [new THREE.Color('#8d877c'), new THREE.Color(SNOW), new THREE.Color()];
     /** where those lie that have snow on them */
     const snowed: THREE.Matrix4[] = [];
     let nr = 0;
