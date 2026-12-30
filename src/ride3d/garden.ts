@@ -221,6 +221,7 @@ const vine = draw((g, level, next) => {
     masses: TRAINED,
     seed: 41,
     tufts: 110,
+    coarse: true,
     twigs: 40,
     wood: (to, l) => {
       for (const z of [-0.27, 0.27]) bough(to, { from: [0, -0.04, z], to: [0.02, 0.66, z + 0.05], thick: [0.03, 0.018], bent: 0.02 }, l === 0 || l === 1 ? 4 : 2, l === 0 || l === 1 || l === 2 ? 2 : 1);
@@ -271,7 +272,7 @@ const reeds = draw((g, level, next) => {
 
 export const TREES: Habit = { steps: [0, 1, 2, 3, 4, 6], ends: [3.6, 7.8, 15.6, 27, 95, 800], byHeight: true, shaded: 2 };
 /** small things are never seen from so near that they'd need the first of the shapes */
-export const SMALL: Habit = { steps: [1, 2, 3, 4, 6], ends: [7.8, 15.6, 27, 95, 800], byHeight: true, shaded: 3 };
+export const SMALL: Habit = { steps: [1, 2, 3, 4, 6], ends: [7.8, 19, 42, 110, 800], byHeight: true, shaded: 3 };
 
 const fruit = (masses: Mass[], trunk: Trunk, more: Partial<Leafy>): Look =>
   leafy({ masses, seed: 13, tufts: 170, twigs: 110, wood: stem(trunk, masses), last: { 6: [[mass(0, 0.8, 0, 0.24, 0.15), mass(0.2, 0.62, 0.08, 0.22, 0.17), mass(-0.19, 0.62, -0.09, 0.22, 0.17)], 1.5] }, shade: 1.6, ...more });
@@ -305,13 +306,13 @@ export const PLANTED = {
   roseHedge: { as: SMALL, looks: [leafy({ ...HEDGE, blooms: { n: 44, size: 0.44, petals: 2 } })] },
   /** its young leaves are its second color */
   tea: { as: SMALL, looks: [leafy({ masses: TEA, seed: 37, tufts: 300, size: 0.86, loose: { wander: 0.5, deep: 0.25 }, mixed: 0.3, clipped: true, last: {}, shade: 1 })] },
-  bush: { as: SMALL, looks: [leafy({ masses: MOUND, seed: 27, tufts: 110, twigs: 34, blooms: { n: 36, size: 0.42, petals: 2, far: [[mass(0, 0.9, 0, 0.12, 0.06)], 1] }, last: { 6: [[mass(0, 0.46, 0, 0.5, 0.42)], 1.4] }, shade: 1.4 })] },
+  bush: { as: SMALL, looks: [leafy({ masses: MOUND, seed: 27, tufts: 110, coarse: true, twigs: 34, blooms: { n: 36, size: 0.42, petals: 2, far: [[mass(0, 0.9, 0, 0.12, 0.06)], 1] }, last: { 6: [[mass(0, 0.46, 0, 0.5, 0.42)], 1.4] }, shade: 1.4 })] },
   /** big round heads of flowers all over it */
-  hydrangea: { as: SMALL, looks: [leafy({ masses: LOW_MOUND, seed: 29, tufts: 110, blooms: { n: 70, size: 0.7, far: [[mass(0.2, 0.8, 0.1, 0.2, 0.12), mass(-0.24, 0.72, -0.1, 0.18, 0.12)], 1] }, last: { 6: [[mass(0, 0.45, 0, 0.58, 0.4)], 1.4] }, shade: 1.4 })] },
+  hydrangea: { as: SMALL, looks: [leafy({ masses: LOW_MOUND, seed: 29, tufts: 110, coarse: true, blooms: { n: 70, size: 0.7, far: [[mass(0.2, 0.8, 0.1, 0.2, 0.12), mass(-0.24, 0.72, -0.1, 0.18, 0.12)], 1] }, last: { 6: [[mass(0, 0.45, 0, 0.58, 0.4)], 1.4] }, shade: 1.4 })] },
   ball: { as: SMALL, looks: [leafy({ masses: [mass(0, 0.5, 0, 0.47, 0.47)], seed: 33, tufts: 110, loose: { wander: 0.4, deep: 0.25 }, clipped: true, last: {}, shade: 1 })] },
   cone: { as: SMALL, looks: [leafy({ masses: [mass(0, 0.5, 0, 0.29, 0.49, 0.29, { box: 2.4, slim: 0.84 })], seed: 35, tufts: 130, loose: { wander: 0.4, deep: 0.25 }, clipped: true, last: {}, shade: 1 })] },
   vine: { as: SMALL, looks: [vine] },
-  ivy: { as: SMALL, looks: [leafy({ masses: ON_WALL, seed: 43, tufts: 150, twigs: 40, loose: { deep: 0.2 }, last: { 6: [[mass(0, 0.25, 0, 0.42, 0.26, 0.1), mass(-0.02, 0.62, 0, 0.26, 0.28, 0.08)], 1.2] }, shade: 1.2 })] },
+  ivy: { as: SMALL, looks: [leafy({ masses: ON_WALL, seed: 43, tufts: 150, coarse: true, twigs: 40, loose: { deep: 0.2 }, last: { 6: [[mass(0, 0.25, 0, 0.42, 0.26, 0.1), mass(-0.02, 0.62, 0, 0.26, 0.28, 0.08)], 1.2] }, shade: 1.2 })] },
   reeds: { as: SMALL, looks: [reeds] },
 } satisfies Record<string, { as: Habit; looks: Look[] }>;
 export type Planted = keyof typeof PLANTED;

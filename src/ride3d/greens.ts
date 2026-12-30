@@ -4,7 +4,7 @@
  * tree is drawn in one go.
  */
 import * as THREE from 'three/webgpu';
-import { foliagePicture, LEAVES_FADE_M, LIFT } from './coverings';
+import { foliagePicture, LIFT } from './coverings';
 import { MOST, SOFT } from './inShade';
 import { Goes, Of, PICTURES, REACH, ROLLS, SINK, STIFF } from './leafage';
 import { extend, type Change } from './shaders';
@@ -23,6 +23,11 @@ const LEAVES_A_M = 0.76;
 const LEAVES_GROW = 0.4;
 /** flowers have it on them too, so many times as small: petals */
 const PETALS = 1.9;
+/** Its leaves are always about as large on your screen (coverings.ts). They stand out more the further off a plant is, or it would look as if it were made of a few big lumps: from here to there (m), and by so much. */
+const BOLDER_M = [30, 110] as const;
+const BOLDER = 1.7;
+/** And up to where you see them, and from where on you don't (m): there it's all haze. */
+const SEEN_M = [140, 320] as const;
 /** a plant turns into its next shape between these shares of the way to where that takes over */
 export const TURNS = [0.6, 0.955] as const;
 
@@ -133,17 +138,15 @@ export class Greens {
 
   private color(pictured: boolean) {
     const light: Val = float(1).toVar();
-    const fine: Val = float(0.5).toVar();
-    let blurred: Val = float(1);
     if (pictured) {
       const all = texture(foliagePicture(), on.xy).toVar();
       const pic = select(on.z.lessThan(0.5), all.r.mul(LIFT.leaves), select(on.z.lessThan(1.5), all.g.mul(LIFT.needles), select(on.z.lessThan(2.5), all.b.mul(LIFT.bark), 1))).toVar();
-      blurred = smoothstep(LEAVES_FADE_M[0], LEAVES_FADE_M[1], length(positionView).div(this.sharp)).toVar();
-      light.assign(mix(pic, 1, blurred));
-      fine.assign(mix(pic.mul(0.5), 0.5, blurred));
+      const far = length(positionView).div(this.sharp).toVar();
+      const bold = mix(1, BOLDER, smoothstep(...BOLDER_M, far)).mul(smoothstep(...SEEN_M, far).oneMinus());
+      light.assign(pic.sub(1).mul(bold).add(1));
     }
     const c = own.rgb.mul(light).mul(select(frontFacing, 1, UNDER));
-    const lies = clamp(smoothstep(0.42, 0.56, own.w.add(fine.sub(0.5).mul(0.35))), 0, 1).mul(step(0.01, own.w)).mul(select(frontFacing, 1, 0));
+    const lies = clamp(smoothstep(0.42, 0.56, own.w.add(light.sub(1).mul(0.175))), 0, 1).mul(step(0.01, own.w)).mul(select(frontFacing, 1, 0));
     diffuseColor.rgb.assign(mix(c, paint(SNOW), lies));
   }
 }

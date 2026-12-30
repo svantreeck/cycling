@@ -9,8 +9,8 @@ import { apart, BARK, blades, blots, bough, clamp01, hearts, Leafage, noise, Of,
 export type Level = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
 /** and two are only there for their shadows: thin, facing the sun */
 export type Shade = 'shade' | 'far shade';
-/** up to here they have their pictures on them: beyond, those would be a blur */
-export const PICTURED = 3;
+/** up to here they have their pictures on them (greens.ts `SEEN_M`) */
+export const PICTURED = 4;
 
 /** Which of the shapes a kind of plant is drawn in, and from where to where. */
 export interface Habit {
@@ -44,6 +44,8 @@ export interface Leafy {
   size?: number;
   /** how much taller than wide */
   tall?: number;
+  /** are they large for how tall it is? */
+  coarse?: boolean;
   loose?: Pick<Tufts, 'wander' | 'deep' | 'hang'>;
   /** twigs that stick out, and whether they hang */
   twigs?: number;
@@ -72,22 +74,22 @@ export interface Blooms {
 type Wooden = 0 | 1 | 2 | 3 | 4 | 5 | Shade;
 export type Wood = (g: Leafage, level: Wooden) => void;
 
-/** the share of the tufts there is in each of the first shapes, and how many corners their leaves have */
-const SHARE = [1, 1, 0.5, 0.27, 0.12];
-const POINTS = [4, 2, 2, 1, 1];
+/** the share of the tufts there is in each of the first shapes, and how many corners their leaves have: from further off, many small plain ones look finer than a few with leaves to them */
+const FINE = { share: [1, 1, 1, 0.5, 0.15], points: [4, 2, 1, 1, 1] };
+/** the same for a plant whose tufts are large for how tall it is */
+const COARSE = { share: [1, 1, 0.7, 0.4, 0.15], points: [4, 2, 2, 1, 1] };
 /** how big it is inside, from where to where: out of sight behind the tufts */
 const HEARTS: [number, number][] = [[0.7, 0.7], [0.76, 0.68], [0.68, 0.42]];
 const TWIGS = [1, 0.5, 0, 0, 0];
-/** and of its flowers, whose petals fall together sooner */
-const BLOOMS = [1, 1, 0.6, 0.36, 0.2];
-const PETALS = [4, 4, 2, 1, 1];
-const CORNERS = [10, 9, 7, 5, 4];
+/** the petals of its flowers fall together sooner; of those there's the same share as of its tufts */
+const PETALS = [4, 4, 1, 1, 1];
+const CORNERS = [10, 9, 6, 5, 4];
 /** how light the last shapes are, to be as light as those before */
 const PALE = { 5: 0.83, 6: 0.82, 7: 0.76 };
 /** the same for what's clipped, whose even shape is all there is from the last but one on, and how big that is */
 const CLIPPED = [[0.86, 0.86, 0.5], [0.86, 0.86, 0.5], [0.86, 0.86, 0.5], [0.86, 0.94, 0.62], [0.94, 0.94, 0.8], [1.02, 1.02, 0.9], [1.02, 1.02, 0.9], [1.02, 1.02, 0.9]] as const;
 
-export function leaves(g: Leafage, level: Level | Shade, next: Level, { masses, seed, of = Of.Leaves, tufts, size = 0.8, tall, loose, twigs = 0, weeps, blooms, mixed = 0, wood, last, shade, clipped }: Leafy) {
+export function leaves(g: Leafage, level: Level | Shade, next: Level, { masses, seed, of = Of.Leaves, tufts, size = 0.8, tall, coarse, loose, twigs = 0, weeps, blooms, mixed = 0, wood, last, shade, clipped }: Leafy) {
   const n = (share: number, all: number) => Math.round(share * all);
   if (level === 'shade' || level === 'far shade') {
     if (clipped) hearts(g, masses, 0, 1);
@@ -97,14 +99,15 @@ export function leaves(g: Leafage, level: Level | Shade, next: Level, { masses, 
   if (level < 5) {
     // the last ones aren't made of tufts
     const then = Math.min(4, next);
-    tufted(g, masses, seed, { ...loose, of: tufts, n: n(SHARE[level], tufts), next: n(SHARE[then], tufts), size, tone: level < 3 || clipped ? 1 : 0.9, make: (to, t) => rosette(to, { ...t, tall, of: noise(t.seed + 8) < mixed ? Of.Second : of }, POINTS[level], POINTS[then]) });
+    const { share, points } = coarse ? COARSE : FINE;
+    tufted(g, masses, seed, { ...loose, of: tufts, n: n(share[level], tufts), next: n(share[then], tufts), size, tone: level < 3 || clipped ? 1 : 0.9, make: (to, t) => rosette(to, { ...t, tall, of: noise(t.seed + 8) < mixed ? Of.Second : of }, points[level], points[then]) });
     if (TWIGS[level] * twigs) tufted(g, masses, seed + 70, { of: twigs, n: n(TWIGS[level], twigs), next: n(TWIGS[then], twigs), size: 0.5, deep: -0.9, tone: 1.05, hang: weeps, make: (to, t) => spray(to, { ...t, of }, 3) });
     if (blooms) {
       const { petals } = blooms;
       const [here, there] = [level, then].map((l) => Math.min(petals ?? 1, PETALS[l]));
       const leaf = size * reachOf(masses, tufts, seed);
       const each = blooms.size * size * Math.sqrt(blooms.n / tufts);
-      tufted(g, masses, seed + 140, { of: blooms.n, n: n(BLOOMS[level], blooms.n), next: n(BLOOMS[then], blooms.n), size: each, wander: 0.2, deep: 0.4 / blooms.size, out: leaf * 0.38, make: (to, t) => (petals ? rosette(to, { ...t, of: Of.Second }, here, there) : round(to, { ...t, of: Of.Second }, CORNERS[level])) });
+      tufted(g, masses, seed + 140, { of: blooms.n, n: n(share[level], blooms.n), next: n(share[then], blooms.n), size: each, wander: 0.2, deep: 0.4 / blooms.size, out: leaf * 0.38, make: (to, t) => (petals ? rosette(to, { ...t, of: Of.Second }, here, there) : round(to, { ...t, of: Of.Second }, CORNERS[level])) });
     }
   }
   if (clipped) {

@@ -48,7 +48,7 @@ describe.each(looks)('%s', (_, kind, look, { steps, ends }) => {
   const wild = kind in LOOKS;
 
   it('has fewer triangles the further off it is: there are thousands of the last ones', () => {
-    const most: Record<Level, number> = { 0: 10_000, 1: 4600, 2: 1850, 3: 460, 4: 170, 5: 90, 6: 20, 7: 4 };
+    const most: Record<Level, number> = { 0: 10_000, 1: 4600, 2: 1500, 3: 640, 4: 210, 5: 90, 6: 20, 7: 4 };
     const tris = shapes.map((g) => g.index!.count / 3);
     tris.forEach((n, i) => {
       expect(n, `shape ${steps[i]}`).toBeLessThanOrEqual(most[steps[i]]);
@@ -86,7 +86,7 @@ describe.each(looks)('%s', (_, kind, look, { steps, ends }) => {
       expect(Math.max(...ys)).toBeGreaterThan(low);
       expect(Math.max(...ys)).toBeLessThan(high);
       const wide = all.map(({ spot, o }) => Math.hypot(spot[0], spot[2]) + Math.abs(o[0]));
-      expect(Math.max(...wide)).toBeLessThan(wild ? room * 1.45 : Math.max(room * 1.55, ball + 0.1));
+      expect(Math.max(...wide)).toBeLessThan(wild ? room * 1.45 : Math.max(room * 1.6, ball + 0.1));
       expect(Math.max(...wide)).toBeGreaterThan(room * (wild ? 0.8 : 0.65));
     }
   });

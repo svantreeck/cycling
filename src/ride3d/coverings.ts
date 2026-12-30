@@ -44,7 +44,8 @@ function tiles(cols: number, rows: number, rand: () => number, draw: (x: number,
 /** Draw something again across whichever edges it crosses, so that the picture repeats. */
 const around = (draw: (ox: number, oy: number) => void) => [0, -PX].forEach((ox) => [0, -PX].forEach((oy) => draw(ox, oy)));
 
-const DRAW: Record<Covering, (g: Pen, rand: () => number) => void> = {
+/** `large`: so many times as large as usual */
+const DRAW: Record<Covering, (g: Pen, rand: () => number, large?: number) => void> = {
   // rounded tiles in columns, each with a lit back and a dark gap beside it
   clay(g, rand) {
     const [w, h] = [PX / 8, PX / 6];
@@ -326,17 +327,17 @@ const DRAW: Record<Covering, (g: Pen, rand: () => number) => void> = {
     }
   },
   // sprays of long needles hanging one over another, darkest between them
-  needles(g, rand) {
+  needles(g, rand, large = 1) {
     g.fillStyle = grey(0.7);
     g.fillRect(0, 0, PX, PX);
     g.lineCap = 'round';
-    for (let i = 0; i < 520; i++) {
+    for (let i = 0; i < 520 / large ** 2; i++) {
       const [x, y, lean, k] = [rand() * PX, rand() * PX, (rand() - 0.5) * 0.3, 0.7 + rand() * 0.24];
-      const spray = Array.from({ length: 6 }, (_, j) => ({ out: lean + (j / 5 - 0.5) * 0.75, long: 20 + rand() * 16, k: k + (rand() - 0.5) * 0.14 }));
+      const spray = Array.from({ length: 6 }, (_, j) => ({ out: lean + (j / 5 - 0.5) * 0.75, long: (20 + rand() * 16) * large, k: k + (rand() - 0.5) * 0.14 }));
       around((ox, oy) => {
         for (const n of spray) {
           g.strokeStyle = grey(n.k, 0.015);
-          g.lineWidth = 1.5;
+          g.lineWidth = 1.5 * large;
           g.beginPath();
           g.moveTo(x + ox, y + oy);
           g.quadraticCurveTo(x + ox + n.out * n.long * 0.75, y + oy + n.long * 0.45, x + ox + n.out * n.long, y + oy + n.long);
@@ -346,16 +347,16 @@ const DRAW: Record<Covering, (g: Pen, rand: () => number) => void> = {
     }
   },
   // clumps of leaves, each with its shadow under it
-  leaves(g, rand) {
+  leaves(g, rand, large = 1) {
     g.fillStyle = grey(0.8);
     g.fillRect(0, 0, PX, PX);
-    for (let i = 0; i < 1100; i++) {
-      const [x, y, r, turn, k] = [rand() * PX, rand() * PX, 4.5 + rand() * 4, rand() * Math.PI, 0.83 + rand() * 0.12];
+    for (let i = 0; i < 1100 / large ** 2; i++) {
+      const [x, y, r, turn, k] = [rand() * PX, rand() * PX, (4.5 + rand() * 4) * large, rand() * Math.PI, 0.83 + rand() * 0.12];
       around((ox, oy) => {
         for (const [down, fill] of [[1.5, 'rgba(20,28,16,0.12)'], [0, grey(k, 0.012)]] as const) {
           g.fillStyle = fill;
           g.beginPath();
-          g.ellipse(x + ox, y + oy + down, r, r * 0.55, turn, 0, Math.PI * 2);
+          g.ellipse(x + ox, y + oy + down * large, r, r * 0.55, turn, 0, Math.PI * 2);
           g.fill();
         }
       });
@@ -476,13 +477,10 @@ const pictures = new Map<Covering, THREE.Texture>();
 function picture(of: Covering) {
   let t = pictures.get(of);
   if (!t) {
-    const c = document.createElement('canvas');
     const sharp = FINE.has(of) ? 2 : 1;
-    c.width = c.height = PX * sharp;
-    const g = c.getContext('2d')!;
+    const { c, g } = page(PX * sharp);
     g.scale(sharp, sharp);
-    let s = 4711;
-    DRAW[of](g, () => (s = (s * 16807) % 2147483647) / 2147483647);
+    DRAW[of](g, dice());
     pictures.set(of, (t = repeating(c)));
   }
   return t;
@@ -496,31 +494,54 @@ function repeating(c: HTMLCanvasElement) {
   return t;
 }
 
+/** the same dice each time */
+function dice() {
+  let s = 4711;
+  return () => (s = (s * 16807) % 2147483647) / 2147483647;
+}
+function page(side: number) {
+  const c = document.createElement('canvas');
+  c.width = c.height = side;
+  return { c, g: c.getContext('2d')! };
+}
+
 let foliage: THREE.Texture | undefined;
-/** Leaves, needles and bark as one picture, in its red, green and blue: a tree has more than one of them on it (greens.ts), and they're gray but for a hint. */
+/** how many times as large the leaves are in each of its sizes, from the largest down: beyond these it's a blur */
+const LARGE = [1, 1, 1.4, 2.8, 5.6];
+/**
+ * Leaves, needles and bark as one picture, in its red, green and blue: a tree has more than one of them on it (greens.ts), and
+ * they're gray but for a hint. The graphics card needs the picture at half the size too, and half that, and so on, for what's
+ * further off. Leaves would soon be a blur there. So in the smaller ones they're drawn larger and larger: from afar you see
+ * clumps of leaves, always about as large on your screen.
+ */
 export function foliagePicture() {
   if (foliage) return foliage;
-  const side = PX * 2;
-  const page = () => {
-    const c = document.createElement('canvas');
-    c.width = c.height = side;
-    return { c, g: c.getContext('2d')! };
-  };
-  const { c, g } = page();
-  g.globalCompositeOperation = 'lighter';
-  for (const [of, only] of [['leaves', '#f00'], ['needles', '#0f0'], ['bark', '#00f']] as const) {
-    const one = page();
-    one.g.drawImage(picture(of).image as HTMLCanvasElement, 0, 0, side, side);
-    one.g.globalCompositeOperation = 'multiply';
-    one.g.fillStyle = only;
-    one.g.fillRect(0, 0, side, side);
-    g.drawImage(one.c, 0, 0);
+  const sizes: HTMLCanvasElement[] = [];
+  for (let side = PX * 2; side >= 1; side /= 2) {
+    const { c, g } = page(side);
+    const large = LARGE[sizes.length];
+    if (!large) g.drawImage(sizes[sizes.length - 1], 0, 0, side, side);
+    else {
+      g.globalCompositeOperation = 'lighter';
+      for (const [of, only] of [['leaves', '#f00'], ['needles', '#0f0'], ['bark', '#00f']] as const) {
+        const one = page(side);
+        one.g.scale(side / PX, side / PX);
+        DRAW[of](one.g, dice(), large);
+        one.g.globalCompositeOperation = 'multiply';
+        one.g.fillStyle = only;
+        one.g.fillRect(0, 0, PX, PX);
+        g.drawImage(one.c, 0, 0);
+      }
+    }
+    sizes.push(c);
   }
-  return (foliage = repeating(c));
+  foliage = repeating(sizes[0]);
+  foliage.mipmaps = sizes;
+  return foliage;
 }
 
 /** how far off leaves begin to blend into the plain color of the tree, and where they're gone (m): small and thick as they are, they'd turn to speckles */
-export const LEAVES_FADE_M = [10, 100];
+const LEAVES_FADE_M = [10, 100];
 /** a material with a covering's picture on it */
 function pictured(of: Covering, how: THREE.MeshLambertMaterialParameters) {
   const mat = new THREE.MeshLambertMaterial({ map: picture(of), flatShading: true, ...how });
