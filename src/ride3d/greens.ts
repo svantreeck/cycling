@@ -1,12 +1,12 @@
 /**
- * How the graphics card draws what grows (leafage.ts): it puts every corner of a plant in its place, turns the tufts of leaves toward
+ * How the graphics card draws what grows (leafage.ts): it puts every corner of a plant in its place, leans the tufts of leaves toward
  * you, bends it all in the wind, and lays its picture and its snow on it. Leaves, needles and bark share one material, so that a
  * tree is drawn in one go.
  */
 import * as THREE from 'three/webgpu';
 import { foliagePicture, LIFT } from './coverings';
 import { MOST, SOFT } from './inShade';
-import { Goes, Of, PICTURES, REACH, ROLLS, SINK, STIFF } from './leafage';
+import { DEEP, Goes, Of, PICTURES, REACH, ROLLS, SINK, STIFF } from './leafage';
 import { extend, type Change } from './shaders';
 import { SNOW } from './snowCap';
 import { abs, attribute, cameraPosition, cameraViewMatrix, clamp, cross, diffuseColor, distance, dot, float, floor, Fn, fract, frontFacing, length, max, mix, normalize, paint, positionGeometry, positionView, pow, select, shared, sign, sin, smoothstep, step, texture, varyingProperty, vec2, vec3, vec4, type Val } from './tsl';
@@ -14,6 +14,11 @@ import { breeze, type Wind } from './wind';
 
 /** how far a treetop leans in a gust, for each meter of its height */
 const LEAN = 0.05;
+/** A tuft of leaves leans toward you by this much, or a crown would be thin at its edges, where you see them from the side. It leans further the more it faces away from you: by the first of these for how far that is past the second. It never faces you all the way, or it would spin as you ride past. */
+const TOWARD = 0.5;
+const ROUND_THERE = [1.2, 0.3] as const;
+/** how far a tuft nods in a gust, for how big it is */
+const NOD = 0.2;
 /** how light the leaves are that you see from below */
 const UNDER = 0.5;
 /** how round a tuft is */
@@ -27,7 +32,7 @@ const PETALS = 1.9;
 const BOLDER_M = [30, 110] as const;
 const BOLDER = 1.7;
 /** And up to where you see them, and from where on you don't (m): there it's all haze. */
-const SEEN_M = [140, 320] as const;
+const SEEN_M = [130, 245] as const;
 /** a plant turns into its next shape between these shares of the way to where that takes over */
 export const TURNS = [0.6, 0.955] as const;
 
@@ -47,34 +52,30 @@ const way = varyingProperty('vec3', 'leafWay');
 const own = varyingProperty('vec4', 'leafOwn');
 /** where it is on its picture, and which that is */
 const on = varyingProperty('vec3', 'leafOn');
-/** whether a leaf is in the shade is looked up this far out from it, for each meter of the plant's height: its own bough's shade, which is far simpler than it is, would come out in spots */
+/** whether a leaf is in the shade is looked up this far out from it, for each meter of the plant's height: its own bough's shade, which is far simpler than it is, would come out in spots. Wood is looked up where it is */
 const OUT = 0.09;
 const lit = varyingProperty('vec3', 'leafLit');
-/** from the first of these to the second (m) the sun's shadows make way for a soft one (inShade.ts): they'd lie across a few large tufts with a hard edge. The same for what's small, which has large tufts nearer by */
-const TREE_SHADE_M = [28, 68] as const;
-const SMALL_SHADE_M = [12, 30] as const;
+/** from the first of these to the second (m) the sun's shadows make way for a soft one (inShade.ts): they'd lie across a few large tufts with a hard edge */
+const SHADE_M = [28, 68] as const;
 /** how much of the sun that lets by, and how far it has taken over */
 const soft = varyingProperty('vec2', 'leafSoft');
 
 export class Greens {
   /** how sharp the picture is, 1 for an iPad's: on a smaller one plants turn into their simpler shapes nearer by */
   readonly sharp = shared(1);
-  /** for those the sun's shadows fall on, tall and small, those near enough to see the pictures on them, and the rest */
+  /** for those the sun's shadows fall on, those near enough to see the pictures on them, and the rest */
   readonly near: THREE.MeshLambertMaterial;
-  readonly low: THREE.MeshLambertMaterial;
   readonly mid: THREE.MeshLambertMaterial;
   readonly far: THREE.MeshLambertMaterial;
 
   /** `sun`: the way to it, 1 long */
   constructor(wind: Wind, sun: THREE.Vector3) {
-    const placed = this.placed(wind, TREE_SHADE_M);
+    const placed = this.placed(wind);
     const toSun = vec3(...sun.toArray());
     const make = (key: string, pictured: boolean, change: Change) =>
       extend(new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }), `greens ${key}`, { placed, colored: () => this.color(pictured), ...change });
     const seen = (v: Val) => cameraViewMatrix.mul(vec4(v, 0)).xyz;
-    const shaded: Change = { shaded: lit, sunlit: (letBy) => mix(letBy, soft.x, soft.y), faces: () => seen(normalize(way)) };
-    this.near = make('near', true, shaded);
-    this.low = make('low', true, { ...shaded, placed: this.placed(wind, SMALL_SHADE_M) });
+    this.near = make('near', true, { shaded: lit, sunlit: (letBy) => mix(letBy, soft.x, soft.y), faces: () => seen(normalize(way)) });
     // what faces the sun less gets less of it
     const faces = () => {
       const n = normalize(way).toVar();
@@ -83,7 +84,7 @@ export class Greens {
     [this.mid, this.far] = [make('mid', true, { faces }), make('far', false, { faces })];
   }
 
-  private placed({ time, strength, from }: Wind, [shadedM, openM]: readonly [number, number]) {
+  private placed({ time, strength, from }: Wind) {
     return Fn(() => {
       const [spot, turn, tint] = ['spot', 'turn', 'tint'].map((name) => attribute(name, 'vec4'));
       const [off, facing, axis, shade] = ['off', 'facing', 'axis', 'shade'].map((name) => attribute(name, 'vec4'));
@@ -92,7 +93,11 @@ export class Greens {
       const code = all.sub(stiff.mul(STIFF)).toVar();
       const goes = floor(code.div(4)).toVar();
       const of = code.sub(goes.mul(4)).toVar();
-      const [stays, tuft, sheet, wood] = [goes.lessThan(0.5), goes.mod(2).greaterThan(0.5), abs(goes.sub(Goes.Sheet)).lessThan(0.5), abs(of.sub(Of.Wood)).lessThan(0.5)];
+      const is = (what: Goes): Val => abs(goes.sub(what)).lessThan(0.5);
+      const [stays, leafy, sheet, strand, wood] = [is(Goes.Nowhere), is(Goes.Tuft), is(Goes.Sheet), is(Goes.Strand), abs(of.sub(Of.Wood)).lessThan(0.5)];
+      const tuft = leafy.or(goes.greaterThan(2.5)).toVar();
+      // stems, too: only bamboo's are in its second color
+      const hard = wood.or(of.greaterThan(2.5).and(tuft.not()));
       /** turned the way the plant is */
       const turned = (v: Val): Val => vec3(v.x.mul(turn.x).add(v.z.mul(turn.y)), v.y, v.z.mul(turn.x).sub(v.x.mul(turn.y)));
 
@@ -109,27 +114,37 @@ export class Greens {
 
       const to = normalize(cameraPosition.sub(p)).toVar();
       const grows = normalize(turned(axis.xyz)).toVar();
-      const right = normalize(cross(grows, to).add(vec3(1e-5, 0, 0))).toVar();
-      const up = select(tuft, cross(to, right), grows);
+      const faces = normalize(turned(facing.xyz)).toVar();
+      // a tuft's own two sides, brought round by as little as it takes
+      const base = select(leafy, faces, to).toVar();
+      const lean = max(float(ROUND_THERE[1]).sub(dot(faces, to)), 0).mul(ROUND_THERE[0]).add(TOWARD);
+      const shown = normalize(base.add(to.mul(select(leafy, lean, 0)))).toVar();
+      const both = base.add(shown).div(max(dot(base, shown).add(1), 0.05)).toVar();
+      const brought = (v: Val): Val => v.sub(both.mul(dot(v, shown)));
+      const across = normalize(cross(grows, base).add(vec3(1e-5, 0, 0))).toVar();
+      const right = brought(across).toVar();
+      const up = select(sheet, grows, brought(cross(base, across))).toVar();
       // those that go do so late, while the others grow into their place
-      const o = select(sheet, off.xy, mix(off.xy, off.zw, select(dot(off.zw, off.zw).lessThan(1e-7), t.mul(t), t))).toVar();
-      const tremble = select(tuft, sin(time.mul(2.1).add(roll.mul(43)).add(p.x.mul(0.3))).mul(gust.x.mul(-0.16)), 0).toVar();
+      const o = select(sheet, vec2(off.x.add(off.w.mul(t)), off.y), mix(off.xy, off.zw, select(dot(off.zw, off.zw).lessThan(1e-7), t.mul(t), t))).toVar();
+      const nod = select(leafy, sin(time.mul(2.1).add(roll.mul(43)).add(p.x.mul(0.3))).mul(gust.x.mul(-NOD)), 0);
       const front = cross(right, grows).toVar();
       const level = right.mul(o.x).add(front.mul(off.z));
-      const d = select(sheet, level.add(grows.mul(o.y)), right.mul(o.x.add(o.y.mul(tremble))).add(up.mul(o.y.sub(o.x.mul(tremble))))).toVar();
-      const faces = normalize(turned(facing.xyz)).toVar();
+      const d = select(sheet, level.add(grows.mul(o.y)), right.mul(o.x).add(up.mul(o.y)).add(shown.mul(o.y.mul(nod)))).toVar();
       // each is round, a little, and so is a strip of wood
-      const out = select(goes.greaterThan(2.5), right.mul(o.x), d).toVar();
-      const bulges = faces.add(out.mul(float(ROUND).div(max(length(out), 0.02))));
-      const round = level.div(max(length(level), 0.002)).add(front.mul(0.7)).add(grows.mul(select(wood, 0, 0.6)));
+      const out = select(strand, right.mul(o.x), d).toVar();
+      const bulges = faces.add(out.mul(float(ROUND).div(max(length(out), 0.02)))).toVar();
+      const needles = abs(of.sub(Of.Needles)).lessThan(0.5);
+      const round = level.div(max(length(level), 0.002)).add(front.mul(select(needles, 0.15, 0.7))).add(grows.mul(select(needles, 1, 0)));
       way.assign(select(stays, faces, select(sheet, round, bulges)));
       p.addAssign(select(stays, vec3(0), d.mul(spot.w)));
-      lit.assign(p.add(faces.mul(spot.w.mul(select(wood, 0, OUT)))));
+      lit.assign(p.add(faces.mul(spot.w.mul(select(hard, 0, OUT)))));
       const shadeTo = fract(turn.z).mul(MOST / 0.999).toVar();
-      soft.assign(vec2(smoothstep(shadeTo.sub(SOFT), shadeTo.max(1e-4), p0.y), smoothstep(this.sharp.mul(shadedM), this.sharp.mul(openM), far)));
+      soft.assign(vec2(smoothstep(shadeTo.sub(SOFT), shadeTo.max(1e-4), p0.y), smoothstep(this.sharp.mul(SHADE_M[0]), this.sharp.mul(SHADE_M[1]), far)));
 
       const kept = shade.rgb.mul(shade.rgb).div(shade.a.mul(shade.a));
-      own.assign(vec4(kept.mul(select(wood, vec3(1), select(of.greaterThan(2.5), fromNumber(tint.w), tint.rgb))), floor(turn.z).div(64).mul(select(tuft, smoothstep(0.05, 0.75, faces.y), axis.w))));
+      // on something round it lies on top
+      const eases = select(leafy, smoothstep(0.05, 0.75, faces.y), select(tuft, smoothstep(0.05, 0.75, normalize(bulges).y), select(sheet, axis.w.mul(DEEP), axis.w.add(off.w.mul(t)))));
+      own.assign(vec4(kept.mul(select(wood, vec3(1), select(of.greaterThan(2.5), fromNumber(tint.w), tint.rgb))), floor(turn.z).div(64).mul(eases)));
       const flat = select(wood, vec2(sign(off.x).mul(0.25), p0.y.mul(2.4)), off.xy.mul(pow(spot.w, 1 - LEAVES_GROW).mul(LEAVES_A_M).mul(select(of.greaterThan(2.5), PETALS, 1))).add(fract(vec2(roll.mul(37.3), roll.mul(91.7)))));
       on.assign(vec3(select(stays, off.xy.mul(PICTURES), flat), select(tuft, of.mod(3), of)));
       return p;

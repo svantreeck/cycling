@@ -204,6 +204,8 @@ function levelAt(ends: readonly number[], m: number, by: number, from: number) {
   while (m >= ends[i] * by) i++;
   return i;
 }
+/** how far off it is from above (m), as the graphics card sees it too (greens.ts) */
+const flatTo = ({ x, z }: Tree, from: THREE.Vector3) => Math.sqrt((x - from.x) ** 2 + (z - from.z) ** 2);
 /** further off than anything (m): the graphics card can't work with infinity */
 const NEVER_M = 1e9;
 
@@ -283,7 +285,7 @@ export class Forest {
 
   /** What the different looks of a kind are drawn in: from far off they're all alike. */
   private shapesFor(habit: Habit, looks: Look[]): Shape[] {
-    const { steps, ends, shaded, byHeight } = habit;
+    const { steps, ends, shaded } = habit;
     const { greens } = this;
     const alike: Level = 5;
     const stand = (shape: THREE.BufferGeometry, mat: THREE.Material, end: number, to: THREE.Group, takesShade = false) => {
@@ -298,7 +300,7 @@ export class Forest {
       for (let k = this.firstOf(habit); k < steps.length; k++) {
         const level = steps[k];
         const near = !!this.light && level <= shaded;
-        const mat = level <= shaded ? (byHeight && shaded > 2 ? greens.low : greens.near) : level < PICTURED ? greens.mid : greens.far;
+        const mat = level <= shaded ? greens.near : level < PICTURED ? greens.mid : greens.far;
         crowns[i][k] = i && level >= alike ? crowns[0][k] : stand(look(level, steps[k + 1] ?? level).shape(), mat, ends[k], this.crowns, near);
       }
       return { habit, crowns: crowns[i], shades: this.light ? (['shade', 'far shade'] as const).map((s, k) => stand(look(s).shape(), greens.far, NEVER_M, this.shades[k])) : [] };
@@ -350,13 +352,13 @@ export class Forest {
       const flat = Math.sqrt((center.x - x) ** 2 + (center.z - z) ** 2);
       if (light && (lot.shades || away < SHADED_M)) {
         if (lot.shadow === undefined) lot.shadow = shadowEnd(lot.ball, light.sun, light.ground);
-        this.shade(lot, within && away < SHADED_M && (inView || this.view.sees(lot.ball, lot.shadow!)), flat, moved);
+        this.shade(lot, within && away < SHADED_M && (inView || this.view.sees(lot.ball, lot.shadow!)), flat, moved, position);
       }
       const seen = inView && !(last && away >= BEHIND_M && this.hides(lot, last, level !== null));
       const first = this.firstOf(habit);
       if (seen && away < ends[1] * by[1] * sharp) {
         // some of those round you are out of view, and they have the most triangles
-        for (const t of lot.trees) this.dress(t, this.view.holds(t.x, t.y + t.h * MIDDLE, t.z, t.ball) ? levelAt(ends, this.flatTo(t), t.by * sharp, first) : -1);
+        for (const t of lot.trees) this.dress(t, this.view.holds(t.x, t.y + t.h * MIDDLE, t.z, t.ball) ? levelAt(ends, flatTo(t, position), t.by * sharp, first) : -1);
         lot.seen = true;
         lot.level = -1;
         continue;
@@ -365,7 +367,7 @@ export class Forest {
       const [least, most] = [levelAt(ends, Math.max(0, flat - radius), by[1] * sharp, first), levelAt(ends, flat + radius, by[0] * sharp, first)];
       const all = !seen ? -1 : least === most ? least : -1;
       if (seen && lot.seen && all >= 0 && all === lot.level) continue;
-      for (const t of lot.trees) this.dress(t, !seen ? -1 : all >= 0 ? all : levelAt(ends, this.flatTo(t), t.by * sharp, first));
+      for (const t of lot.trees) this.dress(t, !seen ? -1 : all >= 0 ? all : levelAt(ends, flatTo(t, position), t.by * sharp, first));
       lot.seen = seen;
       lot.level = all;
     }
@@ -375,12 +377,6 @@ export class Forest {
   /** from how far off they're not drawn at all */
   private goneM({ habit: { ends }, by }: Lot) {
     return ends[ends.length - 1] * by[1] * this.sharp;
-  }
-
-  /** how far off it is from above */
-  private flatTo({ x, z }: Tree) {
-    const { x: fx, z: fz } = this.seenFrom!;
-    return Math.sqrt((x - fx) ** 2 + (z - fz) ** 2);
   }
 
   /** Draw a tree in this shape, or not at all. */
@@ -393,14 +389,14 @@ export class Forest {
   }
 
   /** And the shadows of a lot, if they show. */
-  private shade(lot: Lot, seen: boolean, flat: number, moved: boolean) {
+  private shade(lot: Lot, seen: boolean, flat: number, moved: boolean, from: THREE.Vector3) {
     if (seen === lot.shades && !(seen && moved)) return;
     const { radius } = lot.ball;
     const nearM = lot.habit.steps[0] ? LOW_SHADE_NEAR_M : SHADE_NEAR_M;
     const all = !seen ? -1 : flat + radius < nearM ? 0 : flat - radius >= nearM ? 1 : -1;
     if (seen && lot.shades && all >= 0 && all === lot.shade) return;
     for (const t of lot.trees) {
-      const want = !seen ? null : t.shape.shades[all >= 0 ? all : this.flatTo(t) < nearM ? 0 : 1];
+      const want = !seen ? null : t.shape.shades[all >= 0 ? all : flatTo(t, from) < nearM ? 0 : 1];
       if (want === t.shade) continue;
       t.shade?.remove(t);
       want?.add(t);

@@ -63,8 +63,9 @@ const OUTLINE: Record<number, [number, number][]> = {
   4: [[0.3, 1], [0.98, 0.9]],
 };
 function hang(g: Leafage, level: 0 | 1 | 2 | 3 | 4, next: Level) {
-  const [n, then] = [HANG[level], HANG[Math.min(4, next)]];
-  const [grown, grows] = [n, then].map((k) => Math.sqrt(STRANDS.length / k));
+  // the last shape has none
+  const [n, then] = [HANG[level], next > 4 ? 0 : HANG[next]];
+  const [grown, grows] = [n, Math.max(1, then)].map((k) => Math.sqrt(STRANDS.length / k));
   STRANDS.slice(0, n).forEach(({ at, out, long, wide, light, seed }, i) => {
     const [w, to] = [wide * grown, i < then ? wide * grows : 0];
     const goes = (t: number) => unit(plus(at(t + 0.08), at(Math.max(0, t - 0.08)), -1));
@@ -104,12 +105,14 @@ function hang(g: Leafage, level: 0 | 1 | 2 | 3 | 4, next: Level) {
 }
 const willow = draw((g, level, next) => {
   if (typeof level !== 'number') blots(g, [mass(0, 0.86, 0, 0.33, 0.13), ...ring(level === 'shade' ? 7 : 3, 0.55, 0.3, [0.12, 0.28], 5)], 4, 2, 1.1);
-  else if (level > 4) return blots(g, [mass(0, 0.82, 0, 0.3, 0.13), mass(0.18, 0.5, 0.1, 0.2, 0.28), mass(-0.18, 0.52, -0.08, 0.2, 0.28)], 21, 1, 1.25, 0.82);
   else {
+    // it grows from inside while the strands go
+    if (next > 4) blots(g, [mass(0, 0.82, 0, 0.3, 0.13), mass(0.18, 0.5, 0.1, 0.2, 0.28), mass(-0.18, 0.52, -0.08, 0.2, 0.28)], 21, 1, level > 4 ? 1.25 : 0, 0.82, Of.Leaves, 1.25);
+    if (level > 4) return;
     hang(g, level as 0, next);
     hearts(g, [mass(0, 0.84, 0, 0.25, 0.075)], 0, 1, 1, 0.5);
   }
-  stem(WILLOW, RIBS)(g, level as Shade);
+  stem(WILLOW, RIBS)(g, level as Shade, next);
 });
 
 /** a palm's trunk leans, more so further up */
@@ -127,36 +130,43 @@ const FRONDS = Array.from({ length: 17 }, (_, i) => {
     light: young ? 1.08 : 0.84 + noise(s + 3) * 0.2,
   };
 });
-/** how many leaflets there are to each side of a frond */
-const LEAFLETS = [13, 9, 6, 4, 2];
-function fronds(g: Leafage, level: 0 | 1 | 2 | 3 | 4) {
-  const n = LEAFLETS[level];
-  const some = level < 4 ? FRONDS : FRONDS.filter((_, i) => i % 2 === 0);
-  for (const { turn, long, rise, fall, light } of some) {
+/** how many leaflets there are to each side of a frond: as many in the next shape, or half, when two of them have grown together */
+const LEAFLETS = [16, 8, 8, 4, 2];
+/** what's left of its fronds in the last shape */
+const PALM_CROWN = [mass(PALM_TOP[0], 0.83, 0, 0.4, 0.15)];
+function fronds(g: Leafage, level: 0 | 1 | 2 | 3 | 4, next: Level) {
+  const [n, then] = [LEAFLETS[level], LEAFLETS[next] ?? 0];
+  for (const { turn, long, rise, fall, light } of FRONDS) {
     const [c, s] = [Math.cos(turn), Math.sin(turn)];
     const rib = (t: number): V3 => {
       const out = long * (t - 0.18 * t * t);
       return [PALM_TOP[0] + c * out, PALM_TOP[1] + rise * t - fall * t * t, PALM_TOP[2] + s * out];
     };
-    const half = (t: number) => (level > 2 ? 0.115 : 0.095) * Math.sin(Math.min(1, 0.16 + t * 0.94) * Math.PI) ** 0.7;
-    const put = (p: V3, side: number, k: number) => g.put(p, unit([c * 0.35 - s * side * 0.55, 0.85, s * 0.35 + c * side * 0.55]), light * k, { uv: [side, p[1] * 4], snow: 0.8 });
+    /** one of `of` leaflets: where it begins and ends on its rib, and its tip. It points on along the frond, and hangs */
+    const leaflet = (i: number, of: number, side: number): V3[] => {
+      const [a, b, end] = [(i + 0.1) / of, (i + 1.12) / of, Math.min(1.06, (i + 1.9) / of + 0.02)];
+      const w = (of < 8 ? 0.115 : 0.095) * Math.sin(Math.min(1, 0.16 + ((i + 0.7) / of) * 0.94) * Math.PI) ** 0.7;
+      const p = rib(Math.min(1, end));
+      return [rib(a), rib(Math.min(1, b)), [p[0] - s * side * w, p[1] - w * 0.55, p[2] + c * side * w]];
+    };
+    const put = (p: V3, side: number, k: number, to: V3) => g.put(p, unit([c * 0.35 - s * side * 0.55, 0.85, s * 0.35 + c * side * 0.55]), light * k, { uv: [side, p[1] * 4], snow: 0.8, to });
     for (const side of [-1, 1])
       for (let i = 0; i < n; i++) {
-        // a leaflet points on along the frond, and hangs
-        const [a, b, end] = [(i + 0.1) / n, (i + 1.12) / n, Math.min(1.06, (i + 1.9) / n + 0.02)];
-        const w = half((i + 0.7) / n);
-        const p = rib(Math.min(1, end));
-        const tip: V3 = [p[0] - s * side * w, p[1] - w * 0.55, p[2] + c * side * w];
-        const [x, y, z] = [put(rib(a), side * 0.3, 0.8), put(rib(Math.min(1, b)), side * 0.3, 0.88), put(tip, side, 1.12)];
+        const [a, b, tip] = leaflet(i, n, side);
+        const by = then ? leaflet(Math.floor((i * then) / n), then, side) : [PALM_TOP, PALM_TOP, PALM_TOP];
+        // each of two is half of the one they grow into
+        const half = plus(by[0], plus(by[1], by[0], -1), 0.5);
+        const [toA, toB] = n > then ? (i % 2 ? [half, by[1]] : [by[0], half]) : by;
+        const [x, y, z] = [put(a, side * 0.3, 0.8, toA), put(b, side * 0.3, 0.88, toB), put(tip, side, 1.12, by[2])];
         if (side > 0) g.tri(x, z, y);
         else g.tri(x, y, z);
       }
   }
 }
 const PALM_BARK: V3 = [0.27, 0.17, 0.095];
-const palm = draw((g, level) => {
-  if (level === 6) return blots(g, [mass(PALM_TOP[0], 0.83, 0, 0.27, 0.1)], 3, 1, 1.1, 0.8);
-  const thin = typeof level !== 'number';
+const palm = draw((g, level, next) => {
+  if (typeof level === 'number' && next > 4) blots(g, PALM_CROWN, 3, 1, level > 4 ? 1.1 : 0, 0.95, Of.Leaves, 1.1);
+  if (level === 6) return;
   const rings = level === 0 ? 11 : level === 1 ? 6 : level === 2 ? 4 : 2;
   const sides = level === 0 ? 7 : level === 1 ? 5 : 2;
   for (let i = 0; i < rings; i++) {
@@ -164,11 +174,11 @@ const palm = draw((g, level) => {
     const thick = (u: number) => 0.026 - 0.009 * u + 0.012 * Math.exp(-u * 14);
     // each ring sticks out a little over the next
     const from = plus(onPalm(a), UP, i ? 0 : -0.04);
-    bough(g, { from, to: onPalm(b), thick: [thick(a) * (sides > 2 ? 0.88 : 1), thick(b)], color: i % 2 && level !== 0 ? [0.22, 0.135, 0.075] : PALM_BARK }, sides, 1);
+    bough(g, { from, to: onPalm(b), thick: [thick(a) * (sides > 2 ? 0.88 : 1), thick(b)], next: next > 5 ? [0, 0] : undefined, color: i % 2 && level !== 0 ? [0.22, 0.135, 0.075] : PALM_BARK }, sides, 1);
   }
-  if (thin) return fronds(g, level === 'shade' ? 3 : 4);
-  fronds(g, level as 0);
-  if (level < 3) for (let i = 0; i < 4; i++) round(g, { at: [PALM_TOP[0] + Math.cos(i * 1.6) * 0.036, PALM_TOP[1] - 0.026, Math.sin(i * 1.6) * 0.036], n: unit([Math.cos(i * 1.6), 0.2, Math.sin(i * 1.6)]), axis: UP, size: 0.024, next: level < 2 ? 0.024 : 0, shade: 0.9, seed: i, of: Of.Second }, 7);
+  if (typeof level !== 'number') return fronds(g, level === 'shade' ? 3 : 4, level === 'shade' ? 3 : 4);
+  fronds(g, level as 0, next);
+  if (level < 3) for (let i = 0; i < 4; i++) round(g, { at: [PALM_TOP[0] + Math.cos(i * 1.6) * 0.036, PALM_TOP[1] - 0.026, Math.sin(i * 1.6) * 0.036], n: unit([Math.cos(i * 1.6), 0.2, Math.sin(i * 1.6)]), axis: UP, size: 0.024, next: level < 2 ? 0.024 : 0, shade: 0.9, seed: i, of: Of.Second }, level ? 6 : 12, 6);
 });
 
 /** a garden pine leans this way and that, and its needles are clipped into clouds: where they are along its trunk, and how far out */
@@ -181,13 +191,13 @@ const CLOUDS = Array.from({ length: 7 }, (_, i) => {
   return { u, cloud: mass(p[0], p[1], p[2], s, s * 0.34) };
 });
 const PINE_BARK: V3 = [0.14, 0.066, 0.04];
-const pineWood: Wood = (g, level) => {
+const pineWood: Wood = (g, level, next) => {
   const near = level === 0 || level === 1;
   const steps = near ? 7 : 3;
   const thick = (u: number) => 0.042 - 0.03 * u + 0.02 * Math.exp(-u * 12);
-  for (let i = 0; i < steps; i++) bough(g, { from: i ? onPine(i / steps) : [onPine(0)[0], -0.04, onPine(0)[2]], to: onPine((i + 1) / steps), thick: [thick(i / steps), thick((i + 1) / steps)], color: PINE_BARK }, level === 0 ? 7 : level === 1 ? 5 : 2, 1);
+  for (let i = 0; i < steps; i++) bough(g, { from: i ? onPine(i / steps) : [onPine(0)[0], -0.04, onPine(0)[2]], to: onPine((i + 1) / steps), thick: [thick(i / steps), thick((i + 1) / steps)], next: next > 5 ? [0, 0] : undefined, color: PINE_BARK }, level === 0 ? 7 : level === 1 ? 5 : 2, 1);
   if (level === 4 || level === 'far shade') return;
-  for (const { u, cloud } of CLOUDS.slice(0, 6)) bough(g, { from: onPine(u - 0.1), to: plus(cloud.at, UP, -0.02), thick: [0.014, 0.008], bent: -0.01, color: PINE_BARK }, level === 0 ? 4 : 2, 1);
+  for (const { u, cloud } of CLOUDS.slice(0, 6)) bough(g, { from: onPine(u - 0.1), to: plus(cloud.at, UP, -0.02), thick: [0.014, 0.008], next: level === 3 ? [0, 0] : undefined, bent: -0.01, color: PINE_BARK }, level === 0 ? 4 : 2, 1);
 };
 
 /** the tall one in the middle of a village, which stands still, as there are lights on it (ember/village.ts) */
@@ -223,15 +233,15 @@ const vine = draw((g, level, next) => {
     tufts: 110,
     coarse: true,
     twigs: 40,
-    wood: (to, l) => {
-      for (const z of [-0.27, 0.27]) bough(to, { from: [0, -0.04, z], to: [0.02, 0.66, z + 0.05], thick: [0.03, 0.018], bent: 0.02 }, l === 0 || l === 1 ? 4 : 2, l === 0 || l === 1 || l === 2 ? 2 : 1);
+    wood: (to, l, then) => {
+      for (const z of [-0.27, 0.27]) bough(to, { from: [0, -0.04, z], to: [0.02, 0.66, z + 0.05], thick: [0.03, 0.018], next: then > 5 ? [0, 0] : undefined, bent: 0.02 }, l === 0 || l === 1 ? 4 : 2, l === 0 || l === 1 || l === 2 ? 2 : 1);
     },
     last: { 6: [[mass(0, 0.78, -0.27, 0.17, 0.19, 0.3), mass(0, 0.78, 0.27, 0.17, 0.19, 0.3)], 1.5] },
     shade: 1.5,
   });
   if (typeof level !== 'number' || level > 4) return;
   const n = [10, 10, 8, 5, 3];
-  sprigs(g, BUNCHES, 5, { n: n[level], next: n[Math.min(4, next)], make: (to, t) => rosette(to, { ...t, of: Of.Second, tall: 1.7 }, level < 2 ? 2 : 1, next < 2 ? 2 : 1, -0.2) });
+  sprigs(g, BUNCHES, 5, { n: n[level], next: next > 4 ? 0 : n[next], make: (to, t) => rosette(to, { ...t, of: Of.Second, tall: 1.7 }, level < 2 ? 2 : 1, next < 2 ? 2 : 1, -0.2) });
 });
 
 /** Reeds, some with a brown head: `n` blades, each a kite that turns toward you. */
@@ -242,12 +252,12 @@ const REEDS = apart(
   }),
 );
 const reeds = draw((g, level, next) => {
-  const count = { 0: 44, 1: 44, 2: 26, 3: 14, 4: 8, 5: 5, 6: 5, 7: 4, shade: 10, 'far shade': 5 };
+  const count = { 0: 44, 1: 44, 2: 44, 3: 34, 4: 18, 5: 8, 6: 8, 7: 4, shade: 10, 'far shade': 5 };
   const [n, then] = [count[level], count[next]];
   const wide = (k: number) => 0.02 * Math.sqrt(44 / k);
   REEDS.slice(0, n).forEach(({ p, tall, lean, seed }, i) => {
     const stays = i < then || typeof level !== 'number';
-    const put = g.tuft(plus(p, UP, tall / 2), unit([p[0], 0.4, p[2]]), unit([Math.cos(seed) * lean, 1, Math.sin(seed) * lean]), seed);
+    const put = g.tuft(plus(p, UP, tall / 2), unit([p[0], 0.4, p[2]]), unit([Math.cos(seed) * lean, 1, Math.sin(seed) * lean]), seed, Of.Leaves, 0, Goes.Strand);
     const [w, to] = [wide(n), stays ? wide(then) : 0];
     const k = 0.82 + noise(seed + 1) * 0.3;
     const at = (x: number, y: number, light: number) => put(x * w, y * tall, k * light, x * to, stays ? y * tall : -tall / 2);
@@ -255,15 +265,15 @@ const reeds = draw((g, level, next) => {
     g.tri(foot, right, tip);
     g.tri(foot, tip, left);
   });
-  if (typeof level !== 'number' || level > 4) return;
-  const heads = [6, 6, 5, 4, 3];
+  if (typeof level !== 'number') return;
+  const heads = [6, 6, 6, 6, 6, 3, 3, 3];
   for (let i = 0; i < heads[level]; i++) {
     const { p, tall, seed } = REEDS[i * 2 + 1];
     const up = tall + 0.1;
-    if (level < 3) bough(g, { from: plus(p, UP, 0.1), to: plus(p, UP, up), thick: [0.007, 0.005], color: [0.16, 0.19, 0.05] }, 2, 1);
-    const put = g.tuft(plus(p, UP, up), unit([p[0], 0.2, p[2]]), UP, seed, Of.Second);
-    const [w, h] = [level > 2 ? 0.026 : 0.019, 0.075];
-    const there = i < heads[Math.min(4, next)] ? 1 : 0;
+    if (level < 3) bough(g, { from: plus(p, UP, 0.1), to: plus(p, UP, up), thick: [0.007, 0.005], next: next > 2 ? [0, 0] : undefined, color: [0.16, 0.19, 0.05] }, 2, 1);
+    const put = g.tuft(plus(p, UP, up), unit([p[0], 0.2, p[2]]), UP, seed, Of.Second, 0, Goes.Strand);
+    const [w, h] = [0.02, 0.075];
+    const there = i < heads[next] ? 1 : 0;
     const [a, b, c, d] = [[-w, -h], [w, -h], [w * 0.8, h], [-w * 0.8, h]].map(([x, y]) => put(x, y, 1 + y * 2, x * there, y * there));
     g.tri(a, b, c);
     g.tri(a, c, d);
@@ -271,8 +281,8 @@ const reeds = draw((g, level, next) => {
 });
 
 export const TREES: Habit = { steps: [0, 1, 2, 3, 4, 6], ends: [3.6, 7.8, 15.6, 27, 95, 800], byHeight: true, shaded: 2 };
-/** small things are never seen from so near that they'd need the first of the shapes */
-export const SMALL: Habit = { steps: [1, 2, 3, 4, 6], ends: [7.8, 19, 42, 110, 800], byHeight: true, shaded: 3 };
+/** Small things are never seen from so near that they'd need the first of the shapes. They stand along the road, a few dozen at a time, where you'd see them change: so they do so further off than trees, for how tall they are. */
+export const SMALL: Habit = { steps: [1, 2, 3, 4, 6], ends: [26, 52, 95, 190, 800], byHeight: true, shaded: 3 };
 
 const fruit = (masses: Mass[], trunk: Trunk, more: Partial<Leafy>): Look =>
   leafy({ masses, seed: 13, tufts: 170, twigs: 110, wood: stem(trunk, masses), last: { 6: [[mass(0, 0.8, 0, 0.24, 0.15), mass(0.2, 0.62, 0.08, 0.22, 0.17), mass(-0.19, 0.62, -0.09, 0.22, 0.17)], 1.5] }, shade: 1.6, ...more });
@@ -299,16 +309,16 @@ export const PLANTED = {
   poplar: { as: TREES, looks: [leafy({ masses: COLUMN, seed: 19, tufts: 210, tall: 1.35, twigs: 90, loose: { wander: 0.4 }, wood: stem(POPLAR), last: { 6: [[mass(0, 0.34, 0, 0.08, 0.26), mass(0, 0.72, 0, 0.056, 0.28)], 1.3] }, shade: 1.5 })] },
   willow: { as: TREES, looks: [willow] },
   palm: { as: TREES, looks: [palm] },
-  cloudPine: { as: TREES, looks: [leafy({ masses: CLOUDS.map(({ cloud }) => cloud), seed: 23, of: Of.Needles, tufts: 180, size: 0.8, loose: { wander: 0.4, deep: 0.35 }, wood: pineWood, last: { 6: [[mass(0.1, 0.85, 0, 0.14, 0.07), mass(-0.1, 0.62, 0.05, 0.18, 0.07), mass(0.12, 0.46, -0.06, 0.18, 0.07)], 1.3] }, shade: 1.3 })] },
+  cloudPine: { as: TREES, looks: [leafy({ masses: CLOUDS.map(({ cloud }) => cloud), seed: 23, of: Of.Needles, tufts: 180, size: 0.8, share: [1, 1, 1, 0.75, 0.4], loose: { wander: 0.4, deep: 0.35 }, wood: pineWood, last: { 6: [[mass(0.08, 0.85, 0, 0.17, 0.09), mass(-0.14, 0.64, 0.05, 0.2, 0.09), mass(0.14, 0.58, -0.04, 0.2, 0.09), mass(0, 0.42, 0, 0.16, 0.1)], 1.3] }, shade: 1.3 })] },
   fir: { as: TREES, looks: [evergreen(FIR, 0.034, true)] },
   hedge: { as: SMALL, looks: [leafy(HEDGE)] },
   /** with dog roses in it */
   roseHedge: { as: SMALL, looks: [leafy({ ...HEDGE, blooms: { n: 44, size: 0.44, petals: 2 } })] },
   /** its young leaves are its second color */
   tea: { as: SMALL, looks: [leafy({ masses: TEA, seed: 37, tufts: 300, size: 0.86, loose: { wander: 0.5, deep: 0.25 }, mixed: 0.3, clipped: true, last: {}, shade: 1 })] },
-  bush: { as: SMALL, looks: [leafy({ masses: MOUND, seed: 27, tufts: 110, coarse: true, twigs: 34, blooms: { n: 36, size: 0.42, petals: 2, far: [[mass(0, 0.9, 0, 0.12, 0.06)], 1] }, last: { 6: [[mass(0, 0.46, 0, 0.5, 0.42)], 1.4] }, shade: 1.4 })] },
+  bush: { as: SMALL, looks: [leafy({ masses: MOUND, seed: 27, tufts: 110, coarse: true, twigs: 34, blooms: { n: 36, size: 0.42, petals: 2 }, last: { 6: [[mass(0, 0.46, 0, 0.5, 0.42)], 1.4] }, shade: 1.4 })] },
   /** big round heads of flowers all over it */
-  hydrangea: { as: SMALL, looks: [leafy({ masses: LOW_MOUND, seed: 29, tufts: 110, coarse: true, blooms: { n: 70, size: 0.7, far: [[mass(0.2, 0.8, 0.1, 0.2, 0.12), mass(-0.24, 0.72, -0.1, 0.18, 0.12)], 1] }, last: { 6: [[mass(0, 0.45, 0, 0.58, 0.4)], 1.4] }, shade: 1.4 })] },
+  hydrangea: { as: SMALL, looks: [leafy({ masses: LOW_MOUND, seed: 29, tufts: 110, coarse: true, blooms: { n: 70, size: 0.6 }, last: { 6: [[mass(0, 0.45, 0, 0.58, 0.4)], 1.4] }, shade: 1.4 })] },
   ball: { as: SMALL, looks: [leafy({ masses: [mass(0, 0.5, 0, 0.47, 0.47)], seed: 33, tufts: 110, loose: { wander: 0.4, deep: 0.25 }, clipped: true, last: {}, shade: 1 })] },
   cone: { as: SMALL, looks: [leafy({ masses: [mass(0, 0.5, 0, 0.29, 0.49, 0.29, { box: 2.4, slim: 0.84 })], seed: 35, tufts: 130, loose: { wander: 0.4, deep: 0.25 }, clipped: true, last: {}, shade: 1 })] },
   vine: { as: SMALL, looks: [vine] },

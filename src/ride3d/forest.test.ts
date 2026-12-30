@@ -68,7 +68,7 @@ it('keeps up with a camera that goes past them: none is in the shape for another
     f.update(camera(x), null);
     for (const { x: tx, end } of crowns(f)) {
       const m = Math.abs(tx - x);
-      expect(m - end).toBeLessThan(end > ENDS[0] ? 4 : 0.01);
+      expect(m - end).toBeLessThan(end > ENDS[1] ? 4 : 0.01);
     }
   }
 });
