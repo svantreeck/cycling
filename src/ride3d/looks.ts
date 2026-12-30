@@ -54,16 +54,17 @@ export interface SceneLook {
   effects?: EffectsLook;
 }
 
-/** what stands on the horizon: round green hills, long bare ridges, snowy peaks, or broad mountains deep in snow */
-export type HorizonKind = 'hills' | 'ridges' | 'peaks' | 'alps';
+/** what stands on the horizon: round green hills, long bare ridges, snowy peaks, or ranges that are nearly lost in the haze */
+export type HorizonKind = 'hills' | 'ridges' | 'peaks' | 'ranges';
 
 export const CHARACTER: Record<LandId, { horizon: HorizonKind; /** forest at the foot, snow at the top */ alpine: boolean }> = {
   valley: { horizon: 'hills', alpine: false },
   rolling: { horizon: 'ridges', alpine: false },
   emberwood: { horizon: 'peaks', alpine: true },
-  lake: { horizon: 'alps', alpine: false },
+  // no snow on these: Emberwood's is seen from everywhere, and it's the only one
+  lake: { horizon: 'ranges', alpine: false },
   // it's only in the world, which has the lake's horizon
-  jade: { horizon: 'alps', alpine: false },
+  jade: { horizon: 'ranges', alpine: false },
 };
 
 /*

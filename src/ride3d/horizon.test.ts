@@ -1,5 +1,6 @@
 import { getRoute, ROUTE_IDS } from '../game/routes';
-import { FAR_M, horizonFor } from './horizon';
+import { FAR_M, horizonFor, range } from './horizon';
+import { rng } from './kit';
 import { CHARACTER } from './looks';
 import { Terrain } from './terrain';
 
@@ -29,4 +30,22 @@ it.each(ROUTE_IDS)('%s keeps its hills or peaks well clear of the road, and in v
     }
   expect(nearest).toBeGreaterThan(1000);
   expect(farthest).toBeLessThan(FAR_M * 0.95);
+});
+
+it('keeps a range within its circle, on the ground all round its edge, with a crest that goes up and down', () => {
+  for (let seed = 1; seed < 9; seed++) {
+    const p = range(rng(seed)).getAttribute('position');
+    const crest = new Map<number, number>();
+    for (let i = 0; i < p.count; i++) {
+      const [x, y, z] = [p.getX(i), p.getY(i), p.getZ(i)];
+      expect(Math.hypot(x, z)).toBeLessThan(1.0001);
+      expect(y).toBeGreaterThanOrEqual(0);
+      if (Math.hypot(x, z) > 0.999) expect(y).toBeCloseTo(0, 5);
+      crest.set(x, Math.max(y, crest.get(x) ?? 0));
+    }
+    const tops = [...crest.values()];
+    expect(Math.max(...tops)).toBeCloseTo(1, 5);
+    // more than the one summit of a cone
+    expect(tops.filter((y, i) => y > (tops[i - 1] ?? 0) && y > (tops[i + 1] ?? 0)).length).toBeGreaterThan(1);
+  }
 });

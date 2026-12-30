@@ -31,9 +31,9 @@ it('lets land keep some of its own color, and has what stands on it take on the 
 it('counts all of the ground, the mountains beyond it and the water as land', () => {
   const route = getRoute('valley');
   const cover = new Cover(route, LOOK.valley.day);
-  const far = (kind: 'hills' | 'alps') => (buildHorizon(kind, new Terrain(route), 1, '#66738e', rng(1)).children as THREE.Mesh[]).map((m) => m.material as THREE.Material);
-  const all = [cover.on(new THREE.MeshLambertMaterial()), cover.banks(), cover.laid(3), cover.plain(), ...far('hills'), ...far('alps'), waterMaterial({ dusk: false, clock: { value: 0 } })];
-  for (const mat of all) expect((mat as unknown as { changes: { land?: boolean }[] }).changes.some((c) => c.land)).toBe(true);
+  const far = (kind: 'hills' | 'ranges') => (buildHorizon(kind, new Terrain(route), 1, '#66738e', rng(1)).children as THREE.Mesh[]).map((m) => m.material as THREE.Material);
+  const all = [cover.on(new THREE.MeshLambertMaterial()), cover.banks(), cover.laid(3), cover.plain(), ...far('hills'), ...far('ranges'), waterMaterial({ dusk: false, clock: { value: 0 } })];
+  for (const mat of all) expect((mat as unknown as { changes: { land?: string }[] }).changes.some((c) => c.land)).toBe(true);
 });
 
 it('is lit up toward the sun, and no more so the more often it is set', () => {

@@ -6,9 +6,12 @@
  *
  * The land and the mountains beyond it keep a hint of their own color, however far off they are. What stands on the land is
  * left out where the haze is at its thickest, so that takes on the color of the ground instead, and is gone before it goes.
+ *
+ * It lies low: the top of Emberwood stands out of it, so its snow is seen from every other land. The mountains beyond the
+ * modeled ground are nearly lost in it.
  */
 import * as THREE from 'three/webgpu';
-import { cameraViewMatrix, dot, exp, fog, Fn, max, mix, normalize, positionView, shared, smoothstep, vec3, vec4, type Val } from './tsl';
+import { cameraViewMatrix, dot, exp, fog, Fn, max, mix, normalize, positionView, positionWorld, shared, smoothstep, vec3, vec4, type Val } from './tsl';
 
 /** how closely the light in it keeps to the sun: at 3, there's half of it left about 40 degrees off */
 const CLOSE = 3;
@@ -20,11 +23,17 @@ const [OF_HORIZON, OF_SUN] = [0.65, 0.12];
 const [LOW, MIDDLE] = [-0.035, 0.292];
 /** how much is left of the land's own color where the haze is thickest: this much, but for how far off it is (m) */
 const [KEEPS, REACH_M] = [0.34, 18_000];
+/** and how much from here up, where the snow begins on the big climb (m): it gets there over so much below that */
+const [KEEPS_HIGH, HIGH_M, OVER_M] = [0.9, 480, 130];
+/** and of the mountains beyond */
+const KEEPS_BEYOND = 0.2;
 /** how light the ground is on the whole, in the sun and the light of the sky */
 const GROUND_LIT = 0.75;
 
+/** The land that's ridden through, and what stands beyond it */
+export type LandKind = 'near' | 'beyond';
 /** What to put over the land instead of a scene's haze (`scene.fogNode`): shaders.ts asks for it. */
-export const landHaze = new WeakMap<object, Val>();
+export const landHaze = new WeakMap<object, Record<LandKind, Val>>();
 
 export class Haze {
   /** its color low down and away from the sun, the sky's further up, and the ground's: set these before anything else */
@@ -41,7 +50,7 @@ export class Haze {
     const [color, lit, mid, ground, range] = [this.color, this.lit, this.mid, this.ground, this.range].map((v) => shared(v));
     /** how a way in the world goes for the camera */
     const seen = (x: number, y: number, z: number) => cameraViewMatrix.mul(vec4(vec3(x, y, z), 0)).xyz;
-    const over = (land: boolean) =>
+    const over = (land?: LandKind) =>
       Fn(() => {
         const way = normalize(positionView).toVar();
         // past a thing's edge it can lie behind you: see MOST_LIGHT in shaders.ts
@@ -50,11 +59,12 @@ export class Haze {
         const air = mix(mix(color, lit, toward), mid, smoothstep(LOW, MIDDLE, dot(way, seen(0, 1, 0))));
         const thick = smoothstep(range.x, range.y, away).toVar();
         const hides = thick.add(thick.mul(thick.oneMinus()).mul(toward).mul(THICKER));
-        const kept = exp(away.div(-REACH_M)).mul(KEEPS);
+        const much = land === 'near' ? mix(KEEPS, KEEPS_HIGH, smoothstep(HIGH_M - OVER_M, HIGH_M, positionWorld.y)) : land ? KEEPS_BEYOND : KEEPS;
+        const kept = exp(away.div(-REACH_M)).mul(much);
         return land ? fog(air, hides.mul(kept.oneMinus())) : fog(mix(air, ground.mul(GROUND_LIT), kept), hides);
       })();
-    this.node = over(false);
-    landHaze.set(this.node, over(true));
+    this.node = over();
+    landHaze.set(this.node, { near: over('near'), beyond: over('beyond') });
   }
 
   /** nothing's left to see beyond this but the land (m) */

@@ -26,7 +26,7 @@ describe.each(ROUTE_IDS)('the sun over %s', (id) => {
         const along = (r.x - p.x) * ux + (r.z - p.z) * uz;
         const off = Math.abs((r.x - p.x) * uz - (r.z - p.z) * ux) / Math.max(r.wide, r.deep);
         if (along <= 0 || off >= 1) continue;
-        const tall = r.tall * (horizon === 'peaks' || horizon === 'alps' ? 1 - off : Math.sqrt(1 - off * off));
+        const tall = r.tall * (horizon === 'peaks' ? 1 - off : Math.sqrt(1 - off * off));
         top = Math.max(top, Math.atan2(terrain.plainY + tall - eye, along));
       }
       for (let m = FAR_M; ; m += 80) {

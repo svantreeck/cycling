@@ -15,6 +15,8 @@ import { diffuseColor, dot, floor, Fn, fract, If, max, mix, paint, positionGeome
 /** heath and scree, and crags */
 export const BARE = '#8b8680';
 const CRAG = '#77716c';
+/** from this far off to that (m), the snow comes to lie this much lower, as a share of the way up */
+const FROM_AFAR = { from: 1800, to: 4000, lower: 0.13 };
 
 /** smooth noise, 0…1, and three sizes of it together, about -0.5…0.5; the smallest goes where it would only shimmer, if it says how far `away` it is */
 const hash = Fn(([p]: Val[]) => {
@@ -64,7 +66,9 @@ export function mountainside<M extends THREE.Material>(mat: M, minY: number, max
         // crisper close by, where a soft edge would look out of focus
         const soft = mix(0.004, 0.02, smoothstep(20, 500, away)).toVar();
         // snow lies in the hollows first, with a clean edge, and only thinly on the crags
-        const lies = smoothstep(soft.oneMinus().sub(0.2), soft.add(0.8), up.add(wob.mul(0.24)).add(wob2.mul(0.08)).sub(max(0, steep.sub(0.3)).mul(0.3).mul(smoothstep(1.2, 1.8, up).oneMinus())));
+        // from the other lands it reaches further down, or little of it would be seen
+        const further = smoothstep(FROM_AFAR.from, FROM_AFAR.to, away).mul(FROM_AFAR.lower);
+        const lies = smoothstep(soft.oneMinus().sub(0.2), soft.add(0.8), up.add(further).add(wob.mul(0.24)).add(wob2.mul(0.08)).sub(max(0, steep.sub(0.3)).mul(0.3).mul(smoothstep(1.2, 1.8, up).oneMinus())));
         const snow = snowAt(at.xz, grit);
         const covered = lies.mul(crag.mul(0.8).mul(smoothstep(1.15, 1.75, up.add(wob.mul(1.6))).oneMinus()).oneMinus()).mul(0.97).toVar();
         lay(snow, covered);

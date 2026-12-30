@@ -1,4 +1,4 @@
-/** What stands on the horizon beyond the modeled ground: green hills, bare ridges or snowy mountains. */
+/** What stands on the horizon beyond the modeled ground: green hills, bare ridges, snowy mountains or hazy ranges. */
 import * as THREE from 'three/webgpu';
 import type { HorizonKind } from './looks';
 import { asLand } from './shaders';
@@ -12,7 +12,7 @@ const SHAPES: Record<HorizonKind, { count: number; /** × a peak's radius, along
   hills: { count: 60, wide: 1.3, deep: 0.9, tall: 0.3 },
   ridges: { count: 44, wide: 2.6, deep: 0.9, tall: 0.36 },
   peaks: { count: 46, wide: 0.85, deep: 0.85, tall: 1.15, snow: 0.36 },
-  alps: { count: 40, wide: 1.5, deep: 1, tall: 0.95, snow: 0.55 },
+  ranges: { count: 40, wide: 2.3, deep: 1, tall: 0.62 },
 };
 
 /** One hill, ridge or peak: half its width along the horizon and away from it, and its height (m). */
@@ -59,6 +59,35 @@ export function crag(rand: () => number) {
   return g;
 }
 
+/** A mountain range within a circle 1 in radius, 1 high at its highest: a crest that wanders along x, with summits and saddles, and spurs down both sides. */
+export function range(rand: () => number) {
+  const [LONG, ACROSS] = [30, 12];
+  /** a wavy line, about -1…1: long waves with smaller ones on them */
+  const wavy = (...sizes: number[]) => {
+    const waves = sizes.map((many, i) => ({ many: many * (0.8 + rand() * 0.4), from: rand() * 7, much: 0.6 ** i }));
+    const all = waves.reduce((sum, w) => sum + w.much, 0);
+    return (u: number) => waves.reduce((sum, w) => sum + w.much * Math.sin(u * w.many + w.from), 0) / all;
+  };
+  const [summits, wanders, spurs, bends] = [wavy(4, 9, 17, 29), wavy(3, 7), wavy(11, 23), wavy(4)];
+  const g = new THREE.PlaneGeometry(2, 2, LONG, ACROSS).rotateX(-Math.PI / 2);
+  const p = g.getAttribute('position');
+  let most = 0;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i);
+    const half = Math.sqrt(1 - x * x);
+    const w = p.getZ(i);
+    const crest = (1 - x ** 4) * Math.min(1, (1 - Math.abs(x)) * 2.2) * (0.68 + 0.32 * summits(x));
+    const down = Math.max(0, 1 - Math.abs(w - 0.3 * wanders(x) * (1 - w * w)) * 1.02);
+    // the sides are cut by valleys, deepest halfway down
+    const cut = 1 - 0.34 * (0.5 + 0.5 * spurs(x + 0.12 * bends(w * 2))) * Math.sin(down * Math.PI);
+    const y = Math.abs(w) < 1 ? crest * down ** 1.15 * cut : 0;
+    most = Math.max(most, y);
+    p.setXYZ(i, x, y, w * half);
+  }
+  g.scale(1, 1 / most, 1).computeVertexNormals();
+  return g;
+}
+
 export function buildHorizon(kind: HorizonKind, t: Terrain, size: number, color: string, rand: () => number): THREE.Group {
   const rises = horizonFor(kind, t, size, rand);
   const group = new THREE.Group();
@@ -77,7 +106,10 @@ export function buildHorizon(kind: HorizonKind, t: Terrain, size: number, color:
   };
   const base = new THREE.Color(color);
   const { snow } = SHAPES[kind];
-  if (snow) {
+  if (kind === 'ranges') {
+    const mat = asLand(new THREE.MeshLambertMaterial(), 'beyond');
+    for (let i = 0; i < 4; i++) add(range(rand), mat, rises.filter((_, j) => j % 4 === i), () => base);
+  } else if (snow) {
     // three mountains, each used many times over
     const mat = asLand(snowcapped(new THREE.MeshLambertMaterial({ flatShading: true }), snow, '#f4f6fa'));
     for (let i = 0; i < 3; i++) add(crag(rand), mat, rises.filter((_, j) => j % 3 === i), () => base);
