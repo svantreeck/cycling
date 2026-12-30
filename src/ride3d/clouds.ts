@@ -45,8 +45,8 @@ export interface CloudSource {
   thick: number;
 }
 
-function cloudShader(noise: THREE.Data3DTexture, base: number): CloudSource['cloudAt'] {
-  const at = (p: Val): Val => texture3D(noise, p, 0).r;
+function cloudShader(base: number): CloudSource['cloudAt'] {
+  const at = billowsAt;
   const heapAt = Fn(([p, cover, time]: Val[]) => {
     const h = p.y.sub(base).div(THICK_M).toVar();
     const q = p.add(vec3(11, 0, 4).mul(time)).toVar();
@@ -90,14 +90,14 @@ function cloudShader(noise: THREE.Data3DTexture, base: number): CloudSource['clo
 }
 
 const N = 64;
-let billows: Uint8Array<ArrayBuffer> | undefined;
+let known: Uint8Array<ArrayBuffer> | undefined;
 
 /**
  * A block of billows, N³ from 0 to 255, that repeats every way without a seam: round lumps with creases between them,
  * and smaller lumps on those. The same for every sky, so it's only worked out once.
  */
 export function cloudNoise() {
-  if (billows) return billows;
+  if (known) return known;
   const rand = rng(41);
   const sum = new Float32Array(N ** 3);
   for (const [cells, share] of [[4, 0.6], [8, 0.28], [16, 0.12]]) {
@@ -139,8 +139,23 @@ export function cloudNoise() {
     lo = Math.min(lo, sum[i]);
     hi = Math.max(hi, sum[i]);
   }
-  return (billows = Uint8Array.from(sum, (v) => ((v - lo) / (hi - lo)) * 255));
+  return (known = Uint8Array.from(sum, (v) => ((v - lo) / (hi - lo)) * 255));
 }
+
+let block: THREE.Data3DTexture | undefined;
+/** The same as a picture, made when first needed, and kept. */
+function noise() {
+  if (block) return block;
+  block = new THREE.Data3DTexture(cloudNoise(), N, N, N);
+  block.format = THREE.RedFormat;
+  block.minFilter = block.magFilter = THREE.LinearFilter;
+  block.wrapS = block.wrapT = block.wrapR = THREE.RepeatWrapping;
+  block.unpackAlignment = 1;
+  block.needsUpdate = true;
+  return block;
+}
+/** How far out of the creases between them a spot is, 0…1, for whatever else has billows: they repeat every 1. */
+export const billowsAt = (at: Val): Val => texture3D(noise(), at, 0).r;
 
 /** the picture the water reflects is this simple */
 const MIRRORED = { px: 180, steps: 16 };
@@ -200,7 +215,6 @@ export class CloudView {
 export class Clouds {
   private view = new CloudView();
   private mirrored?: CloudView;
-  private noise = new THREE.Data3DTexture(cloudNoise(), N, N, N);
   private detail = DETAIL.high;
   private mat = passMaterial();
   private smooth = passMaterial();
@@ -211,13 +225,8 @@ export class Clouds {
   readonly source: CloudSource;
 
   constructor(cover: number, sun: THREE.Vector3, lowestY: number, quality: Quality, gather?: Gathering) {
-    this.noise.format = THREE.RedFormat;
-    this.noise.minFilter = this.noise.magFilter = THREE.LinearFilter;
-    this.noise.wrapS = this.noise.wrapT = this.noise.wrapR = THREE.RepeatWrapping;
-    this.noise.unpackAlignment = 1;
-    this.noise.needsUpdate = true;
     const base = lowestY + CLOUD_BASE_M;
-    const cloudAt = cloudShader(this.noise, base);
+    const cloudAt = cloudShader(base);
     const coverAt = (at: Val, gathered = 1): Val => (gather ? smoothstep(gather.near, gather.far, distance(at, vec2(gather.x, gather.z))).oneMinus().mul(gather.more * gathered).add(cover) : float(cover));
     this.source = { cloudAt, coverAt, base, thick: THICK_M };
     const { steps, wider, finest, time, eye, unproject, turn } = this.uniforms;
@@ -312,7 +321,6 @@ export class Clouds {
   dispose() {
     this.view.dispose();
     this.mirrored?.dispose();
-    this.noise.dispose();
     this.mat.dispose();
     this.smooth.dispose();
   }

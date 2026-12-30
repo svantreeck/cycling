@@ -1,7 +1,9 @@
 /** The far half of the faire: the maypole and those who play for the dance, the tavern's tent, and the archers with their targets. */
 import * as THREE from 'three/webgpu';
 import { BLOB, BOX, CONE4, cyl, CYL12, CYL8, Kit, shade, SLAB, type Col } from '../kit';
-import { FIRE, LANTERN } from '../lights';
+import { COOKING } from '../fire';
+import { LANTERN } from '../lights';
+import { CAMPFIRE } from '../smoke';
 import { BLOOMS } from '../openings';
 import { PAINTS, showing } from './heraldry';
 import { RANGE } from './land';
@@ -174,9 +176,9 @@ function tavern(o: FaireKits, dusk: boolean) {
   k.add(BLOB, '#a85a2a', { x: 0.78, y: 1.4, sx: 0.46, sy: 0.4, sz: 0.4 });
   k.add(CYL8, '#c57a45', { x: 0.93, y: 1.39, rz: -Math.PI / 2, sx: 0.2, sy: 0.16, sz: 0.2 });
   for (const e of [-1, 1]) k.add(CONE4, '#a85a2a', { x: 0.72, y: 1.56, z: e * 0.13, sx: 0.12, sy: 0.18, sz: 0.06 });
-  for (const e of [-1, 1]) lit.add(BLOB, dusk ? '#ff8a2a' : '#e0702a', { x: e * 0.24, y: 0.3, z: 0.02, sx: 0.55, sy: 0.55, sz: 0.4 });
+  k.burns(0, 0.1, 0.02, COOKING);
+  k.smokes(0, 1.6, 0, CAMPFIRE);
   for (const e of [-1, 1]) k.tube(CYL8, '#5a3d2a', V(e * 0.6, 0.02, -0.25), V(-e * 0.4, 0.24, 0.2), 0.14);
-  if (dusk) lit.lamp(0, 0.7, 0.3, FIRE);
   k.pop();
   if (lit !== k) lit.pop();
 }

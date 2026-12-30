@@ -52,6 +52,7 @@ import { teeOn, type Tee } from './tee';
 import { DIP_FULL_M, gridHeightAt, VERGE_TUCK_M, VERGE_UP_M, type Terrain, type TerrainGrid } from './terrain';
 import { asNumber, BAMBOO, canopy, inGroves, isEvergreen, JADE_WOODS, pickWood, STEMS, Thicket, topOf, WOODS, type TreeSpec, type Wood } from './trees';
 import type { Wind } from './wind';
+import type { Smoke } from './smoke';
 
 /** what lies beside the road is a fisherman's this near Silvermere's town, and a walker's this far above its lake (m) */
 const HARBOR_M = 450;
@@ -107,6 +108,7 @@ export interface PlaceOpts {
   /** does the light of lamps fall on what's round them (lampLight.ts)? */
   lamplit: boolean;
   wind: Wind;
+  smoke?: Smoke;
   reflections?: Reflections;
   /** put things in the scene */
   show: (...things: THREE.Object3D[]) => void;
@@ -238,7 +240,7 @@ export class Place {
     show(this.pathStage.group);
     yield;
     if (rail && turf) {
-      this.railway = new Railway({ route, terrain, rail, turf, boards: this.paths.flatMap((p) => (p.over ? [p.over.s] : [])), dusk, low });
+      this.railway = new Railway({ route, terrain, rail, turf, boards: this.paths.flatMap((p) => (p.over ? [p.over.s] : [])), dusk, low, smoke: this.o.smoke });
       show(this.railway.group);
       yield;
     }

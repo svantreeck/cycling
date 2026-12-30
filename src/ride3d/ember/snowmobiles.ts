@@ -14,6 +14,7 @@ import { block } from '../walls';
 import { TALL_M, Weebles } from '../weeble';
 import { WHITE } from '../gates';
 import { moves } from '../scenery';
+import { CHIMNEY } from '../smoke';
 
 const DARK = '#23262d';
 const STEEL = '#8f98a1';
@@ -120,7 +121,7 @@ const PARKED: [x: number, z: number, ry: number, paint: string, trim: string][] 
   [1, 8.8, 0.44, '#e8e4da', '#d8322a'],
 ];
 
-/** `clean` is for what no snow lies on: things under a roof, and what's brushed off every morning. Says how high its floor is, and where its chimney smokes. */
+/** `clean` is for what no snow lies on: things under a roof, and what's brushed off every morning. Says how high its floor is. */
 export function sledShop({ k, g, clean, base, ground, rand, glow, dusk }: Site & { clean: Kit; dusk: boolean }) {
   const y = base(SHOP.x, SHOP.z - SHOP.d / 2, SHOP.w);
   const kits = new Set([k, g, clean]);
@@ -209,7 +210,7 @@ export function sledShop({ k, g, clean, base, ground, rand, glow, dusk }: Site &
   const [cx, cz] = [-5.6, -D / 2 - 1.4];
   block(k, STONE, 0.95, 3.1, 0.95, { x: cx, y: H + 0.6, z: cz });
   k.add(BOX, shade(STONE, 1.2), { x: cx, y: H + 3.7, z: cz, sx: 1.15, sy: 0.16, sz: 1.15 });
-  const smoke = k.point(cx, H + 3.9, cz);
+  k.smokes(cx, H + 3.9, cz, CHIMNEY);
   // what the board over the front stands on
   const [foot, top] = [BOARD.y - BOARD.h / 2, BOARD.y + BOARD.h / 2];
   for (const x of [-0.42, 0, 0.42]) {
@@ -263,7 +264,7 @@ export function sledShop({ k, g, clean, base, ground, rand, glow, dusk }: Site &
   });
   // belongings: a pile of tracks worn out, and a sled to tow
   for (let i = 0; i < 3; i++) k.add(belt, DARK, { x: -16.6 + rand() * 0.2, y: base(-16.6, -4.6, 1.6) + 0.1 + i * 0.32, z: -4.6 + rand() * 0.2, rx: Math.PI / 2, rz: rand() * 3 });
-  return { floor: y + floor, smoke };
+  return y + floor;
 }
 
 /** a tall narrow flag on a pole that bends over at the top, with a band of another color across it */

@@ -212,12 +212,12 @@ it('is built of sound shapes, and not too many', () => {
   const rand = rng(1);
   castle({ ...kits, round, cones }, true);
   put(0, 9.5, 0, () => board(kits, true));
-  put(ARCH.a, ARCH.l, 0, () => arch(kits, true));
+  put(ARCH.a, ARCH.l, 0, () => arch(kits));
   put(SHOP.a, SHOP.l, SHOP.way, () => giftShop(kits, true));
   lists(kits, put, at, true);
   green(kits, put, at, true);
   for (const { of, a, l, way } of STANDS) put(a, l, way, () => stall(kits, STALLS[of], true, rand));
-  paddock(kits, mid, put, at, true, rand);
+  paddock(kits, mid, put, at, rand);
   charger(kits.k, { coat: '#888888', a: '#ff0000', b: '#00ff00', trim: '#0000ff' });
   // whatever moved into a frame of its own has moved back out
   for (const kit of all) expect(kit.frame.equals(new THREE.Matrix4())).toBe(true);

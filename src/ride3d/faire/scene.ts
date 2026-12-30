@@ -111,16 +111,16 @@ export class FaireScene {
     };
     // the jousters' camp, and the way in
     stretch(-10, (o, put) => {
-      if (this.camp) paddock(o, this.camp, put, this.spot, dusk, rng(5113));
+      if (this.camp) paddock(o, this.camp, put, this.spot, rng(5113));
       put(MEADOW.from + 3, 9.5, -Math.PI / 2 + 0.3, () => board(o, dusk));
       put(SHOP.a, SHOP.l, SHOP.way, () => giftShop(o, dusk));
-      put(ARCH.a, ARCH.l, -Math.PI / 2, () => arch(o, dusk));
+      put(ARCH.a, ARCH.l, -Math.PI / 2, () => arch(o));
       // torches along the way up to the castle
       WAY_UP.slice(0, -1).forEach(([a, l], i) => {
         const [b, m] = WAY_UP[i + 1];
         const long = Math.hypot(b - a, m - l);
         const n = Math.max(1, Math.round(long / 14));
-        for (let j = 0; j < n; j++) put(a + ((b - a) * (j + 0.5)) / n + ((m - l) / long) * 1.9, l + ((m - l) * (j + 0.5)) / n - ((b - a) / long) * 1.9, 0, () => torch(o.k, o.lit, 1.75, dusk));
+        for (let j = 0; j < n; j++) put(a + ((b - a) * (j + 0.5)) / n + ((m - l) / long) * 1.9, l + ((m - l) * (j + 0.5)) / n - ((b - a) / long) * 1.9, 0, () => torch(o.k, 1.75));
       });
     });
     yield;

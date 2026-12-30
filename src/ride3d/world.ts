@@ -18,6 +18,7 @@ import { Effects, lively, small, tagSmall } from './effects';
 import { Birds } from './birds';
 import { Crowd, type Seer } from './crowd';
 import { flocksBy } from './flocks';
+import { Flames } from './fire';
 import { Flurries, snowClouds } from './flurries';
 import { Forest } from './forest';
 import type { Placed } from './landmarkPlan';
@@ -43,6 +44,7 @@ import { RoadPaint } from './roadPaint';
 import { ROAD_UP_M } from './roadSurface';
 import { ShadowTurns, Sun, SunShadow, tellSharp } from './sunShadow';
 import { slim } from './slim';
+import { Smoke } from './smoke';
 import { ChangingSky, Sky, skyDir } from './sky';
 import type { Handover } from './handover';
 import { Haze } from './haze';
@@ -178,6 +180,8 @@ export class World {
   private tags = { on: false };
   private wind = new Wind();
   private flurries?: Flurries;
+  private smoke!: Smoke;
+  private flames!: Flames;
   private birds!: Birds;
   /** those that light things up, after dark */
   private lamps?: Lamps;
@@ -329,6 +333,8 @@ export class World {
     this.show(this.sky.mesh);
     yield;
 
+    this.smoke = new Smoke(this.wind.time, sunDir, low);
+    this.flames = new Flames(this.wind.time);
     const show = (...things: THREE.Object3D[]) => this.show(...things);
     const cover = new Cover(ground, t, terrain.lake?.level, looks?.blend(terrain), this.clock);
     const land = yield* buildLand({ terrain, grid, cover, shaded: !low, show });
@@ -339,7 +345,7 @@ export class World {
       const others = along.filter((o) => o !== a).flatMap((o) => o.plan);
       // the world's mountain road belongs to the mountain, whose snow is by its own height
       const heights = CHARACTER[a.route.land].alpine ? ground : a.route;
-      this.places.push({ along: a, place: new Place({ ...a, others, grid, land, cover, look, roadColor, heights, dusk: opts.theme === 'dusk', low, lamplit: !!this.effects, wind: this.wind, reflections, show }) });
+      this.places.push({ along: a, place: new Place({ ...a, others, grid, land, cover, look, roadColor, heights, dusk: opts.theme === 'dusk', low, lamplit: !!this.effects, wind: this.wind, smoke: this.smoke, reflections, show }) });
     }
     for (const { place } of this.places) {
       place.buildRoad();
@@ -380,7 +386,7 @@ export class World {
     this.birds = new Birds(
       along.flatMap((a) => flocksBy({ route: a.route, terrain: a.terrain, plan: [...a.plan, ...along.filter((o) => o !== a).flatMap((o) => o.plan)], ground: (x, z) => gridHeightAt(grid, x, z), low }, a.plan)),
     );
-    this.show(this.birds.group);
+    this.show(this.birds.group, this.smoke.mesh, this.flames.mesh);
     yield;
     progress(0.9, 'Getting the light right');
 
@@ -405,8 +411,8 @@ export class World {
     }
 
     this.reflections?.find(this.scene);
-    this.unreflected = [...this.places.flatMap(({ place }) => place.tiny), this.paint.mesh, this.marker, this.flurries?.mesh, this.birds.group];
-    this.scenery.take(this.scene, [this.rider.group, this.ghost.group, this.pacer.group, this.crowd.group, this.birds.group, this.sky.mesh, this.paint.mesh, this.marker, this.flurries?.mesh, this.forest.group, this.beacons.group, ...this.places.flatMap(({ place }) => place.living)], this.unreflected, { first: !low, mirrored: !!this.reflections?.mirrored });
+    this.unreflected = [...this.places.flatMap(({ place }) => place.tiny), this.paint.mesh, this.marker, this.flurries?.mesh, this.birds.group, this.smoke.mesh];
+    this.scenery.take(this.scene, [this.rider.group, this.ghost.group, this.pacer.group, this.crowd.group, this.birds.group, this.smoke.mesh, this.flames.mesh, this.sky.mesh, this.paint.mesh, this.marker, this.flurries?.mesh, this.forest.group, this.beacons.group, ...this.places.flatMap(({ place }) => place.living)], this.unreflected, { first: !low, mirrored: !!this.reflections?.mirrored });
     for (const { place } of this.places) place.settle();
     // three.js asks this before it draws from any camera
     this.scene.onBeforeRender = (_r, _s, camera) => {
@@ -453,6 +459,8 @@ export class World {
         setLights(o, true);
       }
       this.lamps?.take(o);
+      this.smoke?.take(o);
+      this.flames?.take(o);
       if (this.forest?.take(o)) this.warmUp.add(this.forest.group);
       if (o === this.rider?.group) this.lamps?.light(o);
       this.warmUp.add(o);
@@ -651,6 +659,8 @@ export class World {
     this.wind.update(this.time, this.camera.position);
     this.lamps?.update(riderPos, this.up.set(0, 1, 0).applyQuaternion(this.rider.group.quaternion));
     this.birds.update(dt, this.time, riderPos, s.v, this.camera);
+    this.smoke.update(this.camera.position);
+    this.flames.update(this.camera.position);
     this.flurries?.update(dt, this.time, this.camera, this.changing?.shares[MOUNTAIN] ?? 1, pixel);
     const smallest = (px: number) => ({ least: px * LEAVE_OUT_PX[this.detail.quality], lit: pixel * LEAVE_OUT_PX[this.detail.quality] });
     // what's recorded holds on to the picture the water had

@@ -20,6 +20,7 @@ import { Sweep, type Line } from './sweep';
 import type { Terrain } from './terrain';
 import { Train } from './train';
 import { TrainRun } from './trainRun';
+import type { Smoke } from './smoke';
 
 /** the track is left out from as far off as a thing this big would be (m) */
 const TRACK_M = 1.5;
@@ -72,6 +73,7 @@ export interface RailwayOpts {
   boards: number[];
   dusk: boolean;
   low: boolean;
+  smoke?: Smoke;
 }
 
 export class Railway {
@@ -101,7 +103,7 @@ export class Railway {
 
   constructor(private o: RailwayOpts) {
     this.run = new TrainRun(o.route, o.rail);
-    this.train = new Train(o.rail, o.dusk, o.low);
+    this.train = new Train(o.rail, o.dusk, o.low, o.smoke);
     this.buildTrack();
     for (const [i, c] of o.rail.crossings.entries()) this.buildViaduct(o.terrain.viaducts[i], c.s);
     this.buildBuffers(0, -1);

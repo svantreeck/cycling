@@ -4,7 +4,8 @@
  */
 import { horse } from '../animals';
 import { BLOB, BOX, CONE4, CONE8, cyl, CYL12, CYL8, shade, SLAB, type Kit } from '../kit';
-import { FIRE } from '../lights';
+import { COOKING } from '../fire';
+import { CAMPFIRE } from '../smoke';
 import type { Worn } from '../worn';
 import { ARMS, PAINTS, type Arms, type Paint } from './heraldry';
 import { charger, HORSE_SIZE, leg, LEGS, type Trappings } from './horse';
@@ -95,12 +96,11 @@ function tents(o: FaireKits, put: Put) {
 }
 
 /** The fire, with a pot over it and logs round it. */
-function fire({ k, lit }: FaireKits, dusk: boolean) {
+function fire({ k }: FaireKits) {
   for (let i = 0; i < 10; i++) k.add(BLOB, i % 2 ? '#8d8579' : '#a39a8c', { x: Math.sin(i * 0.628) * 0.78, y: 0.06, z: Math.cos(i * 0.628) * 0.78, ry: i, sx: 0.42, sy: 0.32, sz: 0.36 });
   for (let i = 0; i < 4; i++) k.tube(CYL8, '#5a3d2a', V(Math.sin(i * 1.57) * 0.55, 0.02, Math.cos(i * 1.57) * 0.55), V(0, 0.4, 0), 0.13);
-  for (const [x, z, s] of [[0.14, 0.05, 1], [-0.15, 0.1, 0.8], [0, -0.15, 0.9]]) lit.add(CONE8, dusk ? '#ff9a35' : '#e8782e', { x, y: 0.1, z, sx: 0.36 * s, sy: 0.72 * s, sz: 0.36 * s });
-  lit.add(CONE8, dusk ? '#ffd27a' : '#f2b04a', { y: 0.1, sx: 0.24, sy: 0.56, sz: 0.24 });
-  if (dusk) lit.lamp(0, 0.75, 0, FIRE);
+  k.burns(0, 0.08, 0, COOKING);
+  k.smokes(0, 1.4, 0, CAMPFIRE);
   // an iron pot on three legs
   for (let i = 0; i < 3; i++) k.tube(CYL8, IRON, V(Math.sin(i * 2.094) * 0.95, -0.1, Math.cos(i * 2.094) * 0.95), V(0, 2, 0), 0.05);
   k.tube(CYL8, IRON, V(0, 1.98, 0), V(0, 1.28, 0), 0.025);
@@ -206,13 +206,13 @@ function armor(k: Kit) {
 }
 
 /** All of it, round (a, l) = `mid` of the faire. */
-export function paddock(o: FaireKits, mid: { a: number; l: number }, putAt: Put, spot: At, dusk: boolean, rand: () => number) {
+export function paddock(o: FaireKits, mid: { a: number; l: number }, putAt: Put, spot: At, rand: () => number) {
   const { k, signs } = o;
   const put: Put = (u, v, way, draw) => putAt(mid.a + u, mid.l + v, way, draw);
   const at: At = (u, v) => spot(mid.a + u, mid.l + v);
   pen(o, at, put, rand);
   tents(o, put);
-  put(FIRE_AT.u, FIRE_AT.v, 0, () => fire(o, dusk));
+  put(FIRE_AT.u, FIRE_AT.v, 0, () => fire(o));
   put(QUINTAIN.u, QUINTAIN.v, -Math.PI / 2, () => quintain(o));
   put(LEARNER.u, LEARNER.v, Math.PI / 2, () => hobby(k));
   put(14.9, 0.6, -0.8, () => wagon(o));

@@ -1,7 +1,7 @@
 /** Small things that stand about at the faire, each in the kits' current frame, on y = 0, its front to +z. */
 import * as THREE from 'three/webgpu';
 import { BLOB, BOX, CONE4, cyl, CYL12, CYL8, shade, SLAB, type Col, type Kit } from '../kit';
-import { FIRE } from '../lights';
+import { TORCH } from '../fire';
 import type { Cloth } from './cloth';
 import { PAINTS, showing, type Paint, type Shown } from './heraldry';
 import { lance } from './joust';
@@ -35,11 +35,10 @@ export function pumpkin(k: Kit, x: number, y: number, z: number, s: number) {
 }
 
 /** A fire in an iron basket on a post, `h` up. */
-export function torch(k: Kit, lit: Kit, h: number, dusk: boolean) {
+export function torch(k: Kit, h: number) {
   k.add(BOX, DARK_OAK, { y: -0.3, sx: 0.15, sy: h + 0.3, sz: 0.15 });
   k.add(cyl(7, 0.72), IRON, { y: h - 0.02, sx: 0.34, sy: 0.3, sz: 0.34 });
-  lit.add(BLOB, dusk ? '#ffb04a' : '#d98c3a', { y: h + 0.42, sx: 0.28, sy: 0.52, sz: 0.28 });
-  if (dusk) lit.lamp(0, h + 0.5, 0, FIRE);
+  k.burns(0, h + 0.2, 0, TORCH);
 }
 
 /** a painted shield on something that faces +z, `s` high: arms, in a gold rim */

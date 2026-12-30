@@ -46,7 +46,7 @@ export function board(o: FaireKits, dusk: boolean) {
 
 /** its turrets are this far out from the middle, and this thick (m) */
 const TURRET = { x: 3.6, r: 1.3, wall: 4.5, roof: 3 };
-export function arch(o: FaireKits, dusk: boolean) {
+export function arch(o: FaireKits) {
   const { c, k, lit, signs, cloth } = o;
   const kits = [...new Set([c, k, signs])];
   const { x, r, wall, roof } = TURRET;
@@ -64,7 +64,7 @@ export function arch(o: FaireKits, dusk: boolean) {
     // a torch before each
     k.push(e * (x - 1.05), 0, 1.75);
     if (lit !== k) lit.push(e * (x - 1.05), 0, 1.75);
-    torch(k, lit, 1.7, dusk);
+    torch(k, 1.7);
     k.pop();
     if (lit !== k) lit.pop();
   }

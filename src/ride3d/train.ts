@@ -5,6 +5,7 @@ import { BOX, CONE4, CYL12, CYL8, Kit, shade } from './kit';
 import { asLight } from './lights';
 import type { Rail } from './rail';
 import { TRAIN_M, type TrainAt } from './trainRun';
+import { ENGINE, type Smoke } from './smoke';
 
 const CARS = 4;
 const ENGINE_M = 10.6;
@@ -30,8 +31,10 @@ const GOLD = '#d9b45a';
 const DISC = new THREE.CylinderGeometry(0.5, 0.5, 1, 14).rotateZ(Math.PI / 2);
 /** a barrel along z: 1 across and 1 long, about its middle */
 const BARREL = new THREE.CylinderGeometry(0.5, 0.5, 1, 14).rotateX(Math.PI / 2);
-const PUFF = new THREE.IcosahedronGeometry(1, 1);
-const PUFF_LIFE_S = 3.4;
+/** how often a puff of smoke comes out on the way (s) */
+const PUFF_S = 0.085;
+/** where it comes from */
+const CHIMNEY_TOP = new THREE.Vector3(0, 4.6, 4.05);
 /** standing at a station there are so many times fewer */
 const AT_REST = 3.5;
 
@@ -50,15 +53,13 @@ export class Train {
   private axles: THREE.Object3D[] = [];
   private rods!: THREE.Object3D;
   private turn = 0;
-  private puffs: THREE.InstancedMesh;
-  private smoke: { at: THREE.Vector3; age: number; size: number }[] = [];
   private sincePuff = 0;
-  private dummy = new THREE.Object3D();
 
   constructor(
     private rail: Rail,
     private dusk: boolean,
     private low: boolean,
+    private smoke?: Smoke,
   ) {
     let at = 0;
     const couple = (obj: THREE.Group, length: number) => {
@@ -70,16 +71,6 @@ export class Train {
     couple(this.tender(), TENDER_M);
     for (let i = 0; i < CARS; i++) couple(this.carriage(), CAR_M);
     couple(this.caboose(), CABOOSE_M);
-
-    const n = Math.ceil(PUFF_LIFE_S / this.puffEvery());
-    this.puffs = new THREE.InstancedMesh(PUFF, new THREE.MeshLambertMaterial({ color: dusk ? '#d9c2bd' : '#fbfaf7', emissive: dusk ? '#3a2830' : '#4a4a4a', transparent: true, opacity: 0.8, flatShading: true }), n + 1);
-    this.puffs.count = 0;
-    this.puffs.frustumCulled = false;
-    this.group.add(this.puffs);
-  }
-
-  private puffEvery() {
-    return this.low ? 0.3 : 0.17;
   }
 
   private finish(obj: THREE.Group, k: Kit, glow?: Kit) {
@@ -296,25 +287,10 @@ export class Train {
 
   private puff(dt: number, at: TrainAt | null) {
     this.sincePuff += dt;
-    if (at && this.sincePuff > this.puffEvery() * (at.v ? 1 : AT_REST)) {
-      this.sincePuff = 0;
-      const engine = this.cars[0].obj;
-      engine.updateMatrixWorld();
-      this.smoke.push({ at: engine.localToWorld(new THREE.Vector3(0, 4.6, 4.05)), age: 0, size: 0.8 + Math.random() * 0.5 });
-    }
-    this.smoke = this.smoke.filter((p) => (p.age += dt) < PUFF_LIFE_S).slice(-this.puffs.instanceMatrix.count);
-    this.smoke.forEach((p, i) => {
-      const u = p.age / PUFF_LIFE_S;
-      p.at.y += dt * (3.4 - 2.4 * u);
-      p.at.x += dt * 0.8;
-      // it billows out, then thins away
-      this.dummy.position.copy(p.at);
-      this.dummy.scale.setScalar(p.size * (0.45 + 2.1 * Math.sqrt(u)) * Math.min(1, (1 - u) * 2.2));
-      this.dummy.rotation.set(p.size * 9, p.size * 23, 0);
-      this.dummy.updateMatrix();
-      this.puffs.setMatrixAt(i, this.dummy.matrix);
-    });
-    this.puffs.count = this.smoke.length;
-    this.puffs.instanceMatrix.needsUpdate = true;
+    if (!at || !this.smoke || this.sincePuff < PUFF_S * (at.v ? 1 : AT_REST) * (this.low ? 2 : 1)) return;
+    this.sincePuff = 0;
+    const engine = this.cars[0].obj;
+    engine.updateMatrixWorld();
+    this.smoke.puff(engine.localToWorld(CHIMNEY_TOP.clone()), ENGINE, 0.8 + Math.random() * 0.4);
   }
 }

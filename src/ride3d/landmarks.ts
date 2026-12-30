@@ -7,7 +7,7 @@
  *
  * Everything is built from primitives at load time, like the rest of the world. Each landmark's static parts are
  * merged into one mesh (and its lit windows into a second), so a whole village is two draw calls; things that move
- * (sails, rotors, balloons, smoke, crowds) are kept apart and animated in update().
+ * (sails, rotors, balloons, crowds) are kept apart and animated in update().
  */
 import * as THREE from 'three/webgpu';
 import { FIELD, TERMINAL } from './airfield/land';
@@ -40,7 +40,8 @@ import { rowingBoat } from './lake/boats';
 import { wallSide } from './lake/wall';
 import { POST_CLEAR_M, POST_M, TIMBER } from './gates';
 import { gatesFor } from './signs';
-import { asLight, FIRE } from './lights';
+import { LOG_FIRE } from './fire';
+import { asLight } from './lights';
 import { gridHeightAt, smooth, type Terrain, type TerrainGrid } from './terrain';
 import type { Reflections } from './reflections';
 import { boulder, hewn } from './rocks';
@@ -66,6 +67,7 @@ import { eitherSide } from './shaders';
 import { slopeOn } from './slopes';
 import type { TreeSpec } from './trees';
 import { wornEarth, wornPatch } from './worn';
+import { BURNER, CAMPFIRE, CHIMNEY } from './smoke';
 
 interface Look {
   walls: string[];
@@ -204,17 +206,13 @@ export class Landmarks {
   private look: Look;
   /** things that turn: about their z axis (sails, rotors) or y (an observatory's dome) */
   private spinners: { obj: THREE.Object3D; speed: number; y?: boolean }[] = [];
-  private flames: { obj: THREE.Object3D; phase: number }[] = [];
   private balloons: { obj: THREE.Object3D; base: THREE.Vector3; phase: number; burner: THREE.Object3D }[] = [];
-  private emitters: THREE.Vector3[] = [];
-  private smoke?: THREE.InstancedMesh;
   /** the crowd in each place, and where along the road it is */
   private crowds: { d: number; weebles: Weebles; flags?: THREE.InstancedMesh; people: Fan[]; cheering: boolean }[] = [];
   /** those who live, work or call at each landmark */
   private folk: Folk[] = [];
   /** and those on snowmobiles */
   private laps: Laps[] = [];
-  private dummy = new THREE.Object3D();
 
   constructor(private o: LandmarkOpts) {
     this.window = o.dusk ? '#ffcf6b' : '#5d6a7a';
@@ -244,7 +242,7 @@ export class Landmarks {
       },
       boulders: (k, _g, p, r) => this.boulders(k, p, r),
       lookout: (k, g, p) => this.lookout(k, g, p),
-      cabins: (k, g, p, r, grp) => this.cabins(k, g, p, r, grp),
+      cabins: (k, g, p, r) => this.cabins(k, g, p, r),
       sheep: (k, _g, p, r) => this.sheepField(k, p, r),
       cows: (k, _g, p, r) => this.cows(k, p, r),
       horses: (k, g, p, r) => this.horses(k, g, p, r),
@@ -256,7 +254,7 @@ export class Landmarks {
       chapel: (k, g, p, r) => this.chapel(k, g, p, r),
       abbey: (k, g, p, r) => abbey(this.site(k, g, p, r)),
       observatory: (k, g, p, r, grp) => this.observatory(k, g, p, r, grp),
-      campsite: (k, g, p, r, grp) => this.campsite(k, g, p, r, grp),
+      campsite: (k, g, p, r) => this.campsite(k, g, p, r),
       sawmill: (k, g, p, r) => this.sawmill(k, g, p, r),
       // scenes of their own (lake/waterPark.ts, airfield/scene.ts, faire/scene.ts)
       waterpark: () => {},
@@ -275,10 +273,7 @@ export class Landmarks {
       const solid = new Kit();
       if (o.snowy?.(p.y)) solid.snowy = () => true;
       const glow = new Kit();
-      const smokeFrom = this.emitters.length;
       builders[p.kind](solid, glow, p, rng(p.seed), grp);
-      // chimney tops were noted in the landmark's own coordinates
-      for (let i = smokeFrom; i < this.emitters.length; i++) grp.localToWorld(this.emitters[i]);
       this.addKits(grp, solid, glow);
       this.group.add(grp);
       this.locals(p);
@@ -289,9 +284,6 @@ export class Landmarks {
     this.buildRoadside();
     yield;
     this.buildBalloons();
-    if (!o.low) {
-      this.buildSmoke();
-    }
   }
 
   private turns: Record<string, number> = {};
@@ -394,7 +386,7 @@ export class Landmarks {
     for (const kit of [k, g]) kit.push(lx, y0, lz, ry);
     // its own luck, so that its details don't move what's placed after it
     const top = house(k, g, { ...o, roofH: o.roofH ?? o.d * 0.55, stone: this.look.stone, window: this.window }, rng(Math.round(p.seed + lx * 31 + lz * 17)));
-    if (top && o.smoke) this.emitters.push(k.point(top.x, top.y, top.z));
+    if (top && o.smoke) k.smokes(top.x, top.y, top.z, CHIMNEY);
     for (const kit of [k, g]) kit.pop();
   }
 
@@ -840,7 +832,7 @@ export class Landmarks {
     spire(k, { of: 'shake', color: '#5f5048' }, { wide: 5.8, h: 2, sides: 4, y: y + H + 2.7 });
   }
 
-  private cabins(k: Kit, g: Kit, p: Placed, rand: () => number, grp: THREE.Group) {
+  private cabins(k: Kit, g: Kit, p: Placed, rand: () => number) {
     const L = this.look;
     const spots: [number, number, number][] = [
       [-9, -4, 0.3],
@@ -866,7 +858,7 @@ export class Landmarks {
     k.add(BOX, '#b9854f', { x: -2.8, y: 0.7, z: 1, rz: 0.7, sx: 0.07, sy: 0.9, sz: 0.07 });
     k.add(BOX, '#aab2b8', { x: -2.84, y: 0.56, z: 1, rz: 0.7, sx: 0.32, sy: 0.18, sz: 0.06 });
     k.pop();
-    this.campfire(k, p, 0, 5, rand, grp);
+    this.campfire(k, p, 0, 5, rand);
     this.trodden(p, 0, 5, 4.4);
   }
 
@@ -956,21 +948,17 @@ export class Landmarks {
   }
 
   /** a ring of stones with a flickering fire, and log benches round it */
-  private campfire(k: Kit, p: Placed, x: number, z: number, rand: () => number, grp: THREE.Group) {
+  private campfire(k: Kit, p: Placed, x: number, z: number, rand: () => number) {
     const fy = this.ground(p, x, z);
     for (let i = 0; i < 8; i++) {
       const a = (i / 8) * Math.PI * 2;
       boulder(k, '#7f7a74', { x: x + Math.cos(a) * 1.3, y: fy, z: z + Math.sin(a) * 1.3, sx: 0.6, sy: 0.45, sz: 0.6 });
     }
     for (let i = 0; i < 3; i++) k.add(BOX, '#4a3324', { x, y: fy + 0.15, z, ry: i, sx: 1.6, sy: 0.25, sz: 0.25 });
-    const flame = new Kit();
-    flame.add(CONE8, '#ff9a3c', { sx: 1.1, sy: 1.7, sz: 1.1 });
-    flame.add(CONE8, '#ffd36b', { sx: 0.6, sy: 1.1, sz: 0.6 });
-    if (this.o.dusk) flame.lamp(0, 1, 0, FIRE);
-    const f = flame.build(this.glowMat)!;
-    f.position.set(x, fy + 0.2, z);
-    grp.add(f);
-    this.flames.push({ obj: moves(f), phase: rand() * 10 });
+    k.smokes(x, fy + 1, z, CAMPFIRE);
+    k.burns(x, fy + 0.18, z, LOG_FIRE);
+    // what comes after it stays as it was
+    skip(rand, 1);
     for (const a of LOGS) {
       const [bx, bz] = [x + Math.cos(a) * LOG_OUT_M, z + Math.sin(a) * LOG_OUT_M];
       const [tx, tz] = [-Math.sin(a) * 1.2, Math.cos(a) * 1.2];
@@ -1131,8 +1119,8 @@ export class Landmarks {
   }
 
   /** tents round a campfire, a camper van and a picnic table */
-  private campsite(k: Kit, g: Kit, p: Placed, rand: () => number, grp: THREE.Group) {
-    this.campfire(k, p, 0, 0, rand, grp);
+  private campsite(k: Kit, g: Kit, p: Placed, rand: () => number) {
+    this.campfire(k, p, 0, 0, rand);
     const spots: [number, number][] = [
       [-11, -3],
       [-6, -10],
@@ -1177,9 +1165,8 @@ export class Landmarks {
   private snowmobiles(k: Kit, g: Kit, p: Placed, rand: () => number, grp: THREE.Group) {
     const { dusk, low, grid } = this.o;
     const clean = new Kit();
-    const { floor, smoke } = sledShop({ ...this.site(k, g, p, rand), clean, dusk });
+    const floor = sledShop({ ...this.site(k, g, p, rand), clean, dusk });
     this.floors.set(p, floor);
-    this.emitters.push(smoke);
     this.addKits(grp, clean);
     grp.add(shopBoard(floor, dusk));
     const S = SCALE.snowmobiles;
@@ -1251,7 +1238,7 @@ export class Landmarks {
     const by = this.ground(p, -12, -6) - 0.5;
     k.add(cyl(10, 0.25), '#8a5a3a', { x: -12, y: by, z: -6, sx: 3.2, sy: 7.5, sz: 3.2 });
     k.add(CYL8, '#5a5550', { x: -12, y: by + 7.5, z: -6, sx: 0.9, sy: 1, sz: 0.9 });
-    this.emitters.push(k.point(-12, by + 8.5, -6));
+    k.smokes(-12, by + 8.5, -6, BURNER);
   }
 
   // ------------------------------------------------------------ fields and roadside
@@ -1628,48 +1615,17 @@ export class Landmarks {
     });
   }
 
-  private buildSmoke() {
-    if (!this.emitters.length) return;
-    const n = this.emitters.length * PUFFS;
-    this.smoke = new THREE.InstancedMesh(
-      new THREE.IcosahedronGeometry(1, 0),
-      new THREE.MeshLambertMaterial({ color: this.o.dusk ? '#b9aebf' : '#d8d6d4', flatShading: true, transparent: true, opacity: 0.55, depthWrite: false }),
-      n,
-    );
-    this.smoke.frustumCulled = false;
-    this.group.add(this.smoke);
-  }
-
   // ------------------------------------------------------------ per frame
 
   update(dt: number, time: number, riderD: number) {
     this.clock.value = time;
     for (const s of this.spinners) s.obj.rotation[s.y ? 'y' : 'z'] += dt * s.speed;
-    for (const f of this.flames) {
-      const t = time * 9 + f.phase;
-      f.obj.scale.set(1 + Math.sin(t) * 0.1, 1 + Math.sin(t * 1.7) * 0.22 + Math.sin(t * 0.6) * 0.1, 1 + Math.cos(t) * 0.1);
-    }
     for (const b of this.balloons) {
       const t = time * 0.05 + b.phase;
       b.obj.position.set(b.base.x + Math.sin(t) * 25, b.base.y + Math.sin(time * 0.35 + b.phase) * 4, b.base.z + Math.cos(t * 0.8) * 25);
       b.obj.rotation.y = t * 0.6;
       // the burner fires now and then
       b.burner.visible = Math.sin(time * 0.9 + b.phase * 3) > 0.6;
-    }
-
-    if (this.smoke) {
-      const d = this.dummy;
-      d.rotation.set(0, 0, 0);
-      this.emitters.forEach((e, ei) => {
-        for (let k = 0; k < PUFFS; k++) {
-          const u = (time * 0.14 + k / PUFFS + ei * 0.37) % 1;
-          d.position.set(e.x + u * 5, e.y + u * 10, e.z + u * 2);
-          d.scale.setScalar((0.35 + u * 1.5) * (u > 0.7 ? (1 - u) / 0.3 : 1));
-          d.updateMatrix();
-          this.smoke!.setMatrixAt(ei * PUFFS + k, d.matrix);
-        }
-      });
-      this.smoke.instanceMatrix.needsUpdate = true;
     }
 
     const L = this.o.route.lengthM;
@@ -1711,7 +1667,6 @@ interface Fan {
   flag: boolean;
 }
 
-const PUFFS = 6;
 /** the round top of a gravestone, 1 m across */
 const ROUND = new THREE.CylinderGeometry(0.5, 0.5, 1, 14).rotateX(Math.PI / 2);
 /**

@@ -3,8 +3,10 @@ import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { coveringFor, lit, SPAN_M, type Covering } from './coverings';
 import { endsOf, largestFirst, sizeOf } from './farParts';
-import type { Lamp, Light } from './lights';
+import type { Fire, Flame } from './fire';
+import { FIRE, type Lamp, type Light } from './lights';
 import { flat, packedColor } from './slim';
+import type { Plume, Puffs } from './smoke';
 import { SNOW, snowOn } from './snowCap';
 import { asNumber, type TreeSpec } from './trees';
 
@@ -145,6 +147,8 @@ export class Kit {
   private frames: THREE.Matrix4[] = [new THREE.Matrix4()];
   private lamps: Lamp[] = [];
   private plants: TreeSpec[] = [];
+  private plumes: Plume[] = [];
+  private fires: Fire[] = [];
   private m = new THREE.Matrix4();
   private c = new THREE.Color();
 
@@ -174,6 +178,19 @@ export class Kit {
   lamp(x: number, y: number, z: number, { reach, pool, ...more }: Light) {
     const size = this.frame.getMaxScaleOnAxis();
     this.lamps.push({ at: this.point(x, y, z), reach: reach * size, pool: pool * size, ...more });
+  }
+
+  /** Have smoke come up at (x, y, z) (smoke.ts). */
+  smokes(x: number, y: number, z: number, how: Puffs) {
+    const by = this.frame.getMaxScaleOnAxis();
+    this.plumes.push({ ...how, at: this.point(x, y, z), size: how.size * by, rise: how.rise * by, spread: (how.spread ?? 0) * by });
+  }
+
+  /** Have a fire burn with its foot at (x, y, z) (fire.ts), whose light falls on what's round it. */
+  burns(x: number, y: number, z: number, how: Flame) {
+    const by = this.frame.getMaxScaleOnAxis();
+    this.fires.push({ ...how, at: this.point(x, y, z), wide: how.wide * by, tall: how.tall * by });
+    this.lamp(x, y + how.tall * 0.5, z, FIRE);
   }
 
   /** Have something grow at (x, y, z), `h` m tall and `girth` times as wide as usual: the forest draws it (forest.ts). `second` is the color of its flowers or fruit. */
@@ -271,14 +288,18 @@ export class Kit {
     for (const [of, geos] of this.covered) meshes.push(merged(geos, coveringFor(mat, of), inOrder));
     const mesh = hung(meshes);
     if (mesh && this.lamps.length) mesh.userData.lamps = this.lamps;
-    if (this.plants.length) {
-      if (!mesh) throw new Error('there has to be something built where these grow');
-      mesh.userData.plants = this.plants;
+    const { plants, plumes, fires } = this;
+    for (const [name, some] of Object.entries({ plants, plumes, fires })) {
+      if (!some.length) continue;
+      if (!mesh) throw new Error(`there has to be something built where there are ${name}`);
+      mesh.userData[name] = some;
     }
     this.parts = [];
     this.covered.clear();
     this.lamps = [];
     this.plants = [];
+    this.plumes = [];
+    this.fires = [];
     return mesh;
   }
 }

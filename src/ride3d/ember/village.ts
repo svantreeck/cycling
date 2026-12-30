@@ -6,9 +6,11 @@ import { hemOf } from '../crowns';
 import { FIR } from '../garden';
 import { Houses } from '../lake/houses';
 import { BLOB, BOX, CONE8, CYL12, CYL8, Kit, pick, PRISM, rng, ROCK, WHEEL, type Xf } from '../kit';
-import { FIRE, LAMPPOST, LANTERN } from '../lights';
+import { LOG_FIRE } from '../fire';
+import { LAMPPOST, LANTERN } from '../lights';
 import { door, pane } from '../openings';
 import { write } from '../signs';
+import { CAMPFIRE, CHIMNEY } from '../smoke';
 import { DIP_FULL_M } from '../terrain';
 import type { Person } from '../folk';
 import { forSnow } from '../holidayClothes';
@@ -38,6 +40,8 @@ export interface Chalet {
   floors: number;
   /** which of its long sides has windows: 1 the one at +x, -1 the other */
   sides?: (1 | -1)[];
+  /** a fire is lit in it */
+  warm?: boolean;
 }
 
 const colsFor = (wide: number) => Math.max(2, Math.round(wide / 3.6));
@@ -45,7 +49,7 @@ const colsFor = (wide: number) => Math.max(2, Math.round(wide / 3.6));
 export const doorX = (wide: number) => -(colsFor(wide) - 1) * (wide / colsFor(wide)) * 0.5;
 
 /** A timber chalet on a stone ground floor, its gable to the front (+z), with a balcony and deep snow on the roof. */
-export function chalet(h: Houses, rand: () => number, dusk: boolean, { wide, deep, floors, sides = [1, -1] }: Chalet) {
+export function chalet(h: Houses, rand: () => number, dusk: boolean, { wide, deep, floors, sides = [1, -1], warm = false }: Chalet) {
   const { solid, lit, fine } = h;
   const wood = pick(rand, TIMBERS);
   const high = floors * FLOOR_M;
@@ -60,6 +64,7 @@ export function chalet(h: Houses, rand: () => number, dusk: boolean, { wide, dee
   const [cx, cz] = [wide * 0.24, -deep * 0.68];
   block(solid, pick(rand, STONE), 1.1, roof + 1.6, 1.1, { x: cx, y: high + 0.6, z: cz });
   solid.add(BOX, FRESH, { x: cx, y: high + roof + 2.2, z: cz, sx: 1.3, sy: 0.3, sz: 1.3 });
+  if (warm) solid.smokes(cx, high + roof + 2.4, cz, CHIMNEY);
 
   const cols = colsFor(wide);
   const shutter = pick(rand, SHUTTERS);
@@ -156,7 +161,7 @@ export function buildVillage(stage: EmberStage) {
   for (const s of [-1, 1] as const) {
     h.push(s * 13, 0, -1.5, 0);
     // its inner side is against the middle one
-    chalet(h, rand, dusk, { wide: 13, deep: 14, floors: 3, sides: [s] });
+    chalet(h, rand, dusk, { wide: 13, deep: 14, floors: 3, sides: [s], warm: true });
     h.pop();
   }
   block(h.solid, STONE[0], 13.4, 6.4, 16, { y: -3, z: -8 });
@@ -203,8 +208,8 @@ export function buildVillage(stage: EmberStage) {
   // a fire to stand round, in the middle of it
   for (let i = 0; i < 9; i++) k.add(ROCK, pick(rand, STONE), { x: Math.cos(i * 0.7) * 0.9, y: 0.35, z: 13.6 + Math.sin(i * 0.7) * 0.9, sx: 0.6, sy: 0.45, sz: 0.6 });
   glow.push(lodge.x, lodge.y, lodge.z, lodge.ry);
-  for (const [x, z, s] of [[0, 13.6, 1.1], [0.25, 13.8, 0.7], [-0.25, 13.4, 0.75]]) glow.add(CONE8, '#ffab40', { x, y: 0.35, z, sx: s * 0.6, sy: s, sz: s * 0.6 });
-  if (dusk) glow.lamp(0, 1.2, 13.6, FIRE);
+  k.burns(0, 0.42, 13.6, LOG_FIRE);
+  k.smokes(0, 1.6, 13.6, CAMPFIRE);
   // strings of lamps over the terrace
   for (const z of [6, 11, 16.5])
     for (let i = 0; i <= 16; i++) {
@@ -244,10 +249,10 @@ export function buildVillage(stage: EmberStage) {
     [124, -53, { wide: 11, deep: 10, floors: 3 }],
     [152, -55, { wide: 9, deep: 9, floors: 2 }],
   ];
-  for (const [d, l, size] of homes) {
+  for (const [i, [d, l, size]] of homes.entries()) {
     const p = by(middle + d, l + (rand() - 0.5) * 2);
     h.push(p.x, p.y, p.z, p.ry + (rand() - 0.5) * 0.16);
-    chalet(h, rand, dusk, size);
+    chalet(h, rand, dusk, { ...size, warm: i % 2 === 0 });
     h.pop();
     // logs under the eaves
     k.push(p.x, p.y, p.z, p.ry);

@@ -6,9 +6,9 @@ import type { Person } from '../folk';
 import { BLOB, BOX, cyl, CYL12, CYL8, Kit, pick, rng, shade, SLAB } from '../kit';
 import { boulder } from '../rocks';
 import { block, face, fitted } from '../walls';
-import { smoke } from './gardens';
 import { cherry, DARK_WOOD, eaves, gardenPine, gardenWall, GOLD, hall, JADE_TILES, pagoda, RED, STONE, stoneLantern, TILES, torii } from './parts';
-import { kits, yard, type JadeStage, type Move } from './stage';
+import { INCENSE } from '../smoke';
+import { kits, yard, type JadeStage } from './stage';
 
 const MAPLE = ['#cf4a32', '#dd6a34', '#b93a2c'];
 const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
@@ -33,7 +33,7 @@ export function buildGates(stage: JadeStage) {
   stage.many(k, at, { mat: stage.solid });
 }
 
-export function buildTemple(stage: JadeStage): Move {
+export function buildTemple(stage: JadeStage) {
   const { dusk } = stage.o;
   const at = yard(stage, 'temple');
   const rand = rng(1501);
@@ -47,6 +47,7 @@ export function buildTemple(stage: JadeStage): Move {
     pave('#b7b0a2', 0, 12, 9, 56, 0.06);
     pave('#b7b0a2', 0, 4, 78, 7, 0.05);
     block(k, STONE, 3.4, 0.7, 3.4, { y: -0.1, z: 8 });
+    k.smokes(0, 2.1, 8, INCENSE);
     k.add(cyl(12, 0.42), '#8a6f3c', { y: 0.6, z: 8, sx: 2, sy: 1, sz: 2 });
     k.add(cyl(12), GOLD, { y: 1.55, z: 8, sx: 2.1, sy: 0.14, sz: 2.1 });
     for (let i = 0; i < 9; i++) k.add(BOX, '#b8382c', { x: Math.cos(i * 2.4) * 0.6, y: 1.6, z: 8 + Math.sin(i * 2.4) * 0.6, sx: 0.05, sy: 0.55, sz: 0.05 });
@@ -142,7 +143,6 @@ export function buildTemple(stage: JadeStage): Move {
 
   buildLookout(stage);
   buildShrine(stage);
-  return smoke(stage, at.at(0, 8, 2.1));
 }
 const RING = new THREE.TorusGeometry(0.5, 0.035, 4, 18).rotateX(Math.PI / 2);
 

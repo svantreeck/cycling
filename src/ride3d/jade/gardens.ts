@@ -14,33 +14,11 @@ import { moves } from '../scenery';
 import { TALL_M, Weebles } from '../weeble';
 import { banner, cherry, DARK_WOOD, eaves, gardenPine, GOLD, hall, JADE_TILES, paperLantern, RED, STONE, stoneLantern, torii } from './parts';
 import { kits, yard, type JadeStage, type Move } from './stage';
+import { STEAM } from '../smoke';
 
 const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 const near = (p: { x: number; z: number }, x: number, z: number, m: number) => Math.hypot(p.x - x, p.z - z) < m;
 const POLE = cyl(6);
-
-/** Thin smoke or steam that rises from a spot, or from `spread` meters round it. */
-export function smoke(stage: JadeStage, from: { x: number; y: number; z: number }, { puffs = 11, size = 1, rise = 6, spread = 0, thick = 0.3 } = {}): Move {
-  const n = stage.o.low ? Math.ceil(puffs / 2) : puffs;
-  const mesh = moves(new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.5, 1), new THREE.MeshLambertMaterial({ color: '#f1efe9', transparent: true, opacity: thick, depthWrite: false }), n));
-  mesh.frustumCulled = false;
-  stage.group.add(mesh);
-  const m = new THREE.Matrix4();
-  const puff = (t: number) => {
-    for (let i = 0; i < n; i++) {
-      const u = (t * 0.14 + i / n) % 1;
-      const s = size * (0.35 + u * 1.5) * Math.min(1, (1 - u) * 3);
-      const [ox, oz] = [Math.cos(i * 2.4) * spread * Math.sqrt((i + 0.5) / n), Math.sin(i * 2.4) * spread * Math.sqrt((i + 0.5) / n)];
-      mesh.setMatrixAt(i, m.makeScale(s, s * 1.2, s).setPosition(from.x + ox + Math.sin(u * 5 + i) * u * 0.8 + u * 1.2, from.y + u * rise, from.z + oz + Math.cos(u * 4 + i) * u * 0.6));
-    }
-    mesh.instanceMatrix.needsUpdate = true;
-  };
-  puff(0);
-  return (time, x, z) => {
-    mesh.visible = near(from, x, z, 260);
-    if (mesh.visible) puff(time);
-  };
-}
 
 /** Samurai who ride up and down past targets, shooting as they go. */
 export function buildRiders(stage: JadeStage): Move {
@@ -296,7 +274,7 @@ function monkey(k: Kit, x: number, y: number, z: number, ry: number, s: number) 
 }
 
 /** A hot spring among rocks, with a bathhouse, bathers, and monkeys who have it nearly to themselves. */
-export function buildSpring(stage: JadeStage): Move {
+export function buildSpring(stage: JadeStage) {
   const { dusk } = stage.o;
   const at = yard(stage, 'spring');
   const rand = rng(2301);
@@ -305,6 +283,7 @@ export function buildSpring(stage: JadeStage): Move {
   set.in(at.at(-15, -8), at.ry, () => hall(set.k, set.g, { w: 17, d: 9, h: 3.4, base: 0.6, bays: 5, screens: 'all', wood: DARK_WOOD, dusk }));
   set.in(at, at.ry, () => {
     const { k, g } = set;
+    k.smokes(8, 0.9, 2, STEAM);
     for (const p of pools) {
       k.add(cyl(18), dusk ? '#7f9db0' : '#86cfcb', { x: p.x, y: -0.4, z: p.z, sx: p.w, sy: 0.62, sz: p.d });
       const n = Math.round(p.w * 1.35);
@@ -335,8 +314,6 @@ export function buildSpring(stage: JadeStage): Move {
     { ...at.at(-13, 1), ry: at.turn(0.4), wears: 'kimono', shirt: '#4f7fae' },
     { ...at.at(-8, 7), ry: 0, to: at.at(-18, 4), speed: 0.7, wears: 'kimono', shirt: '#d98ab0' },
   ], 2302);
-  const { x, y, z } = at.at(8, 2, 0.4);
-  return smoke(stage, { x, y, z }, { puffs: 22, size: 1.3, rise: 3.4, spread: 10, thick: 0.13 });
 }
 
 /** a crane, red-crowned, 1.4 m tall; `down` when it's after something in the water */

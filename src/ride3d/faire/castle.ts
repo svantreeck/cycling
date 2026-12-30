@@ -6,7 +6,7 @@
 import * as THREE from 'three/webgpu';
 import type { Facing } from '../coverings';
 import { BLOB, BOX, cyl, Kit, shade, SLAB, type Col } from '../kit';
-import { FIRE } from '../lights';
+import { TORCH } from '../fire';
 import { gable, spire, type Roof } from '../roofs';
 import { crown, turned, type Side } from '../rounded';
 import { archPath, battlement, molding, pierced, RISE } from '../stonework';
@@ -192,8 +192,7 @@ export function castle(kits: CastleKits, dusk: boolean) {
     for (const e of [-1, 1]) {
       k.tube(POLE, IRON, new THREE.Vector3(e * 2.05, 6.6, 2.2), new THREE.Vector3(e * 2.05, 0.1, 7.1), 0.13);
       k.add(SLAB, IRON, { x: e * 2.75, y: 3.3, z: 2.4, rx: 0.35, sx: 0.14, sy: 1, sz: 0.14 });
-      lit.add(BLOB, dusk ? '#ffb04a' : '#c98a4a', { x: e * 2.75, y: 4, z: 2.6, sx: 0.42, sy: 0.7, sz: 0.42 });
-      if (dusk) lit.lamp(e * 2.75, 4, 2.8, FIRE);
+      k.burns(e * 2.75, 3.75, 2.6, { ...TORCH, wide: 0.55, tall: 1.1 });
     }
   });
 

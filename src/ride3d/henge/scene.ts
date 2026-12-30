@@ -56,11 +56,11 @@ export class HengeScene {
     tombs(stones, dark, put);
     for (const turn of FIRES.turns) {
       const { a, l } = henge.out(Math.cos(turn) * FIRES.r, Math.sin(turn) * FIRES.r);
-      put(a, l, 0, () => torch(k, lit, 1.5, dusk));
+      put(a, l, 0, () => torch(k, 1.5));
     }
     for (const [far, right] of TORCHES) {
       const { a, l } = henge.out(far, right);
-      put(a, l, 0, () => torch(k, lit, 1.4, dusk));
+      put(a, l, 0, () => torch(k, 1.4));
     }
     // candles burn in the way into each mound
     for (const { a, l, way } of doors)
