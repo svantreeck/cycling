@@ -396,6 +396,9 @@ function spotsFor(masses: Mass[], n: number, seed: number) {
   return spots;
 }
 
+/** with this share of its tufts a crown is lit as evenly as can be, and from this one on each as it lies: as if it lay so open */
+const CALM = [0.1, 0.9];
+const EVEN = 0.7;
 /** how far they sink as they grow, or the whole crown would */
 const SINKS = 0.95;
 
@@ -406,6 +409,8 @@ export function tufted(g: Leafage, masses: Mass[], seed: number, { of, n, next, 
   const mid: V3 = [0, light.low + (light.high - light.low) * 0.42, 0];
   const depth = size * reach(of) * deep;
   const sunk = (k: number) => Math.round((SINKS * size * (reach(k) - reach(of))) / SINK);
+  // the fewer there are, the larger each is, and the more it would stand out if it were darker than the next
+  const calm = 1 - smooth(CALM[0], CALM[1], n / of);
   const [here, then] = [sunk(n), sunk(Math.max(1, next || n))];
   for (let i = 0; i < Math.min(n, spots.length); i++) {
     const { p, n: way, m, open } = spots[i];
@@ -421,7 +426,7 @@ export function tufted(g: Leafage, masses: Mass[], seed: number, { of, n, next, 
       axis: unit(hang ? [way[0] * 0.7 + w(7), -0.75, way[2] * 0.7 + w(8)] : [way[0] * 0.75 + w(7), 0.62 + Math.min(0, way[1]) * 0.5, way[2] * 0.75 + w(8)]),
       size: reach(n) * big,
       next: i < next ? reach(next) * big : 0,
-      shade: tone * light.at(p, way[1], open) * (0.9 + noise(s + 6) * 0.22),
+      shade: tone * light.at(p, way[1], open + (EVEN - open) * calm) * (1.01 + (noise(s + 6) - 0.5) * 0.22 * (1 - calm)),
       seed: s + m,
       sinks: Math.min(15, then - here),
     });
@@ -465,12 +470,21 @@ export function hearts(g: Leafage, masses: Mass[], detail: 0 | 1, size: number, 
   });
 }
 
+/** Of a few seeds near this one, that of the ring which comes most nearly to a point in the middle of its top: a flat one would look like a lid. */
+function pointed(seed: number) {
+  const off = (s: number) => {
+    const { x, y } = rim(s, 1).reduce((a, b) => (b.y > a.y ? b : a));
+    return Math.abs(x) / y;
+  };
+  return Array.from({ length: 9 }, (_, i) => seed + i * 0.41).reduce((a, b) => (off(b) < off(a) ? b : a));
+}
+
 /** From far off each mass is one tuft, `size` times as big as it is, and `then` in the next shape. `points`: how many corners each of its leaves has. */
 export function blots(g: Leafage, masses: Mass[], seed: number, points: number, size: number, tone = 1, of = Of.Leaves, then = size) {
   const light = lightIn(masses);
   masses.forEach((mass, m) => {
     const { at, r } = mass;
-    const s = seed * 17 + m * 3.7;
+    const s = pointed(seed * 17 + m * 3.7);
     const wide = (r[0] + r[2]) / 2;
     const up = clamp01((at[1] - light.low) / (light.high - light.low));
     rosette(g, { at, n: unit([at[0] * 1.6, 0.35 + up * 0.5, at[2] * 1.6]), axis: UP, size: size * wide, next: then * wide, tall: r[1] / wide, shade: tone * light.at([at[0], at[1] + r[1] * 0.4, at[2]], 0.35, 0.72), seed: s, of, goes: Goes.Ball }, points, points, 0.3);

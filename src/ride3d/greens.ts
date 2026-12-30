@@ -9,12 +9,12 @@ import { MOST, SOFT } from './inShade';
 import { DEEP, Goes, Of, PICTURES, REACH, ROLLS, SINK, STIFF } from './leafage';
 import { extend, type Change } from './shaders';
 import { SNOW } from './snowCap';
-import { abs, attribute, cameraPosition, cameraViewMatrix, clamp, cross, diffuseColor, distance, dot, float, floor, Fn, fract, frontFacing, length, max, mix, normalize, paint, positionGeometry, positionView, pow, select, shared, sign, sin, smoothstep, step, texture, varyingProperty, vec2, vec3, vec4, type Val } from './tsl';
+import { abs, attribute, cameraPosition, cameraViewMatrix, clamp, cross, diffuseColor, distance, dot, float, floor, Fn, fract, frontFacing, length, max, min, mix, normalize, paint, positionGeometry, positionView, pow, select, shared, sign, sin, smoothstep, step, texture, varyingProperty, vec2, vec3, vec4, type Val } from './tsl';
 import { breeze, type Wind } from './wind';
 
 /** how far a treetop leans in a gust, for each meter of its height */
 const LEAN = 0.05;
-/** A tuft of leaves leans toward you by this much, or a crown would be thin at its edges, where you see them from the side. It leans further the more it faces away from you: by the first of these for how far that is past the second. It never faces you all the way, or it would spin as you ride past. */
+/** A tuft of leaves leans toward you by this much, or a crown would be thin at its edges, where you see them from the side. It leans further the more it faces away from you: by the first of these for how far that is past the second. Near by it never faces you all the way, or it would spin as you ride past. */
 const TOWARD = 0.5;
 const ROUND_THERE = [1.2, 0.3] as const;
 /** how far a tuft nods in a gust, for how big it is */
@@ -33,6 +33,20 @@ const BOLDER_M = [30, 110] as const;
 const BOLDER = 1.7;
 /** And up to where you see them, and from where on you don't (m): there it's all haze. */
 const SEEN_M = [130, 245] as const;
+/**
+ * From far off a crown is a few large tufts. Tilted this way and that they'd cut through each other, with hard edges and dark
+ * hollows between them that look like mouths. So the further off a plant is the more they lean to you, until they all lie one
+ * before another: all the way at this many times its height, or at the second of these for a tall one (m), and from the first
+ * share of that on.
+ */
+const FACES_YOU_M = [26, 235] as const;
+const FACES_YOU = [0.45, 0.95] as const;
+/** a tuft that leans to you by this much faces you, whichever way it did */
+const ALL_ROUND = 12;
+/** by then it's drawn so many times as large, as you see all of it */
+const ALL_SEEN = 0.92;
+/** and lit as if it faced you by at least this much: one on the far side, between two nearer ones, would be a dark hole */
+const LIT_FROM = 0.7;
 /** a plant turns into its next shape between these shares of the way to where that takes over */
 export const TURNS = [0.6, 0.955] as const;
 
@@ -117,7 +131,8 @@ export class Greens {
       const faces = normalize(turned(facing.xyz)).toVar();
       // a tuft's own two sides, brought round by as little as it takes
       const base = select(leafy, faces, to).toVar();
-      const lean = max(float(ROUND_THERE[1]).sub(dot(faces, to)), 0).mul(ROUND_THERE[0]).add(TOWARD);
+      const afar = smoothstep(...FACES_YOU, far.div(min(spot.w.mul(FACES_YOU_M[0]), FACES_YOU_M[1]).mul(this.sharp)));
+      const lean = max(float(ROUND_THERE[1]).sub(dot(faces, to)), 0).mul(ROUND_THERE[0]).add(TOWARD).add(afar.mul(ALL_ROUND));
       const shown = normalize(base.add(to.mul(select(leafy, lean, 0)))).toVar();
       const both = base.add(shown).div(max(dot(base, shown).add(1), 0.05)).toVar();
       const brought = (v: Val): Val => v.sub(both.mul(dot(v, shown)));
@@ -125,14 +140,15 @@ export class Greens {
       const right = brought(across).toVar();
       const up = select(sheet, grows, brought(cross(base, across))).toVar();
       // those that go do so late, while the others grow into their place
-      const o = select(sheet, vec2(off.x.add(off.w.mul(t)), off.y), mix(off.xy, off.zw, select(dot(off.zw, off.zw).lessThan(1e-7), t.mul(t), t))).toVar();
+      const o = select(leafy, mix(1, ALL_SEEN, afar), 1).mul(select(sheet, vec2(off.x.add(off.w.mul(t)), off.y), mix(off.xy, off.zw, select(dot(off.zw, off.zw).lessThan(1e-7), t.mul(t), t)))).toVar();
       const nod = select(leafy, sin(time.mul(2.1).add(roll.mul(43)).add(p.x.mul(0.3))).mul(gust.x.mul(-NOD)), 0);
       const front = cross(right, grows).toVar();
       const level = right.mul(o.x).add(front.mul(off.z));
       const d = select(sheet, level.add(grows.mul(o.y)), right.mul(o.x).add(up.mul(o.y)).add(shown.mul(o.y.mul(nod)))).toVar();
       // each is round, a little, and so is a strip of wood
       const out = select(strand, right.mul(o.x), d).toVar();
-      const bulges = faces.add(out.mul(float(ROUND).div(max(length(out), 0.02)))).toVar();
+      const lightly = select(leafy, max(float(LIT_FROM).sub(dot(faces, to)), 0).mul(afar), 0);
+      const bulges = normalize(faces.add(to.mul(lightly))).add(out.mul(float(ROUND).div(max(length(out), 0.02)))).toVar();
       const needles = abs(of.sub(Of.Needles)).lessThan(0.5);
       const round = level.div(max(length(level), 0.002)).add(front.mul(select(needles, 0.15, 0.7))).add(grows.mul(select(needles, 1, 0)));
       way.assign(select(stays, faces, select(sheet, round, bulges)));

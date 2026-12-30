@@ -80,8 +80,11 @@ const FINE = { share: [1, 1, 1, 0.5, 0.15], points: [4, 2, 1, 1, 1] };
 const COARSE = { share: [1, 1, 1, 0.6, 0.25], points: [4, 2, 2, 1, 1] };
 /** how big it is inside, from where to where: out of sight behind the tufts */
 const HEARTS: [number, number][] = [[0.7, 0.7], [0.76, 0.68], [0.68, 0.42]];
-/** the same for the two shapes after those, where it's a few blots */
+/** the same for the two shapes after those, where it's a few blots, as light as the tufts: those face you there, and between them a darker one would look like an eye */
 const INSIDE = 0.8;
+const AS_LIGHT = 0.92;
+/** how light the tufts are, for each shape to be as light as the one before: with fewer of them, fewer lie in the shade of others */
+const TONE = [1, 1, 1, 0.93, 0.95];
 const TWIGS = [1, 0.5, 0, 0, 0];
 /** All of its flowers and fruit are there from near and from afar, or it would seem to bloom as you come near: they only get plainer. How many corners a petal has, or something round. */
 const PETALS = [4, 4, 1, 1, 0.5, 0.5, 0.5, 0.5];
@@ -92,7 +95,7 @@ const OPEN = [1, 1, 0.97, 0.88, 0.86, 0.78, 0.78, 0.78];
 const LAST_BLOOMS = 14;
 const FURTHER_OUT = 0.1;
 /** how light the last shapes are, to be as light as those before */
-const PALE = { 5: 0.83, 6: 0.82, 7: 0.76 };
+const PALE = { 5: 0.88, 6: 0.86, 7: 0.8 };
 /** how big it is inside if it's clipped, and how light: in the last three shapes that's all there is */
 const CLIPPED = [[0.86, 0.5], [0.86, 0.5], [0.86, 0.5], [0.86, 0.62], [0.94, 0.94], [1.16, 0.98], [1.16, 0.98], [1.16, 0.98]] as const;
 
@@ -109,7 +112,7 @@ export function leaves(g: Leafage, level: Level | Shade, next: Level, { masses, 
     const then = later ? level : (next as 0 | 1 | 2 | 3 | 4);
     const { points } = coarse ? COARSE : FINE;
     const left = (of: readonly number[], all: number) => (later ? 0 : n(of[then], all));
-    tufted(g, masses, seed, { ...loose, of: tufts, n: n(share[level], tufts), next: left(share, tufts), size, tone: level < 3 || clipped ? 1 : 0.9, make: (to, t) => rosette(to, { ...t, tall, of: noise(t.seed + 8) < mixed ? Of.Second : of }, points[level], points[then]) });
+    tufted(g, masses, seed, { ...loose, of: tufts, n: n(share[level], tufts), next: left(share, tufts), size, tone: clipped ? 1 : TONE[level], make: (to, t) => rosette(to, { ...t, tall, of: noise(t.seed + 8) < mixed ? Of.Second : of }, points[level], points[then]) });
     if (TWIGS[level] * twigs) tufted(g, masses, seed + 70, { of: twigs, n: n(TWIGS[level], twigs), next: left(TWIGS, twigs), size: 0.5, deep: -0.9, tone: 1.05, hang: weeps, make: (to, t) => spray(to, { ...t, of }, 3) });
   }
   if (blooms) {
@@ -131,12 +134,12 @@ export function leaves(g: Leafage, level: Level | Shade, next: Level, { masses, 
     const [some, plump] = last[level as 5]!;
     blots(g, some, seed, 1, plump, PALE[level as 5], of);
   } else if (level < 3) hearts(g, masses, level ? 0 : 1, ...HEARTS[level], 0.5, of);
-  else if (!later) blots(g, masses, seed, 1, INSIDE, 0.72, of);
+  else if (!later) blots(g, masses, seed, 1, INSIDE, AS_LIGHT, of);
   else {
     const [some, plump] = last[next as 5]!;
     if (some === masses) blots(g, masses, seed, 1, INSIDE, PALE[next as 5], of, plump);
     else {
-      blots(g, masses, seed, 1, INSIDE, 0.72, of, 0);
+      blots(g, masses, seed, 1, INSIDE, AS_LIGHT, of, 0);
       blots(g, some, seed, 1, 0, PALE[next as 5], of, plump);
     }
   }
