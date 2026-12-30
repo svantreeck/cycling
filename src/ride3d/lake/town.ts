@@ -8,9 +8,8 @@ import * as THREE from 'three/webgpu';
 import { SQUARE, TOWN } from '../../game/lakeLoop';
 import { routeAt } from '../../game/routes';
 import { STREET_Z } from '../../game/world/roads';
-import { treetop } from '../foliage';
 import { house as building } from '../houses';
-import { BLOB, BOX, CYL8, Kit, pick, rng, shade, SLAB } from '../kit';
+import { BOX, Kit, pick, rng, shade, SLAB } from '../kit';
 import { belfry, clock, pane, portal, rose } from '../openings';
 import { spire } from '../roofs';
 import { Sweep, type Place } from '../sweep';
@@ -88,9 +87,7 @@ export function planter(k: Kit, dice: () => number, x: number, y: number, z: num
   for (let i = 0; i < 7; i++) {
     const [turn, out] = [((i + dice() * 0.6) / 7) * Math.PI * 2, inside * (0.32 + dice() * 0.1)];
     const [px, pz] = [x + Math.cos(turn) * out, z + Math.sin(turn) * out];
-    const s = 0.22 + dice() * 0.14;
-    k.add(BLOB, pick(dice, LEAVES), { x: px, y: y + high + 0.1, z: pz, sx: s, sy: s * 0.7, sz: s });
-    if (i % 2) k.add(BLOB, bloom, { x: px, y: y + high + 0.1 + s * 0.62, z: pz, sx: s * 0.5, sy: s * 0.4, sz: s * 0.5 });
+    k.grow('bush', px, y + high - 0.02, pz, 0.36 + dice() * 0.14, { color: pick(dice, LEAVES), second: bloom, ry: i });
   }
 }
 
@@ -98,9 +95,7 @@ export function planter(k: Kit, dice: () => number, x: number, y: number, z: num
 export function streetTree(k: Kit, rand: () => number, x: number, y: number, z: number, { size = 4.4, wide = 2.3, high = 0.5 } = {}) {
   // its own dice, so that what's planted here changes nothing further on
   planter(k, rng(Math.round(Math.abs(x * 7 + z * 13)) + 5), x, y, z, { wide, high });
-  const up = y + high;
-  k.add(CYL8, '#6b4f3a', { x, y: up, z, sx: 0.4, sy: 2.6, sz: 0.4 });
-  treetop(k, pick(rand, LEAVES), [size, size * 0.87, size], { x, y: up + 4.1, z });
+  k.grow('round', x, y + high, z, size * 1.38, { color: pick(rand, LEAVES), girth: 0.86, ry: x });
 }
 
 export function buildTown(stage: Stage) {

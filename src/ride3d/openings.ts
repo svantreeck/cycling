@@ -8,6 +8,10 @@ import { LANTERN } from './lights';
 
 export const TRIM = '#f1eadb';
 export const BLOOMS = ['#d9486a', '#e8b23a', '#e86a4a', '#f3f0ea', '#b07ad0'];
+/** A mound of flowers about `wide` m across, its foot at (x, y, z): in a pot, a tub or a basket. */
+export function posy(k: Kit, x: number, y: number, z: number, wide: number, bloom: Col, leaf: Col = '#4d8a48') {
+  k.grow('bush', x, y, z, wide * 0.8, { color: leaf, second: bloom, ry: x * 5 + z * 3 });
+}
 const IRON = '#2b2e36';
 
 /** a SLAB without its back, which the wall hides */

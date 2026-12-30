@@ -3,7 +3,8 @@ import * as THREE from 'three/webgpu';
 import { BENDS, fromSwitchbacks, LOWER, SWITCHBACKS_AT, switchbacksUp, UPPER } from '../../game/emberLoop';
 import { routeAt } from '../../game/routes';
 import { downhill } from '../downhill';
-import { BLOB, BOX, CYL8, Kit, pick, rng } from '../kit';
+import { BOX, CYL8, Kit, pick, rng, skip } from '../kit';
+import { posy } from '../openings';
 import { boulder } from '../rocks';
 import { course } from '../walls';
 import type { EmberStage } from './stage';
@@ -39,10 +40,12 @@ export function buildSwitchbacks(stage: EmberStage) {
     }
     // a tub of flowers at each end of the wall
     for (const e of [-1, 1]) {
-      const p = stage.side(b + e * (WALL_HALF_M + 1.5), side * WALL_L);
-      const y = ground(p.x, p.z);
+      const d = b + e * (WALL_HALF_M + 1.5);
+      const p = stage.side(d, side * WALL_L);
+      const y = terrain.vergeAt(d, side * WALL_L);
       k.add(BOX, '#7a5236', { x: p.x, y: y - 0.3, z: p.z, sx: 1.1, sy: 0.95, sz: 1.1 });
-      for (let i = 0; i < 6; i++) k.add(BLOB, pick(rand, ['#e8483f', '#ffb52e', '#f6f1e4', '#4f8a3f']), { x: p.x + (rand() - 0.5) * 0.8, y: y + 0.75, z: p.z + (rand() - 0.5) * 0.8, sx: 0.45, sy: 0.4, sz: 0.45 });
+      for (let i = 0; i < 4; i++) posy(k, p.x + Math.cos(i * 1.57 + 0.8) * 0.3, y + 0.55, p.z + Math.sin(i * 1.57 + 0.8) * 0.3, 0.72, pick(rand, ['#e8483f', '#ffb52e', '#f6f1e4']), '#4f8a3f');
+      skip(rand, 14);
     }
   }
   // rocks on the banks between the legs

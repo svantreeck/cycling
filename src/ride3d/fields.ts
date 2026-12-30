@@ -14,7 +14,6 @@ interface Field {
 }
 
 const STEM = cyl(4);
-const TRUNK = cyl(6, 0.34);
 
 /** a flat shape from its corners, a triangle at a time, seen from both sides */
 function leaf(tris: number[][]) {
@@ -174,20 +173,13 @@ export function sunflowers({ k, ground, rand, low }: Field) {
   k.pop();
 }
 
-/** a bunch of grapes hanging from its top, 1 m long */
-const BUNCH = (() => {
-  const grape = new THREE.OctahedronGeometry(0.5, 0);
-  const spots: [number, number, number][] = [[0.14, -0.18, 0.06], [-0.16, -0.22, -0.06], [0.02, -0.48, 0.02], [0, -0.76, 0.02]];
-  return mergeGeometries(spots.map(([x, y, z], i) => placed(grape, x, y, z, [0.44, 0.38, 0.44], [i, i * 2, 0])));
-})();
-
 /** rows of vines trained along wires, with grapes on them */
-export function vines({ k, ground, rand, low }: Field) {
+export function vines({ k, ground, rand }: Field) {
   const greens: Col[] = pick(rand, [
     ['#4f7d3a', '#5f8a3a', '#6f9a42', '#44702f'],
     ['#5f8a3a', '#7d9438', '#a8932f', '#4f7d3a'],
   ]);
-  const grapes: Col = pick(rand, ['#4b2650', '#5a2f63', '#b9c25a']);
+  const second: Col = pick(rand, ['#4b2650', '#5a2f63', '#b9c25a']);
   const LONG = 4;
   for (let x = -15; x <= 15; x += 3.75) {
     const post = (z: number, lean: number) => k.add(BOX, '#7a5c43', { x, y: ground(x, z) - 0.4, z, rx: lean, sx: 0.13, sy: 2.4, sz: 0.13 });
@@ -200,25 +192,8 @@ export function vines({ k, ground, rand, low }: Field) {
       // bare earth along the row
       k.add(SLAB, '#7d6146', { z: off, sx: 1.1, sy: 0.16, sz: long + 0.05 });
       for (const h of [0.85, 1.35, 1.8]) k.add(SLAB, '#9aa0a4', { y: h, z: off, sx: 0.03, sy: 0.03, sz: long });
-      for (let i = 0; i < 2; i++) {
-        const at = -LONG / 2 + (i + 0.5) * (LONG / 2);
-        if (at > long - LONG / 2) continue;
-        // a gnarled stem that bends up to the wire
-        const [a, b, c] = [new THREE.Vector3(0, -0.2, at), new THREE.Vector3((rand() - 0.5) * 0.26, 0.45, at + (rand() - 0.5) * 0.3), new THREE.Vector3(0, 0.95, at + (rand() - 0.5) * 0.3)];
-        k.tube(TRUNK, '#5a4030', a, b, 0.2);
-        k.tube(TRUNK, '#5a4030', b, c, 0.16);
-      }
-      const n = low ? 7 : 13;
-      for (let i = 0; i < n; i++) {
-        const at = -LONG / 2 + ((i + rand()) / n) * long;
-        const s = 0.55 + rand() * 0.4;
-        k.add(ROCK, pick(rand, greens), { x: (rand() - 0.5) * 0.34, y: 0.98 + (i % 3) * 0.36 + rand() * 0.16, z: at, rx: rand() * 3, ry: rand() * 3, sx: s, sy: s * 0.85, sz: s * 1.2 });
-      }
-      // and a shoot or two above the wires
-      for (let i = 0; i < 3; i++) k.add(BLADE, pick(rand, greens), { y: 1.7, z: -LONG / 2 + rand() * long, ry: rand() * 6, sx: 0.6, sy: 0.6 + rand() * 0.3, sz: 1.3 });
-      for (const s of [-1, 1])
-        for (let i = 0; i < (low ? 1 : 2); i++)
-          if (rand() < 0.8) k.add(BUNCH, grapes, { x: s * 0.33, y: 1.02 + rand() * 0.12, z: -LONG / 2 + 0.4 + rand() * (long - 0.8), ry: rand() * 6, sx: 0.42, sy: 0.55, sz: 0.42 });
+      // each is 2.2 m long, and grows on into the next
+      for (let i = 0; i < long / 2; i++) k.grow('vine', 0, 0, i * 2 + 1 - LONG / 2, 1.95 + rand() * 0.15, { color: pick(rand, greens), second, ry: rand() < 0.5 ? Math.PI : 0 });
       k.pop();
     }
     post(14, 0.14);
@@ -241,36 +216,16 @@ export const FRUITS: Fruit[] = [
 ];
 
 /** rows of fruit trees with a picker's ladder, and crates of the crop at the front */
-export function orchard({ k, ground, rand, low }: Field, { crowns, fruit, wide, tall }: Fruit) {
+export function orchard({ k, ground, rand }: Field, { crowns, fruit, wide, tall }: Fruit) {
   for (let ix = 0; ix < 6; ix++)
     for (let iz = 0; iz < 5; iz++) {
       const x = -16 + ix * 6.4 + (rand() - 0.5) * 0.9;
       const z = -15 + iz * 6.6 + (rand() - 0.5) * 0.9;
       const s = 0.82 + rand() * 0.34;
       k.push(x, ground(x, z), z, rand() * 6);
-      // a short trunk that forks into the crown
-      const fork = new THREE.Vector3((rand() - 0.5) * 0.4, 1.25 * s, (rand() - 0.5) * 0.4);
-      k.tube(TRUNK, '#6b4d38', new THREE.Vector3(0, -0.3, 0), fork, 0.46 * s);
-      const n = 4;
-      const mid = 1.6 * s + (tall * s) / 2;
-      const balls: [THREE.Vector3, number][] = [[new THREE.Vector3(0, mid + tall * 0.2 * s, 0), 0.72]];
-      for (let i = 0; i < n; i++) {
-        const a = ((i + rand() * 0.5) / n) * Math.PI * 2;
-        const at = new THREE.Vector3(Math.cos(a) * wide * 0.26 * s, mid + (rand() - 0.6) * tall * 0.3 * s, Math.sin(a) * wide * 0.26 * s);
-        balls.push([at, 0.56 + rand() * 0.14]);
-        if (i < 3) k.tube(TRUNK, '#6b4d38', fork, at, 0.24 * s);
-      }
-      for (const [at, by] of balls) k.add(BLOB, pick(rand, crowns), { x: at.x, y: at.y, z: at.z, rx: rand() * 3, ry: rand() * 3, sx: wide * by * s, sy: tall * by * 0.95 * s, sz: wide * by * s });
-      for (let j = 0; j < (low ? 5 : 11); j++) {
-        // on the outside of one of the balls
-        const [at, by] = balls[j % balls.length];
-        const a = Math.atan2(at.z, at.x) + (rand() - 0.5) * 2.2;
-        const up = (rand() - 0.55) * 1.1;
-        const [rx, ry] = [(wide * by * s) / 2, (tall * by * s) / 2];
-        const spot = { x: at.x + Math.cos(a) * Math.cos(up) * rx, y: at.y + Math.sin(up) * ry, z: at.z + Math.sin(a) * Math.cos(up) * rx };
-        if (fruit) k.add(ROCK, fruit, { ...spot, sx: 0.32, sy: tall > 3 ? 0.42 : 0.32, sz: 0.32 });
-        else k.add(ROCK, '#fff3f7', { ...spot, ry: a, sx: 0.5, sy: 0.36, sz: 0.5 });
-      }
+      const h = tall + 1.7;
+      const color = pick(rand, crowns);
+      k.grow(fruit ? 'fruit' : 'blossom', 0, 0, 0, h * s, { color, second: fruit ?? '#fbe9ef', girth: (wide * 1.27) / h });
       // some of it has dropped
       for (let j = 0; j < (fruit ? 3 : 9); j++) {
         const [a, r] = [rand() * 6.3, 0.7 + rand() * wide * 0.5];

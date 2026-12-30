@@ -37,12 +37,16 @@ export const enum Of {
   Wood,
   Second,
 }
-/** where it goes: it stays where it is; it's in a tuft, which turns to face you; or in a sheet, which only turns about its axis */
+/** where it goes: it stays where it is; it's in a tuft, which turns to face you; or in a sheet, which only turns about its axis. A strand is a long tuft, and only round across */
 export const enum Goes {
   Nowhere,
   Tuft,
   Sheet,
+  Strand,
 }
+
+/** a number for a corner says both of these, and this much more if the wind doesn't bend the plant */
+export const STIFF = 16;
 
 /** the numbers are kept as shares of these: how far a corner can be from the foot, and how far along a picture (in pictures) */
 export const REACH = 2;
@@ -74,11 +78,13 @@ export class Leafage {
   private axes: number[] = [];
   private colors: number[] = [];
   private index: number[] = [];
+  /** it stands still in the wind */
+  stiff = false;
 
   private corner(p: V3, n: V3, code: number, axis: V3, more: number, off: [number, number, number, number], color: number | V3) {
     this.at.push(p[0] / REACH, p[1] / REACH, p[2] / REACH, 0);
     this.off.push(...off);
-    this.facing.push(...n, code / 127);
+    this.facing.push(...n, (code + (this.stiff ? STIFF : 0)) / 127);
     this.axes.push(...axis, more);
     this.colors.push(...(typeof color === 'number' ? tint(color) : color));
     return this.at.length / 4 - 1;
@@ -92,9 +98,9 @@ export class Leafage {
   }
 
   /** The corners of a tuft, as you see them: x across, y the way it grows. The other two are where it is once the next shape takes over: nowhere, if the tuft isn't in there. By then it has sunk in by so many steps. */
-  tuft(at: V3, n: V3, axis: V3, seed: number, of = Of.Leaves, sinks = 0) {
+  tuft(at: V3, n: V3, axis: V3, seed: number, of = Of.Leaves, sinks = 0, goes = Goes.Tuft) {
     const more = Math.floor(noise(seed) * ROLLS) + ROLLS * sinks;
-    return (x: number, y: number, color: number | V3, x2 = x, y2 = y) => this.corner(at, n, of + 4 * Goes.Tuft, axis, more / 127 - 1, [x, y, x2, y2], color);
+    return (x: number, y: number, color: number | V3, x2 = x, y2 = y) => this.corner(at, n, of + 4 * goes, axis, more / 127 - 1, [x, y, x2, y2], color);
   }
 
   /** The same for a sheet, which turns about its axis: across, along the axis, and `z` toward you. */
@@ -139,10 +145,34 @@ export class Leafage {
 export interface Mass {
   at: V3;
   r: V3;
+  /** 2, as it is without, is round, and the more the squarer: clipped */
+  box?: number;
+  /** how much narrower it is at the top, 0…1 */
+  slim?: number;
 }
 
+/** how far from the middle something is that's this far each way, for how boxy it is */
+const far = ([x, y, z]: V3, box: number) => (box === 2 ? length([x, y, z]) : (Math.abs(x) ** box + Math.abs(y) ** box + Math.abs(z) ** box) ** (1 / box));
+const width = (slim: number, y: number) => 1 - (slim * (y + 1)) / 2;
+
 /** how far out of a mass a spot is, 1 on its skin */
-const outOf = ({ at, r }: Mass, p: V3) => length([(p[0] - at[0]) / r[0], (p[1] - at[1]) / r[1], (p[2] - at[2]) / r[2]]);
+function outOf({ at, r, box = 2, slim = 0 }: Mass, p: V3) {
+  const y = (p[1] - at[1]) / r[1];
+  const w = slim ? Math.max(0.05, width(slim, Math.max(-1, Math.min(1, y)))) : 1;
+  return far([(p[0] - at[0]) / (r[0] * w), y, (p[2] - at[2]) / (r[2] * w)], box);
+}
+
+/** The spot on a mass's skin this way from its middle, or `size` times as far, and which way it faces there. */
+function skin({ at, r, box = 2, slim = 0 }: Mass, d: V3, size = 1): { p: V3; n: V3 } {
+  const k = box === 2 ? 1 : 1 / far(d, box);
+  const [x, y, z] = [d[0] * k, d[1] * k, d[2] * k];
+  const w = width(slim, y);
+  const steep = (v: number) => (box === 2 ? v : Math.sign(v) * Math.abs(v) ** (box - 1));
+  return {
+    p: [at[0] + x * r[0] * w * size, at[1] + y * r[1] * size, at[2] + z * r[2] * w * size],
+    n: unit([steep(x) / (r[0] * w), steep(y) / r[1] + ((x * x + z * z) * slim) / (2 * w * r[1]), steep(z) / (r[2] * w)]),
+  };
+}
 
 interface Spot {
   p: V3;
@@ -175,23 +205,26 @@ export function spread(masses: Mass[], n: number, seed: number) {
   const all: Spot[] = [];
   const area = masses.map(({ r: [a, b, c] }) => ((a * b) ** 1.6 + (a * c) ** 1.6 + (b * c) ** 1.6) ** (1 / 1.6));
   const sum = area.reduce((a, b) => a + b);
-  masses.forEach(({ at, r }, m) => {
+  masses.forEach((mass, m) => {
     const k = Math.ceil((n * 7 * area[m]) / sum);
     for (let i = 0; i < k; i++) {
       const y = 1 - (2 * (i + 0.5)) / k;
       const a = i * 2.39996 + noise(seed + m) * 7;
       const s = Math.sqrt(1 - y * y);
-      const d: V3 = [Math.cos(a) * s, y, Math.sin(a) * s];
-      const p: V3 = [at[0] + d[0] * r[0], at[1] + d[1] * r[1], at[2] + d[2] * r[2]];
+      const { p, n: way } = skin(mass, [Math.cos(a) * s, y, Math.sin(a) * s]);
+      // nor under the ground
+      if (p[1] < 0.02) continue;
       let near = 9;
       for (let j = 0; j < masses.length; j++) if (j !== m) near = Math.min(near, outOf(masses[j], p));
       if (near < 0.93) continue;
-      all.push({ p, n: unit([d[0] / r[0], d[1] / r[1], d[2] / r[2]]), m, open: smooth(0.9, 1.5, near) });
+      all.push({ p, n: way, m, open: smooth(0.9, 1.5, near) });
     }
   });
   const spots = apart(all, n);
   return { spots, /** how big one has to be for `k` of them to cover it all once */ reach: (k: number) => Math.sqrt((sum * 4) / k) };
 }
+/** how big a tuft has to be for `n` of them to cover these masses once */
+export const reachOf = (masses: Mass[], n: number, seed: number) => spotsFor(masses, n, seed).reach(n);
 
 /** how light a crown is at a spot that faces up by `up`: darker below, and deep between two masses */
 function lightIn(masses: Mass[]) {
@@ -265,6 +298,17 @@ export function rosette(g: Leafage, { at, n, axis, size, next, shade, seed, of, 
   else for (let i = 2; i < ring.length; i++) g.tri(ring[0], ring[i - 1], ring[i]);
 }
 
+/** Something round, such as a fruit or a big head of flowers: not quite even, and darker below. */
+export function round(g: Leafage, { at, n, axis, size, next, shade, seed, of, sinks }: Tuft, corners: number) {
+  const put = g.tuft(at, n, axis, seed, of, sinks);
+  const ring = Array.from({ length: corners }, (_, i) => {
+    const out = 0.94 + noise(seed + i * 1.9) * 0.14;
+    const [x, y] = [Math.cos((i / corners) * TURN + seed) * out, Math.sin((i / corners) * TURN + seed) * out];
+    return put(x * size, y * size, shade * (1 + 0.22 * y), x * next, y * next);
+  });
+  for (let i = 2; i < corners; i++) g.tri(ring[0], ring[i - 1], ring[i]);
+}
+
 /** Pointed leaves up either side of a twig, and one at its end. */
 export function spray(g: Leafage, { at, n, axis, size, next, shade, seed, of, sinks }: Tuft, pairs: number, { wide = 0.32, long = 0.75, light = 0.14 } = {}) {
   const put = g.tuft(at, n, axis, seed, of, sinks);
@@ -319,8 +363,9 @@ export interface Tufts {
   size: number;
   /** how unevenly they face: 0 is as smooth as a ball */
   wander?: number;
-  /** how far in and out they are; below 0, further out */
+  /** how far in and out they are, and how much further out than the skin */
   deep?: number;
+  out?: number;
   /** how light, on the whole */
   tone?: number;
   /** they hang, instead of growing up */
@@ -342,7 +387,7 @@ function spotsFor(masses: Mass[], n: number, seed: number) {
 const SINKS = 0.95;
 
 /** Tufts all over some masses. Every shape of a crown has the same ones in the same places, but fewer from further off, larger, and further in. */
-export function tufted(g: Leafage, masses: Mass[], seed: number, { of, n, next, size, wander = 0.5, deep = 0.55, tone = 1, hang, make }: Tufts) {
+export function tufted(g: Leafage, masses: Mass[], seed: number, { of, n, next, size, wander = 0.5, deep = 0.55, out = 0, tone = 1, hang, make }: Tufts) {
   const light = lightIn(masses);
   const { spots, reach } = spotsFor(masses, of, seed);
   const mid: V3 = [0, light.low + (light.high - light.low) * 0.42, 0];
@@ -357,7 +402,7 @@ export function tufted(g: Leafage, masses: Mass[], seed: number, { of, n, next, 
     const big = size * (0.72 + noise(s + 5) * 0.56);
     const faces = unit([way[0] * 0.6 + away[0] * 0.4 + w(1), way[1] * 0.6 + away[1] * 0.4 + w(2) + 0.12, way[2] * 0.6 + away[2] * 0.4 + w(3)]);
     make(g, {
-      at: plus(plus(p, way, (0.35 - noise(s + 4)) * depth), faces, -here * SINK),
+      at: plus(plus(p, way, (0.35 - noise(s + 4)) * depth + out), faces, -here * SINK),
       n: faces,
       // it grows up and away from the middle
       axis: unit(hang ? [way[0] * 0.7 + w(7), -0.75, way[2] * 0.7 + w(8)] : [way[0] * 0.75 + w(7), 0.62 + Math.min(0, way[1]) * 0.5, way[2] * 0.75 + w(8)]),
@@ -393,30 +438,29 @@ const BALLS = [0, 1].map((detail) => {
 });
 
 /** What's dark inside, so that you don't see through between the tufts: each mass again, `size` times as big, and `then` in the next shape, where the tufts are further in. */
-export function hearts(g: Leafage, masses: Mass[], detail: 0 | 1, size: number, then = size, dark = 0.5) {
+export function hearts(g: Leafage, masses: Mass[], detail: 0 | 1, size: number, then = size, dark = 0.5, of = Of.Leaves) {
   const light = lightIn(masses);
   const ball = BALLS[detail];
   masses.forEach((mass, m) => {
-    const { at, r: [a, b, c] } = mass;
     for (let i = 0; i < ball.length; i += 3) {
       const three = [ball[i], ball[i + 1], ball[i + 2]];
-      const [ps, to] = [size, then].map((k) => three.map(([x, y, z]): V3 => [at[0] + x * a * k, at[1] + y * b * k, at[2] + z * c * k]));
-      if (ps.every((p) => masses.some((o, j) => j !== m && outOf(o, p) < size * 0.98))) continue;
-      const [p, q, s] = three.map(([x, y, z], j) => g.put(ps[j], unit([x / a, y / b, z / c]), light.at(ps[j], y, 0.6) * dark, { uv: [ps[j][0] * 3.2 + ps[j][2] * 2, ps[j][1] * 3.2], to: to[j] }));
-      g.tri(p, q, s);
+      const [here, to] = [size, then].map((k) => three.map((d) => skin(mass, d, k)));
+      if (here.every(({ p }) => masses.some((o, j) => j !== m && outOf(o, p) < size * 0.98))) continue;
+      const [a, b, c] = here.map(({ p, n }, j) => g.put(p, n, light.at(p, three[j][1], 0.6) * dark, { uv: [p[0] * 3.2 + p[2] * 2, p[1] * 3.2], to: to[j].p, of }));
+      g.tri(a, b, c);
     }
   });
 }
 
 /** From far off each mass is one tuft, `size` times as big as it is. `points`: how many corners each of its leaves has. */
-export function blots(g: Leafage, masses: Mass[], seed: number, points: number, size: number, tone = 1) {
+export function blots(g: Leafage, masses: Mass[], seed: number, points: number, size: number, tone = 1, of = Of.Leaves) {
   const light = lightIn(masses);
   masses.forEach((mass, m) => {
     const { at, r } = mass;
     const s = seed * 17 + m * 3.7;
     const wide = (r[0] + r[2]) / 2;
     const up = clamp01((at[1] - light.low) / (light.high - light.low));
-    rosette(g, { at, n: unit([at[0] * 1.6, 0.35 + up * 0.5, at[2] * 1.6]), axis: UP, size: size * wide, next: size * wide, tall: r[1] / wide, shade: tone * light.at([at[0], at[1] + r[1] * 0.4, at[2]], 0.35, 0.72), seed: s }, points, points, 0.3);
+    rosette(g, { at, n: unit([at[0] * 1.6, 0.35 + up * 0.5, at[2] * 1.6]), axis: UP, size: size * wide, next: size * wide, tall: r[1] / wide, shade: tone * light.at([at[0], at[1] + r[1] * 0.4, at[2]], 0.35, 0.72), seed: s, of }, points, points, 0.3);
   });
 }
 

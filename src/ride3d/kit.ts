@@ -6,6 +6,7 @@ import { endsOf, largestFirst, sizeOf } from './farParts';
 import type { Lamp, Light } from './lights';
 import { flat, packedColor } from './slim';
 import { SNOW, snowOn } from './snowCap';
+import { asNumber, type TreeSpec } from './trees';
 
 export type Col = THREE.ColorRepresentation;
 /** one color, or one for each triangle, by where its middle is on the shape before it's placed */
@@ -35,6 +36,10 @@ export function rng(seed: number) {
 }
 
 export const pick = <T>(rand: () => number, xs: T[]) => xs[Math.floor(rand() * xs.length) % xs.length];
+/** Leave out the next `n`, so that what comes after stays as it was. */
+export function skip(rand: () => number, n: number) {
+  for (let i = 0; i < n; i++) rand();
+}
 
 // unit shapes: each 1 m across, sitting on y = 0 unless noted
 export const BOX = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
@@ -139,6 +144,7 @@ export class Kit {
   private covered = new Map<Covering, THREE.BufferGeometry[]>();
   private frames: THREE.Matrix4[] = [new THREE.Matrix4()];
   private lamps: Lamp[] = [];
+  private plants: TreeSpec[] = [];
   private m = new THREE.Matrix4();
   private c = new THREE.Color();
 
@@ -168,6 +174,13 @@ export class Kit {
   lamp(x: number, y: number, z: number, { reach, pool, ...more }: Light) {
     const size = this.frame.getMaxScaleOnAxis();
     this.lamps.push({ at: this.point(x, y, z), reach: reach * size, pool: pool * size, ...more });
+  }
+
+  /** Have something grow at (x, y, z), `h` m tall and `girth` times as wide as usual: the forest draws it (forest.ts). `second` is the color of its flowers or fruit. */
+  grow(kind: TreeSpec['kind'], x: number, y: number, z: number, h: number, { color, second = color, girth = 1, ry = 0, snow }: { color: Col; second?: Col; girth?: number; ry?: number; snow?: number }) {
+    const e = this.frame.elements;
+    const { x: px, y: py, z: pz } = this.point(x, y, z);
+    this.plants.push({ kind, x: px, y: py, z: pz, h: h * this.frame.getMaxScaleOnAxis(), girth, rot: ry + Math.atan2(e[8], e[0]), color: new THREE.Color(color), second: asNumber(this.c.set(second)), snow });
   }
 
   /** a piece of roof or stone wall (roofs.ts and stonework.ts build them), which keeps its place on the picture */
@@ -258,9 +271,14 @@ export class Kit {
     for (const [of, geos] of this.covered) meshes.push(merged(geos, coveringFor(mat, of), inOrder));
     const mesh = hung(meshes);
     if (mesh && this.lamps.length) mesh.userData.lamps = this.lamps;
+    if (this.plants.length) {
+      if (!mesh) throw new Error('there has to be something built where these grow');
+      mesh.userData.plants = this.plants;
+    }
     this.parts = [];
     this.covered.clear();
     this.lamps = [];
+    this.plants = [];
     return mesh;
   }
 }

@@ -1,22 +1,25 @@
 /**
- * All that grows, wherever it stands: thousands of trees, of a few shapes each (crowns.ts), which are drawn many at a time. As
- * the camera moves on, each goes from the shape for one distance to the next. Those out of view aren't drawn at all, nor are
- * those behind a hill or a house. Their shadows are drawn from far simpler shapes, that only the sun sees.
+ * All that grows, wherever it stands: thousands of trees, hedges and bushes, of a few shapes each (crowns.ts, garden.ts), which
+ * are drawn many at a time. As the camera moves on, each goes from the shape for one distance to the next. Those out of view
+ * aren't drawn at all, nor are those behind a hill or a house. Their shadows are drawn from far simpler shapes, that only the
+ * sun sees.
  */
 import * as THREE from 'three/webgpu';
 import type { Seer } from './crowd';
-import { ENDS, LOOKS, PICTURED, type Level, type Look, type Shade } from './crowns';
+import { LOOKS, PICTURED, WILD, type Habit, type Level, type Look } from './crowns';
+import { PLANTED, type Planted } from './garden';
 import { EACH, Greens, lies } from './greens';
 import type { Glance } from './hidden';
 import { InShade } from './inShade';
 import { bySquare, shadowEnd, View } from './squares';
-import type { TreeKind, TreeSpec } from './trees';
+import { canopy, type TreeKind, type TreeSpec } from './trees';
 import type { Wind } from './wind';
 
 /** trees nearer the camera than this cast a shadow (m): past where those end (world.ts SHADOW_FAR_M), corners of the view included */
 export const SHADED_M = 245;
-/** and a leafier one up to here: the sun's nearer pictures show no others */
+/** and a leafier one up to here, if it's tall: the sun's nearer pictures show no others */
 const SHADE_NEAR_M = 120;
+const LOW_SHADE_NEAR_M = 40;
 /** which could come into view is looked at each time it has moved this far (m) */
 const AROUND_M = 60;
 /** look for trees to swap each time the camera has moved this far (m); those nearest are looked at all the time */
@@ -25,13 +28,17 @@ const STEP_M = 4;
 const LOT_M = 48;
 /** only what's this far off may be found to be behind something (m) */
 const BEHIND_M = 60;
-/** the distances in crowns.ts are for a screen where something 1 m off and 1 m tall would be this many pixels */
+/** the distances are for a screen where something 1 m off and 1 m tall would be this many pixels */
 const USUAL_PX = 1312;
-/** on low graphics, trees begin with this shape */
+/** on low graphics, they all begin with this shape, or the next they have */
 const LOW: Level = 2;
 
+/** what grows on a square of land: trees of all sorts, or one kind of what people plant */
 interface Lot {
   trees: Tree[];
+  habit: Habit;
+  /** how many times as far as `habit` says each of them changes shape, from the least to the most */
+  by: [number, number];
   /** what they all fit in */
   ball: THREE.Sphere;
   box: THREE.Box3;
@@ -49,12 +56,17 @@ interface Lot {
 
 /** what a tree is drawn in, at each distance, and its shadow */
 interface Shape {
+  habit: Habit;
   crowns: Stand[];
   shades: Stand[];
 }
 
 interface Tree extends TreeSpec {
   shape: Shape;
+  /** how many times as far as its habit says it changes shape */
+  by: number;
+  /** the ball it fits in (m) */
+  ball: number;
   /** which of them it's in now, while it's in view, and where */
   crown: Stand | null;
   slot: number;
@@ -138,7 +150,7 @@ class Stand {
     a[i + 4] = Math.cos(t.rot) * t.girth;
     a[i + 5] = Math.sin(t.rot) * t.girth;
     a[i + 6] = lies(t.snow ?? 0, t.shadeTo);
-    a[i + 7] = this.end;
+    a[i + 7] = Math.min(NEVER_M, this.end * t.by);
     a[i + 8] = t.color.r;
     a[i + 9] = t.color.g;
     a[i + 10] = t.color.b;
@@ -163,17 +175,17 @@ class Stand {
   }
 }
 
-/** a tree fits in a ball this big, for how tall it is, and a little more for the wind, round a spot this high up (m) */
+/** a tree fits in a ball this big, for how tall it is, and a little more for the wind, round a spot this high up (m); what's wider than tall needs a larger one */
 const BALL = 0.62;
 const BALL_M = 0.5;
 const MIDDLE = 0.56;
+export const ballOf = ({ kind, h, girth }: Pick<TreeSpec, 'kind' | 'h' | 'girth'>) => Math.max(h * Math.max(1, girth) * BALL, canopy(kind, h, girth)) + BALL_M;
 
 /** a box round these trees, trunk to top, and as far as their branches reach */
 function boxRound(trees: Tree[]) {
   const box = new THREE.Box3();
   const p = new THREE.Vector3();
-  for (const { x, y, z, h, girth } of trees) {
-    const r = h * girth * BALL + BALL_M;
+  for (const { x, y, z, h, ball: r } of trees) {
     box.expandByPoint(p.set(x - r, y - h * 0.05, z - r));
     box.expandByPoint(p.set(x + r, y + h * 1.2, z + r));
   }
@@ -186,15 +198,12 @@ function boxRound(trees: Tree[]) {
  */
 const STAY_LOOKS = 16;
 
-/** the first of these distances that's more than `m`, when all of them are `by` times as far */
+/** the first of these distances that's more than `m`, when all of them are `by` times as far: past the last, there's none */
 function levelAt(ends: readonly number[], m: number, by: number, from: number) {
   let i = from;
   while (m >= ends[i] * by) i++;
   return i;
 }
-const SHADE_ENDS = [SHADE_NEAR_M, Infinity];
-/** up to this shape the sun's shadows fall on trees (greens.ts) */
-const SHADED: Level = 1;
 /** further off than anything (m): the graphics card can't work with infinity */
 const NEVER_M = 1e9;
 
@@ -204,11 +213,13 @@ export class Forest {
   private shades = [new THREE.Group(), new THREE.Group()];
   private greens: Greens;
   private inShade: InShade;
-  private lots: Lot[];
+  private lots: Lot[] = [];
+  private shapes = new Map<TreeSpec['kind'], Shape[]>();
+  /** how many there have been of each kind */
+  private met = new Map<TreeSpec['kind'], number>();
   private stands: Stand[] = [];
   private view = new View();
   private seenFrom: { x: number; z: number } | null = null;
-  private first: Level = 0;
   /** none on low graphics, without shadows */
   private light?: { sun: THREE.Vector3; ground: (x: number, z: number) => number };
   /** how sharp the picture is, 1 for an iPad's */
@@ -217,33 +228,66 @@ export class Forest {
   private around: { lots: Lot[]; from: THREE.Vector3; hazeM: number } = { lots: [], from: new THREE.Vector3(Infinity), hazeM: 0 };
 
   /** `light`: the way to the sun, 1 long, and the land shadows fall on */
-  constructor(specs: TreeSpec[], low: boolean, wind: Wind, light: { sun: THREE.Vector3; ground: (x: number, z: number) => number }) {
+  constructor(specs: TreeSpec[], private low: boolean, wind: Wind, light: { sun: THREE.Vector3; ground: (x: number, z: number) => number }) {
     this.greens = new Greens(wind, light.sun);
     if (!low) this.light = light;
-    if (low) this.first = LOW;
-    const shapes = new Map<TreeKind, Shape[]>();
-    const met = new Map<TreeKind, number>();
-    const trees = specs.map((s): Tree => {
-      const some = shapes.get(s.kind) ?? this.shapesFor(LOOKS[s.kind]);
-      shapes.set(s.kind, some);
-      const n = met.get(s.kind) ?? 0;
-      met.set(s.kind, n + 1);
-      return { ...s, shape: some[n % some.length], crown: null, slot: 0, shade: null, shadeSlot: 0, shadeTo: -1 };
-    });
-    this.inShade = new InShade(trees, light.sun);
-    this.lots = bySquare(trees, LOT_M).map((mine) => {
-      const box = boxRound(mine);
-      return { trees: mine, box, ball: box.getBoundingSphere(new THREE.Sphere()), hidden: { yes: false, judged: -1, again: 0 }, seen: false, shades: false, level: -1, shade: -1 };
-    });
+    this.inShade = new InShade([], light.sun);
+    this.plant(specs);
     this.group.add(this.crowns, ...this.shades);
   }
 
+  /** Draw what grows in `o` too (kit.ts `grow`), if anything does. */
+  take(o: THREE.Object3D) {
+    const found: TreeSpec[] = [];
+    const p = new THREE.Vector3();
+    o.traverse((x) => {
+      const { plants } = x.userData as { plants?: TreeSpec[] };
+      if (!plants) return;
+      x.updateWorldMatrix(true, false);
+      const { matrixWorld: m } = x;
+      const [size, turn] = [m.getMaxScaleOnAxis(), Math.atan2(m.elements[8], m.elements[0])];
+      for (const t of plants) {
+        p.set(t.x, t.y, t.z).applyMatrix4(m);
+        found.push({ ...t, x: p.x, y: p.y, z: p.z, h: t.h * size, rot: t.rot + turn });
+      }
+    });
+    if (found.length) this.plant(found);
+    return found.length > 0;
+  }
+
+  private plant(specs: TreeSpec[]) {
+    const kinds = new Map<Habit | TreeSpec['kind'], Tree[]>();
+    for (const s of specs) {
+      const wild = s.kind in LOOKS;
+      const { as, looks } = wild ? { as: WILD, looks: LOOKS[s.kind as TreeKind] } : PLANTED[s.kind as Planted];
+      const some = this.shapes.get(s.kind) ?? this.shapesFor(as, looks);
+      this.shapes.set(s.kind, some);
+      const n = this.met.get(s.kind) ?? 0;
+      this.met.set(s.kind, n + 1);
+      const t = { ...s, shape: some[n % some.length], by: as.byHeight ? s.h : 1, ball: ballOf(s), crown: null, slot: 0, shade: null, shadeSlot: 0, shadeTo: -1 };
+      const alike = kinds.get(wild ? as : s.kind);
+      if (alike) alike.push(t);
+      else kinds.set(wild ? as : s.kind, [t]);
+    }
+    for (const trees of kinds.values()) {
+      this.inShade.add(trees);
+      for (const mine of bySquare(trees, LOT_M)) {
+        const box = boxRound(mine);
+        const by = mine.map((t) => t.by);
+        this.lots.push({ trees: mine, habit: mine[0].shape.habit, by: [Math.min(...by), Math.max(...by)], box, ball: box.getBoundingSphere(new THREE.Sphere()), hidden: { yes: false, judged: -1, again: 0 }, seen: false, shades: false, level: -1, shade: -1 });
+      }
+    }
+    // look which are near again
+    this.around.from.setScalar(Infinity);
+  }
+
   /** What the different looks of a kind are drawn in: from far off they're all alike. */
-  private shapesFor(looks: Look[]): Shape[] {
-    const alike = 5;
-    const stand = (look: Look, level: Level | Shade, mat: THREE.Material, end: number, to: THREE.Group) => {
-      const casts = to !== this.crowns;
-      const s = new Stand(look(level).shape(), mat, end, casts, !casts && !!this.light && (level as Level) <= SHADED);
+  private shapesFor(habit: Habit, looks: Look[]): Shape[] {
+    const { steps, ends, shaded, byHeight } = habit;
+    const { greens } = this;
+    const alike: Level = 5;
+    const stand = (shape: THREE.BufferGeometry, mat: THREE.Material, end: number, to: THREE.Group, takesShade = false) => {
+      const s = new Stand(shape, mat, end, to !== this.crowns, takesShade);
       this.stands.push(s);
       to.add(s.mesh);
       return s;
@@ -251,9 +295,19 @@ export class Forest {
     const crowns: Stand[][] = [];
     return looks.map((look, i) => {
       crowns[i] = [];
-      for (let level = this.first as number; level < ENDS.length; level++) crowns[i][level] = i && level >= alike ? crowns[0][level] : stand(look, level as Level, level <= SHADED ? this.greens.near : level < PICTURED ? this.greens.mid : this.greens.far, Math.min(NEVER_M, ENDS[level]), this.crowns);
-      return { crowns: crowns[i], shades: this.light ? (['shade', 'far shade'] as const).map((s, k) => stand(look, s, this.greens.far, NEVER_M, this.shades[k])) : [] };
+      for (let k = this.firstOf(habit); k < steps.length; k++) {
+        const level = steps[k];
+        const near = !!this.light && level <= shaded;
+        const mat = level <= shaded ? (byHeight && shaded > 2 ? greens.low : greens.near) : level < PICTURED ? greens.mid : greens.far;
+        crowns[i][k] = i && level >= alike ? crowns[0][k] : stand(look(level, steps[k + 1] ?? level).shape(), mat, ends[k], this.crowns, near);
+      }
+      return { habit, crowns: crowns[i], shades: this.light ? (['shade', 'far shade'] as const).map((s, k) => stand(look(s).shape(), greens.far, NEVER_M, this.shades[k])) : [] };
     });
+  }
+
+  /** the first of the steps it's drawn in */
+  private firstOf({ steps }: Habit) {
+    return this.low ? steps.findIndex((level) => level >= LOW) : 0;
   }
 
   private sharpen(pixel: number) {
@@ -279,40 +333,48 @@ export class Forest {
     const moved = !this.seenFrom || Math.sqrt((x - this.seenFrom.x) ** 2 + (z - this.seenFrom.z) ** 2) >= STEP_M;
     if (moved) this.seenFrom = { x, z };
     this.view.look(camera, level);
-    const { around, light, first, sharp } = this;
+    const { around, light, sharp } = this;
     if (around.from.distanceTo(position) + hazeM - around.hazeM >= AROUND_M) {
       around.from.copy(position);
       around.hazeM = hazeM;
-      around.lots = this.lots.filter((lot) => lot.seen || lot.shades || lot.ball.center.distanceTo(position) - lot.ball.radius < hazeM + AROUND_M);
+      around.lots = this.lots.filter((lot) => lot.seen || lot.shades || lot.ball.center.distanceTo(position) - lot.ball.radius < Math.min(hazeM, this.goneM(lot)) + AROUND_M);
     }
-    const nearM = ENDS[1] * sharp;
     for (const lot of around.lots) {
+      const { habit, by } = lot;
+      const { ends } = habit;
       const { center, radius } = lot.ball;
       const away = center.distanceTo(position) - radius;
-      if (away >= hazeM && !lot.seen && !lot.shades) continue;
-      const inView = away < hazeM && this.view.sees(lot.ball);
+      const within = away < hazeM && away < this.goneM(lot);
+      if (!within && !lot.seen && !lot.shades) continue;
+      const inView = within && this.view.sees(lot.ball);
       const flat = Math.sqrt((center.x - x) ** 2 + (center.z - z) ** 2);
       if (light && (lot.shades || away < SHADED_M)) {
         if (lot.shadow === undefined) lot.shadow = shadowEnd(lot.ball, light.sun, light.ground);
-        this.shade(lot, away < SHADED_M && (inView || this.view.sees(lot.ball, lot.shadow!)), flat, moved);
+        this.shade(lot, within && away < SHADED_M && (inView || this.view.sees(lot.ball, lot.shadow!)), flat, moved);
       }
       const seen = inView && !(last && away >= BEHIND_M && this.hides(lot, last, level !== null));
-      if (seen && away < nearM) {
+      const first = this.firstOf(habit);
+      if (seen && away < ends[1] * by[1] * sharp) {
         // some of those round you are out of view, and they have the most triangles
-        for (const t of lot.trees) this.dress(t, this.view.holds(t.x, t.y + t.h * MIDDLE, t.z, t.h * t.girth * BALL + BALL_M) ? levelAt(ENDS, this.flatTo(t), sharp, first) : -1);
+        for (const t of lot.trees) this.dress(t, this.view.holds(t.x, t.y + t.h * MIDDLE, t.z, t.ball) ? levelAt(ends, this.flatTo(t), t.by * sharp, first) : -1);
         lot.seen = true;
         lot.level = -1;
         continue;
       }
       if (seen === lot.seen && !(seen && moved)) continue;
-      const [least, most] = [levelAt(ENDS, Math.max(0, flat - radius), sharp, first), levelAt(ENDS, flat + radius, sharp, first)];
+      const [least, most] = [levelAt(ends, Math.max(0, flat - radius), by[1] * sharp, first), levelAt(ends, flat + radius, by[0] * sharp, first)];
       const all = !seen ? -1 : least === most ? least : -1;
       if (seen && lot.seen && all >= 0 && all === lot.level) continue;
-      for (const t of lot.trees) this.dress(t, !seen ? -1 : all >= 0 ? all : levelAt(ENDS, this.flatTo(t), sharp, first));
+      for (const t of lot.trees) this.dress(t, !seen ? -1 : all >= 0 ? all : levelAt(ends, this.flatTo(t), t.by * sharp, first));
       lot.seen = seen;
       lot.level = all;
     }
     for (const stand of this.stands) stand.send();
+  }
+
+  /** from how far off they're not drawn at all */
+  private goneM({ habit: { ends }, by }: Lot) {
+    return ends[ends.length - 1] * by[1] * this.sharp;
   }
 
   /** how far off it is from above */
@@ -323,7 +385,7 @@ export class Forest {
 
   /** Draw a tree in this shape, or not at all. */
   private dress(t: Tree, level: number) {
-    const want = level < 0 ? null : t.shape.crowns[level];
+    const want = level < 0 ? null : (t.shape.crowns[level] ?? null);
     if (want === t.crown) return;
     if (t.shadeTo < 0) t.shadeTo = this.inShade.upTo(t);
     t.crown?.remove(t);
@@ -334,11 +396,11 @@ export class Forest {
   private shade(lot: Lot, seen: boolean, flat: number, moved: boolean) {
     if (seen === lot.shades && !(seen && moved)) return;
     const { radius } = lot.ball;
-    const [least, most] = [levelAt(SHADE_ENDS, Math.max(0, flat - radius), 1, 0), levelAt(SHADE_ENDS, flat + radius, 1, 0)];
-    const all = !seen ? -1 : least === most ? least : -1;
+    const nearM = lot.habit.steps[0] ? LOW_SHADE_NEAR_M : SHADE_NEAR_M;
+    const all = !seen ? -1 : flat + radius < nearM ? 0 : flat - radius >= nearM ? 1 : -1;
     if (seen && lot.shades && all >= 0 && all === lot.shade) return;
     for (const t of lot.trees) {
-      const want = !seen ? null : t.shape.shades[all >= 0 ? all : levelAt(SHADE_ENDS, this.flatTo(t), 1, 0)];
+      const want = !seen ? null : t.shape.shades[all >= 0 ? all : this.flatTo(t) < nearM ? 0 : 1];
       if (want === t.shade) continue;
       t.shade?.remove(t);
       want?.add(t);
@@ -367,7 +429,7 @@ export class Forest {
 
   /** Simpler trees and no shadows, when a slow device drops to low graphics. */
   setLow() {
-    this.first = LOW;
+    this.low = true;
     this.light = undefined;
     for (const lot of this.lots) {
       for (const t of lot.trees) t.shade?.remove(t);

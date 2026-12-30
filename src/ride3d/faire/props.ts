@@ -85,7 +85,7 @@ export function rails(k: Kit, spots: THREE.Vector3[], high = 1.05) {
 export function topiary(k: Kit) {
   k.add(cyl(10, 0.56), OAK, { sx: 0.62, sy: 0.5, sz: 0.62 });
   k.add(CYL12, IRON, { y: 0.3, sx: 0.64, sy: 0.06, sz: 0.64 });
-  for (const [y, w, h] of [[0.5, 0.86, 0.8], [0.98, 0.64, 0.7], [1.4, 0.42, 0.62]]) k.add(new THREE.ConeGeometry(0.5, 1, 9).translate(0, 0.5, 0), shade('#4f7d3a', 0.86 + y * 0.12), { y, sx: w, sy: h, sz: w });
+  k.grow('cone', 0, 0.44, 0, 1.6, { color: '#4f7d3a' });
 }
 
 /** a sign that hangs over the way from an iron arm: a small coat of arms on both sides */

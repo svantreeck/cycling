@@ -1,7 +1,7 @@
 /** Walls, hedges and fences along the road, and the things to come across beside it (roadsidePlan.ts says what goes where). */
 import * as THREE from 'three/webgpu';
 import { routeAt, type Route } from '../game/routes';
-import { coveringFor, lit, type Facing } from './coverings';
+import { lit, type Facing } from './coverings';
 import { nearOnly } from './far';
 import { BLOB, BOX, colorOf, CONE4, CONE8, cyl, CYL12, CYL8, DOME, Kit, LEAFY, pick, PRISM, rng, shade, SLAB, type Col } from './kit';
 import { Folk } from './folk';
@@ -9,7 +9,7 @@ import { DARK_WOOD, gardenPine, paperLantern, stoneLantern } from './jade/parts'
 import { rowingBoat, netPile } from './lake/boats';
 import { asLight, LAMPPOST, LANTERN } from './lights';
 import { LOCALS_SEEN, LOCAL_SIZE } from './locals';
-import { BLOOMS } from './openings';
+import { BLOOMS, posy } from './openings';
 import { FIND_R, RUN_L, RUN_STEP_M, type Find, type FindKind, type RoadsidePlan, type Run } from './roadsidePlan';
 import { parkedBike } from './parkedBike';
 import { boulder, monolith } from './rocks';
@@ -20,14 +20,12 @@ import type { Steps } from './steps';
 import { thick } from './sunShadow';
 import { Sweep } from './sweep';
 import type { Terrain } from './terrain';
+import { asNumber, type TreeSpec } from './trees';
 import { block, face, FIELD_WALL, fieldWall, fitted } from './walls';
 
 /** nothing's drawn that's further off than this (m) */
 const RUN_SEEN_M = 750;
 const FIND_SEEN_M = 420;
-/** a flower is a dot from this far off, and no shape at all from this far (m) */
-const FLOWER_NEAR_M = 80;
-const FLOWER_SEEN_M = 480;
 
 export interface RoadsideOpts {
   route: Route;
@@ -42,11 +40,6 @@ const OLD_WOOD = '#9a8b78';
 const IRON = '#2b2e36';
 const POST = cyl(6);
 const LOG = cyl(6);
-/** a flower, up close and from afar */
-const FLOWERS = [BLOB, new THREE.IcosahedronGeometry(0.5, 0)];
-/** a hydrangea without its flowers, 1.75 m wide */
-const BUSH = fitted(BLOB.clone().scale(2.1, 1.66, 1.92));
-const BUSH_M = 1.75;
 /** a piece of bamboo fence is a full one up to this far off, and a plain one from there (m) */
 const FENCE_NEAR_M = 110;
 
@@ -61,6 +54,8 @@ export class Roadside {
   /** how many there have been of each kind so far */
   private had = new Map<FindKind, number>();
   private parts: { mesh: THREE.Object3D; x: number; z: number; within: number; from?: number }[] = [];
+
+  private plants: TreeSpec[] = (this.group.userData.plants = []);
 
   constructor(private o: RoadsideOpts) {}
 
@@ -119,31 +114,17 @@ export class Roadside {
       const p = this.spot(d, side * (RUN_L + l));
       return new THREE.Vector3(p.x, p.y + up, p.z);
     };
-    const line: Line = { from, to, at, rand: rng(seed), low: this.o.low, heading: (d) => this.heading(d), sweep: new Sweep({ at: (d) => this.spot(d, side * RUN_L) }), side, flowers: [], bushes: [], panels: [] };
+    const line: Line = { from, to, at, rand: rng(seed), low: this.o.low, heading: (d) => this.heading(d), sweep: new Sweep({ at: (d) => this.spot(d, side * RUN_L) }), side, panels: [], plants: [] };
     RUNS[kind](k, line);
     const mid = at((from + to) / 2);
     const within = RUN_SEEN_M + (to - from) / 2;
     this.put(line.sweep.build(this.solid), mid.x, mid.z, within);
     this.put(k.build(this.solid), mid.x, mid.z, within);
-    this.flowers(line.flowers, mid, (to - from) / 2);
-    this.bushes(line.bushes, mid, within);
     this.panels(line.panels, mid, (to - from) / 2);
+    this.plants.push(...line.plants);
   }
 
-  /** One bush too, or they'd weigh more than a town. */
-  private bushes(list: Bush[], mid: THREE.Vector3, within: number) {
-    if (!list.length) return;
-    const [m, q, up, c] = [new THREE.Matrix4(), new THREE.Quaternion(), new THREE.Vector3(0, 1, 0), new THREE.Color()];
-    const mesh = new THREE.InstancedMesh(whitened(BUSH), coveringFor(this.solid, 'leaves'), list.length);
-    list.forEach(({ at, ry, size, color }, i) => {
-      mesh.setMatrixAt(i, m.compose(at, q.setFromAxisAngle(up, ry), new THREE.Vector3().setScalar(size / BUSH_M)));
-      mesh.setColorAt(i, c.set(lit({ of: 'leaves', color })));
-    });
-    mesh.computeBoundingSphere();
-    this.put(mesh, mid.x, mid.z, within);
-  }
-
-  /** And a few pieces of fence, each stretched and slanted from one post to the next. */
+  /** A few pieces of fence, each stretched and slanted from one post to the next. */
   private panels(list: Panel[], mid: THREE.Vector3, half: number) {
     if (!list.length) return;
     const kinds = fencePanels(this.o.low);
@@ -171,30 +152,6 @@ export class Roadside {
         this.parts.push({ mesh: nearOnly(mesh), x: mid.x, z: mid.z, within, from });
       }
     });
-  }
-
-  /** There are tens of thousands along a road, so they're one shape, drawn over and over. */
-  private flowers(list: Flower[], mid: THREE.Vector3, half: number) {
-    if (!list.length) return;
-    const m = new THREE.Matrix4();
-    const c = new THREE.Color();
-    const [near, far] = FLOWERS.map((shape) => {
-      const k = new Kit();
-      k.add(shape, '#ffffff');
-      return new THREE.InstancedMesh(k.build(this.solid)!.geometry, this.solid, list.length);
-    });
-    list.forEach(({ color, x, y, z, wide, tall }, i) => {
-      near.setMatrixAt(i, m.makeScale(wide, tall, wide).setPosition(x, y, z));
-      near.setColorAt(i, typeof color === 'string' ? colorOf(color) : c.set(color));
-    });
-    // both are in the same places
-    [far.instanceMatrix, far.instanceColor] = [near.instanceMatrix, near.instanceColor];
-    near.computeBoundingSphere();
-    far.boundingSphere = near.boundingSphere;
-    near.castShadow = near.receiveShadow = far.receiveShadow = !this.o.low;
-    thick(near);
-    this.group.add(near, far);
-    this.parts.push({ mesh: nearOnly(near), x: mid.x, z: mid.z, within: half + FLOWER_NEAR_M }, { mesh: nearOnly(far), x: mid.x, z: mid.z, within: half + FLOWER_SEEN_M, from: half + FLOWER_NEAR_M });
   }
 
   private find({ kind, d, l, seed }: Find) {
@@ -241,23 +198,6 @@ export class Roadside {
 
 // ---------------------------------------------------------------- along the road
 
-interface Flower {
-  color: Col;
-  x: number;
-  y: number;
-  z: number;
-  wide: number;
-  tall: number;
-}
-
-interface Bush {
-  at: THREE.Vector3;
-  ry: number;
-  /** m */
-  size: number;
-  color: string;
-}
-
 /** from the foot of one post to that of the next */
 interface Panel {
   from: THREE.Vector3;
@@ -273,41 +213,15 @@ interface Line {
   heading: (d: number) => number;
   sweep: Sweep;
   side: 1 | -1;
-  flowers: Flower[];
-  bushes: Bush[];
   panels: Panel[];
+  /** what grows there: the forest draws it (forest.ts) */
+  plants: TreeSpec[];
 }
 
 /** every so many meters from one end to the other, and the end itself */
 function every({ from, to }: Line, step: number) {
   const n = Math.max(1, Math.round((to - from) / step));
   return Array.from({ length: n + 1 }, (_, i) => from + ((to - from) * i) / n);
-}
-
-/** an outline carried along the line, each of its corners a little out of place, and closed at both ends */
-function rough(line: Line, outline: [number, number][], step: number, by: number, color: () => Facing) {
-  const { sweep, rand, at } = line;
-  const base = (d: number) => at(d).y;
-  const ring = (d: number, k = 1) => outline.map(([l, up]) => sweep.point(d, l * k + (up > 0 ? (rand() - 0.5) * by : 0), base(d) + (up > 0 ? up * k + (rand() - 0.5) * by : up)));
-  const ds = every(line, step);
-  let last = ring(ds[0], 0.86);
-  const end = (r: ReturnType<typeof ring>) => {
-    for (let i = 0; i + 1 < r.length >> 1; i++) sweep.face(r[i], r[r.length - 1 - i], r[i + 1], r[r.length - 2 - i], color());
-  };
-  end(last);
-  ds.slice(1).forEach((d, i) => {
-    const next = ring(d, i === ds.length - 2 ? 0.86 : 1);
-    for (let j = 0; j + 1 < next.length; j++) sweep.face(last[j], next[j], last[j + 1], next[j + 1], color());
-    last = next;
-  });
-  end(last);
-}
-
-/** white, for each of many to have its own color */
-function whitened(g: THREE.BufferGeometry) {
-  const out = g.clone();
-  out.setAttribute('color', new THREE.BufferAttribute(new Uint8Array(g.getAttribute('position').count * 4).fill(255), 4, true));
-  return out;
 }
 
 /** pieces of bamboo fence, from one post (z = 0) to the next (z = 1), the road on +x: a few that differ, and one for all from afar */
@@ -342,17 +256,12 @@ const RUNS: Record<Run['kind'], (k: Kit, line: Line) => void> = {
 
   /** a clipped hedgerow with dog roses in it */
   hedge(_, line) {
-    const { at, rand, low, flowers } = line;
-    const greens = ['#4f8a3c', '#5a9643', '#478036'];
-    rough(line, [[-0.62, -0.4], [-0.7, 0.45], [-0.6, 1.05], [-0.26, 1.42], [0.26, 1.42], [0.6, 1.05], [0.7, 0.45], [0.62, -0.4]], low ? 5 : 2.5, 0.2, () => ({ of: 'leaves', color: pick(rand, greens) }));
-    if (low) return;
-    const bloom = pick(rand, ['#f7d3df', '#ffffff', '#f2a7c0']);
-    for (const d of every(line, 0.9)) {
-      if (rand() < 0.45) continue;
-      const top = rand() < 0.5;
-      const s = 0.12 + rand() * 0.1;
-      const p = top ? at(d, (rand() - 0.5) * 0.7, 1.4) : at(d, -0.68, 0.4 + rand() * 0.6);
-      flowers.push({ color: bloom, x: p.x, y: p.y, z: p.z, wide: s, tall: s });
+    const { at, rand, heading, plants } = line;
+    const [green, bloom] = [pick(rand, ['#4f8a3c', '#5a9643', '#478036']), pick(rand, ['#f7d3df', '#ffffff', '#f2a7c0'])];
+    // a length is 2.2 m long, and grows on into the next
+    for (const d of every(line, 1.8)) {
+      const { x, y, z } = at(d);
+      plants.push({ kind: rand() < 0.65 ? 'roseHedge' : 'hedge', x, y: y - 0.08, z, h: 1.42 + rand() * 0.1, girth: 1, rot: heading(d) + (rand() < 0.5 ? Math.PI : 0), color: new THREE.Color(shade(green, 0.94 + rand() * 0.12)), second: asNumber(colorOf(bloom)) });
     }
   },
 
@@ -431,25 +340,19 @@ const RUNS: Record<Run['kind'], (k: Kit, line: Line) => void> = {
 
   /** hydrangeas in flower, one bush after another */
   hydrangeas(_, line) {
-    const { at, rand, low, flowers, bushes } = line;
+    const { at, rand, plants } = line;
     const greens = ['#4d8a48', '#5b9850', '#437c40'];
     const colors = pick(rand, [['#7f9be8', '#9a8ce0', '#a9b8f2'], ['#ec9fc4', '#d987c0', '#f5c6da'], ['#ffffff', '#e6eedd', '#c6d6f5']]);
     for (const d of every(line, 1.9)) {
-      const s = 1.45 + rand() * 0.6;
-      const p = at(d, (rand() - 0.5) * 0.3);
-      bushes.push({ at: new THREE.Vector3(p.x, p.y + s * 0.34, p.z), size: s, color: pick(rand, greens), ry: rand() * 6 });
-      for (let i = low ? 9 : 0; i < 12; i++) {
-        const [a, up] = [rand() * Math.PI * 2, 0.15 + rand() * 0.8];
-        const out = Math.sqrt(1 - up * up);
-        const b = 0.24 + rand() * 0.14;
-        flowers.push({ color: pick(rand, colors), x: p.x + Math.cos(a) * out * s * 0.58, y: p.y + s * (0.34 + up * 0.46), z: p.z + Math.sin(a) * out * s * 0.54, wide: b, tall: b * 0.8 });
-      }
+      const h = 1.2 + rand() * 0.45;
+      const { x, y, z } = at(d, (rand() - 0.5) * 0.3);
+      plants.push({ kind: 'hydrangea', x, y: y - 0.05, z, h, girth: 1, rot: rand() * 6.3, color: new THREE.Color(pick(rand, greens)), second: asNumber(colorOf(pick(rand, colors))) });
     }
   },
 
   /** a low white wall with a coping, and a pot of geraniums on every other pier */
   parapet(k, line) {
-    const { sweep, at, rand, heading } = line;
+    const { sweep, at, rand, heading, plants } = line;
     const wall = pick(rand, ['#efe6d2', '#e9dcc0', '#f3ede0']);
     const cap = '#d8cdb8';
     const up = (d: number, l: number, h: number) => sweep.point(d, l, at(d).y + h);
@@ -461,8 +364,7 @@ const RUNS: Record<Run['kind'], (k: Kit, line: Line) => void> = {
       k.add(BOX, cap, { x: p.x, y: p.y + 1.1, z: p.z, ry, sx: 0.64, sy: 0.12, sz: 0.64 });
       if (i % 2) {
         k.add(cyl(8, 0.62), '#b8653f', { x: p.x, y: p.y + 1.22, z: p.z, sx: 0.32, sy: 0.32, sz: 0.32 });
-        k.add(BLOB, '#4d8a48', { x: p.x, y: p.y + 1.62, z: p.z, sx: 0.5, sy: 0.36, sz: 0.5 });
-        for (let j = 0; j < 5; j++) k.add(BLOB, j % 2 ? '#e0453a' : '#f06a5a', { x: p.x + Math.cos(j * 1.26) * 0.18, y: p.y + 1.74 + (j % 2) * 0.05, z: p.z + Math.sin(j * 1.26) * 0.18, sx: 0.17, sy: 0.15, sz: 0.17 });
+        plants.push({ kind: 'bush', x: p.x, y: p.y + 1.48, z: p.z, h: 0.46, girth: 1, rot: d, color: new THREE.Color('#4d8a48'), second: asNumber(colorOf(i % 4 === 1 ? '#e0453a' : '#f06a5a')) });
       }
       if (!i) return;
       const c = ds[i - 1];
@@ -646,12 +548,9 @@ const FINDS: Record<FindKind, (s: Scene) => void> = {
   },
   flowerCart({ k, rand }) {
     cart(k, '#d6dfd2');
-    for (let i = 0; i < 40; i++) {
-      const [x, z] = [(rand() - 0.5) * 2.7, (rand() - 0.5) * 1.35];
-      const s = 0.26 + rand() * 0.2;
-      k.add(BLOB, i % 3 ? pick(rand, BLOOMS) : '#5b9a45', { x, y: 1.4 + rand() * 0.32 + (i % 3 ? 0.12 : 0), z, sx: s, sy: s, sz: s });
-    }
-    for (let i = 0; i < 12; i++) k.add(BLOB, i % 2 ? '#5b9a45' : pick(rand, BLOOMS), { x: (rand() - 0.5) * 2.7, y: 1.05 + rand() * 0.3, z: 0.85, sx: 0.24, sy: 0.32, sz: 0.2 });
+    // bunches of every color, and some that hang over its side
+    for (let i = 0; i < 18; i++) posy(k, ((i % 6) - 2.5) * 0.48 + (rand() - 0.5) * 0.14, 1.26, (Math.floor(i / 6) - 1) * 0.46, 0.6 + rand() * 0.2, BLOOMS[(i * 2 + Math.floor(i / 6)) % 5], '#5b9a45');
+    for (let i = 0; i < 7; i++) posy(k, (i - 3) * 0.42, 0.98, 0.84, 0.46, pick(rand, BLOOMS), '#5b9a45');
   },
   bales({ k, ground, rand }) {
     bale(k, -0.85, ground(-0.85, 0), 0, 0.5);
@@ -857,7 +756,7 @@ const FINDS: Record<FindKind, (s: Scene) => void> = {
     for (const x of [-0.95, 0.95]) {
       const y = ground(x, 0.5);
       k.add(cyl(8, 0.62), '#b8653f', { x, y: y - 0.05, z: 0.5, sx: 0.42, sy: 0.45, sz: 0.42 });
-      for (let i = 0; i < 7; i++) k.add(BLOB, i % 2 ? '#4d8a48' : pick(rand, BLOOMS), { x: x + Math.cos(i * 0.9) * 0.2, y: y + 0.5 + (i % 2 ? 0 : 0.12), z: 0.5 + Math.sin(i * 0.9) * 0.2, sx: 0.26, sy: 0.26, sz: 0.26 });
+      posy(k, x, y + 0.32, 0.5, 0.66, pick(rand, BLOOMS));
     }
   },
   beachedBoat({ k, rand }) {
@@ -929,7 +828,7 @@ const FINDS: Record<FindKind, (s: Scene) => void> = {
     if (dusk) g.lamp(1.55, ground(1.55, -0.2) + 3.2, -0.2, LAMPPOST);
     const [x, y] = [-1.5, ground(-1.5, 0)];
     k.add(cyl(4, 0.6), '#b9ae99', { x, y: y - 0.1, ry: Math.PI / 4, sx: 0.8, sy: 0.55, sz: 0.8 });
-    for (let i = 0; i < 10; i++) k.add(BLOB, i % 2 ? '#4d8a48' : pick(rand, BLOOMS), { x: x + (rand() - 0.5) * 0.6, y: y + 0.55 + rand() * 0.2, z: (rand() - 0.5) * 0.6, sx: 0.28, sy: 0.28, sz: 0.28 });
+    for (let i = 0; i < 3; i++) posy(k, x + Math.cos(i * 2.1) * 0.15, y + 0.36, Math.sin(i * 2.1) * 0.15, 0.46, pick(rand, BLOOMS));
   },
   mooredSign({ k, rand, ground }) {
     // an anchor and a board with the name of the bay
@@ -947,7 +846,7 @@ const FINDS: Record<FindKind, (s: Scene) => void> = {
     k.pop();
     for (let i = 0; i < 8; i++) {
       const [x, z] = [-1.4 + rand() * 2.4, 0.35 + rand() * 0.4];
-      k.add(BLOB, i % 2 ? '#4d8a48' : pick(rand, ['#7f9be8', '#a9b8f2', '#ffffff']), { x, y: ground(x, z) + 0.14 + (i % 2 ? 0 : 0.1), z, sx: 0.36, sy: 0.34, sz: 0.36 });
+      posy(k, x, ground(x, z) - 0.02, z, 0.6, pick(rand, ['#7f9be8', '#a9b8f2', '#ffffff']));
     }
   },
 

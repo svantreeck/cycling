@@ -10,6 +10,7 @@ import { Houses, house as townHouse, TOWN_WALLS } from './lake/houses';
 import { Kit, rng } from './kit';
 import { gable, lean, spire } from './roofs';
 import { abbey } from './stonework';
+import { canopy, type TreeSpec } from './trees';
 
 // a pen that takes any stroke: the pictures themselves don't matter here
 beforeAll(() => {
@@ -34,7 +35,7 @@ function sound(draw: (k: Kit, g: Kit) => void) {
     if (o !== mesh) expect(geo.attributes.uv).toBeDefined();
     tris += geo.attributes.position.count / 3;
   });
-  return { box: new THREE.Box3().setFromObject(mesh), tris, covered: mesh.children.length };
+  return { box: new THREE.Box3().setFromObject(mesh), tris, covered: mesh.children.length, plants: (mesh.userData.plants ?? []) as TreeSpec[] };
 }
 
 describe('what stands beside the road', () => {
@@ -74,9 +75,15 @@ describe('what stands beside the road', () => {
     (_n, plant) => {
       const field = (low: boolean) => sound((k) => plant({ k, ground: slope, rand: rng(7), low }));
       const [full, light] = [field(false), field(true)];
-      expect(light.tris).toBeLessThan(full.tris);
+      // the forest draws trees and vines, and has simpler ones for that
+      if (full.plants.length) expect(light.plants.length).toBe(full.plants.length);
+      else expect(light.tris).toBeLessThan(full.tris);
       expect(full.tris).toBeLessThan(60_000);
       for (const v of [full.box.min.x, full.box.min.z, full.box.max.x, full.box.max.z]) expect(Math.abs(v)).toBeLessThan(21);
+      for (const { kind, x, y, z, h, girth } of full.plants) {
+        expect(Math.max(Math.abs(x), Math.abs(z)) + canopy(kind, h, girth)).toBeLessThan(21);
+        expect(y).toBeCloseTo(slope(x, z), 0);
+      }
     },
   );
 

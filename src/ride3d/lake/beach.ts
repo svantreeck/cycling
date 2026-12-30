@@ -4,8 +4,8 @@
  */
 import * as THREE from 'three/webgpu';
 import { routeAt } from '../../game/routes';
-import { lit, SPAN_M, type Facing } from '../coverings';
-import { BLOB, BOX, CONE8, CYL8, Kit, LEAFY, pick, rng, SLAB, type Col } from '../kit';
+import { lit, type Facing } from '../coverings';
+import { BLOB, BOX, CONE8, CYL8, Kit, LEAFY, pick, rng, skip, SLAB, type Col } from '../kit';
 import { gable, skirt, spire } from '../roofs';
 import { Sweep } from '../sweep';
 import { boat, HULLS, sailingBoat } from './boats';
@@ -621,9 +621,9 @@ function entrance(h: Houses, dusk: boolean) {
   for (const x of [-half - 1.1, half + 1.1]) {
     block(solid, '#b9ae99', 0.9, 0.7, 0.9, { x, z: out });
     solid.add(BOX, stone, { x, y: 0.7, z: out, sx: 1.02, sy: 0.1, sz: 1.02 });
-    solid.add(CYL8, '#6b4f3a', { x, y: 0.75, z: out, sx: 0.12, sy: 0.6, sz: 0.12 });
-    solid.add(LEAFY, '#4a8443', { x, y: 1.7, z: out, sx: 1.05, sy: 1.05, sz: 1.05 });
-    solid.add(LEAFY, '#549049', { x, y: 2.45, z: out, sx: 0.66, sy: 0.66, sz: 0.66 });
+    solid.add(CYL8, '#6b4f3a', { x, y: 0.75, z: out, sx: 0.12, sy: 1.6, sz: 0.12 });
+    solid.grow('ball', x, 1.12, out, 1.1, { color: '#4a8443' });
+    solid.grow('ball', x, 2.16, out, 0.72, { color: '#549049', ry: 2 });
   }
 }
 
@@ -642,54 +642,10 @@ function hotelSign(stage: Stage, { x, y, z }: Spot, ry: number) {
   stage.group.add(sign);
 }
 
-/** a palm's trunk, `high` meters tall and leaning toward +x, more so further up, with the stumps of old fronds round it */
-function trunk(high: number) {
-  const g = new THREE.CylinderGeometry(0.15, 0.24, high, 8, 5, true).translate(0, high / 2, 0);
-  const [p, uv] = [g.getAttribute('position'), g.getAttribute('uv')];
-  for (let i = 0; i < p.count; i++) {
-    const u = p.getY(i) / high;
-    p.setX(i, p.getX(i) + u * u * PALM_LEAN_M);
-    // the picture's shingles, wrapped once round
-    uv.setXY(i, uv.getX(i), (p.getY(i) * 2.2) / SPAN_M);
-  }
-  return g;
-}
-const PALM_LEAN_M = 1.3;
-const BARK: Facing = { of: 'shake', color: '#a5845c' };
-
-/** A palm `high` meters tall, leaning a little, with a crown of fronds. */
+/** A palm with its crown `high` meters up, leaning a little. */
 export function palm(k: Kit, rand: () => number, { x, y, z }: Spot, high: number) {
-  const lean = rand() * TURN;
-  k.push(x, y - 0.2, z, -lean);
-  k.cover(BARK.of, trunk(high), lit(BARK));
-  k.push(PALM_LEAN_M, high, 0);
-  k.add(BLOB, '#7f9a45', { y: -0.05, sx: 0.55, sy: 0.6, sz: 0.55 });
-  for (let i = 0; i < 3; i++) k.add(BLOB, '#6b4a2c', { x: Math.cos(i * 2.1) * 0.3, y: -0.25, z: Math.sin(i * 2.1) * 0.3, sx: 0.32, sy: 0.36, sz: 0.32 });
-  for (let i = 0; i < 8; i++) k.add(FROND, pick(rand, PALM_LEAVES), { ry: -(i / 8) * TURN });
-  // younger ones stand up in the middle
-  for (let i = 0; i < 5; i++) k.add(FROND, '#74b552', { ry: -((i + 0.5) / 5) * TURN, rz: 0.55, sx: 0.72, sy: 0.8, sz: 0.72 });
+  k.push(x, y - 0.2, z, -rand() * TURN);
+  k.grow('palm', 0, 0, 0, high / 0.85, { color: pick(rand, PALM_LEAVES), second: '#6b4a2c' });
   k.pop();
-  k.pop();
+  skip(rand, 7);
 }
-
-/** One frond, reaching out along +x: up a little, then drooping, with narrow leaves hanging to either side of its rib. */
-const FROND = (() => {
-  const rib = (u: number) => [3.2 * u, 2.3 * u - 2.9 * u * u] as const;
-  const pos: number[] = [];
-  const LEAVES = 11;
-  for (let i = 0; i < LEAVES; i++) {
-    const [u, on] = [0.1 + (i / LEAVES) * 0.88, 0.075];
-    const [[ax, ay], [bx, by]] = [rib(u), rib(u + on)];
-    const long = 0.95 * Math.sin(Math.PI * (0.2 + 0.72 * u));
-    for (const e of [-1, 1]) pos.push(ax, ay, 0, bx, by, 0, bx + 0.4 * long, by - 0.42 * long, e * long);
-  }
-  for (let i = 0; i < 5; i++) {
-    const [[ax, ay], [bx, by]] = [rib(i / 5), rib((i + 1) / 5)];
-    const [a, b] = [0.06 - i * 0.009, 0.051 - i * 0.009];
-    pos.push(ax, ay + 0.02, -a, ax, ay + 0.02, a, bx, by + 0.02, -b, ax, ay + 0.02, a, bx, by + 0.02, b, bx, by + 0.02, -b);
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.computeVertexNormals();
-  return g;
-})();

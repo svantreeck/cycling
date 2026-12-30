@@ -1,10 +1,10 @@
 /** What Jadewater is built from: roofs with upturned corners, halls, pagodas, lanterns, gates, garden walls and trees. */
 import * as THREE from 'three/webgpu';
 import { lit, SPAN_M, type Facing } from '../coverings';
-import { boughs, treetop } from '../foliage';
-import { BLOB, BOX, CONE4, cyl, CYL12, CYL8, pick, shade, SLAB, type Col, type Kit } from '../kit';
+import { BLOB, BOX, CONE4, cyl, CYL12, CYL8, pick, shade, skip, SLAB, type Col, type Kit } from '../kit';
 import { dimmed, type Light } from '../lights';
 import { gable } from '../roofs';
+import { BAMBOO, STEMS } from '../trees';
 import { block, face, fitted } from '../walls';
 
 export const TILES: Facing = { of: 'clay', color: '#4d5b69' };
@@ -267,53 +267,23 @@ export function gardenWall(k: Kit, a: THREE.Vector3, b: THREE.Vector3, h: number
 }
 
 const PINKS = ['#ffcadd', '#ffb3cf', '#ffdde8'];
-/** A cherry in bloom, `size` m tall, or anything else as round and as wide. */
-export function cherry(k: Kit, rand: () => number, x: number, y: number, z: number, size: number, colors = PINKS) {
-  const trunk = '#5b4038';
-  const fork = v(x + (rand() - 0.5) * 0.4, y + size * 0.34, z + (rand() - 0.5) * 0.4);
-  k.tube(CYL8, trunk, v(x, y - 0.4, z), fork, size * 0.065);
-  const turn = rand() * 6;
-  for (let i = 0; i < 4; i++) {
-    const a = turn + (i / 4) * Math.PI * 2;
-    const out = i === 3 ? size * 0.06 : size * (0.24 + rand() * 0.07);
-    const tip = v(x + Math.cos(a) * out, y + size * (i === 3 ? 0.8 : 0.6 + rand() * 0.08), z + Math.sin(a) * out);
-    k.tube(BAR, trunk, fork, tip, size * 0.03);
-    treetop(k, pick(rand, colors), [size * 0.52, size * 0.36, size * 0.52], { x: tip.x, y: tip.y, z: tip.z });
-  }
+/** A cherry in bloom, `size` m tall, or anything else as wide, in two of these colors. */
+export function cherry(k: Kit, rand: () => number, x: number, y: number, z: number, size: number, colors = PINKS, girth = 1) {
+  const [ry, i] = [rand() * 6, Math.floor(rand() * colors.length)];
+  skip(rand, 11);
+  k.grow('cherry', x, y, z, size, { color: colors[i], second: colors[(i + 1) % colors.length], girth, ry });
 }
 
-/** A garden pine, leaning, its needles clipped into clouds, `size` m tall. */
+/** A pine clipped into clouds, its trunk bent this way and that. */
 export function gardenPine(k: Kit, rand: () => number, x: number, y: number, z: number, size: number) {
-  const turn = rand() * 6.3;
-  const [cx, cz] = [Math.cos(turn), Math.sin(turn)];
-  const at = (u: number) => v(x + cx * Math.sin(u * 4) * size * 0.14, y + u * size * 0.85, z + cz * Math.sin(u * 4) * size * 0.14);
-  for (let i = 0; i < 5; i++) k.tube(BAR, '#6a4a38', i ? at(i / 5) : at(0).setY(y - 0.4), at((i + 1) / 5), size * (0.07 - i * 0.008));
-  for (let i = 0; i < 6; i++) {
-    const u = 0.42 + i * 0.12;
-    const a = turn + i * 2.3;
-    const out = i === 5 ? 0 : size * (0.3 - u * 0.12);
-    const p = at(Math.min(1, u)).add(v(Math.cos(a) * out, 0, Math.sin(a) * out));
-    if (out) k.tube(BAR, '#6a4a38', at(u - 0.08), p, size * 0.025);
-    const s = size * (0.44 - u * 0.16);
-    boughs(k, pick(rand, ['#3f7f4c', '#357046', '#4a8a50']), CLOUD.clone().scale(s, s * 0.42, s), { x: p.x, y: p.y + s * 0.1, z: p.z, ry: a });
-  }
+  k.grow('cloudPine', x, y, z, size, { color: pick(rand, ['#3f7f4c', '#357046', '#4a8a50']), ry: rand() * 6.3 });
+  skip(rand, 5);
 }
-const CLOUD = new THREE.IcosahedronGeometry(0.5, 1);
 
 /** a clump of bamboo planted by hand, by a building or a fence, `h` m tall */
 export function bambooClump(k: Kit, rand: () => number, x: number, y: number, z: number, h: number) {
-  for (let i = 0; i < 6; i++) {
-    const a = rand() * 6.3;
-    const [cx, cz] = [Math.cos(a), Math.sin(a)];
-    const foot = v(x + cx * 0.4, y - 0.2, z + cz * 0.4);
-    const tall = h * (0.75 + rand() * 0.25);
-    const top = v(x + cx * (0.7 + rand() * 0.6), y + tall, z + cz * (0.7 + rand() * 0.6));
-    k.tube(BAR, pick(rand, ['#7fa648', '#93b552', '#6f9a42']), foot, top, 0.11);
-    for (const u of [0.55, 0.72, 0.88, 1]) {
-      const p = foot.clone().lerp(top, u);
-      k.add(BLOB, pick(rand, ['#6fae45', '#86bd55', '#5f9f40']), { x: p.x + (rand() - 0.5) * 0.7, y: p.y, z: p.z + (rand() - 0.5) * 0.7, ry: rand() * 6, rz: (rand() - 0.5) * 0.7, sx: 1.1 + rand() * 0.5, sy: 0.4, sz: 0.55 });
-    }
-  }
+  k.grow('bamboo', x, y, z, h, { color: pick(rand, BAMBOO.colors), second: pick(rand, STEMS), ry: rand() * 6.3 });
+  skip(rand, 171);
 }
 
 /** a tall narrow banner on a pole, with marks like brush strokes down it */

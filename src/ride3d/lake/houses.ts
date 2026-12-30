@@ -186,7 +186,7 @@ export function house(h: Houses, rand: () => number, dusk: boolean, { wide, deep
   if (own() < 0.5)
     for (const e of [-1, 1]) {
       fine.add(cyl(8, 0.62), '#b5613f', { x: doorX + e * 0.95, y: 0.02, z: front + 0.5, sx: 0.5, sy: 0.5, sz: 0.5 });
-      fine.add(BLOB, '#4f7d3a', { x: doorX + e * 0.95, y: 0.86, z: front + 0.5, sx: 0.7, sy: 0.9, sz: 0.7 });
+      fine.grow('ball', doorX + e * 0.95, 0.44, front + 0.5, 0.8, { color: '#4f7d3a', ry: e });
     }
 
   const frame = solid.frame;

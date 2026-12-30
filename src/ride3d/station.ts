@@ -7,8 +7,8 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { LINE, streetLamp } from './camp';
 import type { Facing } from './coverings';
 import { Folk, type Person } from './folk';
-import { BLOB, BOX, CYL12, CYL8, cyl, Kit, pick, rng, SLAB, type Col } from './kit';
-import { BLOOMS, door, onWall, pane } from './openings';
+import { BLOB, BOX, CYL12, CYL8, cyl, Kit, pick, rng, skip, SLAB, type Col } from './kit';
+import { BLOOMS, door, onWall, pane, posy } from './openings';
 import { PLATFORM, STATION_OFF_M, type Rail, type StationAt } from './rail';
 import { BOARDS_M, ROUND_OUT_M } from './railWays';
 import { gable, lean, spire } from './roofs';
@@ -354,8 +354,7 @@ export class Station {
       const rand = rng(9);
       for (const x of [-5.4, 0, 5.4]) {
         k.tube(LINE, '#3a3d42', new THREE.Vector3(x, y + 0.1, front + deep - 0.7), new THREE.Vector3(x, y - 0.55, front + deep - 0.7), 0.03);
-        k.add(BLOB, '#4f8a42', { x, y: y - 0.66, z: front + deep - 0.7, sx: 0.62, sy: 0.42, sz: 0.62 });
-        for (let i = 0; i < 9; i++) k.add(BLOB, pick(rand, BLOOMS), { x: x + (rand() - 0.5) * 0.55, y: y - 0.6 + (rand() - 0.5) * 0.3, z: front + deep - 0.7 + (rand() - 0.5) * 0.55, sx: 0.17, sy: 0.15, sz: 0.17 });
+        posy(k, x, y - 0.92, front + deep - 0.7, 0.8, pick(rand, BLOOMS), '#4f8a42');
       }
       // the clock, hung out where the whole platform can read it
       k.add(SLAB, GREEN, { x: 0, y: h + 0.95, z: front + 0.3, sx: 1.25, sy: 0.05, sz: 0.05 });
@@ -560,11 +559,8 @@ export function bench(k: Kit) {
 export function tub(k: Kit, rand: () => number) {
   k.add(cyl(10, 0.5), '#8a5f3c', { sx: 0.75, sy: 0.45, sz: 0.75 });
   k.add(cyl(10), '#3b3f42', { y: 0.26, sx: 0.78, sy: 0.06, sz: 0.78 });
-  k.add(BLOB, '#4f8a42', { y: 0.55, sx: 0.8, sy: 0.55, sz: 0.8 });
-  for (let i = 0; i < 9; i++) {
-    const a = rand() * 6.3;
-    k.add(BLOB, pick(rand, BLOOMS), { x: Math.cos(a) * 0.3, y: 0.62 + rand() * 0.2, z: Math.sin(a) * 0.3, sx: 0.18, sy: 0.16, sz: 0.18 });
-  }
+  posy(k, 0, 0.34, 0, 0.92, pick(rand, BLOOMS), '#4f8a42');
+  skip(rand, 26);
 }
 
 /** beside the way through a fence */

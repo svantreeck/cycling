@@ -1,6 +1,7 @@
 /** The trees along the roads: pines, slim spruces, broad leafy trees, white-trunked birches and clumps of bamboo, in a mix that suits each route. What they look like is in crowns.ts, and forest.ts draws them. */
 import type * as THREE from 'three/webgpu';
 import type { LandId } from '../game/routes';
+import type { Planted } from './garden';
 import type { JadePart } from './jade/land';
 import { noise } from './leafage';
 
@@ -121,19 +122,16 @@ export function inGroves(wood: Wood, woods: Wood[], x: number, z: number, u: num
   return wood.kind === 'bamboo' ? pickWood(woods.filter((w) => w !== bamboo), u) : wood;
 }
 
-/** a crown's radius and height, and how high it starts, for a tree 1 m tall */
-const SIZE: Record<TreeKind, { r: number; h: number; base: number }> = {
-  pine: { r: 0.31, h: 1.05, base: 0.14 },
-  spruce: { r: 0.19, h: 1.25, base: 0.1 },
-  broadleaf: { r: 0.42, h: 0.78, base: 0.24 },
-  birch: { r: 0.25, h: 0.88, base: 0.26 },
-  // a clump of it
-  bamboo: { r: 0.21, h: 0.62, base: 0.46 },
+/** how far the branches of a tree 1 m tall reach (m), and those of what people plant */
+const REACH: Record<TreeKind | Planted, number> = {
+  pine: 0.31, spruce: 0.19, broadleaf: 0.42, birch: 0.25, bamboo: 0.21,
+  fruit: 0.42, round: 0.42, blossom: 0.42, cherry: 0.54, poplar: 0.1, willow: 0.42, palm: 0.4, cloudPine: 0.4, fir: 0.27,
+  hedge: 0.92, roseHedge: 0.92, tea: 1.75, bush: 0.6, hydrangea: 0.7, ball: 0.5, cone: 0.28, vine: 0.4, ivy: 0.3, reeds: 0.45,
 };
 
-/** a tree to plant: where, how tall (m) and how stout (1 = normal) */
+/** a tree to plant, or anything else that grows: where, how tall (m) and how stout (1 = normal) */
 export interface TreeSpec {
-  kind: TreeKind;
+  kind: TreeKind | Planted;
   x: number;
   y: number;
   z: number;
@@ -144,19 +142,22 @@ export interface TreeSpec {
   color: THREE.Color;
   /** how much snow lies on it, 0…1 */
   snow?: number;
-  /** the color of its flowers or fruit, or of bamboo's stems, as one number (greens.ts `asNumber`) */
+  /** the color of its flowers or fruit, or of bamboo's stems, as one number (`asNumber`) */
   second?: number;
 }
 
+/** a color as one number, 0…2²⁴ */
+export const asNumber = (c: THREE.Color) => [c.r, c.g, c.b].reduce((n, x) => n * 256 + Math.round(Math.sqrt(Math.min(1, x)) * 255), 0);
+
 /** how far a tree's branches reach (m) */
-export const canopy = (kind: TreeKind, h: number, girth: number) => SIZE[kind].r * h * girth * 1.08;
+export const canopy = (kind: TreeSpec['kind'], h: number, girth: number) => REACH[kind] * h * girth * 1.08;
 
 /** pines and spruces, rather than leafy trees with round tops */
-export const isEvergreen = (kind: TreeKind) => kind === 'pine' || kind === 'spruce';
+export const isEvergreen = (kind: TreeSpec['kind']) => kind === 'pine' || kind === 'spruce';
 
 /** what sort of top a tree has: those of one sort may grow together */
 export type Top = 'pointed' | 'round' | 'bamboo';
-export const topOf = (kind: TreeKind): Top => (kind === 'bamboo' ? 'bamboo' : isEvergreen(kind) ? 'pointed' : 'round');
+export const topOf = (kind: TreeSpec['kind']): Top => (kind === 'bamboo' ? 'bamboo' : isEvergreen(kind) ? 'pointed' : 'round');
 
 /** a tree is shrunk to this much of its size at the most, to make room for another beside it */
 const SHRINK_TO = 0.55;

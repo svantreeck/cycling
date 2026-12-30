@@ -9,6 +9,8 @@ import { canopy, isEvergreen, type TreeSpec } from './trees';
 const [WIDE_M, LONG_M] = [8, 16];
 /** no tree is taller than this, or has branches that reach further (m) */
 const [TALL_M, REACH_M] = [18, 6];
+/** and what's lower than this shades nothing worth telling */
+const LEAST_M = 3;
 /** a tree is looked at in three strips, whose middles are this far apart for how far its branches reach */
 const APART = 0.6;
 /** all of a tree is in the shade when it ends this high up, for each meter of its height */
@@ -29,7 +31,13 @@ export class InShade {
   constructor(trees: readonly TreeSpec[], sun: THREE.Vector3) {
     const flat = Math.sqrt(sun.x ** 2 + sun.z ** 2);
     [this.x, this.z, this.rise] = [sun.x / flat, sun.z / flat, sun.y / flat];
+    this.add(trees);
+  }
+
+  /** More of them. What stands in their shade already isn't told. */
+  add(trees: readonly TreeSpec[]) {
     for (const t of trees) {
+      if (t.h < LEAST_M) continue;
       const k = key(Math.floor(this.across(t) / WIDE_M), Math.floor(this.toward(t) / LONG_M));
       const here = this.pieces.get(k);
       if (here) here.push(t);

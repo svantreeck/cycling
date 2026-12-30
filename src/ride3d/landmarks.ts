@@ -16,7 +16,7 @@ import { onPath, type Door, type DoorPath, type Paving } from './pathPlan';
 import { lapPos, routeAt, segmentsOf, type Route, type LandId } from '../game/routes';
 import { cow, deer, horse, sheep, type Beast, type SheepPose } from './animals';
 import { cafeTable, camperVan, chalkboard, domeTent, lampLine, picnicTable, ridgeTent, woodpile } from './camp';
-import { clad, cladRound, lit, type Covering } from './coverings';
+import { cladRound, lit, type Covering } from './coverings';
 import { CABIN, dogCamp } from './country/dogs';
 import { farmStand, STAND_WORN } from './country/farmStand';
 import { harvest, HARVEST_WORN } from './country/harvest';
@@ -27,11 +27,10 @@ import { viewpoint, VIEW_WORN } from './country/viewpoint';
 import { TOWER_WORN, waterTower } from './country/waterTower';
 import type { Yard } from './country/yard';
 import { elevator, YARD, YARD_WORN } from './elevator';
-import { boughs, downhill } from './foliage';
 import { FRUITS, lavender, orchard, sunflowers, tulips, vines } from './fields';
 import { frontDoor, house, type HouseSpec } from './houses';
-import { BLOB, BOX, CONE4, CONE8, cyl, CYL12, CYL8, DOME, Kit, LEAFY, pick, rng, ROCK, shade, SLAB, type Col } from './kit';
-import { crowdZones, planBalloons, sceneryOf, type Placed, avenueSpots, POPLAR_R } from './landmarkPlan';
+import { BLOB, BOX, CONE4, CONE8, cyl, CYL12, CYL8, DOME, Kit, pick, rng, shade, skip, SLAB, type Col } from './kit';
+import { crowdZones, planBalloons, sceneryOf, type Placed, avenueSpots } from './landmarkPlan';
 import { lively } from './effects';
 import { nearOnly } from './far';
 import { LOOK } from './looks';
@@ -46,7 +45,7 @@ import { gridHeightAt, smooth, type Terrain, type TerrainGrid } from './terrain'
 import type { Reflections } from './reflections';
 import { boulder, hewn } from './rocks';
 import { lakeSurface, waterMaterial } from './water';
-import { awning, belfry, BLOOMS, clock, door, onWall, pane, portal, rose } from './openings';
+import { awning, belfry, BLOOMS, clock, door, onWall, pane, portal, posy, rose } from './openings';
 import { RUN_L } from './roadsidePlan';
 import { gable, spire, type Roof } from './roofs';
 import { blades, sails, TURNS } from './rotors';
@@ -65,6 +64,7 @@ import { WIDE } from './egg';
 import { moves } from './scenery';
 import { eitherSide } from './shaders';
 import { slopeOn } from './slopes';
+import type { TreeSpec } from './trees';
 import { wornEarth, wornPatch } from './worn';
 
 interface Look {
@@ -423,31 +423,42 @@ export class Landmarks {
       const [off, turn] = [(rand() - 0.5) * 0.3, rand() * 3];
       if (!hasPath) at(door + off, d / 2 + 1.1 + i * 0.85, () => k.add(CYL8, shade(this.look.stone, 1.1), { y: -0.05, ry: turn, sx: 0.95, sy: 0.12, sz: 0.62 }));
     }
-    const bloom = pick(rand, BLOOMS);
+    const [kind, bloom] = [rand() < 0.3 ? 'hydrangea' : 'bush', pick(rand, BLOOMS)] as const;
     for (let x = -w / 2 + 0.4; x < w / 2; x += 0.85) {
       if (Math.abs(x - door) < 1.1) continue;
       // beside the way in, not on it
-      at(door + Math.sign(x - door) * Math.max(Math.abs(x - door), GATE_HALF + 0.6), d / 2 + 0.6, () => {
-        const size = 0.7 + rand() * 0.5;
-        k.add(ROCK, pick(rand, ['#4f7d3a', '#5d8b44', '#3f6e35']), { y: size * 0.3, ry: rand() * 3, sx: size, sy: size, sz: size * 0.8 });
-        for (let i = 0; i < 3; i++) k.add(ROCK, bloom, { x: (rand() - 0.5) * size * 0.8, y: size * (0.5 + rand() * 0.25), z: size * (0.1 + rand() * 0.25), sx: 0.2, sy: 0.2, sz: 0.2 });
-      });
+      at(door + Math.sign(x - door) * Math.max(Math.abs(x - door), GATE_HALF + 0.6), d / 2 + 0.6, () =>
+        k.grow(kind, 0, -0.04, 0, 0.6 + rand() * 0.4, { color: pick(rand, ['#4f7d3a', '#5d8b44', '#3f6e35']), second: bloom, ry: rand() * 6.3 }));
     }
     const hedge = rand() < 0.4;
-    const step = hedge ? 0.9 : 0.42;
+    const front = d / 2 + deep;
+    if (hedge) {
+      const green = pick(rand, ['#3f6e35', '#477a3a']);
+      const [left, right, gate] = [-w / 2 - 0.4, w / 2 + 0.4, GATE_HALF + 0.15];
+      for (const [x0, z0, x1, z1] of [[left, front, door - gate, front], [door + gate, front, right, front], [left, front - deep, left, front], [right, front - deep, right, front]]) {
+        // each piece grows on into the next
+        const n = Math.max(1, Math.round((Math.abs(x1 - x0) + Math.abs(z1 - z0)) / 1.15));
+        for (let i = 0; i < n; i++) {
+          const u = (i + 0.5) / n;
+          at(x0 + (x1 - x0) * u, z0 + (z1 - z0) * u, () => k.grow('hedge', 0, -0.06, 0, 0.88 + rand() * 0.06, { color: green, ry: (x1 > x0 ? Math.PI / 2 : 0) + (i % 2) * Math.PI }));
+        }
+      }
+      return;
+    }
+    const step = 0.42;
     for (const side of [0, -1, 1]) {
       const long = side ? deep : w + 0.8;
       for (let u = step / 2; u < long; u += step) {
-        const [x, z] = side ? [side * (w / 2 + 0.4), d / 2 + deep - u] : [-w / 2 - 0.4 + u, d / 2 + deep];
-        if (!side && Math.abs(x - door) < GATE_HALF + (hedge ? 0.6 : step / 2)) continue;
-        if (hedge) at(x, z, () => k.add(ROCK, pick(rand, ['#3f6e35', '#477a3a']), { y: 0.32, ry: rand() * 3, sx: 1.25, sy: 1.05, sz: 1.15 }));
-        else at(x, z, () => {
+        const [x, z] = side ? [side * (w / 2 + 0.4), front - u] : [-w / 2 - 0.4 + u, front];
+        if (!side && Math.abs(x - door) < GATE_HALF + step / 2) continue;
+        at(x, z, () => {
           k.add(BOX, '#f1ece0', { y: -0.25, sx: 0.15, sy: 1.05, sz: 0.15 });
           for (const h of [0.25, 0.58]) k.add(BOX, '#f1ece0', { y: h, sx: side ? 0.05 : step + 0.04, sy: 0.08, sz: side ? step + 0.04 : 0.05 });
         });
       }
     }
   }
+
   private farm(k: Kit, g: Kit, p: Placed, rand: () => number) {
     const L = this.look;
     // the barn, with white X-braced doors under a tin roof
@@ -510,7 +521,7 @@ export class Landmarks {
         const [x, gz] = [-21 + r * 1.5, 4 + z * 1.4];
         const y = this.ground(p, x, gz);
         k.add(SLAB, '#6a4f38', { x, y, z: gz, sx: 1, sy: 0.24, sz: 1.42 });
-        k.add(ROCK, ['#6fa04a', '#8a3f6a', '#5d8b44', '#a9c25a', '#3f7a45'][r], { x, y: y + 0.26, z: gz, ry: z, sx: 0.72, sy: 0.55, sz: 0.72 });
+        k.grow('ball', x, y + 0.14, gz, 0.46, { color: ['#6fa04a', '#8a3f6a', '#5d8b44', '#a9c25a', '#3f7a45'][r], girth: 1.45, ry: z });
       }
     for (let i = 0; i < 7; i++) {
       const [x, z] = [-10 + rand() * 12, 8 + rand() * 7];
@@ -675,15 +686,10 @@ export class Landmarks {
       const at = rand();
       if (before(rim(at).x, rim(at).z) && i % 4) continue;
       const wide = 3 + rand() * 8;
-      for (let j = 0; j < wide * 3; j++) {
-        const { x: ex, z: ez } = rim((at + ((rand() - 0.5) * wide) / longM + 1) % 1);
-        const far = 1 + ((rand() - 0.6) * 3) / Math.hypot(ex, ez);
-        const [x, z] = [ex * far, ez * far];
-        const tall = 1.6 + rand() * 1.1;
-        k.add(REED, pick(rand, ['#5b7a3a', '#6f8a42', '#8a9a4a']), { x, y: level - 0.4, z, rx: (rand() - 0.5) * 0.3, ry: rand() * 3, rz: (rand() - 0.5) * 0.3, sx: 0.2, sy: tall, sz: 0.11 });
-        if (j % 5) continue;
-        k.add(BOX, '#7a8a4a', { x, y: level - 0.4, z, sx: 0.05, sy: tall + 0.55, sz: 0.05 });
-        k.add(CYL8, '#6a4427', { x, y: level + tall - 0.1, z, sx: 0.15, sy: 0.42, sz: 0.15 });
+      for (let j = 0; j < wide * 0.8; j++) {
+        const { x, z } = rim((at + ((rand() - 0.5) * wide) / longM + 1) % 1);
+        const far = 1 + ((rand() - 0.6) * 3) / Math.hypot(x, z);
+        k.grow('reeds', x * far, level - 0.4, z * far, 1.9 + rand() * 1.1, { color: pick(rand, ['#5b7a3a', '#6f8a42', '#8a9a4a']), second: '#6a4427', ry: rand() * 6.3 });
       }
     }
     // rafts of lily pads, some in flower
@@ -1008,7 +1014,8 @@ export class Landmarks {
     }
     for (const [x, z] of [[-5.7, 5.6], [5.7, 5.6], [-5.7, 1.5], [5.7, 1.5]]) {
       k.add(cyl(8, 0.62), '#8a5f3c', { x, y: deck, z, sx: 0.62, sy: 0.55, sz: 0.62 });
-      for (let i = 0; i < 9; i++) k.add(BLOB, i % 2 ? '#4f9440' : pick(rand, BLOOMS), { x: x + Math.cos(i * 0.7) * 0.24, y: deck + 0.62 + (i % 3) * 0.08, z: z + Math.sin(i * 0.7) * 0.24, sx: 0.28, sy: 0.27, sz: 0.28 });
+      posy(k, x, deck + 0.42, z, 0.86, pick(rand, BLOOMS), '#4f9440');
+      skip(rand, 4);
     }
     k.push(-2, deck, 5.7, 0.2);
     chalkboard(k);
@@ -1065,13 +1072,11 @@ export class Landmarks {
         if (i % 2) hewn(k, ROUND, col, { ...at(high), sx: 0.75, sy: 0.75, sz: 0.2 });
         k.add(SLAB, shade(col, 0.72), { ...at(high - 0.32), z: z + 0.105, sx: 0.42, sy: 0.05, sz: 0.02 });
         k.add(SLAB, shade(col, 0.72), { ...at(high - 0.46), z: z + 0.105, sx: 0.32, sy: 0.05, sz: 0.02 });
-        if (i % 3 === 0 && !k.snowy) for (let j = 0; j < 3; j++) k.add(BLOB, ['#e0584f', '#f4f0e4', '#e98bb0'][j], { x: x - 0.2 + j * 0.2, y: gy + 0.42, z: z + 0.35, sx: 0.2, sy: 0.18, sz: 0.2 });
+        if (i % 3 === 0 && !k.snowy) posy(k, x, gy, z + 0.35, 0.55, ['#e0584f', '#f4f0e4', '#e98bb0'][(i / 3) % 3]);
       }
     }
     // a yew, and a low wall with a gate along the front
-    const yy = this.ground(p, -4.5, -5.5);
-    k.add(CYL8, '#4a3324', { x: -4.5, y: yy - 0.3, z: -5.5, sx: 0.5, sy: 1.6, sz: 0.5 });
-    boughs(k, '#2f4a33', CONE8, { x: -4.5, y: yy + 0.8, z: -5.5, sx: 3.4, sy: 5.6, sz: 3.4 });
+    k.grow('cone', -4.5, this.ground(p, -4.5, -5.5) - 0.1, -5.5, 6.2, { color: '#3a5a3d' });
     this.wall(k, p, [-6, 4.6], [-1, 4.6], 0.9, 0.6, stone);
     this.wall(k, p, [1, 4.6], [8.6, 4.6], 0.9, 0.6, stone);
     this.wall(k, p, [8.6, 4.6], [8.6, -7.6], 0.9, 0.6, stone);
@@ -1415,28 +1420,16 @@ export class Landmarks {
 
   /** stretches of road lined with tall poplars */
   private buildAvenues() {
-    const pts: { x: number; y: number; z: number; h: number }[] = [];
+    const plants: TreeSpec[] = [];
     const rand = rng(77);
+    const greens = ['#3d6b35', '#4a7a3a', '#365e30', '#b9a03a'].map((c) => new THREE.Color(c));
     for (const { d, l } of avenueSpots(this.o.route)) {
       const v = this.verge(d, l);
       if (!this.o.terrain.clearOfRoad(v.x, v.z, 3.5 + 2.5)) continue;
-      pts.push({ x: v.x, y: v.y, z: v.z, h: 11 + rand() * 4 });
+      const h = 12.2 + rand() * 4;
+      plants.push({ kind: 'poplar', x: v.x, y: v.y, z: v.z, h, girth: 13 / h, rot: rand() * 6.3, color: greens[Math.floor(rand() ** 2 * greens.length)] });
     }
-    if (!pts.length) return;
-    const crown = new THREE.InstancedMesh(downhill(LEAFY.clone(), [POPLAR_R * 2, 13, POPLAR_R * 2]), clad('leaves', false), pts.length);
-    const trunk = new THREE.InstancedMesh(CYL8, new THREE.MeshLambertMaterial({ color: '#5a4030' }), pts.length);
-    const m = new THREE.Matrix4();
-    const q = new THREE.Quaternion();
-    const greens = ['#3d6b35', '#4a7a3a', '#365e30', '#b9a03a'].map((c) => new THREE.Color(c));
-    pts.forEach((t, i) => {
-      m.compose(new THREE.Vector3(t.x, t.y + 1.2 + t.h * 0.5, t.z), q, new THREE.Vector3(POPLAR_R * 2, t.h, POPLAR_R * 2));
-      crown.setMatrixAt(i, m);
-      crown.setColorAt(i, greens[Math.floor(rand() ** 2 * greens.length)]);
-      m.compose(new THREE.Vector3(t.x, t.y - 0.3, t.z), q, new THREE.Vector3(0.4, 3, 0.4));
-      trunk.setMatrixAt(i, m);
-    });
-    for (const m of [crown, trunk]) m.castShadow = !this.o.low;
-    this.group.add(crown, trunk);
+    this.group.userData.plants = plants;
   }
 
   /** lanterns up the climbs; crowds and bunting at the start line, tops and finishes */
@@ -1802,8 +1795,7 @@ export function doorOf({ kind, x, z, rot }: Placed): Door | null {
   const [c, s] = [Math.cos(rot), Math.sin(rot)];
   return { x: x + lx * c + lz * s, z: z - lx * s + lz * c, dx: Math.sin(rot + ry), dz: Math.cos(rot + ry), paving: door.paving, round: door.round && door.round * S, on: door.on && door.on * S, open: door.open };
 }
-/** a blade of reed, flat and pointed, and a lily pad with the notch it has */
-const REED = new THREE.ConeGeometry(0.5, 1, 3).translate(0, 0.5, 0);
+/** a lily pad with the notch it has */
 const LILY = new THREE.CircleGeometry(0.5, 9, 0.25, Math.PI * 2 - 0.5).rotateX(-Math.PI / 2);
 
 /** a duck on the water at y; a drake has a green head */

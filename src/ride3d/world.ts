@@ -453,6 +453,7 @@ export class World {
         setLights(o, true);
       }
       this.lamps?.take(o);
+      if (this.forest?.take(o)) this.warmUp.add(this.forest.group);
       if (o === this.rider?.group) this.lamps?.light(o);
       this.warmUp.add(o);
     }

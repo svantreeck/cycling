@@ -6,8 +6,7 @@
 import * as THREE from 'three/webgpu';
 import { routeAt, type Route } from '../game/routes';
 import { FoamMap } from './foam';
-import { boughs } from './foliage';
-import { BLOB, BOX, CONE4, CYL8, Kit, LEAFY, pick, rng } from './kit';
+import { BLOB, BOX, CONE4, CYL8, Kit, pick, rng, skip } from './kit';
 import { rowingBoat } from './lake/boats';
 import { blocked, type Placed } from './landmarkPlan';
 import type { Lake, River } from './river';
@@ -17,6 +16,7 @@ import { piersOf, RoadBridges, type Crossing } from './roadBridges';
 import { boulder } from './rocks';
 import { moves } from './scenery';
 import type { Terrain } from './terrain';
+import { asNumber, type TreeSpec } from './trees';
 import { face, fitted } from './walls';
 import { deepBy, lakeSurface, waterMaterial, waterSurface } from './water';
 
@@ -54,6 +54,8 @@ export interface RiverSceneOpts {
 
 export class RiverScene {
   readonly group = new THREE.Group();
+  /** what grows along it: the forest draws that (forest.ts) */
+  private plants: TreeSpec[] = (this.group.userData.plants = []);
   private clock = { value: 0 };
   private foam: FoamMap;
   private solid = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
@@ -131,22 +133,21 @@ export class RiverScene {
   // ------------------------------------------------------------ along the banks
 
   /** Put one shape in many places, in lengths along the river. `at` is where each one goes, by distance along it. */
-  private plant(shape: Kit, at: { s: number; m: THREE.Matrix4; c?: THREE.Color }[], shadows = false) {
+  private scatter(shape: Kit, at: { s: number; m: THREE.Matrix4; c: THREE.Color }[]) {
     const lots = new Map<number, typeof at>();
     for (const p of at) {
       const k = Math.floor(p.s / PIECE_M);
       lots.set(k, [...(lots.get(k) ?? []), p]);
     }
-    // the shape itself, and what's covered with leaves
+    // the shape itself, and what has a picture on it
     const all = shape.build(this.solid)!;
     const parts = [all, ...all.children] as THREE.Mesh[];
     for (const [part, ps] of parts.flatMap((part) => [...lots.values()].map((ps) => [part, ps] as const))) {
       const mesh = new THREE.InstancedMesh(part.geometry, part.material, ps.length);
       ps.forEach((p, i) => {
         mesh.setMatrixAt(i, p.m);
-        if (p.c) mesh.setColorAt(i, p.c);
+        mesh.setColorAt(i, p.c);
       });
-      mesh.castShadow = shadows && !this.o.low;
       mesh.receiveShadow = !this.o.low;
       this.group.add(mesh);
     }
@@ -170,10 +171,10 @@ export class RiverScene {
   private buildWillows() {
     const rand = rng(211);
     const { river, plan, ground, low } = this.o;
-    const at: { s: number; m: THREE.Matrix4; c: THREE.Color }[] = [];
+    const trees: TreeSpec[] = [];
     const taken: { x: number; z: number }[] = [];
-    const tones = ['#ffffff', '#e9f2d2', '#f6f0c4', '#dcebd0'].map((h) => new THREE.Color(h));
-    for (let tries = 0; tries < 1200 && at.length < (low ? 45 : 85); tries++) {
+    const greens = ['#8fae4a', '#9dba55', '#7f9f42', '#a9c261'];
+    for (let tries = 0; tries < 1200 && trees.length < (low ? 45 : 85); tries++) {
       // nearly all across the river, so the water stays in view
       const far = rand() < 0.9;
       const p = this.spot(rand, 3 + rand() * 4, far);
@@ -182,25 +183,25 @@ export class RiverScene {
       taken.push(p);
       if (onRiverside(river, this.o.riverside, p.x, p.z, 4)) continue;
       const size = 0.8 + rand() * 0.45;
-      const m = new THREE.Matrix4().compose(new THREE.Vector3(p.x, ground(p.x, p.z) - 0.3, p.z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), rand() * 6.3), new THREE.Vector3(size, size * (0.9 + rand() * 0.2), size));
-      at.push({ s: p.s, m, c: pick(rand, tones) });
+      const [rot, tall] = [rand() * 6.3, 0.9 + rand() * 0.2];
+      trees.push({ kind: 'willow', x: p.x, y: ground(p.x, p.z) - 0.2, z: p.z, h: 9.6 * size * tall, girth: 1 / tall, rot, color: new THREE.Color(pick(rand, greens)) });
     }
-    this.plant(willow(low), at, true);
+    this.plants.push(...trees);
   }
 
   private buildReeds() {
     const rand = rng(223);
-    const k = new Kit();
-    for (let i = 0; i < 9; i++) {
-      const [x, z, h] = [(rand() - 0.5) * 1.8, (rand() - 0.5) * 1.8, 1.1 + rand() * 0.9];
-      k.add(CONE4, pick(rand, ['#6f9a45', '#88a850', '#5f8a3e']), { x, z, ry: rand() * 3, rx: (rand() - 0.5) * 0.25, rz: (rand() - 0.5) * 0.25, sx: 0.13, sy: h, sz: 0.13 });
-      // a bulrush here and there
-      if (i % 3 === 0) k.add(BOX, '#5f3d24', { x, y: h * 0.82, z, sx: 0.075, sy: 0.3, sz: 0.075 });
-    }
-    const at: { s: number; m: THREE.Matrix4 }[] = [];
+    const greens = ['#6f9a45', '#88a850', '#5f8a3e'].map((h) => new THREE.Color(h));
+    const brown = asNumber(new THREE.Color('#5f3d24'));
+    // they grow in the same places as before they looked like this
+    skip(rand, 63);
+    /** a clump, `size` times as big as usual */
+    const clump = (x: number, y: number, z: number, size: number, rot: number) =>
+      this.plants.push({ kind: 'reeds', x, y, z, h: 1.9 * size, girth: 1, rot, color: greens[this.plants.length % 3], second: brown });
+    let had = 0;
     const { river, low } = this.o;
     const N = low ? 170 : 520;
-    for (let tries = 0; tries < N * 3 && at.length < N; tries++) {
+    for (let tries = 0; tries < N * 3 && had < N; tries++) {
       // in beds, a few clumps together
       const s = rand() * river.lengthM;
       const g = rand() < 0.5 ? -1 : 1;
@@ -212,21 +213,20 @@ export class RiverScene {
         const w = river.water(x, z)!;
         if (w.edge < -2 || river.bridgeDist(x, z) < 16 || onRiverside(river, this.o.riverside, x, z, 0)) continue;
         const size = 0.75 + rand() * 0.6;
-        at.push({ s: sj, m: new THREE.Matrix4().compose(new THREE.Vector3(x, Math.max(w.level - 0.25, this.o.ground(x, z) - 0.1), z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), rand() * 6.3), new THREE.Vector3(size, size, size)) });
+        clump(x, Math.max(w.level - 0.25, this.o.ground(x, z) - 0.1), z, size, rand() * 6.3);
+        had++;
       }
     }
     // and round the lakes
-    for (const [i, lake] of river.lakes.entries())
+    for (const lake of river.lakes)
       for (let n = 0; n < (low ? 25 : 70); n++) {
         const a = rand() * Math.PI * 2;
         // find the water's edge that way
         let r = lake.r * 0.7;
         while (r < lake.r * 1.4 && river.water(lake.x + Math.cos(a) * r, lake.z + Math.sin(a) * r)!.edge < -0.8) r += 0.8;
         const [x, z] = [lake.x + Math.cos(a) * r, lake.z + Math.sin(a) * r];
-        const size = 0.8 + rand() * 0.7;
-        at.push({ s: i ? river.lengthM : 0, m: new THREE.Matrix4().makeScale(size, size, size).setPosition(x, lake.level - 0.25, z) });
+        clump(x, lake.level - 0.25, z, 0.8 + rand() * 0.7, a);
       }
-    this.plant(k, at);
   }
 
   private buildStones() {
@@ -245,7 +245,7 @@ export class RiverScene {
       at.push({ s, m: placed(x, this.o.ground(x, z) + size * 0.12, z, [0, rand() * 6, (rand() - 0.5) * 0.5], [size, size, size * (0.7 + rand() * 0.5)]), c: pick(rand, STONES) });
       if (Math.abs(l) < river.half(s) + 0.2) this.foam.stone(s, l, size * 0.55, size * 4.4);
     }
-    this.plant(k, at);
+    this.scatter(k, at);
   }
 
   /** Boulders in a slanting line from bank to bank, with the water white round them and for a way down from there. */
@@ -348,28 +348,4 @@ export class RiverScene {
     this.bridges.dispose();
     this.foam.map.dispose();
   }
-}
-
-/** A weeping willow about 10 m tall: a stout trunk, a rounded head, and curtains of leaves hanging nearly to the ground. */
-function willow(low: boolean) {
-  const k = new Kit();
-  const rand = rng(239);
-  const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
-  k.tube(CYL8, '#6b5240', v(0, 0, 0), v(0.35, 3.6, 0.1), 1.15);
-  k.tube(CYL8, '#6b5240', v(0.3, 3.2, 0.1), v(2, 6.2, 0.6), 0.6);
-  k.tube(CYL8, '#6b5240', v(0.3, 3.2, 0.1), v(-1.5, 6.4, -0.8), 0.6);
-  const greens = ['#8fae4a', '#9dba55', '#7f9f42', '#a9c261'];
-  boughs(k, greens[0], LEAFY, { y: 7.4, sx: 7, sy: 3.8, sz: 6.6 }, 'leaves');
-  boughs(k, greens[1], LEAFY, { x: 1.6, y: 7.9, z: 0.9, sx: 4.6, sy: 3, sz: 4.4 }, 'leaves');
-  boughs(k, greens[2], LEAFY, { x: -1.8, y: 7.3, z: -0.9, sx: 4.4, sy: 3.2, sz: 4.4 }, 'leaves');
-  // the curtains: long thin wedges hanging from round the head, pointing down
-  const hang = new THREE.ConeGeometry(0.5, 1, 4).rotateX(Math.PI).translate(0, -0.5, 0);
-  const rings: [number, number, number][] = low ? [[3.1, 11, 5]] : [[3.4, 15, 5.2], [2.5, 10, 4.6]];
-  for (const [r, n, len] of rings)
-    for (let i = 0; i < n; i++) {
-      const a = ((i + rand() * 0.6) / n) * Math.PI * 2;
-      const l = len * (0.75 + rand() * 0.4);
-      boughs(k, greens[Math.floor(rand() * 4)], hang, { x: Math.cos(a) * r, y: 7.5 + rand() * 0.5, z: Math.sin(a) * r, ry: -a, rz: 0.08, sx: 0.9, sy: l, sz: 1.7 + rand() * 0.5 });
-    }
-  return k;
 }

@@ -8,7 +8,6 @@ import { lapPos, routeAt, segmentsOf, type Route, type LandId } from '../game/ro
 import { SEGMENT_KINDS } from '../game/segments';
 import type { Beacon } from './beacons';
 import { WOODS_AT } from './ember/land';
-import { asNumber } from './greens';
 import { BAMBOO_AT } from './jade/land';
 import { lowSpots } from './airfield/circuit';
 import { AirfieldScene } from './airfield/scene';
@@ -51,7 +50,7 @@ import { stretches } from './stretches';
 import type { Slope } from './slopes';
 import { teeOn, type Tee } from './tee';
 import { DIP_FULL_M, gridHeightAt, VERGE_TUCK_M, VERGE_UP_M, type Terrain, type TerrainGrid } from './terrain';
-import { BAMBOO, canopy, inGroves, isEvergreen, JADE_WOODS, pickWood, STEMS, Thicket, topOf, WOODS, type TreeSpec, type Wood } from './trees';
+import { asNumber, BAMBOO, canopy, inGroves, isEvergreen, JADE_WOODS, pickWood, STEMS, Thicket, topOf, WOODS, type TreeSpec, type Wood } from './trees';
 import type { Wind } from './wind';
 
 /** what lies beside the road is a fisherman's this near Silvermere's town, and a walker's this far above its lake (m) */

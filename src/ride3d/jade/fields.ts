@@ -2,7 +2,7 @@
 import * as THREE from 'three/webgpu';
 import { cow } from '../animals';
 import type { Person } from '../folk';
-import { BLOB, BOX, CONE4, CYL12, cyl, DOME, Kit, pick, rng, SLAB } from '../kit';
+import { BLOB, BOX, CONE4, CYL12, cyl, Kit, pick, rng, skip, SLAB } from '../kit';
 import { gable } from '../roofs';
 import { banner, cherry, DARK_WOOD, gardenPine, hall, paperLantern, stoneLantern } from './parts';
 import { kits, yard, type JadeStage } from './stage';
@@ -106,8 +106,8 @@ export function buildTeaHouse(stage: JadeStage) {
     // tea clipped into long round rows, and those who pick it
     for (let r = 0; r < 7; r++) {
       const z = -at.deep + 3 + r * 5.6;
-      for (let i = 0; i < 4; i++) k.add(DOME, i % 2 ? '#4f8f40' : '#579a45', { x: 11 + i * 6.4, y: -0.15, z, sx: 6.7, sy: 2.4, sz: 2.5 });
-      for (let i = 0; i < 14; i++) k.add(BLOB, pick(rand, ['#7cc052', '#8fcf5c']), { x: 9 + rand() * 24, y: 0.86 + rand() * 0.14, z: z + (rand() - 0.5) * 1.1, sx: 0.7, sy: 0.3, sz: 0.6 });
+      for (let i = 0; i < 10; i++) k.grow('tea', 9.3 + i * 2.5, -0.1, z, 1.1, { color: i % 2 ? '#4f8f40' : '#579a45', second: '#7cc052', ry: (i % 2 ? 1 : -1) * (Math.PI / 2) });
+      skip(rand, 56);
       if (r < 6 && r % 2 === 0) people.push({ ...at.at(12 + rand() * 18, z + 2.8), ry: at.turn(rand() < 0.5 ? 0 : Math.PI), wears: 'ricer', shirt: pick(rand, ['#c9543f', '#4f7fae', '#d98ab0']) });
     }
     cherry(k, rand, -29, 0, 6, 6.6);

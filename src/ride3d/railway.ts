@@ -6,12 +6,12 @@ import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { routeAt, type Route } from '../game/routes';
 import type { Facing } from './coverings';
-import { BLOB, BOX, CYL12, Kit, pick, rng, SLAB, type Col } from './kit';
+import { BOX, CYL12, Kit, pick, rng, SLAB, type Col } from './kit';
 import type { Turf } from './paths';
 import { trainNow, type Rail } from './rail';
 import { BOARDS_M } from './railWays';
 import { moves } from './scenery';
-import { BLOOMS } from './openings';
+import { BLOOMS, posy } from './openings';
 import { across } from './sidePath';
 import { picture, write } from './signs';
 import { Lineside, Station } from './station';
@@ -309,11 +309,7 @@ export class Railway {
     for (const z of [-4.2, -1]) k.add(BOX, SLEEPER, { y: -0.9, z, sx: 3.6, sy: 1.5, sz: 0.24 });
     k.add(BOX, '#6a4d38', { y: -0.9, z: -2.6, sx: 3.2, sy: 1.42, sz: 3 });
     const rand = rng(at + 5);
-    for (let i = 0; i < 16; i++) {
-      const [x, z, r] = [(rand() - 0.5) * 2.7, -2.6 + (rand() - 0.5) * 2.6, 0.45 + rand() * 0.3];
-      k.add(BLOB, pick(rand, LEAFY), { x, y: 0.55, z, sx: r, sy: r * 0.8, sz: r });
-      for (let j = 0; j < 3; j++) k.add(BLOB, pick(rand, BLOOMS), { x: x + (rand() - 0.5) * r, y: 0.62 + r * 0.42, z: z + (rand() - 0.5) * r, sx: 0.16, sy: 0.13, sz: 0.16 });
-    }
+    for (let i = 0; i < 16; i++) posy(k, ((i % 4) - 1.5) * 0.74 + (rand() - 0.5) * 0.3, 0.46, -2.6 + (Math.floor(i / 4) - 1.5) * 0.72 + (rand() - 0.5) * 0.3, 0.8 + rand() * 0.35, BLOOMS[Math.floor(i * 1.7) % BLOOMS.length], pick(rand, LEAFY));
     k.pop();
     const m = k.build(this.mat)!;
     m.traverse((x) => {

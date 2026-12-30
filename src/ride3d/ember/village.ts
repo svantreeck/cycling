@@ -2,10 +2,11 @@
 import * as THREE from 'three/webgpu';
 import { EMBER_AT } from '../../game/emberLoop';
 import { routeAt } from '../../game/routes';
+import { hemOf } from '../crowns';
+import { FIR } from '../garden';
 import { Houses } from '../lake/houses';
 import { BLOB, BOX, CONE8, CYL12, CYL8, Kit, pick, PRISM, rng, ROCK, WHEEL, type Xf } from '../kit';
 import { FIRE, LAMPPOST, LANTERN } from '../lights';
-import { boughs } from '../foliage';
 import { door, pane } from '../openings';
 import { write } from '../signs';
 import { DIP_FULL_M } from '../terrain';
@@ -23,6 +24,8 @@ const EAVES = '#4d3527';
 const LIT = '#ffcf7a';
 const PANE = '#4a5a70';
 const FLOOR_M = 3.2;
+/** the tree with lights on it */
+const TREE_M = 13.4;
 /** paler than the snow on the ground, as it's fresh */
 const FRESH = '#eef4ff';
 /** a gable roof's snow, so long, high and wide */
@@ -274,17 +277,17 @@ export function buildVillage(stage: EmberStage) {
 
   // the tree, with lights and a star
   const tree = by(middle + 47, 17);
-  k.add(CYL8, '#5a4030', { ...tree, ry: 0, y: tree.y - 0.4, sx: 1, sy: 2.4, sz: 1 });
-  for (let i = 0; i < 5; i++) {
-    const s = 7.4 - i * 1.35;
-    boughs(k, i % 2 ? '#245a3c' : '#2b6644', CONE8, { x: tree.x, y: tree.y + 1.6 + i * 2.1, z: tree.z, sx: s, sy: 3.9, sz: s });
-    for (let j = 0; j < 11 - i; j++) {
-      const a = (j / (11 - i)) * Math.PI * 2 + i;
-      glow.add(BLOB, pick(rand, ['#ffd45e', '#ff7a5c', '#7fd0ff', '#ffe9b0']), { x: tree.x + Math.cos(a) * s * 0.46, y: tree.y + 2 + i * 2.1, z: tree.z + Math.sin(a) * s * 0.46, sx: 0.32, sy: 0.32, sz: 0.32 });
+  k.grow('fir', tree.x, tree.y, tree.z, TREE_M, { color: '#2b6644', snow: 0.35 });
+  for (let i = 0; i < FIR.tiers - 1; i++) {
+    const { foot, reach } = hemOf(FIR, i);
+    const n = 13 - Math.round(i * 1.3);
+    for (let j = 0; j < n; j++) {
+      const a = (j / n) * Math.PI * 2 + i;
+      glow.add(BLOB, pick(rand, ['#ffd45e', '#ff7a5c', '#7fd0ff', '#ffe9b0']), { x: tree.x + Math.cos(a) * reach * TREE_M, y: tree.y + (foot + 0.02) * TREE_M, z: tree.z + Math.sin(a) * reach * TREE_M, sx: 0.3, sy: 0.3, sz: 0.3 });
     }
   }
   if (dusk) glow.lamp(tree.x, tree.y + 4, tree.z, { ...LAMPPOST, pool: 8 });
-  for (const rz of [0, Math.PI / 4]) glow.add(BOX, '#ffe27a', { x: tree.x, y: tree.y + 13.9, z: tree.z, ry: tree.ry, rz, sx: 0.75, sy: 0.75, sz: 0.2 });
+  for (const rz of [0, Math.PI / 4]) glow.add(BOX, '#ffe27a', { x: tree.x, y: tree.y + TREE_M * 1.06, z: tree.z, ry: tree.ry, rz, sx: 0.75, sy: 0.75, sz: 0.2 });
   const ring = Array.from({ length: 25 }, (_, i) => snowNear(tree.x + Math.cos((i / 24) * Math.PI * 2) * 6.4, tree.z + Math.sin((i / 24) * Math.PI * 2) * 6.4, middle + 47));
   for (let i = 0; i < 7; i++) {
     const a = (i / 7) * Math.PI * 2;

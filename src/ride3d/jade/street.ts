@@ -14,6 +14,8 @@ const CURB_UP_M = 0.37;
 const ROAD_UP_M = 0.32;
 /** the shops' fronts stand this far from the middle of the road, and it's paved from its edge to there (m) */
 const FRONT_M = 11;
+/** and the cherries in it this far, clear of the shops' porches */
+const TREE_M = 6.6;
 const EDGE_M = 3.62;
 /** the street from end to end, as the site has it: +x is back the way the rider came (m) */
 const [FAR, NEAR] = [-252, 226];
@@ -181,12 +183,11 @@ export function buildStreet(stage: JadeStage) {
     const { k } = green;
     for (const s of [-1, 1])
       for (let x = NEAR - 31; x > FAR + 20; x -= 38) {
-        if (low && Math.round(x) % 2) continue;
         // none between the riders and the dragon
         if (s < 0 && Math.abs(x - (PLAZA.x0 + PLAZA.x1) / 2) < 22) continue;
-        k.add(cyl(10), '#8f887a', { x, y: 0, z: s * 7.9, sx: 1.9, sy: PAVING_UP_M + 0.22, sz: 1.9 });
-        k.add(cyl(10), '#5b4231', { x, y: 0, z: s * 7.9, sx: 1.6, sy: PAVING_UP_M + 0.26, sz: 1.6 });
-        cherry(k, rand, x, PAVING_UP_M + 0.2, s * 8.1, 5.8);
+        k.add(cyl(10), '#8f887a', { x, y: 0, z: s * TREE_M, sx: 1.9, sy: PAVING_UP_M + 0.22, sz: 1.9 });
+        k.add(cyl(10), '#5b4231', { x, y: 0, z: s * TREE_M, sx: 1.6, sy: PAVING_UP_M + 0.26, sz: 1.6 });
+        cherry(k, rand, x, PAVING_UP_M + 0.2, s * TREE_M, 5.4, undefined, 0.86);
         // clear of the lanterns' lines
         k.add(BOX, '#7a5a40', { x: x + 3.4, y: PAVING_UP_M + 0.4, z: s * 8.6, sx: 1.9, sy: 0.09, sz: 0.55 });
         for (const e of [-0.75, 0.75]) k.add(BOX, shade('#7a5a40', 0.7), { x: x + 3.4 + e, y: 0, z: s * 8.6, sx: 0.12, sy: PAVING_UP_M + 0.42, sz: 0.5 });
@@ -205,7 +206,8 @@ export function buildStreet(stage: JadeStage) {
     const s = rand() < 0.5 ? -1 : 1;
     const x = FAR + 20 + rand() * (NEAR - FAR - 40);
     const walk = rand() < 0.55;
-    const z = s * (walk ? 5.1 + rand() * 1.4 : 9.6 + rand() * 0.8);
+    // those out for a walk are on the side of the road, clear of the cherries
+    const z = s * (walk ? 4.35 + rand() * 0.7 : 9.6 + rand() * 0.8);
     const there = at.at(x, z, PAVING_UP_M);
     const on = at.at(x + (rand() < 0.5 ? -1 : 1) * (18 + rand() * 25), z, PAVING_UP_M);
     people.push({ ...there, ry: at.turn(walk ? 0 : rand() * 1.4 - 0.7 + (s > 0 ? 0 : Math.PI)), ...(walk && { to: on, speed: 0.8 + rand() * 0.5 }), ...(!walk && rand() < 0.4 && { does: 'cheer' as const }), shirt: pick(rand, robes) as string, wears: pick(rand, ['kimono', 'kimono', 'kimono', 'drummer', 'bonze', 'ricer', undefined, undefined]) });

@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
-import { ENDS } from './crowns';
+import { WILD } from './crowns';
 import { Forest, SHADED_M } from './forest';
+import { PLANTED } from './garden';
 import { EACH } from './greens';
 import type { Glance } from './hidden';
 import { TREE_KINDS, type TreeSpec } from './trees';
@@ -10,6 +11,7 @@ import { Wind } from './wind';
 const pen: object = new Proxy({}, { get: () => () => {}, set: () => true });
 vi.stubGlobal('document', { createElement: () => ({ getContext: () => pen }) });
 
+const { ends: ENDS } = WILD;
 const N = 400;
 /** a tree every 5 m along x, of each kind in turn */
 const row = (n = N): TreeSpec[] =>
@@ -176,4 +178,65 @@ it('makes do with fewer triangles and no shadows on low graphics, also when they
   expect(tris(f)).toBe(tris(low));
   expect(at(crowns(f))).toEqual(at(crowns(low)));
   expect(shades(f).flat().length + shades(low).flat().length).toBe(0);
+});
+
+describe('what people plant', () => {
+  const plant = (o: Partial<TreeSpec> = {}): TreeSpec => ({ kind: 'hedge', x: 0, y: 0, z: 0, h: 1, girth: 1, rot: 0, color: new THREE.Color(), ...o });
+  /** where each of those drawn is, how tall it is, and the way it's turned */
+  const drawn = (f: Forest) =>
+    meshes(f.group.children[0]).flatMap((mesh) => {
+      const { array } = numbers(mesh);
+      return Array.from({ length: mesh.geometry.instanceCount }, (_, i) => {
+        const [x, y, z, h, c, s] = array.slice(i * EACH);
+        return { x, y, z, h, rot: Math.atan2(s, c), mesh };
+      });
+    });
+
+  it('grows where it was planted in a thing, wherever that stands and however it is turned', () => {
+    const [outer, inner] = [new THREE.Group(), new THREE.Group()];
+    outer.position.set(20, 3, -5);
+    outer.rotation.y = 0.7;
+    outer.scale.setScalar(1.3);
+    inner.position.set(2, 1, 4);
+    inner.rotation.y = -0.2;
+    outer.add(inner);
+    inner.userData.plants = [plant({ x: 1, y: 0.5, z: -2, h: 1.5, rot: 0.4 })];
+    const f = forest(false, []);
+    expect(f.take(new THREE.Group())).toBe(false);
+    expect(f.take(outer)).toBe(true);
+    f.update(camera(8), null);
+    const [it, ...more] = drawn(f);
+    expect(more).toEqual([]);
+    const spot = inner.localToWorld(new THREE.Vector3(1, 0.5, -2));
+    expect(new THREE.Vector3(it.x, it.y, it.z).distanceTo(spot)).toBeLessThan(1e-4);
+    expect(it.h).toBeCloseTo(1.95, 5);
+    // its front points where a thing in there would, turned as much
+    const front = new THREE.Vector3(Math.sin(0.4), 0, Math.cos(0.4)).transformDirection(inner.matrixWorld);
+    expect(Math.sin(it.rot)).toBeCloseTo(front.x, 5);
+    expect(Math.cos(it.rot)).toBeCloseTo(front.z, 5);
+  });
+
+  it('is drawn in simpler shapes the smaller it is, and not at all from very far off', () => {
+    const f = forest(false, []);
+    f.take(Object.assign(new THREE.Group(), { userData: { plants: [plant({ x: 60, z: 2, h: 0.5 }), plant({ x: 60, z: -2, h: 3 })] } }));
+    f.update(camera(0), null);
+    const tris = (h: number) => drawn(f).filter((t) => t.h === h).map(({ mesh }) => mesh.geometry.index!.count / 3);
+    expect(tris(0.5)[0]).toBeLessThan(tris(3)[0]);
+    const { ends } = PLANTED.hedge.as;
+    f.update(camera(60 - ends[ends.length - 1] * 0.5 - 20), null);
+    expect(tris(0.5)).toEqual([]);
+    expect(tris(3).length).toBe(1);
+  });
+
+  it('stays in view up to its last corner, also if it is far wider than tall', () => {
+    const f = forest(false, []);
+    // a row of tea, 6 m long, whose end is still in the picture
+    f.take(Object.assign(new THREE.Group(), { userData: { plants: [plant({ kind: 'tea', x: 20, z: 20, h: 2 })] } }));
+    const c = camera(0);
+    f.update(c, null);
+    const view = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse));
+    expect(view.containsPoint(new THREE.Vector3(20, 1, 20))).toBe(false);
+    expect(view.containsPoint(new THREE.Vector3(20, 1, 17))).toBe(true);
+    expect(drawn(f).length).toBe(1);
+  });
 });

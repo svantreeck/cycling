@@ -44,21 +44,10 @@ export function molding(k: Kit, color: Col, w: number, spring: number, t: number
       }
 }
 
-/** ivy up a wall that faces +z, from its foot at the origin; `round` is the radius of a tower's wall */
-export function ivy(k: Kit, rand: () => number, w: number, h: number, n = 42, round = 0) {
-  for (let i = 0; i < n; i++) {
-    // thick at the foot, a few arms higher up
-    const up = rand() ** 1.5;
-    const arm = Math.floor(rand() * 3) - 1;
-    const x = (arm * 0.3 + (rand() - 0.5) * (0.7 - up * 0.45)) * w;
-    const s = (0.8 + rand() * 0.6) * (1.15 - up * 0.45);
-    // a tower's foot spreads, and its wall curves away
-    const y = up * h * (arm ? 0.72 : 1);
-    const r = round + Math.max(0, 1.6 - y) * 0.62;
-    const a = round ? x / round : 0;
-    const at = round ? { x: Math.sin(a) * r, z: Math.cos(a) * r - round, ry: a } : { x, z: 0.04 };
-    k.add(ROCK, IVY[Math.floor(rand() * 4)], { ...at, y, sx: s, sy: s * (0.8 + rand() * 0.4), sz: 0.36 });
-  }
+/** Ivy up a wall that faces +z, from its foot at the origin: a few that grow together, the tallest in the middle. */
+export function ivy(k: Kit, rand: () => number, w: number, h: number) {
+  const color = IVY[Math.floor(rand() * 4)];
+  for (const [x, tall, wide] of [[0, 1, 0.75], [-0.27, 0.62, 0.7], [0.29, 0.44, 0.7]]) k.grow('ivy', x * w, -0.1, 0.04, h * tall, { color, girth: (w * wide) / (h * tall) });
 }
 
 /** fallen blocks lying about */
@@ -183,7 +172,7 @@ export function abbey({ k, ground, base, rand }: Site) {
   rubble(k, ground, rand, 26, () => [-10 + rand() * 22, 4 + rand() * 4.4]);
   for (const [x, z, ry, w, h] of [[-8, -half + 0.6, 0, 3, 6], [0, -half + 0.6, 0, 3.4, 4.6], [-11.3, 3.6, Math.PI / 2, 2.6, 8], [-4, half + 0.65, 0, 2.6, 3]]) {
     k.push(x, base(x, z, 1), z, ry);
-    ivy(k, rand, w, h, 36);
+    ivy(k, rand, w, h);
     k.pop();
   }
 }

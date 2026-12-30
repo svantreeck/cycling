@@ -5,8 +5,8 @@
 import * as THREE from 'three/webgpu';
 import { LINE } from './camp';
 import { Folk, type Person } from './folk';
-import { BLOB, BOX, CYL12, CYL8, cyl, Kit, pick, rng, SLAB, WHEEL, type Col } from './kit';
-import { BLOOMS, door, onWall, pane, TRIM } from './openings';
+import { BLOB, BOX, CYL12, CYL8, cyl, Kit, pick, rng, skip, SLAB, WHEEL, type Col } from './kit';
+import { BLOOMS, door, onWall, pane, posy, TRIM } from './openings';
 import type { River } from './river';
 import { gable } from './roofs';
 import { moves } from './scenery';
@@ -172,9 +172,8 @@ export class RiversideScene {
     for (let i = 0; i < 4; i++) {
       const x = -2.3 + i * 0.75 + rand() * 0.2;
       k.add(cyl(8, 0.62), pick(rand, ['#c8382c', '#24487c', '#1f5b46', '#e0a63a']), { x, y: roof, z: z - 0.35, sx: 0.32, sy: 0.3, sz: 0.32 });
-      k.add(BLOB, '#4f8a42', { x, y: roof + 0.4, z: z - 0.35, sx: 0.46, sy: 0.38, sz: 0.46 });
-      const bloom = pick(rand, BLOOMS);
-      for (let j = 0; j < 5; j++) k.add(BLOB, bloom, { x: x + (rand() - 0.5) * 0.4, y: roof + 0.45 + rand() * 0.16, z: z - 0.35 + (rand() - 0.5) * 0.4, sx: 0.14, sy: 0.13, sz: 0.14 });
+      posy(k, x, roof + 0.24, z - 0.35, 0.56, pick(rand, BLOOMS), '#4f8a42');
+      skip(rand, 15);
     }
     if (rand() < 0.6) {
       // a bike lying ready for the towpath

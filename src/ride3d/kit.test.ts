@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { BLOB, BOX, CYL8, Kit, ROCK, WHEEL } from './kit';
+import { BLOB, BOX, CYL8, Kit, rng, ROCK, skip, WHEEL } from './kit';
 
 const FLAT = new THREE.MeshLambertMaterial({ flatShading: true });
 const SMOOTH = new THREE.MeshLambertMaterial();
@@ -46,4 +46,32 @@ it('sees when a shape has been changed since it was last used', () => {
   k.add(g, '#fff');
   g.scale(2, 1, 1);
   expect(() => k.build(SMOOTH)).toThrow('changed');
+});
+
+it('has things grow where a piece in the same frame would be, as tall as that makes them', () => {
+  const k = new Kit();
+  k.push(5, 1, -3, 0.6, 0, 2);
+  k.add(BOX, '#fff', { x: 1, y: 2, z: 3 });
+  k.grow('hedge', 1, 2, 3, 0.8, { color: '#ffffff', second: '#ff0000', ry: 0.3, girth: 1.2 });
+  k.pop();
+  const mesh = k.build(FLAT)!;
+  const [t, ...more] = mesh.userData.plants;
+  expect(more).toEqual([]);
+  // the box's foot is there too
+  const foot = new THREE.Box3().setFromObject(mesh);
+  expect(t.y).toBeCloseTo(foot.min.y, 5);
+  expect(t.x).toBeCloseTo((foot.min.x + foot.max.x) / 2, 2);
+  expect(t.z).toBeCloseTo((foot.min.z + foot.max.z) / 2, 2);
+  expect([t.h, t.girth, t.rot]).toEqual([1.6, 1.2, expect.closeTo(0.9, 5)]);
+  expect(t.second).toBe(0xff0000);
+  // and nothing's left for the next thing it builds
+  k.add(BOX, '#fff');
+  expect(k.build(FLAT)!.userData.plants).toBeUndefined();
+});
+
+it('leaves out dice, so that those after them fall as they did', () => {
+  const [a, b] = [rng(5), rng(5)];
+  for (let i = 0; i < 7; i++) a();
+  skip(b, 7);
+  expect(b()).toBe(a());
 });

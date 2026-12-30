@@ -3,79 +3,128 @@
  * covered in tufts; a pine is five or six skirts of boughs, one above another. There's a shape for each distance, with fewer triangles the
  * further off it is. Up to where a tree is some 40 pixels tall each turns into the next on the way (leafage.ts), so you don't see them swap.
  */
-import { apart, BARK, blades, blots, bough, clamp01, hearts, Leafage, noise, Of, plus, rosette, spray, sprigs, trunk, tufted, TURN, unit, UP, type Mass, type Sprig, type Trunk, type V3 } from './leafage';
+import { apart, BARK, blades, blots, bough, clamp01, hearts, Leafage, noise, Of, plus, reachOf, rosette, round, spray, sprigs, trunk, tufted, TURN, unit, UP, type Mass, type Sprig, type Trunk, type Tufts, type V3 } from './leafage';
 
-/** Each shape is drawn up to this far off, on a screen as sharp as an iPad's (m). */
-export const ENDS = [32, 70, 140, 245, 600, 1300, 2200, Infinity];
-/** up to here they have their pictures on them: beyond, those would be a blur */
-export const PICTURED = 3;
-/** the first of them has everything */
+/** the first of the shapes has everything, and the last is a dot */
 export type Level = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
 /** and two are only there for their shadows: thin, facing the sun */
 export type Shade = 'shade' | 'far shade';
+/** up to here they have their pictures on them: beyond, those would be a blur */
+export const PICTURED = 3;
 
-/** one plant, drawn at every distance */
-export type Look = (level: Level | Shade) => Leafage;
-const draw = (fill: (g: Leafage, level: Level | Shade) => void): Look => (level) => {
+/** Which of the shapes a kind of plant is drawn in, and from where to where. */
+export interface Habit {
+  steps: readonly Level[];
+  /** each of them up to so far off, on a screen as sharp as an iPad's (m): beyond the last it's not drawn at all */
+  ends: readonly number[];
+  /** that's for each meter of a plant's height */
+  byHeight?: boolean;
+  /** up to this one the sun's shadows fall on it, and from there it's a soft one (inShade.ts) */
+  shaded: Level;
+}
+/** the trees of the woods */
+export const WILD: Habit = { steps: [0, 1, 2, 3, 4, 5, 6, 7], ends: [32, 70, 140, 245, 600, 1300, 2200, Infinity], shaded: 1 };
+
+/** one plant, drawn at every distance: in the shape `level`, which has turned into `next` by the time that takes over */
+export type Look = (level: Level | Shade, next?: Level) => Leafage;
+export const draw = (fill: (g: Leafage, level: Level | Shade, next: Level) => void): Look => (level, next = typeof level === 'number' ? (Math.min(7, level + 1) as Level) : 7) => {
   const g = new Leafage();
-  fill(g, level);
+  fill(g, level, next);
   return g;
 };
 
 // ------------------------------------------------------------------ leafy trees
 
-interface Leafy {
+export interface Leafy {
   masses: Mass[];
   seed: number;
-  /** how many tufts there are up close, and twigs that stick out */
+  of?: Of;
+  /** how many tufts there are up close, how big each is for one that would cover its share once, and how unevenly they lie */
   tufts: number;
+  size?: number;
+  /** how much taller than wide */
+  tall?: number;
+  loose?: Pick<Tufts, 'wander' | 'deep' | 'hang'>;
+  /** twigs that stick out, and whether they hang */
   twigs?: number;
-  wood: Wood;
-  /** what's left of the masses from so far off that it's a few pixels wide, and from where it's a dot */
-  far: Mass[];
-  dot: Mass[];
-  /** how big a mass is with its leaves, to be as large as the crown is from nearby: in its shadows, and in the last three shapes */
-  plump: { shade: number; far: [number, number, number] };
+  weeps?: boolean;
+  /** its flowers or fruit, in its second color, and the share of its tufts that are all of that */
+  blooms?: Blooms;
+  mixed?: number;
+  wood?: Wood;
+  /** what's left of the masses in the last three shapes, each as many times as big as the crown is with its leaves on */
+  last: Partial<Record<5 | 6 | 7, [Mass[], number]>>;
+  /** how big a mass is with its leaves in the shadows */
+  shade: number;
+  /** clipped to an even shape, which is all there is of it from far off (`last` isn't used) */
+  clipped?: boolean;
+}
+export interface Blooms {
+  n: number;
+  /** for a tuft of leaves as big as 1 */
+  size: number;
+  /** how many corners a petal has up close, if they aren't fruit, which are round */
+  petals?: 4 | 2;
+  /** what's left of them in the last shape */
+  far?: [Mass[], number];
 }
 /** the shapes that have some wood */
 type Wooden = 0 | 1 | 2 | 3 | 4 | 5 | Shade;
-type Wood = (g: Leafage, level: Wooden) => void;
+export type Wood = (g: Leafage, level: Wooden) => void;
 
 /** the share of the tufts there is in each of the first shapes, and how many corners their leaves have */
 const SHARE = [1, 1, 0.5, 0.27, 0.12];
 const POINTS = [4, 2, 2, 1, 1];
 /** how big it is inside, from where to where: out of sight behind the tufts */
 const HEARTS: [number, number][] = [[0.7, 0.7], [0.76, 0.68], [0.68, 0.42]];
-const TWIGS = [1, 0.5, 0, 0];
-const SIZE = 0.8;
-/** and how light the last shapes are, to be as light as those before */
-const PALE = [0.83, 0.82, 0.76];
+const TWIGS = [1, 0.5, 0, 0, 0];
+/** and of its flowers, whose petals fall together sooner */
+const BLOOMS = [1, 1, 0.6, 0.36, 0.2];
+const PETALS = [4, 4, 2, 1, 1];
+const CORNERS = [10, 9, 7, 5, 4];
+/** how light the last shapes are, to be as light as those before */
+const PALE = { 5: 0.83, 6: 0.82, 7: 0.76 };
+/** the same for what's clipped, whose even shape is all there is from the last but one on, and how big that is */
+const CLIPPED = [[0.86, 0.86, 0.5], [0.86, 0.86, 0.5], [0.86, 0.86, 0.5], [0.86, 0.94, 0.62], [0.94, 0.94, 0.8], [1.02, 1.02, 0.9], [1.02, 1.02, 0.9], [1.02, 1.02, 0.9]] as const;
 
-function leafy({ masses, seed, tufts, twigs = 0, wood, far, dot, plump }: Leafy): Look {
-  const n = (share: number, of: number) => Math.round(share * of);
-  return draw((g, level) => {
-    if (level === 'shade' || level === 'far shade') {
-      blots(g, masses, seed, level === 'shade' ? 2 : 1, plump.shade);
-      return wood(g, level);
+export function leaves(g: Leafage, level: Level | Shade, next: Level, { masses, seed, of = Of.Leaves, tufts, size = 0.8, tall, loose, twigs = 0, weeps, blooms, mixed = 0, wood, last, shade, clipped }: Leafy) {
+  const n = (share: number, all: number) => Math.round(share * all);
+  if (level === 'shade' || level === 'far shade') {
+    if (clipped) hearts(g, masses, 0, 1);
+    else blots(g, masses, seed, level === 'shade' ? 2 : 1, shade);
+    return wood?.(g, level);
+  }
+  if (level < 5) {
+    // the last ones aren't made of tufts
+    const then = Math.min(4, next);
+    tufted(g, masses, seed, { ...loose, of: tufts, n: n(SHARE[level], tufts), next: n(SHARE[then], tufts), size, tone: level < 3 || clipped ? 1 : 0.9, make: (to, t) => rosette(to, { ...t, tall, of: noise(t.seed + 8) < mixed ? Of.Second : of }, POINTS[level], POINTS[then]) });
+    if (TWIGS[level] * twigs) tufted(g, masses, seed + 70, { of: twigs, n: n(TWIGS[level], twigs), next: n(TWIGS[then], twigs), size: 0.5, deep: -0.9, tone: 1.05, hang: weeps, make: (to, t) => spray(to, { ...t, of }, 3) });
+    if (blooms) {
+      const { petals } = blooms;
+      const [here, there] = [level, then].map((l) => Math.min(petals ?? 1, PETALS[l]));
+      const leaf = size * reachOf(masses, tufts, seed);
+      const each = blooms.size * size * Math.sqrt(blooms.n / tufts);
+      tufted(g, masses, seed + 140, { of: blooms.n, n: n(BLOOMS[level], blooms.n), next: n(BLOOMS[then], blooms.n), size: each, wander: 0.2, deep: 0.4 / blooms.size, out: leaf * 0.38, make: (to, t) => (petals ? rosette(to, { ...t, of: Of.Second }, here, there) : round(to, { ...t, of: Of.Second }, CORNERS[level])) });
     }
-    if (level > 4) {
-      blots(g, level === 5 ? masses : level === 6 ? far : dot, seed, 1, plump.far[level - 5], PALE[level - 5]);
-      return level === 5 ? wood(g, level) : undefined;
-    }
-    const then = Math.min(4, level + 1);
-    tufted(g, masses, seed, { of: tufts, n: n(SHARE[level], tufts), next: n(SHARE[then], tufts), size: SIZE, tone: level < 3 ? 1 : 0.9, make: (to, t) => rosette(to, t, POINTS[level], POINTS[then]) });
-    if (TWIGS[level] * twigs) tufted(g, masses, seed + 70, { of: twigs, n: n(TWIGS[level], twigs), next: n(TWIGS[then], twigs), size: 0.5, deep: -0.9, tone: 1.05, make: (to, t) => spray(to, t, 3) });
-    if (level < 3) hearts(g, masses, level ? 0 : 1, ...HEARTS[level]);
-    else blots(g, masses, seed, 1, 0.8, 0.72);
-    wood(g, level as Wooden);
-  });
+  }
+  if (clipped) {
+    const [here, there, dark] = CLIPPED[level];
+    hearts(g, masses, level ? 0 : 1, here, there, dark, of);
+  } else if (level === 5 || level === 6 || level === 7) {
+    const [some, plump] = last[level]!;
+    blots(g, some, seed, 1, plump, PALE[level], of);
+  } else if (level < 3) hearts(g, masses, level ? 0 : 1, ...HEARTS[level], 0.5, of);
+  else blots(g, masses, seed, 1, 0.8, 0.72, of);
+  if (level > 4 && blooms?.far) blots(g, blooms.far[0], seed + 1, 1, blooms.far[1], 0.95, Of.Second);
+  if (level < 6) wood?.(g, level as Wooden);
 }
+export const leafy = (spec: Leafy): Look => draw((g, level, next) => leaves(g, level, next, spec));
 
 /** for each of the first shapes, how many sides a trunk and a bough have, and how many pieces they're in */
 const STEM: Record<Wooden, [number, number]> = { 0: [9, 5], 1: [6, 3], 2: [2, 2], 3: [2, 1], 4: [2, 1], 5: [2, 1], shade: [2, 2], 'far shade': [2, 1] };
 const LIMB: Partial<Record<Wooden, [number, number]>> = { 0: [5, 3], 1: [2, 3], 2: [2, 2], 3: [2, 1], shade: [2, 1], 'far shade': [2, 1] };
 /** a trunk, and with `boughs` one to each of the masses */
-const stem = (own: Trunk, boughs?: Mass[], seed = 0): Wood => (g, level) => {
+export const stem = (own: Trunk, boughs?: Mass[], seed = 0): Wood => (g, level) => {
   trunk(g, own, ...STEM[level]);
   const limb = LIMB[level];
   if (limb) boughs?.forEach(({ at: [x, y, z] }, m) => bough(g, { from: [0, Math.max(0.24, y - 0.24 - noise(m + seed) * 0.08), 0], to: [x * 0.92, y - 0.02, z * 0.92], thick: [0.021, 0.007], bent: 0.02 }, ...limb));
@@ -104,7 +153,7 @@ const BIRCH: Trunk = { top: 1, thick: 0.026, flare: 0.35, color: [0.78, 0.76, 0.
 
 // ------------------------------------------------------------------ evergreens
 
-interface Pine {
+export interface Pine {
   seed: number;
   /** how wide it is, how high its needles go, and where they begin */
   r: number;
@@ -125,7 +174,7 @@ const UNEVEN = 0.8;
 const UNDER = [0.76, 0.88];
 
 /** where the hem of a tier is, and how far its boughs reach there */
-function hemOf({ seed, r, h, base, tiers }: Pine, t: number) {
+export function hemOf({ seed, r, h, base, tiers }: Pine, t: number) {
   const u = ((t / tiers) * (1 - (CLOSER / 2) * ((t - 1) / Math.max(1, tiers - 1)))) / (1 - CLOSER / 2);
   return { u, foot: base + u * h * 0.96, reach: (r * (1 - u) ** 0.84 + 0.004) * (0.97 + noise(seed + t * 1.3) * 0.08) };
 }
@@ -255,9 +304,10 @@ function outline(g: Leafage, pine: Pine, points: number, [light, wide]: [number,
   }
 }
 
-function evergreen(pine: Pine, thick: number): Look {
+export function evergreen(pine: Pine, thick: number, stiff = false): Look {
   const own: Trunk = { top: 0.25, thick, flare: 0.75, color: BARK };
   return draw((g, level) => {
+    g.stiff = stiff;
     const alike = ALIKE[level];
     if (level === 'shade' || level === 'far shade') {
       outline(g, pine, level === 'shade' ? 5 : 2, alike, true);
@@ -347,9 +397,12 @@ export const LOOKS = {
       tufts: 250,
       twigs: 170,
       wood: stem(OAK, masses, i),
-      far: [{ at: [0, 0.83, 0], r: [0.24, 0.17, 0.24] }, { at: [0.2, 0.58, 0.08], r: [0.2, 0.15, 0.2] }, { at: [-0.18, 0.6, -0.1], r: [0.21, 0.16, 0.21] }],
-      dot: [{ at: [0, 0.69, 0], r: [0.36, 0.27, 0.36] }],
-      plump: { shade: 1.6, far: [1.62, 1.68, 1.46] },
+      last: {
+        5: [masses, 1.62],
+        6: [[{ at: [0, 0.83, 0], r: [0.24, 0.17, 0.24] }, { at: [0.2, 0.58, 0.08], r: [0.2, 0.15, 0.2] }, { at: [-0.18, 0.6, -0.1], r: [0.21, 0.16, 0.21] }], 1.68],
+        7: [[{ at: [0, 0.69, 0], r: [0.36, 0.27, 0.36] }], 1.46],
+      },
+      shade: 1.6,
     }),
   ),
   birch: [
@@ -359,9 +412,12 @@ export const LOOKS = {
       tufts: 138,
       twigs: 94,
       wood: stem(BIRCH),
-      far: [{ at: [0.02, 0.45, 0], r: [0.16, 0.17, 0.16] }, { at: [-0.02, 0.72, 0], r: [0.13, 0.17, 0.13] }, { at: [0, 0.98, 0], r: [0.08, 0.13, 0.08] }],
-      dot: [{ at: [0, 0.68, 0], r: [0.13, 0.4, 0.13] }],
-      plump: { shade: 1.7, far: [1.8, 1.55, 1.55] },
+      last: {
+        5: [SLIM, 1.8],
+        6: [[{ at: [0.02, 0.45, 0], r: [0.16, 0.17, 0.16] }, { at: [-0.02, 0.72, 0], r: [0.13, 0.17, 0.13] }, { at: [0, 0.98, 0], r: [0.08, 0.13, 0.08] }], 1.55],
+        7: [[{ at: [0, 0.68, 0], r: [0.13, 0.4, 0.13] }], 1.55],
+      },
+      shade: 1.7,
     }),
   ],
   bamboo: [bamboo(3), bamboo(40)],
