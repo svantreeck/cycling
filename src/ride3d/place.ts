@@ -50,7 +50,7 @@ import { stretches } from './stretches';
 import type { Slope } from './slopes';
 import { teeOn, type Tee } from './tee';
 import { DIP_FULL_M, gridHeightAt, VERGE_TUCK_M, VERGE_UP_M, type Terrain, type TerrainGrid } from './terrain';
-import { asNumber, BAMBOO, canopy, inGroves, isEvergreen, JADE_WOODS, pickWood, STEMS, Thicket, topOf, WOODS, type TreeSpec, type Wood } from './trees';
+import { asNumber, BAMBOO, canopy, inGroves, isEvergreen, JADE_WOODS, pickWood, STEMS, Thicket, thinOut, topOf, WOODS, type TreeSpec, type Wood } from './trees';
 import type { Wind } from './wind';
 import type { Smoke } from './smoke';
 
@@ -976,10 +976,10 @@ export class Place {
   }
 
   /**
-   * `planted`: the trees along the roads before it. Those of Jadewater's roads keep clear of them, as bamboo must (trees.ts).
+   * `others`: the trees along the roads before it, which these keep clear of, and then join.
    * `plots`: Hollowbrook's, which other roads' trees keep off as well.
    */
-  *buildTrees(planted: () => TreeSpec[], plots?: Plots): Steps {
+  *buildTrees(others: Thicket, plots?: Plots): Steps {
     this.onPlots = plots;
     const r = this.o.route;
     const tr = this.o.terrain;
@@ -997,7 +997,6 @@ export class Place {
       const { x, z } = this.side(d, l);
       thicket.add(x, z, POPLAR_R, 'round');
     }
-    if (r.land === 'jade') for (const t of planted()) thicket.add(t.x, t.z, canopy(t.kind, t.h, t.girth), topOf(t.kind));
     // what they're planted by; the woods further off have dice of their own, so that they leave everything else where it was
     let luck = rand;
     const plant = (d: number, l: number, wood = pickWood(woodsAt(d), luck())) => {
@@ -1029,7 +1028,9 @@ export class Place {
       const girth = 0.9 + luck() * 0.25;
       const top = topOf(wood.kind);
       // smaller beside a tree of another sort, or not here at all
-      h *= thicket.fit(x, z, canopy(wood.kind, h, girth), top);
+      const reach = canopy(wood.kind, h, girth);
+      // on Jadewater's roads those of the others count too: bamboo with no room there grows elsewhere
+      h *= Math.min(thicket.fit(x, z, reach, top), r.land === 'jade' ? others.fit(x, z, reach, top) : 1);
       if (!h) return;
       const w = canopy(wood.kind, h, girth);
       // keep the whole canopy off the road (and on a loop, off every stretch of it, not just the one it was placed by)
@@ -1106,7 +1107,7 @@ export class Place {
       if (out < 70 && cropsBy.at(t.x, t.z).some((o) => (o.x - t.x) ** 2 + (o.z - t.z) ** 2 < (3 + w) ** 2)) return true;
       return out < 30 && keptBy.at(t.x, t.z).some((o) => (o.x - t.x) ** 2 + (o.z - t.z) ** 2 < (o.r + w) ** 2);
     };
-    this.trees = trees.filter((t) => !inWay(t));
+    this.trees = thinOut(trees.filter((t) => !inWay(t)), others);
     yield;
 
     const m = new THREE.Matrix4();

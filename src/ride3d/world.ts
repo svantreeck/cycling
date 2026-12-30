@@ -56,6 +56,7 @@ import { gridHeightAt, LANDS, type Terrain } from './terrain';
 import { buildLand, Cover } from './ground';
 import { Place } from './place';
 import { Pulse } from './pulse';
+import { Thicket } from './trees';
 import { WarmUp } from './warmUp';
 import { Wind } from './wind';
 import type { GradeSeg, GuideSeg } from './guide';
@@ -354,10 +355,11 @@ export class World {
     yield* this.getReady();
     for (const { place } of this.places) yield* place.planBeside();
     const plots = this.places.find(({ place }) => place.onPlots)?.place.onPlots;
+    const woods = new Thicket();
     yield* this.getReady();
     for (const [i, { place }] of this.places.entries()) {
       progress(0.5 + (0.2 * i) / this.places.length, 'Planting the trees');
-      yield* place.buildTrees(() => this.places.slice(0, i).flatMap((before) => before.place.trees), plots);
+      yield* place.buildTrees(woods, plots);
       if (!low) place.buildMeadow();
       yield;
       yield* this.getReady();

@@ -9,7 +9,7 @@ import type { DoorPath } from './pathPlan';
 import { Place, type PlaceOpts } from './place';
 import { RUN_L, type RoadsidePlan } from './roadsidePlan';
 import { finish } from './steps';
-import { canopy } from './trees';
+import { canopy, Thicket, topOf } from './trees';
 import { GRID_HIGH_M } from './world';
 
 // pictures are painted on a canvas: one that takes any call will do here
@@ -27,7 +27,8 @@ function plantAll() {
   });
   for (const place of places) finish(place.planBeside());
   const plots = places.find((p) => p.onPlots)?.onPlots;
-  places.forEach((place, i) => finish(place.buildTrees(() => places.slice(0, i).flatMap((before) => before.trees), plots)));
+  const woods = new Thicket();
+  for (const place of places) finish(place.buildTrees(woods, plots));
   const fences = places.flatMap((place) =>
     (place as unknown as { alongRoad: RoadsidePlan }).alongRoad.runs.flatMap(({ from, to, side }) =>
       Array.from({ length: Math.floor((to - from) / 0.5) }, (_, i) => {
@@ -60,6 +61,23 @@ it('bamboo and other trees keep clear of each other everywhere, also where two r
     expect(share, road).toBeLessThan(0.25);
   }
   expect([...new Set(bamboo.map((b) => b.road))].sort()).toEqual(['jade', 'jadeToLake', 'lakeToJade']);
+});
+
+it('no two trees stand in nearly the same spot or grow into one of another sort, also where two roads meet', () => {
+  const all = planted.trees.map((t, i) => ({ ...t, i, top: topOf(t.kind) }));
+  const near = new Near(() => TOGETHER_M, all, 16);
+  const [heaps, mixed]: string[][] = [[], []];
+  for (const t of all)
+    for (const o of near.at(t.x, t.z)) {
+      if (o.i <= t.i) continue;
+      const [apart, reach] = [Math.hypot(o.x - t.x, o.z - t.z), o.reach + t.reach];
+      const which = `${t.road}'s ${t.kind} and ${o.road}'s ${o.kind}, ${apart.toFixed(1)} m apart`;
+      // the smaller of two may have made room for the other since
+      if (o.top === t.top && apart < reach * 0.25) heaps.push(which);
+      if (o.top !== t.top && apart < reach) mixed.push(which);
+    }
+  expect(heaps).toEqual([]);
+  expect(mixed).toEqual([]);
 });
 
 it('no tree stands in the water park, on its lawn, or before it as you come from the hotels', () => {

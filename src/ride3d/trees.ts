@@ -167,17 +167,21 @@ const APART_M = 0.4;
 const BAMBOO_APART_M = 1.2;
 /** more than two trees' branches reach together, so any that could touch are in neighboring squares (m) */
 const SQUARE_M = 16;
+const none: never[] = [];
+const squareAt = (i: number, j: number) => (i + 100_000) * 200_003 + j + 100_000;
+/** with their trunks nearer each other than this much of how far they reach together, two trees look like one odd one */
+const ONE_SPOT = 0.3;
 
 /**
  * Where trees stand, to keep round tops, evergreens and bamboo out of each other: a cone growing out of a round crown looks
  * wrong, and so do bamboo's stems. Trees with the same sort of top may grow together, as they do in a wood.
  */
 export class Thicket {
-  private squares = new Map<string, { x: number; z: number; reach: number; top: Top }[]>();
+  private squares = new Map<number, { x: number; z: number; reach: number; top: Top }[]>();
 
   /** `reach` is how far its branches do (canopy) */
   add(x: number, z: number, reach: number, top: Top) {
-    const key = `${Math.floor(x / SQUARE_M)},${Math.floor(z / SQUARE_M)}`;
+    const key = squareAt(Math.floor(x / SQUARE_M), Math.floor(z / SQUARE_M));
     const here = this.squares.get(key);
     if (here) here.push({ x, z, reach, top });
     else this.squares.set(key, [{ x, z, reach, top }]);
@@ -189,11 +193,41 @@ export class Thicket {
     const [i, j] = [Math.floor(x / SQUARE_M), Math.floor(z / SQUARE_M)];
     for (let a = i - 1; a <= i + 1; a++)
       for (let b = j - 1; b <= j + 1; b++)
-        for (const t of this.squares.get(`${a},${b}`) ?? []) {
+        for (const t of this.squares.get(squareAt(a, b)) ?? none) {
           if (t.top === top) continue;
           const apart = t.top === 'bamboo' || top === 'bamboo' ? BAMBOO_APART_M : APART_M;
           room = Math.min(room, Math.hypot(t.x - x, t.z - z) - t.reach - apart);
         }
     return room < reach * SHRINK_TO ? 0 : room / reach;
   }
+
+  /** Is there another of the same sort in nearly the same spot? */
+  crowded(x: number, z: number, reach: number, top: Top) {
+    const [i, j] = [Math.floor(x / SQUARE_M), Math.floor(z / SQUARE_M)];
+    for (let a = i - 1; a <= i + 1; a++)
+      for (let b = j - 1; b <= j + 1; b++)
+        for (const t of this.squares.get(squareAt(a, b)) ?? none) if (t.top === top && Math.hypot(t.x - x, t.z - z) < (t.reach + reach) * ONE_SPOT) return true;
+    return false;
+  }
+}
+
+/**
+ * Leaves out trees that stand in nearly the same spot as a larger one, and has the rest make room for those that are there
+ * already, along other roads (`others`), which these then belong to.
+ */
+export function thinOut(trees: TreeSpec[], others: Thicket) {
+  const mine = new Thicket();
+  const stay = new Set<TreeSpec>();
+  for (const t of [...trees].sort((a, b) => b.h - a.h)) {
+    const [top, reach] = [topOf(t.kind), canopy(t.kind, t.h, t.girth)];
+    if (mine.crowded(t.x, t.z, reach, top) || others.crowded(t.x, t.z, reach, top)) continue;
+    const fits = others.fit(t.x, t.z, reach, top);
+    if (!fits) continue;
+    t.h *= fits;
+    mine.add(t.x, t.z, reach * fits, top);
+    stay.add(t);
+  }
+  const left = trees.filter((t) => stay.has(t));
+  for (const t of left) others.add(t.x, t.z, canopy(t.kind, t.h, t.girth), topOf(t.kind));
+  return left;
 }
