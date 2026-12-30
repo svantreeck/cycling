@@ -4,6 +4,9 @@ import type { Person } from '../folk';
 import { BLOB, BOX, cyl, CYL12, CYL8, rng, SLAB, type Kit } from '../kit';
 import { block, face, fitted } from '../walls';
 import { banner, cherry, eaves, gardenPine, gardenWall, GOLD, GOLD_TILES, hall, pagoda, paperLantern, PLASTER, RED, STONE, stoneLantern } from './parts';
+import { nearestAlong } from '../pathPlan';
+import { DIP_FULL_M } from '../terrain';
+import { SITES } from './land';
 import { kits, yard, type JadeStage } from './stage';
 
 const MARBLE = '#ece6da';
@@ -47,11 +50,18 @@ function balustrade(k: Kit, x0: number, x1: number, y: number, z: number) {
 }
 
 export function buildPalace(stage: JadeStage) {
-  const { dusk, low } = stage.o;
+  const { dusk, low, jade, terrain } = stage.o;
   const at = yard(stage, 'palace');
   const rand = rng(1701);
   const people: Person[] = [];
   const guard = (x: number, z: number, up: number, a = 0, wears: 'samurai' | 'retainer' = 'samurai') => people.push({ ...at.at(x, z, up), ry: at.turn(a), wears, shirt: '#4a4038' });
+  /** how high the ground is there, or the verge beside the road */
+  const ground = (x: number, z: number) => {
+    const p = at.at(x, z);
+    const { d, l } = nearestAlong(jade.route, p.x, p.z, SITES.palace.d);
+    const y = stage.o.ground(p.x, p.z);
+    return (Math.abs(l) < DIP_FULL_M ? Math.max(y, terrain.vergeAt(d, l)) : y) - at.y;
+  };
   /** a part of it on its own, `dx`, `dz` from the middle */
   const part = (dx: number, dz: number, a: number, draw: (k: Kit, g: Kit) => void) => {
     const set = kits(stage);
@@ -132,9 +142,9 @@ export function buildPalace(stage: JadeStage) {
       }
     // what it stands on, at both ends
     block(k, STONE, 8.4, 6, 2.4, { y: -6.1, z: z0 - 0.6 });
-    block(k, STONE, 8.4, 5, 3.4, { y: ROAD_Y - 5, z: z1 + 1 });
-    face(k, { of: 'flags', color: '#c2b9a8' }, fitted(new THREE.BoxGeometry(8.4, 1.2, 136.4 - z1).translate(0, -0.6, (136.4 + z1) / 2)), { y: ROAD_Y + 0.02 });
-    for (const s of [-1, 1]) for (const z of [124.5, 130.5]) stoneLantern(k, g, dusk, { x: s * 5.6, y: ROAD_Y - 0.1, z, size: 1.5 });
+    block(k, STONE, 8, 4.9, 3.4, { y: ROAD_Y - 5, z: z1 + 1 });
+    face(k, { of: 'flags', color: '#c2b9a8' }, fitted(new THREE.BoxGeometry(8.4, 2.6, 136.4 - z1).translate(0, -1.3, (136.4 + z1) / 2)), { y: ROAD_Y + 0.02 });
+    for (const s of [-1, 1]) for (const z of [124.5, 130.5]) stoneLantern(k, g, dusk, { x: s * 5.6, y: ground(s * 5.6, z) - 0.05, z, size: 1.5 });
     for (const s of [-1, 1]) {
       // lions, or something like them, one on each side
       k.push(s * 5.7, ROAD_Y, 134.4);
@@ -159,11 +169,11 @@ export function buildPalace(stage: JadeStage) {
           banner(k, 5.2, i % 4 ? '#2b3f66' : RED);
           k.pop();
         }
-        if (!low || i % 2) guard(x - 0.8, z + 1, ROAD_Y - 0.5, 0, i % 2 ? 'samurai' : 'retainer');
+        if (!low || i % 2) guard(x - 0.8, z + 1, ground(x - 0.8, z + 1), 0, i % 2 ? 'samurai' : 'retainer');
       }
   });
   for (const s of [-1, 1]) {
-    guard(s * 4.9, 128, ROAD_Y + 0.05, -s * 0.5);
+    guard(s * 3.5, 128, ROAD_Y + 0.05, -s * 0.5);
     guard(s * 2.9, WALL_Z + 6.2, 0.55, 0);
     guard(s * 4.4, WALL_Z - 8, 0.05, 0, 'retainer');
   }
