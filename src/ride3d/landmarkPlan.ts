@@ -311,9 +311,10 @@ export const SCENERY: Record<LandId, RouteScenery> = {
       { kind: 'deer', d: 11_650, side: -1, off: 38 },
       { kind: 'cabins', d: 12_050, side: 1, off: 32 },
       { kind: 'sawmill', d: 12_450, side: -1, off: 34 },
-      { kind: 'campsite', d: 12_850, side: 1, off: 32 },
-      { kind: 'lookout', d: 13_250, side: 1, off: 20 },
-      { kind: 'pond', d: 13_650, side: 1, off: 110, size: 44 },
+      { kind: 'campsite', d: 12_830, side: -1, off: 32 },
+      { kind: 'lookout', d: 13_180, side: 1, off: 20 },
+      { kind: 'sheep', d: 13_720, side: -1, off: 44 },
+      { kind: 'pond', d: 15_180, side: 1, off: 110, size: 44 },
       { kind: 'cabins', d: 14_050, side: -1, off: 32 },
       { kind: 'sheep', d: 14_450, side: 1, off: 44 },
       { kind: 'village', d: 14_900, side: 1, off: 48 },
@@ -321,7 +322,7 @@ export const SCENERY: Record<LandId, RouteScenery> = {
       { kind: 'chapel', d: 15_700, side: 1, off: 26 },
       { kind: 'campsite', d: 16_100, side: -1, off: 32 },
       { kind: 'cafe', d: 16_450, side: 1, off: 26 },
-      { kind: 'sawmill', d: 16_800, side: -1, off: 34 },
+      { kind: 'sawmill', d: 16_560, side: -1, off: 34 },
       // between those, placed after them so they keep their spots
       { kind: 'deer', d: 830, side: -1, off: 38 },
       { kind: 'lookout', d: 1550, side: 1, off: 20 },
@@ -329,7 +330,7 @@ export const SCENERY: Record<LandId, RouteScenery> = {
       { kind: 'deer', d: 2400, side: 1, off: 38 },
       { kind: 'sheep', d: 2850, side: -1, off: 44 },
       { kind: 'sleddogs', d: 10_260, side: 1, off: 30 },
-      { kind: 'cabins', d: 11_100, side: -1, off: 32 },
+      { kind: 'cabins', d: 11_440, side: -1, off: 32 },
       { kind: 'campsite', d: 11_850, side: 1, off: 32 },
       { kind: 'deer', d: 12_650, side: 1, off: 38 },
       { kind: 'chapel', d: 13_450, side: -1, off: 26 },
@@ -337,7 +338,7 @@ export const SCENERY: Record<LandId, RouteScenery> = {
       { kind: 'lookout', d: 15_100, side: -1, off: 20 },
       { kind: 'cabins', d: 15_500, side: 1, off: 32 },
       { kind: 'deer', d: 15_900, side: 1, off: 38 },
-      { kind: 'horses', d: 16_640, side: 1, off: 38 },
+      { kind: 'horses', d: 16_700, side: 1, off: 38 },
       // down in the valley, to look out over from the climb
       { kind: 'pond', d: 6500, side: 1, off: 760, size: 150 },
       { kind: 'village', d: 5300, side: 1, off: 560 },
@@ -349,7 +350,7 @@ export const SCENERY: Record<LandId, RouteScenery> = {
     lanterns: true,
     signs: [...BENDS, ...KM_BOARDS.map((b) => b.d)],
     // down in the valley only, out of sight from the snow
-    balloons: [{ d: 2000, l: -260, up: 170 }, { d: 16_300, l: -260, up: 185 }],
+    balloons: [{ d: 2000, l: -260, up: 170 }, { d: 16_300, l: -260, up: 215 }],
     // the lower switchbacks; the gorge; the upper ones, and on over the snow and through the village
     sights: [
       [3800, 5400],

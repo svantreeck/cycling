@@ -30,6 +30,6 @@ describe('up Emberpeak', () => {
 
   it('is clear of snow all along the rest of the loop', () => {
     // the snow lies near the summit only: on the last of the climb, and past the village on the first of the descent
-    for (let d = 0; d < route.lengthM; d += 50) if (snowiness(up(d)) > 0) expect(Math.abs(d - climb.endM), `snow at ${d} m`).toBeLessThan(2200);
+    for (let d = 0; d < route.lengthM; d += 50) if (snowiness(up(d)) > 0) expect(Math.abs(d - climb.endM), `snow at ${d} m`).toBeLessThan(2300);
   });
 });

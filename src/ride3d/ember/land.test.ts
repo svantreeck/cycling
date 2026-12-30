@@ -22,7 +22,7 @@ it('opens out below the climb: the valley is far down on your right, and the mou
     const at = (l: number) => terrain.heightAt(side(d, l).x, side(d, l).z) - side(d, 0).y;
     expect(at(90), `right at ${d} m`).toBeLessThan(-12);
     expect(at(300), `right at ${d} m`).toBeLessThan(-35);
-    expect(at(-300), `left at ${d} m`).toBeGreaterThan(5);
+    expect(at(-200), `left at ${d} m`).toBeGreaterThan(5);
   }
 });
 

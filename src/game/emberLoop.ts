@@ -1,6 +1,6 @@
 /**
  * Emberwood's road: along the valley floor, then Emberpeak, a long steady climb with two sets of switchbacks to a ski
- * village at the top, and down the far side of the mountain.
+ * village at the top, and back down the near side in long bends, so that the lap stays by the lake on the map.
  *
  * ride3d/ember/land.ts lays out the mountain it goes over, from the same places.
  */
@@ -69,21 +69,28 @@ const CORNERS: Corner[] = [
   [1160, -1500, 160],
   [1330, -1800, 200],
   [1750, -1960, 260],
-  [2350, -1900, 300],
-  // down the far side
-  [3000, -2040, 350],
-  [3650, -1760, 300],
-  [3640, -1240, 170],
-  [2980, -1010, 170],
-  [2900, -560, 170],
-  [3480, -330, 200],
-  [4060, -300, 250],
-  [4180, 260, 300],
+  [2350, -1900, 220],
+  // down the near side, back and forth across the slope above the valley
+  [2790, -2010, 190],
+  [2900, -1500, 160],
+  [2400, -1330, 240],
+  [1960, -1420, 110],
+  [1880, -1040, 130],
+  [2380, -950, 260],
+  [2910, -1060, 130],
+  [2940, -640, 140],
+  [2300, -500, 200],
+  [2020, -130, 170],
+  [2480, 100, 240],
+  [2900, 160, 200],
   // and back along the valley
-  [3900, 760, 300],
-  [3300, 900, 300],
-  [2700, 1130, 350],
+  [2980, 680, 240],
+  // in line with the start
+  [2560, 1117, 300],
 ];
+
+/** the slope it winds down, from side to side and from top to bottom */
+export const DESCENT = { x0: 1900, x1: 2940, z0: -1800, z1: 100 };
 
 export const EMBER_LINE = drawLine(CORNERS);
 /** how far along the loop the road passes a spot (m) */
@@ -106,7 +113,7 @@ export const KM_BOARDS = [5, 4, 3, 2, 1].map((left) => ({ left, d: EMBER_AT.top 
 
 /** past the top the road is level through the village for this long, and it's all downhill from there to the valley (m) */
 const VILLAGE_M = 560;
-const VALLEY_D = Math.round(emberD(4060, 480));
+const VALLEY_D = Math.round(emberD(2620, 120));
 
 /** The gradient in %, but for the way down, which is whatever brings the lap back to its own height (emberDescent). */
 export function emberGrade(d: number) {
@@ -115,7 +122,7 @@ export function emberGrade(d: number) {
   return (
     // up and down a little along the valley, with two rises before the run-in to the line
     valley * plateau(d, 100, EMBER_LINE.lengthM - 100, 200) * (0.7 * Math.sin(d / 230) + 0.5 * Math.sin(d / 97 + 1)) +
-    3.6 * (bump(d, VALLEY_D + 500, 170) - bump(d, VALLEY_D + 900, 170) + bump(d, VALLEY_D + 1300, 150) - bump(d, VALLEY_D + 1650, 150)) +
+    3.1 * (bump(d, VALLEY_D + 420, 150) - bump(d, VALLEY_D + 760, 150) + bump(d, VALLEY_D + 1030, 110) - bump(d, VALLEY_D + 1270, 110)) +
     // Emberpeak: steady, to hold one power all the way up, and a little steeper in the second half
     4.6 * plateau(d, foot, top, 120) +
     0.95 * plateau(d, foot + 2800, top, 250) +

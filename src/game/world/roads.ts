@@ -332,7 +332,7 @@ function build() {
   // up from the top of the zigzag to the mountain's valley floor
   between('lakeToMountain', 'lake', along(lake, 1790, -980), -1, 'mountain', along(mountain, 1896, -1839), [[2110, -1400, 260]], { out: 130, back: 190, r: 130, r2: 150 }, named('emberwood', 'The Mountain Road', 'The Ember Highlands'));
   // down from there to the valley's
-  between('mountainToValley', 'mountain', along(mountain, 5040, -2060), -1, 'valley', along(valley, 4180, 765), [[4870, -1350, 420], [5080, -700, 420], [4800, 0, 420], [4830, 500, 260]], { out: 220, back: 240, r: 320, r2: 230 }, named('valley', 'The Down Road', 'Willowmere Vale'));
+  between('mountainToValley', 'mountain', along(mountain, 4000, -2130), -1, 'valley', along(valley, 4180, 765), [[4080, -1350, 500], [4000, -500, 500], [4380, 180, 420]], { out: 200, back: 320, r: 320, r2: 230 }, named('valley', 'The Down Road', 'Willowmere Vale'));
   // out of the valley beside its river, on to the lake's road
   between('valleyToLake', 'valley', along(valley, 1960, 810), 1, 'lake', along(lake, 850, 615), [[1560, 830, 420], [1250, 755, 420]], { out: 160, back: 170, r: 500, r2: 420 }, named('valley', 'The Water Road', 'Willowmere Vale'));
   // and back into it from the low spot
@@ -349,6 +349,8 @@ function build() {
   const rename = (r: Route, from: Route = r): Route => ({ ...r, segments: from.segments.map((s) => ({ ...s, id: worldId(s.id) })), lap: { ...from.lap, id: worldId(from.lap.id) }, waystones: from.waystones });
   roads.lake.route = rename(lake);
   roads.mountain.route = rename(mountain);
+  // times from before it came down the near side were for another lap: the climb is still the same
+  roads.mountain.route.lap.id += ':near';
   roads.valley.route = rename(valley);
   roads.jade.route = rename(jade);
   const rolling = buildRoute(ROUTE_DEFS.rolling);

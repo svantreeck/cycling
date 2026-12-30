@@ -6,7 +6,7 @@
  * No three.js here, so the ground can be tested.
  */
 import { smooth } from '../../game/ease';
-import { EMBER_AT, EMBER_LINE, emberD, LOWER, switchbacksUp, toSwitchbacks, UPPER, type Switchbacks } from '../../game/emberLoop';
+import { DESCENT, EMBER_AT, EMBER_LINE, emberD, LOWER, switchbacksUp, toSwitchbacks, UPPER, type Switchbacks } from '../../game/emberLoop';
 import { resample } from '../../game/roadLine';
 import { perRoute, routeAt, type Route, type RoutePoint } from '../../game/routes';
 import { fromEmber, toEmber } from '../../game/world/roads';
@@ -45,6 +45,8 @@ const VALLEY_OUT_M = 520;
 /** beside the high road there's a drop of this much, over this far (m) */
 const EDGE_M = 24;
 const EDGE_OUT_M = 75;
+/** The road back down winds over an even slope: neither the hills nor the open valley begin until this far from it (m) */
+const DESCENT_OUT_M = 220;
 /** the loop's outline is taken this often (m) */
 const OUTLINE_M = 60;
 
@@ -185,9 +187,17 @@ export class EmberLand {
     return at;
   }
 
+  /** 1 on the slope that the road winds down, and 0 well away from it */
+  private onDescent(x: number, z: number) {
+    const [ex, ez] = this.moved ? toEmber(x, z) : [x, z];
+    const { x0, x1, z0, z1 } = DESCENT;
+    const off = Math.hypot(Math.max(0, x0 - ex, ex - x1), Math.max(0, z0 - ez, ez - z1));
+    return off < DESCENT_OUT_M ? 1 - smooth(off / DESCENT_OUT_M) : 0;
+  }
+
   /** the share of the hills' height there is here (they begin beside the road, so it can change from one side to the other) */
   hills(x: number, z: number) {
-    return this.inside(x, z) ? OPEN_HILLS : 1;
+    return this.inside(x, z) ? OPEN_HILLS : mix(1, OPEN_HILLS, this.onDescent(x, z));
   }
 
   /** The height of the ground, where without any of this it would be `h`. `dist` is how far the nearest road is. */
@@ -197,7 +207,8 @@ export class EmberLand {
       const high = h - this.floorY;
       // the higher the road, the more sharply it falls away right beside it
       const edge = EDGE_M * smooth((high - 25) / 90) * smooth((dist - VALLEY_FROM_M) / EDGE_OUT_M);
-      h = this.floorY + (high - edge) * mix(1, VALLEY_SHARE, smooth((dist - VALLEY_FROM_M) / VALLEY_OUT_M));
+      const open = this.floorY + (high - edge) * mix(1, VALLEY_SHARE, smooth((dist - VALLEY_FROM_M) / VALLEY_OUT_M));
+      h = mix(open, h, this.onDescent(x, z));
     }
     const v = this.atVillage(x, z);
     if (Math.abs(v.along) < 700 && Math.abs(v.out) < 900) {
