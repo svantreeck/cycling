@@ -164,7 +164,6 @@ class Draw {
 
   /** Send what's new to the graphics card. */
   done() {
-    this.mesh.visible = this.n > 0;
     if (!this.n) return;
     send(this.mesh.instanceMatrix, this.n, 16);
     if (!this.changed || !this.colors) return;
@@ -215,6 +214,8 @@ export class Crowd {
   private how = new Uint8Array(0);
   /** the last picture of shadows theirs reaches: 0 none, 1 near, 2 the middle one, 3 the widest */
   private casts = new Uint8Array(0);
+  /** how many of each there are for whoever's looking */
+  private counts: { mesh: THREE.InstancedMesh; n: (by: Seer) => number }[] = [];
 
   /** `camera` is the one you see them through, and `seer` says whose any other is */
   constructor(private camera: THREE.PerspectiveCamera, private seer: (camera: THREE.Camera) => Seer) {}
@@ -251,8 +252,11 @@ export class Crowd {
     this.far = new Draw(shapeOf('far'), mat, total, true, this.all);
     this.tiny = new Draw(shapeOf('tiny'), mat, total, true, this.all);
     const { near, far, tiny } = this;
-    // three.js asks this last before it draws them, also for the sun
-    const counted = ({ mesh }: Draw, n: (by: Seer) => number) => void (mesh.onBeforeRender = (_r, _s, by) => void (mesh.count = n(this.seer(by))));
+    // three.js asks this last before it draws them, as the sun's pictures are drawn in the middle of yours
+    const counted = ({ mesh }: Draw, n: (by: Seer) => number) => {
+      this.counts.push({ mesh, n });
+      mesh.onBeforeRender = (_r, _s, by) => void (mesh.count = n(this.seer(by)));
+    };
     const seen = (d: Draw, inView: () => number) => counted(d, (by) => (by === 'view' ? inView() : by === 'mirror' ? d.n : 0));
     // the water sees them all as if from far off
     counted(near, (by) => (by === 'view' ? near.n : 0));
@@ -283,6 +287,11 @@ export class Crowd {
       return { fine, rough };
     });
     this.group.add(...[near, far, tiny, ...casting, ...this.outfits.flatMap((o) => [o.fine.draw, o.rough.draw])].map((d) => d.mesh));
+  }
+
+  /** Before three.js looks for what's to be drawn in a picture: leave out those of whom there's nobody in it. */
+  seenBy(as: Seer) {
+    for (const { mesh, n } of this.counts) mesh.visible = n(as) > 0;
   }
 
   /** Before each frame, with the camera in its place. `pixel` is how big something 1 m away has to be to cover one, and `reach` how far from the camera each picture of the shadows goes (m). */

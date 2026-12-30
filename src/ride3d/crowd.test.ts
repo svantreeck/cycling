@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { Crowd, shapeOf } from './crowd';
+import { Crowd, shapeOf, type Seer } from './crowd';
 import type { Shade } from './sunShadow';
 import { TALL_M, Weebles } from './weeble';
 import { written } from './written';
@@ -54,8 +54,9 @@ describe('drawing them all', () => {
   const suns = new Map<THREE.Camera, Shade>((['sharp', 'mid', 'wide'] as const).map((s) => [new THREE.OrthographicCamera(), s]));
   const [sharp, mid, wide] = suns.keys();
   const reach = { sharp: 18, mid: 60, wide: 250 };
+  const seer = (c: THREE.Camera): Seer => (c === camera ? 'view' : (suns.get(c) ?? 'mirror'));
   const crowdOf = (people: THREE.Object3D) => {
-    const crowd = new Crowd(camera, (c) => (c === camera ? 'view' : (suns.get(c) ?? 'mirror')));
+    const crowd = new Crowd(camera, seer);
     crowd.take(people);
     crowd.build(true);
     crowd.update(0.0002, reach);
@@ -63,7 +64,15 @@ describe('drawing them all', () => {
   };
   const { crowd, meshes } = crowdOf(scene);
   const [near, far, tiny, close, shade, , priests] = meshes;
-  const drawn = (m: THREE.InstancedMesh, by: THREE.Camera) => (m.onBeforeRender(null as never, null as never, by, null as never, null as never, null as never), m.count);
+  const drawn = (m: THREE.InstancedMesh, by: THREE.Camera, of = crowd) => {
+    of.seenBy(seer(by));
+    const { visible } = m;
+    // the sun's pictures are drawn in the middle of the others
+    for (const s of suns.values()) of.seenBy(s);
+    m.onBeforeRender(null as never, null as never, by, null as never, null as never, null as never);
+    expect(visible).toBe(m.count > 0);
+    return m.count;
+  };
   const m = new THREE.Matrix4();
   const at = (mesh: THREE.InstancedMesh, i: number) => (mesh.getMatrixAt(i, m), new THREE.Vector3().setFromMatrixPosition(m).z);
 
@@ -103,19 +112,19 @@ describe('drawing them all', () => {
     expect(at(priests, 0)).toBe(-300);
     const both = new Weebles(['#f00', '#f00'], 1, ['priest', 'priest']);
     [-300, -5].forEach((z, i) => both.place(i, 0, -1, z, { ry: 0, tall: 1 }));
-    const [fine, rough] = crowdOf(both.group).meshes.slice(5);
-    expect([fine, rough].map((c) => [drawn(c, camera), at(c, 0)])).toEqual([[1, -5], [1, -300]]);
+    const { crowd: two, meshes: [, , , , , fine, rough] } = crowdOf(both.group);
+    expect([fine, rough].map((c) => [drawn(c, camera, two), at(c, 0)])).toEqual([[1, -5], [1, -300]]);
     // the water and the sun only see the simple one
-    for (const by of [other, sharp, mid]) expect([fine, rough].map((c) => drawn(c, by))).toEqual([0, 2]);
+    for (const by of [other, sharp, mid]) expect([fine, rough].map((c) => drawn(c, by, two))).toEqual([0, 2]);
   });
 
   it('leaves out who has gone, and groups out of sight', () => {
     w.leave(0);
     crowd.update(0.001);
-    expect(near.visible).toBe(false);
+    expect(drawn(near, camera)).toBe(0);
     scene.visible = false;
     crowd.update(0.001);
-    expect(far.visible).toBe(false);
+    for (const by of [camera, other]) expect(drawn(far, by)).toBe(0);
     scene.visible = true;
   });
 

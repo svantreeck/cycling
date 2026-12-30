@@ -107,6 +107,8 @@ const SHOWN: Record<Seer, View> = { view: 'color', mirror: 'mirrored', sharp: 'c
 const forEachView = <T>(make: (v: View) => T) => Object.fromEntries(VIEWS.map((v) => [v, make(v)])) as Record<View, T>;
 
 class Cell {
+  /** `lies`: all in it lies on the land and lets it show through, so it's drawn after the other cells */
+  constructor(readonly lies: boolean) {}
   readonly box = new THREE.Box3();
   readonly things: Thing[] = [];
   /** how much work it is to record */
@@ -126,7 +128,7 @@ class Cell {
 
 const drawable = (o: THREE.Object3D): o is THREE.Mesh => {
   const { isMesh, material } = o as THREE.Mesh;
-  return !!isMesh && !Array.isArray(material) && !material.transparent && !material.userData.lively;
+  return !!isMesh && !Array.isArray(material) && (!material.transparent || material.userData.lies) && !material.userData.lively;
 };
 
 /** The same mesh, but with its own say in how much of it is drawn. */
@@ -324,7 +326,7 @@ export class Scenery {
       const mesh = copyOf(own, some);
       const ball = round ?? g.boundingSphere!.clone().applyMatrix4(own.matrixWorld);
       const box = many.isInstancedMesh ? ball.getBoundingBox(new THREE.Box3()) : boxOf(own);
-      const cell = this.cellFor(ball, whole || (!many.isInstancedMesh && count > HEAVY * 3) ? own : undefined);
+      const cell = this.cellFor(ball, !!mat.userData.lies, whole || (!many.isInstancedMesh && count > HEAVY * 3) ? own : undefined);
       const thing: Thing = {
         own,
         above,
@@ -433,10 +435,10 @@ export class Scenery {
   }
 
   /** The cell for something there, or for that alone. */
-  private cellFor({ center: { x, z }, radius }: THREE.Sphere, alone?: THREE.Mesh) {
+  private cellFor({ center: { x, z }, radius }: THREE.Sphere, lies: boolean, alone?: THREE.Mesh) {
     const size = CELL_M * 2 ** Math.max(0, Math.ceil(Math.log2((2 * radius) / CELL_M)));
-    const key = alone ? alone.uuid : `${size} ${Math.floor(x / size)} ${Math.floor(z / size)}`;
-    const cell = this.cells.get(key) ?? new Cell();
+    const key = alone ? alone.uuid : `${size} ${Math.floor(x / size)} ${Math.floor(z / size)} ${lies}`;
+    const cell = this.cells.get(key) ?? new Cell(lies);
     this.cells.set(key, cell);
     return cell;
   }
@@ -700,13 +702,13 @@ export class Scenery {
     this.view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     this.frustum.setFromProjectionMatrix(this.view, camera.coordinateSystem);
     const which = SHOWN[as];
-    const [before, seen]: THREE.Object3D[][] = [[], []];
+    const [before, seen, after]: THREE.Object3D[][] = [[], [], []];
     // most have nothing in them that's big enough to be seen from here
     for (const cell of this.busy[which]) {
       const { groups, some } = cell;
       if (!this.sees(cell) || ((as === 'view' || as === 'mirror') && this.passOver(cell, camera, as)) || !this.admit(cell, camera, groups[which])) continue;
       if (as === 'view' && some.first) before.push(groups.first);
-      seen.push(groups[which]);
+      (cell.lies ? after : seen).push(groups[which]);
     }
     if (as === 'view' && this.glance && this.ahead > 0 && this.coming >= AT_ONCE) {
       const next = this.nearestNew(camera);
@@ -715,11 +717,11 @@ export class Scenery {
         next.shown.set(camera, { version: next.groups.color.version, frame: -2 });
         next.inView = this.frame;
         if (next.some.first) before.push(next.groups.first);
-        seen.push(next.groups.color);
+        (next.lies ? after : seen).push(next.groups.color);
       }
     }
     // three.js looks through all there is for every picture, seen or not, so that's all it gets. What's drawn first goes before everything else
-    this.group.children = [...before, ...seen];
+    this.group.children = [...before, ...seen, ...after];
   }
 
   /** Record it all again: something's changed about how it's drawn. */

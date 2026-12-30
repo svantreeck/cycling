@@ -10,7 +10,7 @@ import { Stage, type StageBase } from '../stage';
 import type { Steps } from '../steps';
 import type { TerrainGrid } from '../terrain';
 import { diffuseColor } from '../tsl';
-import { wornEarth, wornShape } from '../worn';
+import { wornEarth, wornPatch } from '../worn';
 import { castle } from './castle';
 import { Cloth } from './cloth';
 import { arch, board, giftShop } from './entrance';
@@ -179,13 +179,7 @@ export class FaireScene {
     const slope = slopeOn(grid);
     const [earth, sand] = [wornEarth(LOOK[route.land][dusk ? 'dusk' : 'day'].earth), wornEarth(SAND)];
     const trodden = [...troddenOn(faire), ...(this.camp ? paddockGround(faire, this.camp) : [])];
-    for (const [worn, mat] of [...trodden.map((w) => [w, earth] as const), [sandOn(faire), sand] as const]) {
-      const mesh = new THREE.Mesh(wornShape(worn, ground, slope), mat);
-      mesh.receiveShadow = !low;
-      // before anything else that's seen through
-      mesh.renderOrder = -2;
-      stage.group.add(mesh);
-    }
+    for (const [worn, mat] of [...trodden.map((w) => [w, earth] as const), [sandOn(faire), sand] as const]) stage.group.add(wornPatch(worn, mat, ground, slope, !low));
   }
 
   get group() {

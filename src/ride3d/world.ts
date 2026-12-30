@@ -408,7 +408,11 @@ export class World {
     this.scenery.take(this.scene, [this.rider.group, this.ghost.group, this.pacer.group, this.crowd.group, this.birds.group, this.sky.mesh, this.paint.mesh, this.marker, this.flurries?.mesh, this.forest.group, this.beacons.group, ...this.places.flatMap(({ place }) => place.living)], this.unreflected, { first: !low, mirrored: !!this.reflections?.mirrored });
     for (const { place } of this.places) place.settle();
     // three.js asks this before it draws from any camera
-    this.scene.onBeforeRender = (_r, _s, camera) => this.scenery.seenBy(camera, this.seer(camera));
+    this.scene.onBeforeRender = (_r, _s, camera) => {
+      const as = this.seer(camera);
+      this.scenery.seenBy(camera, as);
+      this.crowd.seenBy(as);
+    };
   }
 
   /**

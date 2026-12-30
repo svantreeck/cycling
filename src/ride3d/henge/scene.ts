@@ -13,7 +13,7 @@ import { slopeOn } from '../slopes';
 import { Stage, type StageBase } from '../stage';
 import type { Steps } from '../steps';
 import type { TerrainGrid } from '../terrain';
-import { wornEarth, wornShape, type Worn } from '../worn';
+import { wornEarth, wornPatch, type Worn } from '../worn';
 import { AVENUE, RING, type Henge } from './land';
 import { BOARD, FLOCK, peopleAt, WALK } from './people';
 import { avenue, circle, doors, sarsen, tombs, type Put } from './stones';
@@ -155,13 +155,7 @@ export class HengeScene {
       { rounds: [{ ...henge.at(BOARD.a + 3, BOARD.l - 0.4), r: 2 }], ways: [{ from: henge.at(BOARD.a + 3, 4.6), to: henge.at(RING.a - 8.4, RING.l - 13.3), half: 0.8 }] },
       { rounds: [], ways: [...round(RING.r + 3.3, 26, 0.55), ...round(WALK.r, 14, 0.6)] },
     ];
-    for (const w of worn) {
-      const mesh = new THREE.Mesh(wornShape(w, ground, slope), earth);
-      mesh.receiveShadow = !low;
-      // before anything else that's seen through
-      mesh.renderOrder = -2;
-      stage.group.add(mesh);
-    }
+    for (const w of worn) stage.group.add(wornPatch(w, earth, ground, slope, !low));
   }
 
   get group() {

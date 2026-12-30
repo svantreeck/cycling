@@ -4,6 +4,7 @@ import { crowdZones } from '../landmarkPlan';
 import { snowiness } from '../looks';
 import { smooth, type Terrain } from '../terrain';
 import type { EmberLand } from './land';
+import { lies } from '../effects';
 import { CYL8, Kit } from '../kit';
 import { POST_CLEAR_M } from '../gates';
 import { cover } from '../groundCover';
@@ -76,7 +77,7 @@ const BESIDE_UP_M = 0.02;
 
 /** Snow blown on to the road: `lay` says how far across and along it a corner is (m), and `deep` how snowy it is there (0…1). */
 function blown() {
-  const mat = new THREE.MeshLambertMaterial({ transparent: true, depthWrite: false, ...onTop(2) });
+  const mat = lies(new THREE.MeshLambertMaterial({ transparent: true, depthWrite: false, ...onTop(2) }));
   return extend(mat, 'blown snow', {
     colored() {
       const at = positionWorld;
@@ -92,12 +93,12 @@ function blown() {
       const inside = out.sub(from).toVar();
       // it lies between the stones of the road first, and less where wheels run
       const track: Val = out.sub(2.45).div(0.35);
-      const lies = smoothstep(-0.2, 0.3, inside.add(stones.g.sub(0.5).mul(-0.5)).add(stones.a.sub(0.5).mul(0.6)).sub(exp(track.mul(track).negate()).mul(0.18))).toVar();
+      const white = smoothstep(-0.2, 0.3, inside.add(stones.g.sub(0.5).mul(-0.5)).add(stones.a.sub(0.5).mul(0.6)).sub(exp(track.mul(track).negate()).mul(0.18))).toVar();
       const frost = smoothstep(-1.1, 0.25, inside).mul(smoothstep(0.62, 0.3, stones.g)).mul(0.3).mul(deep);
       diffuseColor.rgb.assign(snowAt(at.xz, cover(at.xz.div(4.3))));
       // it thins out toward the middle, and is ragged on the outside too, where that isn't in the snow
       const ends = smoothstep(STRIP[0], STRIP[0] + 0.45, out).mul(smoothstep(STRIP[3] + 0.35, STRIP[4] - 0.15, out.add(stones.a.sub(0.5).mul(1.1)).add(tongue.oneMinus().mul(0.5))).oneMinus()).mul(smoothstep(STRIP[4] - 0.3, STRIP[4], out).oneMinus());
-      diffuseColor.a.assign(max(lies.mul(0.985), frost).mul(ends).mul(smoothstep(0, 0.12, deep)));
+      diffuseColor.a.assign(max(white.mul(0.985), frost).mul(ends).mul(smoothstep(0, 0.12, deep)));
     },
   });
 }

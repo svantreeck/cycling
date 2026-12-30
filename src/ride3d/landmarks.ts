@@ -65,7 +65,7 @@ import { WIDE } from './egg';
 import { moves } from './scenery';
 import { eitherSide } from './shaders';
 import { slopeOn } from './slopes';
-import { wornEarth, wornShape } from './worn';
+import { wornEarth, wornPatch } from './worn';
 
 interface Look {
   walls: string[];
@@ -877,12 +877,9 @@ export class Landmarks {
     const spot = (lx: number, lz: number) => ({ x: p.x + (lx * c + lz * s) * S, z: p.z + (lz * c - lx * s) * S });
     const disc = ([x, z, r]: readonly [number, number, number]) => ({ ...spot(x, z), r: r * S });
     const worn = { rounds: rounds.map(disc), ways: ways.map(([x0, z0, x1, z1, half]) => ({ from: spot(x0, z0), to: spot(x1, z1), half: half * S })), fire: fire && disc(fire) };
-    const mesh = new THREE.Mesh(wornShape(worn, (px, pz) => gridHeightAt(this.o.grid, px, pz), (this.slope ??= slopeOn(this.o.grid))), this.earth.get(color) ?? wornEarth(color));
-    this.earth.set(color, mesh.material);
-    mesh.receiveShadow = !this.o.low;
-    // before anything else that's seen through, such as smoke and pools of light
-    mesh.renderOrder = -2;
-    this.group.add(mesh);
+    const earth = this.earth.get(color) ?? wornEarth(color);
+    this.earth.set(color, earth);
+    this.group.add(wornPatch(worn, earth, (px, pz) => gridHeightAt(this.o.grid, px, pz), (this.slope ??= slopeOn(this.o.grid)), !this.o.low));
   }
   private slope?: ReturnType<typeof slopeOn>;
   private earth = new Map<string, THREE.Material>();

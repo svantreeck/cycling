@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { lies } from './effects';
 import { sizeOf } from './farParts';
 import type { Glance } from './hidden';
 import { Kit } from './kit';
@@ -96,6 +97,23 @@ function posts(size: number, n = 3) {
   for (let i = 0; i < n; i++) mesh.setMatrixAt(i, new THREE.Matrix4());
   return mesh;
 }
+
+it('records what lies on the land as well, and draws it once the land is, but nothing else that shows what is behind it', () => {
+  const [snow, smoke] = [lies(new THREE.MeshLambertMaterial({ transparent: true })), new THREE.MeshLambertMaterial({ transparent: true })].map((mat) => house(0, [1], mat));
+  const { scenery, scene, from } = recorded(snow, smoke, house());
+  from(20);
+  expect([snow, smoke].map((o) => o.parent === scene)).toEqual([false, true]);
+  const camera = new THREE.PerspectiveCamera(60, 1, 1, 1000);
+  camera.position.x = 20;
+  camera.lookAt(0, 0, 0);
+  camera.updateMatrixWorld();
+  for (const as of ['view', 'mirror'] as const) {
+    scenery.seenBy(camera, as);
+    const order = (scenery.group.children as THREE.BundleGroup[]).flatMap((g) => (g.children as THREE.Mesh[]).map((m) => (m.material as THREE.Material).transparent));
+    expect(order.length).toBeGreaterThan(1);
+    expect(order.indexOf(true)).toBe(order.length - 1);
+  }
+});
 
 it('leaves out many of the same at once, when one of them would be too small to see', () => {
   const { from, scenery } = recorded(posts(1));

@@ -1,5 +1,6 @@
 /** Ground worn bare by feet, such as round a campfire: earth that lies on the land as it's drawn, ragged where the grass begins. */
 import * as THREE from 'three/webgpu';
+import { lies } from './effects';
 import { cover } from './groundCover';
 import type { Point } from './pathPlan';
 import { onTop } from './roadSurface';
@@ -74,11 +75,26 @@ export function wornShape(worn: Worn, heightAt: (x: number, z: number) => number
   return g;
 }
 
+/** it's flat, so from afar it looks this small for how far it reaches */
+const FLAT = 0.1;
+
+/** A patch of it, of earth in some color. */
+export function wornPatch(worn: Worn, earth: THREE.Material, heightAt: (x: number, z: number) => number, slopeAt: (x: number, z: number) => Slope, shaded: boolean) {
+  const g = wornShape(worn, heightAt, slopeAt);
+  g.computeBoundingSphere();
+  const mesh = new THREE.Mesh(g, earth);
+  mesh.userData.each = FLAT * g.boundingSphere!.radius;
+  mesh.receiveShadow = shaded;
+  // before anything else that's seen through, such as smoke and pools of light
+  mesh.renderOrder = -2;
+  return mesh;
+}
+
 const DUST = '#cbb58a';
 const SOOT = '#4a443e';
 /** Trodden earth in this color. */
 export function wornEarth(earth: string) {
-  return extend(new THREE.MeshLambertMaterial({ color: earth, transparent: true, depthWrite: false, ...onTop(1) }), 'worn earth', {
+  return extend(lies(new THREE.MeshLambertMaterial({ color: earth, transparent: true, depthWrite: false, ...onTop(1) })), 'worn earth', {
     colored() {
       const at = positionWorld;
       const lay = varying(attribute('worn', 'vec2')).toVar();

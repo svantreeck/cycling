@@ -55,6 +55,12 @@ export function lively<M extends THREE.Material>(mat: M) {
   return mat;
 }
 
+/** Mark a material as one for what lies on the land and lets it show through here and there, such as snow on a road. It's recorded too (scenery.ts), but drawn once the land is. */
+export function lies<M extends THREE.Material>(mat: M) {
+  mat.userData.lies = true;
+  return mat;
+}
+
 /** the alpha of something lively: so low that even a pixel that's only partly it, at its edge, is below 0 */
 const LIVELY = -7;
 
