@@ -28,6 +28,13 @@ export const totalSpecular: Val = TSL.property('vec3', 'totalSpecular');
  */
 export const shared = (value: unknown, type?: string): Val => uniform(value, type).setGroup(renderGroup);
 
+/**
+ * A `varying` that never goes past what a shape's corners say. Where edges are smoothed as they're drawn, a pixel that the
+ * shape only touches is worked out for the middle of the pixel, which can lie past its edge: far off, on what's seen all but
+ * from the side, by so much that a color comes out a thousand times too bright. This goes by a spot in there that it covers.
+ */
+export const fromCorners = (v: Val): Val => varying(v).setInterpolation('perspective', 'centroid');
+
 /** a color that never changes, as light */
 export const paint = (c: THREE.ColorRepresentation) => {
   const { r, g, b } = new THREE.Color(c);

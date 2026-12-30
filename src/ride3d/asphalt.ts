@@ -6,7 +6,7 @@
 import * as THREE from 'three/webgpu';
 import { cover } from './groundCover';
 import { extend } from './shaders';
-import { abs, attribute, cameraPosition, diffuseColor, distance, exp, float, floor, fract, fwidth, max, mix, paint, positionWorld, sign, sin, smoothstep, step, turned, varying, vec2, vec3 } from './tsl';
+import { abs, attribute, cameraPosition, diffuseColor, distance, exp, float, floor, fract, fromCorners, fwidth, max, mix, paint, positionWorld, sign, sin, smoothstep, step, turned, varying, vec2, vec3 } from './tsl';
 
 /** wheels run this far to either side of the road's middle (m) */
 const TRACKS_M = [0.95, 2.45];
@@ -52,7 +52,7 @@ export function asphalt<M extends THREE.Material>(mat: M, halfM: number, dust: s
       diffuseColor.rgb.mulAssign(light);
       // grit blown in from the edge
       const dusty = smoothstep(0.02, 0.55, float(halfM).sub(out).add(broad.a.sub(0.5).mul(0.7)).add(fine.a.sub(0.5).mul(0.25))).oneMinus().toVar();
-      if (join) dusty.mulAssign(varying(attribute('joined', 'float')).oneMinus());
+      if (join) dusty.mulAssign(fromCorners(attribute('joined', 'float')).oneMinus());
       diffuseColor.rgb.assign(mix(diffuseColor.rgb, paint(dust).mul(fine.g.mul(0.7).add(0.55)), dusty.mul(0.6)));
     },
   });

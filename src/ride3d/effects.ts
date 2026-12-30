@@ -10,7 +10,7 @@ import { LampLight, type Lamps } from './lampLight';
 import { drawPass, passMaterial } from './passes';
 import { MIDDLE_M } from './riderShadow';
 import { Shade } from './shade';
-import { extend } from './shaders';
+import { extend, MOST_LIGHT } from './shaders';
 import { clamp, float, Fn, max, mix, pow, screenSize, screenUV, select, smoothstep, speckle, sRGBTransferOETF, texture, uniform, vec2, vec3, vec4, type Val } from './tsl';
 import { lightness, Upscale } from './upscale';
 
@@ -105,7 +105,8 @@ class Glow {
     const light = texture(scene);
     add(
       Fn(() => {
-        const c = light.sample(screenUV).level(0).rgb.toVar();
+        // it goes far from here, so nothing but light may
+        const c = clamp(light.sample(screenUV).level(0).rgb, 0, MOST_LIGHT).toVar();
         const peak = max(c.r, max(c.g, c.b)).toVar();
         return vec4(c.mul(max(peak.sub(1), 0)).div(max(peak, 1)), 1);
       })(),

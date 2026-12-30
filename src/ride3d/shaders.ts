@@ -4,9 +4,18 @@
  */
 import * as THREE from 'three/webgpu';
 import { landHaze } from './haze';
-import { attribute, diffuseColor, normalViewGeometry, uv, varying, vec3, vec4, type Val } from './tsl';
+import { attribute, clamp, diffuseColor, fromCorners, normalViewGeometry, uv, vec3, vec4, type Val } from './tsl';
 
 type Builder = THREE.NodeBuilder;
+
+/**
+ * Nothing leaves more light than this, five times what the brightest lamps do. Where edges are smoothed as they're drawn, a
+ * pixel that a thing only touches is worked out for a spot just past its edge. On a road far off, seen all but from the side,
+ * that can be beyond its horizon, where sums come out endless or as no number at all. Apple's graphics cards drop those as
+ * they mix a pixel's samples, others don't, and the glow (effects.ts) then spread a single one: most of the picture was
+ * black for a frame.
+ */
+export const MOST_LIGHT = 16;
 
 export interface Change {
   /** once the color of a pixel is known: change `diffuseColor`. The last change added comes first, so what lies on top has to be added before what it lies on */
@@ -59,7 +68,7 @@ export const asLand = <M extends THREE.Material>(mat: M) => extend(mat, 'land', 
 function ownColor(g: THREE.BufferGeometry) {
   const small = g.getAttribute('color').itemSize === 4;
   const c = attribute('color', small ? 'vec4' : 'vec3');
-  return varying(small ? c.rgb.mul(c.rgb).div(c.a.mul(c.a)) : c);
+  return fromCorners(small ? c.rgb.mul(c.rgb).div(c.a.mul(c.a)) : c);
 }
 
 /** Have the pictures on a material lie further along by `by`, a `shared` value (picture widths and heights). */
@@ -127,7 +136,9 @@ function changing<K extends Kind>(Base: K) {
     }
 
     setupOutput(b: Builder, color: Val) {
-      let out: Val = super.setupOutput(b, color);
+      const { rgb, a }: Val = vec4(super.setupOutput(b, color)).toVar();
+      // no number at all becomes 0
+      let out: Val = vec4(clamp(rgb, 0, MOST_LIGHT), a);
       this.each('shown', (f) => (out = f(vec4(out))));
       return out;
     }

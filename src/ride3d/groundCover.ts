@@ -7,7 +7,7 @@ import * as THREE from 'three/webgpu';
 import { noRock, rockAt } from './cliffs';
 import type { SceneLook } from './looks';
 import { extend } from './shaders';
-import { abs, attribute, cameraPosition, clamp, cross, dFdx, dFdy, diffuseColor, distance, dot, float, max, mix, normalize, positionWorld, property, smoothstep, texture, turned, varying, vec2, vec3, vec4, paint, type Val } from './tsl';
+import { abs, attribute, cameraPosition, clamp, cross, dFdx, dFdy, diffuseColor, distance, dot, float, fromCorners, max, mix, normalize, positionWorld, property, smoothstep, texture, turned, varying, vec2, vec3, vec4, paint, type Val } from './tsl';
 
 /** the picture's side in pixels */
 const PX = 512;
@@ -197,7 +197,7 @@ export function groundCover<M extends THREE.Material>(mat: M, look: SceneLook, l
       const { color, number } = tones(look, blend, spot);
       // the more of it there is, the thinner the clouds need to be
       const patchFrom = number((l) => 0.63 - 0.3 * l.patchShare);
-      const says = kind.of === 'land' ? null : varying(attribute(kind.of, 'vec4')).toVar();
+      const says = kind.of === 'land' ? null : fromCorners(attribute(kind.of, 'vec4')).toVar();
       const at = turned(spot.xz, 0.8, 0.6, -0.6, 0.8).toVar();
       const near = cover(spot.xz.div(NEAR_M)).toVar();
       const wide = cover(at.div(WIDE_M)).toVar();

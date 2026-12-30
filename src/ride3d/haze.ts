@@ -8,7 +8,7 @@
  * left out where the haze is at its thickest, so that takes on the color of the ground instead, and is gone before it goes.
  */
 import * as THREE from 'three/webgpu';
-import { cameraViewMatrix, dot, exp, fog, Fn, mix, normalize, positionView, shared, smoothstep, vec3, vec4, type Val } from './tsl';
+import { cameraViewMatrix, dot, exp, fog, Fn, max, mix, normalize, positionView, shared, smoothstep, vec3, vec4, type Val } from './tsl';
 
 /** how closely the light in it keeps to the sun: at 3, there's half of it left about 40 degrees off */
 const CLOSE = 3;
@@ -44,7 +44,8 @@ export class Haze {
     const over = (land: boolean) =>
       Fn(() => {
         const way = normalize(positionView).toVar();
-        const away = positionView.z.negate().toVar();
+        // past a thing's edge it can lie behind you: see MOST_LIGHT in shaders.ts
+        const away = max(positionView.z.negate(), 0).toVar();
         const toward = exp(dot(way, seen(x, y, z)).sub(1).mul(CLOSE)).toVar();
         const air = mix(mix(color, lit, toward), mid, smoothstep(LOW, MIDDLE, dot(way, seen(0, 1, 0))));
         const thick = smoothstep(range.x, range.y, away).toVar();

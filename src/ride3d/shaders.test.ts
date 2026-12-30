@@ -3,10 +3,11 @@ import { asphalt, wornPaint } from './asphalt';
 import { clad } from './coverings';
 import { lively, small, tagSmall } from './effects';
 import { FoamMap } from './foam';
+import { Haze } from './haze';
 import { LOOK } from './looks';
 import { Reflections } from './reflections';
 import { RiderShadow } from './riderShadow';
-import { extend, sliding, standAside } from './shaders';
+import { extend, MOST_LIGHT, sliding, standAside } from './shaders';
 import { Sun } from './sunShadow';
 import { diffuseColor, shared } from './tsl';
 import { waterMaterial } from './water';
@@ -124,4 +125,23 @@ it('says where small and lively things are drawn that they are, for the shade to
   // with the effects off nothing puts it back, and the page would show through
   live.on = false;
   expect(await alphas()).toEqual([undefined, undefined, undefined]);
+});
+
+it('lets no more light out of anything than the glow can take, and nothing that is no number', async () => {
+  const haze = new Haze(new THREE.Vector3(0.1, 0.5, 0.86).normalize()).node;
+  const road = asphalt(new THREE.MeshLambertMaterial({ vertexColors: true }), 3.5, '#998877', true);
+  const waves = waterMaterial({ dusk: false, clock: { value: 0 } });
+  for (const [mat, says] of [[road, { lay: 2, joined: 1, color: 4 }], [waves, { deep: 1 }], [new THREE.MeshBasicMaterial(), {}]] as [THREE.Material, Record<string, number>][]) {
+    const { fragment } = await written(mat, { says, haze });
+    const [, name] = fragment.match(/output\.color = (\w+);/)!;
+    const [, last] = fragment.match(new RegExp(`\\b${name} = (.*);`))!;
+    expect(last).toMatch(new RegExp(`^vec4<f32>\\( clamp\\( \\w+\\.xyz, vec3<f32>\\( 0\\.0 \\), vec3<f32>\\( ${MOST_LIGHT}\\.0 \\) \\)`));
+  }
+});
+
+it('never guesses at a color past the edge of a shape, nor at what makes one', async () => {
+  const road = asphalt(new THREE.MeshLambertMaterial({ vertexColors: true }), 3.5, '#998877', true);
+  const { vertex } = await written(road, { says: { lay: 2, joined: 1, color: 4 } });
+  // how far along and across the road it is may lie past the edge, as may where it is
+  expect(vertex.match(/@interpolate\( perspective, centroid \)/g)).toHaveLength(2);
 });
