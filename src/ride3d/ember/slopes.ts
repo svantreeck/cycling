@@ -321,9 +321,9 @@ function buildGroomer(stage: EmberStage) {
   const mesh = new THREE.Mesh(strip, new THREE.MeshLambertMaterial({ map: ribs, side: THREE.DoubleSide }));
   stage.put(mesh, { casts: false });
 
-  // another, parked by the road with its lights off
+  // another, parked behind the net with its lights off
   const parked = snowcat();
-  const { x: px, z: pz } = ember.fromVillage(62, -34);
+  const { x: px, z: pz } = ember.fromVillage(64, -41);
   const { x: tx, z: tz } = ember.fromVillage(20, 0);
   const second = parked.k.build(stage.closed)!;
   second.position.set(px, ground(px, pz), pz);
