@@ -52,6 +52,7 @@ export function alongRoad(world: WorldTerrain, id: RoadId): Terrain {
     airfield: id === 'hills' ? world.airfield : null,
     faire: id === 'valley' ? world.faire : null,
     henge: id === 'valley' ? world.henge : null,
+    fiesta: id === 'valley' ? world.fiesta : null,
     lots: world.lots.filter((o) => o.route === route),
     river: id === 'valley' ? river : null,
   };

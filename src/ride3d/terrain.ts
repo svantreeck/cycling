@@ -9,6 +9,7 @@ import { LAND_DEFS, routeAt, type LandId, type Route } from '../game/routes';
 import { airfieldFor, type Airfield } from './airfield/land';
 import { faireFor, type Faire } from './faire/land';
 import { emberFor, type EmberLand } from './ember/land';
+import { fiestaFor, type Fiesta } from './fiesta/land';
 import { hengeFor, type Henge } from './henge/land';
 import { jadeFor, type JadeLand } from './jade/land';
 import { FALLS_HALF_M, lakeFor, type LakeLand } from './lake/land';
@@ -198,6 +199,8 @@ export class Terrain {
   readonly faire: Faire | null;
   /** the stone circle, there too */
   readonly henge: Henge | null;
+  /** the balloon festival before its start line */
+  readonly fiesta: Fiesta | null;
   /** those of the three it has */
   readonly lots: Lot[];
   /** where the road goes over water on a bridge, by distance along the road */
@@ -294,7 +297,8 @@ export class Terrain {
     this.airfield = one(airfieldFor)?.it ?? null;
     this.faire = one(faireFor)?.it ?? null;
     this.henge = one(hengeFor)?.it ?? null;
-    this.lots = [this.airfield, this.faire, this.henge].filter((o) => !!o);
+    this.fiesta = one(fiestaFor)?.it ?? null;
+    this.lots = [this.airfield, this.faire, this.henge, this.fiesta].filter((o) => !!o);
     if (lake) this.spans.push({ on: lake.on, span: [lake.it.fallsD - FALLS_HALF_M - FALLS_BANK_M, lake.it.fallsD + FALLS_HALF_M + FALLS_BANK_M] });
     this.rail = one(railFor)?.it ?? null;
     for (const c of this.rail?.crossings ?? []) {

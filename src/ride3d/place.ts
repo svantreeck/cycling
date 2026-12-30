@@ -12,6 +12,7 @@ import { BAMBOO_AT } from './jade/land';
 import { lowSpots } from './airfield/circuit';
 import { AirfieldScene } from './airfield/scene';
 import { FaireScene } from './faire/scene';
+import { FiestaScene } from './fiesta/scene';
 import { HengeScene } from './henge/scene';
 import { planPatchwork, PLANTS_WITHIN_M, Plots, type Plot } from './patchwork';
 import { onPath, type DoorPath } from './pathPlan';
@@ -142,7 +143,7 @@ const POND_GROVES = 4;
  * What was put where it is only once all the rest had been dealt out: whatever is in its way is taken out after that. Were
  * there no room for it before, everything dealt out after it, all along the road, would stand elsewhere.
  */
-const LATER: LandmarkKind[] = ['waterpark', 'airfield', 'faire', 'castle', 'henge'];
+const LATER: LandmarkKind[] = ['waterpark', 'airfield', 'faire', 'castle', 'henge', 'fiesta'];
 /** no tall crop hides these from the road */
 const SEEN_OVER: LandmarkKind[] = ['pond', 'sheep', 'cows', 'horses', 'flowers', 'vineyard'];
 
@@ -247,7 +248,7 @@ export class Place {
       yield;
     }
 
-    const { river, lake, ember, jade, airfield, faire, henge } = terrain;
+    const { river, lake, ember, jade, airfield, faire, henge, fiesta } = terrain;
     const ground = (x: number, z: number) => gridHeightAt(grid, x, z);
     if (river) {
       this.riverScene = new RiverScene({ route, terrain, river, plan, riverside: this.riverside, dusk, low, reflections, ground });
@@ -276,6 +277,7 @@ export class Place {
     if (airfield) this.lotScenes.push(new AirfieldScene({ ...lot, airfield, land, cover }));
     if (faire) this.lotScenes.push(new FaireScene({ ...lot, faire, paddock: plan.find((p) => p.kind === 'paddock') }));
     if (henge) this.lotScenes.push(new HengeScene({ ...lot, henge }));
+    if (fiesta) this.lotScenes.push(new FiestaScene({ ...lot, fiesta }));
     for (const s of this.lotScenes) {
       yield* s.build();
       show(s.group);

@@ -54,7 +54,8 @@ export type LandmarkKind =
   | 'waterpark'
   | 'airfield'
   | 'faire'
-  | 'henge';
+  | 'henge'
+  | 'fiesta';
 
 export interface LandmarkSpec {
   kind: LandmarkKind;
@@ -107,10 +108,11 @@ const RADIUS: Record<LandmarkKind, number> = {
   campsite: 26,
   sawmill: 22,
   waterpark: 28,
-  // these lie where they lie (airfield/land.ts, faire/land.ts, henge/land.ts)
+  // these lie where they lie (airfield/land.ts, faire/land.ts, henge/land.ts, fiesta/land.ts)
   airfield: 0,
   faire: 0,
   henge: 0,
+  fiesta: 0,
   castle: 0,
 };
 /**
@@ -197,18 +199,20 @@ export const SCENERY: Record<LandId, RouteScenery> = {
       { kind: 'flowers', d: 8020, side: -1, off: 40 },
       { kind: 'sheep', d: 8450, side: 1, off: 44 },
       { kind: 'cows', d: 9180, side: 1, off: 42 },
-      { kind: 'farm', d: 9930, side: -1, off: 42 },
+      { kind: 'farm', d: 9900, side: 1, off: 42 },
       // last, so that the rest keep their dice
       { kind: 'faire', d: 4600, side: -1, off: 35 },
       { kind: 'castle', d: 4592, side: -1, off: 87 },
       { kind: 'henge', d: 5503, side: 1, off: 48 },
+      { kind: 'fiesta', d: 9873, side: -1, off: 55 },
     ],
     avenues: [
       [1950, 2350],
       [8800, 9100],
     ],
     lanterns: false,
-    balloons: [{ d: 4300, l: -260, up: 170 }, { d: 9300, l: -260, up: 185 }],
+    // the festival has its own
+    balloons: [{ d: 4300, l: -260, up: 170 }],
   },
   // a glacier's leavings: ponds in the hollows where its ice melted, and boulders it carried here from far off. Farms and
   // sheep, a round barn, a harvest, a farm stand and a school, wind turbines on the ridges, a grain elevator by the railway, a
@@ -488,7 +492,7 @@ export function planLandmarks(route: Route, terrain: Terrain, specs = sceneryOf(
   };
   specs.forEach((s, i) => {
     const seed = 1000 + i * 7919;
-    if (s.kind === 'airfield' || s.kind === 'faire' || s.kind === 'castle' || s.kind === 'henge') {
+    if (s.kind === 'airfield' || s.kind === 'faire' || s.kind === 'castle' || s.kind === 'henge' || s.kind === 'fiesta') {
       const place = s.kind === 'castle' ? terrain.faire?.castle() : terrain[s.kind]?.place();
       if (place) out.push({ kind: s.kind, ...place, seed });
       return;

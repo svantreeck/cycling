@@ -263,6 +263,7 @@ export class Landmarks {
       castle: () => {},
       paddock: () => {},
       henge: () => {},
+      fiesta: () => {},
     };
     for (const p of o.plan) {
       const grp = new THREE.Group();
@@ -1711,6 +1712,7 @@ export const SCALE: Record<Placed['kind'], number> = {
   castle: 1,
   paddock: 1,
   henge: 1,
+  fiesta: 1,
 };
 /** the airfield's, for the terminal's door, from the middle of its ground */
 const [FIELD_X, FIELD_Z] = [(FIELD.from + FIELD.to) / 2 - TERMINAL.a, (FIELD.near + FIELD.far) / 2 - TERMINAL.l];
