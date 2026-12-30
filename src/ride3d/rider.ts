@@ -170,7 +170,9 @@ export class RiderModel {
     const fabric = kept(false);
     const tone = (k: number) => `#${new THREE.Color(look.kit).multiplyScalar(k).getHexString()}`;
     const kit = paint(look.kit);
-    const kitDark = paint(tone(0.45));
+    // wheels are black, a shade lighter than their tires, and their labels are in the kit's color, or whichever shows on them
+    const carbon = paint('#292b32');
+    const onBlack = (color: string) => new THREE.Color(color).getHSL({ h: 0, s: 0, l: 0 }).l > 0.2;
     const seam = fabric(tone(0.74));
     const shorts = fabric('#1d1f26');
     const skin = fabric(look.skin);
@@ -185,6 +187,7 @@ export class RiderModel {
     const [knit, second] = [fabric(look.kit), look.accent === 'gold' ? goldCloth : fabric(look.accent)];
     const cloth = jerseyCloth(chosen, knit, second);
     const shoes = look.shoes === 'gold' ? gold : paint(look.shoes);
+    const label = onBlack(look.kit) ? kit : look.accent === 'gold' || onBlack(look.accent) ? trim : white;
     const chain = look.chain === 'gold' ? gold : look.chain === 'oil' ? oilSlick() : look.chain === 'silver' ? paint('#c3cad3') : black;
 
     this.bike = bikeGeometry(look.frame);
@@ -192,8 +195,8 @@ export class RiderModel {
     this.raised.position.y = RAISE_M;
     this.group.add(this.raised);
 
-    this.buildWheel('rear', look, look.rearDisc === 'on', { kitDark, gold, black, metal, white, trim });
-    this.buildWheel('front', look, look.frontDisc === 'on', { kitDark, gold, black, metal, white, trim });
+    this.buildWheel('rear', look, look.rearDisc === 'on', { kit, carbon, label, gold, black, metal, white, trim });
+    this.buildWheel('front', look, look.frontDisc === 'on', { kit, carbon, label, gold, black, metal, white, trim });
     this.buildBike({ shape: look.frame, frame, black, metal, white, light, kit, chain, tape: tapeOf(look.tape, paint, gold), ring: look.paint === 'gold' || look.paint === 'ivory' || chain === gold ? gold : black });
     this.raised.add(this.torso);
     this.buildBody(hips, shoulder, { tt, cloth, kit: knit, seam, shorts: suit ? knit : shorts, skin, black: fabric('#15161a'), trim: second, look });
@@ -284,15 +287,15 @@ export class RiderModel {
     this.trail?.calm();
   }
 
-  private buildWheel(end: 'front' | 'rear', { wheels: kind, tanWalls, frame }: Gear, disc: boolean, m: Record<'kitDark' | 'gold' | 'black' | 'metal' | 'white' | 'trim', THREE.Material>) {
+  private buildWheel(end: 'front' | 'rear', { wheels: kind, tanWalls, frame }: Gear, disc: boolean, m: Record<'kit' | 'carbon' | 'label' | 'gold' | 'black' | 'metal' | 'white' | 'trim', THREE.Material>) {
     const golden = kind === 'deepGold' || kind === 'bladesGold';
     const blades = kind === 'five' ? 5 : kind === 'blades' || kind === 'bladesGold' ? 3 : 0;
     // the cobbles bike rolls on wide tires, whatever its wheels: they reach further in, so the rims are smaller
     const wide = frame === 'cobbles';
     const lip = wide ? 0.3 : 0.32;
     const deep = kind !== 'box';
-    const rim = golden ? m.gold : kind === 'deepAccent' ? m.trim : kind === 'oil' ? oilSlick() : kind === 'aurora' ? skyCloth('aurora', disc ? 0 : 0.06) : kind === 'galaxy' ? skyCloth('night', 0) : kind === 'light' ? m.gold : kind === 'bolt' ? m.black : disc && kind === 'box' ? m.metal : m.kitDark;
-    const flash = golden || kind === 'light' || kind === 'aurora' || kind === 'galaxy' ? m.white : kind === 'deepAccent' ? m.kitDark : kind === 'bolt' ? m.gold : m.trim;
+    const rim = golden ? m.gold : kind === 'deepAccent' ? m.trim : kind === 'oil' ? oilSlick() : kind === 'aurora' ? skyCloth('aurora', disc ? 0 : 0.06) : kind === 'galaxy' ? skyCloth('night', 0) : kind === 'light' ? m.gold : kind === 'bolt' ? m.black : disc && kind === 'box' ? m.metal : m.carbon;
+    const flash = golden || kind === 'light' || kind === 'aurora' || kind === 'galaxy' ? m.white : kind === 'deepAccent' ? m.kit : kind === 'bolt' ? m.gold : disc && kind === 'box' ? m.trim : m.label;
     const b = new Batch();
     // as high on wide tires as on narrow ones
     b.add(m.black, wide ? new THREE.TorusGeometry(0.325, 0.032, 9, 40).rotateY(Math.PI / 2) : new THREE.TorusGeometry(0.335, 0.022, 8, 40).rotateY(Math.PI / 2));
@@ -323,7 +326,7 @@ export class RiderModel {
         for (let i = 0; i < n; i++) b.add(flash, hoop([[0.255, 0.0175], [0.215, 0.0193]], (i * Math.PI * 2) / n, 2.7 / n));
       }
     } else {
-      // box-section rims, or deep ones in the kit color or gold
+      // box-section rims, or deep ones
       const edge = hoop(deep ? [[lip, 0.013], [lip - 0.048, 0.016], [lip - 0.075, 0.004]] : [[lip, 0.013], [lip - 0.023, 0.011]]);
       b.add(deep ? rim : m.metal, kind === 'galaxy' ? fromSide(edge) : edge);
       if (deep) for (let i = 0; i < 2; i++) b.add(flash, hoop([[lip - 0.017, 0.0155], [lip - 0.042, 0.0175]], i * Math.PI, 0.8));
