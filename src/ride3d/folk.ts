@@ -32,7 +32,7 @@ export interface Person {
   yields?: { x: number; z: number; from: number; to: number };
   /** strolls round a circle */
   round?: { x: number; z: number; r: number; dir: 1 | -1 };
-  /** how high the ground is along that way, at even steps from one end to the other (or once round, from +x), if it isn't level */
+  /** how high the ground is along that way, or the one across the road, at even steps from one end to the other (or once round, from +x), if it isn't level */
   ups?: number[];
   /** crosses the road to here while the rider is still coming: sets out with them `from` meters off, and is over `long` meters later */
   over?: { x: number; y: number; z: number; from: number; long: number };
@@ -188,7 +188,7 @@ export class Folk {
       const walking = f > 0 && f < 1;
       // once there, they turn round to see you go by
       const out = Math.atan2(x - p.x, z - p.z);
-      return { x: p.x + (x - p.x) * f, y: p.y + (y - p.y) * f + (walking ? step : 0), z: p.z + (z - p.z) * f, ry: out + ((walking ? back : f === 1) ? Math.PI : 0), roll: walking ? roll : 0 };
+      return { x: p.x + (x - p.x) * f, y: (p.ups ? upAt(p.ups, f) : p.y + (y - p.y) * f) + (walking ? step : 0), z: p.z + (z - p.z) * f, ry: out + ((walking ? back : f === 1) ? Math.PI : 0), roll: walking ? roll : 0 };
     }
     if (p.slide) {
       const { path, secs, every } = p.slide;

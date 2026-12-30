@@ -168,7 +168,9 @@ export function buildCamp(stage: JadeStage): Move {
       k.add(SLAB, '#6b4c38', { x: tx, y: 8.4, z: tz + s * 2.6, sx: 5.4, sy: 0.7, sz: 0.1 });
       k.add(SLAB, '#6b4c38', { x: tx + s * 2.6, y: 8.4, z: tz, sx: 0.1, sy: 0.7, sz: 5.4 });
     }
+    k.push(tx, 0, tz);
     eaves(k, BLACK_TILES, { w: 7.4, d: 7.4, top: [0.5, 0.5], h: 2.6, y: 10 });
+    k.pop();
     for (let i = 0; i < 12; i++) k.add(SLAB, LOGS[2], { x: tx, y: 0.3 + i * 0.6, z: tz + 2.95 - i * 0.03, sx: 1, sy: 0.08, sz: 0.08 });
     for (const s of [-1, 1]) k.tube(LOG, LOGS[2], v(tx + s * 0.5, -0.4, tz + 3), v(tx + s * 0.5, 7.6, tz + 2.65), 0.1);
     ninja(tx, tz + 1.4, 7.7, 0);
@@ -328,7 +330,13 @@ export function buildWatchers(stage: JadeStage) {
   for (let i = 0; i < 3; i++) {
     const [d, l] = [4060 + i * 1.7, 9.5 + i * 0.8];
     const [a, b] = [jade.beside(d, -l), jade.beside(d + 3, l)];
-    people.push({ ...a, y: ground(a.x, a.z), ry: Math.atan2(b.x - a.x, b.z - a.z), over: { ...b, y: ground(b.x, b.z), from: 85 - i * 5, long: 30 }, wears: 'ninja', shirt: '#2a2d38' });
+    // the road and its verges are higher than the land
+    const ups = Array.from({ length: 25 }, (_, n) => {
+      const f = n / 24;
+      const h = ground(a.x + (b.x - a.x) * f, a.z + (b.z - a.z) * f);
+      return Math.max(h, stage.o.terrain.vergeAt(d + 3 * f, (2 * f - 1) * l));
+    });
+    people.push({ ...a, y: ups[0], ry: Math.atan2(b.x - a.x, b.z - a.z), over: { ...b, y: ups[24], from: 85 - i * 5, long: 30 }, ups, wears: 'ninja', shirt: '#2a2d38' });
   }
   set.done();
   stage.people(people, 1802);
