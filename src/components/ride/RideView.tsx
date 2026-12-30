@@ -14,7 +14,6 @@ import { has3D } from '../../has3d';
 import { ClickHint, useClickSides } from '../ClickHint';
 import { Guard } from '../Guard';
 import { FlatAvatar } from '../FlatAvatar';
-import { SimControls } from '../ConnectPanel';
 import { TodayCard } from '../TodayCard';
 import { OutcomeCard } from '../OutcomeCard';
 import { RideSummaryCard } from '../RideSummary';
@@ -67,7 +66,6 @@ function StartPanel() {
     <div className="rv-side rv-startside">
       <div className="kicker rv-startline">Start line</div>
       <TodayCard />
-      <SimControls />
     </div>
   );
 }

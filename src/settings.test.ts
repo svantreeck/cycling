@@ -23,3 +23,7 @@ describe('the picture', () => {
     for (const picture of ['smooth77', 'smooth', 'sharp'] as const) expect(pictureOf(cleanSettings({ picture }))).toBe(picture);
   });
 });
+
+it.each([[0, 0], [1000, 1000], [-5, 150], [1500, 150], ['lots', 150], [undefined, 150]])("the simulator's watts from a file: %s becomes %s", (simWatts, watts) => {
+  expect(cleanSettings({ simWatts: simWatts as number }).simWatts).toBe(watts);
+});

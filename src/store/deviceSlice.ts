@@ -229,7 +229,7 @@ export function createDeviceSlice(set: SetState, get: GetState, { link, toast, o
     autoStatus: {},
 
     connectBluetooth: (name) => attachTrainer(new BluetoothTrainer(name ? { name } : {})),
-    connectMock: () => attachTrainer(new MockTrainer()),
+    connectMock: () => attachTrainer(new MockTrainer(() => get().profile.settings.simWatts)),
     reconnect: () => rejoin(),
     disconnect: async () => {
       const { trainer } = get();

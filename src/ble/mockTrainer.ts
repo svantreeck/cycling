@@ -1,101 +1,61 @@
 import { Emitter, type Trainer, type TrainerSample } from './trainer';
 
 const TICK_MS = 250;
+const CADENCE = 90;
+/** how long power takes to follow a new wattage */
+const LAG_SEC = 1.5;
 
-/**
- * Simulated smart trainer for developing without hardware.
- * - Free ride: emits `riderPower` (set by keyboard/slider).
- * - ERG: tracks the target with a little noise.
- * - Fatigue: cadence sags until the rider "cracks".
- * - timeWarp: sample timestamps advance faster than wall-clock so long challenges finish quickly.
- */
+/** A trainer for riding without one: its rider turns the pedals at 90 rpm and holds the watts asked for, in ERG the target. */
 export class MockTrainer implements Trainer {
   readonly name = 'Simulator';
   readonly kind = 'mock' as const;
   readonly capabilities = { erg: true, simulation: true };
 
-  riderPower = 0;
-  riderCadence = 90;
-  fatigued = false;
-  timeWarp = 1;
-
   private ergTarget: number | null = null;
-  /** simulated grade in free ride (virtual gears change it) */
-  gradePct = 0;
   private samples = new Emitter<TrainerSample>();
-  private disconnects = new Emitter<void>();
-  private timer: ReturnType<typeof setInterval> | null = null;
-  private simT = Date.now();
-  private fatigueLevel = 0;
-  private smoothedPower = 0;
+  private timer: ReturnType<typeof setInterval> | undefined;
+  private t = 0;
+  private power = 0;
+
+  /** `riderWatts` is asked at every reading; at 0 the rider doesn't pedal, in ERG either */
+  constructor(private riderWatts: () => number) {}
 
   async connect() {
-    this.simT = Date.now();
+    this.t = Date.now();
+    clearInterval(this.timer);
     this.timer = setInterval(() => this.tick(), TICK_MS);
   }
 
   async disconnect() {
-    if (this.timer) clearInterval(this.timer);
-    this.timer = null;
-  }
-
-  /** Simulate an unexpected Bluetooth drop. */
-  simulateDrop() {
-    void this.disconnect();
-    this.disconnects.emit();
+    clearInterval(this.timer);
   }
 
   onSample(cb: (s: TrainerSample) => void) {
     return this.samples.on(cb);
   }
 
-  onDisconnect(cb: () => void) {
-    return this.disconnects.on(cb);
-  }
-
-  get currentErgTarget() {
-    return this.ergTarget;
+  /** It never drops out. */
+  onDisconnect() {
+    return () => {};
   }
 
   async setErgPower(watts: number) {
     this.ergTarget = Math.round(watts);
   }
 
-  async setFreeRide(gradePct = 0) {
+  async setFreeRide() {
     this.ergTarget = null;
-    this.gradePct = gradePct;
   }
 
   private tick() {
-    // Under time warp, emit several sub-samples so no sample gap exceeds ~1 s of sim time
-    // (consumers treat big gaps as dropouts).
-    const simMs = TICK_MS * this.timeWarp;
-    const n = Math.max(1, Math.ceil(simMs / 1000));
-    for (let i = 0; i < n; i++) this.step(simMs / n);
-  }
-
-  private step(simMs: number) {
-    this.simT += simMs;
-    const dtS = simMs / 1000;
-
-    this.fatigueLevel = this.fatigued
-      ? Math.min(1, this.fatigueLevel + dtS / 20)
-      : Math.max(0, this.fatigueLevel - dtS / 10);
-
-    const pedaling = this.ergTarget != null ? this.riderPower > 0 || this.riderCadence > 0 : this.riderPower > 0;
-    let cadence = pedaling ? this.riderCadence * (1 - 0.6 * this.fatigueLevel) : 0;
-    // In free ride a steeper (virtual) grade means more watts for the same effort.
-    let target = this.ergTarget ?? Math.round(this.riderPower * Math.max(0.4, 1 + 0.07 * this.gradePct));
-    if (this.ergTarget != null && cadence < 30) target = 0; // can't turn the pedals
-    if (!pedaling) target = 0;
-
-    // First-order lag so power doesn't jump instantly.
-    this.smoothedPower += (target - this.smoothedPower) * Math.min(1, dtS / 1.5);
-    const noise = target > 0 ? (Math.random() - 0.5) * 0.04 * target : 0;
-    const power = Math.max(0, Math.round(this.smoothedPower + noise));
-    cadence = cadence > 0 ? Math.max(0, Math.round(cadence + (Math.random() - 0.5) * 3)) : 0;
-    const speedKph = power > 0 ? Math.cbrt(power / 0.25) * 3.6 : 0;
-
-    this.samples.emit({ t: this.simT, power, cadence, speedKph: Math.round(speedKph * 10) / 10 });
+    this.t += TICK_MS;
+    const rider = this.riderWatts();
+    const pedaling = rider > 0;
+    const target = pedaling ? this.ergTarget ?? rider : 0;
+    this.power += (target - this.power) * (TICK_MS / 1000 / LAG_SEC);
+    const noise = (Math.random() - 0.5) * 0.04 * target;
+    const power = Math.max(0, Math.round(this.power + noise));
+    const speedKph = Math.cbrt(power / 0.25) * 3.6;
+    this.samples.emit({ t: this.t, power, cadence: pedaling ? CADENCE : 0, speedKph: Math.round(speedKph * 10) / 10 });
   }
 }

@@ -1,12 +1,12 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { isWebBluetoothAvailable } from '../ble/ftms';
-import { MockTrainer } from '../ble/mockTrainer';
 import { MockController, type ControllerAction } from '../ble/controller';
 import { clickSides, leftLocked } from '../ble/clickButtons';
 import { ZwiftClickController } from '../ble/zwiftClick';
 import { challengeById } from '../game/challenges';
 import { AUTO_RECONNECT_FLAG, isChromeWithFlagOption } from '../ble/remembered';
 import { isIOS } from '../device';
+import { SIM_MAX_W } from '../settings';
 import { useGame } from '../store/gameStore';
 import { ClickHint, useClickSides } from './ClickHint';
 
@@ -154,7 +154,7 @@ function TrainerSlot() {
             <div>
               <strong>{trainer.name}</strong>
               <div className="muted small">
-                {trainer.kind === 'mock' ? 'Simulator' : trainer.kind === 'ftms' ? 'Smart trainer (FTMS)' : 'Power only (read-only)'}
+                {trainer.kind === 'mock' ? '90 rpm' : trainer.kind === 'ftms' ? 'Smart trainer (FTMS)' : 'Power only (read-only)'}
                 {trainer.capabilities.erg ? ' · ERG ready' : ' · no ERG'}
               </div>
             </div>
@@ -162,6 +162,7 @@ function TrainerSlot() {
               Disconnect
             </button>
           </div>
+          {trainer.kind === 'mock' && <SimWatts />}
         </>
       ) : conn === 'lost' ? (
         <>
@@ -195,63 +196,17 @@ function TrainerSlot() {
   );
 }
 
-/** Dev controls when using the MockTrainer. Arrow keys ±10 W (Shift ±50). */
-export function SimControls() {
-  const trainer = useGame((s) => s.trainer);
-  const [, force] = useState(0);
-  const mock = trainer instanceof MockTrainer ? trainer : null;
-
-  useEffect(() => {
-    if (!mock) return;
-    const onKey = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement)?.tagName === 'INPUT') return;
-      const step = e.shiftKey ? 50 : 10;
-      if (e.key === 'ArrowUp') mock.riderPower = Math.min(1500, mock.riderPower + step);
-      else if (e.key === 'ArrowDown') mock.riderPower = Math.max(0, mock.riderPower - step);
-      else return;
-      e.preventDefault();
-      force((n) => n + 1);
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [mock]);
-
-  if (!mock) return null;
-  const upd = (fn: () => void) => {
-    fn();
-    force((n) => n + 1);
-  };
+/** The simulator's one control: how hard its rider pushes. In ERG and in a workout's steps, the target counts instead. */
+function SimWatts() {
+  const { profile, updateProfile } = useGame();
+  const { simWatts } = profile.settings;
   return (
-    <div className="card sim">
-      <div className="sim-title">🧪 Simulator</div>
-      <label>
-        Rider power <strong>{mock.riderPower} W</strong>
-        <input type="range" min={0} max={1000} step={5} value={mock.riderPower} onChange={(e) => upd(() => (mock.riderPower = +e.target.value))} />
-      </label>
-      <label>
-        Cadence <strong>{mock.riderCadence} rpm</strong>
-        <input type="range" min={0} max={140} value={mock.riderCadence} onChange={(e) => upd(() => (mock.riderCadence = +e.target.value))} />
-      </label>
-      <div className="sim-row">
-        <label className="inline">
-          <input type="checkbox" checked={mock.fatigued} onChange={(e) => upd(() => (mock.fatigued = e.target.checked))} /> Fatigue
-        </label>
-        <label className="inline">
-          Time warp
-          <select value={mock.timeWarp} onChange={(e) => upd(() => (mock.timeWarp = +e.target.value))}>
-            {[1, 5, 20, 60].map((w) => (
-              <option key={w} value={w}>
-                {w}×
-              </option>
-            ))}
-          </select>
-        </label>
-        <button className="btn small ghost" onClick={() => mock.simulateDrop()}>
-          Drop BLE
-        </button>
-      </div>
-      <div className="muted small">ERG target: {mock.currentErgTarget ?? 'free ride'} · ↑/↓ keys ±10 W (Shift ±50)</div>
-    </div>
+    <label className="sim-watts">
+      <span>
+        Power <strong>{simWatts} W</strong>
+      </span>
+      <input type="range" min={0} max={SIM_MAX_W} step={10} value={simWatts} onChange={(e) => updateProfile({ settings: { ...profile.settings, simWatts: +e.target.value } })} />
+    </label>
   );
 }
 

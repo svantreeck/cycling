@@ -6,7 +6,7 @@ import { useGame } from '../store/gameStore';
 import { useLook } from '../store/useLook';
 import { Avatar } from './Avatar';
 import { ComingUp } from './ComingUp';
-import { MockControllerPad, SimControls } from './ConnectPanel';
+import { MockControllerPad } from './ConnectPanel';
 import type { Mood } from './FlatAvatar';
 import { StatsPanel } from './StatsPanel';
 import { TodayCard } from './TodayCard';
@@ -76,7 +76,6 @@ export function Home() {
           <WeekCard />
         </div>
       </div>
-      <SimControls />
       <MockControllerPad />
     </div>
   );

@@ -35,7 +35,12 @@ export interface Settings {
   fps: boolean;
   /** the garage shows only what the rider has earned */
   hideLocked: boolean;
+  /** what the simulator's rider pushes when nothing sets a target */
+  simWatts: number;
 }
+
+/** the most the simulator's rider can push */
+export const SIM_MAX_W = 1000;
 
 /** Climb feel choices offered in Settings, as fractions of the real gradient. */
 export const CLIMB_FEEL_STEPS = [0.25, 0.5, 0.75, 1] as const;
@@ -51,6 +56,7 @@ export const DEFAULT_SETTINGS: Settings = {
   ghost: true,
   fps: false,
   hideLocked: false,
+  simWatts: 150,
 };
 
 /** The picture the rider picked, or what suits the device: an iPad keeps up at full size, however warm it gets, and on a phone's small screen it's hard to tell. */
@@ -61,6 +67,7 @@ export function cleanSettings(saved: Partial<Settings> | undefined): Settings {
   const d = DEFAULT_SETTINGS;
   const s = { ...d, ...saved };
   const feel = Number(s.climbFeel);
+  const watts = Number(s.simWatts);
   return {
     ...s,
     climbFeel: Number.isFinite(feel) && feel >= 0 && feel <= 1 ? feel : d.climbFeel,
@@ -71,5 +78,6 @@ export function cleanSettings(saved: Partial<Settings> | undefined): Settings {
     ghost: typeof s.ghost === 'boolean' ? s.ghost : d.ghost,
     fps: s.fps === true,
     hideLocked: s.hideLocked === true,
+    simWatts: Number.isFinite(watts) && watts >= 0 && watts <= SIM_MAX_W ? watts : d.simWatts,
   };
 }

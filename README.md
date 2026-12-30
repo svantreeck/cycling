@@ -84,8 +84,9 @@ Cadence Quest needs **Web Bluetooth**:
 5. Next time, the app remembers your devices, and the Today card on Home offers one-tap **Reconnect** buttons. Chrome can also reconnect them
    automatically if you enable `chrome://flags/#enable-web-bluetooth-new-permissions-backend`.
 
-There's also a built-in **simulator** (trainer, controller and heart rate) if you want to look around without a bike. Its
-buttons show in browsers without Bluetooth; elsewhere, open the app once with `?dev` to show them (`?dev=0` hides them again).
+There's also a built-in **simulator** (trainer, controller and heart rate) if you want to look around without a bike. Set
+its watts under **Devices → Trainer**. Its buttons show in browsers without Bluetooth; elsewhere, open the app once with
+`?dev` to show them (`?dev=0` hides them again).
 
 ## Your data
 
