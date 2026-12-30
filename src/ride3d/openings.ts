@@ -15,19 +15,19 @@ export function posy(k: Kit, x: number, y: number, z: number, wide: number, bloo
 const IRON = '#2b2e36';
 
 /** a SLAB without its back, which the wall hides */
-const RELIEF = (() => {
+export const RELIEF = (() => {
   const g = new THREE.BoxGeometry(1, 1, 1);
   g.clearGroups();
   g.setIndex([...g.index!.array].slice(0, 30));
   return g;
 })();
 /** a flat piece, and a half circle that stands on it */
-const FLAT = new THREE.PlaneGeometry(1, 1);
+export const FLAT = new THREE.PlaneGeometry(1, 1);
 const ARCH = new THREE.CircleGeometry(0.5, 10, 0, Math.PI);
 const BAR = cyl(4);
 
 /** glass, with the sky in one corner of it */
-const glint = (c: Col): Paint => (x, y) => (y > x ? shade(c, 1.22) : c);
+export const glint = (c: Col): Paint => (x, y) => (y > x ? shade(c, 1.22) : c);
 
 /** `draw` in a frame of its own, in both kits (or the one, if they're the same) */
 export function onWall(k: Kit, g: Kit, x: number, y: number, z: number, ry: number, draw: () => void) {
