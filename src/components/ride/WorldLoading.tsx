@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { useGame } from '../../store/gameStore';
 import { useLoading, type Loading } from './loading';
 import { LoadingBar, LoadingNote } from './LoadingBar';
+import './ride.css';
 
 /**
  * What the 3D view says while it builds the world. Before a ride Home shows it, where Start was. During one, when the world is

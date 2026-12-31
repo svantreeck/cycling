@@ -24,7 +24,7 @@ export function Strip() {
   });
   return (
     <div className="strip black">
-      <Fit className="ridden">{ridden}</Fit>
+      <Fit>{ridden}</Fit>
       {grade != null && (
         <span className="slope" style={{ background: gradeColor(grade), color: Math.abs(grade) >= DARK ? 'var(--white)' : 'var(--block)' }} aria-label={`${Math.abs(grade)}% ${grade > 0 ? 'up' : 'down'}`}>
           <Icon name={grade > 0 ? 'up' : 'down'} />

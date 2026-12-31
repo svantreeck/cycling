@@ -16,61 +16,61 @@
  * ---- the picture, on every screen with the rider's wheels, which are 74.5% down it, where the blocks below begin. It
  * reaches the top and both sides from there
  */
-.start-picture { --right-by: -50%; position: absolute; grid-area: 1 / 1 / 4 / -1; left: 50%; bottom: 0; z-index: 0; height: max(calc(820 * var(--u)), calc(100vw / 1.8), calc(100% / 0.745)); aspect-ratio: 1.8; transform: translate(var(--right-by), 25.5%); background: #2c313b; }
-.layer, .shade { position: absolute; inset: 0; opacity: 0; transition: opacity 260ms; }
-.layer[data-on], .shade[data-on] { opacity: 1; }
-.layer img { display: block; width: 100%; height: 100%; }
-.start-you { position: absolute; left: 60%; top: 29%; width: 19%; height: 48%; }
+.home .start-picture { --right-by: -50%; position: absolute; grid-area: 1 / 1 / 4 / -1; left: 50%; bottom: 0; z-index: 0; height: max(calc(820 * var(--u)), calc(100vw / 1.8), calc(100% / 0.745)); aspect-ratio: 1.8; transform: translate(var(--right-by), 25.5%); background: #2c313b; }
+.home .layer, .home .shade { position: absolute; inset: 0; opacity: 0; transition: opacity 260ms; }
+.home .layer[data-on], .home .shade[data-on] { opacity: 1; }
+.home .layer img { display: block; width: 100%; height: 100%; }
+.home .start-you { position: absolute; left: 60%; top: 29%; width: 19%; height: 48%; }
 
 /* ---- where to start */
-.home-side { grid-area: 2 / 1; place-self: start; }
-.starts { position: relative; width: calc(330 * var(--u) + var(--left)); padding: calc(10 * var(--u)) 0 calc(14 * var(--u)); }
-.starts-map { position: relative; width: calc(256 * var(--u)); height: calc(238 * var(--u)); margin-left: calc(var(--left) - 12 * var(--u)); cursor: pointer; }
-.starts-map svg { display: block; width: 100%; height: 100%; }
-.starts-map button { position: absolute; display: grid; place-items: center; width: calc(44 * var(--u)); height: calc(44 * var(--u)); transform: translate(-50%, -50%); }
-.starts-map i { width: calc(20 * var(--u)); height: calc(20 * var(--u)); border: calc(4 * var(--u)) solid var(--block); border-radius: 50%; background: var(--white); }
-.starts-map [aria-pressed='true'] i { width: calc(26 * var(--u)); height: calc(26 * var(--u)); background: var(--yellow); }
-.starts-keys { position: absolute; right: calc(16 * var(--u)); top: calc(54 * var(--u)); display: grid; gap: calc(26 * var(--u)); }
-.starts-keys button { display: grid; place-items: center; min-width: var(--tap); min-height: var(--tap); }
-.starts-name { padding: calc(2 * var(--u)) calc(26 * var(--u)) 0 var(--left); }
-.starts-name > div { display: flex; align-items: baseline; justify-content: space-between; }
-.starts-name h2 { margin: 0; font-size: calc(29 * var(--u)); line-height: calc(32 * var(--u)); font-weight: 800; letter-spacing: -0.035em; white-space: nowrap; }
-.starts-name p, .starts-name > div > span { margin: 0; font-size: max(13px, calc(19 * var(--u))); line-height: 1.37; }
-.starts-name > div > span { color: var(--soft); }
+.home .home-side { grid-area: 2 / 1; place-self: start; }
+.home .starts { position: relative; width: calc(330 * var(--u) + var(--left)); padding: calc(10 * var(--u)) 0 calc(14 * var(--u)); }
+.home .starts-map { position: relative; width: calc(256 * var(--u)); height: calc(238 * var(--u)); margin-left: calc(var(--left) - 12 * var(--u)); cursor: pointer; }
+.home .starts-map svg { display: block; width: 100%; height: 100%; }
+.home .starts-map button { position: absolute; display: grid; place-items: center; width: calc(44 * var(--u)); height: calc(44 * var(--u)); transform: translate(-50%, -50%); }
+.home .starts-map i { width: calc(20 * var(--u)); height: calc(20 * var(--u)); border: calc(4 * var(--u)) solid var(--block); border-radius: 50%; background: var(--white); }
+.home .starts-map [aria-pressed='true'] i { width: calc(26 * var(--u)); height: calc(26 * var(--u)); background: var(--yellow); }
+.home .starts-keys { position: absolute; right: calc(16 * var(--u)); top: calc(54 * var(--u)); display: grid; gap: calc(26 * var(--u)); }
+.home .starts-keys button { display: grid; place-items: center; min-width: var(--tap); min-height: var(--tap); }
+.home .starts-name { padding: calc(2 * var(--u)) calc(26 * var(--u)) 0 var(--left); }
+.home .starts-name > div { display: flex; align-items: baseline; justify-content: space-between; }
+.home .starts-name h2 { margin: 0; font-size: calc(29 * var(--u)); line-height: calc(32 * var(--u)); font-weight: 800; letter-spacing: -0.035em; white-space: nowrap; }
+.home .starts-name p, .home .starts-name > div > span { margin: 0; font-size: max(13px, calc(19 * var(--u))); line-height: 1.37; }
+.home .starts-name > div > span { color: var(--soft); }
 
 /* ---- which kind of ride, and what the coach has noticed: that stands on the big block too, and grows upward */
-.home-kinds { grid-area: 3 / 1; justify-self: start; }
-.kinds { height: max(calc(60 * var(--u)), var(--tap)); font-size: calc(25 * var(--u)); }
-.remark { position: absolute; left: 100%; bottom: 0; width: calc(460 * var(--u)); padding: calc(14 * var(--u)) calc(26 * var(--u)) calc(16 * var(--u)); font-size: max(14px, calc(19 * var(--u))); line-height: 1.37; }
-.remark p { margin: 0; }
-.remark.brief { display: flex; align-items: center; justify-content: space-between; gap: calc(16 * var(--u)); width: max-content; max-width: calc(460 * var(--u)); min-height: 100%; padding-block: calc(8 * var(--u)); background: var(--tray); }
-.remark .icon { flex: none; width: calc(15 * var(--u)); height: calc(15 * var(--u)); }
+.home .home-kinds { grid-area: 3 / 1; justify-self: start; }
+.home .kinds { height: max(calc(60 * var(--u)), var(--tap)); font-size: calc(25 * var(--u)); }
+.home .remark { position: absolute; left: 100%; bottom: 0; width: calc(460 * var(--u)); padding: calc(14 * var(--u)) calc(26 * var(--u)) calc(16 * var(--u)); font-size: max(14px, calc(19 * var(--u))); line-height: 1.37; }
+.home .remark p { margin: 0; }
+.home .remark.brief { display: flex; align-items: center; justify-content: space-between; gap: calc(16 * var(--u)); width: max-content; max-width: calc(460 * var(--u)); min-height: 100%; padding-block: calc(8 * var(--u)); background: var(--tray); }
+.home .remark .icon { flex: none; width: calc(15 * var(--u)); height: calc(15 * var(--u)); }
 /* news is taller: clear of the map */
-.remark.white { left: calc(330 * var(--u) + var(--left)); width: calc(430 * var(--u)); }
+.home .remark.white { left: calc(330 * var(--u) + var(--left)); width: calc(430 * var(--u)); }
 
 /* ---- easier or harder */
 .home > .home-ladder { position: absolute; right: 0; top: calc(150 * var(--u) + var(--top)); padding-right: env(safe-area-inset-right); background: var(--block); }
 
 /* ---- the big block, and beside it Start, or the loading */
 .home > .offer { grid-area: 4 / 1; }
-.home-go { grid-area: 4 / 2; }
+.home .home-go { grid-area: 4 / 2; }
 .home .cancel { position: absolute; right: 0; bottom: 100%; --bg: var(--block); }
 .home .loading-note { position: absolute; right: 100%; bottom: 100%; width: calc(100vw - 380 * var(--u) - env(safe-area-inset-right)); padding-left: var(--left); }
 
 /* ---- the week */
-.week { grid-area: 5 / 1 / 6 / -1; display: grid; grid-template-columns: calc(174 * var(--u) + var(--left)) 1fr; min-height: calc(104 * var(--u) + var(--bottom)); padding: 0 env(safe-area-inset-right) var(--bottom) 0; border-top: calc(2 * var(--u)) solid var(--rule); font-size: max(12px, calc(17 * var(--u))); line-height: 1.24; }
-.week-goal { display: block; padding: calc(12 * var(--u)) calc(26 * var(--u)) 0 var(--left); }
-.week-goal b { display: block; font-size: calc(30 * var(--u)); line-height: calc(32 * var(--u)); font-weight: 800; letter-spacing: -0.034em; white-space: nowrap; }
-.week-goal .gauge { --fill: var(--white); margin: calc(7 * var(--u)) 0 calc(5 * var(--u)); }
-.week-goal small { font-size: inherit; font-weight: 700; }
-.week ol { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); margin: 0; padding: 0; list-style: none; }
-.week li { display: grid; align-content: start; padding: calc(10 * var(--u)) calc(6 * var(--u)) 0 calc(14 * var(--u)); }
-.week li b { display: flex; align-items: center; gap: calc(8 * var(--u)); font-size: max(13px, calc(20 * var(--u))); line-height: 1.3; font-weight: 800; }
-.week li .disc { --d: calc(22 * var(--u)); }
-.week li small { font-size: inherit; }
-.week-what { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
-.week li:not(.white) :is(.week-what, small) { color: #d5d8df; }
-.week li[data-rest]:not(.white) .week-what { color: #9aa0ad; }
+.home .week { grid-area: 5 / 1 / 6 / -1; display: grid; grid-template-columns: calc(174 * var(--u) + var(--left)) 1fr; min-height: calc(104 * var(--u) + var(--bottom)); padding: 0 env(safe-area-inset-right) var(--bottom) 0; border-top: calc(2 * var(--u)) solid var(--rule); font-size: max(12px, calc(17 * var(--u))); line-height: 1.24; }
+.home .week-goal { display: block; padding: calc(12 * var(--u)) calc(26 * var(--u)) 0 var(--left); }
+.home .week-goal b { display: block; font-size: calc(30 * var(--u)); line-height: calc(32 * var(--u)); font-weight: 800; letter-spacing: -0.034em; white-space: nowrap; }
+.home .week-goal .gauge { --fill: var(--white); margin: calc(7 * var(--u)) 0 calc(5 * var(--u)); }
+.home .week-goal small { font-size: inherit; font-weight: 700; }
+.home .week ol { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); margin: 0; padding: 0; list-style: none; }
+.home .week li { display: grid; align-content: start; padding: calc(10 * var(--u)) calc(6 * var(--u)) 0 calc(14 * var(--u)); }
+.home .week li b { display: flex; align-items: center; gap: calc(8 * var(--u)); font-size: max(13px, calc(20 * var(--u))); line-height: 1.3; font-weight: 800; }
+.home .week li .disc { --d: calc(22 * var(--u)); }
+.home .week li small { font-size: inherit; }
+.home .week-what { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.home .week li:not(.white) :is(.week-what, small) { color: #d5d8df; }
+.home .week li[data-rest]:not(.white) .week-what { color: #9aa0ad; }
 
 /*
  * ---- a ride is on its way: what's for picking one goes as the loading begins, and the rest with it done, when the 3D view
@@ -92,21 +92,21 @@
  */
 @media (orientation: landscape) and (max-height: 500px) {
   .home { --low: calc(176 * var(--u)); --peek: calc(38 * var(--u) + 0.5 * var(--bottom)); --kinds: max(calc(60 * var(--u)), var(--tap)); --side: calc(330 * var(--u) + var(--left)); --view: calc(100dvh - var(--low) - var(--peek)); grid-template-rows: var(--under-bar) calc(var(--view) - var(--under-bar) - var(--kinds)) auto var(--low) auto; }
-  .start-picture {
+  .home .start-picture {
     --right-by: 0%;
     --tall: max(calc((var(--view) - var(--under-bar) - 4 * var(--u)) / 0.58), calc((100vw - var(--side)) / 1.8));
     left: clamp(calc(100vw - 1.8 * var(--tall)), calc(100vw - env(safe-area-inset-right) - 130 * var(--u) - 1.377 * var(--tall)), var(--side));
     height: var(--tall);
   }
-  .home-side { grid-row: 2 / 4; align-self: stretch; }
-  .starts { display: flex; flex-direction: column; justify-content: space-between; height: 100%; }
-  .starts-map { flex: 0 1 calc(238 * var(--u)); width: auto; min-height: 0; aspect-ratio: 256 / 238; align-self: flex-start; }
-  .home-kinds { margin-left: var(--side); }
-  .remark, .remark.white { left: 0; bottom: 100%; }
-  .remark.white { width: calc(520 * var(--u)); }
+  .home .home-side { grid-row: 2 / 4; align-self: stretch; }
+  .home .starts { display: flex; flex-direction: column; justify-content: space-between; height: 100%; }
+  .home .starts-map { flex: 0 1 calc(238 * var(--u)); width: auto; min-height: 0; aspect-ratio: 256 / 238; align-self: flex-start; }
+  .home .home-kinds { margin-left: var(--side); }
+  .home .remark, .home .remark.white { left: 0; bottom: 100%; }
+  .home .remark.white { width: calc(520 * var(--u)); }
   .home > .home-ladder { top: calc(122 * var(--u) + var(--top)); }
-  .home-ladder .column button { height: calc(92 * var(--u)); }
-  .home-ladder .column-value { height: calc(92 * var(--u)); }
+  .home .home-ladder .column button { height: calc(92 * var(--u)); }
+  .home .home-ladder .column-value { height: calc(92 * var(--u)); }
   .home > .offer, .home :is(.go, .loading) { height: 100%; }
   /* the picture doesn't go on under the map, so that stays until the ride begins */
   .home[data-phase='held'] > .home-side { visibility: inherit; transform: none; }
@@ -116,47 +116,47 @@
 /* ---- upright: the picture on top, with nothing on it, and everything else in bands below */
 @media (orientation: portrait) {
   .home { grid-template: var(--under-bar) minmax(calc(290 * var(--u)), 1fr) repeat(6, auto) / minmax(0, 1fr) auto; }
-  .start-picture { --right-by: -54.5%; grid-area: 1 / 1 / 3 / -1; height: max(62vw, calc(100% / 0.745)); }
-  .home-side { grid-area: 3 / 1 / 4 / -1; place-self: stretch; }
-  .starts { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; width: auto; padding-block: calc(8 * var(--u)); }
-  .starts-keys { position: static; order: 1; gap: calc(12 * var(--u)); padding-right: calc(var(--right) - 8 * var(--u)); }
-  .starts-name { padding: 0 calc(16 * var(--u)); }
-  .starts-name > div { display: block; }
-  .starts-name h2 { font-size: calc(38 * var(--u)); line-height: calc(44 * var(--u)); }
-  .home-kinds { display: contents; }
-  .kinds, .remark { position: relative; z-index: 1; }
-  .kinds { grid-area: 4 / 1; height: max(calc(64 * var(--u)), var(--tap)); border-top: calc(2 * var(--u)) solid var(--rule); }
+  .home .start-picture { --right-by: -54.5%; grid-area: 1 / 1 / 3 / -1; height: max(62vw, calc(100% / 0.745)); }
+  .home .home-side { grid-area: 3 / 1 / 4 / -1; place-self: stretch; }
+  .home .starts { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; width: auto; padding-block: calc(8 * var(--u)); }
+  .home .starts-keys { position: static; order: 1; gap: calc(12 * var(--u)); padding-right: calc(var(--right) - 8 * var(--u)); }
+  .home .starts-name { padding: 0 calc(16 * var(--u)); }
+  .home .starts-name > div { display: block; }
+  .home .starts-name h2 { font-size: calc(38 * var(--u)); line-height: calc(44 * var(--u)); }
+  .home .home-kinds { display: contents; }
+  .home .kinds, .home .remark { position: relative; z-index: 1; }
+  .home .kinds { grid-area: 4 / 1; height: max(calc(64 * var(--u)), var(--tap)); border-top: calc(2 * var(--u)) solid var(--rule); }
   .home > .home-ladder { position: relative; grid-area: 4 / 2; top: 0; padding: 0; }
-  .home-ladder .column { flex-direction: row-reverse; width: auto; height: 100%; padding-right: calc(var(--right) - 14 * var(--u)); border-top: calc(2 * var(--u)) solid var(--rule); }
-  .home-ladder .column button { width: max(calc(72 * var(--u)), var(--tap)); height: 100%; }
-  .home-ladder .column button small { display: none; }
-  .home-ladder .column .disc { --d: calc(44 * var(--u)); }
-  .home-ladder .column-value { flex-direction: row; align-items: baseline; align-self: center; gap: calc(7 * var(--u)); height: auto; }
-  .home-ladder .column-value b { font-size: calc(38 * var(--u)); }
-  .remark, .remark.brief, .remark.white { grid-area: 5 / 1 / 6 / -1; left: 0; width: auto; max-width: none; min-height: var(--tap); padding-inline: var(--left) var(--right); }
+  .home .home-ladder .column { flex-direction: row-reverse; width: auto; height: 100%; padding-right: calc(var(--right) - 14 * var(--u)); border-top: calc(2 * var(--u)) solid var(--rule); }
+  .home .home-ladder .column button { width: max(calc(72 * var(--u)), var(--tap)); height: 100%; }
+  .home .home-ladder .column button small { display: none; }
+  .home .home-ladder .column .disc { --d: calc(44 * var(--u)); }
+  .home .home-ladder .column-value { flex-direction: row; align-items: baseline; align-self: center; gap: calc(7 * var(--u)); height: auto; }
+  .home .home-ladder .column-value b { font-size: calc(38 * var(--u)); }
+  .home .remark, .home .remark.brief, .home .remark.white { grid-area: 5 / 1 / 6 / -1; left: 0; width: auto; max-width: none; min-height: var(--tap); padding-inline: var(--left) var(--right); }
   .home > .offer { grid-area: 6 / 1 / 7 / -1; }
   /* always in reach, however long the page is */
-  .home-go { grid-area: 7 / 1 / 8 / -1; position: sticky !important; bottom: 0; }
+  .home .home-go { grid-area: 7 / 1 / 8 / -1; position: sticky !important; bottom: 0; }
   .home .loading { height: calc(148 * var(--u)); }
   .home .loading-words { padding-left: var(--left); }
   .home .cancel { bottom: 0; height: 100%; padding-inline: calc(40 * var(--u)); }
   .home .loading-note { right: 0; width: 100%; }
-  .week { grid-area: 8 / 1 / 9 / -1; }
+  .home .week { grid-area: 8 / 1 / 9 / -1; }
   /* narrow days: only what, on as many lines as it takes */
-  .week li small { display: none; }
-  .week li { padding: calc(10 * var(--u)) calc(2 * var(--u)) 0 calc(12 * var(--u)); }
-  .week-what { -webkit-line-clamp: 3; font-stretch: 75%; letter-spacing: -0.01em; }
+  .home .week li small { display: none; }
+  .home .week li { padding: calc(10 * var(--u)) calc(2 * var(--u)) 0 calc(12 * var(--u)); }
+  .home .week-what { -webkit-line-clamp: 3; font-stretch: 75%; letter-spacing: -0.01em; }
 
   .home[data-phase='leaving'] > :not(.start-picture), .home[data-phase='leaving'] > .home-kinds > * { transform: translateY(100dvh); transition: transform var(--off); }
 }
 @media (orientation: portrait) and (max-width: 500px) {
   /* the bar covers all of what's above the view */
-  .start-picture { grid-row: 2 / 3; height: calc(100% / 0.72); }
-  .week { display: block; }
-  .week-goal { display: grid; grid-template-columns: auto 1fr; align-items: baseline; column-gap: calc(10 * var(--u)); width: 100%; padding-right: var(--right); }
-  .week-goal .gauge { grid-area: 2 / 1 / 3 / -1; }
-  .week ol { padding: 0 calc(8 * var(--u)); }
-  .week li { min-height: calc(100 * var(--u)); padding-inline: calc(7 * var(--u)) 0; }
-  .week-what { font-size: 11.5px; letter-spacing: -0.02em; }
-  .week li b { gap: calc(4 * var(--u)); }
+  .home .start-picture { grid-row: 2 / 3; height: calc(100% / 0.72); }
+  .home .week { display: block; }
+  .home .week-goal { display: grid; grid-template-columns: auto 1fr; align-items: baseline; column-gap: calc(10 * var(--u)); width: 100%; padding-right: var(--right); }
+  .home .week-goal .gauge { grid-area: 2 / 1 / 3 / -1; }
+  .home .week ol { padding: 0 calc(8 * var(--u)); }
+  .home .week li { min-height: calc(100 * var(--u)); padding-inline: calc(7 * var(--u)) 0; }
+  .home .week-what { font-size: 11.5px; letter-spacing: -0.02em; }
+  .home .week li b { gap: calc(4 * var(--u)); }
 }

@@ -13,66 +13,66 @@
 }
 
 /* as tall as they need to be, and longer than that they scroll */
-.sum-left, .sum-right, [data-plain] .came, [data-plain] .sum-coach { grid-row: 2; align-self: start; max-height: 100%; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
-.sum-left { grid-column: 1; animation: from-left var(--off); }
-.sum-right { --pad-l: 0px; --pad-r: var(--right); grid-column: 3; max-height: calc(100% - 44 * var(--u)); margin-top: calc(44 * var(--u)); animation: from-right var(--off); }
-.sum-right > * { background: var(--block); }
+.summary .sum-left, .summary .sum-right, .summary[data-plain] .came, .summary[data-plain] .sum-coach { grid-row: 2; align-self: start; max-height: 100%; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+.summary .sum-left { grid-column: 1; animation: from-left var(--off); }
+.summary .sum-right { --pad-l: 0px; --pad-r: var(--right); grid-column: 3; max-height: calc(100% - 44 * var(--u)); margin-top: calc(44 * var(--u)); animation: from-right var(--off); }
+.summary .sum-right > * { background: var(--block); }
 /* there's more than fits: it fades out at the bottom. At the end it's over what the last part keeps free */
-:is(.came, .sum-coach, .sum-right)::after { --fade: calc(26 * var(--u)); content: ''; position: sticky; bottom: 0; display: block; height: var(--fade); margin-bottom: calc(-1 * var(--fade)); background: linear-gradient(transparent, var(--bg, var(--block))); pointer-events: none; }
-.sum-right::after { margin: calc(-1 * var(--fade)) 0 0; }
-.sum-band { grid-area: 3 / 1 / 4 / 3; display: grid; align-content: center; padding: calc(8 * var(--u)) calc(10 * var(--u)) calc(6 * var(--u)) var(--left); animation: from-below var(--off); }
-.sum-go { grid-area: 3 / 3; animation: from-below var(--off); }
+.summary :is(.came, .sum-coach, .sum-right)::after { --fade: calc(26 * var(--u)); content: ''; position: sticky; bottom: 0; display: block; height: var(--fade); margin-bottom: calc(-1 * var(--fade)); background: linear-gradient(transparent, var(--bg, var(--block))); pointer-events: none; }
+.summary .sum-right::after { margin: calc(-1 * var(--fade)) 0 0; }
+.summary .sum-band { grid-area: 3 / 1 / 4 / 3; display: grid; align-content: center; padding: calc(8 * var(--u)) calc(10 * var(--u)) calc(6 * var(--u)) var(--left); animation: from-below var(--off); }
+.summary .sum-go { grid-area: 3 / 3; animation: from-below var(--off); }
 
-.came { padding: calc(16 * var(--u)) calc(24 * var(--u)) calc(26 * var(--u)) var(--left); font-size: max(14px, calc(19 * var(--u))); line-height: 1.37; }
-.came :is(p, h1, h2, ul) { margin: 0; padding: 0; list-style: none; }
-.came :is(p, li) { text-wrap: pretty; }
-.came .came-of { display: flex; align-items: center; gap: calc(10 * var(--u)); font-size: calc(24 * var(--u)); line-height: calc(30 * var(--u)); font-weight: 800; letter-spacing: -0.02em; }
-.came-of .disc { --d: calc(28 * var(--u)); }
-.came h1 { font-size: calc(46 * var(--u)); line-height: calc(52 * var(--u)); font-weight: 800; letter-spacing: -0.04em; }
-.came h2 { font-size: calc(32 * var(--u)); line-height: calc(38 * var(--u)); font-weight: 800; letter-spacing: -0.03em; }
-.came .came-big { display: flex; align-items: baseline; gap: calc(10 * var(--u)); margin: calc(6 * var(--u)) 0 calc(10 * var(--u)); font-size: calc(36 * var(--u)); line-height: 1; font-weight: 800; letter-spacing: -0.03em; white-space: nowrap; }
-.came-big b { font-size: calc(96 * var(--u)); line-height: calc(86 * var(--u)); letter-spacing: -0.055em; }
-.came-big small { display: block; font-size: calc(20 * var(--u)); letter-spacing: 0; }
-.came .feel { margin-top: calc(16 * var(--u)); }
-.came .feel button { min-height: max(var(--tap), calc(60 * var(--u))); font-size: max(14px, calc(21 * var(--u))); }
-.came .feel > div { margin: calc(8 * var(--u)) 0; }
+.summary .came { padding: calc(16 * var(--u)) calc(24 * var(--u)) calc(26 * var(--u)) var(--left); font-size: max(14px, calc(19 * var(--u))); line-height: 1.37; }
+.summary .came :is(p, h1, h2, ul) { margin: 0; padding: 0; list-style: none; }
+.summary .came :is(p, li) { text-wrap: pretty; }
+.summary .came .came-of { display: flex; align-items: center; gap: calc(10 * var(--u)); font-size: calc(24 * var(--u)); line-height: calc(30 * var(--u)); font-weight: 800; letter-spacing: -0.02em; }
+.summary .came-of .disc { --d: calc(28 * var(--u)); }
+.summary .came h1 { font-size: calc(46 * var(--u)); line-height: calc(52 * var(--u)); font-weight: 800; letter-spacing: -0.04em; }
+.summary .came h2 { font-size: calc(32 * var(--u)); line-height: calc(38 * var(--u)); font-weight: 800; letter-spacing: -0.03em; }
+.summary .came .came-big { display: flex; align-items: baseline; gap: calc(10 * var(--u)); margin: calc(6 * var(--u)) 0 calc(10 * var(--u)); font-size: calc(36 * var(--u)); line-height: 1; font-weight: 800; letter-spacing: -0.03em; white-space: nowrap; }
+.summary .came-big b { font-size: calc(96 * var(--u)); line-height: calc(86 * var(--u)); letter-spacing: -0.055em; }
+.summary .came-big small { display: block; font-size: calc(20 * var(--u)); letter-spacing: 0; }
+.summary .came .feel { margin-top: calc(16 * var(--u)); }
+.summary .came .feel button { min-height: max(var(--tap), calc(60 * var(--u))); font-size: max(14px, calc(21 * var(--u))); }
+.summary .came .feel > div { margin: calc(8 * var(--u)) 0; }
 
-.sum-coach { padding: calc(14 * var(--u)) calc(24 * var(--u)) calc(26 * var(--u)) var(--left); font-size: max(14px, calc(19 * var(--u))); line-height: 1.37; }
-.came.black + .sum-coach { border-top: calc(2 * var(--u)) solid var(--rule); }
-.sum-coach :is(p, h2) { margin: 0; }
-.sum-coach h2 { font-size: calc(36 * var(--u)); line-height: calc(40 * var(--u)); font-weight: 800; letter-spacing: -0.035em; }
-.sum-coach > * + * { margin-top: calc(12 * var(--u)); padding-top: calc(12 * var(--u)); border-top: calc(2 * var(--u)) solid var(--rule); }
+.summary .sum-coach { padding: calc(14 * var(--u)) calc(24 * var(--u)) calc(26 * var(--u)) var(--left); font-size: max(14px, calc(19 * var(--u))); line-height: 1.37; }
+.summary .came.black + .sum-coach { border-top: calc(2 * var(--u)) solid var(--rule); }
+.summary .sum-coach :is(p, h2) { margin: 0; }
+.summary .sum-coach h2 { font-size: calc(36 * var(--u)); line-height: calc(40 * var(--u)); font-weight: 800; letter-spacing: -0.035em; }
+.summary .sum-coach > * + * { margin-top: calc(12 * var(--u)); padding-top: calc(12 * var(--u)); border-top: calc(2 * var(--u)) solid var(--rule); }
 
-.sum-right .rode-zones { padding: calc(16 * var(--u)) var(--right) calc(12 * var(--u)) calc(28 * var(--u)); }
-.sum-right > * + * { border-top: calc(2 * var(--u)) solid var(--rule); }
-.sum-right .rode-file { padding: calc(12 * var(--u)) var(--right) calc(22 * var(--u)) calc(28 * var(--u)); }
+.summary .sum-right .rode-zones { padding: calc(16 * var(--u)) var(--right) calc(12 * var(--u)) calc(28 * var(--u)); }
+.summary .sum-right > * + * { border-top: calc(2 * var(--u)) solid var(--rule); }
+.summary .sum-right .rode-file { padding: calc(12 * var(--u)) var(--right) calc(22 * var(--u)) calc(28 * var(--u)); }
 
 /* ---- with no scene to look at, three sheets fill the page */
 .summary[data-plain] { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) var(--done); background: var(--page); }
-[data-plain] .sum-left { display: contents; }
-[data-plain] .came { grid-column: 1; }
-[data-plain] :is(.came, .sum-coach) { animation: from-below var(--off); }
+.summary[data-plain] .sum-left { display: contents; }
+.summary[data-plain] .came { grid-column: 1; }
+.summary[data-plain] :is(.came, .sum-coach) { animation: from-below var(--off); }
 /* what sticks to the end of something that scrolls stays clear of its padding */
-[data-plain] :is(.came, .sum-coach)::after { bottom: calc(-1 * var(--fade)); }
+.summary[data-plain] :is(.came, .sum-coach)::after { bottom: calc(-1 * var(--fade)); }
 .summary[data-plain] .sum-coach { grid-column: 2; padding-left: calc(28 * var(--u)); border: 0; }
 
 /* ---- upright: the scene on top, and everything else in bands below, with Done always in reach */
 @media (orientation: portrait) {
   .summary { display: flex; flex-direction: column; height: auto; min-height: 100dvh; padding-top: calc(var(--under-bar) + 32dvh); }
   .summary[data-plain] { padding-top: calc(var(--under-bar) + 44 * var(--u)); }
-  :is(.sum-left, .sum-right) { display: contents; }
+  .summary :is(.sum-left, .sum-right) { display: contents; }
   .summary :is(.came, .sum-band, .rode-times, .rode-zones, .sum-coach, .rode-file) { animation: from-below var(--off); }
-  [data-plain] :is(.came, .sum-coach) { align-self: stretch; max-height: none; overflow: visible; }
-  .came { order: 1; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: calc(40 * var(--u)); padding-right: var(--right); }
-  .sum-band { order: 2; padding: calc(22 * var(--u)) var(--right) calc(22 * var(--u)) var(--left); }
-  .sum-right .rode-times { --pad-l: calc(var(--left) - 28 * var(--u)); order: 3; }
+  .summary[data-plain] :is(.came, .sum-coach) { align-self: stretch; max-height: none; overflow: visible; }
+  .summary .came { order: 1; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: calc(40 * var(--u)); padding-right: var(--right); }
+  .summary .sum-band { order: 2; padding: calc(22 * var(--u)) var(--right) calc(22 * var(--u)) var(--left); }
+  .summary .sum-right .rode-times { --pad-l: calc(var(--left) - 28 * var(--u)); order: 3; }
   .summary .sum-coach { order: 5; padding-left: var(--left); padding-right: var(--right); border-top: calc(2 * var(--u)) solid var(--rule); }
-  .sum-right .rode-file { order: 6; flex: 1; padding-left: var(--left); }
-  :is(.came, .sum-coach, .sum-right)::after { display: none; }
-  .sum-right .rode-zones { order: 4; padding-left: var(--left); }
-  .sum-go { position: sticky; bottom: 0; order: 7; }
-  .sum-go .go { height: calc(132 * var(--u) + var(--bottom)); padding-bottom: var(--bottom); }
+  .summary .sum-right .rode-file { order: 6; flex: 1; padding-left: var(--left); }
+  .summary :is(.came, .sum-coach, .sum-right)::after { display: none; }
+  .summary .sum-right .rode-zones { order: 4; padding-left: var(--left); }
+  .summary .sum-go { position: sticky; bottom: 0; order: 7; }
+  .summary .sum-go .go { height: calc(132 * var(--u) + var(--bottom)); padding-bottom: var(--bottom); }
 }
 @media (orientation: portrait) and (max-width: 500px) {
-  .came { display: block; }
+  .summary .came { display: block; }
 }

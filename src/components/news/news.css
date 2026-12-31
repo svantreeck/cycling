@@ -14,90 +14,90 @@
   overflow: hidden;
   background: var(--page);
 }
-.news-room { position: relative; z-index: -1; grid-area: 1 / 1 / -1 / -1; }
-[data-bike] > .news-room { grid-row-end: 2; }
+.big-news .news-room { position: relative; z-index: -1; grid-area: 1 / 1 / -1 / -1; }
+.big-news[data-bike] > .news-room { grid-row-end: 2; }
 .big-news:not([data-bike]) > .news-what { grid-row-end: -1; }
 .big-news[data-bike] { --aside: calc(-30 * var(--u)); }
 /* sheets that reach down to the wheels: small enough to fit between them */
 .big-news[data-long] { --k: 0.8; --aside: calc(12 * var(--u)); }
 .big-news :is(p, h1, h2) { margin: 0; }
 
-.news-what { grid-area: 1 / 1; align-self: start; max-height: 100%; overflow-y: auto; scrollbar-width: none; animation: from-left var(--off); }
-.news-what > section { padding: calc(18 * var(--u)) calc(24 * var(--u)) calc(24 * var(--u)) var(--left); font-size: max(14px, calc(21 * var(--u))); line-height: 1.333; text-wrap: pretty; }
-.news-what > section:first-child { padding-top: calc(18 * var(--u) + var(--top)); }
-.news-title { font-size: calc(26 * var(--u)); line-height: calc(32 * var(--u)); font-weight: 800; letter-spacing: -0.02em; }
-.news-nr { display: block; margin: calc(6 * var(--u)) 0 calc(16 * var(--u)); font-size: calc(170 * var(--u)); line-height: calc(140 * var(--u)); font-weight: 800; letter-spacing: -0.053em; }
-.news-what h1 { margin: calc(2 * var(--u)) 0 calc(8 * var(--u)); font-size: calc(56 * var(--u)); line-height: calc(60 * var(--u)); font-weight: 800; letter-spacing: -0.04em; }
-.news-what h2 { font-size: calc(30 * var(--u)); line-height: calc(36 * var(--u)); font-weight: 800; letter-spacing: -0.03em; }
-.news-one { margin-top: calc(12 * var(--u)); }
+.big-news .news-what { grid-area: 1 / 1; align-self: start; max-height: 100%; overflow-y: auto; scrollbar-width: none; animation: from-left var(--off); }
+.big-news .news-what > section { padding: calc(18 * var(--u)) calc(24 * var(--u)) calc(24 * var(--u)) var(--left); font-size: max(14px, calc(21 * var(--u))); line-height: 1.333; text-wrap: pretty; }
+.big-news .news-what > section:first-child { padding-top: calc(18 * var(--u) + var(--top)); }
+.big-news .news-title { font-size: calc(26 * var(--u)); line-height: calc(32 * var(--u)); font-weight: 800; letter-spacing: -0.02em; }
+.big-news .news-nr { display: block; margin: calc(6 * var(--u)) 0 calc(16 * var(--u)); font-size: calc(170 * var(--u)); line-height: calc(140 * var(--u)); font-weight: 800; letter-spacing: -0.053em; }
+.big-news .news-what h1 { margin: calc(2 * var(--u)) 0 calc(8 * var(--u)); font-size: calc(56 * var(--u)); line-height: calc(60 * var(--u)); font-weight: 800; letter-spacing: -0.04em; }
+.big-news .news-what h2 { font-size: calc(30 * var(--u)); line-height: calc(36 * var(--u)); font-weight: 800; letter-spacing: -0.03em; }
+.big-news .news-one { margin-top: calc(12 * var(--u)); }
 
-.news-parts { grid-area: 1 / 3; align-self: start; display: flex; flex-direction: column; max-height: 100%; padding: calc(18 * var(--u) + var(--top)) var(--right) calc(22 * var(--u)) calc(28 * var(--u)); animation: from-right var(--off); }
-.news-parts h2 { font-size: calc(26 * var(--u)); line-height: calc(32 * var(--u)); font-weight: 800; letter-spacing: -0.02em; }
-.news-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: calc(10 * var(--u)); margin: calc(14 * var(--u)) 0; overflow-y: auto; scrollbar-width: none; }
-.news-cards .pick { width: auto; }
-.news-cards .part-picture { margin-inline: auto; }
+.big-news .news-parts { grid-area: 1 / 3; align-self: start; display: flex; flex-direction: column; max-height: 100%; padding: calc(18 * var(--u) + var(--top)) var(--right) calc(22 * var(--u)) calc(28 * var(--u)); animation: from-right var(--off); }
+.big-news .news-parts h2 { font-size: calc(26 * var(--u)); line-height: calc(32 * var(--u)); font-weight: 800; letter-spacing: -0.02em; }
+.big-news .news-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: calc(10 * var(--u)); margin: calc(14 * var(--u)) 0; overflow-y: auto; scrollbar-width: none; }
+.big-news .news-cards .pick { width: auto; }
+.big-news .news-cards .part-picture { margin-inline: auto; }
 /* three rows just fit */
-.news-parts[data-rows='3'] .pick { height: calc(138 * var(--u)); }
-.news-parts[data-rows='3'] .part-picture { width: calc(127 * var(--u)); height: calc(88 * var(--u)); }
-.news-parts > .press { flex: none; }
+.big-news .news-parts[data-rows='3'] .pick { height: calc(138 * var(--u)); }
+.big-news .news-parts[data-rows='3'] .part-picture { width: calc(127 * var(--u)); height: calc(88 * var(--u)); }
+.big-news .news-parts > .press { flex: none; }
 /* it's on: that's no button any more */
-.news-parts > .press:disabled { --bg: var(--block); --ink: var(--white); }
-.news-parts .disc { --d: calc(28 * var(--u)); }
+.big-news .news-parts > .press:disabled { --bg: var(--block); --ink: var(--white); }
+.big-news .news-parts .disc { --d: calc(28 * var(--u)); }
 
-.news-bike { grid-area: 2 / 1 / 3 / 3; display: flex; align-items: center; gap: calc(34 * var(--u)); min-width: 0; padding: 0 calc(26 * var(--u)) var(--bottom) var(--left); font-size: max(14px, calc(21 * var(--u))); line-height: 1.333; animation: from-below var(--off); }
-.news-bike > div { min-width: 0; }
-.news-bike h2 { font-size: calc(36 * var(--u)); line-height: calc(44 * var(--u)); font-weight: 800; letter-spacing: -0.035em; }
-.news-bike .news-many { font-size: calc(27 * var(--u)); line-height: calc(33 * var(--u)); letter-spacing: -0.03em; }
-.news-gain { flex: none; display: flex; align-items: baseline; gap: calc(12 * var(--u)); font-size: calc(32 * var(--u)); line-height: 1; font-weight: 800; letter-spacing: -0.03em; }
-.news-gain b { font-size: calc(96 * var(--u)); letter-spacing: -0.055em; }
-.news-gain small { display: block; margin-top: calc(6 * var(--u)); font-size: max(13px, calc(19 * var(--u))); letter-spacing: 0; }
+.big-news .news-bike { grid-area: 2 / 1 / 3 / 3; display: flex; align-items: center; gap: calc(34 * var(--u)); min-width: 0; padding: 0 calc(26 * var(--u)) var(--bottom) var(--left); font-size: max(14px, calc(21 * var(--u))); line-height: 1.333; animation: from-below var(--off); }
+.big-news .news-bike > div { min-width: 0; }
+.big-news .news-bike h2 { font-size: calc(36 * var(--u)); line-height: calc(44 * var(--u)); font-weight: 800; letter-spacing: -0.035em; }
+.big-news .news-bike .news-many { font-size: calc(27 * var(--u)); line-height: calc(33 * var(--u)); letter-spacing: -0.03em; }
+.big-news .news-gain { flex: none; display: flex; align-items: baseline; gap: calc(12 * var(--u)); font-size: calc(32 * var(--u)); line-height: 1; font-weight: 800; letter-spacing: -0.03em; }
+.big-news .news-gain b { font-size: calc(96 * var(--u)); letter-spacing: -0.055em; }
+.big-news .news-gain small { display: block; margin-top: calc(6 * var(--u)); font-size: max(13px, calc(19 * var(--u))); letter-spacing: 0; }
 
-.news-go { grid-area: 2 / 3; animation: from-below var(--off); }
-.news-go .go { height: var(--low); padding-bottom: var(--bottom); }
+.big-news .news-go { grid-area: 2 / 3; animation: from-below var(--off); }
+.big-news .news-go .go { height: var(--low); padding-bottom: var(--bottom); }
 
 /* ---- upright: what it is on top, the rider under it, and everything else in bands, with the button always in reach */
 @media (orientation: portrait) {
   .big-news.big-news { --low: calc(132 * var(--u) + var(--bottom)); --aside: 0px; --k: 0.68; --below: 0px; display: flex; flex-direction: column; overflow-y: auto; }
   .big-news > * { flex: none; }
-  .news-what { order: 1; align-self: stretch; max-height: none; }
-  .news-what > section { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: end; gap: calc(34 * var(--u)); padding: calc(16 * var(--u)) var(--right) calc(18 * var(--u)) var(--left); }
-  .news-what > section:not([data-big]) { display: block; }
-  .news-what .news-nr { margin-bottom: calc(4 * var(--u)); font-size: calc(150 * var(--u)); line-height: calc(124 * var(--u)); }
-  .news-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 calc(24 * var(--u)); }
+  .big-news .news-what { order: 1; align-self: stretch; max-height: none; }
+  .big-news .news-what > section { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: end; gap: calc(34 * var(--u)); padding: calc(16 * var(--u)) var(--right) calc(18 * var(--u)) var(--left); }
+  .big-news .news-what > section:not([data-big]) { display: block; }
+  .big-news .news-what .news-nr { margin-bottom: calc(4 * var(--u)); font-size: calc(150 * var(--u)); line-height: calc(124 * var(--u)); }
+  .big-news .news-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 calc(24 * var(--u)); }
   .big-news > .news-room { order: 2; flex: 1 0 calc(400 * var(--u)); }
-  .news-parts { order: 3; align-self: stretch; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; max-height: none; padding: calc(12 * var(--u)) 0 calc(16 * var(--u)); }
-  .news-parts h2 { padding-left: var(--left); }
-  .news-parts > .press { grid-area: 1 / 2; margin-right: var(--right); }
-  .news-cards { grid-column: 1 / -1; display: flex; margin: calc(12 * var(--u)) 0 0; padding: 0 var(--right) 0 var(--left); overflow: auto hidden; }
-  .news-cards .pick.pick { width: calc(152 * var(--u)); height: calc(142 * var(--u)); }
-  .news-cards .pick .part-picture { width: calc(133 * var(--u)); height: calc(92 * var(--u)); }
-  .news-bike { order: 4; padding: calc(14 * var(--u)) var(--right) calc(16 * var(--u)) var(--left); }
-  .news-parts + .news-bike { border-top: calc(2 * var(--u)) solid var(--rule); }
-  .news-go { position: sticky; bottom: 0; z-index: 1; order: 5; }
+  .big-news .news-parts { order: 3; align-self: stretch; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; max-height: none; padding: calc(12 * var(--u)) 0 calc(16 * var(--u)); }
+  .big-news .news-parts h2 { padding-left: var(--left); }
+  .big-news .news-parts > .press { grid-area: 1 / 2; margin-right: var(--right); }
+  .big-news .news-cards { grid-column: 1 / -1; display: flex; margin: calc(12 * var(--u)) 0 0; padding: 0 var(--right) 0 var(--left); overflow: auto hidden; }
+  .big-news .news-cards .pick.pick { width: calc(152 * var(--u)); height: calc(142 * var(--u)); }
+  .big-news .news-cards .pick .part-picture { width: calc(133 * var(--u)); height: calc(92 * var(--u)); }
+  .big-news .news-bike { order: 4; padding: calc(14 * var(--u)) var(--right) calc(16 * var(--u)) var(--left); }
+  .big-news .news-parts + .news-bike { border-top: calc(2 * var(--u)) solid var(--rule); }
+  .big-news .news-go { position: sticky; bottom: 0; z-index: 1; order: 5; }
 }
 @media (orientation: portrait) and (max-width: 500px) {
   .big-news.big-news { --k: 0.8; }
   .big-news > .news-room { flex-basis: calc(500 * var(--u)); }
-  .news-what .news-nr { font-size: calc(140 * var(--u)); line-height: calc(116 * var(--u)); }
-  .news-bike { flex-wrap: wrap; gap: calc(8 * var(--u)) calc(34 * var(--u)); }
-  .news-list { grid-template-columns: minmax(0, 1fr); }
-  .news-cards .pick.pick { width: calc(184 * var(--u)); height: calc(186 * var(--u)); }
-  .news-cards .pick .part-picture { width: 100%; height: auto; }
+  .big-news .news-what .news-nr { font-size: calc(140 * var(--u)); line-height: calc(116 * var(--u)); }
+  .big-news .news-bike { flex-wrap: wrap; gap: calc(8 * var(--u)) calc(34 * var(--u)); }
+  .big-news .news-list { grid-template-columns: minmax(0, 1fr); }
+  .big-news .news-cards .pick.pick { width: calc(184 * var(--u)); height: calc(186 * var(--u)); }
+  .big-news .news-cards .pick .part-picture { width: 100%; height: auto; }
 }
 
 /* ---- a phone held sideways */
 @media (orientation: landscape) and (max-height: 500px) {
   .big-news.big-news { --low: calc(120 * var(--u) + var(--bottom)); --side: calc(372 * var(--u) + var(--right)); --k: 0.72; --aside: calc(-10 * var(--u)); grid-template-columns: calc(320 * var(--u) + var(--left)) minmax(0, 1fr) var(--side); }
-  .news-what > section { padding-bottom: calc(16 * var(--u)); }
-  .news-nr { margin-bottom: calc(10 * var(--u)); font-size: calc(130 * var(--u)); line-height: calc(106 * var(--u)); }
-  .news-what h1 { font-size: calc(46 * var(--u)); line-height: calc(50 * var(--u)); }
-  .news-parts { padding-top: calc(12 * var(--u)); padding-bottom: calc(12 * var(--u)); }
-  .news-cards { margin: calc(8 * var(--u)) 0; }
+  .big-news .news-what > section { padding-bottom: calc(16 * var(--u)); }
+  .big-news .news-nr { margin-bottom: calc(10 * var(--u)); font-size: calc(130 * var(--u)); line-height: calc(106 * var(--u)); }
+  .big-news .news-what h1 { font-size: calc(46 * var(--u)); line-height: calc(50 * var(--u)); }
+  .big-news .news-parts { padding-top: calc(12 * var(--u)); padding-bottom: calc(12 * var(--u)); }
+  .big-news .news-cards { margin: calc(8 * var(--u)) 0; }
   /* the third row looks out from under the second */
-  .news-cards .pick.pick { height: calc(130 * var(--u)); }
-  .news-cards .pick .part-picture { width: calc(121 * var(--u)); height: calc(84 * var(--u)); }
-  .news-gain b { font-size: calc(72 * var(--u)); }
-  .news-bike h2 { font-size: calc(32 * var(--u)); line-height: calc(38 * var(--u)); }
-  .news-go .go b { font-size: calc(72 * var(--u)); line-height: calc(68 * var(--u)); }
-  .news-go .go .disc { --d: calc(58 * var(--u)); }
+  .big-news .news-cards .pick.pick { height: calc(130 * var(--u)); }
+  .big-news .news-cards .pick .part-picture { width: calc(121 * var(--u)); height: calc(84 * var(--u)); }
+  .big-news .news-gain b { font-size: calc(72 * var(--u)); }
+  .big-news .news-bike h2 { font-size: calc(32 * var(--u)); line-height: calc(38 * var(--u)); }
+  .big-news .news-go .go b { font-size: calc(72 * var(--u)); line-height: calc(68 * var(--u)); }
+  .big-news .news-go .go .disc { --d: calc(58 * var(--u)); }
 }
