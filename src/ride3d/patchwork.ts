@@ -151,7 +151,8 @@ const EDGE_STEP_M = 12;
 
 /** Which spots are in a plot: for whatever keeps off them. */
 export class Plots {
-  private near: Near<{ x: number; z: number; r: number; edge: { x: number; z: number }[] }>;
+  /** `edge` has two numbers for each corner */
+  private near: Near<{ x: number; z: number; r: number; edge: Float64Array<ArrayBuffer> }>;
 
   constructor(route: Route, plots: Plot[]) {
     const at = (d: number, l: number) => {
@@ -163,7 +164,7 @@ export class Plots {
       const ds = Array.from({ length: n + 1 }, (_, i) => from + ((to - from) * i) / n);
       const edge = [...ds.map((d) => at(d, side * near)), ...ds.reverse().map((d) => at(d, side * far))];
       const mid = at((from + to) / 2, (side * (near + far)) / 2);
-      return { ...mid, r: Math.max(...edge.map((p) => Math.hypot(p.x - mid.x, p.z - mid.z))), edge };
+      return { ...mid, r: Math.max(...edge.map((p) => Math.hypot(p.x - mid.x, p.z - mid.z))), edge: new Float64Array(edge.flatMap((p) => [p.x, p.z])) };
     });
     this.near = new Near((o) => o.r + MOST_MARGIN_M, outlines);
   }
@@ -173,14 +174,14 @@ export class Plots {
     return this.near.at(x, z).some(({ x: ox, z: oz, r, edge }) => {
       if ((x - ox) ** 2 + (z - oz) ** 2 > (r + margin) ** 2) return false;
       let inside = false;
-      for (let i = 0, j = edge.length - 1; i < edge.length; j = i++) {
-        const [a, b] = [edge[i], edge[j]];
+      for (let i = 0, j = edge.length - 2; i < edge.length; j = i, i += 2) {
+        const [ax, az, bx, bz] = [edge[i], edge[i + 1], edge[j], edge[j + 1]];
         if (margin) {
-          const [ex, ez] = [b.x - a.x, b.z - a.z];
-          const t = Math.min(1, Math.max(0, ((x - a.x) * ex + (z - a.z) * ez) / (ex * ex + ez * ez || 1)));
-          if ((x - a.x - ex * t) ** 2 + (z - a.z - ez * t) ** 2 < margin ** 2) return true;
+          const [ex, ez] = [bx - ax, bz - az];
+          const t = Math.min(1, Math.max(0, ((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez || 1)));
+          if ((x - ax - ex * t) ** 2 + (z - az - ez * t) ** 2 < margin ** 2) return true;
         }
-        if (a.z > z !== b.z > z && x < ((b.x - a.x) * (z - a.z)) / (b.z - a.z) + a.x) inside = !inside;
+        if (az > z !== bz > z && x < ((bx - ax) * (z - az)) / (bz - az) + ax) inside = !inside;
       }
       return inside;
     });

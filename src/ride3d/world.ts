@@ -378,6 +378,8 @@ export class World {
       yield;
       yield* this.getReady();
     }
+    // Safari keeps all that's in hand here for as long as any function made here is in use, and goes through it every time it tidies up
+    woods.clear();
     // all the woods together: a few kinds of tree, drawn once each however many roads they stand by
     this.wind.live.on = !low;
     this.forest = new Forest(this.places.flatMap(({ place }) => place.trees), low, this.wind, { sun: sunDir, ground: (x, z) => gridHeightAt(grid, x, z) });

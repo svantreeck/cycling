@@ -320,7 +320,8 @@ export class Farmland {
       return new THREE.Vector3(x, ground(x, z) + up, z);
     };
     const row = ROWS[crop];
-    const all = () => plants(crop, row, rows, rng(seed + 1));
+    const places = new Float32Array(rows.flatMap(({ mid, a, b }) => [mid, a, b]));
+    const all = () => plants(crop, row, places, rng(seed + 1));
     const n = ready('how many', () => {
       let n = 0;
       for (const _ of all()) n++;
@@ -374,9 +375,10 @@ export function turns(n: number) {
   return (i: number) => (i * step) % n;
 }
 
-/** where they go: thick by the road, and fewer and fewer to the back of the field */
-function* plants(crop: Crop, row: Row, rows: Planted[], rand: () => number) {
-  for (const { mid, a, b } of rows) {
+/** where they go: thick by the road, and fewer and fewer to the back of the field. `rows` has three numbers for each (see Planted). */
+function* plants(crop: Crop, row: Row, rows: Float32Array, rand: () => number) {
+  for (let i = 0; i < rows.length; i += 3) {
+    const [mid, a, b] = [rows[i], rows[i + 1], rows[i + 2]];
     for (let out = a + rand() * 0.4; out < b - 0.2; out += DETAIL[crop][0] * thinner(crop, out - a) * (0.75 + rand() * 0.5)) {
       const across = (rand() - 0.5) * row.wide * (crop === 'pumpkins' ? 2 : row.root < 0.2 ? 1.15 : 0.6);
       yield { d: mid + across, out, up: row.root };

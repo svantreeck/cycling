@@ -252,6 +252,8 @@ export class Forest {
         p.set(t.x, t.y, t.z).applyMatrix4(m);
         found.push({ ...t, x: p.x, y: p.y, z: p.z, h: t.h * size, rot: t.rot + turn });
       }
+      // it's ours now
+      plants.length = 0;
     });
     if (found.length) this.plant(found);
     return found.length > 0;

@@ -406,13 +406,13 @@ export interface Tufts {
   make(g: Leafage, t: Tuft): void;
 }
 
-/** the spots on some masses are looked for once, for all the shapes a crown has */
-const spotsOn = new WeakMap<Mass[], Map<string, ReturnType<typeof spread>>>();
+/** the spots on some masses are looked for once for all the shapes a crown has, which are made one after the other */
+const lately = { on: null as Mass[] | null, spots: new Map<string, ReturnType<typeof spread>>() };
 function spotsFor(masses: Mass[], n: number, seed: number) {
-  const had = spotsOn.get(masses) ?? new Map<string, ReturnType<typeof spread>>();
-  spotsOn.set(masses, had);
-  const spots = had.get(`${n} ${seed}`) ?? spread(masses, n, seed);
-  had.set(`${n} ${seed}`, spots);
+  if (lately.on !== masses) Object.assign(lately, { on: masses, spots: new Map() });
+  const key = `${n} ${seed}`;
+  const spots = lately.spots.get(key) ?? spread(masses, n, seed);
+  lately.spots.set(key, spots);
   return spots;
 }
 
