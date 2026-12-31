@@ -270,7 +270,12 @@ export class Handover {
     return { device: { createBuffer, createBindGroup: (how) => this.device.createBindGroup(how) }, write: (to, at, data, from, size) => write(to, at, data as Uint8Array<ArrayBuffer>, from, size) };
   }
 
-  private add(p: Picture) {
+  /** One more picture to draw into `into`, which is then handed to `add`. */
+  picture(into: GPURenderPassDescriptor) {
+    return (this.spare.pop() ?? new Picture()).beginRenderPass(into);
+  }
+
+  add(p: Picture) {
     const to = this.settled();
     p.draws(to);
     this.spare.push(p);

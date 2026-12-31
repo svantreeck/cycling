@@ -1,14 +1,16 @@
 /**
  * three.js's renderer, with what we change in it. Whatever leans on parts of it that it keeps to itself is here, in
- * handover.ts, blocks.ts, texts.ts, sunShadow.ts or ../fastArrays.ts, as of 0.188: look there first when a newer three.js breaks
+ * again.ts, handover.ts, blocks.ts, texts.ts, sunShadow.ts or ../fastArrays.ts, as of 0.188: look there first when a newer three.js breaks
  * something, which everyRoute.test.ts would tell.
  */
 import * as THREE from 'three/webgpu';
+import { Again } from './again';
 import { Tape, type Batch, type Still } from './batches';
 import { Blocks, type Backend as BlocksBackend } from './blocks';
 import { openCard } from './card';
 import { Handover, type Backend, type Picture } from './handover';
 import type { Known } from './known';
+import { agains } from './passes';
 import { KINDS } from './shaders';
 import { sameTexts } from './texts';
 
@@ -173,7 +175,9 @@ export function gather(renderer: THREE.WebGPURenderer) {
   const { backend } = inside;
   const blocks = new Blocks(backend, () => inside._currentRenderBundle !== null);
   playBatches(renderer, blocks.told);
-  return new Handover(backend, blocks);
+  const handover = new Handover(backend, blocks);
+  agains.set(renderer, new Again(renderer, handover));
+  return handover;
 }
 
 /** Have three.js say when the graphics card has been given an attribute, as its older renderer did: see `slim`. */
