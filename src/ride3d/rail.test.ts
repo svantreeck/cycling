@@ -1,7 +1,10 @@
 import { getRoute, routeAt } from '../game/routes';
 import { worldRoads } from '../game/world/roads';
+import { tripRoute } from '../game/world/trip';
+import { landsOf } from './lands';
 import { BRIDGE_M, railFor, RAIL_OFF_M, STATION_OFF_M } from './rail';
-import { gridHeightAt, terrainGrid } from './terrain';
+import { finish } from './steps';
+import { gridHeightAt } from './terrain';
 import { GRID_HIGH_M, GRID_LOW_M } from './world';
 import { WorldTerrain } from './worldTerrain';
 
@@ -56,14 +59,27 @@ it('is level beside every platform', () => {
   for (const { s } of rail.stations) for (let m = -36; m <= 36; m += 12) expect(rail.at(s + m).y).toBeCloseTo(rail.at(s).y, 1);
 });
 
-it.each([GRID_HIGH_M, GRID_LOW_M])('as drawn (a %i m mesh), the ground never covers the track, nor leaves it hanging', (step) => {
-  const grid = terrainGrid(terrain, step);
-  for (const s of along(6)) {
-    const p = rail.at(s);
-    for (const l of [-3, 0, 3]) {
-      const above = p.y - gridHeightAt(grid, p.x - p.dz * l, p.z + p.dx * l);
-      expect(above, `at ${s} m`).toBeGreaterThan(0.3);
-      if (!onViaduct(s, 30)) expect(above, `at ${s} m`).toBeLessThan(4);
+describe.each([GRID_HIGH_M, GRID_LOW_M])('as drawn (a %i m mesh), with all that stands beside it', (step) => {
+  const { grid, along: roads } = finish(landsOf(tripRoute({ start: 'town', switched: [] }), step));
+
+  it('has the ground under its track all the way, and not far under', () => {
+    for (const s of along(4)) {
+      const p = rail.at(s);
+      for (const l of [-3, 0, 3]) {
+        const above = p.y - gridHeightAt(grid, p.x - p.dz * l, p.z + p.dx * l);
+        expect(above, `at ${s} m`).toBeGreaterThan(0.6);
+        if (!onViaduct(s, 30)) expect(above, `at ${s} m`).toBeLessThan(4);
+      }
     }
-  }
+  });
+
+  it('leaves the ground of a landmark next to it level', () => {
+    const near = roads.flatMap((a) => a.plan).filter((o) => o.terrace && (rail.nearest(o.x, o.z)?.dist ?? Infinity) < o.r + 30);
+    expect(near.length).toBeGreaterThan(2);
+    for (const o of near)
+      for (let a = 0; a < 16; a++) {
+        const [x, z] = [o.x + Math.cos((a / 8) * Math.PI) * o.r * 0.7, o.z + Math.sin((a / 8) * Math.PI) * o.r * 0.7];
+        expect(Math.abs(gridHeightAt(grid, x, z) - o.y), `${o.kind} at ${o.d} m`).toBeLessThan(1);
+      }
+  });
 });

@@ -128,6 +128,9 @@ export interface Terrace {
 /** past its edge a terrace follows the road's height from here, and has eased back into the hillside by here (m) */
 const TERRACE_TURN_M = 30;
 const TERRACE_EASE_M = 85;
+/** Beside a railway it ends in a bank, which goes up from here to here, counted from the middle of the track. The ground is drawn finer there, to so far past the terrace's edge (m) */
+const RAIL_BANK_M = [5, 13];
+const RAIL_BANK_ENDS_M = 45;
 
 export interface Nearest {
   /** distance to the road center line (m) */
@@ -476,10 +479,19 @@ export class Terrain {
       const level = t.y + (roadY - ROAD_DIP_M - t.y) * smooth(out / TERRACE_TURN_M);
       const far = Math.max(0, out / TERRACE_EASE_M);
       // rounded off less than smooth() would, for a hillside that isn't steepest halfway
-      const w = (1 - (smooth(far) + far) / 2) * smooth((dist - DIP_FULL_M) / 8) * smooth(((this.water(x, z)?.edge ?? Infinity) - 3) / 9);
+      const w = (1 - (smooth(far) + far) / 2) * smooth((dist - DIP_FULL_M) / 8) * smooth(((this.water(x, z)?.edge ?? Infinity) - 3) / 9) * this.offRails(t, x, z);
       h += (level - h) * w;
     }
     return h;
+  }
+
+  /** How much of a terrace a railway leaves: none of it is under the track, nor on the other side of that. */
+  private offRails(t: Terrace, x: number, z: number) {
+    const near = this.rail?.nearest(x, z);
+    if (!near) return 1;
+    const p = this.rail!.at(near.s);
+    const side = (at: Terrace | { x: number; z: number }) => (at.x - p.x) * -p.dz + (at.z - p.z) * p.dx;
+    return side(t) * side({ x, z }) > 0 ? smooth((near.dist - RAIL_BANK_M[0]) / (RAIL_BANK_M[1] - RAIL_BANK_M[0])) : 0;
   }
 
   /**
@@ -621,6 +633,7 @@ export class Terrain {
   /** Should the ground here be drawn finer than the rest, for the river's banks, a zigzag, or cliffs? (For ponds see `hollows`.) */
   fineAt(x: number, z: number, margin: number) {
     if (this.lake?.isFine(x, z, margin) || this.ember?.isFine(x, z, margin) || this.jade?.isFine(x, z, margin) || this.lots.some((o) => o.isFine(x, z, margin))) return true;
+    if ((this.rail?.nearest(x, z)?.dist ?? Infinity) < RAIL_BANK_M[1] + margin && this.terraces.at(x, z).some((t) => Math.hypot(x - t.x, z - t.z) < t.r + RAIL_BANK_ENDS_M)) return true;
     if (!this.river) return false;
     const w = this.river.water(x, z);
     return !!w && (w.edge < FINE_EDGE_M + margin || this.river.bridgeDist(x, z) < FINE_BRIDGE_M + margin);
