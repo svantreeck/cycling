@@ -10,11 +10,13 @@ import { SunLightShadow } from 'three/addons/lights/SunLightShadow.js';
 import { SunShadowNode } from 'three/addons/lights/SunShadowNode.js';
 import { pulledView, pulls } from './pulled';
 import { hardlyMoved } from './reflections';
-import { unwatched } from './shaders';
-import { float, If, max, mix, positionView, positionWorld, property, renderGroup, shadowPositionWorld, smoothstep, uniform, vec3, vec4, type Val } from './tsl';
+import { traits, unwatched } from './shaders';
+import { float, If, max, mix, onDisc, pixelTurn, positionView, positionWorld, property, renderGroup, select, shadowPositionWorld, smoothstep, texture, uniform, vec2, vec4, type Val } from './tsl';
 
 /** how far round each place to blur the nearest, in pixels */
 const BLUR = 2;
+/** so many looks for each place */
+const LOOKS = 5;
 /** each picture fades into the next over this much of its depth */
 const FADE = 0.1;
 
@@ -54,16 +56,7 @@ export function thick(o: THREE.Object3D) {
  */
 class SunPictures extends SunShadowNode {
   /** what three.js keeps to itself */
-  private inside = this as unknown as { shadow: SunShadow; shadowMap: THREE.RenderTarget; light: THREE.Light; _atlasSize: THREE.Vector2; _filterShadow: object; setupShadowFilter(b: THREE.NodeBuilder, how: object): Val };
-  // the nearest is seen so close up that its pixels show, so blur it over a few more of them: it's still the sharpest
-  private blurred;
-
-  constructor(light: THREE.Light) {
-    super(light as never);
-    const { _atlasSize: mapSize } = this.inside;
-    const { shadow } = light as SunLight;
-    this.blurred = { mapSize, get radius() { return shadow.radius * BLUR; } };
-  }
+  private inside = this as unknown as { shadow: SunShadow; shadowMap: THREE.RenderTarget; light: THREE.Light; _atlasSize: THREE.Vector2 };
 
   /** what everything is drawn with in them */
   getShadowMaterial() {
@@ -82,30 +75,51 @@ class SunPictures extends SunShadowNode {
     return mat;
   }
 
-  /** which places each picture shows, and how far from the camera it begins, ends and starts to fade: the same numbers for all shaders, where three.js would have each keep, update and send its own */
+  /**
+   * Which places each picture shows, and how far from the camera it begins, ends and starts to fade, and how far round a
+   * place to look in it (0…1 across it). The same numbers for all shaders, where three.js would have each keep, update and send its own.
+   */
   private layers = SHADES.map((_, i) => {
     const { inside } = this;
     const of = (type: string, get: () => unknown): Val => (uniform(type).setGroup(renderGroup) as Val).onRenderUpdate(get);
-    return { matrix: of('mat4', () => inside.shadow.getMatrix(i)), depths: of('vec4', () => (inside.shadow as unknown as Inside)._cascadeData[i]) };
+    const told = new THREE.Vector4();
+    const depths = () => {
+      const { shadow } = inside;
+      // the nearest is seen so close up that its pixels show, so blur it over a few more of them: it's still the sharpest
+      const wide = (shadow.radius * (i === 0 && shadow.sharp ? BLUR : 1)) / shadow.mapSize.x;
+      return told.copy((shadow as unknown as Inside)._cascadeData[i] ?? told).setW(wide);
+    };
+    return { matrix: of('mat4', () => inside.shadow.getMatrix(i)), depths: of('vec4', depths) };
   });
 
+  /** How much of the sun gets to a place in one of the pictures, 0…1: the average of a few looks round it, or all of it if it isn't in there. */
+  private look(p: Val, layer: number, wide: Val): Val {
+    const { depthTexture } = this.inside.shadowMap;
+    // pictures have their tops first
+    const at = vec2(p.x, p.y.oneMinus()).toVar();
+    const seen = onDisc(LOOKS, pixelTurn).map((off) => texture(depthTexture!, at.add(off.mul(wide))).depth(layer).compare(p.z));
+    const there = at.x.greaterThanEqual(0).and(at.x.lessThanEqual(1)).and(at.y.greaterThanEqual(0)).and(at.y.lessThanEqual(1)).and(p.z.lessThanEqual(1));
+    return select(there, seen.reduce((a, b) => a.add(b)).div(LOOKS), float(1));
+  }
+
   /** How much of the sun gets to a pixel. Put together anew for each shader, as three.js would have it: some of it is only worked out within a branch. */
-  _setupCascades(b: THREE.NodeBuilder, filterFn: unknown) {
-    const { inside, layers, blurred } = this;
-    const { shadow, shadowMap, _filterShadow } = inside;
-    const { depthTexture } = shadowMap;
+  _setupCascades() {
+    const { inside, layers } = this;
+    const { shadow } = inside;
+    // here, not within any of the branches
+    pixelTurn.toStack();
     const at: Val = vec4(shadowPositionWorld, 1).toVar();
     const deep: Val = positionView.z.negate().toVar();
     const letsBy: Val = float(1).toVar('shadowValue');
-    // from the widest on, so that each can fade into the one behind it
-    for (let i = shadow.getViewportCount() - 1; i >= 0; i--) {
-      const { matrix, depths } = layers[i];
-      If(deep.greaterThanEqual(depths.x).and(deep.lessThan(depths.y)), () => {
-        const p: Val = matrix.mul(at).xyz.toVar();
-        const how = { filterFn, depthTexture, shadowCoord: vec3(p.x, p.y.oneMinus(), p.z), shadow: i === 0 && shadow.sharp ? blurred : _filterShadow, depthLayer: i };
-        letsBy.assign(mix(inside.setupShadowFilter(b, how), letsBy, smoothstep(depths.z, depths.y, deep)));
-      });
-    }
+    If(traits.z.greaterThan(0), () => {
+      // from the widest on, so that each can fade into the one behind it
+      for (let i = shadow.getViewportCount() - 1; i >= 0; i--) {
+        const { matrix, depths } = layers[i];
+        If(deep.greaterThanEqual(depths.x).and(deep.lessThan(depths.y)), () => {
+          letsBy.assign(mix(this.look(matrix.mul(at).xyz.toVar(), i, depths.w), letsBy, smoothstep(depths.z, depths.y, deep)));
+        });
+      }
+    });
     return letsBy;
   }
 
@@ -142,7 +156,17 @@ class SunPictures extends SunShadowNode {
 
 class SunNode extends SunLightNode {
   setupShadowNode() {
-    return new SunPictures((this as unknown as { light: THREE.Light }).light) as never;
+    return new SunPictures((this as unknown as { light: never }).light) as never;
+  }
+
+  /** What takes no shadows is drawn with the same shader as what does (`traits`): two would take a device twice as long to make. */
+  setup(b: THREE.NodeBuilder) {
+    const { object } = b as unknown as { object: THREE.Object3D };
+    const { receiveShadow: was } = object;
+    object.receiveShadow = true;
+    const made = super.setup(b);
+    object.receiveShadow = was;
+    return made;
   }
 
   // @ts-expect-error: it's given the shader being made, which three.js's types leave out

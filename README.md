@@ -145,7 +145,11 @@ next to nothing. A few things follow from that:
 - **Hundreds of the same thing** in different places: `manyLater(...)` (`late.ts`), filled in when you come near.
 - **Asking what's near a spot**, for every tree or square of ground: put it in a `Near` (`near.ts`) rather than going
   through a list. The world is five lands big.
-- **Changes to three.js itself** belong in `renderer.ts`, so there's one place to look when it's updated.
+- **Every new shader** costs a phone up to half a second when the app is new to it, most of that for the kinds of texture
+  it reads. Plain materials share one whatever their color, sides, corner colors, glow or shadows, and one more with a
+  picture. Have others differ by a number they're told (`uniform`, `shared`, `tinted`) rather than by their text.
+- **Changes to three.js itself** belong in `renderer.ts`, and in `texts.ts` for how it writes shaders, so there's one
+  place to look when it's updated.
 
 `everyRoute.test.ts` builds and draws every route on a pretend graphics card, and fails if a shader can't be written,
 something moves that isn't marked, or anything stands on a road. `written(...)` gives a test the shaders of a single

@@ -5,14 +5,14 @@
  */
 import * as THREE from 'three/webgpu';
 import type { Dimmer } from './sunShadow';
-import { abs, clamp, cos, dot, float, Fn, fwidth, If, max, min, sin, smoothstep, speckle, texture, shared, vec2, vec3, type Val } from './tsl';
+import { abs, dot, float, Fn, fwidth, If, max, min, onDisc, pixelTurn, smoothstep, texture, shared, vec2, vec3, type Val } from './tsl';
 
 /** a ball this big, this far above the road, holds the rider and bike whichever way they face (m) */
 export const REACH_M = 1.45;
 export const MIDDLE_M = 1;
 /** 3 mm to a pixel */
 const SIZE_PX = 1024;
-/** side by side in one picture: the rider, and the pacer */
+/** the rider, and the pacer */
 const RIDERS = 2;
 /** the sun isn't a point, so the further a shadow falls the softer it gets: by this much a meter */
 const SOFTER = 0.006;
@@ -22,37 +22,28 @@ const FADE_M = [12, 18];
 export const LAYER = 5;
 
 /**
- * Pictures of a rider, side by side, of how far each part of them is from wherever it's taken: the sun, or a lamp
+ * Pictures of a rider, each a layer of one, of how far each part of them is from wherever it's taken: the sun, or a lamp
  * (lampLight.ts). Whatever is behind them there is in their shadow.
  */
 export class RiderPictures {
   private picture: THREE.RenderTarget;
   private casters = new THREE.Scene();
 
-  constructor(
-    private count: number,
-    private px: number,
-  ) {
-    this.picture = new THREE.RenderTarget(count * px, px, { count: 0 });
-    const depth = (this.picture.depthTexture = new THREE.DepthTexture(count * px, px, THREE.UnsignedShortType));
-    depth.compareFunction = THREE.LessEqualCompare;
-    depth.minFilter = depth.magFilter = THREE.LinearFilter;
+  constructor(count: number, px: number) {
+    const no = undefined;
+    const depthTexture = new THREE.DepthTexture(px, px, THREE.UnsignedShortType, no, no, no, THREE.LinearFilter, THREE.LinearFilter, no, no, count);
+    depthTexture.compareFunction = THREE.LessEqualCompare;
+    this.picture = new THREE.RenderTarget(px, px, { count: 0, depth: count, depthTexture });
     this.casters.overrideMaterial = new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide });
   }
 
-  /** Take the one at `slot`. Slot 0 comes first: that wipes them all, as clearing goes by the whole picture. */
+  /** Take the one at `slot`. */
   take(renderer: THREE.WebGPURenderer, rider: THREE.Object3D, camera: THREE.Camera, slot: number) {
-    const { picture, casters, px } = this;
     const was = renderer.getRenderTarget();
     // it stays where it is in its own scene
-    casters.children = [rider];
-    picture.viewport.set(slot * px, 0, px, px);
-    picture.scissor.copy(picture.viewport);
-    picture.scissorTest = true;
-    renderer.setRenderTarget(picture);
-    renderer.autoClear = !slot;
-    renderer.render(casters, camera);
-    renderer.autoClear = true;
+    this.casters.children = [rider];
+    renderer.setRenderTarget(this.picture, slot);
+    renderer.render(this.casters, camera);
     renderer.setRenderTarget(was);
   }
 
@@ -61,13 +52,10 @@ export class RiderPictures {
    * It's the average of so many `looks` round it, as far out as `soft`, spread evenly over a disc.
    */
   letsBy(on: Val, slot: Val, soft: Val, looks: number): Val {
-    const turn = speckle().mul(6.2832).toVar();
-    const inside = (x: Val) => clamp(x, 1 / this.px, 1 - 1 / this.px);
-    const seen = Array.from({ length: looks }, (_, i) => {
-      const [out, way] = [soft.mul(Math.sqrt((i + 0.5) / looks)), turn.add(2.39996 * i)];
+    const seen = onDisc(looks, pixelTurn).map((off) => {
+      const at = on.xy.add(off.mul(soft)).toVar();
       // pictures have their tops first
-      const [x, y] = [inside(on.x.add(out.mul(cos(way)))), on.y.add(out.mul(sin(way))).oneMinus()];
-      return texture(this.picture.depthTexture!, vec2(x.add(slot).div(this.count), y)).compare(on.z);
+      return texture(this.picture.depthTexture!, vec2(at.x, at.y.oneMinus())).depth(slot).compare(on.z);
     });
     return seen.reduce((a, b) => a.add(b)).div(looks);
   }
@@ -103,6 +91,8 @@ export class RiderShadow implements Dimmer {
     this.letsBy = Fn(([p]: Val[]) => {
       // how far apart pixels are there
       const across = fwidth(vec2(dot(p, right), dot(p, up))).toVar();
+      // here, not within what's only done near them
+      pixelTurn.toStack();
       const sun = float(1).toVar();
       this.slots.forEach(({ at, is }, slot) => {
         const from = p.sub(at).toVar();

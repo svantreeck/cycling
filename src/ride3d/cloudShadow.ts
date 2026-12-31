@@ -6,7 +6,7 @@ import * as THREE from 'three/webgpu';
 import type { CloudSource } from './clouds';
 import { drawPass, passMaterial } from './passes';
 import type { Dimmer } from './sunShadow';
-import { abs, exp, Fn, max, screenUV, smoothstep, texture, shared, vec2, vec3, vec4, type Val } from './tsl';
+import { abs, exp, floor, Fn, fract, max, mix, screenUV, smoothstep, texture, shared, vec2, vec3, vec4, type Val } from './tsl';
 
 /** the picture covers this much of the sky each way (m), with this many pixels */
 const SPAN_M = 6000;
@@ -26,8 +26,12 @@ const DARK = 0.8;
 export class CloudShadow implements Dimmer {
   /** off on low graphics */
   readonly live = { on: true };
-  private picture = new THREE.RenderTarget(SIZE_PX, SIZE_PX, { depthBuffer: false });
-  private mat = passMaterial();
+  /**
+   * How dark they make it, kept as a depth and in layers, though there's only one of any use: as the other shadows are. For
+   * each kind of picture that something is drawn with, a device takes longer to make its shader, and this is in them all.
+   */
+  private picture: THREE.RenderTarget;
+  private mat = Object.assign(passMaterial(), { depthWrite: true });
   private time = shared(0);
   /** in the clouds, a little over their undersides */
   private middle = shared(new THREE.Vector3());
@@ -37,21 +41,29 @@ export class CloudShadow implements Dimmer {
   constructor({ cloudAt, coverAt, base, thick }: CloudSource, sunDir: THREE.Vector3) {
     this.middle.value.y = base + thick * 0.25;
     this.lean = new THREE.Vector2(sunDir.x, sunDir.z).divideScalar(sunDir.y);
-    this.mat.fragmentNode = Fn(() => {
+    const no = undefined;
+    const depthTexture = new THREE.DepthTexture(SIZE_PX, SIZE_PX, THREE.UnsignedShortType, no, no, no, no, no, no, no, 2);
+    this.picture = new THREE.RenderTarget(SIZE_PX, SIZE_PX, { count: 0, depth: 2, depthTexture });
+    this.mat.fragmentNode = vec4(0);
+    this.mat.depthNode = Fn(() => {
       const over = this.middle.xz.add(screenUV.sub(0.5).mul(SPAN_M)).toVar();
       const at = over.mul(SMALLER).toVar();
       const cover = coverAt(over, GATHERED).add(MORE).toVar();
       // straight down through them, not along the sun's rays: low in the sky, it would hardly find a gap
       const through = [0, 1, 2, 3].map((i) => cloudAt(vec3(at.x, base + (0.1 + 0.15 * i) * thick, at.y), cover, this.time, 1).x);
-      const dark = exp(through.reduce((a, b) => a.add(b)).mul(-1.6)).oneMinus();
-      return vec4(dark, dark, dark, 1);
+      return exp(through.reduce((a, b) => a.add(b)).mul(-1.6)).oneMinus();
     })();
     const lean = vec2(this.lean.x, this.lean.y);
     this.letsBy = Fn(([p]: Val[]) => {
       // straight toward the sun, up to the clouds
       const q = p.xz.add(lean.mul(this.middle.y.sub(p.y))).sub(this.middle.xz).div(SPAN_M).toVar();
       const inside = smoothstep(0.4, 0.5, max(abs(q.x), abs(q.y))).oneMinus();
-      return texture(this.picture.texture, q.add(0.5), 0).r.mul(inside).mul(DARK).oneMinus();
+      // of the four pixels round it, evenly from one to the next: graphics cards don't mix depths themselves
+      const at = q.add(0.5).mul(SIZE_PX).sub(0.5).toVar();
+      const four = texture(depthTexture, floor(at).add(1).div(SIZE_PX)).depth(0).gather().toVar();
+      const part = fract(at).toVar();
+      const dark = mix(mix(four.w, four.z, part.x), mix(four.x, four.y, part.x), part.y);
+      return dark.mul(inside).mul(DARK).oneMinus();
     });
   }
 
@@ -70,6 +82,7 @@ export class CloudShadow implements Dimmer {
 
   dispose() {
     this.picture.dispose();
+    this.picture.depthTexture?.dispose();
     this.mat.dispose();
   }
 }

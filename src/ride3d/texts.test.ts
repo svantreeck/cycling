@@ -1,0 +1,51 @@
+import { mat2 } from 'three/tsl';
+import * as THREE from 'three/webgpu';
+import { lively, small, tagSmall } from './effects';
+import { eitherSide, extend, sliding } from './shaders';
+import { Sun } from './sunShadow';
+import { handedOver, renumbered } from './texts';
+import { shared, uniform, uv, vec3 } from './tsl';
+import { written } from './written';
+
+it('numbers names by where they first come up in a text', () => {
+  const text = 'nodeVar7 = textureSample( nodeUniform3, nodeUniform3_sampler, nodeVarying2 ) * nodeVar12 + nodeVar7; nodeUniform3Struct my_nodeVar7';
+  expect(renumbered(text)).toBe('nodeVar0 = textureSample( nodeUniform0, nodeUniform0_sampler, nodeVarying0 ) * nodeVar1 + nodeVar0; nodeUniform0Struct my_nodeVar7');
+});
+
+it('leaves out what is handed over and never asked for', () => {
+  const text = (more: string) => `fn main( @location( 0 ) a : vec3<f32>, ${more}@location( 2 ) c : vec2<f32>, @builtin( position ) at : vec4<f32> ) -> Out { return a + c + at; }`;
+  expect(handedOver(text('@location( 1 ) @interpolate( perspective, centroid ) b : vec3<f32>, '))).toBe(text(''));
+});
+
+it('draws all plain things with the same shader, whatever they look like, and one more for those with a picture', async () => {
+  const light = new Sun('#fff', 2);
+  light.castShadow = true;
+  const drawn = async (mat: THREE.Material, says: Record<string, number> = {}, shaded = true, many = false) => {
+    tagSmall(new THREE.Mesh(new THREE.BufferGeometry(), mat), { on: true });
+    return (await written(mat, { light, says, shaded, many })).fragment;
+  };
+  const plain = (how: THREE.MeshLambertMaterialParameters = {}) => new THREE.MeshLambertMaterial(how);
+  const one = await drawn(plain());
+  expect(await drawn(plain({ color: 'red', side: THREE.DoubleSide }))).toBe(one);
+  expect(await drawn(plain({ flatShading: true, emissive: 'blue' }), {}, false)).toBe(one);
+  expect(await drawn(plain({ vertexColors: true }), { color: 4 }, true, true)).toBe(one);
+  expect(await drawn(eitherSide(small(plain())))).toBe(one);
+  expect(await drawn(extend(lively(plain()), 'in some color', { tinted: uniform(new THREE.Vector3()), placed: vec3(1, 2, 3) }))).toBe(one);
+  const map = new THREE.Texture();
+  const pictured = await drawn(plain({ map }));
+  expect(pictured).not.toBe(one);
+  expect(await drawn(plain({ map, emissiveMap: map, emissive: 'red', flatShading: true }))).toBe(pictured);
+  expect(await drawn(sliding(plain({ map: new THREE.Texture() }), shared(new THREE.Vector2())), {}, false)).toBe(pictured);
+});
+
+it('writes matrices as lists of their columns', async () => {
+  const { vertex, fragment } = await written(new THREE.MeshPhongMaterial(), { many: true });
+  expect(vertex + fragment).not.toMatch(/mat\dx\d|\bmat\d\b|inverse_mat/);
+  expect(vertex).toMatch(/cameraProjectionMatrix : array<vec4<f32>, 4>/);
+  for (const name of ['mat4_vec4', 'mat4_mat4', 'mat3_vec3', 'facing_mat3']) expect(vertex.match(new RegExp(`fn ${name}\\(`, 'g'))).toHaveLength(1);
+  // but for the small ones that sprites are turned by
+  const turned = new THREE.MeshBasicNodeMaterial();
+  turned.colorNode = vec3(mat2(1, 2, 3, 4).mul(uv()), 0);
+  const { fragment: small } = await written(turned);
+  expect([small.includes('mat2x2<f32>( 1.0'), /mat2_/.test(small)]).toEqual([true, false]);
+});

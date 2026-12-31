@@ -179,7 +179,7 @@ export class Lamps {
       // the further behind them, as a share of how far off the lamp is, the softer
       const behind = max(at.w.div(this.told.colors.element(i).w).sub(1), 0);
       const soft = max(1.5 / SIZE_PX, behind.div(behind.add(1)).mul(LAMP_M / (2 * REACH_M))).toVar();
-      light.assign(this.pictures.letsBy(vec3(on.xy, min(on.z, 1)), float(i), soft, 10));
+      light.assign(this.pictures.letsBy(vec3(on.xy, min(on.z, 1)), i, soft, 10));
     });
     return light;
   });

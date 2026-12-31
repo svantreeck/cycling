@@ -10,9 +10,9 @@ import * as TSL from 'three/tsl';
 export type Val = any;
 
 export const {
-  abs, acos, array, asin, attribute, Break, bool, cameraPosition, ceil, cameraProjectionMatrix, cameraViewMatrix, cameraWorldMatrix, clamp, cos, cross, degrees, dFdx, dFdy, diffuseColor, Discard, distance, dot, exp, float, floor, Fn, fog, fract, frontFacing, getViewPosition,
-  fwidth, If, instanceIndex, int, inverseSqrt, ivec2, length, log2, Loop, mat3, mat4, materialReference, max, min, mix, mod, modelNormalMatrix, normalize, normalViewGeometry, normalWorld, outputStruct, perspectiveDepthToViewZ, positionGeometry, positionLocal, positionView, positionWorld, pow, property, reflect,
-  referenceAttribute, renderGroup, screenCoordinate, screenSize, screenUV, select, shadowPositionWorld, sharedUniformGroup, sign, sin, smoothstep, sRGBTransferEOTF, sRGBTransferOETF, sqrt, step, storage, texture, texture3D, textureSize, uint, uintBitsToFloat, uniform, uniformArray, unpackSnorm4x8, unpackUnorm4x8, uv, varying, varyingProperty, vec2, vec3, vec4, vertexIndex,
+  abs, acos, array, asin, attribute, Break, bool, cameraPosition, ceil, cameraProjectionMatrix, cameraViewMatrix, cameraWorldMatrix, clamp, cos, cross, degrees, dFdx, dFdy, diffuseColor, Discard, distance, dot, exp, faceDirection, float, floor, Fn, fog, fract, frontFacing, getViewPosition,
+  fwidth, If, instanceIndex, int, inverseSqrt, ivec2, length, log2, Loop, mat3, mat4, materialReference, max, min, mix, mod, modelNormalMatrix, normalFlat, normalize, normalLocal, normalViewGeometry, normalWorld, outputStruct, perspectiveDepthToViewZ, positionGeometry, positionLocal, positionView, positionWorld, pow, property, reflect,
+  referenceAttribute, renderGroup, screenCoordinate, screenSize, screenUV, select, shadowPositionWorld, sharedUniformGroup, sign, sin, smoothstep, sRGBTransferEOTF, sRGBTransferOETF, sqrt, step, storage, texture, texture3D, textureSize, transformNormalToView, uint, uintBitsToFloat, uniform, uniformArray, unpackSnorm4x8, unpackUnorm4x8, uv, varying, varyingProperty, vec2, vec3, vec4, vertexIndex,
 } = TSL as unknown as Record<string, Val>;
 
 // three.js's sprites look these up by number, which fastArrays.ts takes away
@@ -46,3 +46,19 @@ export const turned = (v: Val, a: number, b: number, c: number, d: number): Val 
 
 /** a different number for each pixel, 0…1, spread evenly over any few that lie together */
 export const speckle = (): Val => fract(fract(dot(screenCoordinate.xy, vec2(0.06711056, 0.00583715))).mul(52.9829189));
+
+/** The cosine and sine of an angle that differs from pixel to pixel, for `onDisc`: worked out once, whatever asks for it. */
+export const pixelTurn: Val = Fn(() => {
+  const angle = speckle().mul(2 * Math.PI).toVar();
+  return vec2(cos(angle), sin(angle));
+})
+  .once()()
+  .toVar('pixelTurn');
+
+/** So many spots spread evenly over a disc 1 wide from its middle, turned by `turn`: where to look for a soft shadow. A few will do, as the pixels next to it look elsewhere. */
+export const onDisc = (count: number, turn: Val): Val[] =>
+  Array.from({ length: count }, (_, i) => {
+    const out = Math.sqrt((i + 0.5) / count);
+    const [x, y] = [out * Math.cos(i * 2.399963229728653), out * Math.sin(i * 2.399963229728653)];
+    return vec2(x, y).mul(turn.x).add(vec2(-y, x).mul(turn.y));
+  });

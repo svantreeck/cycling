@@ -8,14 +8,14 @@ import { Haze } from './haze';
 import { LOOK } from './looks';
 import { Reflections } from './reflections';
 import { RiderShadow } from './riderShadow';
-import { extend, MOST_LIGHT, sliding, standAside } from './shaders';
+import { extend, MOST_LIGHT, sliding, standAside, traits } from './shaders';
 import { Sun } from './sunShadow';
 import { diffuseColor, shared } from './tsl';
 import { waterMaterial } from './water';
 import { Wind } from './wind';
 import { written } from './written';
 
-const pictures = (code: string) => code.match(/texture_(depth_)?2d\b/g)?.length ?? 0;
+const pictures = (code: string) => code.match(/texture_(depth_)?2d(_array)?\b/g)?.length ?? 0;
 
 it('changes a shader on top of earlier changes, the last first, and can leave one out again', async () => {
   const live = { on: true };
@@ -100,7 +100,7 @@ it('slides the pictures on a waterfall', async () => {
   const [still, slides] = [await written(mat()), await written(sliding(mat(), by))];
   // the numbers shared by the whole picture have one more: how far
   const told = (code: string) => code.match(/struct renderStruct \{[^}]*\}/)?.[0].split('\n').length ?? 0;
-  expect(told(slides.fragment)).toBe(told(still.fragment) + 1);
+  expect(told(slides.vertex)).toBe(told(still.vertex) + 1);
 });
 
 it('reflects the sky in water, but not on low graphics', async () => {
@@ -126,15 +126,22 @@ it('has only a stream flow, and foam only where there is a map of it', async () 
 it('says where small and lively things are drawn that they are, for the shade to read', async () => {
   const live = { on: true };
   const make = () => [small(new THREE.MeshLambertMaterial()), lively(new THREE.MeshLambertMaterial()), new THREE.MeshLambertMaterial()];
-  const alphas = async () => {
-    const mats = make();
-    for (const m of mats) tagSmall(new THREE.Mesh(new THREE.BufferGeometry(), m), live);
-    return Promise.all(mats.map(async (m) => (await written(m)).fragment.match(/output\.color = [^;]*, ([-\d.]+) \);/)?.[1]));
-  };
-  expect(await alphas()).toEqual(['0.0', '-7.0', undefined]);
+  const alphas = () =>
+    make().map((material) => {
+      const object = new THREE.Mesh(new THREE.BufferGeometry(), material);
+      tagSmall(object, live);
+      traits.update({ material, object });
+      return traits.value.w;
+    });
+  expect(alphas()).toEqual([0, -7, 1]);
   // with the effects off nothing puts it back, and the page would show through
   live.on = false;
-  expect(await alphas()).toEqual([undefined, undefined, undefined]);
+  expect(alphas()).toEqual([1, 1, 1]);
+  // what isn't plain has it in its shader
+  live.on = true;
+  const sail = lively(extend(new THREE.MeshLambertMaterial(), 'a sail', { colored: () => {} }));
+  tagSmall(new THREE.Mesh(new THREE.BufferGeometry(), sail), live);
+  expect((await written(sail)).fragment).toMatch(/, -7\.0 \);/);
 });
 
 it('lets no more light out of anything than the glow can take, and nothing that is no number', async () => {

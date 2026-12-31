@@ -30,15 +30,15 @@ it.each(AVATAR_TIERS.map((t) => t.minLevel))('has room for the whole rider at le
   expect(far).toBeLessThan(REACH_M);
 });
 
-it('draws one shadow each for the rider and the pacer, side by side, and none for a pacer who is not there', () => {
+it('draws one shadow each for the rider and the pacer, on top of each other, and none for a pacer who is not there', () => {
   const shadow = new RiderShadow(sun);
   shadow.cast(new THREE.Group(), new THREE.Group());
   const slots: number[] = [];
-  let target: THREE.RenderTarget | null = null;
+  let layer = -1;
   const renderer = {
     getRenderTarget: () => null,
-    setRenderTarget: (t: THREE.RenderTarget | null) => void (target = t),
-    render: () => void slots.push(target!.viewport.x / target!.viewport.width),
+    setRenderTarget: (_: THREE.RenderTarget | null, at = -1) => void (layer = at),
+    render: () => void slots.push(layer),
   } as unknown as THREE.WebGPURenderer;
   shadow.draw(renderer, [1, 0]);
   expect(slots).toEqual([0]);

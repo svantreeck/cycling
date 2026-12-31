@@ -11,7 +11,7 @@ import { drawPass, passMaterial } from './passes';
 import { MIDDLE_M } from './riderShadow';
 import { Shade } from './shade';
 import { extend, MOST_LIGHT } from './shaders';
-import { clamp, float, Fn, max, mix, pow, screenSize, screenUV, select, smoothstep, speckle, sRGBTransferOETF, texture, uniform, vec2, vec3, vec4, type Val } from './tsl';
+import { clamp, float, Fn, max, mix, pow, screenSize, screenUV, select, smoothstep, speckle, sRGBTransferOETF, texture, uniform, vec3, vec4, type Val } from './tsl';
 import { lightness, Upscale } from './upscale';
 
 /** what a look (looks.ts) sets for its effects */
@@ -77,7 +77,7 @@ export function tagSmall(o: THREE.Object3D, live: { on: boolean }) {
       const { small, lively } = m.userData;
       if (!(small || lively) || m.transparent || tagged.has(m)) continue;
       tagged.add(m);
-      extend(m, lively ? 'lively' : 'small', { shown: (color) => vec4(color.rgb, lively ? LIVELY : 0) }, live);
+      extend(m, lively ? 'lively' : 'small', { alpha: lively ? LIVELY : 0 }, live);
     }
   });
 }
@@ -113,8 +113,8 @@ class Glow {
       this.bright,
     );
     SPREAD_PX.forEach((px, i) => {
-      add(spread(i ? this.down[i - 1] : this.bright, px, vec2(1, 0)), this.across[i]);
-      add(spread(this.across[i], px, vec2(0, 1)), this.down[i]);
+      add(spread(i ? this.down[i - 1] : this.bright, px, new THREE.Vector2(1, 0)), this.across[i]);
+      add(spread(this.across[i], px, new THREE.Vector2(0, 1)), this.down[i]);
     });
     const all = this.down.map((p) => texture(p.texture).sample(screenUV).level(0).rgb).reduce((a, b) => a.add(b));
     add(vec4(all.mul(strength * OF_EACH), 1), this.across[0]);
@@ -139,12 +139,12 @@ class Glow {
 
 const glowPicture = () => new THREE.RenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false });
 
-/** A picture spread out one way, so many pixels of the one it's drawn into. */
-function spread(from: THREE.RenderTarget, px: number, way: Val) {
+/** A picture spread out one way, so many pixels of the one it's drawn into. The way is a number it's told, so that both have the same shader. */
+function spread(from: THREE.RenderTarget, px: number, way: THREE.Vector2) {
   const light = texture(from.texture);
   const share = (i: number) => (0.39894 * Math.exp((-0.5 * i * i) / (px / 3) ** 2)) / (px / 3);
   return Fn(() => {
-    const step = way.div(screenSize).toVar();
+    const step = uniform(way).div(screenSize).toVar();
     const at = (off: number) => light.sample(screenUV.add(step.mul(off))).level(0).rgb;
     const sum = at(0).mul(share(0)).toVar();
     // two pixels at a look: between them, the graphics card mixes them itself

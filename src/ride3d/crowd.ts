@@ -14,7 +14,7 @@ import { Kit, ROCK } from './kit';
 import { outfit, type Outfit } from './outfits';
 import { extend } from './shaders';
 import { welded } from './slim';
-import { attribute, diffuseColor, positionLocal, select, varying, vec3 } from './tsl';
+import { attribute, positionLocal, select, vec3 } from './tsl';
 import { fineShadow, type Shade } from './sunShadow';
 import { COLORS, type Weebles } from './weeble';
 
@@ -113,13 +113,13 @@ export function shapeOf(detail: keyof typeof PARTS) {
 const NAMES = ['shirt', 'skin', 'hair', 'hat'].map((n) => `person_${n}`);
 
 /** Color each of them, and leave the hat off who hasn't one. */
-const dressed = <M extends THREE.Material>(mat: M) => extend(mat, 'person', { colored: () => diffuseColor.rgb.mulAssign(varying(takenColor)), placed: hatOff });
+const dressed = <M extends THREE.Material>(mat: M) => extend(mat, 'person', { tinted: takenColor, placed: hatOff });
 const takes = attribute('takes', 'float');
 const [shirt, skin, hair, hat] = NAMES.map((n) => attribute(n, 'vec3'));
 const takenColor = select(takes.lessThan(0.5), shirt, select(takes.lessThan(1.5), skin, select(takes.lessThan(2.5), hair, hat)));
 const hatOff = select(takes.greaterThan(2.5).and(hat.x.lessThan(0)), vec3(0), positionLocal);
 /** Clothes can be in the color of a hat that isn't on the head, and parts of them in a color of their own. */
-const tailored = <M extends THREE.Material>(mat: M) => extend(mat, 'clothes', { colored: () => diffuseColor.rgb.mulAssign(varying(wornColor)) });
+const tailored = <M extends THREE.Material>(mat: M) => extend(mat, 'clothes', { tinted: wornColor });
 const wornColor = select(takes.lessThan(0.5), shirt, select(takes.lessThan(1.5), skin, select(takes.lessThan(3.5), vec3(hat.x.abs(), hat.y, hat.z), vec3(1))));
 
 /** Some of the people, drawn at once: `order` is who. */

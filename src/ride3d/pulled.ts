@@ -54,7 +54,8 @@ export const placesOnly = ({ words }: Layout) => layoutFor(`position of ${words}
 
 /** what both lists are bound as: what stands in for them until something's drawn, as three.js never sees the real ones (heap.ts) */
 export const LISTS = 'lists';
-const group = sharedUniformGroup(LISTS, -1);
+// after what three.js itself has to say, so that this has the same place whether there are lists or not
+const group = sharedUniformGroup(LISTS, 2);
 export const corners = new THREE.StorageBufferAttribute(new Uint32Array(16), 1);
 export const places = new THREE.StorageBufferAttribute(new Float32Array(16), 4);
 const cornersList: Val = storage(corners, 'uint').toReadOnly().setGroup(group);
@@ -111,18 +112,21 @@ function lookedUp(l: Layout) {
 export const ROWS = 4;
 const row = (k: number): Val => placesList.element(instanceIndex.mul(uint(ROWS)).add(uint(k)));
 const [x, y, z] = [row(0), row(1), row(2)];
-const tint: Val = varying(row(3).xyz);
+const tint: Val = row(3).xyz;
 
 const matrix: Val = mat4(vec4(x.x, y.x, z.x, 0), vec4(x.y, y.y, z.y, 0), vec4(x.z, y.z, z.z, 0), vec4(x.w, y.w, z.w, 1));
 /** which way something faces, once it's been turned and stretched like that: the length doesn't matter */
-const faces: Val = (() => {
-  const [a, b, c] = [cross(y.xyz, z.xyz), cross(z.xyz, x.xyz), cross(x.xyz, y.xyz)];
-  return mat3(vec3(a.x, b.x, c.x), vec3(a.y, b.y, c.y), vec3(a.z, b.z, c.z)).mul(sign(dot(x.xyz, a)));
-})();
-const INSTEAD = new Map<Val, () => Val>([
+const facing = (m: Val): Val => {
+  const [a, b, c]: Val[] = [m.element(0).xyz, m.element(1).xyz, m.element(2).xyz];
+  const s = sign(dot(a, cross(b, c)));
+  return mat3(cross(b, c).mul(s), cross(c, a).mul(s), cross(a, b).mul(s));
+};
+const LISTED = new Map<Val, () => Val>([
   [modelWorldMatrix, () => matrix],
-  [modelNormalMatrix, () => faces],
+  [modelNormalMatrix, () => facing(matrix)],
 ]);
+/** three.js works that out for each thing with every frame, and tells it as well */
+const LOOSE = new Map<Val, () => Val>([[modelNormalMatrix, () => facing(modelWorldMatrix)]]);
 
 /** What a stand-in (batches.ts) keeps with it, so that its shader looks things up. */
 export interface Pull {
@@ -135,9 +139,8 @@ const pullOf = (b: unknown) => ((b as Builder).object?.userData as { pull?: Pull
 /** Before a shader is made: have it look things up, if it's for something that's drawn from the lists. */
 export function pulls(b: unknown) {
   const pull = pullOf(b);
-  if (!pull) return;
-  const all = lookedUp(pull.layout);
-  Object.assign((b as Builder).context, { getAttribute: (name: string) => all.get(name) ?? null, overrideNodes: INSTEAD });
+  const all = pull && lookedUp(pull.layout);
+  Object.assign((b as Builder).context, all ? { getAttribute: (name: string) => all.get(name) ?? null, overrideNodes: LISTED } : { overrideNodes: LOOSE });
 }
 
 /** Where a corner is, as the camera sees it, if it's looked up. Miles from the middle of the world, numbers of 32 bits are millimeters apart: so first how far it is from the camera, and only then which way. */

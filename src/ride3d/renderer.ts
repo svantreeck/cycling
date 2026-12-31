@@ -1,6 +1,6 @@
 /**
  * three.js's renderer, with what we change in it. Whatever leans on parts of it that it keeps to itself is here, in
- * handover.ts, blocks.ts, sunShadow.ts or ../fastArrays.ts, as of 0.188: look there first when a newer three.js breaks
+ * handover.ts, blocks.ts, texts.ts, sunShadow.ts or ../fastArrays.ts, as of 0.188: look there first when a newer three.js breaks
  * something, which everyRoute.test.ts would tell.
  */
 import * as THREE from 'three/webgpu';
@@ -8,6 +8,7 @@ import { Tape, type Batch, type Still } from './batches';
 import { Blocks, type Backend as BlocksBackend } from './blocks';
 import { Handover, type Backend, type Picture } from './handover';
 import { KINDS } from './shaders';
+import { sameTexts } from './texts';
 
 /** Make one that draws materials with our changes (shaders.ts). `start` it before use. */
 export function makeRenderer(how: ConstructorParameters<typeof THREE.WebGPURenderer>[0]) {
@@ -99,6 +100,7 @@ export async function start(renderer: THREE.WebGPURenderer, shared?: GPUDevice) 
   tellLost(renderer);
   tellSent(renderer);
   sendTogether(renderer);
+  sameTexts(renderer);
 }
 
 /** Have whole frames handed over at once, and the still scenery drawn our way. */

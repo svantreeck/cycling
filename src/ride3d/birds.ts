@@ -9,7 +9,7 @@ import { beatAt, flownUp, MEETS_SEC, type Beat } from './flight';
 import type { Flock } from './flocks';
 import { extend } from './shaders';
 import { smooth } from './terrain';
-import { attribute, cameraViewMatrix, cos, cross, diffuseColor, Fn, mat3, normalize, positionGeometry, select, sin, varying, varyingProperty, vec3 } from './tsl';
+import { attribute, cameraViewMatrix, cos, cross, Fn, mat3, normalize, positionGeometry, property, select, sin, vec3 } from './tsl';
 
 /** a bird is drawn up to so many times as far off as it's wide, where it's a few pixels small, and gets smaller over the last part of that */
 const SEEN = 190;
@@ -35,7 +35,7 @@ const UPRIGHT = 0.38;
 const EACH = 12;
 const [ATS, WAYS, WINGS] = ['bird_at', 'bird_way', 'bird_wings'];
 
-const facing = varyingProperty('vec3', 'bird_facing');
+const facing = property('vec3', 'bird_facing');
 const flown = Fn(() => {
   const [at, way, wings, wing] = [attribute(ATS, 'vec4'), attribute(WAYS, 'vec4'), attribute(WINGS, 'vec4'), attribute('wing', 'vec3')];
   const [p, n] = [positionGeometry, attribute('normal', 'vec3')];
@@ -60,8 +60,8 @@ const flown = Fn(() => {
 const feathered = () =>
   extend(lively(new THREE.MeshLambertMaterial({ vertexColors: true })), 'bird', {
     placed: flown,
-    faces: () => normalize(facing),
-    colored: () => diffuseColor.rgb.mulAssign(varying(attribute(WINGS, 'vec4').w)),
+    facing,
+    tinted: attribute(WINGS, 'vec4').www,
   });
 
 /** All there are of a kind, drawn at once. */
