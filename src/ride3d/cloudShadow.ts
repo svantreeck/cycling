@@ -4,9 +4,9 @@
  */
 import * as THREE from 'three/webgpu';
 import type { CloudSource } from './clouds';
-import { drawPass, passMaterial } from './passes';
+import { drawPass, passMaterial, pictureUV } from './passes';
 import type { Dimmer } from './sunShadow';
-import { abs, exp, floor, Fn, fract, max, mix, screenUV, smoothstep, texture, shared, vec2, vec3, vec4, type Val } from './tsl';
+import { abs, exp, floor, Fn, fract, max, mix, smoothstep, texture, shared, vec2, vec3, vec4, type Val } from './tsl';
 
 /** the picture covers this much of the sky each way (m), with this many pixels */
 const SPAN_M = 6000;
@@ -46,7 +46,7 @@ export class CloudShadow implements Dimmer {
     this.picture = new THREE.RenderTarget(SIZE_PX, SIZE_PX, { count: 0, depth: 2, depthTexture });
     this.mat.fragmentNode = vec4(0);
     this.mat.depthNode = Fn(() => {
-      const over = this.middle.xz.add(screenUV.sub(0.5).mul(SPAN_M)).toVar();
+      const over = this.middle.xz.add(pictureUV.sub(0.5).mul(SPAN_M)).toVar();
       const at = over.mul(SMALLER).toVar();
       const cover = coverAt(over, GATHERED).add(MORE).toVar();
       // straight down through them, not along the sun's rays: low in the sky, it would hardly find a gap

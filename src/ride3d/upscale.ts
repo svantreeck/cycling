@@ -8,8 +8,8 @@
  * much alike, and sharpens in the same go.
  */
 import * as THREE from 'three/webgpu';
-import { drawPass, passMaterial } from './passes';
-import { abs, clamp, dot, float, floor, Fn, fract, If, int, inverseSqrt, max, min, mix, screenUV, select, texture, textureSize, vec2, vec3, vec4, type Val } from './tsl';
+import { drawPass, passMaterial, pictureUV } from './passes';
+import { abs, clamp, dot, float, floor, Fn, fract, If, int, inverseSqrt, max, min, mix, select, texture, textureSize, vec2, vec3, vec4, type Val } from './tsl';
 
 /** how light a finished color looks, 0…1 */
 export const lightness = (color: Val): Val => dot(color, vec3(0.3, 0.59, 0.11));
@@ -27,8 +27,8 @@ const FINE = 6 / 255;
 const bigger = (small: Val) =>
   Fn(() => {
     const size = vec2(textureSize(small, 0)).toVar();
-    const mixed = small.sample(screenUV).level(0).toVar();
-    const at = screenUV.mul(size).sub(0.5).toVar();
+    const mixed = small.sample(pictureUV).level(0).toVar();
+    const at = pictureUV.mul(size).sub(0.5).toVar();
     const corner = floor(at).add(1).toVar();
     const f = fract(at).toVar();
 
@@ -77,7 +77,7 @@ const bigger = (small: Val) =>
       const now = clamp(sum.x.div(sum.y).sub(middle).mul(SHARP).add(middle), four.reduce((a, b) => min(a, b)), four.reduce((a, b) => max(a, b)));
       mixed.rgb.addAssign(now.sub(here));
     }).Else(() => {
-      const round = ROUND.map(([x, y]) => small.sample(screenUV.add(vec2(x, y).div(size))).level(0).a).reduce((a, b) => a.add(b));
+      const round = ROUND.map(([x, y]) => small.sample(pictureUV.add(vec2(x, y).div(size))).level(0).a).reduce((a, b) => a.add(b));
       mixed.rgb.addAssign(clamp(mixed.a.sub(round.mul(0.25)), -FINE, FINE));
     });
     return vec4(mixed.rgb, 1);

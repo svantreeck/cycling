@@ -16,6 +16,8 @@ const [VERTEX, INDEX, UNIFORM] = [32, 16, 64];
 /** A graphics card that does as it's told once it's handed something, and keeps note of what every picture was drawn with. */
 function card() {
   const seen: string[] = [];
+  /** the pictures, and what's put in its place, in the order the card does them */
+  const order: string[] = [];
   const count = { handed: 0, sent: 0, made: 0 };
   const put = (b: Fake, at: number, data: ArrayBufferView | ArrayBuffer, from = 0, size?: number) => {
     const each = (data as Float32Array).BYTES_PER_ELEMENT ?? 1;
@@ -46,8 +48,8 @@ function card() {
   const encoder = () => {
     const ops: Op[] = [];
     return {
-      beginRenderPass: ({ label }: { label: string }) => calls(label, ops),
-      copyBufferToBuffer: (a: Fake, from: number, b: Fake, at: number, n: number) => ops.push(() => b.bytes.set(a.bytes.subarray(from, from + n), at)),
+      beginRenderPass: ({ label }: { label: string }) => { ops.push(() => order.push(label)); return calls(label, ops); },
+      copyBufferToBuffer: (a: Fake, from: number, b: Fake, at: number, n: number) => ops.push(() => { order.push('copy'); b.bytes.set(a.bytes.subarray(from, from + n), at); }),
       finish: () => ops,
     };
   };
@@ -60,7 +62,7 @@ function card() {
       writeBuffer: (...a: Parameters<typeof put>) => { count.sent++; put(...a); },
     },
   };
-  return { device, seen, count };
+  return { device, seen, order, count };
 }
 
 /** how a frame is handed over: every picture by itself, all in one, or that and what stays as it is in big buffers */
@@ -68,7 +70,7 @@ type Way = 'singly' | 'gathered' | 'in blocks';
 
 /** three.js, as far as it's of interest here */
 function three(way: Way) {
-  const { device, seen, count } = card();
+  const { device, seen, order, count } = card();
   const pictures = new Map<string, { encoder: any; pass: any }>();
   const backend = {
     device,
@@ -101,7 +103,7 @@ function three(way: Way) {
     recording = false;
     return made;
   };
-  return { handover, blocks, picture, record, buffer, numbers, write, seen, count, device };
+  return { handover, blocks, picture, record, buffer, numbers, write, seen, order, count, device };
 }
 
 beforeAll(() => void vi.stubGlobal('GPUBufferUsage', { COPY_SRC: 4, COPY_DST: 8, INDEX, VERTEX, UNIFORM, STORAGE: 128 }));
@@ -186,6 +188,29 @@ it('keeps the order with what others hand over in between', () => {
   expect(handed).toEqual({ single: 3, one: 3 });
 });
 
+it('puts what has changed in its place before all pictures, but for what one before was drawn with as it was', () => {
+  const t = three('gathered');
+  const [camera, crowd, page] = [t.buffer(4), t.buffer(4), t.buffer(4, UNIFORM)];
+  const to = (b: Fake, n: number) => t.write(b, 0, new Uint8Array([n, 0, 0, 0]));
+  const whole = showNumbers(t, page);
+  for (const n of [1, 2]) {
+    t.order.length = 0;
+    t.handover.begin();
+    to(camera, n);
+    t.picture('shadows', show(camera));
+    to(crowd, n);
+    to(camera, n + 10);
+    t.picture('scene', (pass) => { show(camera)(pass); show(crowd)(pass); });
+    to(page, n);
+    t.picture('page', whole);
+    to(page, n + 10);
+    t.picture('corner', whole);
+    t.handover.end();
+    expect(t.order).toEqual(['copy', 'copy', 'copy', 'shadows', 'copy', 'scene', 'page', 'copy', 'corner']);
+  }
+  expect(t.seen.filter((s) => s.includes('draw')).slice(-5).map((s) => s.split(' ').at(-1))).toEqual(['2,0,0,0', '12,0,0,0', '2,0,0,0', '2,0,0,0', '12,0,0,0']);
+});
+
 it('takes more changes than it has room for', () => {
   both(({ picture, buffer, write }) => {
     const [camera, many] = [buffer(4), buffer(1 << 20)];
@@ -253,7 +278,7 @@ it('hands over what there was of a frame that broke off, and pictures drawn outs
 });
 
 it('draws the still scenery in its place among all else, and nothing of it that was there before', () => {
-  const { handover, picture, buffer, seen } = three('gathered');
+  const { handover, picture, buffer, write, seen, order } = three('gathered');
   const tape = new Tape((g) => ((g as unknown) === 'lists' ? {} : undefined) as never);
   tape.setPipeline('lit' as never);
   tape.setBindGroup(0, 'lists' as never);
@@ -262,20 +287,24 @@ it('draws the still scenery in its place among all else, and nothing of it that 
   const slot = new Slots().of({ id: 0, kind: 0, mesh: new THREE.Mesh(), gone: 0 }, shape);
   const runs = new Runs();
   const heap = { group: () => 'its lists' } as unknown as Heap;
+  const camera = buffer(4);
   const all = [3, 6].map((count) => ({ slot, count, times: 1, first: 0, base: 0, from: 0 }));
   handover.begin();
   for (const some of [all, all.slice(1)]) {
+    write(camera, 0, new Uint8Array(4));
     picture('scene', (pass) => {
       pass.draw(1, 1, 0, 0);
       runs.parts[1].splice(0, Infinity, ...some);
       runs.lay();
-      pass.still(runs, [tape], heap);
+      pass.still(runs, [tape], heap, [camera]);
       pass.draw(2, 1, 0, 0);
     });
   }
   handover.end();
   const drawn = seen.filter((s) => s.includes('draw')).map((s) => s.split(' ').slice(1, 3).join(' '));
   expect(drawn).toEqual(['draw 1', 'drawIndexed 3', 'drawIndexed 6', 'draw 2', 'draw 1', 'drawIndexed 6', 'draw 2']);
+  // what it's told isn't changed under its hands
+  expect(order).toEqual(['copy', 'scene', 'copy', 'scene']);
 });
 
 /** a stand-in's numbers: those all things share, and its own */

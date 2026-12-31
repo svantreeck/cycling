@@ -6,10 +6,10 @@
  * 2010-2026 three.js authors, under the MIT license (https://github.com/mrdoob/three.js/blob/r187/LICENSE).
  */
 import * as THREE from 'three/webgpu';
-import { drawPass, passMaterial } from './passes';
+import { drawPass, passMaterial, pictureUV } from './passes';
 import { REACH_M } from './riderShadow';
 import {
-  abs, acos, array, clamp, cos, cross, distance, dot, float, floor, Fn, fract, getViewPosition, If, int, ivec2, length, Loop, max, mix, normalize, outputStruct, perspectiveDepthToViewZ, pow, screenCoordinate, screenUV, select,
+  abs, acos, array, clamp, cos, cross, distance, dot, float, floor, Fn, fract, getViewPosition, If, int, ivec2, length, Loop, max, mix, normalize, outputStruct, perspectiveDepthToViewZ, pow, screenCoordinate, select,
   sign, sin, smoothstep, sqrt, texture, textureSize, uniform, vec2, vec3, vec4, type Val,
 } from './tsl';
 
@@ -50,7 +50,7 @@ const LEVEL_PX = 2;
 /** which pixel of a picture that's another size than this one, and how big that is */
 function pixelOf(picture: Val) {
   const size = vec2(textureSize(picture, 0)).toVar();
-  return { size, p: ivec2(screenUV.mul(size)).toVar() };
+  return { size, p: ivec2(pictureUV.mul(size)).toVar() };
 }
 
 /** a step up the screen and one to the right, in pixels, which count from the top left */
@@ -137,14 +137,14 @@ export class Shade {
         // on each axis go by the side that's level with what's beyond it: across the other there's an edge
         const left = abs(l.mul(2).sub(depthAt(-2, 0)).sub(c)).lessThan(abs(r.mul(2).sub(depthAt(2, 0)).sub(c)));
         const below = abs(b.mul(2).sub(depthAt(0, -2)).sub(c)).lessThan(abs(t.mul(2).sub(depthAt(0, 2)).sub(c)));
-        const here = this.placeAt(screenUV, c).toVar();
+        const here = this.placeAt(pictureUV, c).toVar();
         const [px, py] = [vec2(RIGHT).div(size), vec2(UP).div(size)];
-        const dx = select(left, here.sub(this.placeAt(screenUV.sub(px), l)), this.placeAt(screenUV.add(px), r).sub(here));
-        const dy = select(below, here.sub(this.placeAt(screenUV.sub(py), b)), this.placeAt(screenUV.add(py), t).sub(here));
+        const dx = select(left, here.sub(this.placeAt(pictureUV.sub(px), l)), this.placeAt(pictureUV.add(px), r).sub(here));
+        const dy = select(below, here.sub(this.placeAt(pictureUV.sub(py), b)), this.placeAt(pictureUV.add(py), t).sub(here));
         const normal = normalize(cross(dx, dy)).toVar();
         // the third part of it follows from the others, but for its sign, which goes with the distance
         const away = perspectiveDepthToViewZ(c, reach.x, reach.y).negate();
-        seen.assign(vec4(normal.xy, this.look.sample(screenUV).level(0).a, away.mul(select(normal.z.lessThan(0), -1, 1))));
+        seen.assign(vec4(normal.xy, this.look.sample(pictureUV).level(0).a, away.mul(select(normal.z.lessThan(0), -1, 1))));
       });
       return seen;
     })();
@@ -164,12 +164,12 @@ export class Shade {
     const [facings, fars] = this.facing.textures.map((t) => texture(t));
     return Fn(() => {
       const size = vec2(textureSize(facings, 0)).toVar();
-      const seen = facings.sample(screenUV).level(0).toVar();
+      const seen = facings.sample(pictureUV).level(0).toVar();
       const ownKind = seen.b;
       const result = float(1).toVar();
       // lively things take none, and it has faded out far off
       If(ownKind.greaterThanEqual(-0.4).and(abs(seen.w).lessThanEqual(FADE_M[1])), () => {
-        const here = this.placeAt(screenUV, this.depth.load(pixelOf(this.depth).p).r).toVar();
+        const here = this.placeAt(pictureUV, this.depth.load(pixelOf(this.depth).p).r).toVar();
         const toEye = normalize(here.negate()).toVar();
         const facing = facingOf(seen).toVar();
 
@@ -232,17 +232,17 @@ export class Shade {
     const [facings, shades] = [this.facing, this.rough].map((p) => texture(p.texture));
     return Fn(() => {
       const size = vec2(textureSize(facings, 0)).toVar();
-      const seen = facings.sample(screenUV).level(0).toVar();
+      const seen = facings.sample(pictureUV).level(0).toVar();
       const away = abs(seen.w).toVar();
-      const sum = shades.sample(screenUV).level(0).r.toVar();
+      const sum = shades.sample(pictureUV).level(0).r.toVar();
       // white already: the sky, and what's too far off to have any shade
       If(away.lessThanEqual(FADE_M[1]), () => {
         const facing = facingOf(seen).toVar();
-        const plane = dot(facing, this.towards(screenUV)).mul(away).toVar();
+        const plane = dot(facing, this.towards(pictureUV)).mul(away).toVar();
         const off = away.mul(LEVEL_PX * 2).div(size.y.mul(this.told.lens.y)).toVar();
         const weight = float(1).toVar();
         for (const [x, y, pixels] of ROUND) {
-          const at = screenUV.add(vec2(x, y).div(size)).toVar();
+          const at = pictureUV.add(vec2(x, y).div(size)).toVar();
           const near = shades.sample(at).level(0).toVar();
           const level = abs(dot(facing, this.towards(at)).mul(near.g).sub(plane));
           const w = max(level.div(off).oneMinus(), 0).mul(pixels).toVar();
@@ -269,8 +269,8 @@ export class Shade {
       const fresh = this.evened().toVar();
       const depth = this.depth.load(full).r.toVar();
       const away = perspectiveDepthToViewZ(depth, reach.x, reach.y).negate().toVar();
-      const view = getViewPosition(screenUV, depth, inverse).toVar();
-      const a = this.look.sample(screenUV).level(0).a.toVar();
+      const view = getViewPosition(pictureUV, depth, inverse).toVar();
+      const a = this.look.sample(pictureUV).level(0).a.toVar();
       const isRider = distance(view, rider).lessThan(REACH_M).and(a.lessThan(0.6)).toVar();
       const kind = select(a.lessThan(-0.4), 2, select(isRider, 1, 0)).toVar();
       const clip = projection.mul(vec4(view, 1)).toVar();

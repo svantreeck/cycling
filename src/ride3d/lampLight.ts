@@ -7,13 +7,13 @@
  */
 import * as THREE from 'three/webgpu';
 import type { Lamp } from './lights';
-import { drawPass, passMaterial } from './passes';
+import { drawPass, passMaterial, pictureUV } from './passes';
 import { LAYER, MIDDLE_M, REACH_M, RiderPictures } from './riderShadow';
 import { facingOf } from './shade';
 import { extend } from './shaders';
 import {
   abs, attribute, cameraProjectionMatrix, cameraViewMatrix, cameraWorldMatrix, clamp, diffuseColor, distance, dot, float, Fn, If, int, ivec2, length, max, min, mix, normalize, normalWorld, positionGeometry, positionWorld,
-  screenCoordinate, screenSize, screenUV, select, shared, sharedList, smoothstep, texture, varying, vec2, vec3, vec4, type Val,
+  screenCoordinate, select, shared, sharedList, smoothstep, texture, textureSize, varying, vec2, vec3, vec4, type Val,
 } from './tsl';
 
 /** they fade in between these distances from the rider (m): further off, a pool of light is only a line on the road */
@@ -223,7 +223,7 @@ export class LampLight {
     scene.add(mesh);
     const rough = texture(this.rough.texture);
     // the graphics card mixes four pixels for each of these looks
-    const looks = [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([x, y]) => rough.sample(screenUV.add(vec2(x / 2, y / 2).div(screenSize))).level(0));
+    const looks = [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([x, y]) => rough.sample(pictureUV.add(vec2(x / 2, y / 2).div(vec2(textureSize(rough, 0))))).level(0));
     this.even.fragmentNode = looks.reduce((a, b) => a.add(b)).div(looks.length);
   }
 
@@ -268,7 +268,7 @@ export class LampLight {
 
   /** Put the light on the color of the scene, but for what's `lit` up itself. */
   fallOn(c: Val, lit: Val) {
-    const light = this.look.sample(screenUV).level(0).toVar();
+    const light = this.look.sample(pictureUV).level(0).toVar();
     // the brighter it is already the less is added: white paint isn't to glow
     const room = clamp(c.oneMinus(), 0, 1);
     const more = light.rgb.mul(WHITE * BRIGHTER).mul(c.add(ON_BLACK)).mul(room).mul(room).mul(lit.oneMinus()).toVar();

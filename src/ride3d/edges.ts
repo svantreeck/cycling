@@ -4,8 +4,8 @@
  * time, and takes three reads instead of ten where there's no edge, which is nearly everywhere.
  */
 import * as THREE from 'three/webgpu';
-import { passMaterial } from './passes';
-import { abs, clamp, float, Fn, If, int, max, min, screenUV, select, smoothstep, texture, textureSize, vec2, vec4, type Val } from './tsl';
+import { passMaterial, pictureUV } from './passes';
+import { abs, clamp, float, Fn, If, int, max, min, select, smoothstep, texture, textureSize, vec2, vec4, type Val } from './tsl';
 
 /** there's an edge where the light differs by more than this, and by this share of the lightest */
 const LEAST = 0.0312;
@@ -17,18 +17,18 @@ const BEYOND = 8;
 const evened = (rough: Val, opaque: Val) =>
   Fn(() => {
     const px = vec2(1).div(vec2(textureSize(rough, 0))).toVar();
-    const four = (by: number) => rough.sample(screenUV.add(px.mul(by))).gather(int(3)).toVar();
+    const four = (by: number) => rough.sample(pictureUV.add(px.mul(by))).gather(int(3)).toVar();
     // left, this one, above, and above left; below, below right, and right
     const { x: l, y: m, z: u, w: ul } = four(-0.5);
     const { x: d, y: dr, z: r } = four(0.5);
     const all = [m, u, r, d, l];
     const lightest = all.reduce((a, b) => max(a, b)).toVar();
     const contrast = lightest.sub(all.reduce((a, b) => min(a, b))).toVar();
-    const at = screenUV.toVar();
+    const at = pictureUV.toVar();
     If(contrast.greaterThanEqual(max(LEAST, lightest.mul(LEAST_SHARE))), () => {
       const light = (p: Val) => rough.sample(p).level(0).a;
-      const ur = light(screenUV.add(px.mul(vec2(1, -1)))).toVar();
-      const dl = light(screenUV.add(px.mul(vec2(-1, 1)))).toVar();
+      const ur = light(pictureUV.add(px.mul(vec2(1, -1)))).toVar();
+      const dl = light(pictureUV.add(px.mul(vec2(-1, 1)))).toVar();
       // a spot unlike all that's round it is blended with that
       const round = u.add(r).add(d).add(l).mul(2).add(ul).add(ur).add(dl).add(dr).div(12);
       const lone = smoothstep(0, 1, clamp(abs(round.sub(m)).div(contrast), 0, 1)).toVar();
@@ -45,7 +45,7 @@ const evened = (rough: Val, opaque: Val) =>
       // how far it is to where the edge ends each way, and how the light differs there
       const edge = m.add(beyond).mul(0.5).toVar();
       const ends = abs(beyond.sub(m)).mul(0.25).toVar();
-      const from = screenUV.add(across.mul(0.5)).toVar();
+      const from = pictureUV.add(across.mul(0.5)).toVar();
       const look = (way: number) => {
         const far = float(0).toVar();
         const off = float(0).toVar();

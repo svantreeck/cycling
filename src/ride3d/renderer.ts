@@ -275,6 +275,8 @@ class Common {
   /** by the first thing that wanted them */
   private wanted: { by: Drawn; before: Changing[]; each: Changing[]; after: Changing[] }[] = [];
   private numbers = new Set<Numbers>();
+  /** where those are on the graphics card */
+  readonly told: GPUBuffer[] = [];
 
   /** Another shader is used from now on: that of `by`. */
   add(by: Drawn) {
@@ -299,6 +301,7 @@ class Common {
       const frame = about(by);
       for (const n of each) frame.updateNode(n);
     }
+    if (this.told.length < this.numbers.size) this.told.splice(0, Infinity, ...[...this.numbers].map((b) => backend.get(b).buffer as GPUBuffer));
     for (const b of this.numbers) {
       if (!nodes.updateGroup(b)) continue;
       if (b.update()) backend.updateBinding(b);
@@ -366,7 +369,7 @@ function playBatches(renderer: THREE.WebGPURenderer, told: Blocks['told']) {
       runs.coming.splice(0).forEach(look);
       common.update(inside, renderer, scene, camera);
       const pass = backend.get(context) as Pass;
-      pass.currentPass.still(runs, tapes, heap);
+      pass.currentPass.still(runs, tapes, heap, common.told);
       // that leaves other things set
       pass.currentSets = { attributes: {}, bindingGroups: [], pipeline: null, index: null };
     }

@@ -8,9 +8,9 @@
  */
 import * as THREE from 'three/webgpu';
 import { rng } from './kit';
-import { drawPass, passMaterial } from './passes';
+import { drawPass, passMaterial, pictureUV } from './passes';
 import type { Quality } from './quality';
-import { Break, clamp, distance, exp, float, Fn, If, int, ivec2, Loop, mat3, max, min, normalize, screenCoordinate, screenUV, select, smoothstep, texture, texture3D, uniform, vec2, vec3, vec4, type Val } from './tsl';
+import { Break, clamp, distance, exp, float, Fn, If, int, ivec2, Loop, mat3, max, min, normalize, screenCoordinate, select, smoothstep, texture, texture3D, uniform, vec2, vec3, vec4, type Val } from './tsl';
 
 /** how high over the lowest point of the road the clouds' undersides are, and from there to the highest tops (m) */
 export const CLOUD_BASE_M = 700;
@@ -232,7 +232,7 @@ export class Clouds {
     const { steps, wider, finest, time, eye, unproject, turn } = this.uniforms;
     const sunDir = vec3(sun.x, sun.y, sun.z);
     this.mat.fragmentNode = Fn(() => {
-      const ahead = unproject.mul(vec4(screenUV.x.mul(2).sub(1).mul(wider), screenUV.y.mul(-2).add(1).mul(wider), 1, 1)).xyz;
+      const ahead = unproject.mul(vec4(pictureUV.x.mul(2).sub(1).mul(wider), pictureUV.y.mul(-2).add(1).mul(wider), 1, 1)).xyz;
       const dir = normalize(mat3(turn).mul(ahead)).toVar();
       const up = max(dir.y, 0.001).toVar();
       const from = float(base).sub(eye.y).div(up).toVar();

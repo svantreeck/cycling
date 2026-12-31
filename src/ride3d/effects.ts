@@ -7,11 +7,11 @@
 import * as THREE from 'three/webgpu';
 import { Edges } from './edges';
 import { LampLight, type Lamps } from './lampLight';
-import { drawPass, passMaterial } from './passes';
+import { drawPass, passMaterial, pictureUV } from './passes';
 import { MIDDLE_M } from './riderShadow';
 import { Shade } from './shade';
 import { extend, MOST_LIGHT } from './shaders';
-import { clamp, float, Fn, max, mix, pow, screenSize, screenUV, select, smoothstep, speckle, sRGBTransferOETF, texture, uniform, vec3, vec4, type Val } from './tsl';
+import { clamp, float, Fn, max, mix, pow, select, smoothstep, speckle, sRGBTransferOETF, texture, uniform, vec3, vec4, type Val } from './tsl';
 import { lightness, Upscale } from './upscale';
 
 /** what a look (looks.ts) sets for its effects */
@@ -95,6 +95,8 @@ class Glow {
   private bright = glowPicture();
   private across = SPREAD_PX.map(glowPicture);
   private down = SPREAD_PX.map(glowPicture);
+  /** for each size, one pixel of it across, and one down */
+  private ways = SPREAD_PX.map(() => [new THREE.Vector2(), new THREE.Vector2()]);
   private steps: [THREE.NodeMaterial, THREE.RenderTarget][] = [];
   readonly texture: Val = texture(this.across[0].texture);
 
@@ -106,17 +108,18 @@ class Glow {
     add(
       Fn(() => {
         // it goes far from here, so nothing but light may
-        const c = clamp(light.sample(screenUV).level(0).rgb, 0, MOST_LIGHT).toVar();
+        const c = clamp(light.sample(pictureUV).level(0).rgb, 0, MOST_LIGHT).toVar();
         const peak = max(c.r, max(c.g, c.b)).toVar();
         return vec4(c.mul(max(peak.sub(1), 0)).div(max(peak, 1)), 1);
       })(),
       this.bright,
     );
     SPREAD_PX.forEach((px, i) => {
-      add(spread(i ? this.down[i - 1] : this.bright, px, new THREE.Vector2(1, 0)), this.across[i]);
-      add(spread(this.across[i], px, new THREE.Vector2(0, 1)), this.down[i]);
+      const [across, down] = this.ways[i];
+      add(spread(i ? this.down[i - 1] : this.bright, px, across), this.across[i]);
+      add(spread(this.across[i], px, down), this.down[i]);
     });
-    const all = this.down.map((p) => texture(p.texture).sample(screenUV).level(0).rgb).reduce((a, b) => a.add(b));
+    const all = this.down.map((p) => texture(p.texture).sample(pictureUV).level(0).rgb).reduce((a, b) => a.add(b));
     add(vec4(all.mul(strength * OF_EACH), 1), this.across[0]);
   }
 
@@ -130,6 +133,10 @@ class Glow {
     const half = (n: number, times: number) => Math.max(1, Math.round(n / 2 ** times));
     this.bright.setSize(half(w, 1), half(h, 1));
     for (const all of [this.across, this.down]) all.forEach((p, i) => p.setSize(half(w, i + 1), half(h, i + 1)));
+    this.ways.forEach(([across, down], i) => {
+      across.x = 1 / half(w, i + 1);
+      down.y = 1 / half(h, i + 1);
+    });
   }
 
   dispose() {
@@ -139,13 +146,13 @@ class Glow {
 
 const glowPicture = () => new THREE.RenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false });
 
-/** A picture spread out one way, so many pixels of the one it's drawn into. The way is a number it's told, so that both have the same shader. */
+/** A picture spread out one way, so many pixels of the one it's drawn into. The way, one such pixel long, is a number it's told, so that both have the same shader. */
 function spread(from: THREE.RenderTarget, px: number, way: THREE.Vector2) {
   const light = texture(from.texture);
   const share = (i: number) => (0.39894 * Math.exp((-0.5 * i * i) / (px / 3) ** 2)) / (px / 3);
   return Fn(() => {
-    const step = uniform(way).div(screenSize).toVar();
-    const at = (off: number) => light.sample(screenUV.add(step.mul(off))).level(0).rgb;
+    const step = uniform(way).toVar();
+    const at = (off: number) => light.sample(pictureUV.add(step.mul(off))).level(0).rgb;
     const sum = at(0).mul(share(0)).toVar();
     // two pixels at a look: between them, the graphics card mixes them itself
     for (let i = 1; i < px; i += 2) {
@@ -196,14 +203,14 @@ export class Effects {
     const lampLight = (this.lampLight = lamps && new LampLight(lamps, this.shade.facings));
     const [scene, shade, glow] = [texture(this.scene.texture), this.shade.texture, this.glow.texture];
     this.last.fragmentNode = Fn(() => {
-      const seen = scene.sample(screenUV).level(0).toVar();
+      const seen = scene.sample(pictureUV).level(0).toVar();
       const c = seen.rgb.toVar();
       // lamps and lit windows, brighter than white, take no shade, nor do lively things, right up to their edges
       const lit = smoothstep(0.98, 1.03, max(c.r, max(c.g, c.b)));
       const takes = lit.oneMinus().mul(clamp(seen.a.negate(), 0, 1).oneMinus()).mul(look.shade);
-      c.mulAssign(mix(1, shade.sample(screenUV).level(0).r, takes));
+      c.mulAssign(mix(1, shade.sample(pictureUV).level(0).r, takes));
       lampLight?.fallOn(c, lit);
-      return this.finished(easedIn(c.add(glow.sample(screenUV).level(0).rgb).mul(look.exposure).toVar()));
+      return this.finished(easedIn(c.add(glow.sample(pictureUV).level(0).rgb).mul(look.exposure).toVar()));
     })();
   }
 
@@ -276,7 +283,7 @@ export class Effects {
     const scene = texture(this.scene.texture);
     this.last.dispose();
     this.last = passMaterial();
-    this.last.fragmentNode = Fn(() => this.finished(clamp(scene.sample(screenUV).level(0).rgb, 0, 1)))();
+    this.last.fragmentNode = Fn(() => this.finished(clamp(scene.sample(pictureUV).level(0).rgb, 0, 1)))();
   }
 
   dispose() {

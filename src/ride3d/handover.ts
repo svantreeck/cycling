@@ -78,12 +78,13 @@ export class Picture {
     this.four(count, times, first, base);
     this.numbers[this.n++] = from;
   }
-  /** The still scenery that's in it: see `play`. */
-  still(runs: Runs, tapes: readonly (Tape | undefined)[], heap: Heap) {
+  /** The still scenery that's in it: see `play`. `told` are the numbers all of it is told. */
+  still(runs: Runs, tapes: readonly (Tape | undefined)[], heap: Heap, told: readonly GPUBuffer[]) {
     this.calls[this.c++] = Call.Still;
     this.things[this.t++] = runs;
     this.things[this.t++] = tapes;
     this.things[this.t++] = heap;
+    this.things[this.t++] = told;
   }
   setViewport(x: number, y: number, w: number, h: number, near: number, far: number) {
     this.calls[this.c++] = Call.Viewport;
@@ -112,8 +113,8 @@ export class Picture {
     this.n += 4;
   }
 
-  /** Draw it, now that all it needs is there. */
-  draws(to: GPUCommandEncoder) {
+  /** Draw it, now that all it needs is there, and note what it's drawn `with` that may change again. */
+  draws(to: GPUCommandEncoder, uses: Uses) {
     const { calls, things, numbers: n, c } = this;
     const on = to.beginRenderPass(this.into);
     let [t, i] = [0, 0];
@@ -123,12 +124,15 @@ export class Picture {
           on.setPipeline(things[t++] as GPURenderPipeline);
           break;
         case Call.Group:
+          uses.group(things[t] as GPUBindGroup);
           on.setBindGroup(n[i++], things[t++] as GPUBindGroup);
           break;
         case Call.Vertices:
+          uses.buffer(things[t] as GPUBuffer);
           on.setVertexBuffer(n[i++], things[t++] as GPUBuffer);
           break;
         case Call.Index:
+          uses.buffer(things[t] as GPUBuffer);
           on.setIndexBuffer(things[t++] as GPUBuffer, things[t++] as GPUIndexFormat);
           break;
         case Call.Draw:
@@ -141,6 +145,7 @@ export class Picture {
           break;
         case Call.Still:
           play(on, things[t++] as Runs, things[t++] as Tape[], things[t++] as Heap);
+          for (const b of things[t++] as GPUBuffer[]) uses.buffer(b);
           break;
         case Call.Viewport:
           on.setViewport(n[i], n[i + 1], n[i + 2], n[i + 3], n[i + 4], n[i + 5]);
@@ -165,6 +170,59 @@ export class Picture {
 
 type Data = Parameters<GPUQueue['writeBuffer']>[2];
 
+/** What the pictures gathered so far are drawn with. */
+class Uses {
+  private all = new Set<GPUBuffer>();
+  private of = new WeakMap<GPUBindGroup, GPUBuffer[]>();
+  /** there was a group nothing is known of: it might be anything */
+  private any = false;
+
+  /** A group is made of these. What's a piece of a big buffer is always taken to be in use. */
+  made(g: GPUBindGroup, { entries }: GPUBindGroupDescriptor) {
+    this.of.set(g, [...entries].flatMap(({ resource }) => ('buffer' in resource && resource.buffer) || []));
+  }
+  buffer(b: GPUBuffer) {
+    this.all.add(b);
+  }
+  group(g: GPUBindGroup) {
+    const own = this.of.get(g);
+    if (own) for (const b of own) this.all.add(b);
+    else this.any = true;
+  }
+  has(b: GPUBuffer) {
+    return this.any || this.all.has(b);
+  }
+  clear() {
+    this.all.clear();
+    this.any = false;
+  }
+}
+
+/** Some of what has changed: for each, where it lies among all the bytes, and which buffer it's for, where in there, and how many bytes. */
+class Changes {
+  private n = 0;
+  private to: GPUBuffer[] = [];
+  private spans: number[] = [];
+
+  get any() {
+    return this.n > 0;
+  }
+  add(from: number, to: GPUBuffer, at: number, bytes: number) {
+    const { n, spans } = this;
+    this.to[n] = to;
+    spans[n * 3] = from;
+    spans[n * 3 + 1] = at;
+    spans[n * 3 + 2] = bytes;
+    this.n++;
+  }
+  /** Have the card put each in its place. */
+  copy(from: GPUBuffer, by: GPUCommandEncoder) {
+    const { n, to, spans } = this;
+    for (let i = 0; i < n; i++) by.copyBufferToBuffer(from, spans[i * 3], to[i], spans[i * 3 + 1], spans[i * 3 + 2]);
+    this.n = 0;
+  }
+}
+
 /** the part of three.js's renderer that talks to the graphics card */
 export interface Backend {
   device: GPUDevice;
@@ -184,18 +242,19 @@ export class Handover {
   private device: GPUDevice;
   private real: { encoder: GPUDevice['createCommandEncoder']; buffer: GPUDevice['createBuffer']; submit: GPUQueue['submit']; write: GPUQueue['writeBuffer'] };
 
-  /**
-   * What has changed: all of it one after another, and for each change what it's for, where it lies in here, where it goes
-   * there, and how many bytes. The card copies each to its place just before the first picture that's drawn with it.
-   */
-  private changes = 0;
+  /** all that has changed, one after another */
   private bytes = new Uint8Array(ROOM);
   private floats = new Float32Array(this.bytes.buffer);
   private used = 0;
-  private to: GPUBuffer[] = [];
-  private spans: number[] = [];
-  /** the same on the graphics card */
+  /** the same on the graphics card, which puts each in its place */
   private there?: GPUBuffer;
+  /**
+   * Most of it isn't needed by any picture that was gathered before it changed, so it's put in place before all of them, in
+   * one go. The rest has to wait for its turn, between two pictures: the card has to stop what it's doing for that.
+   */
+  private first = new Changes();
+  private next = new Changes();
+  private uses = new Uses();
   /** nothing that's been gathered is drawn with these, as they're only just made */
   private fresh = new Set<GPUBuffer | Piece>();
   /** have the card do as it did before */
@@ -205,10 +264,10 @@ export class Handover {
   constructor(backend: Backend, private blocks?: Blocks) {
     const { device } = backend;
     this.device = device;
-    const { queue, createCommandEncoder, createBuffer } = device;
+    const { queue, createCommandEncoder, createBuffer, createBindGroup } = device;
     const { submit, writeBuffer } = queue;
     this.leave = () => {
-      Object.assign(device, { createCommandEncoder, createBuffer });
+      Object.assign(device, { createCommandEncoder, createBuffer, createBindGroup });
       Object.assign(queue, { submit, writeBuffer });
     };
     const { beginRender } = backend;
@@ -228,6 +287,11 @@ export class Handover {
       starts = false;
       return (this.spare.pop() ?? new Picture()) as unknown as GPUCommandEncoder;
     };
+    device.createBindGroup = (how) => {
+      const g = createBindGroup.call(device, how);
+      this.uses.made(g, how);
+      return g;
+    };
     device.createBuffer = (how) => {
       const b = blocks?.piece(how) ?? real.buffer(how);
       if (this.open) this.fresh.add(b);
@@ -245,7 +309,7 @@ export class Handover {
       const b = piece ? to.block.buffer : to;
       if (piece) at += to.from;
       if (straight) real.write(b, at, data, from, size);
-      else this.change(b, at, data, from, size);
+      else this.change(piece || this.uses.has(b) ? this.next : this.first, b, at, data, from, size);
     };
   }
 
@@ -277,25 +341,21 @@ export class Handover {
 
   add(p: Picture) {
     const to = this.settled();
-    p.draws(to);
+    p.draws(to, this.uses);
     this.spare.push(p);
     if (!this.open) this.send();
   }
 
-  private change(b: GPUBuffer, at: number, data: Data, from: number, size?: number) {
+  private change(when: Changes, b: GPUBuffer, at: number, data: Data, from: number, size?: number) {
     const view = ArrayBuffer.isView(data) ? (data as Float32Array) : undefined;
     const each = view?.BYTES_PER_ELEMENT ?? 1;
     const bytes = size === undefined ? data.byteLength - from * each : size * each;
     if (!bytes) return;
     if (this.used + bytes > this.bytes.length) this.grow(bytes);
-    const { used, changes, spans } = this;
+    const { used } = this;
     if (view instanceof Float32Array && bytes < 1024) for (let i = 0, to = used / 4, n = bytes / 4; i < n; i++) this.floats[to + i] = view[from + i];
     else this.bytes.set(new Uint8Array(view ? view.buffer : (data as ArrayBuffer), (view?.byteOffset ?? 0) + from * each, bytes), used);
-    this.to[changes] = b;
-    spans[changes * 3] = used;
-    spans[changes * 3 + 1] = at;
-    spans[changes * 3 + 2] = bytes;
-    this.changes++;
+    when.add(used, b, at, bytes);
     this.used += bytes;
   }
 
@@ -307,18 +367,18 @@ export class Handover {
     this.floats = new Float32Array(this.bytes.buffer);
   }
 
-  /** The commands gathered so far, with everything that has changed since the last picture put in its place. */
+  /** The commands gathered so far, with everything put in its place that has waited for its turn. */
   private settled() {
     const commands = (this.commands ??= this.real.encoder());
-    const { changes, to, spans, bytes } = this;
-    if (!changes) return commands;
-    if (this.there?.size !== bytes.length) {
-      this.there?.destroy();
-      this.there = this.real.buffer({ label: 'changes', size: bytes.length, usage: GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST });
-    }
-    for (let i = 0; i < changes; i++) commands.copyBufferToBuffer(this.there, spans[i * 3], to[i], spans[i * 3 + 1], spans[i * 3 + 2]);
-    this.changes = 0;
+    if (this.next.any) this.next.copy(this.room(), commands);
     return commands;
+  }
+  /** as much on the graphics card as there is here */
+  private room() {
+    const { length } = this.bytes;
+    if (this.there?.size === length) return this.there;
+    this.there?.destroy();
+    return (this.there = this.real.buffer({ label: 'changes', size: length, usage: GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST }));
   }
 
   /** Nothing more is to be drawn: from here on the card is for whoever comes next. */
@@ -330,12 +390,18 @@ export class Handover {
 
   /** Hand over what's been gathered so far. */
   private send() {
-    if (!this.commands && !this.changes) return;
-    const commands = this.settled();
-    const { real, used } = this;
+    const { real, used, first, next } = this;
+    if (!this.commands && !first.any && !next.any) return;
+    const all = [this.settled()];
+    if (first.any) {
+      const before = real.encoder();
+      first.copy(this.room(), before);
+      all.unshift(before);
+    }
     if (used) real.write(this.there!, 0, this.bytes as Uint8Array<ArrayBuffer>, 0, used);
-    real.submit([commands.finish()]);
+    real.submit(all.map((c) => c.finish()));
     this.commands = undefined;
     this.used = 0;
+    this.uses.clear();
   }
 }
