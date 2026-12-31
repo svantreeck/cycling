@@ -1,0 +1,191 @@
+/**
+ * Where the small 3D pictures for the menus and popups are taken, on a clear background. One renderer draws them all: each
+ * would hold on to the graphics card by itself otherwise, and the title gallery alone has thirteen.
+ *
+ * A picture that moves is drawn straight onto its own canvas. One that keeps still is drawn on the studio's, and copied: a
+ * canvas that the graphics card draws on takes several times the memory. But for a copy the whole page has to wait until
+ * the card is done, which is too much for thirty pictures a second.
+ */
+import * as THREE from 'three/webgpu';
+import { makeRenderer, start, unhurried } from './renderer';
+import { disposeTree, letGo } from './riderParts';
+
+/** the largest still picture there is (pixels). It can grow, but resizing is slow */
+const STILL = { width: 300, height: 206 };
+/** nobody has wanted a picture for this long (ms): on to the next page takes less */
+const CLOSE_AFTER_MS = 2000;
+
+export interface Shot {
+  scene: THREE.Scene;
+  camera: THREE.PerspectiveCamera;
+}
+
+/** a picture that's still to be taken */
+interface Wanted {
+  /** it waits for the graphics card, which is working something out for it */
+  held?: boolean;
+  done: Promise<void>;
+  finish: () => void;
+  fail: (e: unknown) => void;
+}
+
+class Studio {
+  private renderer = makeRenderer({ alpha: true, antialias: true });
+  private opened?: Promise<void>;
+  private draw!: ReturnType<typeof unhurried>;
+  /** the canvas for those that are copied */
+  private still = this.renderer.getCanvasTarget();
+  private wanted = new Map<Picture, Wanted>();
+  private busy = false;
+  /** all that's been in a picture */
+  private seen = new Set<THREE.Scene>();
+
+  constructor() {
+    // the next picture is taken in a new one
+    this.renderer.onDeviceLost = () => {
+      if (studio === this) studio = undefined;
+    };
+    this.renderer.setClearColor(0x000000, 0);
+    this.renderer.setSize(STILL.width, STILL.height, false);
+  }
+
+  /** Have a picture taken when it's its turn. Resolves once it's there, and throws if there's no 3D after all, or no longer. */
+  async take(picture: Picture) {
+    const was = this.wanted.get(picture);
+    if (was) return was.done;
+    let finish = () => {};
+    let fail: (e: unknown) => void = () => {};
+    const done = new Promise<void>((yes, no) => ([finish, fail] = [yes, no]));
+    this.wanted.set(picture, { done, finish, fail });
+    await (this.opened ??= this.open());
+    void this.work();
+    return done;
+  }
+
+  private async open() {
+    const { known } = await start(this.renderer, false);
+    this.draw = unhurried(this.renderer, known);
+  }
+
+  forget(picture: Picture) {
+    this.wanted.get(picture)?.finish();
+    this.wanted.delete(picture);
+  }
+
+  /** Give back all it has on the graphics card. */
+  async close() {
+    // not while it's still getting hold of that
+    await this.opened?.catch(() => {});
+    for (const scene of this.seen) disposeTree(scene);
+    letGo(this.renderer);
+  }
+
+  /** At each refresh of the screen one that keeps still, as some browsers copy only the first that's drawn in one, and all that move. */
+  private async work() {
+    if (this.busy) return;
+    this.busy = true;
+    for (;;) {
+      await new Promise(requestAnimationFrame);
+      const next = [...this.wanted].filter(([, w]) => !w.held);
+      if (!next.length) break;
+      const still = next.find(([p]) => !p.own);
+      for (const one of next) if (one[0].own || one === still) this.takeNow(...one);
+    }
+    this.busy = false;
+  }
+
+  private takeNow(picture: Picture, wanted: Wanted) {
+    try {
+      const missing = this.shoot(picture);
+      if (missing.length) {
+        wanted.held = true;
+        void Promise.all(missing).then(() => {
+          wanted.held = false;
+          void this.work();
+        });
+        return;
+      }
+      wanted.finish();
+    } catch (e) {
+      // the graphics card is gone, or has no room: the ones after it may still work out
+      wanted.fail(e);
+    }
+    this.wanted.delete(picture);
+  }
+
+  /** Draw it. If the graphics card is still working on something in it, that's returned, and the canvas stays as it is. */
+  private shoot({ canvas, own, copy, pose }: Picture) {
+    const { renderer } = this;
+    const { width, height } = canvas;
+    renderer.setCanvasTarget(own ?? this.still);
+    if (copy) {
+      const { x, y } = renderer.getSize(new THREE.Vector2());
+      if (width > x || height > y) renderer.setSize(Math.max(width, x), Math.max(height, y), false);
+      renderer.setViewport(0, 0, width, height);
+    }
+    const { scene, camera } = pose();
+    camera.aspect = width / height;
+    camera.updateProjectionMatrix();
+    this.seen.add(scene);
+    const missing = this.draw(scene, camera);
+    if (copy && !missing.length) {
+      copy.clearRect(0, 0, width, height);
+      copy.drawImage(renderer.domElement, 0, 0, width, height, 0, 0, width, height);
+    }
+    return missing;
+  }
+}
+
+let studio: Studio | undefined;
+/** how many pictures there are on the page */
+let pictures = 0;
+let closing = 0;
+/** canvases that are drawn on directly, and how many pictures want each: a rider who changes clothes is a new one */
+const direct = new Map<HTMLCanvasElement, { target: THREE.CanvasTarget; wantedBy: number }>();
+
+/** One canvas on the page. `pose` is asked for what to show each time it's drawn, when it's its turn: that's soon enough to put it together. */
+export class Picture {
+  readonly own?: THREE.CanvasTarget;
+  readonly copy?: CanvasRenderingContext2D;
+
+  constructor(
+    readonly canvas: HTMLCanvasElement,
+    readonly pose: () => Shot,
+    moves = false,
+  ) {
+    pictures++;
+    clearTimeout(closing);
+    if (moves) {
+      let on = direct.get(canvas);
+      if (!on) direct.set(canvas, (on = { target: new THREE.CanvasTarget(canvas), wantedBy: 0 }));
+      on.wantedBy++;
+      this.own = on.target;
+    } else this.copy = canvas.getContext('2d')!;
+  }
+
+  /** Resolves once it's there; throws if there's no 3D after all. */
+  draw() {
+    return (studio ??= new Studio()).take(this);
+  }
+
+  dispose() {
+    studio?.forget(this);
+    const { canvas } = this;
+    const on = this.own && direct.get(canvas);
+    if (on) {
+      on.wantedBy--;
+      // what's on it stays until another picture takes its place, which would come right away
+      setTimeout(() => {
+        if (on.wantedBy || !direct.delete(canvas)) return;
+        letGo(on.target);
+        canvas.getContext('webgpu')?.unconfigure();
+      });
+    }
+    if (--pictures) return;
+    // it holds a few MB, which a ride has better use for
+    closing = setTimeout(() => {
+      void studio?.close();
+      studio = undefined;
+    }, CLOSE_AFTER_MS);
+  }
+}

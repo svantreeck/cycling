@@ -1,6 +1,6 @@
 /** What the rider and bike are built from: rounded shapes made of rings, and a batch that merges parts by material. */
 import * as THREE from 'three/webgpu';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { flat } from './slim';
 
 const X = new THREE.Vector3(1, 0, 0);
 const Y = new THREE.Vector3(0, 1, 0);
@@ -14,6 +14,8 @@ export interface Ring {
   b: THREE.Vector3;
   /** how far it reaches on the `-b` side, as a share of `b` (1 unless given): 0.4 makes a flat underside */
   under?: number;
+  /** how far along the texture it is, 0…1; by its place in the row unless given */
+  along?: number;
 }
 
 export interface LoftOpts {
@@ -40,7 +42,7 @@ export function loft(rings: Ring[], { seg = 12, arc, repeat = [1, 1] }: LoftOpts
       const s = Math.sin(t);
       const p = r.c.clone().addScaledVector(r.a, Math.cos(t)).addScaledVector(r.b, s < 0 ? s * (r.under ?? 1) : s);
       pos.push(p.x, p.y, p.z);
-      uv.push((i / seg) * repeat[0], (j / (rings.length - 1)) * repeat[1]);
+      uv.push((i / seg) * repeat[0], (r.along ?? j / (rings.length - 1)) * repeat[1]);
     }
   });
   const w = seg + 1;
@@ -67,17 +69,22 @@ export function loft(rings: Ring[], { seg = 12, arc, repeat = [1, 1] }: LoftOpts
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   g.setIndex(idx);
+  // the corners from there on are those of its flat ends
+  if (!arc) g.userData.ends = rings.length * w;
+  return facing(g, w);
+}
+
+/** Which way a skin faces at its corners, `w` of them to a ring. */
+export function facing(g: THREE.BufferGeometry, w: number) {
   g.computeVertexNormals();
-  // the first and last point of a ring are the same place: one direction for both, or a seam shows on smooth skin
-  if (!arc) {
-    const n = g.getAttribute('normal');
-    const [p, q] = [new THREE.Vector3(), new THREE.Vector3()];
-    for (let j = 0; j < rings.length; j++) {
-      const [a, z] = [j * w, j * w + seg];
-      p.fromBufferAttribute(n, a).add(q.fromBufferAttribute(n, z)).normalize();
-      n.setXYZ(a, p.x, p.y, p.z);
-      n.setXYZ(z, p.x, p.y, p.z);
-    }
+  const n = g.getAttribute('normal');
+  const [p, q] = [new THREE.Vector3(), new THREE.Vector3()];
+  // the first and last point of a closed ring are the same place: one direction for both, or a seam shows on smooth skin
+  for (let a = 0; a < (g.userData.ends ?? 0); a += w) {
+    const z = a + w - 1;
+    p.fromBufferAttribute(n, a).add(q.fromBufferAttribute(n, z)).normalize();
+    n.setXYZ(a, p.x, p.y, p.z);
+    n.setXYZ(z, p.x, p.y, p.z);
   }
   return g;
 }
@@ -96,26 +103,78 @@ export function limb(steps: [number, number, number?][], seg = 9, repeat?: [numb
 const basis = new THREE.Matrix4();
 
 /**
- * Stretch a unit-long piece from a to b. Its x stays level across the rider, so a calf stays at the back however the
- * leg swings (the shortest turn onto the new direction would spin it round as the shin passes upright).
+ * Put it at a, with its y toward b. Its x stays level across the rider, so a calf stays at the back however the leg swings
+ * (the shortest turn onto the new direction would spin it round as the shin passes upright).
  */
-export function placeLimb(o: THREE.Object3D, a: THREE.Vector3, b: THREE.Vector3) {
-  const y = new THREE.Vector3().subVectors(b, a);
-  const len = y.length();
-  y.divideScalar(len);
+export function aim(o: THREE.Object3D, a: THREE.Vector3, b: THREE.Vector3) {
+  const y = new THREE.Vector3().subVectors(b, a).normalize();
   const x = X.clone().addScaledVector(y, -y.x).normalize();
-  o.position.copy(a).add(b).multiplyScalar(0.5);
+  o.position.copy(a);
   o.quaternion.setFromRotationMatrix(basis.makeBasis(x, y, new THREE.Vector3().crossVectors(x, y)));
-  o.scale.set(1, len, 1);
+}
+
+/** Stretch a unit-long piece from a to b. */
+export function placeLimb(o: THREE.Object3D, a: THREE.Vector3, b: THREE.Vector3) {
+  aim(o, a, b);
+  o.position.add(b).multiplyScalar(0.5);
+  o.scale.set(1, a.distanceTo(b), 1);
+}
+
+/** Nothing about how it's drawn but its color or those of its corners, whether it shines by itself, and whether its faces show. */
+export function plain(m: THREE.Material): m is THREE.MeshLambertMaterial {
+  const { isMeshLambertMaterial, map, envMap } = m as THREE.MeshLambertMaterial;
+  return !!isMeshLambertMaterial && !map && !envMap && m.side === THREE.FrontSide && !Object.keys(m.userData).length;
+}
+
+const corners = (g: THREE.BufferGeometry) => g.getAttribute('position').count;
+
+/** A shape whose corners are listed for its faces, each only once where faces share it. */
+export function indexed(g: THREE.BufferGeometry) {
+  if (g.index) return g;
+  const all = new Uint32Array(corners(g));
+  for (let i = 0; i < all.length; i++) all[i] = i;
+  return g.setIndex(new THREE.BufferAttribute(all, 1));
+}
+
+/** Shapes that say the same things about their corners, as one. */
+export function merged(shapes: THREE.BufferGeometry[]) {
+  const n = shapes.reduce((sum, g) => sum + corners(g), 0);
+  const out = new THREE.BufferGeometry();
+  for (const [name, { array, itemSize, normalized }] of Object.entries(shapes[0].attributes)) {
+    const to = new (array.constructor as Float32ArrayConstructor)(n * itemSize);
+    let at = 0;
+    for (const g of shapes) {
+      const from = g.getAttribute(name).array;
+      to.set(from, at);
+      at += from.length;
+    }
+    out.setAttribute(name, new THREE.BufferAttribute(to, itemSize, normalized));
+  }
+  if (!shapes[0].index) return out;
+  const index = new (n > 65_535 ? Uint32Array : Uint16Array)(shapes.reduce((sum, g) => sum + g.index!.count, 0));
+  let [at, first] = [0, 0];
+  for (const g of shapes) {
+    const from = g.index!.array;
+    for (let i = 0; i < from.length; i++) index[at++] = from[i] + first;
+    first += corners(g);
+  }
+  return out.setIndex(new THREE.BufferAttribute(index, 1));
 }
 
 /** Collects parts and merges those of one material into one mesh, so more detail doesn't mean more draw calls. */
 export class Batch {
   private parts = new Map<THREE.Material, THREE.BufferGeometry[]>();
 
+  /** Another shape, which may go into more than one: it stays as it is. */
   add(mat: THREE.Material, geo: THREE.BufferGeometry, m?: THREE.Matrix4) {
-    const g = geo.index ? geo.toNonIndexed() : geo.clone();
-    geo.dispose();
+    let g = new THREE.BufferGeometry().setIndex(geo.index);
+    for (const [name, about] of Object.entries(geo.attributes)) {
+      // only what it needs
+      if (plain(mat) && (name === 'uv' || (name === 'normal' && flat(mat)))) continue;
+      g.setAttribute(name, m ? about.clone() : about);
+    }
+    // smooth faces share their corners, which leaves fewer to work out; flat ones have a way to face each
+    g = !flat(mat) ? indexed(g) : g.index ? g.toNonIndexed() : g;
     if (m) g.applyMatrix4(m);
     this.parts.set(mat, [...(this.parts.get(mat) ?? []), g]);
     return this;
@@ -153,53 +212,11 @@ export class Batch {
 
   build(parent: THREE.Object3D) {
     for (const [mat, geos] of this.parts) {
-      const mesh = new THREE.Mesh(mergeGeometries(geos), mat);
-      geos.forEach((g) => g.dispose());
-      parent.add(mesh);
+      parent.add(new THREE.Mesh(merged(geos), mat));
     }
     this.parts.clear();
     return parent;
   }
-}
-
-/** Nothing about how it's drawn but its color, whether it shines by itself, and whether its faces show. */
-const plain = (o: THREE.Object3D): o is THREE.Mesh<THREE.BufferGeometry, THREE.MeshLambertMaterial> => {
-  const { material: m, geometry: g } = o as THREE.Mesh<THREE.BufferGeometry, THREE.MeshLambertMaterial>;
-  if (!m?.isMeshLambertMaterial || m.map || m.vertexColors || m.side !== THREE.FrontSide || Object.keys(m.userData).length) return false;
-  o.updateMatrix();
-  return !g.index && !o.children.length && o.matrix.equals(STILL);
-};
-const STILL = new THREE.Matrix4();
-
-/**
- * Merge the plain meshes that move together, by giving their shapes the colors of their materials: a rider is dozens
- * of them, and each has to be drawn by itself, again for their shadow. Do it once the materials have their last colors.
- */
-export function fuse(root: THREE.Object3D) {
-  const mats = new Map<string, THREE.MeshLambertMaterial>();
-  const old = new Set<THREE.Material>();
-  const nodes: THREE.Object3D[] = [];
-  root.traverse((o) => void nodes.push(o));
-  for (const node of nodes) {
-    const alike = new Map<THREE.Material, THREE.BufferGeometry[]>();
-    for (const o of node.children.filter(plain)) {
-      const { emissive, color, flatShading, transparent, opacity } = o.material;
-      const key = `${emissive.getHexString()} ${transparent} ${opacity}`;
-      const mat = mats.get(key) ?? new THREE.MeshLambertMaterial({ emissive, transparent, opacity, vertexColors: true });
-      mats.set(key, mat);
-      const g = new THREE.BufferGeometry().setAttribute('position', o.geometry.getAttribute('position'));
-      // flat faces have normals of their own, so that they can go with the smooth ones
-      if (flatShading) g.computeVertexNormals();
-      else g.setAttribute('normal', o.geometry.getAttribute('normal'));
-      const n = g.getAttribute('position').count;
-      g.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: n * 3 }, (_, i) => [color.r, color.g, color.b][i % 3]), 3));
-      alike.set(mat, [...(alike.get(mat) ?? []), g]);
-      old.add(o.material);
-      o.removeFromParent();
-    }
-    for (const [mat, geos] of alike) node.add(new THREE.Mesh(mergeGeometries(geos), mat));
-  }
-  for (const m of old) m.dispose();
 }
 
 /** Free the shapes, materials and pictures of a thing that's no longer drawn. */

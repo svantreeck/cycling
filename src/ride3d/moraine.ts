@@ -22,6 +22,7 @@ interface Drumlin {
   h: number;
 }
 
+const keyOf = (i: number, j: number) => (i + 5000) * 10007 + j + 5000;
 /** 0…1, the same every time for a cell */
 const pick = (i: number, j: number, n: number) => {
   const s = Math.sin(i * 127.1 + j * 311.7 + n * 74.7) * 43758.5453;
@@ -31,25 +32,30 @@ const pick = (i: number, j: number, n: number) => {
 export class Moraine {
   /** how high its other hills are, 1 as elsewhere */
   readonly hills = HILLS_SHARE;
-  /** the ones that may reach into a cell */
+  /** each of them, by its cell, and the ones that may reach into one */
+  private all = new Map<number, Drumlin>();
   private around = new Map<number, Drumlin[]>();
   private c = Math.cos(ICE_WAY);
   private s = Math.sin(ICE_WAY);
 
   private drumlin(i: number, j: number): Drumlin {
+    const had = this.all.get(keyOf(i, j));
+    if (had) return had;
     const at = (n: number) => pick(i, j, n);
     // every other row starts half a cell on, so they don't stand in ranks
-    return {
+    const own = {
       u: (i + 0.5 + (j % 2 ? 0.5 : 0) + (at(1) - 0.5) * 0.4) * CELL_L,
       v: (j + 0.5 + (at(2) - 0.5) * 0.4) * CELL_W,
       l: 170 + at(3) * 110,
       w: 65 + at(4) * 40,
       h: 9 + at(5) ** 1.5 * 13,
     };
+    this.all.set(keyOf(i, j), own);
+    return own;
   }
 
   private near(ci: number, cj: number) {
-    const key = (ci + 5000) * 10007 + cj + 5000;
+    const key = keyOf(ci, cj);
     let all = this.around.get(key);
     if (!all) {
       all = [];

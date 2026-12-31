@@ -8,7 +8,7 @@ const SHEETS = import.meta.glob<string>('/src/**/*.css', { query: '?raw', import
 const at = (from: string, to: string) => new URL(to, `file://${from}`).pathname;
 const file = (path: string) => [path, `${path}.ts`, `${path}.tsx`].find((p) => p in CODE || p in SHEETS);
 
-/** The start of the app, and where it says what's fetched later on: the pages, and the windows over them. */
+/** The start of the app, and where it says what the pages and the windows over them are. Home is there at once, the others are fetched later on. */
 const START = '/src/main.tsx';
 const PAGES = '/src/pages.ts';
 
@@ -16,10 +16,10 @@ const imports = (f: string, how: RegExp) => [...(CODE[f] ?? '').matchAll(how)].f
 const atOnce = (f: string) => imports(f, /^(?:import|export)(?! type)[^;'"()=]*'(\.[^']+)'/gm);
 const later = (f: string) => imports(f, /\bimport\('(\.[^']+)'\)/g);
 
-/** What a page brings with it: every file that it imports, or that those do. */
+/** What a page brings with it: every file that it imports, or that those do. What's on it whichever page is open isn't its own. */
 function broughtBy(entry: string): Set<string> {
   const all = new Set([entry]);
-  for (const f of all) for (const more of [...atOnce(f), ...(f === PAGES ? [] : later(f))]) all.add(more);
+  for (const f of all) if (f !== PAGES) for (const more of [...atOnce(f), ...later(f)]) all.add(more);
   return all;
 }
 
@@ -84,7 +84,7 @@ function read(sheet: string) {
 
 describe("a page's styles", () => {
   const always = broughtBy(START);
-  const pages = [START, ...later(PAGES)];
+  const pages = [START, ...atOnce(PAGES).filter((f) => f.endsWith('.tsx')), ...later(PAGES)];
 
   it('are about nothing on another page', () => {
     const wrong = new Set<string>();

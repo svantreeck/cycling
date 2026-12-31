@@ -4,17 +4,16 @@
  *
  * The scene, and three.js with it, is only fetched when it's needed. Without 3D the ride runs over a flat backdrop instead.
  */
-import { lazy, Suspense, useState } from 'react';
+import { Suspense, useState } from 'react';
 import { useLook } from '../../store/useLook';
 import { useGame } from '../../store/gameStore';
 import { has3D } from '../../has3d';
+import { RideScene } from '../../pages';
 import { Guard } from '../Guard';
 import { FlatAvatar } from '../FlatAvatar';
 import { RideScreen } from './RideScreen';
 import { useWorldShown } from './useWorldShown';
 import { WorldLoading } from './WorldLoading';
-
-const RideScene = lazy(() => import('../../ride3d/RideScene'));
 
 export function RideView({ hidden }: { hidden: boolean }) {
   const ride = useGame((s) => !!s.ride);

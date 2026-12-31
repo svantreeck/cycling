@@ -43,6 +43,7 @@ import { RiderShadow } from './riderShadow';
 import { disposeTree, letGo } from './riderParts';
 import { ROAD_UP_M } from './roadSurface';
 import type { Frame, Room } from './screen';
+import { PAINT_AHEAD_M } from './signs';
 import { ShadowTurns, Sun, SunShadow, tellSharp } from './sunShadow';
 import { Moments } from './moments';
 import { slim } from './slim';
@@ -73,9 +74,11 @@ import { WayPaint } from './wayPaint';
 const NEAR_M = 0.6;
 /** how far from the camera shadows reach; they fade in over the last few meters, too far off to notice */
 const SHADOW_FAR_M = 200;
-/** signs this near are painted before you set off, and those you come within this of on the way, one in so many frames (m) */
+/** the first picture waits no longer than this for the graphics card to be ready for it (ms) */
+const SHADERS_MS = 15_000;
+/** signs this near are painted before you set off, or given to the graphics card, so many a frame, and the others on the way, one in so many frames (m) */
 const PAINT_FIRST_M = 250;
-const PAINT_AHEAD_M = 600;
+const PAINT_FIRST = 8;
 const PAINT_EVERY = 10;
 /** each of the two shadow maps is this many pixels square */
 const SHADOW_MAP_PX = 2048;
@@ -91,6 +94,8 @@ export interface WorldOpts {
   quality: Quality;
   /** what has been worked out beforehand, for this sky and quality */
   book?: Book;
+  /** the graphics card is getting on with all it will be asked: this is once it's done */
+  shaders?: Promise<unknown>;
 }
 
 export interface FrameState {
@@ -227,7 +232,8 @@ export class World {
   private rehearsed = false;
   /** has it been, once: until then nobody is looking */
   private prepared = false;
-  private frames = 0;
+  /** has there been a frame yet? */
+  private begun = false;
   detail: Detail;
   /** are edges smoothed? */
   private smooth: boolean;
@@ -273,6 +279,8 @@ export class World {
     await this.start();
     if (stopped()) return false;
     await inSlices(this.build(progress), stopped);
+    // the first picture asks for some of it on the spot, and the page would stand still until each is there
+    if (this.opts.shaders) await Promise.race([this.opts.shaders, breathe(SHADERS_MS)]);
     return !stopped();
   }
 
@@ -385,6 +393,8 @@ export class World {
       yield;
       yield* this.getReady();
     }
+    // Safari keeps all that's in hand here for as long as any function made here is in use, and goes through it every time it tidies up
+    woods.clear();
     // all the woods together: a few kinds of tree, drawn once each however many roads they stand by
     this.wind.live.on = !low;
     this.forest = new Forest(this.places.flatMap(({ place }) => place.trees), low, this.wind, { sun: sunDir, ground: (x, z) => gridHeightAt(grid, x, z) });
@@ -426,6 +436,7 @@ export class World {
       this.show(moves(this.flurries.mesh));
     }
 
+    yield* chapter(book, 'shade', this.forest.settle());
     this.reflections?.find(this.scene);
     this.unreflected = [...this.places.flatMap(({ place }) => place.tiny), ...this.paint.meshes, this.flurries?.mesh, this.birds.group, this.smoke.mesh];
     yield* chapter(book, 'far', this.scenery.take(this.scene, this.unreflected, { first: !low, mirrored: !!this.reflections?.mirrored }));
@@ -679,16 +690,17 @@ export class World {
     // what three.js was shown of the scenery holds on to the picture the water had
     if (this.reflections?.fit(this.renderer)) this.scenery.again();
     this.scenery.update(this.camera.position, { view: smallest(pixel), mirror: this.reflections?.mirrored ? smallest(pixelOf(this.reflections.tall(this.renderer))) : undefined, mid: (shades.mid?.pixel ?? 0) * SHADE_PX, wide: (shades.wide?.pixel ?? 0) * SHADE_PX, hazeM });
-    if (!this.rehearsed && this.drawnAll && this.frames++ > 5) {
+    if (!this.rehearsed && this.begun && this.drawnAll) {
       this.rehearsed = true;
       this.scenery.startRehearsing(this.camera.position, this.scene.children.filter((c) => c !== this.scenery.group), this.unreflected);
     }
     this.scenery.rehearse(this.scene, !this.prepared);
     if (this.rehearsed) {
       if (!this.prepared) {
-        const painted = this.scenery.paintAhead(this.renderer, PAINT_FIRST_M);
-        this.prepared = !painted && !this.scenery.rehearsing;
-      } else if (this.paints++ % PAINT_EVERY === 0) this.scenery.paintAhead(this.renderer, PAINT_AHEAD_M);
+        let painted = 0;
+        while (painted < PAINT_FIRST && this.scenery.paintAhead(this.renderer, PAINT_FIRST_M)) painted++;
+        this.prepared = painted < PAINT_FIRST && !this.scenery.rehearsing;
+      } else if (this.paints++ % PAINT_EVERY === 0) this.scenery.paintAhead(this.renderer, PAINT_AHEAD_M, Infinity);
     }
     // everything is in its place now
     this.scene.updateMatrixWorld();
@@ -707,6 +719,7 @@ export class World {
     if (this.effects) this.effects.draw(this.scene, this.camera, dt, riderPos);
     else this.renderer.render(this.scene, this.camera);
     if (this.later) this.later.on = true;
+    this.begun = true;
     this.handover?.end();
     this.pulse.drew();
   }

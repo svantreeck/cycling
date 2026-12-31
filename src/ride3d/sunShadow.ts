@@ -62,7 +62,7 @@ class SunPictures extends SunShadowNode {
   getShadowMaterial() {
     const mat = (SunShadowNode.prototype as unknown as { getShadowMaterial(): THREE.NodeMaterial & { setupObserver(b: THREE.NodeBuilder): object; setupPositionView(b: THREE.NodeBuilder): Val } }).getShadowMaterial.call(this);
     const { setup, setupObserver, setupPositionView } = Object.getPrototypeOf(mat) as typeof mat;
-    mat.setupObserver = (b: THREE.NodeBuilder) => unwatched(setupObserver.call(mat, b)) as never;
+    mat.setupObserver = (b: THREE.NodeBuilder) => unwatched(setupObserver.call(mat, b), mat) as never;
     mat.setup = (b: THREE.NodeBuilder) => {
       pulls(b);
       return setup.call(mat, b);

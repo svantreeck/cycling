@@ -7,11 +7,17 @@
 import * as THREE from 'three/webgpu';
 import { GLOWS, type Gear, type Look, type Self } from '../game/look';
 import { bikeGeometry, CRANK_R, RAISE_M, TIRE_R, type BikeGeometry } from './bikeGeometry';
+import { buildBody, type LegAt } from './body';
 import { BRAKES, buildBrakes, rotor, rotorR } from './brakes';
-import { DRESS, drift, framePaint, jerseyCloth, lightDisc, oilSlick, projectFrame, shiny, skyCloth, tapeOf, type Cloth } from './finishes';
+import { DRESS, drift, framePaint, jerseyCloth, lightDisc, oilSlick, projectFrame, shiny, skyCloth, tapeOf } from './finishes';
+import { buildGlasses, buildVisor } from './glasses';
 import { headShape } from './head';
+import { Joints } from './joints';
 import { asLight } from './lights';
-import { Batch, limb, loft, placeLimb, v, type Ring, fuse } from './riderParts';
+import { steps, through } from './limbs';
+import { painted } from './painted';
+import { aim, Batch, loft, plain, v, type Ring } from './riderParts';
+import { MIDDLE_M, REACH_M } from './riderShadow';
 import { Trail } from './trail';
 
 const X = v(1, 0, 0);
@@ -19,6 +25,8 @@ const X = v(1, 0, 0);
 const CLEAR_R = TIRE_R + 0.012;
 const THIGH = 0.425;
 const SHIN = 0.405;
+/** how far from the middle of the bike each is (m) */
+const HIP_KNEE_ANKLE_X = [0.085, 0.1, 0.118];
 /** the ankle from the pedal axle, with the foot level: the ball of the foot is over the pedal */
 const ANKLE = v(0, 0.085, -0.115);
 
@@ -28,20 +36,15 @@ const GLOW_M = 2.2;
 const LEVEL = 0.55;
 
 /** A radial glow: bright in the middle, gone at the edge, so the aura has no visible rim. */
-function haloTexture() {
-  const c = document.createElement('canvas');
-  c.width = c.height = 128;
-  const g = c.getContext('2d')!;
-  const grad = g.createRadialGradient(64, 64, 0, 64, 64, 64);
-  grad.addColorStop(0, 'rgba(255,255,255,0.55)');
-  grad.addColorStop(0.45, 'rgba(255,255,255,0.22)');
-  grad.addColorStop(1, 'rgba(255,255,255,0)');
-  g.fillStyle = grad;
-  g.fillRect(0, 0, 128, 128);
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  return t;
-}
+const haloTexture = () =>
+  painted(128, 128, (g) => {
+    const grad = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+    grad.addColorStop(0, 'rgba(255,255,255,0.55)');
+    grad.addColorStop(0.45, 'rgba(255,255,255,0.22)');
+    grad.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = grad;
+    g.fillRect(0, 0, 128, 128);
+  });
 
 /** One wing, spreading toward +x from its root: a curved leading edge and a scalloped, feathered trailing edge. */
 function wingGeometry(root: string, tip?: string) {
@@ -91,12 +94,6 @@ function fromSide(wheel: THREE.BufferGeometry) {
   return wheel;
 }
 
-const LENS: Record<Exclude<Gear['glasses'], 'none'>, () => THREE.Material> = {
-  shades: () => new THREE.MeshLambertMaterial({ color: '#15161a', flatShading: true }),
-  mirror: () => shiny('#27304a', 'oil', 0.7),
-  amber: () => new THREE.MeshLambertMaterial({ color: '#ff9d2e', emissive: '#5a2a00', flatShading: true }),
-};
-
 /** what each pair of wings is made of, and the color they turn to toward the tips */
 const WINGS: Record<Exclude<Gear['wings'], 'off'>, { color: string; emissive: string; tip?: string }> = {
   on: { color: '#fff6e0', emissive: '#8a6a2a' },
@@ -119,11 +116,27 @@ const SOCKS: Record<string, { color: string; rings: (kit: string) => string[] }>
   century: { color: '#1b1c22', rings: () => ['gold', '#f5f6f8', 'gold'] },
 };
 
-interface Leg {
-  thigh: THREE.Object3D;
-  shin: THREE.Object3D;
-  foot: THREE.Object3D;
+interface Leg extends Record<'thigh' | 'knee' | 'shin' | 'foot', THREE.Object3D> {
   side: number;
+}
+type LegPoints = Record<'hip' | 'knee' | 'ankle', THREE.Vector3>;
+
+/** Put the parts of a leg where they belong. The knee goes half of the way with the shin. */
+function bend({ thigh, knee, shin }: Leg, at: LegPoints) {
+  aim(thigh, at.hip, at.knee);
+  aim(shin, at.knee, at.ankle);
+  knee.position.copy(at.knee);
+  knee.quaternion.slerpQuaternions(thigh.quaternion, shin.quaternion, 0.5);
+}
+
+/** how far below level a thigh and a shin point halfway between the ends of their strokes: legs are built like that, so that they bend as far either way (radians) */
+const HALFWAY = [38, 128].map(THREE.MathUtils.degToRad);
+function halfway(side: number, hips: THREE.Vector3): LegPoints {
+  const [hip, knee, ankle] = HIP_KNEE_ANKLE_X.map((x) => hips.clone().setX(side * x));
+  const on = ([from, to]: THREE.Vector3[], len: number, below: number) => to.setY(from.y - len * Math.sin(below)).setZ(from.z + len * Math.cos(below));
+  on([hip, knee], THIGH, HALFWAY[0]);
+  on([knee, ankle], SHIN, HALFWAY[1]);
+  return { hip, knee, ankle };
 }
 
 export class RiderModel {
@@ -134,6 +147,7 @@ export class RiderModel {
   private crank = 0;
   private wheelSpin = 0;
   private legs: Leg[] = [];
+  private joints: Joints;
   private wheels: THREE.Group[] = [];
   private crankset = new THREE.Group();
   private torso = new THREE.Group();
@@ -174,7 +188,6 @@ export class RiderModel {
     const carbon = paint('#292b32');
     const onBlack = (color: string) => new THREE.Color(color).getHSL({ h: 0, s: 0, l: 0 }).l > 0.2;
     const seam = fabric(tone(0.74));
-    const shorts = fabric('#1d1f26');
     const skin = fabric(look.skin);
     const black = paint('#15161a');
     const metal = paint('#8d939c');
@@ -199,31 +212,39 @@ export class RiderModel {
     this.buildWheel('front', look, look.frontDisc === 'on', { kit, carbon, label, gold, black, metal, white, trim });
     this.buildBike({ shape: look.frame, frame, black, metal, white, light, kit, chain, tape: tapeOf(look.tape, paint, gold), ring: look.paint === 'gold' || look.paint === 'ivory' || chain === gold ? gold : black });
     this.raised.add(this.torso);
-    this.buildBody(hips, shoulder, { tt, cloth, kit: knit, seam, shorts: suit ? knit : shorts, skin, black: fabric('#15161a'), trim: second, look });
     this.buildHead(shoulder.clone().add(v(0, 0.145, 0.115)), { look, kit: knit, skin, hair: fabric(look.hair), black: fabric('#15161a'), white: fabric('#f5f6f8'), gold: goldCloth, trim: second });
 
     for (const side of [-1, 1]) {
-      const thigh = new THREE.Group();
-      const shin = new THREE.Group();
-      const foot = new THREE.Group();
-      // bib shorts to above the knee, with a gripper at the hem
-      new Batch()
-        .add(suit ? knit : shorts, limb([[-0.06, 0.05], [0, 0.074], [0.2, 0.079, 0.006], [0.5, 0.071, 0.006], [0.74, 0.06]], 14))
-        .add(look.design === 'polka' || suit ? second : knit, limb([[0.69, 0.0635], [0.74, 0.0615]], 14))
-        .add(skin, limb([[0.72, 0.056], [0.9, 0.05], [1, 0.05, -0.004], [1.07, 0.034]], 10))
-        .build(thigh);
-      const lower = new Batch()
-        .add(skin, limb([[-0.04, 0.036], [0.04, 0.047], [0.2, 0.053, 0.012], [0.34, 0.053, 0.016], [0.52, 0.043, 0.01], [0.74, 0.032, 0.002]], 10))
-        .add(fabric(SOCKS[look.socks]?.color ?? look.socks), limb([[0.66, 0.0375, 0.004], [0.8, 0.034, 0.001], [1, 0.034]], 10));
-      // the second color, or the first where it wouldn't show
-      const rings = SOCKS[look.socks]?.rings(look.kit) ?? [look.accent === look.socks ? look.kit : look.accent];
-      // from under the knee down to the shoe
-      rings.forEach((c, i) => lower.add(c === 'gold' ? goldCloth : fabric(c), limb([[0.69 + i * 0.06, 0.0385 - i * 0.0009, 0.004 - i * 0.0008], [0.725 + i * 0.06, 0.0377 - i * 0.0009, 0.003 - i * 0.0006]], 10)));
-      lower.build(shin);
-      this.buildShoe(foot, { side, shoe: shoes, black, metal, trim: look.accent === look.shoes ? kit : trim });
-      this.raised.add(thigh, shin, foot);
-      this.legs.push({ thigh, shin, foot, side });
+      const leg = { side, thigh: new THREE.Group(), knee: new THREE.Group(), shin: new THREE.Group(), foot: new THREE.Group() };
+      this.buildShoe(leg.foot, { shoe: shoes, black, metal, trim: look.accent === look.shoes ? kit : trim });
+      this.raised.add(leg.thigh, leg.knee, leg.shin, leg.foot);
+      this.legs.push(leg);
     }
+    this.joints = new Joints(this.raised);
+    for (const part of [...this.wheels, this.crankset, this.head]) this.joints.add(part);
+    const torso = this.joints.add(this.torso);
+    const legs = this.legs.map((leg): LegAt => {
+      const at = halfway(leg.side, hips);
+      bend(leg, at);
+      const [thigh, knee, shin] = [leg.thigh, leg.knee, leg.shin, leg.foot].map((part) => this.joints.add(part));
+      return { ...at, side: leg.side, parts: { torso, thigh, knee, shin } };
+    });
+    const socks = SOCKS[look.socks];
+    // the second color, or the first where it wouldn't show
+    const rings = socks?.rings(look.kit) ?? [look.accent === look.socks ? look.kit : look.accent];
+    buildBody(
+      this.bike,
+      legs,
+      {
+        look, tt, cloth, kit: knit, seam, skin, trim: second, black: fabric('#15161a'),
+        shorts: suit ? knit : fabric('#1d1f26'),
+        hem: look.design === 'polka' || suit ? second : knit,
+        sock: fabric(socks?.color ?? look.socks),
+        rings: rings.map((c) => (c === 'gold' ? goldCloth : fabric(c))),
+      },
+      this.torso,
+      this.raised,
+    );
 
     // a soft halo that fades out at its edge
     if (look.glow !== 'off' && !plain) {
@@ -272,7 +293,7 @@ export class RiderModel {
       this.trail = new Trail(look.trail);
       this.raised.add(this.trail.group);
     }
-    if (!plain) fuse(this.group);
+    if (!plain) this.fuse();
     const skies = new Set<THREE.Material>();
     this.group.traverse((o) => {
       const m = (o as THREE.Mesh).material as THREE.Material | undefined;
@@ -280,6 +301,11 @@ export class RiderModel {
     });
     this.skies = [...skies];
     this.update(0, 0, 0);
+  }
+
+  /** Draw all that's plainly painted as one shape. The ghost's and the pacer's wait for their last colors. */
+  fuse() {
+    this.joints.fuse(new THREE.Sphere(v(0, MIDDLE_M - RAISE_M, 0), REACH_M));
   }
 
   /** Less of the trail, for low graphics. */
@@ -412,11 +438,11 @@ export class RiderModel {
     }
     // seatpost, saddle on its rails, and a red light
     b.tube(black, seat, post, 0.014, { aero: blade ? 2.3 : 1 });
-    b.box(metal, v(0, saddleY - 0.028, -0.22 + forward), 0.05, 0.012, 0.14);
+    b.box(metal, v(0, saddleY - 0.028, -0.205 + forward), 0.05, 0.012, 0.14);
     b.add(
       black,
       loft(
-        ([[-0.36, 0.045, 0.012], [-0.345, 0.072, 0.02], [-0.29, 0.076, 0.024], [-0.22, 0.046, 0.024], [-0.12, 0.022, 0.02], [-0.075, 0.012, 0.012]] as const).map(([z, w, h]) => ({ c: v(0, saddleY, z + forward), a: v(w, 0, 0), b: v(0, h, 0) })),
+        ([[-0.33, 0.045, 0.012], [-0.315, 0.072, 0.02], [-0.26, 0.076, 0.024], [-0.19, 0.046, 0.024], [-0.09, 0.022, 0.02], [-0.045, 0.012, 0.012]] as const).map(([z, w, h]) => ({ c: v(0, saddleY, z + forward), a: v(w, 0, 0), b: v(0, h, 0) })),
         { seg: 10 },
       ),
     );
@@ -497,7 +523,8 @@ export class RiderModel {
       for (const p of [mechUp, mechLow]) b.tube(black, p.clone().add(v(-0.006, 0, 0)), p.clone().add(v(0.006, 0, 0)), 0.018, { seg: 10 });
     }
     b.build(this.raised);
-    for (const o of this.raised.children) if ((o as THREE.Mesh).material === frame) projectFrame(o as THREE.Mesh);
+    // a paint without a picture has no use for that
+    if (!plain(frame)) for (const o of this.raised.children) if ((o as THREE.Mesh).material === frame) projectFrame(o as THREE.Mesh);
 
     // the crankset turns: rings on the right, an arm each side
     const c = new Batch();
@@ -519,7 +546,7 @@ export class RiderModel {
   }
 
   /** a stiff-soled shoe round the pedal axle (its origin), toes forwards */
-  private buildShoe(foot: THREE.Group, m: { side: number } & Record<'shoe' | 'black' | 'metal' | 'trim', THREE.Material>) {
+  private buildShoe(foot: THREE.Group, m: Record<'shoe' | 'black' | 'metal' | 'trim', THREE.Material>) {
     const ring = (z: number, y: number, w: number, h: number, under = 1): Ring => ({ c: v(0, y, z), a: v(w, 0, 0), b: v(0, h, 0), under });
     new Batch()
       .add(m.shoe, loft([ring(-0.165, 0.05, 0.016, 0.018), ring(-0.155, 0.05, 0.03, 0.035, 0.8), ring(-0.11, 0.05, 0.034, 0.045, 0.6), ring(-0.06, 0.045, 0.033, 0.036, 0.6), ring(0.0, 0.036, 0.041, 0.026, 0.6), ring(0.06, 0.033, 0.036, 0.018, 0.6), ring(0.098, 0.031, 0.014, 0.008)], { seg: 10 }))
@@ -532,99 +559,34 @@ export class RiderModel {
       .build(foot);
   }
 
-  /** from the shorts up to the collar, and the arms down to the bars */
-  private buildBody(hips: THREE.Vector3, shoulder: THREE.Vector3, m: { tt: boolean; look: Look; cloth: Cloth } & Record<'kit' | 'seam' | 'shorts' | 'skin' | 'black' | 'trim', THREE.Material>) {
-    const spine = new THREE.Vector3().subVectors(shoulder, hips);
-    const len = spine.length();
-    const u = spine.clone().normalize();
-    const back = v(0, u.z, -u.y);
-    // [how far up the back (0 hips, 1 shoulders), half its width, half its depth, how far the back arches]
-    type Slice = [number, number, number, number];
-    const body: Slice[] = [
-      [-0.19, 0.07, 0.055, 0.006],
-      [-0.13, 0.106, 0.084, 0.006],
-      [0, 0.127, 0.1, 0.004],
-      [0.12, 0.124, 0.096, 0.008],
-      [0.26, 0.118, 0.09, 0.016],
-      [0.44, 0.127, 0.092, 0.026],
-      [0.62, 0.146, 0.096, 0.03],
-      [0.8, 0.158, 0.09, 0.024],
-      [0.92, 0.142, 0.076, 0.01],
-      [1.01, 0.086, 0.058, 0.002],
-      [1.05, 0.05, 0.045, 0],
-    ];
-    const slice = (t: number): Slice => {
-      const i = Math.max(1, body.findIndex((r) => r[0] >= t));
-      const [a, b] = [body[i - 1], body[i]];
-      const k = (t - a[0]) / (b[0] - a[0]);
-      return a.map((x, j) => x + (b[j] - x) * k) as Slice;
-    };
-    const ring = ([t, w, d, arch]: Slice, out = 0): Ring => ({ c: hips.clone().addScaledVector(u, t * len).addScaledVector(back, arch), a: v(w + out, 0, 0), b: back.clone().multiplyScalar(d + out) });
-    /** a band or panel lying on the body between two heights */
-    const over = (t0: number, t1: number, out: number, arc?: [number, number], seg = 20) => loft([t0, (t0 + t1) / 2, t1].map((t) => ring(slice(t), out)), { arc, seg });
-    const b = new Batch();
-    const { bars } = this.bike;
-    const HEM = 0.1;
-    b.add(m.shorts, loft([...body.filter((r) => r[0] < 0.2)].map((r) => ring(r)), { seg: 20 }));
-    b.add(m.cloth.torso, loft([slice(HEM), ...body.filter((r) => r[0] > HEM)].map((r) => ring(r, 0.005)), { seg: 28, repeat: m.cloth.repeat }));
-    if (m.look.design !== 'suit') b.add(m.seam, over(HEM - 0.01, HEM + 0.025, 0.009));
-    // three pockets across the small of the back (only their tops on a patterned cloth, which runs on over them), a darker panel down each side
-    const { design } = m.look;
-    const patterned = !['plain', 'band', 'polka', 'stars', 'wool'].includes(design);
-    const suit = design === 'suit';
-    const [l, r] = [Math.PI * 0.23, Math.PI * 0.77];
-    if (!patterned) b.add(m.seam, over(0.13, 0.33, 0.011, [l, r], 8));
-    if (!suit) b.add(m.trim, over(0.32, 0.342, 0.013, [l, r], 8));
-    if (!suit) for (const at of [0.41, 0.59]) b.add(m.shorts, over(0.13, 0.325, 0.013, [Math.PI * at - 0.02, Math.PI * at + 0.02], 1));
-    if (m.look.design === 'band') {
-      for (const c of [0, Math.PI]) b.add(m.seam, loft([0.13, 0.26, 0.44, 0.62, 0.78].map((t) => ring(slice(t), 0.008)), { arc: [c - 0.3, c + 0.3], seg: 2 }));
-      b.add(m.trim, over(0.56, 0.64, 0.011));
-      b.add(m.seam, over(0.66, 0.69, 0.011));
-    }
-    b.add(m.trim, over(0.995, 1.04, 0.01, undefined, 18));
-    b.limb(m.skin, shoulder.clone().addScaledVector(u, -0.02), shoulder.clone().add(v(0, 0.125, 0.085)), [[0, 0.056], [0.4, 0.048], [1, 0.047]], 10);
-
-    for (const side of [-1, 1]) {
-      const sh = shoulder.clone().add(m.tt ? v(side * 0.145, -0.03, -0.02) : v(side * 0.15, -0.035, -0.015));
-      // road bike: a relaxed bend at the elbow, hands on the hoods; TT bike: forearms on the pads
-      const el = m.tt ? v(side * 0.105, 0.923, 0.475).add(bars) : v(side * 0.2, 1.085, 0.305).add(bars);
-      const hand = m.tt ? v(side * 0.056, 0.913, 0.75).add(bars) : v(side * 0.206, 0.957, 0.535).add(bars);
-      b.limb(m.cloth.sleeves[side > 0 ? 0 : 1], sh, el, [[-0.17, 0.03], [-0.1, 0.05], [0.06, 0.059], [0.35, 0.054], [0.7, 0.047]], 14, m.cloth.sleeveRepeat);
-      b.limb(m.trim, sh, el, [[0.62, 0.0505], [0.71, 0.0488]], 14);
-      if (m.look.sleeves === 'ranks') for (const t of [0.2, 0.32, 0.44]) b.limb(m.trim, sh, el, [[t, 0.0592 - t * 0.012], [t + 0.055, 0.0586 - t * 0.012]], 14);
-      // a speed suit's sleeves run down to the gloves
-      const arm = suit ? m.kit : m.look.sleeves === 'warmers' ? m.trim : m.skin;
-      b.limb(arm, sh, el, [[0.66, 0.041], [0.88, 0.038], [1.02, 0.037], [1.09, 0.024]], 9);
-      b.limb(arm, el, hand, [[-0.09, 0.024], [0, 0.037], [0.25, 0.04], [0.6, 0.032], [0.9, 0.025]], 9);
-      // gloves, with the fingers curled round the hood or the extension
-      b.limb(m.black, el, hand, [[0.8, 0.028], [0.88, 0.029], [0.96, 0.034], [1.12, 0.036], [1.2, 0.024]], 9);
-      const grip = m.tt ? v(side * 0.054, 0.893, 0.785).add(bars) : v(side * 0.206, 0.925, 0.575).add(bars);
-      for (let i = 0; i < 4; i++) {
-        const f = m.tt ? v(0, 0.012 - i * 0.014, 0.004 * i) : v(0, 0.012 - i * 0.011, 0.008 - i * 0.017);
-        b.box(i < 3 ? m.black : m.skin, grip.clone().add(f), 0.054, 0.013, 0.036, m.tt ? 0 : 0.5);
-      }
-      b.tube(m.skin, hand.clone().add(v(-side * 0.026, 0, 0)), grip.clone().add(v(-side * 0.028, 0.008, 0.01)), 0.01, { seg: 6 });
-    }
-    b.build(this.torso);
-  }
-
   private buildHead(at: THREE.Vector3, m: { look: Look } & Record<'kit' | 'skin' | 'hair' | 'black' | 'white' | 'gold' | 'trim', THREE.Material>) {
     const b = new Batch();
     const p = (x: number, y: number, z: number) => at.clone().add(v(x, y, z));
     const ring = (z: number, y: number, w: number, h: number, under = 1): Ring => ({ c: p(0, y, z), a: v(w, 0, 0), b: v(0, h, 0), under });
     b.at(m.skin, headShape(), p(0, -0.005, 0));
     this.buildHair(b, m.hair, m.look.hairStyle, p);
-    if (m.look.glasses !== 'none') {
-      // a wraparound lens, closer to the face under a beanie so that it goes up behind the brim
-      const [top, low, out] = m.look.head === 'beanie' ? [0.0985, 0.098, 0.0035] : [0.099, 0.094, 0.008];
-      b.add(LENS[m.look.glasses](), new THREE.CylinderGeometry(top, low, 0.046, 12, 1, false, -1.25, 2.5).translate(0, 0.012, out).applyMatrix4(new THREE.Matrix4().setPosition(at)));
-      for (const x of [-1, 1]) b.box(m.trim, p(x * 0.091, 0.022, 0.005), 0.008, 0.012, 0.07);
-    }
+    const { head, glasses } = m.look;
+    // a visor would hide all but their lower edge
+    if (glasses !== 'none' && head !== 'visor') buildGlasses(b, glasses, at, m);
 
-    const { head } = m.look;
+    type Row = [z: number, y: number, wide: number, high: number];
+    /** A helmet through these rows from back to front, rounded off at both ends, with a stripe over it that reaches so far to either side (radians). */
+    const shell = (rows: Row[], main: THREE.Material, stripe: THREE.Material, reach: number) => {
+      const [back, front] = [rows[0], rows[rows.length - 1]];
+      const [from, to] = [back[0] - back[2] * 0.25, front[0] + front[2] * 0.2];
+      const at = through([[from, back[1], 0.0005, 0.0005], ...rows, [to, front[1], 0.0005, 0.0005]]);
+      const rings = steps(0, Math.PI, 18).map((a) => {
+        // closer together at the ends
+        const z = from + ((to - from) * (1 - Math.cos(a))) / 2;
+        return ring(z, at(z, 1), at(z, 2), at(z, 3), 0.34);
+      });
+      const top = Math.PI / 2;
+      b.add(stripe, loft(rings, { seg: 4, arc: [top - reach, top + reach] }));
+      b.add(main, loft(rings, { seg: 22, arc: [top + reach, top - reach + Math.PI * 2] }));
+    };
     if (head === 'aero' || head === 'aeroGold' || head === 'laurel') {
       // a teardrop with a short tail, a stripe down the middle and two slots at the front
-      const shell: [number, number, number, number][] = [
+      const rows: Row[] = [
         [-0.245, 0.03, 0.012, 0.012],
         [-0.215, 0.03, 0.042, 0.036],
         [-0.15, 0.03, 0.082, 0.07],
@@ -636,8 +598,7 @@ export class RiderModel {
       ];
       const golden = head === 'aeroGold';
       const laurel = head === 'laurel';
-      b.add(golden ? m.gold : laurel ? m.white : m.kit, loft(shell.map(([z, y, w, h]) => ring(z, y, w, h, 0.34)), { seg: 16 }));
-      b.add(golden ? m.white : laurel ? m.gold : m.trim, loft(shell.slice(1, -1).map(([z, y, w, h]) => ring(z, y, w * 0.2, h + 0.004, 0)), { seg: 10 }));
+      shell(rows, golden ? m.gold : laurel ? m.white : m.kit, golden ? m.white : laurel ? m.gold : m.trim, 0.13);
       for (const x of [-1, 1]) {
         // a wreath of golden leaves, from the back round to the brow
         if (laurel)
@@ -672,11 +633,9 @@ export class RiderModel {
       b.at(m.trim, new THREE.CylinderGeometry(0.119, 0.117, 0.036, 18, 1).scale(0.95, 1, 1.02), p(0, 0.034, -0.007), -0.1);
       b.at(m.trim, new THREE.IcosahedronGeometry(0.033, 1), p(0, 0.152, -0.02));
     } else if (head === 'visor') {
-      // a smooth, short shell, with a dark visor down over the eyes
-      const shell: [number, number, number, number][] = [[-0.165, 0.03, 0.03, 0.03], [-0.14, 0.03, 0.072, 0.066], [-0.07, 0.028, 0.108, 0.102], [0.01, 0.026, 0.114, 0.11], [0.075, 0.032, 0.1, 0.09], [0.112, 0.042, 0.062, 0.054], [0.126, 0.046, 0.02, 0.02]];
-      b.add(m.kit, loft(shell.map(([z, y, w, h]) => ring(z, y, w, h, 0.34)), { seg: 16 }));
-      b.add(m.trim, loft(shell.slice(1, -1).map(([z, y, w, h]) => ring(z, y, w * 0.32, h + 0.004, 0)), { seg: 10 }));
-      b.add(LENS.mirror(), new THREE.CylinderGeometry(0.122, 0.108, 0.082, 14, 1, false, -1.2, 2.4).applyMatrix4(new THREE.Matrix4().setPosition(p(0, 0.008, 0.004))));
+      // a smooth, short shell, with a mirrored visor down over the eyes
+      shell([[-0.165, 0.03, 0.03, 0.03], [-0.14, 0.03, 0.072, 0.066], [-0.07, 0.028, 0.108, 0.102], [0.01, 0.026, 0.114, 0.11], [0.075, 0.032, 0.1, 0.09], [0.112, 0.042, 0.062, 0.054], [0.126, 0.046, 0.02, 0.02]], m.kit, m.trim, 0.19);
+      buildVisor(b, at, m.black);
     } else if (head === 'snow') {
       // a mountain to wear: rock below, snow on top, and a ridge of peaks
       const rock = new THREE.MeshLambertMaterial({ color: '#56627f', flatShading: true });
@@ -691,19 +650,27 @@ export class RiderModel {
       }
     } else if (head === 'helmet') {
       // ribs from front to back over a dark liner, so the gaps read as vents
-      const dome = (r: number, from: number, arc: number) =>
-        new THREE.SphereGeometry(r, Math.max(2, Math.round(arc * 5)), 10, from, arc).rotateX(Math.PI / 2).scale(1, 0.94, 1.2).rotateX(-0.1).applyMatrix4(new THREE.Matrix4().setPosition(p(0, 0.028, -0.008)));
+      const placed = (g: THREE.BufferGeometry) => g.rotateX(Math.PI / 2).scale(1, 0.94, 1.2).rotateX(-0.1).applyMatrix4(new THREE.Matrix4().setPosition(p(0, 0.028, -0.008)));
+      const dome = (r: number, from: number, arc: number) => placed(new THREE.SphereGeometry(r, Math.max(2, Math.round(arc * 6)), 16, from, arc));
+      const rib = (mat: THREE.Material, r: number, from: number, arc: number) => {
+        b.add(mat, dome(r, from, arc));
+        // with walls down into the head, or you'd see through underneath
+        for (const end of [0, 1]) b.add(mat, placed(new THREE.RingGeometry(0.08, r, 16, 1, -Math.PI / 2, Math.PI).rotateX(end * Math.PI).rotateY(from + end * arc + Math.PI)));
+      };
       b.add(m.black, dome(0.103, Math.PI, Math.PI));
       const N = 5;
       const step = Math.PI / N;
-      for (let i = 0; i < N; i++) b.add(i === 2 ? m.trim : m.kit, dome(0.113, Math.PI + step * (i + 0.16), step * 0.68));
-      for (const [f, arc] of [[Math.PI - 0.16, 0.24], [Math.PI * 2 - 0.08, 0.24]]) b.add(m.kit, dome(0.114, f, arc));
+      for (let i = 0; i < N; i++) rib(i === 2 ? m.trim : m.kit, 0.113, Math.PI + step * (i + 0.16), step * 0.68);
+      for (const [f, arc] of [[Math.PI - 0.16, 0.24], [Math.PI * 2 - 0.08, 0.24]]) rib(m.kit, 0.114, f, arc);
     } else {
       // a cotton cap: a stripe over the top and a short peak
-      const dome = new THREE.SphereGeometry(0.106, 14, 6, 0, Math.PI * 2, 0, Math.PI / 2).scale(0.9, 1, 1);
-      b.at(m.white, dome, p(0, 0.02, -0.002), -0.08);
-      b.add(m.kit, loft([-0.1, -0.075, -0.03, 0.02, 0.07, 0.096].map((z) => ring(z, 0.02, 0.02, Math.sqrt(Math.max(0.0001, 0.11 ** 2 - z * z)), 0)), { seg: 8 }));
-      b.add(m.kit, loft([ring(0.07, 0.036, 0.07, 0.007), ring(0.12, 0.034, 0.058, 0.006), ring(0.15, 0.028, 0.03, 0.004)], { seg: 10 }));
+      const reach = 0.17;
+      const slice = (mat: THREE.Material, from: number, arc: number, seg: number) =>
+        b.at(mat, new THREE.SphereGeometry(0.106, seg, 12, from, arc).rotateX(Math.PI / 2).scale(0.9, 1, 1), p(0, 0.02, -0.002), -0.08);
+      slice(m.kit, Math.PI * 1.5 - reach, reach * 2, 2);
+      for (const from of [Math.PI, Math.PI * 1.5 + reach]) slice(m.white, from, Math.PI / 2 - reach, 7);
+      const peak = through([[0.07, 0.036, 0.07, 0.007], [0.11, 0.0345, 0.063, 0.0065], [0.135, 0.0315, 0.047, 0.005], [0.147, 0.0288, 0.028, 0.004], [0.151, 0.0275, 0.004, 0.002]]);
+      b.add(m.kit, loft([0.07, 0.09, 0.11, 0.124, 0.135, 0.142, 0.147, 0.15, 0.151].map((z) => ring(z, peak(z, 1), peak(z, 2), peak(z, 3))), { seg: 12 }));
     }
     // the parts are placed from the ground up, so shift them to hang from the neck
     const neck = p(0, -0.08, -0.05);
@@ -719,7 +686,8 @@ export class RiderModel {
   private buildHair(b: Batch, mat: THREE.Material, style: Self['hairStyle'], p: (x: number, y: number, z: number) => THREE.Vector3) {
     if (style === 'shaved') return;
     const ring = (z: number, y: number, w: number, h: number): Ring => ({ c: p(0, y, z), a: v(w, 0, 0), b: v(0, h, 0) });
-    b.add(mat, loft([ring(-0.106, -0.012, 0.03, 0.026), ring(-0.088, -0.014, 0.066, 0.05), ring(-0.05, -0.012, 0.089, 0.052), ring(-0.02, -0.004, 0.09, 0.03)], { seg: 12 }));
+    const at = through([[-0.111, -0.012, 0.0005, 0.0005], [-0.106, -0.012, 0.03, 0.026], [-0.088, -0.014, 0.066, 0.05], [-0.05, -0.012, 0.089, 0.052], [-0.02, -0.004, 0.09, 0.03]]);
+    b.add(mat, loft([-0.111, -0.1095, -0.106, -0.098, -0.088, -0.07, -0.05, -0.035, -0.02].map((z) => ring(z, at(z, 1), at(z, 2), at(z, 3))), { seg: 20 }));
     if (style === 'curly') {
       // tight curls from ear to ear, in two rows
       for (let i = 0; i < 9; i++) {
@@ -740,7 +708,7 @@ export class RiderModel {
   /** Only the bike, for a closer look at it. */
   dismount() {
     this.torso.visible = false;
-    for (const { thigh, shin, foot } of this.legs) thigh.visible = shin.visible = foot.visible = false;
+    this.joints.hide(this.torso, this.head, ...this.legs.flatMap(({ thigh, knee, shin, foot }) => [thigh, knee, shin, foot]));
   }
 
   /** Where a part of the rider or bike is, for a closer look at it. */
@@ -754,6 +722,7 @@ export class RiderModel {
   /** Let the head hang forward by this much (radians), or lift it if negative. */
   nod(angle: number) {
     this.head.rotation.x = angle;
+    this.joints.move();
   }
 
   /** Face this way, leaning over to the right by so much (radians), or to the left if negative. */
@@ -762,6 +731,7 @@ export class RiderModel {
     this.group.lookAt(x + way.x, y + way.y, z + way.z);
     this.group.rotateZ(lean);
     this.head.rotation.z = -lean * LEVEL;
+    this.joints.move();
   }
 
   /** `rush` is how fast the trail streams, for a picture of a rider who isn't going anywhere. */
@@ -794,8 +764,9 @@ export class RiderModel {
     const { bb, hips } = this.bike;
     for (const leg of this.legs) {
       const a = this.crank + (leg.side > 0 ? Math.PI : 0);
-      const pedal = v(leg.side * 0.118, bb.y + CRANK_R * Math.cos(a), bb.z + CRANK_R * Math.sin(a));
-      const hip = v(leg.side * 0.085, hips.y + this.torso.position.y, hips.z);
+      const [hip, knee, pedal] = HIP_KNEE_ANKLE_X.map((x) => v(leg.side * x, 0, 0));
+      hip.setY(hips.y + this.torso.position.y).setZ(hips.z);
+      pedal.setY(bb.y + CRANK_R * Math.cos(a)).setZ(bb.z + CRANK_R * Math.sin(a));
       // toes point down a little, most as the foot comes up behind
       const tip = 0.28 - 0.2 * Math.sin(a);
       const ankle = ANKLE.clone().applyAxisAngle(X, tip).add(pedal);
@@ -804,11 +775,11 @@ export class RiderModel {
       const dy = ankle.y - hip.y;
       const D = Math.min(THIGH + SHIN - 0.001, Math.hypot(dz, dy));
       const t = Math.atan2(dy, dz) + Math.acos((THIGH * THIGH + D * D - SHIN * SHIN) / (2 * THIGH * D));
-      const knee = v(leg.side * 0.1, hip.y + THIGH * Math.sin(t), hip.z + THIGH * Math.cos(t));
-      placeLimb(leg.thigh, hip, knee);
-      placeLimb(leg.shin, knee, ankle);
+      knee.setY(hip.y + THIGH * Math.sin(t)).setZ(hip.z + THIGH * Math.cos(t));
+      bend(leg, { hip, knee, ankle });
       leg.foot.position.copy(pedal);
       leg.foot.rotation.x = tip;
     }
+    this.joints.move();
   }
 }

@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { describe, expect, it } from 'vitest';
 import { defaultCosmetics, lookOf } from '../game/look';
+import { bikeGeometry } from './bikeGeometry';
 import { MOST_LEAN } from './lean';
 import { RiderModel } from './rider';
 import { loft, placeLimb, v } from './riderParts';
@@ -36,12 +37,19 @@ describe('rider', () => {
   it('reaches the pedals all the way round without stretching a leg', () => {
     for (const frame of ['road', 'climb', 'aero', 'tt', 'steel', 'cobbles', 'track'] as const) {
       const rider = new RiderModel({ ...lookOf({ ...defaultCosmetics(), kitColor: '#c0392b' }, 12), frame });
-      const limbs = (rider as unknown as { legs: { thigh: THREE.Object3D; shin: THREE.Object3D }[] }).legs;
+      const { legs } = rider as unknown as { legs: Record<'thigh' | 'shin' | 'foot', THREE.Object3D>[] };
+      const { hips } = bikeGeometry(frame);
       for (let i = 0; i < 40; i++) {
         rider.update(1 / 40, 60, 8);
-        for (const { thigh, shin } of limbs) {
-          expect(thigh.scale.y).toBeCloseTo(0.425, 2);
-          expect(shin.scale.y).toBeCloseTo(0.405, 2);
+        for (const { thigh, shin, foot } of legs) {
+          const [hip, knee] = [thigh.position, shin.position];
+          // over the shoe, which turns on the pedal
+          const ankle = v(0, 0.085, -0.115).applyQuaternion(foot.quaternion).add(foot.position);
+          expect(Math.hypot(hip.y - hips.y, hip.z - hips.z)).toBeLessThan(0.01);
+          expect(hip.distanceTo(knee)).toBeCloseTo(0.425, 2);
+          expect(knee.distanceTo(ankle)).toBeCloseTo(0.405, 2);
+          // and they point there
+          expect(thigh.localToWorld(v(0, 0.425, 0)).distanceTo(shin.localToWorld(v(0, 0, 0)))).toBeLessThan(0.01);
         }
       }
     }
@@ -53,9 +61,9 @@ describe('rider', () => {
     const p = v(0, 0, 0);
     rider.group.updateMatrixWorld(true);
     rider.group.traverse((o) => {
-      const at = (o as THREE.Mesh).geometry?.getAttribute('position');
-      for (let i = 0; i < (at?.count ?? 0); i++) {
-        p.fromBufferAttribute(at, i).applyMatrix4(o.matrixWorld);
+      const mesh = o as THREE.Mesh;
+      for (let i = 0; i < (mesh.isMesh ? mesh.geometry.getAttribute('position').count : 0); i++) {
+        mesh.getVertexPosition(i, p).applyMatrix4(o.matrixWorld);
         low[p.z > 0 ? 1 : 0] = Math.min(low[p.z > 0 ? 1 : 0], p.y);
       }
     });
@@ -70,7 +78,7 @@ describe('rider', () => {
   });
 
   it('leans over on its tires, to the right or the left, with its eyes more level than the bike', () => {
-    const rider = new RiderModel(lookOf({ ...defaultCosmetics(), kitColor: '#c0392b' }, 12));
+    const rider = new RiderModel(lookOf({ ...defaultCosmetics(), kitColor: '#c0392b' }, 12), true);
     const head = (rider as unknown as { head: THREE.Group }).head;
     for (const lean of [MOST_LEAN, -MOST_LEAN]) {
       // riding along z, x is to the left
@@ -84,7 +92,7 @@ describe('rider', () => {
   });
 
   it('hangs its head forward from the neck when it nods', () => {
-    const rider = new RiderModel(lookOf({ ...defaultCosmetics(), kitColor: '#c0392b' }, 12));
+    const rider = new RiderModel(lookOf({ ...defaultCosmetics(), kitColor: '#c0392b' }, 12), true);
     const head = (rider as unknown as { head: THREE.Group }).head;
     const crown = () => (rider.group.updateMatrixWorld(true), head.localToWorld(v(0, 0.2, 0)));
     const neck = () => (rider.group.updateMatrixWorld(true), head.getWorldPosition(v(0, 0, 0)));

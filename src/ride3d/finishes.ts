@@ -2,18 +2,12 @@
 import * as THREE from 'three/webgpu';
 import { flatColor, type Look } from '../game/look';
 import { asLight } from './lights';
+import { painted, type Draw } from './painted';
 import { sliding } from './shaders';
 import { shared } from './tsl';
 
-type Draw = (g: CanvasRenderingContext2D, w: number, h: number) => void;
-
 function picture(w: number, h: number, draw: Draw, repeat = true) {
-  const c = document.createElement('canvas');
-  c.width = w;
-  c.height = h;
-  draw(c.getContext('2d')!, w, h);
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
+  const t = painted(w, h, draw);
   if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
   return t;
 }

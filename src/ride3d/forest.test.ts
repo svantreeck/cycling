@@ -198,6 +198,35 @@ it('makes do with fewer triangles and no shadows on low graphics, also when they
   expect(shades(f).flat().length + shades(low).flat().length).toBe(0);
 });
 
+it('puts trees planted later beside those already drawn, which stay as they are', () => {
+  const f = forest(false, row().slice(0, 200));
+  f.update(camera(900), null);
+  const before = crowns(f);
+  f.take(Object.assign(new THREE.Group(), { userData: { plants: row().slice(200) } }));
+  f.update(camera(900), null);
+  const after = crowns(f);
+  expect(after.filter(({ x }) => x < 1000).map(({ x, end }) => [x, end])).toEqual(before.map(({ x, end }) => [x, end]));
+  expect(at(after).slice(before.length)).toEqual(at(crowns(forestAt(900))).filter((x) => x >= 1000));
+});
+const forestAt = (x: number) => {
+  const f = forest();
+  f.update(camera(x), null);
+  return f;
+};
+
+it('tells the graphics card how far up each of them is in the shade of the others', () => {
+  // the sun is low, and right behind the row from where it begins
+  const low = { sun: new THREE.Vector3(-0.95, 0.3, 0).normalize(), ground: () => 0 };
+  const f = new Forest(row(20), false, new Wind(), low);
+  f.update(camera(-30), null);
+  const lies = meshes(f.group.children[0]).flatMap((mesh) => {
+    const { array } = numbers(mesh);
+    return Array.from({ length: mesh.geometry.instanceCount }, (_, i) => ({ x: array[i * EACH], shade: array[i * EACH + 6] }));
+  });
+  expect(lies.length).toBe(20);
+  for (const { x, shade } of lies) x ? expect(shade, `at ${x}`).toBeGreaterThan(0.2) : expect(shade).toBe(0);
+});
+
 describe('what people plant', () => {
   const plant = (o: Partial<TreeSpec> = {}): TreeSpec => ({ kind: 'hedge', x: 0, y: 0, z: 0, h: 1, girth: 1, rot: 0, color: new THREE.Color(), ...o });
   /** where each of those drawn is, how tall it is, and the way it's turned */

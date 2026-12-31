@@ -9,8 +9,10 @@ import { HIGH_SHARE, type Settings } from '../settings';
 import { Reading, Writing, type Book } from './book';
 import { drop, openCard } from './card';
 import type { Ways } from './known';
+import { Portrait } from './portrait';
 import { pretend, refresh } from './pretend';
 import type { Quality } from './quality';
+import { StartRider } from './startRider';
 import { breathe } from './steps';
 import { wayAhead } from './way';
 import { World } from './world';
@@ -105,3 +107,24 @@ export function waysOf(kind: Kind, chapters: Chapter[], userAgent: string): Prom
   };
   return withScene(kind, look, book, draw, userAgent);
 }
+
+/** The same for pictures of riders and their parts (portrait.ts), which are on most other pages, and the one on Home (startRider.ts): first what any of them asks for. */
+export const waysOfPictures = () =>
+  pretend(async (canvas) => {
+    const looks = everyLook();
+    const mood = 'neutral';
+    const portraits = [...looks.map((look) => ({ look })), { look: looks[0], inRoom: true }].map((how) => () => {
+      const one = new Portrait(canvas, { mood, ...how });
+      return { draw: () => one.draw(0, 0, 0), dispose: () => one.dispose() };
+    });
+    for (const make of [() => new StartRider(canvas, { start: 'town', sky: 'day', look: looks[0], mood }), ...portraits]) {
+      const one = make();
+      let there = false;
+      void one.draw().then(() => (there = true));
+      for (; !there; await breathe()) refresh();
+      one.dispose();
+    }
+    const { device, known } = await openCard();
+    drop(device);
+    return known.all;
+  });

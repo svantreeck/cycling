@@ -37,6 +37,16 @@ const POWERS = 16;
 /** a distance (m) as it's kept, before rounding: they're compared like this, as there's no need to work out what they were */
 export const kept = (m: number) => (Math.log2(m) / POWERS) * 65535;
 
+/** a box, by its middle, and how far it goes from there each way (m) */
+export interface Block {
+  x: number;
+  y: number;
+  z: number;
+  hx: number;
+  hy: number;
+  hz: number;
+}
+
 /** What was seen from somewhere. */
 export class Glance {
   private corner = new THREE.Vector4();
@@ -77,10 +87,8 @@ export class Glance {
   }
 
   /** The same for something small for how far off it is, in a fraction of the time: there are thousands of trees to ask about. It may say no where `hides` says yes. */
-  hidesFar({ min, max }: THREE.Box3, mirrored = false) {
+  hidesFar({ x, y, z, hx, hy, hz }: Block, mirrored = false) {
     const e = this.view.elements;
-    const [x, y, z] = [(min.x + max.x) / 2, (min.y + max.y) / 2, (min.z + max.z) / 2];
-    const [hx, hy, hz] = [max.x - x, max.y - y, max.z - z];
     // how far its middle is across, up and away, and how much further the rest of it reaches at the most
     const w = e[3] * x + e[7] * y + e[11] * z + e[15];
     const dw = Math.abs(e[3]) * hx + Math.abs(e[7]) * hy + Math.abs(e[11]) * hz;

@@ -17,6 +17,7 @@ import { isIOS } from '../device';
 import { type GraphicsQuality, type Settings } from '../settings';
 import { useGame, type GameState } from '../store/gameStore';
 import { PREDICT_MAX_S, turnNow } from '../store/rideSlice';
+import { shadersNow } from './ahead';
 import { Beat } from './beat';
 import { Astray } from './book';
 import { frameLog, GpuClock } from './frameRate';
@@ -162,6 +163,7 @@ export default function RideScene({ active, onFail }: Props) {
         look: lookOf(cosmetics, levels.level),
         quality,
         book: bookFor(settings.sky, quality),
+        shaders: shadersNow(settings.sky, quality),
       });
       w.setDetail(pictured(w.detail, settings));
     } catch (e) {

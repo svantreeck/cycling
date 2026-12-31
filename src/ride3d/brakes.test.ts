@@ -52,10 +52,11 @@ const shared = (a: Uint8Array, b: Uint8Array) => {
   return i < 0 ? null : [Math.floor(i / (SIDE * 2)), (i % (SIDE * 2)) - SIDE];
 };
 
+/** its wheels, and all that keeps still, each still in pieces of its own */
 const parts = (gear: Partial<Gear>) => {
-  const rider = new RiderModel({ ...lookOf({ ...defaultCosmetics(), kitColor: '#c0392b' }, 12), ...gear });
+  const rider = new RiderModel({ ...lookOf({ ...defaultCosmetics(), kitColor: '#c0392b' }, 12), ...gear }, true);
   const { raised, wheels } = rider as unknown as { raised: THREE.Object3D; wheels: THREE.Object3D[] };
-  return { wheels, still: raised.children.filter((o) => (o as THREE.Mesh).isMesh) };
+  return { wheels, still: raised.children.filter((o) => (o as THREE.Mesh).isMesh && !(o as THREE.Mesh).geometry.hasAttribute('joint')) };
 };
 
 it.each(frames.filter((f) => BRAKES[f] !== 'none'))('keeps every kind of wheel clear of the brakes and what holds them on the %s bike', (frame) => {
@@ -66,6 +67,7 @@ it.each(frames.filter((f) => BRAKES[f] !== 'none'))('keeps every kind of wheel c
   // the chain lies on the sprockets, on the right
   if (discs) for (const cells of standing) cells.forEach((_, i) => i % (SIDE * 2) < SIDE && (cells[i] = 0));
   expect(standing.every((cells) => cells.includes(1))).toBe(true);
+  expect(swept(parts({ frame }).wheels[0].children, new THREE.Vector3(), near, far)).toContain(1);
   for (const kind of wheels)
     for (const disc of ['off', 'on'] as const) {
       const both = parts({ frame, wheels: kind, tanWalls: 'on', rearDisc: disc, frontDisc: disc }).wheels;

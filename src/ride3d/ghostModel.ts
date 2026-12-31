@@ -1,8 +1,8 @@
 /** The ghost's body: your rider and bike, see-through, without the glow, wings, sparkles and trail. */
 import * as THREE from 'three/webgpu';
 import type { Look } from '../game/look';
+import { bending, Jointed } from './joints';
 import { RiderModel } from './rider';
-import { fuse } from './riderParts';
 
 /** how solid the ghost is at its most visible */
 const GHOST_OPACITY = 0.5;
@@ -34,14 +34,15 @@ export class GhostModel {
       // wheels of light are lit already
       mat.emissive?.copy(GLOW);
     }
-    fuse(this.group);
+    this.rider.fuse();
     // Its nearest surfaces are marked in the depth buffer first, then colored in: otherwise the far leg, the frame
     // and the inside of the body would all show through each other.
-    const depth = new THREE.MeshBasicMaterial({ colorWrite: false, transparent: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+    const depth = () => new THREE.MeshBasicMaterial({ colorWrite: false, transparent: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+    const [stiff, bent] = [depth(), bending(depth())];
     for (const m of meshes()) {
       this.materials.add(m.material as THREE.Material);
       m.renderOrder = 2;
-      const mask = new THREE.Mesh(m.geometry, depth);
+      const mask = m instanceof Jointed ? new Jointed(m.geometry, bent, m.joints) : new THREE.Mesh(m.geometry, stiff);
       mask.renderOrder = 1;
       m.add(mask);
     }

@@ -3,7 +3,6 @@ import * as THREE from 'three/webgpu';
 import { levelGear, type Look, type Self } from '../game/look';
 import { lively } from './effects';
 import { RiderModel } from './rider';
-import { fuse } from './riderParts';
 import { extend } from './shaders';
 import { Discard, speckle, uniform } from './tsl';
 
@@ -32,7 +31,7 @@ export class PacerModel {
 
   constructor(theirs: Look) {
     this.rider = new RiderModel({ ...levelGear(PACER_LEVEL, pacerKit(theirs.kit)), ...PACER_SELF }, true);
-    fuse(this.group);
+    this.rider.fuse();
     const done = new Set<THREE.Material>();
     this.group.traverse((o) => {
       const m = (o as THREE.Mesh).material as THREE.Material | undefined;

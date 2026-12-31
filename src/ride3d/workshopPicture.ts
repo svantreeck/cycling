@@ -4,8 +4,8 @@
  */
 import '../fastArrays';
 import * as THREE from 'three/webgpu';
-import { Picture } from './picture';
 import { PORTRAIT_CAMERA as CAMERA } from './portrait';
+import { Picture } from './studio';
 import { sendNote, sendPicture, taking } from './taking';
 import { workshop } from './workshop';
 import { workshopSeen } from './workshopSeen';

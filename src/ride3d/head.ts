@@ -10,7 +10,9 @@ const { smoothstep } = THREE.MathUtils;
  * About 0.18 m wide, 0.22 m high and 0.2 m deep, round the origin, facing +z. From the ears up it's a plain ball, which
  * the hats and glasses are made to fit.
  */
-export function headShape() {
+export const headShape = () => (made ??= shape());
+let made: THREE.BufferGeometry | undefined;
+function shape() {
   const ball = new THREE.SphereGeometry(1, 32, 24);
   ball.deleteAttribute('uv');
   ball.deleteAttribute('normal');

@@ -9,11 +9,11 @@ import type { Look } from '../game/look';
 import type { StartId } from '../game/world/trip';
 import type { Settings } from '../settings';
 import { startShot } from './chase';
-import { Picture, type Shot } from './picture';
 import { RiderModel } from './rider';
 import { disposeTree } from './riderParts';
 import { ROAD_UP_M } from './roadSurface';
 import { PICTURE_ASPECT, RIDER_IN_PICTURE as PART } from './screen';
+import { Picture, type Shot } from './studio';
 
 /** What the light on a rider is made of: colors, how strong, and where the sun is from them, so far to their left, up and ahead. */
 export interface StartLight {
@@ -38,7 +38,7 @@ export class StartRider {
   private picture: Picture;
 
   constructor(canvas: HTMLCanvasElement, at: { start: StartId; sky: Settings['sky']; look: Look; mood: Mood }) {
-    this.picture = new Picture(canvas, () => this.pose(at));
+    this.picture = new Picture(canvas, () => this.pose(at), true);
   }
 
   draw() {
@@ -50,7 +50,9 @@ export class StartRider {
     const scene = new THREE.Scene();
     const sun = new THREE.DirectionalLight(l.sun, l.strength);
     sun.position.fromArray(l.from);
-    scene.add(new THREE.HemisphereLight(l.sky, l.ground, l.around), sun);
+    // with the same kinds of lights as in the other pictures of riders, made in the same order (portrait.ts), the same shaders will do
+    const none = new THREE.DirectionalLight('#000000', 0);
+    scene.add(new THREE.HemisphereLight(l.sky, l.ground, l.around), sun, none);
 
     const rider = (this.rider ??= new RiderModel(look));
     rider.group.position.y = ROAD_UP_M;

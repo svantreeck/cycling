@@ -21,7 +21,8 @@ export const SOFT = 0.32;
 const key = (strip: number, piece: number) => strip * 16_384 + piece;
 
 export class InShade {
-  private pieces = new Map<number, TreeSpec[]>();
+  /** the trees on each piece, so many numbers one after another: how far toward the sun it is, and how far across that; how high its foot is; how tall it is, and how far its branches reach (m); and is it an evergreen? */
+  private pieces = new Map<number, number[]>();
   /** the level way to the sun, 1 long, and how much higher it stands for each meter that way */
   private x: number;
   private z: number;
@@ -31,17 +32,13 @@ export class InShade {
   constructor(trees: readonly TreeSpec[], sun: THREE.Vector3) {
     const flat = Math.sqrt(sun.x ** 2 + sun.z ** 2);
     [this.x, this.z, this.rise] = [sun.x / flat, sun.z / flat, sun.y / flat];
-    this.add(trees);
-  }
-
-  /** More of them. What stands in their shade already isn't told. */
-  add(trees: readonly TreeSpec[]) {
     for (const t of trees) {
       if (t.h < LEAST_M) continue;
-      const k = key(Math.floor(this.across(t) / WIDE_M), Math.floor(this.toward(t) / LONG_M));
-      const here = this.pieces.get(k);
-      if (here) here.push(t);
-      else this.pieces.set(k, [t]);
+      const [u, v] = [this.toward(t), this.across(t)];
+      const k = key(Math.floor(v / WIDE_M), Math.floor(u / LONG_M));
+      let here = this.pieces.get(k);
+      if (!here) this.pieces.set(k, (here = []));
+      here.push(u, v, t.y, t.h, canopy(t.kind, t.h, t.girth), +isEvergreen(t.kind));
     }
   }
 
@@ -59,15 +56,15 @@ export class InShade {
       for (let k = Math.floor(u / LONG_M); k <= last; k++) {
         const here = this.pieces.get(key(i, k));
         if (!here) continue;
-        for (const other of here) {
-          const far = this.toward(other) - u;
-          const aside = this.across(other) - v;
-          const wide = canopy(other.kind, other.h, other.girth);
-          if (other === t || far < 0.3 || Math.abs(aside) > r + wide) continue;
-          const foot = other.y - t.y - far * rise;
-          left = Math.max(left, foot + top(other, (aside + r * APART) / wide));
-          mid = Math.max(mid, foot + top(other, aside / wide));
-          right = Math.max(right, foot + top(other, (aside - r * APART) / wide));
+        for (let n = 0; n < here.length; n += 6) {
+          const [far, aside, wide] = [here[n] - u, here[n + 1] - v, here[n + 4]];
+          // the first of these is so for itself, too
+          if (far < 0.3 || Math.abs(aside) > r + wide) continue;
+          const foot = here[n + 2] - t.y - far * rise;
+          const [h, evergreen] = [here[n + 3], here[n + 5]];
+          left = Math.max(left, foot + top(h, evergreen, (aside + r * APART) / wide));
+          mid = Math.max(mid, foot + top(h, evergreen, aside / wide));
+          right = Math.max(right, foot + top(h, evergreen, (aside - r * APART) / wide));
         }
       }
     const line = (left + mid + right) / 3 / t.h;
@@ -76,8 +73,8 @@ export class InShade {
 }
 
 /** how high a tree is, this far aside from its middle, for how far its branches reach (m) */
-function top({ kind, h }: TreeSpec, aside: number) {
+function top(h: number, evergreen: number, aside: number) {
   const s = Math.abs(aside);
   if (s >= 1) return -Infinity;
-  return h * (isEvergreen(kind) ? 1.1 - 0.95 * s : 0.6 + 0.45 * Math.sqrt(1 - s * s));
+  return h * (evergreen ? 1.1 - 0.95 * s : 0.6 + 0.45 * Math.sqrt(1 - s * s));
 }
