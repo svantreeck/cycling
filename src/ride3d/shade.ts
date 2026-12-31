@@ -227,52 +227,47 @@ export class Shade {
     })();
   }
 
-  /** The same, evened out over the pixels round it, as far as they're on the same surface. */
-  private evened(): Val {
-    const [facings, shades] = [this.facing, this.rough].map((p) => texture(p.texture));
-    return Fn(() => {
-      const size = vec2(textureSize(facings, 0)).toVar();
-      const seen = facings.sample(pictureUV).level(0).toVar();
-      const away = abs(seen.w).toVar();
-      const sum = shades.sample(pictureUV).level(0).r.toVar();
-      // white already: the sky, and what's too far off to have any shade
-      If(away.lessThanEqual(FADE_M[1]), () => {
-        const facing = facingOf(seen).toVar();
-        const plane = dot(facing, this.towards(pictureUV)).mul(away).toVar();
-        const off = away.mul(LEVEL_PX * 2).div(size.y.mul(this.told.lens.y)).toVar();
-        const weight = float(1).toVar();
-        for (const [x, y, pixels] of ROUND) {
-          const at = pictureUV.add(vec2(x, y).div(size)).toVar();
-          const near = shades.sample(at).level(0).toVar();
-          const level = abs(dot(facing, this.towards(at)).mul(near.g).sub(plane));
-          const w = max(level.div(off).oneMinus(), 0).mul(pixels).toVar();
-          sum.addAssign(w.mul(near.r));
-          weight.addAssign(w);
-        }
-        sum.divAssign(weight);
-      });
-      return sum;
-    })();
+  /** The same, evened out over the pixels round it, as far as they're on the same surface. What's known of the spot is `seen` (`faces`), and it's this far `away`. */
+  private evened(seen: Val, away: Val): Val {
+    const shades = texture(this.rough.texture);
+    const size = vec2(textureSize(shades, 0)).toVar();
+    const sum = shades.sample(pictureUV).level(0).r.toVar();
+    // white already: the sky, and what's too far off to have any shade
+    If(away.lessThanEqual(FADE_M[1]), () => {
+      const facing = facingOf(seen).toVar();
+      const plane = dot(facing, this.towards(pictureUV)).mul(away).toVar();
+      const off = away.mul(LEVEL_PX * 2).div(size.y.mul(this.told.lens.y)).toVar();
+      const weight = float(1).toVar();
+      for (const [x, y, pixels] of ROUND) {
+        const at = pictureUV.add(vec2(x, y).div(size)).toVar();
+        const near = shades.sample(at).level(0).toVar();
+        const level = abs(dot(facing, this.towards(at)).mul(near.g).sub(plane));
+        const w = max(level.div(off).oneMinus(), 0).mul(pixels).toVar();
+        sum.addAssign(w.mul(near.r));
+        weight.addAssign(w);
+      }
+      sum.divAssign(weight);
+    });
+    return sum;
   }
 
   /**
    * Each frame's shade is a rough guess that depends on where things fall on the screen: on its own it shimmers as you
    * ride. So this keeps an average for every spot, found again by where it was on the screen a frame ago. It holds the
    * shade, how far off the spot is and what kind of thing it is (1 the rider, 2 something lively), to tell when something
-   * else was there. The rider takes theirs along.
+   * else was there. The rider takes theirs along. All it needs to know is in the small pictures: a look at those of the full
+   * size takes far longer here, as each one is at another part of them.
    */
   private steadies(before: THREE.Texture) {
-    const { inverse, projection, rider, riderWas, was: allWas, reach, share } = this.told;
-    const past = texture(before);
+    const { projection, rider, riderWas, was: allWas, share } = this.told;
+    const [facings, past] = [this.facings, before].map((t) => texture(t));
     return Fn(() => {
-      const { p: full } = pixelOf(this.depth);
-      const fresh = this.evened().toVar();
-      const depth = this.depth.load(full).r.toVar();
-      const away = perspectiveDepthToViewZ(depth, reach.x, reach.y).negate().toVar();
-      const view = getViewPosition(pictureUV, depth, inverse).toVar();
-      const a = this.look.sample(pictureUV).level(0).a.toVar();
-      const isRider = distance(view, rider).lessThan(REACH_M).and(a.lessThan(0.6)).toVar();
-      const kind = select(a.lessThan(-0.4), 2, select(isRider, 1, 0)).toVar();
+      const seen = facings.sample(pictureUV).level(0).toVar();
+      const away = abs(seen.w).toVar();
+      const fresh = this.evened(seen, away).toVar();
+      const view = this.towards(pictureUV).mul(away).toVar();
+      const isRider = distance(view, rider).lessThan(REACH_M).and(seen.b.lessThan(0.6)).toVar();
+      const kind = select(seen.b.lessThan(-0.4), 2, select(isRider, 1, 0)).toVar();
       const clip = projection.mul(vec4(view, 1)).toVar();
       clip.divAssign(clip.w);
       const was = select(isRider, riderWas.mul(clip), allWas.mul(clip)).toVar();
