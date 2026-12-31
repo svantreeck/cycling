@@ -23,6 +23,7 @@ export const unit = (v: V3): V3 => {
   return [v[0] / l, v[1] / l, v[2] / l];
 };
 export const plus = (a: V3, b: V3, k = 1): V3 => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
+export const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 export const between = (a: V3, b: V3, t: number): V3 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 export const clamp01 = (x: number) => Math.max(0, Math.min(1, x));
 export const smooth = (a: number, b: number, x: number) => {
@@ -302,6 +303,25 @@ export function rosette(g: Leafage, { at, n, axis, size, next, shade, seed, of, 
   if (points > 1) g.fan(put(0, 0, shade * 0.97), ring);
   // so small that nobody sees its middle
   else for (let i = 2; i < ring.length; i++) g.tri(ring[0], ring[i - 1], ring[i]);
+}
+
+export interface Corner {
+  x: number;
+  y: number;
+  /** how light it is there */
+  k: number;
+}
+/** The corners of a ring of leaves that have one each, if it reached 1 m far: from its tip, which is the one that's furthest the way it grows, on round it. */
+export function fromTip(seed: number): Corner[] {
+  const all = rim(seed, 1);
+  const tip = all.reduce((best, { y }, i) => (y > all[best].y ? i : best), 0);
+  return all.map((_, i) => all[(tip + i) % all.length]);
+}
+/** A tuft with these corners. `next` is where they are in the next shape, if it's still there. */
+export function patch(g: Leafage, { at, n, axis, seed, sinks }: Pick<Tuft, 'at' | 'n' | 'axis' | 'seed' | 'sinks'>, corners: Corner[], next?: Corner[]) {
+  const put = g.tuft(at, n, axis, seed, Of.Leaves, sinks);
+  const all = corners.map(({ x, y, k }, i) => put(x, y, k, next?.[i].x ?? 0, next?.[i].y ?? 0));
+  for (let i = 2; i < all.length; i++) g.tri(all[0], all[i - 1], all[i]);
 }
 
 /** the corners of something round: as large with a few of them as with many */

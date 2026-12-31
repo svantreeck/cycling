@@ -131,8 +131,8 @@ describe.each(looks)('%s', (_, kind, look, { steps, ends }) => {
   it('turns into the next shape on the way there: each tuft of that is one of its own, and the others have gone', () => {
     for (let i = 0; steps[i + 1] < (wild ? 6 : 7); i++) {
       const [mine, next] = [tufts(shapes[i], 1), tufts(shapes[i + 1], 0)].map((all) => all.filter((x) => wide(x) > 0.004));
-      // a willow's clumps become strands, and a hedge's last few roses have to stand out from it
-      if ((kind === 'willow' && steps[i] < 4) || (kind === 'roseHedge' && steps[i] === 4)) continue;
+      // a hedge's last few roses have to stand out from it
+      if (kind === 'roseHedge' && steps[i] === 4) continue;
       const left = new Set(mine);
       for (const t of next) {
         const same = mine.find((m) => left.has(m) && m.of === t.of && t.spot.every((v, k) => Math.abs(v - m.spot[k]) < 0.03) && t.box.every((v, k) => Math.abs(v - m.box[k]) < 0.006 + Math.abs(v) * 0.1));
@@ -148,6 +148,27 @@ describe.each(looks)('%s', (_, kind, look, { steps, ends }) => {
     it('has wood in the shapes that are seen from near enough', () => {
       const wooden = kind === 'bamboo' ? Of.Second : Of.Wood;
       shapes.slice(0, 6).forEach((g) => expect(corners(g, 0).some(({ of }) => of === wooden)).toBe(true));
+    });
+
+  if (kind === 'willow')
+    it('has strands that hang as low in every shape as up close, so none of them grows as you come near', () => {
+      /** how far down each of them goes, by where it hangs */
+      const tips = (g: THREE.BufferGeometry) => {
+        const low = new Map<string, number>();
+        for (const { goes, spot: [x, y, z], o, axis } of corners(g, 0)) {
+          if (goes !== Goes.Tuft || axis[1] > -0.999) continue;
+          const key = [x, z].map((v) => v.toFixed(3)).join();
+          low.set(key, Math.min(low.get(key) ?? 1, y + o[1] * axis[1]));
+        }
+        return low;
+      };
+      const near = tips(shapes[0]);
+      expect(near.size).toBe(92);
+      shapes.slice(1, 5).forEach((g, i) => {
+        const here = tips(g);
+        expect(here.size, `shape ${steps[i + 1]}`).toBeGreaterThan(20);
+        for (const [key, y] of here) expect(Math.abs(y - near.get(key)!), `shape ${steps[i + 1]}, ${key}`).toBeLessThan(0.012);
+      });
     });
 
   if (['fruit', 'roseHedge', 'bush', 'hydrangea'].includes(kind))

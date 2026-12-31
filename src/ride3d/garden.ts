@@ -3,7 +3,7 @@
  * palms, and what grows by the water.
  */
 import { draw, evergreen, leafy, leaves, stem, type Habit, type Leafy, type Level, type Look, type Pine, type Shade, type Wood } from './crowns';
-import { apart, BARK, blots, bough, Goes, hearts, length, noise, Of, plus, rosette, round, sprigs, TURN, unit, UP, type Leafage, type Mass, type Sprig, type Trunk, type V3 } from './leafage';
+import { apart, BARK, blots, bough, dot, fromTip, Goes, hearts, length, noise, Of, patch, plus, rosette, round, SINK, sprigs, TURN, unit, UP, type Leafage, type Mass, type Sprig, type Trunk, type V3 } from './leafage';
 
 /** `n` masses in a ring, none quite like the next: how high up and how far out, and how far each reaches, sideways and up */
 const ring = (n: number, y: number, out: number, [a, b]: [number, number], seed: number): Mass[] =>
@@ -38,8 +38,8 @@ const RIBS = ring(6, 0.82, 0.17, [0.13, 0.06], 3);
 const STRANDS = apart(
   Array.from({ length: 92 }, (_, i) => {
     const s = 17 + i * 5.3;
-    const [u, a] = [Math.sqrt((i + 0.5) / 92), i * 2.39996 + (noise(s + 4) - 0.5) * 0.25];
-    const top = 0.955 - 0.1 * u * u + (noise(s + 1) - 0.5) * 0.03;
+    const [u, a] = [Math.sqrt((i + 0.5) / 92), i * 2.39996 + (noise(s + 4) - 0.5) * 0.12];
+    const top = 0.93 - 0.1 * u * u + (noise(s + 1) - 0.5) * 0.03;
     const long = Math.min(top - 0.1, (0.3 + 0.42 * u) * (0.66 + noise(s + 2) * 0.6));
     const [from, to] = [0.015 + 0.17 * u, 0.14 + 0.25 * u + (noise(s) - 0.5) * 0.05];
     /** `t` of the way down it, 0…1 */
@@ -51,66 +51,85 @@ const STRANDS = apart(
   }),
 );
 /** how many of them there are in each shape */
-const HANG = [STRANDS.length, STRANDS.length, 70, 42, 24];
+const HANG = [STRANDS.length, STRANDS.length, STRANDS.length, 46, 24];
 /** how far down a strand each of its clumps is: closer and closer */
 const CLUMPS = Array.from({ length: 6 }, (_, j) => 1 - (1 - (j + 0.4) / 6) ** 1.25);
 /** how wide one is, so far down it */
 const tapers = (t: number) => 1.36 - 0.84 * t ** 0.85;
-/** From further off it's a clump and a strip: how far down the strip each corner is, and how far out. */
-const OUTLINE: Record<number, [number, number][]> = {
-  2: [[0.3, 0.5], [0.42, 1.08], [0.53, 0.7], [0.65, 1.12], [0.76, 0.66], [0.9, 1.15], [1.02, 0.5]],
-  3: [[0.24, 0.6], [0.45, 1], [0.8, 1], [1.02, 0.5]],
-  4: [[0.3, 1], [0.98, 0.9]],
-};
+/** what's left of a strand from further off: the clump it has grown from, and the first and the last of those whose room it takes up */
+type Grown = [on: number, first: number, last: number];
+/** Only those that hang straight down have grown into one or two. That's not in the same places on each strand, or you'd see a band all round it. */
+const GROWN: Grown[][] = [
+  [[0, 0, 0], [1, 1, 1], [2, 2, 3], [4, 4, 5]],
+  [[0, 0, 0], [1, 1, 1], [2, 2, 2], [4, 3, 5]],
+  [[0, 0, 0], [1, 1, 1], [4, 2, 5]],
+];
+/** the clumps that grow long */
+const GROWS = CLUMPS.map((_, j) => GROWN.some((all) => all.some(([on, first, last]) => on === j && last > first)));
+/** what each strand is made of in one of those shapes: in the last ones they're all alike */
+const grownIn = (level: Level, i: number) => GROWN[level > 2 ? 2 : i % GROWN.length];
+/** the first one lies flat on top: from further off it leans up to you, and would stick out if it didn't sink in by so many steps */
+const SUNK = 3;
+/** how light a clump is at its end, and how dark where it begins */
+const ENDS = 0.12;
+
 function hang(g: Leafage, level: 0 | 1 | 2 | 3 | 4, next: Level) {
   // the last shape has none
   const [n, then] = [HANG[level], next > 4 ? 0 : HANG[next]];
-  const [grown, grows] = [n, Math.max(1, then)].map((k) => Math.sqrt(STRANDS.length / k));
   STRANDS.slice(0, n).forEach(({ at, out, long, wide, light, seed }, i) => {
-    const [w, to] = [wide * grown, i < then ? wide * grows : 0];
     const goes = (t: number) => unit(plus(at(t + 0.08), at(Math.max(0, t - 0.08)), -1));
-    /** it faces up near the top, and out where it hangs */
-    const faces = (t: number) => {
-      const steep = Math.max(0, -goes(t)[1]);
-      return unit([out[0] * (0.25 + steep), 1.15 - 0.9 * steep, out[2] * (0.25 + steep)]);
+    const clumps = CLUMPS.map((t, j) => {
+      const big = tapers(t) * (0.9 + noise(seed + j * 1.7) * 0.2);
+      const tall = (((CLUMPS[j + 1] ?? 1.05) - t) * long * 1.25) / (wide * big);
+      const axis = goes(t);
+      const steep = Math.max(0, -axis[1]);
+      // it faces up near the top, and out where it hangs. Its end sticks out a little, but not that of one that grows long
+      const faces = unit([out[0] * (0.25 + steep), 1.15 - 0.9 * steep, out[2] * (0.25 + steep)]);
+      return {
+        at: at(t),
+        axis,
+        n: GROWS[j] ? unit(plus(faces, axis, -dot(faces, axis))) : faces,
+        size: wide * big,
+        // the first would stick up at the very top
+        tall: j ? Math.max(1.2, Math.min(1.1 + t * 4, tall)) : 1,
+        shade: light * (0.84 + 0.32 * t) * (0.94 + noise(seed + j * 3) * 0.12),
+        seed: seed + j,
+      };
+    });
+    if (level < 1) return clumps.forEach((c) => rosette(g, { ...c, next: c.size }, 2, 1, ENDS));
+    /** its corners, for a clump that lies so far on from where it's drawn, and is so many times as wide */
+    const edge = (j: number, from = j, wider = 1) => {
+      const { at, size, tall, seed, shade } = clumps[j];
+      const on = Math.sign(j - from) * length(plus(at, clumps[from].at, -1));
+      return fromTip(seed).map(({ x, y, k }) => ({ x: x * size * wider, y: on + y * size * tall, k: shade * k * (1 + ENDS * y) }));
     };
-    const clump = (t: number, big: number, tall: number, points: number, nextPoints: number, j: number) =>
-      rosette(g, { at: at(t), n: faces(t), axis: goes(t), size: w * big, next: to * big, shade: light * (0.84 + 0.32 * t) * (0.94 + noise(seed + j * 3) * 0.12), seed: seed + j, tall }, points, nextPoints, 0.12);
-    if (level < 2) {
-      CLUMPS.forEach((t, j) => {
-        const k = tapers(t) * (0.9 + noise(seed + j * 1.7) * 0.2);
-        const tall = (((CLUMPS[j + 1] ?? 1.05) - t) * long * 1.25) / (wide * k);
-        // at the very top they'd stick up
-        clump(t, k, Math.max(1.2, Math.min(1.1 + t * 4, tall)), level ? 1 : 2, next ? 1 : 2, j);
-      });
-      return;
+    /** the lower half of the last of them, and the upper half of the first: so its tip stays where it was */
+    const grown = ([on, first, last]: Grown, strands: number) => {
+      const [low, high] = [last, first].map((j) => edge(j, on, Math.sqrt(STRANDS.length / strands)));
+      return low.map((c, k) => (k > 1 && k < 5 ? high[k] : c));
+    };
+    const later = (j: number) => {
+      const piece = i < then && grownIn(next, i).find(([on]) => on === j);
+      return piece ? grown(piece, then) : undefined;
+    };
+    if (level < 2) return clumps.forEach((c, j) => patch(g, { ...c, sinks: j || next < 2 ? 0 : SUNK }, edge(j), next < 2 ? edge(j) : later(j)));
+    for (const piece of grownIn(level, i)) {
+      const [on] = piece;
+      const c = clumps[on];
+      patch(g, on ? c : { ...c, at: plus(c.at, c.n, -SUNK * SINK) }, grown(piece, n), later(on));
     }
-    for (const t of level === 2 ? [0.1, 0.28] : [0.16]) clump(t, tapers(t), 1.3, 1, 1, t * 10);
-    const first = OUTLINE[level][0][0];
-    const [a, b] = [at(first), at(1)];
-    const way = plus(b, a, -1);
-    const rows = OUTLINE[level].map(([t, k], c) => {
-      const y = ((t - first) / (1 - first) - 0.5) * length(way);
-      const put = g.tuft(plus(a, way, 0.5), faces(Math.min(1, t)), unit(way), seed, Of.Leaves, 0, Goes.Strand);
-      return [-1, 1].map((s) => {
-        const x = s * k * tapers(Math.min(1, t)) * (0.92 + noise(seed + c * s) * 0.16);
-        return put(x * w, y, light * (0.84 + 0.32 * t), x * to, to ? y : 0);
-      });
-    });
-    rows.slice(1).forEach(([l, r], c) => {
-      g.tri(rows[c][0], rows[c][1], l);
-      g.tri(rows[c][1], r, l);
-    });
   });
 }
+/** what's left of it from far off: it grows from inside, out of sight behind the strands, before they go */
+const WILLOW_CROWN = [mass(0, 0.82, 0, 0.3, 0.13), mass(0.18, 0.5, 0.1, 0.2, 0.28), mass(-0.18, 0.52, -0.08, 0.2, 0.28)];
+const INSIDE = [0, 0, 0, 0, 0.85, 1.25, 1.25, 1.25];
 const willow = draw((g, level, next) => {
   if (typeof level !== 'number') blots(g, [mass(0, 0.86, 0, 0.33, 0.13), ...ring(level === 'shade' ? 7 : 3, 0.55, 0.3, [0.12, 0.28], 5)], 4, 2, 1.1);
   else {
-    // it grows from inside while the strands go
-    if (next > 4) blots(g, [mass(0, 0.82, 0, 0.3, 0.13), mass(0.18, 0.5, 0.1, 0.2, 0.28), mass(-0.18, 0.52, -0.08, 0.2, 0.28)], 21, 1, level > 4 ? 1.25 : 0, 0.82, Of.Leaves, 1.25);
+    if (next > 3) blots(g, WILLOW_CROWN, 21, 1, INSIDE[level], 0.82, Of.Leaves, INSIDE[next]);
     if (level > 4) return;
     hang(g, level as 0, next);
-    hearts(g, [mass(0, 0.84, 0, 0.25, 0.075)], 0, 1, 1, 0.5);
+    hearts(g, [mass(0, 0.81, 0, 0.25, 0.075)], 0, 1, 1, 0.5);
   }
   stem(WILLOW, RIBS)(g, level as Shade, next);
 });
@@ -281,6 +300,8 @@ const reeds = draw((g, level, next) => {
 });
 
 export const TREES: Habit = { steps: [0, 1, 2, 3, 4, 6], ends: [3.6, 7.8, 15.6, 27, 95, 800], byHeight: true, shaded: 2 };
+/** There are only a few willows in view at a time, and their strands show from far off, so they keep their clumps for much longer. */
+export const WILLOWS: Habit = { steps: [0, 1, 2, 3, 4, 6], ends: [5, 25, 45, 75, 120, 800], byHeight: true, shaded: 1 };
 /** Small things are never seen from so near that they'd need the first of the shapes. They stand along the road, a few dozen at a time, where you'd see them change: so they do so further off than trees, for how tall they are. */
 export const SMALL: Habit = { steps: [1, 2, 3, 4, 6], ends: [26, 52, 95, 190, 800], byHeight: true, shaded: 3 };
 
@@ -307,7 +328,7 @@ export const PLANTED = {
     ],
   },
   poplar: { as: TREES, looks: [leafy({ masses: COLUMN, seed: 19, tufts: 210, tall: 1.35, twigs: 90, loose: { wander: 0.4 }, wood: stem(POPLAR), last: { 6: [[mass(0, 0.34, 0, 0.08, 0.26), mass(0, 0.72, 0, 0.056, 0.28)], 1.3] }, shade: 1.5 })] },
-  willow: { as: TREES, looks: [willow] },
+  willow: { as: WILLOWS, looks: [willow] },
   palm: { as: TREES, looks: [palm] },
   cloudPine: { as: TREES, looks: [leafy({ masses: CLOUDS.map(({ cloud }) => cloud), seed: 23, of: Of.Needles, tufts: 180, size: 0.8, share: [1, 1, 1, 0.75, 0.4], loose: { wander: 0.4, deep: 0.35 }, wood: pineWood, last: { 6: [[mass(0.08, 0.85, 0, 0.17, 0.09), mass(-0.14, 0.64, 0.05, 0.2, 0.09), mass(0.14, 0.58, -0.04, 0.2, 0.09), mass(0, 0.42, 0, 0.16, 0.1)], 1.3] }, shade: 1.3 })] },
   fir: { as: TREES, looks: [evergreen(FIR, 0.034, true)] },
