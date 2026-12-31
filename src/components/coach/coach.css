@@ -1,0 +1,10 @@
+/* What the coach asks, and what they offer. */
+.feel > p { margin: 0; }
+.feel > p:first-child { font-size: calc(26 * var(--u)); line-height: calc(34 * var(--u)); font-weight: 800; }
+.feel > div { display: flex; gap: calc(6 * var(--u)); margin: calc(12 * var(--u)) 0; }
+.feel button { flex: 1; min-height: max(var(--tap), calc(92 * var(--u))); padding: 0 calc(6 * var(--u)); background: color-mix(in srgb, var(--ink) 11%, var(--bg)); font-size: max(14px, calc(23 * var(--u))); line-height: 1.12; font-weight: 800; letter-spacing: -0.02em; text-align: center; }
+.feel button[aria-pressed='true'] { background: var(--ink); color: var(--bg); }
+/* room for the longest answer to the answer */
+.feel > p:last-child { min-height: 2.75em; }
+
+.raise-ftp { display: flex; gap: calc(8 * var(--u)); margin-top: calc(12 * var(--u)); }

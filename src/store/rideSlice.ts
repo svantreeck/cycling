@@ -315,7 +315,7 @@ export function createRideSlice(set: SetState, get: GetState, profile: Profile, 
       const done = finishRide(ride, profile, track);
       if (done.kept && track.points.length) saveTrack({ rideId: done.summary.id, startedAt: ride.startedAt, points: track.points });
       dropUnfinished();
-      const saved = change(done.profile, { ride: null, held: false, picker: null, menu: null, lastRide: done.summary, screen: 'ride', celebrations: [...together([...cheered, ...celebrations]), ...done.celebrations], cheered: [] });
+      const saved = change(done.profile, { ride: null, held: false, picker: null, menu: null, lastRide: done.summary, screen: 'ride', celebrations: together([...cheered, ...celebrations]), cheered: [] });
       // a ride that couldn't be saved is worth a warning even if an earlier one was dismissed
       set({ saveFailed: !saved });
       void get().protectStorage();

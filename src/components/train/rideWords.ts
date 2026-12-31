@@ -8,7 +8,7 @@ import { convertDistance, distanceLabel, type SpeedUnit } from '../../units';
 import { height, segTime } from '../ride/words';
 
 /** where a ride began */
-const whereOf = ({ id, trip }: RideRoute) => (isSoloId(id) ? getRoute(id).name : STARTS[trip?.start ?? 'town'].name);
+export const whereOf = ({ id, trip }: RideRoute) => (isSoloId(id) ? getRoute(id).name : STARTS[trip?.start ?? 'town'].name);
 
 /** "Threshold 2×10", "Ramp Test and Endurance 30" or, without a workout, "Silvermere, riding free". */
 export function rideName({ challenges, route }: Pick<RideSummary, 'challenges' | 'route'>): string {

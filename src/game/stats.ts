@@ -40,12 +40,14 @@ export function statGains(zoneSec: number[]): Stats {
   return out;
 }
 
+/** How much of a ride trained a system (s). */
+export const secOf = (zoneSec: number[], s: FitnessSystem): number => zoneSec.reduce((sum, sec, i) => (ZONE_SYSTEM[i] === s ? sum + sec : sum), 0);
+
 export const addStats = (a: Stats, b: Stats): Stats => {
   const out = emptyStats();
   for (const s of SYSTEMS) out[s] = Math.round(((a[s] ?? 0) + (b[s] ?? 0)) * 10) / 10;
   return out;
 };
-
 
 /** Points to go from level L to L+1. Level 10 takes roughly six months of steady training. */
 export const pointsToNext = (level: number) => 50 * level;

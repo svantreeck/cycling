@@ -1,22 +1,18 @@
 /** What you've ridden: your fastest times in each land, and the rides themselves. */
 import { useMemo, useState } from 'react';
-import { shortDate, shortDay } from '../../dates';
+import { shortDate } from '../../dates';
 import { SEGMENT_KINDS, segmentTimes, type Segment, type SegmentKind } from '../../game/segments';
 import { START_IDS } from '../../game/world/trip';
 import { Disc } from '../../look/Disc';
 import { Fit } from '../../look/Fit';
 import { Icon } from '../../look/Icon';
 import { Sure } from '../../look/Sure';
-import { ZoneBar } from '../../look/ZoneBar';
 import { useGame } from '../../store/gameStore';
 import { usePresses } from '../../store/pagePresses';
-import type { RideSummary } from '../../store/persistence';
-import { exportRide } from '../../strava/rideExport';
-import { MAX_TRACKS, tracked } from '../../strava/track';
-import { clock, convertDistance, distanceLabel } from '../../units';
 import { loopAt, WorldLines } from '../home/StartMap';
-import { height, segTime } from '../ride/words';
-import { deletingWords, howTimed, rideName, timedFacts, timedPlaces } from './rideWords';
+import { segTime } from '../ride/words';
+import { Ridden } from './Ridden';
+import { deletingWords, howTimed, timedFacts, timedPlaces } from './rideWords';
 
 export function Rides() {
   return (
@@ -84,7 +80,10 @@ function Timed({ seg, open, onOpen }: { seg: Segment; open: boolean; onOpen(): v
     <li className="timed-row" data-open={open || undefined} style={{ '--edge': EDGE[seg.kind] }}>
       <button aria-expanded={open} onClick={onOpen}>
         <span>
-          <Fit as="b">{seg.kind === 'lap' ? 'A whole lap' : seg.name}</Fit>
+          <b className="opens">
+            <Fit>{seg.kind === 'lap' ? 'A whole lap' : seg.name}</Fit>
+            <Icon name="next" />
+          </b>
           <Fit>{`${timedFacts(seg, unit)}${on}`}</Fit>
         </span>
         <strong>{best ? <SegTime sec={best.sec} kind={seg.kind} /> : '–'}</strong>
@@ -123,75 +122,5 @@ function SegTime({ sec, kind }: { sec: number; kind: SegmentKind }) {
       {time}
       {s && <small> {s}</small>}
     </>
-  );
-}
-
-/** the list shows so many, and so many more each time */
-const SOME = 30;
-
-function Ridden() {
-  const { rides, totals, settings } = useGame((s) => s.profile);
-  const [some, setSome] = useState(SOME);
-  // the last few keep a file to export
-  const files = useMemo(() => new Set(tracked()), [rides]);
-  const { speedUnit: unit } = settings;
-  if (!rides.length) {
-    return (
-      <section className="ridden" aria-label="Your rides">
-        <header>
-          <h2>No rides yet</h2>
-        </header>
-        <p>They're listed here once you've ridden, and the last {MAX_TRACKS} can be exported, for Strava or anywhere else.</p>
-      </section>
-    );
-  }
-  return (
-    <section className="ridden" aria-label="Your rides">
-      <header>
-        <h2>{rides.length === 1 ? 'One ride' : `${rides.length} rides`}</h2>
-        <p>{`${Math.round(convertDistance(totals.distanceM, unit)).toLocaleString('en-US')} ${distanceLabel(unit)}, ${height(totals.climbM, unit)} up`}</p>
-      </header>
-      <ol>
-        {rides.slice(-some).reverse().map((r) => (
-          <Ride key={r.id} ride={r} file={files.has(r.id)} />
-        ))}
-      </ol>
-      {rides.length > some && (
-        <button className="press" onClick={() => setSome(some + SOME)}>
-          Show {Math.min(SOME, rides.length - some)} more
-        </button>
-      )}
-      <p className="ridden-files">The last {MAX_TRACKS} rides can be exported, to upload them to Strava or anywhere else.</p>
-    </section>
-  );
-}
-
-function Ride({ ride: r, file }: { ride: RideSummary; file: boolean }) {
-  const save = async () => {
-    const saved = await exportRide(r).catch((e: unknown) => console.warn("The ride couldn't be exported", e));
-    if (!saved) useGame.setState({ error: "This ride couldn't be exported" });
-  };
-  return (
-    <li>
-      <span className="ridden-day">
-        <b>{shortDay(new Date(r.startedAt).getDay())}</b>
-        {shortDate(r.startedAt)}
-      </span>
-      <span className="ridden-what">
-        <Fit as="b">{rideName(r)}</Fit>
-        <ZoneBar zoneSec={r.zoneSec} />
-      </span>
-      <span className="ridden-long">
-        <b>{clock(r.durationSec)}</b>
-        {`${r.avgPower} W`}
-      </span>
-      {file ? (
-        <button className="press" aria-label={`Export ${rideName(r)}, ${shortDate(r.startedAt)}`} onClick={() => void save()}>
-          Export
-        </button>
-      ) : (
-        <i />
-      )}
-    </li>
   );
 }

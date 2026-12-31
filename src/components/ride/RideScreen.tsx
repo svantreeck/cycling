@@ -17,7 +17,11 @@ import { NoTrainer, Numbers, Stopped, Watts } from './Numbers';
 import { PacerTag } from './PacerTag';
 import './ride.css';
 import { Cracking, NextStep, StepClock, StepPaused } from './StepClock';
+import { useRoom } from './useRoom';
 import { WorldMap } from './WorldMap';
+
+/** the rider is no wider than this, either way from the middle of the screen, as a share of its width */
+const RIDER = 0.07;
 
 export function RideScreen() {
   const root = useRef<HTMLDivElement>(null);
@@ -30,7 +34,14 @@ export function RideScreen() {
   const menu = useGame((s) => s.menu);
   const outcome = useGame((s) => !!s.outcome);
   const rests = useResting();
-  useRoom(root, low);
+  useRoom(root, () => {
+    const all = root.current!.getBoundingClientRect();
+    const watts = low.current!.getBoundingClientRect();
+    if (!all.height) return null;
+    const numbers = (watts.top - all.top) / all.height;
+    const free = watts.right - all.left < all.width * (0.5 - RIDER);
+    return { numbers, between: free ? Math.max(numbers, ROOM.between) : numbers };
+  });
   return (
     <div ref={root} className="ride-screen" data-rests={rests || undefined} data-menu={menu ?? undefined}>
       {pacing && <PacerTag />}
@@ -59,28 +70,4 @@ function useResting() {
     };
   }, []);
   return rests;
-}
-
-/** the rider is no wider than this, either way from the middle of the screen, as a share of its width */
-const RIDER = 0.07;
-
-/** Tells the camera where the numbers at the bottom begin, whenever the screen's size changes: the rider belongs just above them. */
-function useRoom(root: React.RefObject<HTMLDivElement | null>, low: React.RefObject<HTMLDivElement | null>) {
-  useEffect(() => {
-    const measure = () => {
-      const all = root.current!.getBoundingClientRect();
-      const watts = low.current!.getBoundingClientRect();
-      if (!all.height) return;
-      const numbers = (watts.top - all.top) / all.height;
-      const free = watts.right - all.left < all.width * (0.5 - RIDER);
-      screen.room = { numbers, between: free ? Math.max(numbers, ROOM.between) : numbers };
-    };
-    const ro = new ResizeObserver(measure);
-    ro.observe(root.current!);
-    measure();
-    return () => {
-      ro.disconnect();
-      screen.room = ROOM;
-    };
-  }, [root, low]);
 }

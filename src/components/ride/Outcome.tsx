@@ -1,34 +1,11 @@
-import type { Feel } from '../../game/coach';
 import { Disc } from '../../look/Disc';
 import { Fit } from '../../look/Fit';
 import { Tick } from '../../look/Icon';
 import type { RunOutcome } from '../../store/finishRun';
 import { useGame } from '../../store/gameStore';
 import { endsRideOnA } from '../../store/rideSlice';
-import { HEARD, outcomeWords } from './outcomeWords';
-
-const FEELS: [Feel, string][] = [
-  ['easy', 'Easy'],
-  ['right', 'Just right'],
-  ['hard', 'Really hard'],
-];
-
-/** Asks how something felt, for the coach, who says what they make of it. */
-export function FeelChoice({ ask, felt, heard, onPick }: { ask: string; felt?: Feel; heard?: string; onPick(f: Feel): void }) {
-  return (
-    <div className="feel" role="group" aria-label={ask}>
-      <p>{ask}</p>
-      <div>
-        {FEELS.map(([f, say]) => (
-          <button key={f} aria-pressed={felt === f} onClick={() => onPick(f)}>
-            {say}
-          </button>
-        ))}
-      </div>
-      <p role="status">{felt && heard}</p>
-    </div>
-  );
-}
+import { FeelChoice } from '../coach/FeelChoice';
+import { ABOUT_WORKOUT, HEARD, outcomeWords } from './outcomeWords';
 
 /** What a workout or a test came to: what it earned or, for a test, your FTP, and why. */
 export function OutcomeFacts({ of }: { of: RunOutcome }) {
@@ -66,7 +43,7 @@ export function OutcomeFacts({ of }: { of: RunOutcome }) {
         {reason && <p>{reason}</p>}
         {!ftp && earned}
       </div>
-      {asks && <FeelChoice ask="How did that feel?" felt={of.feel} heard={of.feel && HEARD[of.feel]} onPick={rate} />}
+      {asks && <FeelChoice {...ABOUT_WORKOUT} felt={of.feel} heard={HEARD[of.feel ?? 'right']} onPick={rate} />}
       {ftp && (
         <div className="outcome-more">
           {promotion && (

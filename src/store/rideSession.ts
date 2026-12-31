@@ -4,7 +4,6 @@
  */
 import type { TrainerSample } from '../ble/trainer';
 import { tiersReached, type AvatarTier } from '../game/avatarTiers';
-import type { FitnessSystem } from '../game/challenges';
 import type { Feel } from '../game/coach';
 import { bikeSetupFor } from '../game/equipment';
 import { DRAFT_MIN, draftSaving, inDraft, joinPacer, stepPacer, wheelGap, type Pacer } from '../game/pacer';
@@ -13,7 +12,7 @@ import { advanceQuests, emptyQuests, pauseQuests, stoppedFor, type QuestEvent, t
 import { bestPower, rideMetrics } from '../game/rideMetrics';
 import { FTP_EFFORT_SEC } from '../game/insights';
 import { lapsDone, routeAt, type RouteId } from '../game/routes';
-import { addStats, statGains, statLevel, SYSTEMS } from '../game/stats';
+import { addStats, statGains } from '../game/stats';
 import type { AchievementId } from '../game/achievements';
 import { addRide } from '../game/totals';
 import { addXp, levelProgress, rideXp } from '../game/xp';
@@ -67,8 +66,7 @@ export type Celebration =
   /** `cheaper`: they're not from riding, but from levels costing less XP than they did */
   | { kind: 'levelUp'; levels: number[]; tiers: AvatarTier[]; cheaper?: true }
   | { kind: 'star'; stars: number }
-  | { kind: 'earned'; ids: AchievementId[] }
-  | { kind: 'stat'; system: FitnessSystem; level: number };
+  | { kind: 'earned'; ids: AchievementId[] };
 
 /** The rider's speed along the road (m/s), and the trainer time it was worked out for. */
 export interface Rolling {
@@ -113,7 +111,7 @@ export const levelUp = (from: number, to: number): Extract<Celebration, { kind: 
 export function together(all: Celebration[]): Celebration[] {
   const out: Celebration[] = [];
   for (const c of all) {
-    const i = out.findIndex((o) => o.kind === c.kind && c.kind !== 'stat');
+    const i = out.findIndex((o) => o.kind === c.kind);
     const o = out[i];
     if (o?.kind === 'levelUp' && c.kind === 'levelUp') out[i] = { ...o, levels: [...o.levels, ...c.levels], tiers: [...o.tiers, ...c.tiers] };
     else if (o?.kind === 'earned' && c.kind === 'earned') out[i] = { ...o, ids: [...o.ids, ...c.ids] };
@@ -269,12 +267,7 @@ export function finishRide(ride: LiveRide, profile: Profile, track: { points: Tr
     ...(best20 ? { best20W: Math.round(best20) } : {}),
     ...(ride.simulated && { simulated: true }),
   };
-  if (ride.elapsedSec < MIN_RIDE_SEC) return { summary, profile, celebrations: [], kept: false };
-
+  if (ride.elapsedSec < MIN_RIDE_SEC) return { summary, profile, kept: false };
   const stats = addStats(profile.stats, statGains(summary.zoneSec));
-  const celebrations = SYSTEMS.flatMap((system): Celebration[] => {
-    const { level } = statLevel(stats[system]);
-    return level > statLevel(profile.stats[system]).level ? [{ kind: 'stat', system, level }] : [];
-  });
-  return { summary, profile: { ...profile, rides: [...profile.rides, summary], totals: addRide(profile.totals, summary), stats }, celebrations, kept: true };
+  return { summary, profile: { ...profile, rides: [...profile.rides, summary], totals: addRide(profile.totals, summary), stats }, kept: true };
 }

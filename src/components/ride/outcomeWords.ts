@@ -7,6 +7,7 @@ import { gearReached, partName, prizeName } from '../../game/look';
 import type { RunOutcome } from '../../store/finishRun';
 import type { Celebration } from '../../store/rideSession';
 
+export type OutcomeWords = ReturnType<typeof outcomeWords>;
 
 export function outcomeWords({ challenge, result, xp, lines, oldFtp, promotion }: RunOutcome) {
   const { passed, newFtp, reason } = result;
@@ -30,7 +31,8 @@ export function outcomeWords({ challenge, result, xp, lines, oldFtp, promotion }
   };
 }
 
-/** how the coach takes the answer about a workout */
+/** asking how a workout felt, and how the coach takes the answer */
+export const ABOUT_WORKOUT = { ask: 'How did that feel?', why: 'The coach picks your next workouts by it.' };
 export const HEARD: Record<Feel, string> = {
   easy: 'Noted: the coach will step up faster.',
   right: 'Noted: next time is one step up.',

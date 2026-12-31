@@ -78,6 +78,8 @@ const TIME_GPU_MS = 250;
 const IDLE_FRAME_MS = 30;
 /** smoothing of the speed used to lay out the workout ahead (s) */
 const LAYOUT_SPEED_SEC = 4;
+/** the rider moves to where the blocks leave room for them over about this long (s) */
+const ROOM_SEC = 0.25;
 
 /** One that breaks off mustn't take the rest of the loop with it: the next may be fine, and if none are, the world's pulse says so. */
 function draw(world: World, ...frame: Parameters<World['frame']>) {
@@ -236,6 +238,7 @@ export default function RideScene({ active, onFail }: Props) {
     let wayOf: GameState | null = null;
     let wayRoute: Route | null = null;
     const lessMotion = matchMedia('(prefers-reduced-motion: reduce)');
+    const room = { ...screen.room };
     // Auto graphics: watch the frames once things have settled
     pace.reset();
     let settleFrom = 0;
@@ -310,6 +313,10 @@ export default function RideScene({ active, onFail }: Props) {
         if (a.road !== b.road || a.d !== b.d) canvas.classList.add('moving');
       } else if (world.ready) canvas.classList.remove('moving');
 
+      const move = first || lessMotion.matches ? 1 : 1 - Math.exp(-dt / ROOM_SEC);
+      room.numbers += (screen.room.numbers - room.numbers) * move;
+      room.between += (screen.room.between - room.between) * move;
+
       layoutV += (v - layoutV) * (1 - Math.exp(-dt / LAYOUT_SPEED_SEC));
       // it only changes with something else: a reading from the trainer, a press of a button
       if (s !== wayOf || route !== wayRoute) {
@@ -327,7 +334,7 @@ export default function RideScene({ active, onFail }: Props) {
         standing: !!ride && ride.elapsedSec > 0 && !s.held && (s.virtualKph ?? 0) < STANDS_KPH,
         still: lessMotion.matches,
         start: screen.start && { at: screen.start, waits: s.held || (!ride && !s.lastRide) },
-        room: screen.room,
+        room,
         ghost: ride ? ghost.step({ dt, route, d, v, sec, attempt: ride.quests.attempt, lap: ride.quests.lap, records: s.profile.segments, on: s.profile.settings.ghost && !s.pace.on }) : null,
         pacer: ride ? pacer.step({ dt, d, pacer: ride.pacer ?? null, routeD: ride.routeD, paused: ride.paused }) : null,
       });

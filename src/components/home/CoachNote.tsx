@@ -1,27 +1,16 @@
 import { useState } from 'react';
 import type { Insight } from '../../game/insights';
 import { Icon } from '../../look/Icon';
-import { useGame } from '../../store/gameStore';
+import { RaiseFtp } from '../coach/RaiseFtp';
 
-/**
- * What the coach has noticed. A few words, which open up to all of it; but an FTP that has gone up is news, with what to do
- * about it. It only ever changes on a tap: it may not have been you riding.
- */
+/** What the coach has noticed. A few words, which open up to all of it; but an FTP that has gone up is news, with what to do about it. */
 export function CoachNote({ note }: { note: Insight }) {
-  const { raiseFtp, dismissFtpNudge } = useGame.getState();
   const to = note.raiseFtpTo;
   if (to == null) return <Remark brief={`${note.brief[0].toUpperCase()}${note.brief.slice(1)}`} text={note.text} />;
   return (
     <section className="remark white" aria-label="From your coach">
       <p>{note.text}</p>
-      <div className="remark-do">
-        <button className="press yellow" onClick={() => raiseFtp(to)}>
-          Raise it to {to} W
-        </button>
-        <button className="press" onClick={dismissFtpNudge}>
-          Not now
-        </button>
-      </div>
+      <RaiseFtp to={to} />
     </section>
   );
 }

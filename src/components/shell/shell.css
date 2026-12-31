@@ -10,16 +10,18 @@
 
 .shell { position: fixed; inset: 0 0 auto; z-index: 10; display: flex; align-items: flex-start; justify-content: space-between; pointer-events: none; }
 .shell > *, .shell-side > * { pointer-events: auto; }
-/* what goes by under it isn't seen between its two blocks. On Home that's the picture */
-.shell:not([data-page='home'])::before { content: ''; position: absolute; inset: 0 0 auto; z-index: -1; height: var(--under-bar); background: var(--page); }
+/* what goes by under it isn't seen between its two blocks. On Home that's the picture, and after a ride the world */
+.shell[data-page]:not([data-page='home'])::before { content: ''; position: absolute; inset: 0 0 auto; z-index: -1; height: var(--under-bar); background: var(--page); }
 .shell-side { display: flex; flex-direction: column; align-items: flex-end; min-width: 0; pointer-events: none; }
 
-.pages { flex: none; height: var(--under-bar); padding: var(--top) 0 0 env(safe-area-inset-left); transition: transform var(--off); }
+.pages { flex: none; height: var(--under-bar); padding: var(--top) 0 0; transition: transform var(--off); }
 .pages > button { padding: 0 calc(26 * var(--u)); font-size: calc(25 * var(--u)); }
+/* what they say begins where everything below does */
+:is(.pages, .page-tabs) > button:first-child { padding-left: var(--left); }
 .pages > .back { background: var(--bg); color: var(--ink); }
 .back > .back-to + span { display: none; }
 
-.devices { display: flex; height: var(--under-bar); padding: var(--top) max(calc(13 * var(--u)), env(safe-area-inset-right)) 0 calc(13 * var(--u)); white-space: nowrap; transition: transform var(--off); }
+.devices { display: flex; height: var(--under-bar); padding: var(--top) calc(var(--right) - 13 * var(--u)) 0 calc(13 * var(--u)); white-space: nowrap; transition: transform var(--off); }
 .devices > button { display: flex; align-items: center; gap: calc(9 * var(--u)); min-width: var(--tap); padding: 0 calc(13 * var(--u)); font-size: calc(20 * var(--u)); font-weight: 700; }
 .devices span { overflow: hidden; max-width: calc(190 * var(--u)); text-overflow: ellipsis; }
 .dot { flex: none; width: calc(14 * var(--u)); height: calc(14 * var(--u)); border: calc(3 * var(--u)) solid currentColor; border-radius: 50%; }
@@ -35,6 +37,9 @@
 .level::after { content: ''; position: absolute; inset: 0 0 calc(44 * var(--u) - var(--tap)); }
 .level b { font-weight: 800; }
 .level .gauge { width: calc(150 * var(--u)); }
+/* after a ride it's the top of a sheet */
+.shell:not([data-page]) .level { width: calc(380 * var(--u) + env(safe-area-inset-right)); }
+.shell:not([data-page]) .level .gauge { flex: 1; }
 
 /* the ride begins */
 .shell[data-phase='leaving'] :is(.pages, .devices, .looking) { transform: translateY(calc(-3 * var(--under-bar))); }
@@ -77,7 +82,6 @@
   .devices { justify-content: flex-end; }
   .level { align-self: flex-end; }
   .pages > button { padding-inline: calc(20 * var(--u)); }
-  .pages > button:first-child { padding-left: calc(26 * var(--u)); }
   .back > .back-to { display: none; }
   .back > .back-to + span { display: inline; }
   .notices[data-riding] { left: 0; top: var(--under-bar); width: 100%; }

@@ -35,7 +35,8 @@ export function Shell({ page, phase }: { page: Screen | null; phase: Phase }) {
       </nav>
       <div className="shell-side">
         <Devices home={page === 'home'} />
-        {page === 'home' && <Level />}
+        {/* after a ride too, where it says how much further that has got you */}
+        {(page === 'home' || !page) && <Level />}
       </div>
     </header>
   );

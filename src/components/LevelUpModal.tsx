@@ -2,7 +2,6 @@ import type { ReactNode } from 'react';
 import { nextUpgrade, upgradesReached } from '../game/equipment';
 import { achievement, type AchievementId } from '../game/achievements';
 import { gearOf, gearReached, lookOf, partName, prizeName, prizeOf, putOn, withNewGear, type Cosmetics } from '../game/look';
-import { SYSTEM_INFO } from '../game/stats';
 import { MAX_LEVEL } from '../game/xp';
 import { useGame } from '../store/gameStore';
 import type { Celebration } from '../store/rideSession';
@@ -15,19 +14,6 @@ export function CelebrationModal() {
   switch (c?.kind) {
     case undefined:
       return null;
-    case 'stat': {
-      const info = SYSTEM_INFO[c.system];
-      return (
-        <Celebrated kind="stat-up" button="Nice!">
-          <div className="big-emoji">{info.icon}</div>
-          <div className="levelup-burst" style={{ color: info.color }}>
-            {info.name} up!
-          </div>
-          <div className="levelup-num">Lv {c.level}</div>
-          <p className="muted">{info.blurb}</p>
-        </Celebrated>
-      );
-    }
     case 'star':
       return (
         <Celebrated button="Onward!">

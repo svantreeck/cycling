@@ -71,12 +71,17 @@ export function freeOffer(day: Day, start: StartId, unit: SpeedUnit): Offer {
   return { title: `${STARTS[start].name}, riding free`, facts: [long, up], why: freeWhy(day.suggestion, start), round: start };
 }
 
+/** The next day that isn't one off: when that is, and what the coach has in mind for it. */
+export function nextRideOf(ahead: ForecastDay[], now = Date.now()): { when: string; name: string; long: string } | null {
+  const next = ahead.find((d) => d.suggestion.kind !== 'rest');
+  if (!next) return null;
+  const { suggestion: s } = next;
+  return { when: inWords(next.at, now), name: suggestionName(s), long: s.free?.leads ? '' : timeText(s.workout) };
+}
 /** "Next ride: tomorrow, Endurance 60, 60 min." */
 export function nextRide(ahead: ForecastDay[], now = Date.now()): string {
-  const next = ahead.find((d) => d.suggestion.kind !== 'rest');
-  if (!next) return 'The coach picks your next ride tomorrow.';
-  const { suggestion: s } = next;
-  return `Next ride: ${inWords(next.at, now)}, ${suggestionName(s)}${s.free?.leads ? '' : `, ${timeText(s.workout)}`}.`;
+  const next = nextRideOf(ahead, now);
+  return next ? `Next ride: ${[next.when, next.name, next.long].filter(Boolean).join(', ')}.` : 'The coach picks your next ride tomorrow.';
 }
 function inWords(at: number, now: number) {
   const tomorrow = new Date(now);

@@ -1,4 +1,4 @@
-import { Suspense, useEffect } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { DevicesModal } from './components/ConnectPanel';
 import { Broken, Guard } from './components/Guard';
 import { CelebrationModal } from './components/LevelUpModal';
@@ -6,7 +6,7 @@ import { Notices } from './components/shell/Notices';
 import { Said, Shell } from './components/shell/Shell';
 import { usePhase } from './components/shell/usePhase';
 import { useKeys } from './keys';
-import { PAGES, Setup, useGraphicsSoon, usePagesSoon } from './pages';
+import { PAGES, Setup, Summary, useGraphicsSoon, usePagesSoon } from './pages';
 import { useGame } from './store/gameStore';
 
 export default function App() {
@@ -22,9 +22,14 @@ export default function App() {
   }, []);
   const screen = useGame((s) => s.screen);
   const ride = useGame((s) => !!s.ride);
+  const over = useGame((s) => !s.ride && s.screen === 'ride' && !!s.lastRide);
   const onboarded = useGame((s) => s.profile.settings.onboarded);
   const celebrations = useGame((s) => s.celebrations.length);
   const phase = usePhase();
+  // the world is there for a ride, and stays while you look at how it went; it isn't built just for that
+  const [world, setWorld] = useState(false);
+  const inWorld = ride || (world && over);
+  if (inWorld !== world) setWorld(inWorld);
   // a ride that hasn't quite begun still has Home before it
   const page = screen !== 'ride' ? screen : phase ? 'home' : null;
   const riding = ride && !page;
@@ -32,10 +37,17 @@ export default function App() {
   const Page = page && page !== 'home' ? others[page] : null;
   return (
     <>
-      {(screen === 'ride' || ride) && (
+      {inWorld && (
         <Guard fallback={screen === 'ride' ? <Broken /> : null}>
           <Suspense>
             <RideView hidden={screen !== 'ride'} />
+          </Suspense>
+        </Guard>
+      )}
+      {over && (
+        <Guard fallback={<Broken />}>
+          <Suspense>
+            <Summary plain={!inWorld} />
           </Suspense>
         </Guard>
       )}

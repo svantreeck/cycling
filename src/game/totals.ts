@@ -35,17 +35,21 @@ function lappedOn({ id, laps, segments }: RiddenRoute & { laps: number }): LandI
 }
 const union = (a: LandId[], b: LandId[]) => [...new Set([...a, ...b])];
 
+/** How much a ride went uphill (m). */
+export function climbOf({ route, distanceM: d = 0 }: Pick<RideSummary, 'route' | 'distanceM'>): number {
+  return route && isRouteId(route.id) ? climbedM(routeOf({ routeId: route.id, trip: route.trip, routeD: d }), d) : 0;
+}
+
 /** The totals with one more ride. The simulator's don't count. */
 export function addRide(t: Totals, r: RideSummary): Totals {
   if (r.simulated) return t;
-  const d = r.distanceM ?? 0;
-  const distanceM = t.distanceM + d;
+  const distanceM = t.distanceM + (r.distanceM ?? 0);
   const { route } = r;
   if (!route || !isRouteId(route.id)) return { ...t, distanceM };
   const done = (kind: string) => route.segments.filter((s) => s.kind === kind).length;
   return {
     distanceM,
-    climbM: t.climbM + climbedM(routeOf({ routeId: route.id, trip: route.trip, routeD: d }), d),
+    climbM: t.climbM + climbOf(r),
     sprints: t.sprints + done('sprint'),
     summits: t.summits + summitsOf(route),
     lapped: union(t.lapped, lappedOn(route)),

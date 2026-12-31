@@ -9,7 +9,7 @@ const SMALLEST = 0.75;
 const MORE = 4;
 
 type Set = { stretch: string; size: string };
-/** how texts have been set, by where they are and what they look like: all digits are equally wide, so a number that counts is measured once */
+/** how texts have been set, by which block they're in and what they look like: all digits are equally wide, so a number that counts is measured once */
 const known = new Map<string, Set>();
 /** the texts on the screen, to be set anew when it changes size, and once the font is there */
 const shown = new Set<() => void>();
@@ -46,7 +46,8 @@ export function Fit({ as: Tag = 'span', className = '', children: text }: { as?:
       el.style.fontSize = size;
     };
     const set = () => {
-      const key = `${Tag} ${className} ${say.replace(/\d/g, '0')}`;
+      const { parentElement: block } = el.parentElement!;
+      const key = [Tag, className, block!.className, block!.parentElement?.className, say.replace(/\d/g, '0')].join('|');
       const how = known.get(key);
       if (how) return put(how);
       put(fitted(1));
