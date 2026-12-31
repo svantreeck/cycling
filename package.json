@@ -8,6 +8,7 @@
     "dev": "vite",
     "build": "tsc -b && node build/bake.mjs && vite build",
     "preview": "vite preview",
+    "starts": "node build/starts.mjs",
     "test": "vitest run",
     "test:watch": "vitest"
   },

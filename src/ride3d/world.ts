@@ -14,7 +14,7 @@ import type { SkyTheme } from '../settings';
 import { Beacons } from './beacons';
 import { chapter, type Book } from './book';
 import { drop } from './card';
-import { shotFor } from './chase';
+import { between, shotFor, startShot, type Shot } from './chase';
 import { Effects, small, tagSmall } from './effects';
 import { Birds } from './birds';
 import { Crowd, type Seer } from './crowd';
@@ -42,7 +42,7 @@ import type { PacerState } from './pacerView';
 import { RiderShadow } from './riderShadow';
 import { disposeTree, letGo } from './riderParts';
 import { ROAD_UP_M } from './roadSurface';
-import type { Room } from './screen';
+import type { Frame, Room } from './screen';
 import { ShadowTurns, Sun, SunShadow, tellSharp } from './sunShadow';
 import { Moments } from './moments';
 import { slim } from './slim';
@@ -100,6 +100,8 @@ export interface FrameState {
   cadence: number;
   /** what's painted on the road */
   way?: Way;
+  /** where the picture of the start is on the screen, for a ride that begins as one sees it there, and whether it's still to begin */
+  start?: { at: Frame; waits: boolean } | null;
   /** the rider has stopped in the middle of a ride */
   standing?: boolean;
   /** they'd rather have less motion: the camera stays where it is, and nothing unrolls */
@@ -177,6 +179,7 @@ export class World {
   private moments = new Moments();
   private camPos = new THREE.Vector3();
   private camLook = new THREE.Vector3();
+  private aside = new THREE.Vector2();
   private camInit = false;
   private lastRider = new THREE.Vector3();
   /** over to a road chosen at the last moment: you and the pacer, and how far along the last frame had each */
@@ -613,7 +616,7 @@ export class World {
     this.face(this.rider, s.d, s.v, veer);
     this.rider.update(dt, s.cadence, s.v);
 
-    const { way = NO_WAY, standing = false, still = false } = s;
+    const { way = NO_WAY, start, standing = false, still = false } = s;
     this.paint.update(dt, { d: s.d, way, pacer: s.pacer, still }, !!this.effects?.on);
     if (this.changing) this.lightAt(p.x, p.z, dt, Math.hypot(p.x - this.lastRider.x, p.z - this.lastRider.z) > ELSEWHERE_M);
     for (const { along, place } of this.places) {
@@ -632,8 +635,9 @@ export class World {
     }
     // at a junction it stays where the roads can be seen, but only rises to there once it's through the last arch before that
     const { fork } = way;
-    this.moments.update(dt, { junction: !!fork && s.d > fork.arch + THROUGH_M, standing: standing && !fork, still });
-    const tgt = shotFor(this.route, (x, z) => this.terrain.heightAt(x, z), s.d, this.camera.aspect, s.room, this.moments);
+    this.moments.update(dt, { waits: start?.waits, junction: !!fork && s.d > fork.arch + THROUGH_M, standing: standing && !fork, still });
+    let tgt = shotFor(this.route, (x, z) => this.terrain.heightAt(x, z), s.d, this.camera.aspect, s.room, this.moments);
+    if (start && this.moments.start) tgt = between(tgt, startShot(p, start.at), this.moments.start);
     const k = this.camInit ? 1 - Math.exp(-dt * 5) : 1;
     // carry the camera along with the rider first, so smoothing never turns into lag at speed
     const riderPos = this.rider.group.position;
@@ -648,10 +652,7 @@ export class World {
     this.camInit = true;
     this.camera.position.copy(this.camPos);
     this.camera.lookAt(this.camLook);
-    if (this.camera.fov !== tgt.fov) {
-      this.camera.fov += (tgt.fov - this.camera.fov) * Math.min(1, k * 2);
-      this.camera.updateProjectionMatrix();
-    }
+    this.aim(tgt, k);
     this.camera.updateMatrixWorld();
     // the river falls along its course, so its mirror lies as high as the water by the rider
     const level = this.levelBy(s.d, p.x, p.z);
@@ -708,6 +709,19 @@ export class World {
     if (this.later) this.later.on = true;
     this.handover?.end();
     this.pulse.drew();
+  }
+
+  /** Take in as much as `shot` does, and with what the camera looks at in the same place on the screen, or `k` of the way there. */
+  private aim({ fov, aside: [x, y] = [0, 0] }: Shot, k: number) {
+    const { camera, aside } = this;
+    if (camera.fov === fov && aside.x === x && aside.y === y) return;
+    camera.fov += (fov - camera.fov) * Math.min(1, k * 2);
+    aside.set(aside.x + (x - aside.x) * k, aside.y + (y - aside.y) * k);
+    // it never quite gets there
+    if (aside.length() < 1e-4) aside.set(0, 0);
+    if (aside.x || aside.y) camera.setViewOffset(camera.aspect, 1, aside.x * camera.aspect, aside.y, camera.aspect, 1);
+    else camera.clearViewOffset();
+    camera.updateProjectionMatrix();
   }
 
   /** the height of the water by someone at d: there's one mirror, for the water that's nearest */

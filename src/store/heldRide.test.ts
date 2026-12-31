@@ -1,5 +1,6 @@
 import type { TrainerSample } from '../ble/trainer';
 import { WORKOUTS } from '../game/challenges';
+import { RUN_UP_M } from '../game/world/trip';
 
 /** A trainer the test drives by hand, which notes the watts it's asked for. */
 const fake = vi.hoisted(() => {
@@ -29,6 +30,7 @@ vi.mock('../ble/mockTrainer', () => ({ MockTrainer: fake.FakeTrainer }));
 vi.mock('../has3d', () => ({ has3D: () => device.has3D }));
 
 const { useGame } = await import('./gameStore');
+const { riddenM } = await import('./rideSession');
 const g = useGame.getState;
 
 let t = 0;
@@ -63,12 +65,12 @@ describe('a ride started while the world is still loading', () => {
     g().startRide();
     pedal(20);
     expect(g()).toMatchObject({ held: true, virtualKph: 0, sample: { power: 150, cadence: 85 } });
-    expect(g().ride).toMatchObject({ elapsedSec: 0, routeD: 0, joules: 0, xp: 0, paused: false });
+    expect(g().ride).toMatchObject({ elapsedSec: 0, routeD: -RUN_UP_M, joules: 0, xp: 0, paused: false });
     show(true);
     pedal(11); // the first reading only starts the clock
     expect(g().ride).toMatchObject({ elapsedSec: 10, joules: 1500 });
-    expect(g().ride!.routeD).toBeGreaterThan(10);
-    expect(g().ride!.routeD).toBeLessThan(80);
+    expect(riddenM(g().ride!)).toBeGreaterThan(10);
+    expect(riddenM(g().ride!)).toBeLessThan(80);
   });
 
   it("doesn't start a workout's clock either, though the trainer has its first watts", () => {

@@ -28,7 +28,7 @@ export interface Start extends Place {
   /** the route by itself that's most like it, if there is one */
   land?: SoloId;
 }
-/** Where a ride can begin. */
+/** Where a ride can begin: the line that's a little way ahead of you then (RUN_UP_M). */
 export const STARTS: Record<StartId, Start> = {
   town: { name: 'Silvermere', about: 'Short climb', land: 'lake', road: 'lake', d: 0, round: 'lake' },
   mountain: { name: 'Emberpeak', about: 'Big climb', land: 'emberwood', road: 'mountain', d: 2500, round: 'mountain' },
@@ -80,6 +80,8 @@ export interface TripRoute extends Route {
   turns: Turn[];
 }
 
+/** a ride begins this far before the place it starts from, so that you see the line and its arch from where you stand (m) */
+export const RUN_UP_M = 15;
 /** a trip is laid out this far ahead, and further once there's less than half of it left (m) */
 const AHEAD_M = 40_000;
 /** and has this much road behind its start, for the camera and whoever is catching up (m) */
@@ -212,7 +214,9 @@ export const legAt = (r: TripRoute, d: number): Leg => {
 /** The road under someone at d, and how far along it they are. */
 export const roadAt = (r: TripRoute, d: number) => {
   const leg = legAt(r, d);
-  return { road: leg.road, d: leg.from + d - leg.at };
+  const at = leg.from + d - leg.at;
+  // the run-up to a loop's beginning is the end of it
+  return { road: leg.road, d: at < 0 ? at + worldRoads().roads[leg.road].route.lengthM : at };
 };
 
 /** The next junction where it isn't too late to choose. */

@@ -4,6 +4,7 @@ import { Fit } from '../../look/Fit';
 import { Icon } from '../../look/Icon';
 import { gradeColor, isFlat } from '../../ride3d/guide';
 import { useGame } from '../../store/gameStore';
+import { riddenM } from '../../store/rideSession';
 import { clock } from '../../units';
 import { dist } from './words';
 
@@ -15,7 +16,7 @@ const DARK = 8;
  * it's as good as flat. All three stay where they are, however wide the corner is and whatever the numbers say.
  */
 export function Strip() {
-  const ridden = useGame((s) => dist(s.ride!.routeD, s.profile.settings.speedUnit));
+  const ridden = useGame((s) => dist(riddenM(s.ride!), s.profile.settings.speedUnit));
   const time = useGame((s) => clock(s.ride!.elapsedSec));
   const grade = useGame((s) => {
     const g = routeAt(routeOf(s.ride!), s.ride!.routeD).grade;

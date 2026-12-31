@@ -6,8 +6,8 @@
  * there uphill, downhill and round every corner.
  */
 import * as THREE from 'three/webgpu';
-import { routeAt, type Route } from '../game/routes';
-import { ROOM, type Room } from './screen';
+import { routeAt, type Route, type RoutePoint } from '../game/routes';
+import { ROOM, type Frame, type Room } from './screen';
 
 /**
  * So far behind the rider and over the road (m), taking in so much from top to bottom (degrees): as near as it can be and
@@ -24,6 +24,13 @@ const RISE_UP_M = 3.6;
 const ROUND = { long: 5.4, side: 3.15, up: 1.55, lower: 0.45, fov: 50 };
 /** from the side there's to be this much room for the bike, end to end (m) */
 const BIKE_ROOM_M = 2.3;
+
+/**
+ * What a ride is seen from until it begins, and what the pictures of the starts on Home are taken with (startPictures.ts):
+ * low behind the rider's left shoulder, with the start line ahead. It's so far to their right, ahead of them and over the
+ * road, looks at a spot that's so far (m), and takes in so much from the top to the bottom of the picture (degrees).
+ */
+const START = { eye: [-2, -3.8, 1.2], to: [-1, 3, 0.75], fov: 56 } as const;
 
 /** the wheel that's nearer is so far from the middle of the bike (m), and stands this far above the numbers, as a share of the screen's height */
 const WHEEL_M = 0.52;
@@ -43,6 +50,8 @@ export interface Shot {
   pos: THREE.Vector3;
   look: THREE.Vector3;
   fov: number;
+  /** what it looks at isn't in the middle of the screen, but so far to the left of it and above, as a share of its width and height */
+  aside?: [number, number];
 }
 
 /** What eases the camera away from its place behind the rider; all 0 is right there. */
@@ -60,6 +69,8 @@ const mix = (a: number, b: number, k: number) => a + (b - a) * k;
 /** as much as it says at first, but never more than `most` */
 const upTo = (most: number, x: number) => most * Math.tanh(x / most);
 const RAD = Math.PI / 180;
+/** how far off the spot is that it looks at (m) */
+const REACH_M = RIDING.back + RIDING.on;
 
 /**
  * Which way to look from `cam`: at `rider`, turned a little toward `ahead`. On a gentle bend that's all but `ahead` itself;
@@ -68,6 +79,26 @@ const RAD = Math.PI / 180;
 export function follow(cam: THREE.Vector3, rider: THREE.Vector3, ahead: THREE.Vector3, lead = MAX_LEAD): number {
   const yaw = (p: THREE.Vector3) => Math.atan2(p.x - cam.x, p.z - cam.z);
   return yaw(rider) + (lead && upTo(lead, wrap(yaw(ahead) - yaw(rider))));
+}
+
+/**
+ * The first view of a ride, for a rider at `p`: what's in the picture of the start, right where that is on the screen, and
+ * whatever is round it that the picture doesn't have.
+ */
+export function startShot(p: Pick<RoutePoint, 'x' | 'y' | 'z' | 'dx' | 'dz'>, { x, y, w, h }: Frame = { x: 0, y: 0, w: 1, h: 1 }): Shot {
+  const spot = ([right, ahead, up]: readonly [number, number, number]) => new THREE.Vector3(p.x - p.dz * right + p.dx * ahead, p.y + up, p.z + p.dx * right + p.dz * ahead);
+  const pos = spot(START.eye);
+  const way = spot(START.to).sub(pos).setLength(REACH_M);
+  return { pos, look: way.add(pos), fov: (2 * Math.atan(Math.tan((START.fov * RAD) / 2) / h)) / RAD, aside: [0.5 - (x + w / 2), 0.5 - (y + h / 2)] };
+}
+
+/** One view on its way to becoming another: `k` of the way there. */
+export function between(a: Shot, b: Shot, k: number): Shot {
+  // half the screen's height, 1 m away
+  const [ha, hb] = [a, b].map((s) => Math.tan((s.fov * RAD) / 2));
+  const h = mix(ha, hb, k);
+  const aside = (i: 0 | 1) => mix((a.aside?.[i] ?? 0) * ha, (b.aside?.[i] ?? 0) * hb, k) / h;
+  return { pos: a.pos.clone().lerp(b.pos, k), look: a.look.clone().lerp(b.look, k), fov: (2 * Math.atan(h)) / RAD, aside: [aside(0), aside(1)] };
 }
 
 /** `aspect`: how wide the screen is for its height. */
@@ -98,6 +129,5 @@ export function shotFor(route: Route, heightAt: (x: number, z: number) => number
   const down = -slope(pos, on(d - WHEEL_M * Math.cos(round))) - Math.atan((2 * wheels - 1) * Math.tan((fov * RAD) / 2));
   const bends = (slope(rider, ahead) - slope(before, rider)) * TIPS.share * (1 - close);
   const pitch = upTo(bends > 0 ? TIPS.up : TIPS.down, bends) - down;
-  const reach = RIDING.back + RIDING.on;
-  return { pos, look: new THREE.Vector3(pos.x + Math.sin(yaw) * reach, pos.y + Math.tan(pitch) * reach, pos.z + Math.cos(yaw) * reach), fov };
+  return { pos, look: new THREE.Vector3(pos.x + Math.sin(yaw) * REACH_M, pos.y + Math.tan(pitch) * REACH_M, pos.z + Math.cos(yaw) * REACH_M), fov };
 }

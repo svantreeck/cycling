@@ -274,8 +274,8 @@ export class SunShadow extends SunLightShadow {
     const edge = (BLUR + 1) / this.mapSize.x;
     near.view.set(edge, edge, 1 - 2 * edge, 1 - 2 * edge);
     // the smallest ball round all that's in view that near: it's the same size whichever way the camera turns
-    const corner = new THREE.Vector3(1, 1, -1).applyMatrix4((view as THREE.PerspectiveCamera).projectionMatrixInverse);
-    const wide = Math.hypot(corner.x, corner.y) / -corner.z;
+    const { elements: e } = (view as THREE.PerspectiveCamera).projectionMatrix;
+    const wide = Math.hypot((1 + Math.abs(e[8])) / e[0], (1 + Math.abs(e[9])) / e[5]);
     const deep = Math.min(sharpM, (sharpM / 2) * (1 + wide * wide));
     const pixels = this.mapSize.x * near.view.z;
     const radius = Math.hypot(sharpM - deep, sharpM * wide) / (1 - 1 / pixels);

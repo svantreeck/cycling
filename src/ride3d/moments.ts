@@ -1,16 +1,19 @@
 /**
  * What takes the camera from its place behind the rider (chase.ts), and brings it back:
  *
+ * - The start: until the ride begins it sees just what's in the picture on Home, and then it moves back to its place.
  * - A junction coming up: it rises, so that you see how the roads part while there's time to choose, and settles again once
  *   you're past.
  * - A rest: when you've stood still for a moment it comes closer and goes slowly round you, for as long as that lasts. With
  *   the first pedal stroke it's back behind you, the shorter way round, before you've picked up speed.
  *
- * Someone who'd rather have less motion gets neither.
+ * Someone who'd rather have less motion gets none of it.
  */
 import { smooth } from '../game/ease';
 import type { Away } from './chase';
 
+/** from the picture of the start to its place takes it this long (s) */
+export const START_SEC = 2.8;
 /** it rises this gently, and settles (s) */
 const RISE_SEC = 3.5;
 const SETTLE_SEC = 4;
@@ -25,6 +28,8 @@ export const BACK_SEC = 1.2;
 const LEAVES_AT = 0.3;
 
 export interface Now {
+  /** the ride hasn't begun: it's still seen as in the picture of the start */
+  waits?: boolean;
   /** there's a junction to choose at, or you've just come through one */
   junction: boolean;
   /** the rider has stopped in the middle of a ride */
@@ -34,9 +39,13 @@ export interface Now {
 }
 
 export class Moments implements Away {
+  /** how much the view is still that of the picture of the start, 0…1 */
+  start = 0;
   rise = 0;
   close = 0;
   round = 0;
+  /** how much of START_SEC is left */
+  private toGo = 0;
   private risen = 0;
   private stood = 0;
   private going = 0;
@@ -45,12 +54,14 @@ export class Moments implements Away {
 
   /** Straight back behind the rider: they've been put somewhere else. */
   reset() {
-    this.rise = this.close = this.round = this.risen = this.stood = this.going = 0;
+    this.start = this.toGo = this.rise = this.close = this.round = this.risen = this.stood = this.going = 0;
     this.back = null;
   }
 
-  update(dt: number, { junction, standing, still }: Now) {
+  update(dt: number, { waits = false, junction, standing, still }: Now) {
     if (still) return this.reset();
+    this.toGo = waits ? 1 : Math.max(0, this.toGo - dt / START_SEC);
+    this.start = smooth(this.toGo);
     this.risen = Math.min(1, Math.max(0, this.risen + (junction ? dt / RISE_SEC : -dt / SETTLE_SEC)));
     this.rise = smooth(this.risen);
     this.stood = standing ? this.stood + dt : 0;

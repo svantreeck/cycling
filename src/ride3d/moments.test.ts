@@ -2,7 +2,7 @@ import { getRoute, routeAt } from '../game/routes';
 import { START_IDS, turnTaken, turnToChoose, tripRoute } from '../game/world/trip';
 import { shotFor } from './chase';
 import { HEADROOM_M } from './gates';
-import { BACK_SEC, Moments, REST_SEC, ROUND_SEC, type Now } from './moments';
+import { BACK_SEC, Moments, REST_SEC, ROUND_SEC, START_SEC, type Now } from './moments';
 import { wayAhead } from './way';
 
 const RIDES: Now = { junction: false, standing: false, still: false };
@@ -13,6 +13,29 @@ const run = (m: Moments, sec: number, now: Now, each?: (sec: number) => void) =>
     each?.(t);
   }
 };
+
+describe('at the start', () => {
+  it('is what the picture shows until the ride begins, and then the view of the ride, for good', () => {
+    const m = new Moments();
+    expect(m.start).toBe(0);
+    run(m, 20, { ...RIDES, waits: true });
+    expect(m.start).toBe(1);
+    let last = 1;
+    run(m, START_SEC + 0.1, RIDES, () => {
+      expect(last - m.start).toBeLessThan(0.02);
+      last = m.start;
+    });
+    expect(m.start).toBe(0);
+    run(m, 5, RIDES);
+    expect(m.start).toBe(0);
+  });
+
+  it('is the view of the ride at once for who would rather have less motion', () => {
+    const m = new Moments();
+    run(m, 1, { ...RIDES, waits: true, still: true });
+    expect(m.start).toBe(0);
+  });
+});
 
 describe('at a junction', () => {
   it('rises gently, all the way up long before the roads part, and settles once you are past', () => {

@@ -1,8 +1,8 @@
 import * as THREE from 'three/webgpu';
 import { getRoute, routeAt, ROUTE_IDS, type Route } from '../game/routes';
 import { START_IDS, tripRoute } from '../game/world/trip';
-import { follow, shotFor, STAYS, type Away } from './chase';
-import { ROOM, type Room } from './screen';
+import { between, follow, shotFor, startShot, STAYS, type Away, type Shot } from './chase';
+import { ROOM, type Frame, type Room } from './screen';
 
 const flat = () => -1000;
 const DEG = 180 / Math.PI;
@@ -17,8 +17,11 @@ const SCREENS: [string, number, Room][] = [
 
 /** Where on the screen something `up` over the road at the rider, or `along` it from them, is seen: from its left (0) to its right, and its top (0) to its bottom. */
 function seen(route: Route, d: number, up: number, aspect: number, room: Room, away: Away, along = 0): [number, number] {
-  const { pos, look, fov } = shotFor(route, flat, d, aspect, room, away);
+  return seenBy(shotFor(route, flat, d, aspect, room, away), route, d, up, aspect, along);
+}
+function seenBy({ pos, look, fov, aside: [x, y] = [0, 0] }: Shot, route: Route, d: number, up: number, aspect: number, along = 0): [number, number] {
   const camera = new THREE.PerspectiveCamera(fov, aspect, 0.1, 1000);
+  camera.setViewOffset(aspect, 1, x * aspect, y, aspect, 1);
   camera.position.copy(pos);
   camera.lookAt(look);
   camera.updateMatrixWorld();
@@ -89,6 +92,46 @@ describe.each(SCREENS)('on an %s', (_, aspect, room) => {
       expect(head).toBeGreaterThan(0.03);
       expect(middle).toBeCloseTo(0.5, 5);
     }
+  });
+});
+
+describe('the first view of a ride', () => {
+  /** the picture of the start as Home has it, 2.2 times as wide as it's tall: over the edges of an iPad, and over half of a phone held upright */
+  const PICTURE = 2.2;
+  const PLACES: [string, number, Frame][] = [
+    ['iPad', 1180 / 820, { x: -0.264, y: -0.088, w: 1804 / 1180, h: 1 }],
+    ['iPhone, upright', 393 / 852, { x: -1.1, y: -0.04, w: (0.6 * PICTURE * 852) / 393, h: 0.6 }],
+  ];
+
+  it.each(PLACES)('is the picture, where that is on an %s, with more round it', (_, aspect, at) => {
+    for (const start of START_IDS) {
+      const route = tripRoute({ start, switched: [] });
+      const shot = startShot(routeAt(route, -15), at);
+      for (const [up, along] of [[0, 0], [1.75, 0], [0, 15], [5, 30]]) {
+        // where it is in the picture itself, and where that is on the screen
+        const [x, y] = seenBy(startShot(routeAt(route, -15)), route, -15, up, PICTURE, along);
+        const [sx, sy] = seenBy(shot, route, -15, up, aspect, along);
+        expect(sx).toBeCloseTo(at.x + x * at.w, 4);
+        expect(sy).toBeCloseTo(at.y + y * at.h, 4);
+      }
+    }
+  });
+
+  it('becomes that of the ride without a jump, and never goes through the rider', () => {
+    const route = tripRoute({ start: 'town', switched: [] });
+    const [, aspect, at] = PLACES[0];
+    const [from, to] = [startShot(routeAt(route, -15), at), shotFor(route, flat, -15, aspect)];
+    const p = routeAt(route, -15);
+    let last = seenBy(from, route, -15, 0, aspect);
+    expect(last).toEqual(seenBy(between(from, to, 0), route, -15, 0, aspect));
+    for (let k = 0.02; k <= 1.001; k += 0.02) {
+      const now = between(from, to, k);
+      const on = seenBy(now, route, -15, 0, aspect);
+      expect(Math.hypot(on[0] - last[0], on[1] - last[1])).toBeLessThan(0.02);
+      expect(Math.hypot(now.pos.x - p.x, now.pos.z - p.z)).toBeGreaterThan(4);
+      last = on;
+    }
+    expect(last[0]).toBeCloseTo(seenBy(to, route, -15, 0, aspect)[0], 3);
   });
 });
 

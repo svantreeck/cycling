@@ -4,16 +4,17 @@ import type { Segment, SegmentRecords } from '../segments';
 import { addRide, totalsOf, withWorld } from '../totals';
 import { getRoute, LAND_IDS, routeAt, type Route } from '../routes';
 import { worldRoads } from './roads';
-import { aroundHere, roundFacts, routeOf, START_IDS, switchTurn, tripRoute, turnTaken, turnToChoose, type Trip } from './trip';
+import { aroundHere, roadAt, roundFacts, routeOf, RUN_UP_M, START_IDS, switchTurn, tripRoute, turnTaken, turnToChoose, type Trip } from './trip';
 
-/** Ride a trip at a steady 10 m/s, with something to do on the way. */
+/** Ride a trip at a steady 10 m/s, from where rides begin, with something to do on the way. */
 function ride(trip: Trip, toM: number, onTheWay?: (d: number, trip: Trip) => Trip) {
   let quests = emptyQuests();
   let records: SegmentRecords = {};
   const events: QuestEvent[] = [];
-  for (let d = 0; d < toM; d += 5) {
+  const sec = (d: number) => (d + RUN_UP_M) / 10;
+  for (let d = -RUN_UP_M; d < toM; d += 5) {
     trip = onTheWay?.(d, trip) ?? trip;
-    const step = advanceQuests(tripRoute(trip, d), quests, records, { prevD: d, nextD: d + 5, prevSec: d / 10, nextSec: (d + 5) / 10, power: 200 }, '2026-12-24', 0);
+    const step = advanceQuests(tripRoute(trip, d), quests, records, { prevD: d, nextD: d + 5, prevSec: sec(d), nextSec: sec(d + 5), power: 200 }, '2026-12-24', 0);
     ({ quests, records } = step);
     events.push(...step.events);
   }
@@ -24,6 +25,20 @@ const { roads } = worldRoads();
 const lap = (id: 'lake' | 'mountain' | 'valley' | 'hills') => roads[id].route.lap.id;
 
 describe('riding through the world', () => {
+  it('begins a little way before the line, which starts the first lap as you cross it', () => {
+    const trip: Trip = { start: 'town', switched: [] };
+    const route = tripRoute(trip);
+    // that's the end of the loop, though the trip has only just begun
+    expect(roadAt(route, -RUN_UP_M)).toEqual({ road: 'lake', d: roads.lake.route.lengthM - RUN_UP_M });
+    const from = routeAt(route, -RUN_UP_M);
+    const line = routeAt(route, 0);
+    expect(Math.hypot(line.x - from.x, line.z - from.z)).toBeCloseTo(RUN_UP_M, 0);
+    const early = advanceQuests(route, emptyQuests(), {}, { prevD: -RUN_UP_M, nextD: -7, prevSec: 0, nextSec: 2 }, '2026-12-24', 0);
+    expect(early.quests.lap).toBeNull();
+    const over = advanceQuests(route, early.quests, {}, { prevD: -7, nextD: 1, prevSec: 2, nextSec: 4 }, '2026-12-24', 0);
+    expect(over.quests.lap).toMatchObject({ startD: 0, startSec: 3.75 });
+  });
+
   it('times laps of the loop you stay on', () => {
     const L = roads.lake.route.lengthM;
     const { quests, records } = ride({ start: 'town', switched: [] }, L * 2 + 20);

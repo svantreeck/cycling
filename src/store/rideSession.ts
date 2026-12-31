@@ -17,7 +17,7 @@ import { addStats, statGains, statLevel, SYSTEMS } from '../game/stats';
 import type { AchievementId } from '../game/achievements';
 import { addRide } from '../game/totals';
 import { addXp, levelProgress, rideXp } from '../game/xp';
-import { routeOf, type StartId, type Trip } from '../game/world/trip';
+import { routeOf, RUN_UP_M, type StartId, type Trip } from '../game/world/trip';
 import { zoneFor } from '../game/zones';
 import type { TrackPoint } from '../strava/track';
 import type { Profile, RideSummary } from './persistence';
@@ -56,7 +56,7 @@ export interface LiveRide {
   routeId: RouteId;
   /** through the world: where it began, and which way it went at the junctions */
   trip?: Trip;
-  /** meters ridden along the route (keeps growing lap after lap) */
+  /** where along the route you are, from the place it starts at (m): it keeps growing lap after lap, and is a little less than 0 at first (RUN_UP_M) */
   routeD: number;
   quests: QuestState;
   /** the pacer riding with you, while one is */
@@ -95,9 +95,12 @@ export const newRide = (routeId: RouteId, startedAt: number, start: StartId = 't
   challenges: [],
   routeId,
   ...(routeId === 'world' && { trip: { start, switched: [] } }),
-  routeD: 0,
+  routeD: routeId === 'world' ? -RUN_UP_M : 0,
   quests: emptyQuests(),
 });
+
+/** How far you've ridden (m). */
+export const riddenM = ({ routeId, routeD }: Pick<LiveRide, 'routeId' | 'routeD'>) => routeD + (routeId === 'world' ? RUN_UP_M : 0);
 
 /** Going up from one level to another, with the titles it brings. */
 export const levelUp = (from: number, to: number): Extract<Celebration, { kind: 'levelUp' }> => ({

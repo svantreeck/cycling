@@ -107,6 +107,7 @@ npm install
 npm run dev     # local dev server at http://localhost:5173
 npm test        # unit tests (vitest)
 npm run build   # type-check, work out the world ahead of time, and production build into dist/
+npm run starts  # take the pictures of the starts again (needs Chrome and a graphics card)
 ```
 
 Every push to `main` builds the app and deploys it to GitHub Pages with
@@ -180,6 +181,12 @@ Everyone rides in the world, the Grand Tour (`src/game/world/`): four routes joi
 that's only there, Jadewater Gardens (`src/ride3d/jade/`). The four are still routes of their own (`src/game/routes.ts`):
 the world is made of them, rides from before it was there are on them, and they're quicker to build while working on one
 land. To look around the world, open `/route-check.html?route=world&start=valley&d=6300`.
+
+**The pictures of the starts** that Home shows (`src/assets/starts/`) are taken ahead of time by `npm run starts`
+(`build/starts.mjs`, `startPictures.ts`), as GitHub's build machine has no graphics card. A ride begins with the very
+same view (`startShot` in `chase.ts`), and the app puts the rider in, in what they're wearing (`startRider.ts`). Once a
+start, its road or a landmark near it has moved, `startPictures.test.ts` fails until they've been taken again. After any
+other change to what's seen from a start, take them again yourself.
 
 ## Disclaimers
 

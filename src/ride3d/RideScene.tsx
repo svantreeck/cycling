@@ -327,6 +327,7 @@ export default function RideScene({ active, onFail }: Props) {
         // not before it has begun, nor while it waits for the world
         standing: !!ride && ride.elapsedSec > 0 && !s.held && (s.virtualKph ?? 0) < STANDS_KPH,
         still: lessMotion.matches,
+        start: screen.start && { at: screen.start, waits: s.held },
         room: screen.room,
         ghost: ride ? ghost.step({ dt, route, d, v, sec, attempt: ride.quests.attempt, lap: ride.quests.lap, records: s.profile.segments, on: s.profile.settings.ghost && !s.pace.on }) : null,
         pacer: ride ? pacer.step({ dt, d, pacer: ride.pacer ?? null, routeD: ride.routeD, paused: ride.paused }) : null,
