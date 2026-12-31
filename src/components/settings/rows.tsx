@@ -27,18 +27,23 @@ export const OnOff = ({ name, on, say, onPick }: { name: string; on: boolean; sa
   </Row>
 );
 
-/** A number with a button for less and one for more, which can be held down. A tap on the number itself is for typing it. */
-export function Dial({ name, value, as, side, say, onPick }: { name: string; value: number; as: Measure; side?: (v: number) => string; say?: string; onPick(v: number): void }) {
-  const [v, set] = useSettling(value, onPick);
+/**
+ * A number with a button for less and one for more, which can be held down. A tap on the number itself is for typing it.
+ * It's saved once it has settled, or `atOnce` for what isn't saved yet anyway.
+ */
+export function Dial({ name, value, as, side, say, atOnce, onPick }: { name: string; value: number; as: Measure; side?: (v: number) => string; say?: string; atOnce?: boolean; onPick(v: number): void }) {
+  const settling = useSettling(value, onPick);
+  const [v, set] = atOnce ? [value, onPick] : settling;
   const [typed, setTyped] = useState<string | null>(null);
   const step = (dir: 1 | -1) => {
     const next = as.by(v, dir);
     if (fits(as, next)) set(next);
   };
-  const done = () => {
-    const read = typed === null || typed === as.show(v) ? null : as.read(typed);
+  // it counts as it's typed: a tap on something else doesn't always leave the field first
+  const type = (text: string) => {
+    setTyped(text);
+    const read = text === as.show(v) ? null : as.read(text);
     if (read !== null && fits(as, read)) set(read);
-    setTyped(null);
   };
   const text = typed ?? as.show(v);
   return (
@@ -54,9 +59,9 @@ export function Dial({ name, value, as, side, say, onPick }: { name: string; val
             style={{ width: `${widthOf(text)}ch` }}
             value={text}
             onFocus={(e) => e.target.select()}
-            onChange={(e) => setTyped(e.target.value)}
+            onChange={(e) => type(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
-            onBlur={done}
+            onBlur={() => setTyped(null)}
           />
           {as.unit}
         </label>

@@ -179,6 +179,21 @@ canvas:is(.ready, .drawn) { opacity: 1; }
 .avatar.turnable { cursor: grab; touch-action: pan-y; }
 .avatar.turnable:active { cursor: grabbing; }
 .part-picture, .part-gap { display: block; }
+/* and what moves about them where they're drawn flat (FlatAvatar.tsx) */
+.av-aura { animation: av-aura 2.4s ease-in-out infinite; transform-origin: 160px 115px; }
+.av-flames { animation: av-flicker 0.18s infinite alternate; transform-origin: 45px 150px; }
+.av-speedlines line { stroke-dasharray: 20 14; animation: av-dash 0.4s linear infinite; }
+.av-wings { animation: av-flap 1.6s ease-in-out infinite; transform-origin: 170px 68px; }
+.av-sparkle path { animation: av-twinkle 1.8s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+.av-energy { animation: av-pulse 1.2s ease-in-out infinite; }
+.av-sweat { animation: av-sweat 1.8s ease-in infinite; }
+@keyframes av-aura { 50% { opacity: 0.55; transform: scale(1.05); } }
+@keyframes av-flicker { from { transform: scaleX(0.9) scaleY(1); } to { transform: scaleX(1.1) scaleY(0.92); } }
+@keyframes av-dash { to { stroke-dashoffset: 34; } }
+@keyframes av-flap { 50% { transform: rotate(-8deg); } }
+@keyframes av-twinkle { 0%, 100% { opacity: 0.2; transform: scale(0.6); } 50% { opacity: 1; transform: scale(1.2); } }
+@keyframes av-pulse { 50% { opacity: 0.5; } }
+@keyframes av-sweat { 0% { opacity: 0; transform: translateY(-2px); } 20% { opacity: 1; } 100% { opacity: 0; transform: translateY(9px); } }
 
 /* ---- how blocks come in from the edge they belong to */
 @keyframes from-left { from { transform: translateX(-100%); } }

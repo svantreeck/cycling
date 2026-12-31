@@ -19,27 +19,29 @@ or a subscription.
   at level 100.
 - **Fitness stats:** Endurance, Tempo, Threshold, VO₂max and Anaerobic level up based on time spent in each power zone.
 - **A coach that suggests today's ride:** set a goal (general fitness, base, raise FTP or an event) and the days you can
-  ride. The coach picks each day's workout from your fitness, fatigue and form, and the Shorter / Easier / Harder
-  buttons swap it. Riding the suggestion earns a ×1.5 XP bonus.
+  ride. The coach picks each day's workout from your fitness, fatigue and form. It's waiting at the start line on Home,
+  where **+** and **−** swap it for a harder or an easier one. Riding the suggestion earns a ×1.5 XP bonus.
 - **Training blocks and promotions:** training runs in 4-week blocks (3 build weeks and 1 recovery week), ending with an
   FTP ramp test. Passing it promotes you to the next rank.
 - **Over 40 structured workouts:** Zone 2, tempo, sweet spot, threshold, VO₂max, anaerobic and sprint sessions, plus
   an FTP ramp test. The trainer holds the target watts (ERG mode). Workouts adapt to how hard you say they felt.
 - **The Grand Tour, a 3D world to ride:** a lake with a short steep climb in the middle, and round it a 6 km mountain, a
   flat river valley, rolling hills, and gardens with bamboo woods and a palace. Pick where to start, and choose your way
-  at each junction. Climbs, sprints and laps are timed, with a ghost of your best to chase.
+  at each junction: a countdown runs to where the roads part, and your way is painted on the road. Climbs, sprints and
+  laps are timed, with a ghost of your best to chase.
 - **Free ride with virtual gears:** 24 virtual gears that behave like a real cassette. Each shift changes how hard
   each pedal stroke is. Shift them with a Zwift Click or the keyboard.
-- **A pacer to follow:** in a free ride, tap PACE and someone your size rides ahead at the watts you pick. Sitting in
+- **A pacer to follow:** in a free ride, pick Pacer and someone your size rides ahead at the watts you choose. Sitting in
   their draft takes you a little less; come up short and they pull away, then wait for you. It works with any trainer or
   power meter. Times set in the draft don't count as your bests.
 - **Realistic speed:** your speed comes from your power, height and weight (rolling resistance, air drag, momentum
   and the hills), so it builds and fades like a real bike: climbs slow you down, and you can coast down the other side. Leveling up brings bike and kit upgrades
   (tires, chain, aero wheels, position, a TT bike…), most of them before level 20, so the same watts go a few mph faster by level 40.
-- **Zwift Click hints:** on-screen controls show the Click button that does the same thing, for whichever sides are
-  connected. With no controller, the controls get bigger for tapping on a tablet.
-- **Undo a skip:** for 20 seconds after a skip, tap Undo (or press A or U) to go back to where you were. Tap the
-  workout profile to go back or jump to any step.
+- **A ride screen made for riding hard:** your watts are the biggest thing on it, every number says what it is, and
+  nothing that matters takes a small tap. With a Zwift Click connected, everything on the screen has the letter of the
+  button that does it. Without one, you tap the same places.
+- **Your workout, your way:** tap the steps in the corner (or press A) to skip ahead, start a step over, ride one once
+  more, or go back to one you skipped. For 20 seconds after, one press undoes it.
 - **Heart rate:** pair a Bluetooth heart-rate monitor to see it live during rides. Average and max appear in the ride
   summary, and heart rate is included in exported rides.
 - **Nothing lost:** if the browser closes or crashes mid-ride, the ride so far is saved the next time you open the app.
@@ -72,27 +74,28 @@ Cadence Quest needs **Web Bluetooth**:
 
 1. Close Zwift, the Wahoo app and anything else connected to the trainer. A trainer accepts only one controlling app at
    a time.
-2. Click **Connect trainer** and pick it from the list.
+2. Tap **No trainer** at the upper right of any page, then **Connect**, and pick it from the list.
 3. Optional, for Zwift Clicks: if they are paired to your trainer (for example through the KICKR CORE's Zwift bridge),
-   unpair them there first. Press a button on the right (+) side to wake it, click **Connect Zwift Click**, then
-   **Add other side**.
-   - The right side always works, and does everything: **+** shifts up, **B** shifts down, **Y** / **Z** make it harder
-     or easier, and in a workout **A** picks a step to jump to and holding **A** pauses.
-   - The left side needs the Zwift app to unlock it about once a day. Without that it stops after about a minute, and the
-     on-screen hints show the right side's buttons instead.
+   unpair them there first. Press a button on the right (+) side to wake it, tap **Connect** at Zwift Click, then
+   **Add the other side**.
+   - The right side always works, and does everything: **+** and **B** go up and down whatever is in the column at the right
+     (gears, watts or a workout's steps), **Y** and **Z** make it harder or easier, and **A** does whatever has an A on the
+     screen. Holding **A** pauses a workout, and in a free ride it switches between shifting, ERG and the pacer.
+   - The left side needs the Zwift app to unlock it about once a day. Without that it stops after about a minute, so the
+     screen shows the right side's buttons.
 4. Optional: connect a heart-rate monitor. Wear it first so it wakes up.
-5. Next time, the app remembers your devices, and the Today card on Home offers one-tap **Reconnect** buttons. Chrome can also reconnect them
-   automatically if you enable `chrome://flags/#enable-web-bluetooth-new-permissions-backend`.
+5. Next time, the app remembers your devices, and one tap on each connects it again. Chrome can also do that by itself if
+   you enable `chrome://flags/#enable-web-bluetooth-new-permissions-backend`.
 
-There's also a built-in **simulator** (trainer, controller and heart rate) if you want to look around without a bike. Set
-its watts under **Devices → Trainer**. Its buttons show in browsers without Bluetooth; elsewhere, open the app once with
+There's also a built-in **simulator** (trainer, controller and heart rate) if you want to look around without a bike. You
+set its watts where you connect it. Its buttons show in browsers without Bluetooth; elsewhere, open the app once with
 `?dev` to show them (`?dev=0` hides them again).
 
 ## Your data
 
 Everything stays in your browser's local storage. There are no accounts, servers or analytics. Clearing your browser
-data deletes your progress, so use **Settings → Data → Save a backup** now and then. Nothing is uploaded anywhere unless you
-upload a ride file yourself.
+data deletes your progress, so use **Settings → Data → Save a backup** now and then. Nothing is uploaded anywhere unless
+you upload a ride file yourself.
 
 The app asks the browser not to clear your data by itself, and **Settings** says whether it agreed. If
 progress can't be saved, the app tells you so you can export a backup first. When storage fills up, the recordings used
@@ -122,8 +125,22 @@ Main areas of the code:
 | `src/game/` | Workouts and the ramp test, the engine that runs them, the coach (training load, blocks, suggestions), XP and stats |
 | `src/store/` | App state (zustand) and saving to local storage |
 | `src/strava/` | Ride recording and `.tcx` export |
-| `src/components/` | React UI |
+| `src/components/` | The screens, each in a folder with its styles: `ride/` over the 3D view, `home/`, `train/`, `garage/`, `settings/`, and what comes up over them |
+| `src/look/` | What the screens share: the font, colors and sizes, the blocks, buttons and bars |
 | `src/ride3d/` | The 3D rides: routes, scenery, riders, light and water |
+
+### Adding to the screens
+
+- **Sizes** are in points of the design, `calc(N * var(--u))`: it was drawn for an iPad held sideways, 1180 by 820 of them.
+  Text that has to stay readable on a phone, and whatever is tapped, get a smallest size too (`look.css`).
+- **A page's style sheet** is fetched with the page and stays from then on, so every selector in it begins with the page's
+  own class. `styles.test.ts` fails if one reaches another page.
+- **On the ride screen** nothing is drawn by React with each frame, there's no blur behind the blocks, and no shadow on them
+  moves: the browser would draw it all again with every frame of the 3D view.
+- **A press** of the Click, the keyboard or a finger all come to `controllerAction` (`src/store/controlSlice.ts`), and a page
+  says what they do on it with `usePresses`.
+- **Where the rider stands** in the 3D view follows from where the numbers begin at the bottom of the screen (`useRoom.ts`,
+  `chase.ts`), so a change to those moves the camera too.
 
 ### Adding to the 3D rides
 

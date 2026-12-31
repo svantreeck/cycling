@@ -29,6 +29,8 @@ export default function App() {
   // a ride shows them in passing, and what's open already is closed first
   const news = useGame((s) => (s.ride || s.devicesOpen ? 0 : s.celebrations.length));
   const phase = usePhase();
+  // a new rider tells about themselves first, where Home will be
+  const fresh = !onboarded && !ride;
   // the world is there for a ride, and stays while you look at how it went; it isn't built just for that
   const [world, setWorld] = useState(false);
   const inWorld = ride || (world && over);
@@ -54,15 +56,22 @@ export default function App() {
           </Suspense>
         </Guard>
       )}
+      {fresh && (
+        <Guard fallback={<Broken />}>
+          <Suspense>
+            <Setup />
+          </Suspense>
+        </Guard>
+      )}
       {/* a page that breaks, or can't be fetched, mustn't end the ride */}
-      {page && (
+      {page && !fresh && (
         <Guard key={page} fallback={<Broken />}>
           <Suspense>
             {Page ? <Page /> : <Home phase={phase} />}
           </Suspense>
         </Guard>
       )}
-      {!riding && <Shell page={page} phase={phase} />}
+      {!riding && !fresh && <Shell page={page} phase={phase} />}
       <Notices riding={riding} />
 
       {devices && (
@@ -81,11 +90,6 @@ export default function App() {
         </Guard>
       )}
       {!riding && <Said />}
-      {!onboarded && (
-        <Suspense>
-          <Setup />
-        </Suspense>
-      )}
     </>
   );
 }

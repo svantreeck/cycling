@@ -32,7 +32,7 @@ const fetchDevices = () => import('./components/devices/DevicesWindow').then((m)
 export const DevicesWindow = lazy(fetchDevices);
 
 /** the welcome for a new rider */
-export const Setup = lazy(() => import('./components/Setup').then((m) => ({ default: m.Setup })));
+export const Setup = lazy(() => import('./components/setup/Setup').then((m) => ({ default: m.Setup })));
 
 /** Do this once the page has nothing better to do. Returns what calls it off. */
 function whenIdle(run: () => void) {

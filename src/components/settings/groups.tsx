@@ -14,8 +14,29 @@ function useSettings(): [Settings, (patch: Partial<Settings>) => void] {
   return [settings, (patch) => updateProfile({ settings: { ...settings, ...patch } })];
 }
 
+export const SPEED_UNITS = [
+  { value: 'mph' as const, label: 'Miles per hour' },
+  { value: 'kmh' as const, label: 'Kilometers per hour' },
+];
+export const BODY_UNITS = [
+  { value: 'imperial' as const, label: 'Feet and pounds' },
+  { value: 'metric' as const, label: 'Centimeters and kilos' },
+];
+
+export function WeightAndHeight() {
+  const { weightKg, heightCm } = useGame((s) => s.profile);
+  const { bodyUnit } = useGame((s) => s.profile.settings);
+  const { updateProfile } = useGame.getState();
+  return (
+    <>
+      <Dial name="Weight" value={weightKg} as={WEIGHT[bodyUnit]} onPick={(weightKg) => updateProfile({ weightKg })} />
+      <Dial name="Height" value={heightCm} as={HEIGHT[bodyUnit]} say="Weight and height set how fast your watts make you." onPick={(heightCm) => updateProfile({ heightCm })} />
+    </>
+  );
+}
+
 export function RiderRows() {
-  const { name, ftp, weightKg, heightCm } = useGame((s) => s.profile);
+  const { name, ftp, weightKg } = useGame((s) => s.profile);
   const { updateProfile } = useGame.getState();
   const [{ bodyUnit }, set] = useSettings();
   return (
@@ -33,18 +54,9 @@ export function RiderRows() {
         />
       </Row>
       <Dial name="FTP" value={ftp} as={FTP} side={(w) => `${(w / weightKg).toFixed(1)} W/kg`} say="Every workout is built on it. The Ramp Test finds it." onPick={(ftp) => updateProfile({ ftp })} />
-      <Dial name="Weight" value={weightKg} as={WEIGHT[bodyUnit]} onPick={(weightKg) => updateProfile({ weightKg })} />
-      <Dial name="Height" value={heightCm} as={HEIGHT[bodyUnit]} say="Weight and height set how fast your watts make you." onPick={(heightCm) => updateProfile({ heightCm })} />
+      <WeightAndHeight />
       <Row name="Measured in">
-        <Choices
-          label="Measured in"
-          value={bodyUnit}
-          options={[
-            { value: 'imperial', label: 'Feet and pounds' },
-            { value: 'metric', label: 'Centimeters and kilos' },
-          ]}
-          onPick={(bodyUnit) => set({ bodyUnit })}
-        />
+        <Choices label="Measured in" value={bodyUnit} options={BODY_UNITS} onPick={(bodyUnit) => set({ bodyUnit })} />
       </Row>
     </>
   );
@@ -65,15 +77,7 @@ export function RidingRows() {
         </svg>
       </Row>
       <Row name="Speed">
-        <Choices
-          label="Speed"
-          value={speedUnit}
-          options={[
-            { value: 'mph', label: 'Miles per hour' },
-            { value: 'kmh', label: 'Kilometers per hour' },
-          ]}
-          onPick={(speedUnit) => set({ speedUnit })}
-        />
+        <Choices label="Speed" value={speedUnit} options={SPEED_UNITS} onPick={(speedUnit) => set({ speedUnit })} />
       </Row>
       <OnOff
         name="Ghost rider"

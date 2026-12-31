@@ -1,40 +1,29 @@
 /** The plan: what you train for, when you can ride, and the weeks that come of it. And beside it, what it has made of you so far. */
 import { useMemo, useState } from 'react';
-import { localDate, shortDate, shortDay, WEEKDAYS } from '../../dates';
-import { DEFAULT_MINUTES_BY_DAY, daysToEvent, GOALS, hardPerWeek, trainingLoad, weekProgress, type GoalId, type TrainingPlan } from '../../game/coach';
+import { daysToEvent, GOALS, trainingLoad, weekProgress } from '../../game/coach';
 import { statLevel, SYSTEM_INFO, SYSTEMS } from '../../game/stats';
-import { Choices } from '../../look/Choices';
 import { Fit } from '../../look/Fit';
 import { Sure } from '../../look/Sure';
 import { PHONE, useMedia } from '../../look/useMedia';
 import { useGame } from '../../store/gameStore';
 import type { Profile } from '../../store/persistence';
-import { blockOf, daysWords, ftpBefore, MOODS, sayWeek, streakWords, timeOf, withTime } from './planWords';
+import { EventDay, Goals } from '../plan/Goals';
+import { Hours } from '../plan/Hours';
+import { blockOf, ftpBefore, MOODS, sayWeek, streakWords } from '../plan/planWords';
+import { usePlan } from '../plan/usePlan';
 
-/** Monday first */
-const WEEK = [1, 2, 3, 4, 5, 6, 0];
-const GOAL_IDS = Object.keys(GOALS) as GoalId[];
 /** without a plan */
 const NO_PLAN = 'No plan yet: the coach suggests a ride a day all the same. Pick a goal and say when you can ride, and it plans your weeks around that.';
 
 export function PlanPart() {
   const profile = useGame((s) => s.profile);
-  const updateProfile = useGame((s) => s.updateProfile);
-  const { plan } = profile;
-  /** preparing for an event is picked, but not yet which day that is */
-  const [undated, setUndated] = useState(false);
-  const change = (more: Partial<TrainingPlan>) => {
-    // the first thing they pick makes the plan. From then on it keeps its age, which its blocks are counted from
-    updateProfile({ plan: { goal: 'fitness', minutesByDay: DEFAULT_MINUTES_BY_DAY, createdAt: Date.now(), ...plan, ...more } });
-    setUndated(false);
-  };
-  const pick = (goal: GoalId) => (goal !== 'event' ? change({ goal, eventDate: undefined }) : setUndated(plan?.goal !== 'event'));
-  const goal = undated ? 'event' : (plan?.goal ?? null);
+  const onPhone = useMedia(PHONE);
+  const plan = usePlan();
   return (
     <>
-      <Choices className="plan-goals" label="What you train for" value={goal} options={GOAL_IDS.map((g) => ({ value: g, label: <Fit>{GOALS[g].name}</Fit> }))} onPick={pick} />
-      <About goal={goal} plan={plan} undated={undated} onDate={(eventDate) => change({ goal: 'event', eventDate })} onRemove={() => updateProfile({ plan: undefined })} />
-      <Hours profile={profile} onPick={(minutesByDay) => change({ minutesByDay })} />
+      <Goals goal={plan.goal} onPick={plan.pick} />
+      <About {...plan} />
+      <Hours profile={profile} byDay={onPhone} onPick={plan.onHours} />
       <Block profile={profile} />
       <Fitness profile={profile} />
     </>
@@ -42,12 +31,12 @@ export function PlanPart() {
 }
 
 /** What the goal comes down to, and for an event when it is. */
-function About({ goal, plan, undated, onDate, onRemove }: { goal: GoalId | null; plan?: TrainingPlan; undated: boolean; onDate(date: string): void; onRemove(): void }) {
+function About({ goal, plan, undated, onDate, remove }: ReturnType<typeof usePlan>) {
   const [removing, setRemoving] = useState(false);
   if (removing && plan) {
     return (
       <div className="plan-about">
-        <Sure yes="Remove it" onYes={() => (setRemoving(false), onRemove())} onNo={() => setRemoving(false)}>
+        <Sure yes="Remove it" onYes={() => (setRemoving(false), remove())} onNo={() => setRemoving(false)}>
           Remove the plan? Its blocks and your streak go with it. Your rides and levels stay.
         </Sure>
       </div>
@@ -65,103 +54,6 @@ function About({ goal, plan, undated, onDate, onRemove }: { goal: GoalId | null;
       </p>
       {goal === 'event' && <EventDay date={undated ? undefined : plan?.eventDate} days={undated ? null : daysToEvent(plan, Date.now())} onPick={onDate} />}
     </div>
-  );
-}
-
-/** The day of the event. The date's own field lies unseen over its words: every device has its own way to pick one. */
-function EventDay({ date, days, onPick }: { date?: string; days: number | null; onPick(date: string): void }) {
-  const [early, setEarly] = useState(false);
-  const [y, m, d] = (date ?? '').split('-').map(Number);
-  const say = early ? 'Pick a day after today' : days == null ? 'and the plan leads up to it' : days < 0 ? "It's over: pick the next" : daysWords(days);
-  return (
-    <label className="plan-event black">
-      <b>{date ? shortDate(new Date(y, m - 1, d, 12).getTime()) : 'Pick the day'}</b>
-      <span role="status">{say}</span>
-      <input
-        type="date"
-        aria-label="The day of your event"
-        value={date ?? ''}
-        min={localDate()}
-        onClick={(e) => e.currentTarget.showPicker?.()}
-        onChange={(e) => {
-          const picked = e.target.value;
-          setEarly(!!picked && picked <= localDate());
-          if (picked > localDate()) onPick(picked);
-        }}
-      />
-    </label>
-  );
-}
-
-/** How long you have on each day of the week. */
-function Hours({ profile: { plan, rides }, onPick }: { profile: Profile; onPick(minutes: number[]): void }) {
-  const minutes = plan?.minutesByDay ?? DEFAULT_MINUTES_BY_DAY;
-  const week = useMemo(() => (plan ? weekProgress(rides, plan) : null), [plan, rides]);
-  const today = new Date().getDay();
-  const onPhone = useMedia(PHONE);
-  const [day, setDay] = useState(today);
-  const say = (d: number) => (minutes[d] ? `${minutes[d]} minutes` : 'rest');
-  const change = (d: number, by: 1 | -1) => {
-    const next = withTime(minutes, d, by);
-    return (
-      <button aria-label={`${WEEKDAYS[d]}: ${by > 0 ? 'more' : 'less'} time`} disabled={!next} onClick={() => next && onPick(next)}>
-        {by > 0 ? '+' : '−'}
-      </button>
-    );
-  };
-  const hard = plan && hardPerWeek(plan);
-  return (
-    <section className="plan-hours black" aria-label="When you can ride">
-      <header>
-        <h2>{timeOf(minutes.reduce((a, m) => a + m, 0))} a week</h2>
-        <p>
-          <b>{week ? `${week.tss} of ${week.target} TSS this week` : 'when can you ride?'}</b>
-          {hard && ` ${hard} key workout${hard > 1 ? 's' : ''} a week`}
-        </p>
-      </header>
-      <ul>
-        {WEEK.map((d) => {
-          const time = (
-            <>
-              <b>{minutes[d] || 'Rest'}</b>
-              <i style={{ '--min': minutes[d] }} />
-            </>
-          );
-          return (
-            <li key={d} data-today={d === today || undefined}>
-              {onPhone ? (
-                // too narrow for a finger to find the buttons of one day
-                <button className="plan-pick" aria-pressed={d === day} aria-label={`${WEEKDAYS[d]}, ${say(d)}`} onClick={() => setDay(d)}>
-                  {time}
-                  <span>{shortDay(d)}</span>
-                </button>
-              ) : (
-                <>
-                  <span className="plan-pick" aria-hidden="true">
-                    {time}
-                  </span>
-                  <span className="sr-only">{`${WEEKDAYS[d]}: ${say(d)}`}</span>
-                  <span className="plan-change">
-                    {change(d, -1)}
-                    {change(d, 1)}
-                  </span>
-                  <span aria-hidden="true">{shortDay(d)}</span>
-                </>
-              )}
-            </li>
-          );
-        })}
-      </ul>
-      {onPhone && (
-        <div className="plan-day">
-          {change(day, -1)}
-          <p role="status">
-            <b>{WEEKDAYS[day]}</b> {minutes[day] ? `${minutes[day]} min` : 'Rest'}
-          </p>
-          {change(day, 1)}
-        </div>
-      )}
-    </section>
   );
 }
 

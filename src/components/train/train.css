@@ -112,38 +112,18 @@
 .train[data-tab='plan'] { display: grid; grid-template: 'tabs tabs' auto 'goals goals' calc(76 * var(--u)) 'about fit' calc(90 * var(--u)) 'hours fit' minmax(0, 330fr) 'block fit' minmax(0, 224fr) / minmax(0, 1fr) calc(440 * var(--u) + env(safe-area-inset-right)); height: 100dvh; }
 
 .train .plan-goals { grid-area: goals; }
-.train .plan-goals > button { flex: 1 1 auto; min-width: 0; padding-inline: calc(16 * var(--u)); font-size: calc(25 * var(--u)); text-align: center; }
 
 .train .plan-about { grid-area: about; display: flex; align-items: center; justify-content: space-between; gap: calc(24 * var(--u)); padding: 0 calc(26 * var(--u)) 0 var(--left); font-size: max(14px, calc(20 * var(--u))); }
 .train .plan-about p { margin: 0; text-wrap: pretty; }
 /* in the middle of a line: easy to hit all the same */
 .train .plan-about .link { position: relative; min-height: 0; }
 .train .plan-about .link::after { content: ''; position: absolute; inset: -12px -8px; }
-.train .plan-event { position: relative; flex: none; display: grid; align-content: center; min-height: max(calc(66 * var(--u)), var(--tap)); padding: calc(6 * var(--u)) calc(22 * var(--u)); font-size: max(13px, calc(18 * var(--u))); line-height: 1.25; white-space: nowrap; }
-.train .plan-event b { font-size: calc(24 * var(--u)); font-weight: 800; letter-spacing: -0.02em; }
-.train .plan-event:has(:focus-visible) { outline: 3px solid var(--white); outline-offset: 2px; }
-.train .plan-event input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
 
-.train :is(.plan-hours, .plan-block) { min-width: 0; padding: calc(16 * var(--u)) calc(26 * var(--u)) 0 var(--left); }
-.train :is(.plan-hours, .plan-block) > header { display: flex; align-items: baseline; justify-content: space-between; gap: calc(20 * var(--u)); }
-.train :is(.plan-hours, .plan-block) header p { margin: 0; font-size: max(13px, calc(19 * var(--u))); line-height: 1.26; text-align: right; }
-.train :is(.plan-hours, .plan-block) header b { display: block; font-weight: 800; }
-.train .plan-hours { grid-area: hours; display: flex; flex-direction: column; justify-content: space-between; padding-bottom: calc(18 * var(--u)); }
-.train .plan-hours h2 { margin: 0; font-size: calc(36 * var(--u)); line-height: calc(42 * var(--u)); font-weight: 800; letter-spacing: -0.03em; white-space: nowrap; }
-.train .plan-hours ul { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: calc(8 * var(--u)); margin: 0; padding: 0; list-style: none; text-align: center; }
-.train .plan-hours li { display: grid; align-content: end; font-weight: 700; }
-.train .plan-pick { display: grid; align-content: end; width: 100%; text-align: center; }
-.train .plan-pick b { font-size: calc(26 * var(--u)); line-height: calc(34 * var(--u)); font-weight: 800; }
-.train .plan-pick i { height: max(calc(4 * var(--u)), calc(var(--min) * 0.9 * var(--u))); background: #7d8494; }
-.train .plan-hours li[data-today] i { background: var(--white); }
-.train .plan-change { display: flex; gap: calc(2 * var(--u)); margin-bottom: calc(10 * var(--u)); }
-.train .plan-change button { position: relative; flex: 1; height: max(calc(50 * var(--u)), var(--tap)); background: var(--tray); font-size: calc(32 * var(--u)); line-height: 1; font-weight: 800; text-align: center; }
-/* the space between two days belongs to them too */
-.train .plan-change button::after { content: ''; position: absolute; inset: 0 0 0 calc(-4 * var(--u)); }
-.train .plan-change button + button::after { inset: 0 calc(-4 * var(--u)) 0 0; }
-.train :is(.plan-change, .plan-day) button:active:not(:disabled) { background: var(--yellow); color: var(--block); }
-.train :is(.plan-change, .plan-day) button:disabled { color: #5d6370; }
-
+.train .plan-hours { grid-area: hours; }
+.train .plan-block { min-width: 0; padding: calc(16 * var(--u)) calc(26 * var(--u)) 0 var(--left); }
+.train .plan-block > header { display: flex; align-items: baseline; justify-content: space-between; gap: calc(20 * var(--u)); }
+.train .plan-block header p { margin: 0; font-size: max(13px, calc(19 * var(--u))); line-height: 1.26; text-align: right; }
+.train .plan-block header b { display: block; font-weight: 800; }
 .train .plan-block { grid-area: block; border-top: calc(2 * var(--u)) solid var(--rule); padding-bottom: calc(18 * var(--u)); display: flex; flex-direction: column; justify-content: space-between; }
 .train .plan-block h2 { margin: 0; font-size: calc(28 * var(--u)); line-height: calc(34 * var(--u)); font-weight: 800; letter-spacing: -0.03em; white-space: nowrap; }
 .train .plan-block .plan-test { padding: calc(4 * var(--u)) calc(12 * var(--u)); background: var(--white); color: var(--block); }
@@ -181,7 +161,7 @@
   .train .plan-goals { display: grid; grid-template-columns: 1fr 1fr; }
   .train .plan-goals > button { height: max(calc(68 * var(--u)), var(--tap)); }
   .train .plan-about { min-height: calc(90 * var(--u)); padding: calc(16 * var(--u)) var(--right) calc(18 * var(--u)) var(--left); }
-  .train .plan-hours { height: calc(330 * var(--u)); }
+  .train .plan-hours:not([data-by]) { height: calc(330 * var(--u)); }
   .train .plan-block { height: calc(224 * var(--u)); }
   .train .plan-fit { display: grid; grid-template: 'ftp systems' auto 'mood systems' 1fr 'mood how' auto / minmax(0, 1fr) minmax(0, 1fr); column-gap: calc(40 * var(--u)); padding: calc(24 * var(--u)) var(--right) calc(24 * var(--u)) var(--left); }
   .train .fit-ftp { grid-area: ftp; }
@@ -192,18 +172,6 @@
 /* on a phone one after the other, and one row of buttons for whichever day is picked */
 @media (orientation: portrait) and (max-width: 500px) {
   .train .plan-about { flex-wrap: wrap; row-gap: calc(16 * var(--u)); }
-  .train .plan-hours { height: auto; padding-bottom: 0; }
-  .train .plan-hours h2 { font-size: calc(33 * var(--u)); }
-  .train .plan-hours header p { font-stretch: 85%; white-space: nowrap; }
-  .train .plan-hours ul { gap: calc(6 * var(--u)); height: calc(210 * var(--u)); align-items: end; margin-top: calc(6 * var(--u)); }
-  .train .plan-hours .plan-pick { height: calc(210 * var(--u)); }
-  .train .plan-pick span { padding: calc(6 * var(--u)) 0; font-size: max(13px, calc(20 * var(--u))); font-weight: 700; }
-  .train .plan-hours li[data-today] i { background: #7d8494; }
-  .train .plan-hours [aria-pressed='true'] i { background: var(--white); }
-  .train .plan-hours [aria-pressed='true'] span { background: var(--white); color: var(--block); }
-  .train .plan-day { display: flex; align-items: center; height: 56px; margin: 0 calc(-1 * var(--right)) 0 calc(-1 * var(--left)); background: var(--tray); font-size: 17px; }
-  .train .plan-day p { flex: 1; margin: 0; text-align: center; }
-  .train .plan-day button { width: 72px; height: 100%; background: #33363f; font-size: 26px; font-weight: 800; text-align: center; }
   .train .plan-block { height: auto; }
   .train .plan-block ol { margin-top: calc(22 * var(--u)); }
   .train .plan-fit { display: flex; }
@@ -215,7 +183,7 @@
 @media (orientation: landscape) and (max-height: 589px) {
   .train[data-tab='plan'] { grid-template: 'tabs tabs' auto 'goals goals' var(--tap) 'about about' auto 'hours hours' calc(330 * var(--u)) 'block fit' auto / minmax(0, 1fr) minmax(0, 1fr); height: auto; }
   .train .plan-about { min-height: calc(76 * var(--u)); padding: calc(12 * var(--u)) var(--right) calc(12 * var(--u)) var(--left); }
-  .train .plan-hours { padding-right: var(--right); }
+  .train .plan-hours { --row-right: var(--right); }
   .train .plan-block { padding-bottom: calc(24 * var(--u) + var(--bottom)); }
   .train .plan-block ol { margin: auto 0; }
   .train .plan-block li > i { height: calc(230 * var(--load) * var(--u)); }

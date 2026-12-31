@@ -25,7 +25,7 @@ const WIDE = (PART.w * PICTURE_ASPECT) / PART.h;
 const SHARP = 2;
 const STEP_PX = 64;
 
-export function StartPicture({ start, sky, look, mood, phase, onRider }: { start: StartId; sky: Sky; look: Look; mood: Mood; phase: Phase; /** they've been tapped */ onRider(): void }) {
+export function StartPicture({ start, sky, look, mood, phase, onRider }: { start: StartId; sky: Sky; look: Look; mood: Mood; phase: Phase; /** they've been tapped */ onRider?(): void }) {
   const box = useRef<HTMLDivElement>(null);
   const px = useRiderSize(box);
   const at = `${start}-${sky}`;
@@ -45,7 +45,7 @@ export function StartPicture({ start, sky, look, mood, phase, onRider }: { start
         </div>
       ))}
       {has3D() && px > 0 && riders.layers.map(({ key, ready }) => <Rider key={key} of={JSON.parse(key)} on={ready && there} onReady={() => riders.ready(key)} />)}
-      {rider && !phase && <button className="start-you" aria-label="Change your look in the garage" onClick={onRider} />}
+      {rider && !phase && onRider && <button className="start-you" aria-label="Change your look in the garage" onClick={onRider} />}
     </div>
   );
 }
