@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { compilerOff } from '../../compiler';
 import './loading.css';
 import { useLoading } from './loading';
@@ -24,13 +24,36 @@ function useHeldUp(building: boolean) {
 /** where Safari's extensions are turned off: turning a blocker off for one site isn't always enough */
 const EXTENSIONS = navigator.maxTouchPoints > 1 ? 'Settings → Apps → Safari → Extensions' : 'Safari → Settings → Extensions';
 
+/** it takes the fill this long to get where it's to be (ms) */
+const SLIDE_MS = 450;
+
 /**
- * The world being loaded, as a block that fills with yellow. The fill only ever slides, and what's written on it slides the
- * other way: browsers keep that up even while the page is busy.
+ * Slides the fill to so many percent from wherever it is by now, and what's written on it the other way: browsers keep that up
+ * even while the page is busy. With a CSS transition Safari then goes by where the fill was when the page last had time, and
+ * you'd see it jump back.
  */
+function useSlide(pct: number) {
+  const fill = useRef<HTMLDivElement>(null);
+  const words = useRef<HTMLDivElement>(null);
+  const slide = useRef<{ from: number; to: number; on?: Animation }>({ from: pct, to: pct });
+  const [calm] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches);
+  useLayoutEffect(() => {
+    const { from, to, on } = slide.current;
+    if (calm || to === pct) return;
+    const ms = on?.startTime == null ? 0 : performance.now() - Number(on.startTime);
+    const now = from + (to - from) * Math.min(1, ms / SLIDE_MS);
+    const start = (el: HTMLElement, way: number) => el.animate([now, pct].map((x) => ({ transform: `translateX(${way * (100 - x)}%)` })), SLIDE_MS);
+    slide.current = { from: now, to: pct, on: start(fill.current!, -1) };
+    start(words.current!, 1);
+  }, [pct]);
+  return { fill, words };
+}
+
+/** The world being loaded, as a block that fills with yellow. */
 export function LoadingBar({ what }: { what: string }) {
   const { share, doing } = useLoading();
   const pct = Math.round(share * 100);
+  const { fill, words: onIt } = useSlide(pct);
   const words = (
     <>
       <b>Loading</b>
@@ -41,8 +64,8 @@ export function LoadingBar({ what }: { what: string }) {
   return (
     <div className="loading" role="progressbar" aria-label={`Loading ${what}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
       <div className="loading-words">{words}</div>
-      <div className="loading-fill yellow" aria-hidden="true" style={{ transform: `translateX(${pct - 100}%)` }}>
-        <div className="loading-words" style={{ transform: `translateX(${100 - pct}%)` }}>
+      <div ref={fill} className="loading-fill yellow" aria-hidden="true" style={{ transform: `translateX(${pct - 100}%)` }}>
+        <div ref={onIt} className="loading-words" style={{ transform: `translateX(${100 - pct}%)` }}>
           {words}
         </div>
       </div>
