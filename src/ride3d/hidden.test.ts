@@ -44,11 +44,12 @@ it('tells far-off things quickly, and never hides what a closer look would show'
   let [both, only] = [0, 0];
   for (let i = 0; i < 4000; i++) {
     const u = (k: number) => ((i * k) % 997) / 997;
-    const b = box((u(131) - 0.5) * 1600, (u(457) - 0.5) * 300, -250 - u(613) * 1500, 10 + u(271) * 40);
+    const [x, y, z, half] = [(u(131) - 0.5) * 1600, (u(457) - 0.5) * 300, -250 - u(613) * 1500, 5 + u(271) * 20];
     for (const mirrored of [false, true]) {
-      const slow = hills.hides(b, mirrored);
-      if (hills.hidesFar(b, mirrored)) expect(slow).toBe(true);
-      if (slow) hills.hidesFar(b, mirrored) ? both++ : only++;
+      const slow = hills.hides(box(x, y, z, half * 2), mirrored);
+      const quick = hills.hidesFar({ x, y, z, hx: half, hy: half, hz: half }, mirrored);
+      if (quick) expect(slow).toBe(true);
+      if (slow) quick ? both++ : only++;
     }
   }
   expect(both).toBeGreaterThan(500);

@@ -426,6 +426,7 @@ export class World {
       this.show(moves(this.flurries.mesh));
     }
 
+    yield* chapter(book, 'shade', this.forest.settle());
     this.reflections?.find(this.scene);
     this.unreflected = [...this.places.flatMap(({ place }) => place.tiny), this.paint.mesh, this.marker, this.flurries?.mesh, this.birds.group, this.smoke.mesh];
     yield* chapter(book, 'far', this.scenery.take(this.scene, this.unreflected, { first: !low, mirrored: !!this.reflections?.mirrored }));
