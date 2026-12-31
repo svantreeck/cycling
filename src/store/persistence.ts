@@ -2,9 +2,10 @@ import type { AchievementId } from '../game/achievements';
 import { totalsOf, withWorld, type Totals } from '../game/totals';
 import { cleanCosmetics, defaultCosmetics, type Cosmetics } from '../game/look';
 import type { CoachState, Feel, Promotion, TrainingPlan } from '../game/coach';
-import { isSoloId, type RouteId } from '../game/routes';
+import { isSoloId, LAND_DEFS, timesUnder, type RouteId } from '../game/routes';
+import { VALLEY_LINE_M, worldId } from '../game/world/roads';
 import { isStartId, startIn, type StartId, type Trip } from '../game/world/trip';
-import type { SegmentKind, SegmentRecords } from '../game/segments';
+import { lineMoved, type SegmentKind, type SegmentRecords } from '../game/segments';
 import type { RideMetrics } from '../game/rideMetrics';
 import { emptyStats, type Stats } from '../game/stats';
 import { initialLevelState, ontoThisCurve, type LevelState } from '../game/xp';
@@ -18,8 +19,9 @@ export const STORAGE_KEY = 'cyclingquest.profile';
  * 2 → 3: `settings.picture` is only there if the rider picked it. Until then it was 'smooth77' for everyone who hadn't.
  * 3 → 4: levels cost different amounts of XP (game/xp.ts), so riders move up to the level their lifetime XP is worth.
  * 4 → 5: `settings.graphics` has a Medium, which was called High, and High and `smooth` took the place of `picture`.
+ * 5 → 6: Willow Valley's start line is further up its road, so that's where the splits of its lap times begin.
  */
-export const SCHEMA_VERSION = 5;
+export const SCHEMA_VERSION = 6;
 const MAX_RIDES = 200;
 
 export interface RideSummary {
@@ -153,6 +155,13 @@ function withSegments(ride: RideSummary): RideSummary {
   return { ...ride, route: { ...route, segments: [...as('climb', climbs), ...as('sprint', sprints)] } };
 }
 
+/** Its line was where the valley's road begins. */
+function withLineMoved(segments: SegmentRecords): SegmentRecords {
+  const { valley } = LAND_DEFS;
+  const lap = worldId(`${timesUnder(valley)}:lap`);
+  return segments[lap] ? { ...segments, [lap]: lineMoved(segments[lap], VALLEY_LINE_M / valley.lengthM) } : segments;
+}
+
 /** An object to spread, whatever a hand-edited file holds instead. */
 const orEmpty = <T extends object>(x: T | undefined): Partial<T> => (x && typeof x === 'object' ? x : {});
 
@@ -164,8 +173,9 @@ export function migrate(raw: unknown): Profile {
   const rides = (p.rides ?? []).map(withSegments);
   const { level, xp, totalXp } = { ...base.levels, ...(p.levels ?? {}) };
   const saved: LevelState = { level, xp, totalXp };
-  const levels = (p.schemaVersion ?? 1) < 4 ? ontoThisCurve(saved) : saved;
   const version = p.schemaVersion ?? 1;
+  const levels = version < 4 ? ontoThisCurve(saved) : saved;
+  const segments = { ...orEmpty(climbs), ...orEmpty(sprints), ...orEmpty(p.segments) } as SegmentRecords;
   const { picture, ...old } = (p.settings ?? {}) as Partial<Settings> & { picture?: string };
   const settings = version < 5 ? fromOldPicture({ ...old, picture: version < 3 && picture === 'smooth77' ? undefined : picture }) : old;
   return {
@@ -180,7 +190,7 @@ export function migrate(raw: unknown): Profile {
     // rides from before there were totals count too
     totals: p.totals ? withWorld({ ...base.totals, ...p.totals }, rides) : totalsOf(rides),
     achievements: { ...orEmpty(p.achievements) },
-    segments: { ...orEmpty(climbs), ...orEmpty(sprints), ...orEmpty(p.segments) } as SegmentRecords,
+    segments: version < 6 ? withLineMoved(segments) : segments,
     // who last rode one of the routes from before the world starts in the same land
     lastStart: isStartId(p.lastStart) ? p.lastStart : isSoloId(lastRoute) ? startIn(lastRoute) : undefined,
     schemaVersion: SCHEMA_VERSION,

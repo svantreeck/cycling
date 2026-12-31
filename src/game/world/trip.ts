@@ -7,29 +7,32 @@
  * Doing nothing keeps you on your loop, so the road ahead is always known, as far as anyone looks. Choosing another way
  * makes it the loop you're on from there.
  */
-import { WORLD_NAME, getRoute, type Route, type RouteId, type SoloId } from '../routes';
+import { WORLD_NAME, getRoute, linesOf, type Route, type RouteId, type SoloId } from '../routes';
 import type { Segment } from '../segments';
-import { HILLS_LINE_M, worldRoads, type Exit, type LoopId, type Road, type RoadId } from './roads';
+import { HILLS_LINE_M, VALLEY_LINE_M, worldRoads, type Exit, type LoopId, type Road, type RoadId } from './roads';
 
 /** what a rider goes round: one of the loops, or the hills with the beach and the town between their two ends */
 export type RoundId = LoopId | 'hills';
 
+/** A place on one of the roads, and what you go round from there if you leave every junction alone. */
+interface Place {
+  road: RoadId;
+  d: number;
+  round: RoundId;
+}
 export type StartId = 'town' | 'mountain' | 'valley' | 'hills' | 'jade';
-export interface Start {
+export interface Start extends Place {
   name: string;
   /** what riding round from there is like, in a word or two */
   about: string;
   /** the route by itself that's most like it, if there is one */
   land?: SoloId;
-  road: RoadId;
-  d: number;
-  round: RoundId;
 }
 /** Where a ride can begin. */
 export const STARTS: Record<StartId, Start> = {
   town: { name: 'Silvermere', about: 'Short climb', land: 'lake', road: 'lake', d: 0, round: 'lake' },
   mountain: { name: 'Emberpeak', about: 'Big climb', land: 'emberwood', road: 'mountain', d: 2500, round: 'mountain' },
-  valley: { name: 'Willow Valley', about: 'Flat', land: 'valley', road: 'valley', d: 0, round: 'valley' },
+  valley: { name: 'Willow Valley', about: 'Flat', land: 'valley', road: 'valley', d: VALLEY_LINE_M, round: 'valley' },
   hills: { name: 'Hollowbrook', about: 'Rolling hills', land: 'rolling', road: 'hills', d: HILLS_LINE_M, round: 'hills' },
   jade: { name: 'Jadewater', about: 'Flat & one hill', road: 'jade', d: 0, round: 'jade' },
 };
@@ -84,20 +87,20 @@ export function roundOf(id: RoadId): RoundId {
   return road.into ? (id === 'hills' ? 'hills' : roundOf(road.into.road)) : (id as LoopId);
 }
 
-/** The roads and junctions of a trip, up to at least `untilM`. */
-function plan(trip: Trip, untilM: number) {
+/** The roads and junctions from somewhere on, going the other way at those `switched`, up to at least `untilM`. */
+function plan(from: Place, switched: number[], untilM: number) {
   const { roads, exits } = worldRoads();
   const legs: Leg[] = [];
   const turns: Turn[] = [];
-  let { road, d, round } = STARTS[trip.start];
+  let { road, d, round } = from;
   let at = 0;
   while (at < untilM) {
     const here: Road = roads[road];
-    // the next way off, or the end of the road; a loop's first one again, if there's none before its start line
+    // the next way off, or the end of the road; a loop's first one again, if there's none before it comes round to its beginning
     const after = (e: Exit) => (here.into ? e.d - d : (e.d - d + here.route.lengthM) % here.route.lengthM || here.route.lengthM);
     const exit = exits.filter((e) => e.from === road && after(e) > 0).sort((a, b) => after(a) - after(b))[0] as Exit | undefined;
     const left = exit ? after(exit) : here.into ? here.route.lengthM - d : here.route.lengthM;
-    // a loop's start line ends a leg too, so that none goes past it
+    // where a loop begins again ends a leg too, so that none goes past it
     const run = here.into ? left : Math.min(left, here.route.lengthM - d);
     legs.push({ road, round, from: d, to: d + run, at });
     at += run;
@@ -105,7 +108,7 @@ function plan(trip: Trip, untilM: number) {
     if (exit && run === left) {
       const nth = turns.length;
       const usually = round === 'hills' && exit.to === 'hills';
-      const takes = usually !== trip.switched.includes(nth);
+      const takes = usually !== switched.includes(nth);
       turns.push({ nth, at, exit, takes, usually });
       if (takes) [road, d, round] = [exit.to, 0, roundOf(exit.to)];
       else if (usually) round = 'lake';
@@ -123,8 +126,7 @@ function lapsOf(legs: Leg[]) {
   const { roads } = worldRoads();
   const lines: { at: number; road: RoadId; leg: number }[] = [];
   legs.forEach((l, i) => {
-    const { route, into } = roads[l.road];
-    for (const d of into ? (route.lines ?? []) : [0]) if (d >= l.from && d < l.to) lines.push({ at: l.at + d - l.from, road: l.road, leg: i });
+    for (const d of linesOf(roads[l.road].route)) if (d >= l.from && d < l.to) lines.push({ at: l.at + d - l.from, road: l.road, leg: i });
   });
   const laps: Segment[] = [];
   lines.forEach((a, i) => {
@@ -138,10 +140,9 @@ function lapsOf(legs: Leg[]) {
   return { laps, lines: lines.map((l) => l.at) };
 }
 
-function layOut(trip: Trip, untilM: number): TripRoute {
+function layOut(start: Place, switched: number[], untilM: number): TripRoute {
   const { roads } = worldRoads();
-  const { legs, turns } = plan(trip, untilM);
-  const start = STARTS[trip.start];
+  const { legs, turns } = plan(start, switched, untilM);
   const { stepM } = roads.lake.route;
   const lead = LEAD_M / stepM;
   const n = legs.reduce((sum, l) => sum + Math.round((l.to - l.from) / stepM), lead);
@@ -186,9 +187,11 @@ const laid = new WeakMap<Trip, TripRoute>();
 /** The road of a trip, laid out well past `d`. The same trip gives the same route until it has to go further. */
 export function tripRoute(trip: Trip, d = 0): TripRoute {
   let r = laid.get(trip);
-  if (!r || r.lengthM < d + AHEAD_M / 2) laid.set(trip, (r = layOut(trip, d + AHEAD_M)));
+  if (!r || r.lengthM < d + AHEAD_M / 2) laid.set(trip, (r = layOut(STARTS[trip.start], trip.switched, d + AHEAD_M)));
   return r;
 }
+/** The same from any place, which stays there when a start is moved: for what's laid out beside the road. */
+export const roadOn = (from: Place, switched: number[]): TripRoute => layOut(from, switched, AHEAD_M);
 export const isTrip = (r: Route): r is TripRoute => 'legs' in r;
 
 const FIRST: Trip = { start: 'town', switched: [] };

@@ -75,8 +75,9 @@ export interface Route {
   segments: Segment[];
   /** the whole loop, from the start line round to it again: timed like they are, and alongside them */
   lap: Segment;
-  /** the laps there are along an open one, which may overlap, and every start line it crosses, by distance */
+  /** the laps there are along an open one, which may overlap */
   laps?: Segment[];
+  /** every start line there is on it, by distance (linesOf) */
   lines?: number[];
   /** where each kilometer's XP comes in: half a kilometer in, and every one after that */
   waystones: number[];
@@ -299,6 +300,9 @@ export function perRoute<T>(make: (route: Route) => T): (route: Route) => T {
     return m.of;
   };
 }
+
+/** Where its start lines are: a loop's is where it begins unless it says otherwise, and an open one may have none. */
+export const linesOf = (r: Route): number[] => r.lines ?? (r.open ? [] : [0]);
 
 /** Distance into the current lap; on an open route, just the distance. */
 export const lapPos = (r: Route, d: number) => (r.open ? d : ((d % r.lengthM) + r.lengthM) % r.lengthM);

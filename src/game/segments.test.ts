@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addTime, bestFracAt, deleteTime, gapToBest, segmentTimes, SPLITS, type SegmentRecord } from './segments';
+import { addTime, bestFracAt, deleteTime, gapToBest, LAP_SPLITS, lineMoved, segmentTimes, SPLITS, type SegmentRecord } from './segments';
 
 const TODAY = '2026-12-17';
 const NOW = new Date(2026, 11, 17, 18).getTime();
@@ -56,6 +56,18 @@ describe('your best attempt, second by second', () => {
     expect(bestFracAt({ count: 1 }, 25)).toBeNull();
     expect(bestFracAt(undefined, 25)).toBeNull();
   });
+});
+
+it('a start line that has moved leaves your times alone, and turns their splits round with it', () => {
+  // from a standing start, and slower again up a rise halfway
+  const each = Array.from({ length: LAP_SPLITS }, (_, k) => (k < 3 ? 20 : k > 40 && k < 60 ? 14 : 10));
+  const splits = each.reduce((a, sec) => [...a, a.at(-1)! + sec], [0]);
+  const rec: SegmentRecord = { count: 7, bestSec: splits.at(-1), bestAt: NOW, bestSplits: splits, runnersUp: [{ sec: 1300, at: NOW }], lastDoneOn: TODAY };
+  const moved = lineMoved(rec, 0.9);
+  expect(moved).toEqual({ ...rec, bestSplits: expect.anything() });
+  const s = moved.bestSplits!;
+  expect([s[0], s.at(-1)]).toEqual([0, rec.bestSec]);
+  expect(s.slice(1).map((sec, k) => sec - s[k])).toEqual([...each.slice(90), ...each.slice(0, 90)]);
 });
 
 describe('your fastest times', () => {

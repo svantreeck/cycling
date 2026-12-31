@@ -1,7 +1,7 @@
 import { getRoute, routeAt, ROUTE_IDS } from '../game/routes';
-import { ROAD_IDS, worldRoads } from '../game/world/roads';
+import { ROAD_IDS, VALLEY_LINE_M, worldRoads } from '../game/world/roads';
 import { junctionSigns } from './junctions';
-import { gatesFor } from './signs';
+import { gatesFor, stonesOn } from './signs';
 
 describe.each(ROUTE_IDS)('%s', (id) => {
   const route = getRoute(id);
@@ -19,6 +19,15 @@ describe.each(ROUTE_IDS)('%s', (id) => {
         expect(`${g.title} ${g.sub}`).toContain(s.name);
       }
   });
+});
+
+it("has the valley's start line where its laps begin, and no stone in the way of a gate", () => {
+  const { route } = worldRoads().roads.valley;
+  expect(gatesFor(route).filter((g) => g.kind === 'lap').map((g) => g.d)).toEqual([VALLEY_LINE_M]);
+  for (const id of ROAD_IDS) {
+    const { route } = worldRoads().roads[id];
+    for (const d of stonesOn(route)) for (const g of gatesFor(route)) expect(Math.abs(d - g.d), `${id} ${d}: ${g.title}`).toBeGreaterThan(4);
+  }
 });
 
 it('gives the length and gradient at the foot of a climb, and the height at the top', () => {

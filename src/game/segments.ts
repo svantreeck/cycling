@@ -167,6 +167,20 @@ export function deleteTime(rec: SegmentRecord, index: number): SegmentRecord {
   return withTimes(rec, segmentTimes(rec).filter((_, i) => i !== index));
 }
 
+/**
+ * The record of a loop whose start line has moved on by `share` of the way round. Its times still count, as it's the same
+ * road; their splits are turned round with the line, so your ghost passes every place as fast as you did.
+ */
+export function lineMoved(rec: SegmentRecord, share: number): SegmentRecord {
+  const turn = (t: SegmentTime): SegmentTime => {
+    const s = t.splits ?? [];
+    const n = s.length - 1;
+    const at = Math.round(n * share);
+    return at > 0 ? { ...t, splits: s.map((_, k) => hundredth(at + k <= n ? s[at + k] - s[at] : s[n] - s[at] + s[at + k - n])) } : t;
+  };
+  return withTimes(rec, segmentTimes(rec).map(turn));
+}
+
 /** Add a finished attempt to a record. `splits` runs from the start arch (0) to the finish, `n` of them in all. */
 export function addTime(rec: SegmentRecord = { count: 0 }, rawSec: number, splits: number[], today: string, now: number, n = SPLITS) {
   const sec = tenth(rawSec);

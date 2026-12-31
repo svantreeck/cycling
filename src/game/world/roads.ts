@@ -50,6 +50,8 @@ const EMBER_UP_M = 41;
 /** the valley and its river are this much higher than on their own route, which puts the river's mouth at the lake (m) */
 export const VALLEY_UP_M = 158.7;
 const VALLEY_M = 10_000;
+/** its start line is this far along its road, half a mile before the balloon festival, so that's what a ride from there comes to first (m) */
+export const VALLEY_LINE_M = 9000;
 
 const turned = ([x, z]: readonly [number, number]): [number, number] => [-x, -z];
 const flip = (cs: Corner[]): Corner[] => cs.map(([x, z, r]) => [-x, -z, r]);
@@ -351,7 +353,7 @@ function build() {
   roads.mountain.route = rename(mountain);
   // times from before it came down the near side were for another lap: the climb is still the same
   roads.mountain.route.lap.id += ':near';
-  roads.valley.route = rename(valley);
+  roads.valley.route = { ...rename(valley), lines: [VALLEY_LINE_M] };
   roads.jade.route = rename(jade);
   const rolling = buildRoute(ROUTE_DEFS.rolling);
   // times from before it wound its way round in 11.5 km were for a longer lap

@@ -34,6 +34,21 @@ describe('riding through the world', () => {
     expect(quests.segments.filter((s) => s.kind === 'climb')).toHaveLength(2);
   });
 
+  it('times whole laps of the valley, from its line, for who starts there and who comes in along the way', () => {
+    const L = roads.valley.route.lengthM;
+    const { quests, records } = ride({ start: 'valley', switched: [] }, L * 2 + 20);
+    expect(quests.laps).toBe(2);
+    expect(records[lap('valley')]).toMatchObject({ count: 2, bestSec: L / 10 });
+    // past the hills' road and Jadewater's, up to the mountain, and down to the valley from there
+    const trip: Trip = { start: 'town', switched: [2, 3] };
+    const r = tripRoute(trip);
+    const into = r.legs.find((l) => l.road === 'valley')!;
+    const lines = r.lines!.filter((at) => at > into.at);
+    const there = ride(trip, lines[1] + 20);
+    expect(lines[0] - into.at).toBeLessThan(L);
+    expect(there.records[lap('valley')]).toMatchObject({ count: 1, bestSec: L / 10 });
+  });
+
   it('times a lap of the hills from the station, along the beach, through the town and back', () => {
     const { lengthM } = roundFacts('hills');
     const { quests, records } = ride({ start: 'hills', switched: [] }, lengthM * 2 + 20);

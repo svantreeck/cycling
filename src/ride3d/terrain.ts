@@ -202,7 +202,7 @@ export class Terrain {
   readonly faire: Faire | null;
   /** the stone circle, there too */
   readonly henge: Henge | null;
-  /** the balloon festival before its start line */
+  /** and the balloon festival */
   readonly fiesta: Fiesta | null;
   /** those of the three it has */
   readonly lots: Lot[];

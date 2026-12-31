@@ -151,6 +151,18 @@ describe('persistence', () => {
     });
   });
 
+  it("turns the splits of the valley's lap round once, now that its line is further up the road", () => {
+    // slower over the first tenth: that's now the second
+    const bestSplits = Array.from({ length: 101 }, (_, k) => 10 * k + 5 * Math.min(k, 10));
+    const [lap, sprint] = [{ count: 2, bestSec: 1050, bestAt: 5, bestSplits }, { count: 1, bestSec: 20, bestSplits: [0, 9, 20] }];
+    const old = { ...defaultProfile(), schemaVersion: 5, segments: { 'world:valley:lap': lap, 'world:lake:lap': lap, 'world:valley:sprint:ferry-lane': sprint } };
+    const p = migrate(old);
+    expect(p.segments['world:valley:lap']).toMatchObject({ count: 2, bestSec: 1050, bestAt: 5 });
+    expect([0, 10, 20, 30, 100].map((k) => p.segments['world:valley:lap'].bestSplits![k])).toEqual([0, 100, 250, 350, 1050]);
+    expect(p.segments).toMatchObject({ 'world:lake:lap': lap, 'world:valley:sprint:ferry-lane': sprint });
+    expect(migrate(JSON.parse(JSON.stringify(p)))).toEqual(p);
+  });
+
   it('rejects non-profile imports', () => {
     expect(() => importProfile('{"hello":1}')).toThrow();
   });

@@ -7,7 +7,7 @@
  */
 import { perRoute, routeAt, type LandId, type Route } from '../game/routes';
 import { worldRoads } from '../game/world/roads';
-import { tripRoute } from '../game/world/trip';
+import { roadOn } from '../game/world/trip';
 import { SidePath, sideOf } from './sidePath';
 
 /** what carries the road over: a low timber bridge, or stone arches */
@@ -193,5 +193,5 @@ export const riverFor = perRoute((route) => {
   if (route.link || !RIVERS[route.land]) return null;
   if (route.id !== 'world') return new River(route, RIVERS[route.land]!);
   // round the valley as far as the way out of it, and along that
-  return new River(tripRoute({ start: 'valley', switched: [0] }), WORLD_RIVER, worldRoads().roads.lake.route);
+  return new River(roadOn({ road: 'valley', d: 0, round: 'valley' }, [0]), WORLD_RIVER, worldRoads().roads.lake.route);
 });

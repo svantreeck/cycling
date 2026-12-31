@@ -9,7 +9,7 @@
 import { BENDS, EMBER_AT, KM_BOARDS } from '../game/emberLoop';
 import { LAKE_AT, LAKE_LINE } from '../game/lakeLoop';
 import { HILLS_M } from '../game/rollers';
-import { LAND_DEFS, lapPos, routeAt, segmentsOf, type Route, type LandId } from '../game/routes';
+import { LAND_DEFS, lapPos, linesOf, routeAt, segmentsOf, type Route, type LandId } from '../game/routes';
 import { KIND_ORDER, SEGMENT_KINDS } from '../game/segments';
 import { rng } from './kit';
 import { offOblong, type Oblong } from './lot';
@@ -611,7 +611,7 @@ export function hidesLandmark(route: Route, plan: Placed[], d: number, l: number
   });
 }
 
-/** Is d between a and b along a route? On a loop b may be past the start line, and a before it. */
+/** Is d between a and b along a route? On a loop b may be past its end, and a before its beginning. */
 export const within = (route: Route, d: number, a: number, b: number) => {
   const at = lapPos(route, d - a);
   return at >= 0 && at < b - a;
@@ -620,7 +620,7 @@ export const within = (route: Route, d: number, a: number, b: number) => {
 /** Stretches of road with cheering crowds and bunting: the start line, each climb's summit and each sprint's finish. */
 export function crowdZones(route: Route): [number, number][] {
   return [
-    ...(route.open ? (route.lines ?? []) : [0]).map((d): [number, number] => [d - 45, d + 30]),
+    ...linesOf(route).map((d): [number, number] => [d - 45, d + 30]),
     ...KIND_ORDER.flatMap((kind) => {
       const { beforeM, afterM } = SEGMENT_KINDS[kind].crowd;
       return segmentsOf(route, kind).map((s) => [s.endM - beforeM, s.endM + afterM] as [number, number]);

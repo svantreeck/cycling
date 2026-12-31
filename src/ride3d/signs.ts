@@ -6,7 +6,7 @@
  * comes from the route (`gatesFor`).
  */
 import * as THREE from 'three/webgpu';
-import { climbStats, elevationAhead, routeAt, type Route } from '../game/routes';
+import { climbStats, elevationAhead, linesOf, routeAt, type Route } from '../game/routes';
 import { SEGMENT_KINDS, type Segment } from '../game/segments';
 import { BOARD, BOARD_Z, buildGate, covered, INK, MIDDLE, outline, slab, STONE_DARK, STYLE, TIMBER_DARK, WHITE, type GateKind } from './gates';
 import { gradeColor } from './guide';
@@ -27,7 +27,7 @@ export interface Gate {
 /** Every gate on a route: its start line, if it has one, and both ends of each climb and sprint. */
 export function gatesFor(r: Route): Gate[] {
   return [
-    ...(r.open ? (r.lines ?? []) : [0]).map((d): Gate => ({ kind: 'lap', d, title: r.name, sub: r.region })),
+    ...linesOf(r).map((d): Gate => ({ kind: 'lap', d, title: r.name, sub: r.region })),
     ...r.segments.flatMap((s): Gate[] => {
       const lengthM = s.endM - s.startM;
       if (!SEGMENT_KINDS[s.kind].uphill)
@@ -42,6 +42,12 @@ export function gatesFor(r: Route): Gate[] {
       ];
     }),
   ];
+}
+
+/** Where a stone stands for each kilometer: a loop's are counted from its start line. */
+export function stonesOn(r: Route): number[] {
+  const from = r.open ? 0 : linesOf(r)[0];
+  return r.link ? [] : Array.from({ length: Math.ceil(r.lengthM / 1000) - 1 }, (_, i) => from + (i + 1) * 1000);
 }
 
 /** a signpost's arms: how long, how tall, how far up each is, and how far each is turned from across the road toward the way it points (rad) */
@@ -340,8 +346,9 @@ export class Signs {
   /** A round-topped stone at every kilometer, all in one mesh, with their numbers side by side in one picture. */
   private milestones() {
     const { route: r, low } = this.o;
-    const n = Math.ceil(r.lengthM / 1000) - 1;
-    if (n < 1 || r.link) return;
+    const stones = stonesOn(r);
+    const n = stones.length;
+    if (!n) return;
     const [w, h] = [0.6, 1];
     const round = (grow: number, foot: number) => {
       const s = new THREE.Shape().moveTo(-w / 2 - grow, foot).lineTo(w / 2 + grow, foot);
@@ -354,18 +361,18 @@ export class Signs {
     const uvs: number[] = [];
     const flat = face(round(0, 0), -w / 2, 0, w, h).toNonIndexed();
     const uv = flat.getAttribute('uv');
-    for (let km = 1; km <= n; km++) {
-      const p = routeAt(r, km * 1000);
+    stones.forEach((d, i) => {
+      const p = routeAt(r, d);
       const l = 4.6;
       const ry = Math.atan2(p.dx, p.dz) + Math.PI;
       for (const kit of [k, faces]) kit.push(p.x - p.dz * l, p.y, p.z + p.dx * l, ry);
       covered(k, 'plaster', STONE_DARK, body.clone(), {}, 2.5);
       faces.add(flat, '#ffffff', { z: 0.01 });
       for (const kit of [k, faces]) kit.pop();
-      for (let i = 0; i < uv.count; i++) uvs.push((km - 1 + uv.getX(i)) / n, uv.getY(i));
-    }
-    const stones = k.build(this.solid)!;
-    stones.castShadow = !low;
+      for (let j = 0; j < uv.count; j++) uvs.push((i + uv.getX(j)) / n, uv.getY(j));
+    });
+    const bodies = k.build(this.solid)!;
+    bodies.castShadow = !low;
     const [cw, ch] = [120, 200];
     const map = picture(cw * n, ch, (g) => {
       g.fillStyle = '#e4dccb';
@@ -401,7 +408,7 @@ export class Signs {
     });
     const numbers = faces.build(this.painted(map), { inOrder: true })!;
     numbers.geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-    this.group.add(stones, numbers);
+    this.group.add(bodies, numbers);
   }
 
   /** Each frame, seen from (x, z): keep only what's painted on those near enough to be read. A gate's takes 2 MB, and the world has dozens. */

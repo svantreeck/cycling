@@ -11,7 +11,9 @@ const H = 72;
 function outline(start: StartId) {
   const route = routeOf({ routeId: 'world', trip: { start, switched: [] } });
   const n = Math.round(roundFacts(STARTS[start].round).lengthM / route.stepM);
-  const ys = Array.from(route.ys.subarray(0, n + 1));
+  // there's some road behind the line too
+  const line = route.leadM! / route.stepM;
+  const ys = Array.from(route.ys.subarray(line, line + n + 1));
   const [minY, maxY] = ys.reduce(([lo, hi], y) => [Math.min(lo, y), Math.max(hi, y)], [Infinity, -Infinity]);
   const N = 120;
   // a flat route still looks flat

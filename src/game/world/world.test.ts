@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { FIRST_ROLLERS } from '../rollers';
 import { getRoute, ROUTE_DEFS, routeAt, type Route } from '../routes';
-import { RIVER_BRIDGE_D, ROAD_IDS, worldRoads, type RoadId } from './roads';
+import { RIVER_BRIDGE_D, ROAD_IDS, VALLEY_LINE_M, worldRoads, type RoadId } from './roads';
 import { legAt, nextTurn, roadAt, roundFacts, START_IDS, switchTurn, tripRoute, waysAt, type Trip } from './trip';
 
 const { roads, exits } = worldRoads();
@@ -194,6 +194,11 @@ describe('a trip', () => {
     expect(second.endM - second.startM).toBeCloseTo(lengthM, 0);
     expect(third.startM).toBe(first.endM);
     expect(hills.lines!.slice(0, 4)).toEqual([first.startM, second.startM, first.endM, second.endM]);
+    // the valley's line isn't where its road begins
+    const valley = tripRoute(trip('valley'));
+    expect(valley.lines!.slice(0, 3)).toEqual([0, 10_000, 20_000]);
+    expect(valley.laps!.slice(0, 2).map((l) => [l.startM, l.endM])).toEqual([[0, 10_000], [10_000, 20_000]]);
+    expect(roadAt(valley, 10_000)).toEqual({ road: 'valley', d: VALLEY_LINE_M });
     // up the mountain halfway round: no lap of the lake
     const away = tripRoute(trip('town', 2));
     expect(away.laps![0].id).toBe(roads.mountain.route.lap.id);

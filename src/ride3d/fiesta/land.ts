@@ -1,15 +1,14 @@
 /**
  * The balloon festival in Willow Valley: where all of it is, and the ground shaped for it. It's on the left of the long
- * straight before the start line, where whoever comes from Hollowbrook sees the balloons over the road from far off. `a` is
- * counted along the road from where its ground begins, and `l` out to the left of that (lot.ts). No three.js here, so that
- * where it lies can be tested.
+ * straight past the start line, where you see the balloons over the road from far off. `a` is counted along the road from
+ * where its ground begins, and `l` out to the left of that (lot.ts). No three.js here, so that where it lies can be tested.
  */
 import { smooth } from '../../game/ease';
 import { perRoute, type Route } from '../../game/routes';
 import { worldRoads } from '../../game/world/roads';
 import { Lot, offOblong, type Area } from '../lot';
 
-/** where along the valley's road `a` begins to count (m): the crowd at the start line begins just after its ground */
+/** where along the valley's road `a` begins to count (m) */
 const FROM_D = 9800;
 /** the ground it keeps to itself */
 export const GROUNDS: Area = { from: 0, to: 146, near: 10, far: 100 };

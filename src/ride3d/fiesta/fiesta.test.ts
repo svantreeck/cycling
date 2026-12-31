@@ -1,9 +1,9 @@
 import * as THREE from 'three/webgpu';
-import { routeAt } from '../../game/routes';
+import { linesOf, routeAt } from '../../game/routes';
 import { worldRoads } from '../../game/world/roads';
 import type { Person } from '../folk';
 import { Kit } from '../kit';
-import { crowdZones, makeRoom, offFrom, planLandmarks } from '../landmarkPlan';
+import { makeRoom, offFrom, planLandmarks } from '../landmarkPlan';
 import { gridHeightAt, terrainGrid } from '../terrain';
 import { GRID_HIGH_M, GRID_LOW_M } from '../world';
 import { alongRoad, WorldTerrain } from '../worldTerrain';
@@ -40,11 +40,12 @@ const walk = (p: Person) => {
   return Array.from({ length: n + 1 }, (_, i) => fiesta.on(p.x + ((p.to?.x ?? p.x) - p.x) * (i / (n || 1)), p.z + ((p.to?.z ?? p.z) - p.z) * (i / (n || 1))));
 };
 
-it('is the only one, clear of all else, before the crowd at the start line', () => {
+it('is the only one, clear of all else, and what a ride from the valley comes to in its first half mile', () => {
   expect(plan.filter((p) => p.kind === 'fiesta')).toHaveLength(1);
   for (const p of plan) if (p !== own) expect(offFrom(own, p.x, p.z), p.kind).toBeGreaterThan(p.r);
-  const [[from]] = crowdZones(route);
-  expect(fiesta.d + GROUNDS.to).toBeLessThan(route.lengthM + from);
+  const [line] = linesOf(route);
+  expect(fiesta.d - line).toBeGreaterThan(600);
+  expect(fiesta.d - line).toBeLessThan(810);
   // beside a straight: no part of its frame leaves the road
   for (let a = -150; a <= GROUNDS.to; a += 10) {
     const p = routeAt(route, fiesta.d + a);
