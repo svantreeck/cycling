@@ -1,6 +1,7 @@
 /** The balloons of the festival, and who's in their baskets. */
 import * as THREE from 'three/webgpu';
 import { Kit } from '../kit';
+import { asLight } from '../lights';
 import { moves } from '../scenery';
 import type { StageBase, Stage } from '../stage';
 import { Weebles, TALL_M } from '../weeble';
@@ -14,7 +15,9 @@ import { ALOFT, FILLING, LAUNCH, STANDING, TETHERED, type Fiesta } from './land'
 /** nothing moves with the rider further off than this (m) */
 const MOVES_M = 1500;
 /** how much the light shines through their cloth, and how much more while the burner's lit: by day, and after dark */
-const GLOW = { day: [0.16, 0.12], dusk: [0.14, 0.44] };
+const GLOW = { day: [0.16, 0.06], dusk: [0.14, 0.22] };
+/** and how bright the flame is itself (lights.ts) */
+const FLAME = 1.35;
 /** the light of a flame, through the cloth */
 const WARM = '#ffd3a0';
 /** the wind tips them over by so much, and by so much more in a gust (rad); those on their way hardly feel it */
@@ -103,7 +106,7 @@ export class Fleet {
       return mesh;
     };
     this.baskets = many(k, stage.closed, n, 420);
-    this.fires = many(fire, stage.glow, n, 420, false);
+    this.fires = many(fire, asLight(new THREE.MeshBasicMaterial({ vertexColors: true }), FLAME), n, 420, false);
     this.fires.receiveShadow = false;
     this.held = many(rope, stage.closed, TETHERED.length * HELD, 60, false);
     this.stakes = TETHERED.flatMap(({ a, l }) =>
