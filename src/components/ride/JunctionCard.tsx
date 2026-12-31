@@ -1,5 +1,5 @@
 import type { Route } from '../../game/routes';
-import { legAt, turnToChoose, waysAt, type TripRoute, type Way } from '../../game/world/trip';
+import { turnToChoose, waysAt, type TripRoute, type Way } from '../../game/world/trip';
 import { useGame } from '../../store/gameStore';
 import { convertDistance, convertHeight, distanceLabel, fmtClimb, type SpeedUnit } from '../../units';
 import { ClickHint, useClickSides } from '../ClickHint';
@@ -22,8 +22,7 @@ export function JunctionCard({ route, compact }: { route: Route; compact: boolea
   const notice = useNotice();
   const turn = turnToChoose(route, d, kph / 3.6);
   if (!turn) return null;
-  // what the rider goes round on the way there
-  const { stay, off } = waysAt(turn, legAt(route as TripRoute, turn.at - 1).round);
+  const { stay, off } = waysAt(route as TripRoute, turn);
   // the road that carries on is one way, and the one that leaves it the other
   const [on, turning] = turn.usually ? [off, stay] : [stay, off];
   const way = (w: Way, side: number, goes: boolean) => (
@@ -45,7 +44,7 @@ export function JunctionCard({ route, compact }: { route: Route; compact: boolea
       <button className={`rv-turn ${turn.takes ? 'on' : ''}`} aria-pressed={turn.takes} onClick={takeTurn}>
         <Arrow side={turn.exit.side} />
         <span>
-          <strong>{turning.name}</strong> in {near(turn.at - d, unit)}
+          <strong>{turning.name}</strong> in {near(turn.parts - d, unit)}
         </span>
         <span className="rv-turn-do">
           <ClickHint action="select" sides={sides} /> {turn.takes ? 'Turning · tap to stay' : 'Tap to turn'}
@@ -56,7 +55,7 @@ export function JunctionCard({ route, compact }: { route: Route; compact: boolea
   const carryOn = way(on, 0, !turn.takes);
   return (
     <div className="rv-junction" role="group" aria-label="Junction ahead">
-      <div className="rv-junction-in">Junction in {near(turn.at - d, unit)}</div>
+      <div className="rv-junction-in">Junction in {near(turn.parts - d, unit)}</div>
       <div className="rv-ways">{turn.exit.side > 0 ? [<span key="on">{carryOn}</span>, <span key="off">{turnOff}</span>] : [<span key="off">{turnOff}</span>, <span key="on">{carryOn}</span>]}</div>
     </div>
   );

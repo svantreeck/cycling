@@ -45,6 +45,7 @@ import { RoadPaint } from './roadPaint';
 import { ROAD_UP_M } from './roadSurface';
 import { ShadowTurns, Sun, SunShadow, tellSharp } from './sunShadow';
 import { slim } from './slim';
+import { Swerve } from './swerve';
 import { Smoke } from './smoke';
 import { ChangingSky, Sky, skyDir } from './sky';
 import type { Handover } from './handover';
@@ -168,6 +169,8 @@ export class World {
   private camLook = new THREE.Vector3();
   private camInit = false;
   private lastRider = new THREE.Vector3();
+  /** over to a road chosen at the last moment: you and the pacer, and how far along the last frame had each */
+  private swerves = { rider: { by: new Swerve(), d: 0 }, pacer: { by: new Swerve(), d: 0 } };
   /** the way that's up for the rider, who may be leaning over */
   private up = new THREE.Vector3();
   private marker!: THREE.Mesh;
@@ -608,8 +611,9 @@ export class World {
     this.clock.value = this.time;
     this.later?.update();
     const p = routeAt(this.route, s.d);
-    this.rider.group.position.set(p.x, p.y + ROAD_UP_M, p.z);
-    this.face(this.rider, s.d, s.v);
+    const { d: at, l, veer } = this.swerved('rider', s.d);
+    this.rider.group.position.copy(this.side(at, l, ROAD_UP_M));
+    this.face(this.rider, s.d, s.v, veer);
     this.rider.update(dt, s.cadence, s.v);
 
     this.paint.update(dt, { ...s, camera: this.opts.camera }, !!this.effects?.on);
@@ -752,13 +756,23 @@ export class World {
 
   /** The road ahead has changed: you've chosen another way at a junction, or it's been laid out further. */
   setRoute(route: Route) {
+    for (const { by, d } of Object.values(this.swerves)) by.change(this.route, route, d);
     this.route = route;
     if (this.paint) this.paint.route = route;
   }
 
-  /** Turn someone riding at distance d the way the road goes, leaning into its bends as they do at that speed (m/s). */
-  private face(rider: Pick<RiderModel, 'face'>, d: number, v: number) {
-    rider.face(facingAt(this.route, d), leanAt(this.route, d, v));
+  /**
+   * Turn someone riding at distance d the way the road goes, leaning into its bends as they do at that speed (m/s), and
+   * `veer` meters to the right with each one ridden.
+   */
+  private face(rider: Pick<RiderModel, 'face'>, d: number, v: number, veer = 0) {
+    const { x, y, z } = facingAt(this.route, d);
+    rider.face({ x: x - z * veer, y, z: z + x * veer }, leanAt(this.route, d, v));
+  }
+
+  private swerved(who: 'rider' | 'pacer', d: number) {
+    this.swerves[who].d = d;
+    return this.swerves[who].by.at(d);
   }
 
   private ghostUpdate(dt: number, s: FrameState) {
@@ -778,9 +792,10 @@ export class World {
 
   /** Put the pacer where they are now. Returns how much they're there, 0…1. */
   private pacerUpdate(dt: number, { d, pacer: p }: FrameState) {
-    const at = this.side(p?.d ?? d, p?.l ?? 0, ROAD_UP_M);
+    const { d: on, l, veer } = this.swerved('pacer', p?.d ?? d);
+    const at = this.side(on, (p?.l ?? 0) + l, ROAD_UP_M);
     this.pacer.group.position.copy(at);
-    this.face(this.pacer, p?.d ?? d, p?.v ?? 0);
+    this.face(this.pacer, p?.d ?? d, p?.v ?? 0, veer);
     if (p) this.pacer.update(dt, ghostCadence(p.v), p.v);
     const there = p ? p.there * this.clearOf(at) : 0;
     this.pacer.setThere(there);

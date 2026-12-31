@@ -232,9 +232,14 @@ describe('a trip', () => {
     const r = tripRoute(trip('town'));
     const top = r.turns.find((t) => t.exit.to === 'lakeToMountain')!;
     expect(nextTurn(r, top.at - 10)).toBe(top);
-    const { stay, off } = waysAt(top, 'lake');
-    expect(stay.name).toBe('Silvermere');
-    expect(off.name).toBe('Emberpeak');
+    const { stay, off } = waysAt(r, top);
+    expect(stay).toMatchObject({ name: 'Silvermere', side: 0 });
+    expect(off).toMatchObject({ name: 'Emberpeak', side: -1 });
     expect(off.climbM).toBeGreaterThan(stay.climbM);
+    // going round by the hills you turn off to stay on your way, and go straight on to leave it
+    const hills = tripRoute(trip('hills'));
+    const town = hills.turns.find((t) => t.usually)!;
+    expect(town.takes).toBe(true);
+    expect(waysAt(hills, town)).toMatchObject({ stay: { name: 'Hollowbrook', side: -1 }, off: { name: 'Silvermere', side: 0 } });
   });
 });

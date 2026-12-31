@@ -5,9 +5,9 @@ import type { RunSnapshot } from '../game/challengeEngine';
 import { challengeById } from '../game/challenges';
 import { suggestToday } from '../game/coach';
 import { clampGear, DEFAULT_GEAR } from '../game/gears';
-import { routeOf, STARTS, turnToChoose } from '../game/world/trip';
+import { STARTS } from '../game/world/trip';
 import { leadingFreeRide, todayWorkoutId } from '../game/todayBonus';
-import { endsRideOnA, type Steer } from './rideSlice';
+import { endsRideOnA, turnNow, type Steer } from './rideSlice';
 import type { GetState, SetState } from './slice';
 import type { TrainerLink } from './trainerLink';
 
@@ -115,12 +115,6 @@ export function createControlSlice(set: SetState, get: GetState, { link, steer, 
     toast(on ? 'Paused' : 'Resumed');
   };
 
-  /** a junction is near enough to choose at */
-  const turnAhead = () => {
-    const { ride, virtualKph } = get();
-    return !!ride && !!turnToChoose(routeOf(ride), ride.routeD, (virtualKph ?? 0) / 3.6);
-  };
-
   /** A, in order: close a card, press the Devices window's button, take the other way at a junction, undo a skip, open the workout map, start today's workout. */
   const select = () => {
     const { run, conn, profile, celebrations, devicesOpen, outcome, todayPick, ride, lastRide } = get();
@@ -134,7 +128,9 @@ export function createControlSlice(set: SetState, get: GetState, { link, steer, 
       if (ride && endsRideOnA(outcome)) get().endRide();
       return;
     }
-    if (turnAhead()) return get().takeTurn();
+    // a press that comes a moment too late for the turn does nothing else instead
+    const near = turnNow(get());
+    if (near) return near.open ? get().takeTurn() : undefined;
     if (run?.canUndo) return undo();
     if (run?.adjustable) return get().openWorkoutMap(Math.min(run.challenge.steps.length - 1, run.snapshot().stepIndex + 1));
     if (run || conn !== 'connected') return;
@@ -152,7 +148,7 @@ export function createControlSlice(set: SetState, get: GetState, { link, steer, 
   /** A held down pauses a workout, or carries on with it. With no workout to pause, it's a slow press. */
   const hold = () => {
     const { run, celebrations, devicesOpen, outcome } = get();
-    if (run && !celebrations.length && !devicesOpen && !outcome && !turnAhead()) return pause(!run.snapshot().manualPause);
+    if (run && !celebrations.length && !devicesOpen && !outcome && !turnNow(get())?.open) return pause(!run.snapshot().manualPause);
     select();
   };
 

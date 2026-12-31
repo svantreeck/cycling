@@ -16,6 +16,7 @@ import { saveCrash, startAgainWith } from '../crashes';
 import { isIOS } from '../device';
 import { type GraphicsQuality, type Settings } from '../settings';
 import { useGame } from '../store/gameStore';
+import { PREDICT_MAX_S } from '../store/rideSlice';
 import { Beat } from './beat';
 import { Astray } from './book';
 import { frameLog, GpuClock } from './frameRate';
@@ -32,8 +33,6 @@ let lastDrawn = 0;
 let lastTrip: Trip | undefined;
 /** with no ride on, the world is seen from where the next one starts */
 const FROM = Object.fromEntries(START_IDS.map((start) => [start, { start, switched: [] }])) as unknown as Record<StartId, Trip>;
-/** predict at most this far past the last sample (s), in case they stop coming */
-const PREDICT_MAX_S = 1.5;
 /** the scene is shown once everything in view is ready to be drawn, or after this long (ms) */
 const READY_MS = 15_000;
 /** Auto graphics: wait this long before judging the frames, while things settle */

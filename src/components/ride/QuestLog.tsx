@@ -99,7 +99,7 @@ export function QuestLog({ route }: { route: Route }) {
         <span className="rv-region-name">{route.name}</span>
         <span className="rv-region-pos">
           {lap > 1 ? `Lap ${lap} · ` : ''}
-          {turn ? `Junction in ${dist(turn.at - d, unit)}` : `${dist(at, unit, false)} of ${dist(route.lengthM, unit)}`}
+          {turn ? `Junction in ${dist(turn.parts - d, unit)}` : `${dist(at, unit, false)} of ${dist(route.lengthM, unit)}`}
         </span>
       </button>
       {open && (
