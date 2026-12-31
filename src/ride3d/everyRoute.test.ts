@@ -156,6 +156,25 @@ function picturesOn(device: GPUDevice) {
   return there;
 }
 
+/** Whatever is drawn anywhere but where it is: that's only worked out for what shows, before the first picture of a frame (whereabouts.ts). */
+function misplaced(world: World) {
+  const { renderer, scene } = world as unknown as { renderer: THREE.WebGPURenderer; scene: THREE.Scene };
+  const { render } = renderer;
+  const found = new Set<string>();
+  const look = (o: THREE.Object3D, around: THREE.Matrix4) => {
+    if (!o.visible) return;
+    const own = o.matrixAutoUpdate ? new THREE.Matrix4().compose(o.position, o.quaternion, o.scale) : o.matrix;
+    const at = o.matrixWorldAutoUpdate ? around.clone().multiply(own) : o.matrixWorld;
+    if (at.elements.some((n, i) => Math.abs(n - o.matrixWorld.elements[i]) > 1e-3)) found.add(`${o.type} ${o.name} in a ${o.parent?.type} at ${o.getWorldPosition(new THREE.Vector3()).toArray().map(Math.round)}`);
+    for (const c of o.children) look(c, at);
+  };
+  renderer.render = function (o, camera) {
+    if (o === scene) look(scene, new THREE.Matrix4());
+    return render.call(this, o, camera);
+  };
+  return found;
+}
+
 it.each<RouteId>([...ROUTE_IDS, 'world'])('draws %s, with nothing recorded that moves', async (id) => {
   // three.js only says so when a shader goes wrong
   const said = [vi.spyOn(console, 'error'), vi.spyOn(console, 'warn')].map((s) => s.mockImplementation(() => {}));
@@ -178,6 +197,7 @@ it.each<RouteId>([...ROUTE_IDS, 'world'])('draws %s, with nothing recorded that 
       expect(mostLamps(world)).toBeLessThan(MOST_LAMPS);
     }
     world.resize(800, 500);
+    const lost = misplaced(world);
     const steps = listOf(WORKOUTS[0].steps.map((s) => ({ ...s, durationSec: 12 })));
     const ride = (i: number) => {
       const d = (i / FRAMES) * world.route.lengthM;
@@ -194,6 +214,7 @@ it.each<RouteId>([...ROUTE_IDS, 'world'])('draws %s, with nothing recorded that 
       expect(world.ready).toBe(true);
     }
     expect(astray().map((o) => [o.name, o.position, o.visible])).toEqual([]);
+    expect([...lost]).toEqual([]);
     for (const q of ['medium', 'low'] as const) {
       world.setDetail(detailFor(q));
       ride(0);

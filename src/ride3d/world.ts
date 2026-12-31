@@ -66,6 +66,7 @@ import { WarmUp } from './warmUp';
 import { Wind } from './wind';
 import { NO_WAY, type Way } from './way';
 import { WayPaint } from './wayPaint';
+import { placeShown } from './whereabouts';
 
 /**
  * Nothing closer to the camera than this is drawn. The smaller it is, the worse far-off heights can be told apart: at 0.1
@@ -248,7 +249,7 @@ export class World {
     public opts: WorldOpts,
   ) {
     const low = opts.quality === 'low';
-    // it's drawn a few times a frame, and once is enough to work out where everything in it is
+    // it's drawn a few times a frame, and once is enough to work out where everything in it is (whereabouts.ts)
     this.scene.matrixWorldAutoUpdate = false;
     const t = (this.look = LOOK[this.home][opts.theme]);
     const effects = opts.quality === 'ultra' ? t.effects : undefined;
@@ -716,7 +717,7 @@ export class World {
       } else if (this.paints++ % PAINT_EVERY === 0) this.scenery.paintAhead(this.renderer, PAINT_AHEAD_M, Infinity);
     }
     // everything is in its place now
-    this.scene.updateMatrixWorld();
+    placeShown(this.scene);
     this.sky.shadow?.draw(this.renderer, this.camera, this.time);
     this.camera.updateMatrixWorld();
     this.scenery.glance = seen;
