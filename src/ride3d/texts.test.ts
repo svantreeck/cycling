@@ -1,6 +1,8 @@
 import { mat2 } from 'three/tsl';
 import * as THREE from 'three/webgpu';
 import { lively, small, tagSmall } from './effects';
+import { pretend } from './pretend';
+import { makeRenderer, start } from './renderer';
 import { eitherSide, extend, sliding } from './shaders';
 import { Sun } from './sunShadow';
 import { handedOver, renumbered, rounded } from './texts';
@@ -55,4 +57,19 @@ it('writes matrices as lists of their columns', async () => {
   turned.colorNode = vec3(mat2(1, 2, 3, 4).mul(uv()), 0);
   const { fragment: small } = await written(turned);
   expect([small.includes('mat2x2<f32>( 1.0'), /mat2_/.test(small)]).toEqual([true, false]);
+});
+
+it('has a shader know nothing of what it was made with, which is a lot', async () => {
+  const own = await pretend(async (canvas) => {
+    const renderer = makeRenderer({ canvas });
+    await start(renderer);
+    type Builder = { uniformGroups: Record<string, { uniforms: object[] }> };
+    const made = vi.spyOn(renderer.backend as unknown as { createNodeBuilder(): Builder }, 'createNodeBuilder');
+    for (const mat of [new THREE.MeshLambertMaterial(), new THREE.MeshBasicMaterial()]) await renderer.debug.getShaderAsync(new THREE.Scene(), new THREE.PerspectiveCamera(), new THREE.Mesh(new THREE.BoxGeometry(), mat));
+    const lists = made.mock.results.flatMap((r) => Object.values((r.value as Builder).uniformGroups).map((g) => g.uniforms));
+    return lists.flatMap((l) => Object.values(l)).filter((x) => typeof x === 'function');
+  });
+  // the lists of what it's told are kept with the shader, and with them all that their own functions know of
+  expect(own.length).toBeGreaterThan(2);
+  expect(new Set(own).size).toBe(1);
 });

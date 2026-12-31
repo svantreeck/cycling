@@ -97,6 +97,11 @@ product.generate = function (b, output) {
   return b.format(`${x}_${y}( ${this.aNode.build(b, x)}, ${this.bNode!.build(b, y)} )`, this.getNodeType(b, output), output);
 };
 
+/** For lists that three.js would put in an order of its own. It's kept with the shader, so it mustn't know of what that was made with, which is a lot. */
+function asItIs<T>(this: T[]) {
+  return this;
+}
+
 /** Have this renderer write its shaders like that. */
 export function sameTexts(renderer: THREE.WebGPURenderer) {
   const backend = renderer.backend as unknown as { createNodeBuilder(o: object, r: object): Builder };
@@ -116,8 +121,7 @@ export function sameTexts(renderer: THREE.WebGPURenderer) {
         const last = (u: Told) => (asked.has(u.name) ? 0 : 1);
         if (groupNode.shared) uniforms.forEach(rankOf);
         uniforms.sort((x, y) => last(x) - last(y) || (groupNode.shared ? rankOf(x) - rankOf(y) : 0));
-        // three.js puts those that many share in order by itself
-        uniforms.sort = () => uniforms;
+        uniforms.sort = asItIs;
       }
       this.getUniforms = (stage) => {
         if (stage !== 'fragment') return getUniforms.call(this, stage);
