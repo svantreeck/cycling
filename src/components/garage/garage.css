@@ -1,0 +1,230 @@
+/*
+ * The garage (Garage.tsx), in points of the design (`--u`, look.css). Its looks and its levels fit the screen whatever its
+ * shape: there's always the rider, and what's to be picked beside or under them scrolls by itself.
+ */
+.garage-page { position: relative; }
+.garage-page > .page-tabs { position: relative; z-index: 2; }
+.garage-page:is([data-tab='looks'], [data-tab='levels']) { height: 100dvh; min-height: 0; overflow: hidden; }
+
+/* the rider in 3D, in the middle of whatever box they're given, which they may reach out of */
+.rider { position: absolute; inset: 0; display: grid; grid-template-rows: 100%; place-items: center; }
+.rider .avatar { max-width: none; margin: 0 -100vw; }
+/* a trail is longer than their picture is wide: it fades out where that ends */
+.rider[data-trail] .avatar { --mask: linear-gradient(90deg, transparent, #000 14% 86%, transparent); -webkit-mask: var(--mask); mask: var(--mask); }
+
+/* ---- looks: the workshop, as large as is left of the screen above the tray, and the rider in it */
+.garage-page[data-tab='looks'] { --tray-h: calc(248 * var(--u) + var(--bottom)); --k: 1; }
+.stage { position: absolute; inset: 0 0 var(--tray-h); overflow: hidden; background: #31263e; }
+/* the floor in front of the mat is below the edge */
+.stage-room { --floor: calc(80 * var(--k) * var(--u)); position: absolute; left: 50%; bottom: calc(-1 * var(--floor)); height: max(100dvh - var(--tray-h) + var(--floor), var(--tall) * var(--k) * var(--u), 100vw * var(--tall) / var(--wide)); aspect-ratio: var(--wide) / var(--tall); transform: translateX(-50%); }
+.stage-room img { display: block; width: 100%; height: 100%; }
+.stage-place { position: absolute; left: 0; right: 0; }
+.stage-remark { position: absolute; left: 0; bottom: 0; width: min-content; min-width: calc(286 * var(--u) + var(--left)); margin: 0; padding: calc(10 * var(--u)) calc(26 * var(--u)) calc(10 * var(--u)) var(--left); font-size: max(13px, calc(19 * var(--u))); line-height: 1.3; }
+
+.trying { position: absolute; right: 0; top: var(--under-bar); width: calc(330 * var(--u) + var(--right)); padding: calc(14 * var(--u)) var(--right) calc(12 * var(--u)) calc(26 * var(--u)); font-size: max(13px, calc(20 * var(--u))); line-height: 1.27; font-weight: 700; }
+.trying p { margin: 0; text-wrap: pretty; }
+.trying h2 { font-size: calc(38 * var(--u)); line-height: calc(44 * var(--u)); font-weight: 800; letter-spacing: -0.04em; }
+.trying ul { margin: calc(4 * var(--u)) 0 0; padding: 0; list-style: none; }
+.trying li { display: flex; align-items: baseline; justify-content: space-between; gap: calc(12 * var(--u)); }
+.trying li b { font-size: calc(23 * var(--u)); line-height: calc(31 * var(--u)); font-weight: 800; letter-spacing: -0.02em; }
+.trying li > span:last-child { flex: none; }
+.trying button { display: flex; align-items: center; gap: calc(12 * var(--u)); min-height: max(calc(48 * var(--u)), var(--tap)); font-size: max(15px, calc(22 * var(--u))); font-weight: 800; }
+/* a tap anywhere on it will do */
+.trying button::after { content: ''; position: absolute; inset: 0; }
+.trying .disc { --d: calc(40 * var(--u)); }
+.trying .disc.bare { --d: calc(32 * var(--u)); }
+
+/* ---- what there is to change */
+.tray { position: absolute; inset: auto 0 0; z-index: 1; display: grid; grid-template: 'groups parts' calc(56 * var(--u)) 'row row' 1fr / auto minmax(0, 1fr); height: var(--tray-h); }
+.tray-groups { grid-area: groups; box-shadow: inset 0 calc(-2 * var(--u)) var(--rule); }
+.tray-groups > button { padding: 0 calc(17 * var(--u)); font-size: calc(25 * var(--u)); }
+.tray-groups > button:first-child { padding-left: var(--left); }
+.tray-parts { grid-area: parts; display: flex; justify-content: flex-end; padding-right: calc(var(--right) - 12 * var(--u)); box-shadow: inset 0 calc(-2 * var(--u)) var(--rule); }
+.tray-parts > button { padding: 0 calc(12 * var(--u)); color: var(--soft); font-size: calc(21 * var(--u)); font-weight: 700; white-space: nowrap; }
+.tray-parts > [aria-checked='true'] { box-shadow: inset 0 calc(-6 * var(--u)) var(--white); color: var(--white); }
+.tray-row { grid-area: row; position: relative; display: flex; align-items: center; min-height: 0; padding: 0 var(--right) var(--bottom) 0; overflow: auto hidden; scrollbar-width: none; }
+
+/* solid colors stay in view beside the cards */
+.colors { position: sticky; left: 0; z-index: 1; flex: none; display: grid; grid-template-columns: repeat(5, calc(52 * var(--u))); gap: calc(8 * var(--u)); align-content: center; align-self: stretch; padding: 0 calc(24 * var(--u)) 0 var(--left); background: var(--block); }
+.colors[data-big] { grid-template-columns: repeat(8, calc(112 * var(--u))); }
+.color { aspect-ratio: 1; box-shadow: inset 0 0 0 calc(2 * var(--u)) var(--road); }
+.color[aria-pressed='true'] { box-shadow: inset 0 0 0 calc(5 * var(--u)) var(--block), 0 0 0 calc(4 * var(--u)) var(--white); }
+
+.picks { display: flex; gap: calc(10 * var(--u)); }
+.picks:first-child { padding-left: var(--left); }
+.pick { position: relative; flex: none; display: flex; flex-direction: column; justify-content: space-between; width: calc(152 * var(--u)); height: calc(156 * var(--u)); padding: calc(6 * var(--u)) calc(4 * var(--u)) calc(7 * var(--u)); background: var(--tray); font-size: max(12px, calc(18 * var(--u))); line-height: calc(24 * var(--u)); font-weight: 700; }
+.pick[aria-pressed='true'] { background: var(--white); color: var(--block); }
+.pick[aria-pressed='true'][data-locked] { background: var(--road); color: var(--white); }
+.pick .fit { width: 100%; padding: 0 calc(4 * var(--u)) 0 calc(7 * var(--u)); }
+.pick .part-picture { width: calc(144 * var(--u)); height: calc(100 * var(--u)); }
+.pick[data-locked]:not([aria-pressed='true']) .part-picture.drawn { opacity: 0.45; }
+.pick-lock { position: absolute; right: 0; top: 0; min-height: calc(30 * var(--u)); padding: calc(3 * var(--u)) calc(9 * var(--u)); font-size: max(11px, calc(17 * var(--u))); font-weight: 800; }
+.pick-lock .icon { display: block; width: calc(20 * var(--u)); height: calc(24 * var(--u)); }
+.to-earn { flex: none; display: flex; flex-direction: column; justify-content: center; gap: calc(6 * var(--u)); width: calc(132 * var(--u)); height: calc(156 * var(--u)); padding: 0 calc(8 * var(--u)) 0 calc(12 * var(--u)); font-size: max(12px, calc(18 * var(--u))); line-height: 1.25; font-weight: 700; }
+.to-earn .link { min-height: 0; }
+
+.wardrobe { flex: 1; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: calc(10 * var(--u)); margin: 0; padding: 0 0 0 var(--left); list-style: none; font-size: max(13px, calc(18 * var(--u))); line-height: 1.25; }
+.outfit { display: grid; grid-template: 'picture name' calc(80 * var(--u)) 'do do' 1fr / calc(110 * var(--u)) minmax(0, 1fr); column-gap: calc(10 * var(--u)); height: calc(156 * var(--u)); padding: calc(6 * var(--u)) calc(10 * var(--u)) calc(10 * var(--u)); }
+.outfit:not(.white) { background: var(--tray); }
+.outfit .avatar { grid-area: picture; width: 100% !important; }
+.outfit :is(h2, input) { grid-area: name; align-self: center; width: 100%; margin: 0; padding: calc(8 * var(--u)) 0; border: 0; background: none; color: inherit; font-size: max(15px, calc(22 * var(--u))); line-height: calc(26 * var(--u)); font-weight: 800; letter-spacing: -0.02em; text-overflow: ellipsis; }
+.outfit[data-empty] h2 { grid-area: 1 / 1 / 2 / -1; padding-left: calc(6 * var(--u)); }
+.outfit > p { grid-area: do; align-self: center; margin: 0; padding: 0 calc(6 * var(--u)); text-wrap: pretty; }
+.outfit-do { grid-area: do; align-self: end; display: flex; gap: calc(8 * var(--u)); }
+.outfit-do .press { --bg: var(--track); flex: 1; min-height: max(calc(54 * var(--u)), var(--tap)); padding: 0 calc(8 * var(--u)); }
+.outfit-do .press.yellow { --bg: var(--yellow); }
+.outfit .sure { grid-area: 1 / 1 / -1 / -1; align-content: space-between; gap: calc(6 * var(--u)) calc(8 * var(--u)); }
+.outfit .sure p { flex-basis: 100%; font-weight: 700; }
+.outfit .sure .press { --bg: var(--track); flex: 1; padding: 0 calc(8 * var(--u)); }
+
+/* ---- levels and speed: what a level brings at the left, the rider in it, and below all of them on one line */
+.garage-page[data-tab='levels'] { --way-h: calc(248 * var(--u) + var(--bottom)); }
+.lv-rider { position: absolute; left: calc(50% + 102 * var(--u)); top: calc(var(--under-bar) + 68 * var(--u)); width: calc(500 * var(--u)); height: calc(420 * var(--u)); transform: translateX(-50%); }
+.lv-rider::before { content: ''; position: absolute; inset: calc(-50 * var(--u)); background: radial-gradient(closest-side, #3a3f4b, transparent); }
+/* on the dark the edge of their glow would show too */
+.lv-rider .rider[data-glow] .avatar { --mask: linear-gradient(90deg, transparent, #000 14% 86%, transparent), linear-gradient(transparent, #000 9%); -webkit-mask: var(--mask); -webkit-mask-composite: source-in; mask: var(--mask); mask-composite: intersect; }
+.lv-about { position: absolute; left: calc(var(--left) + 18 * var(--u)); top: calc(var(--under-bar) + var(--tabs) + 28 * var(--u)); width: calc(380 * var(--u)); font-size: max(14px, calc(21 * var(--u))); line-height: 1.333; text-wrap: pretty; }
+.lv-about > * { display: block; margin: 0; }
+.lv-when { font-size: calc(26 * var(--u)); line-height: calc(32 * var(--u)); font-weight: 800; }
+.lv-nr { margin: calc(4 * var(--u)) 0 calc(20 * var(--u)); font-size: calc(170 * var(--u)); line-height: calc(140 * var(--u)); font-weight: 800; letter-spacing: -0.053em; }
+.lv-about h1 { margin-bottom: calc(12 * var(--u)); font-size: calc(60 * var(--u)); line-height: 1; font-weight: 800; letter-spacing: -0.04em; }
+.lv-about h1[data-long] { font-size: calc(42 * var(--u)); }
+.lv-about h1[data-long='very'] { font-size: calc(36 * var(--u)); }
+.lv-speed { position: absolute; left: 0; bottom: var(--way-h); display: grid; grid-template-columns: auto auto; align-content: center; column-gap: calc(16 * var(--u)); height: calc(72 * var(--u)); margin: 0; padding: 0 calc(26 * var(--u)) 0 calc(var(--left) + 18 * var(--u)); font-size: max(13px, calc(19 * var(--u))); line-height: 1.21; font-weight: 700; white-space: nowrap; }
+.lv-speed b { grid-row: 1 / 3; align-self: center; font-size: calc(46 * var(--u)); line-height: 1; font-weight: 800; letter-spacing: -0.04em; }
+.lv-column { position: absolute; right: 0; top: calc(var(--under-bar) + 120 * var(--u)); padding-right: env(safe-area-inset-right); background: var(--block); }
+
+.lv-way { position: absolute; inset: auto 0 0; height: var(--way-h); padding-top: calc(18 * var(--u)); }
+.lv-way header { display: flex; align-items: baseline; justify-content: space-between; gap: calc(20 * var(--u)); padding: 0 var(--right) 0 var(--left); white-space: nowrap; }
+.lv-way h2 { margin: 0; font-size: calc(28 * var(--u)); line-height: calc(34 * var(--u)); font-weight: 800; letter-spacing: -0.03em; }
+.lv-way header p { margin: 0; font-size: max(13px, calc(20 * var(--u))); font-weight: 700; }
+.lv-stops { --each: calc(150 * var(--u)); position: relative; display: flex; margin: 0; padding: calc(14 * var(--u)) calc(50% - var(--each) / 2) 0; list-style: none; overflow: auto hidden; scrollbar-width: none; }
+/* the line, and on it how far you are: from the middle of the first to the middle of the last */
+.lv-stops::before, .lv-stops::after { content: ''; position: absolute; left: calc(50% + var(--from, 0) * var(--each)); top: calc(48 * var(--u)); width: calc(var(--to) * var(--each)); height: calc(8 * var(--u)); background: var(--line); }
+.lv-stops::before { --to: calc(var(--stops) - 1); --line: var(--track); }
+.lv-stops::after { --to: var(--along); --line: var(--yellow); }
+.lv-stops li { flex: none; width: var(--each); }
+.lv-stops button { position: relative; z-index: 1; display: flex; flex-direction: column; justify-content: flex-start; width: 100%; height: calc(168 * var(--u)); padding-top: calc(10 * var(--u)); text-align: center; }
+.lv-stops b { display: grid; place-items: center; width: calc(56 * var(--u)); height: calc(56 * var(--u)); margin: 0 auto calc(14 * var(--u)); border: calc(4 * var(--u)) solid var(--ring, var(--road)); border-radius: 50%; background: var(--fill, var(--block)); box-shadow: 0 0 0 calc(6 * var(--u)) var(--block); color: var(--ink); font-size: calc(24 * var(--u)); font-weight: 800; }
+.lv-stops [data-is] b { --ring: var(--fill); --ink: var(--block); }
+.lv-stops [data-is='had'] b { --fill: var(--yellow); }
+.lv-stops [data-is='picked'] b { --fill: var(--white); }
+.lv-stops button > span { display: block; padding: 0 calc(6 * var(--u)); font-size: max(12px, calc(19 * var(--u))); line-height: 1.21; font-weight: 800; }
+
+/* ---- achievements */
+.earn-about { position: absolute; right: var(--right); top: var(--under-bar); display: flex; align-items: center; height: var(--tabs); margin: 0; font-size: max(13px, calc(19 * var(--u))); }
+.earns { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: calc(232 * var(--u)); gap: calc(4 * var(--u)); margin: calc(16 * var(--u)) 0 0; padding: 0 0 var(--bottom); list-style: none; }
+.earns > li { position: relative; display: flex; flex-direction: column; padding: calc(18 * var(--u)) calc(26 * var(--u)) calc(14 * var(--u)); font-size: max(13px, calc(18 * var(--u))); line-height: 1.278; }
+.earns > li:nth-child(3n + 1) { padding-left: var(--left); }
+.earns h2 { margin: 0; font-size: calc(27 * var(--u)); line-height: calc(33 * var(--u)); font-weight: 800; letter-spacing: -0.03em; }
+.earns p { margin: 0; }
+.earns h2, .earn-how { max-width: calc(100% - 104 * var(--u)); }
+.earn-how { text-wrap: pretty; }
+.earns .part-picture { position: absolute; right: calc(8 * var(--u)); top: calc(8 * var(--u)); width: calc(116 * var(--u)); height: calc(81 * var(--u)); }
+.earns .earn-far { display: flex; align-items: baseline; gap: calc(8 * var(--u)); margin-top: auto; font-size: calc(21 * var(--u)); font-weight: 800; }
+.earn-far b { font-size: calc(48 * var(--u)); line-height: 1; letter-spacing: -0.04em; }
+.earns .gauge { margin: calc(8 * var(--u)) 0; }
+.earns .white .gauge { --fill: var(--block); }
+.earns .earn-prize { font-weight: 700; }
+
+/* ---- held upright, or a phone held sideways: what's to be picked wraps, and scrolls up and down */
+@media (orientation: portrait), (max-height: 500px) {
+  /* a strip along the bottom of the workshop: elsewhere it would be before the rider's face */
+  .trying { inset: auto 0 0; display: flex; align-items: center; gap: calc(16 * var(--u)); width: auto; padding: calc(6 * var(--u)) var(--right) calc(8 * var(--u) + var(--under, 0px)) var(--left); }
+  .trying > div { flex: 1; min-width: 0; }
+  .trying h2 { font-size: max(18px, calc(28 * var(--u))); line-height: 1.12; }
+  .trying ul { display: flex; flex-wrap: wrap; gap: 0 calc(24 * var(--u)); margin: 0; }
+  .trying li { flex: 0 1 auto; min-width: 0; gap: calc(8 * var(--u)); }
+  .trying li b { font-size: max(15px, calc(22 * var(--u))); line-height: 1.3; }
+  .trying button { flex: none; }
+
+  .tray { grid-template: 'groups' auto 'parts' auto 'row' minmax(0, 1fr) / minmax(0, 1fr); }
+  .tray-groups, .tray-parts { height: max(calc(56 * var(--u)), var(--tap)); }
+  .tray-groups > button { flex: 1; padding: 0; text-align: center; }
+  .tray-parts { justify-content: space-between; padding: 0 calc(var(--right) - 12 * var(--u)) 0 calc(var(--left) - 12 * var(--u)); font-stretch: 88%; }
+  .tray-parts:empty { display: none; }
+  /* the few that there are of some stay together */
+  .tray-parts:not(:has(:nth-child(5))) { justify-content: flex-start; gap: calc(20 * var(--u)); }
+  .tray-row { display: block; padding: calc(14 * var(--u)) var(--right) calc(14 * var(--u) + var(--bottom)) var(--left); overflow: hidden auto; }
+  .colors { position: static; grid-template-columns: repeat(7, minmax(0, 1fr)); padding: 0 0 calc(16 * var(--u)); }
+  .colors[data-big] { grid-template-columns: repeat(var(--many), minmax(0, 1fr)); gap: calc(12 * var(--u)); }
+  .picks, .picks:first-child { display: grid; grid-template-columns: repeat(auto-fill, minmax(calc(142 * var(--u)), 1fr)); padding: 0; }
+  .pick { width: auto; height: auto; gap: calc(4 * var(--u)); }
+  .pick .part-picture { width: 100%; height: auto; aspect-ratio: 144 / 100; }
+  .pick .fit { padding: 0 calc(3 * var(--u)) 0 calc(5 * var(--u)); }
+  .to-earn { width: auto; height: auto; }
+  .wardrobe { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 0; }
+  .outfit { grid-template-rows: calc(86 * var(--u)) 1fr; height: calc(168 * var(--u)); }
+}
+
+/* held upright: the workshop on top, down to the floor before the mat, where the strip goes */
+@media (orientation: portrait) {
+  .garage-page[data-tab='looks'] { --tray-h: calc(100dvh - var(--under-bar) - 598 * var(--u)); --k: 0.92; }
+  .stage-room { --floor: 0px; }
+  .colors { position: sticky; top: calc(-14 * var(--u)); grid-template-columns: repeat(14, minmax(0, 1fr)); margin-top: calc(-14 * var(--u)); padding-top: calc(14 * var(--u)); }
+
+  .lv-rider { --words: 304; left: calc(50% + 40 * var(--u)); top: auto; bottom: calc(var(--way-h) + 46 * var(--u)); width: calc(620 * var(--u)); height: min(calc(100dvh - var(--under-bar) - var(--way-h) - var(--words) * var(--u)), calc(560 * var(--u))); }
+  /* wings would reach up into what it says */
+  .lv-rider:has([data-wings]) { --words: 460; }
+  .lv-column { top: calc(var(--under-bar) + 104 * var(--u)); }
+
+  .earn-about { position: static; height: auto; padding: calc(16 * var(--u)) var(--right) 0 var(--left); }
+  .earns { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .earns > li:nth-child(n) { padding-left: calc(26 * var(--u)); }
+  .earns > li:nth-child(2n + 1) { padding-left: var(--left); }
+  .earns > li:last-child:nth-child(odd) { grid-column: 1 / -1; }
+}
+@media (orientation: portrait) and (max-width: 500px) {
+  .garage-page[data-tab='looks'] { --tray-h: calc(100dvh - var(--under-bar) - 556 * var(--u)); --k: 0.8; }
+  .tray-parts { padding: 0 calc(var(--right) - 10 * var(--u)) 0 calc(var(--left) - 10 * var(--u)); }
+  .tray-parts > button { min-width: var(--tap); padding: 0 calc(8 * var(--u)); font-size: 13px; text-align: center; }
+  .colors { position: static; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+  .colors[data-big] { grid-template-columns: repeat(var(--half), minmax(0, 1fr)); }
+  .colors[data-big] .color { aspect-ratio: 3 / 2; }
+  .picks, .picks:first-child { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+  .lv-rider { --words: 380; left: 50%; }
+  .lv-rider:has([data-wings]) { --words: 480; }
+  .lv-about > :last-child { width: calc(330 * var(--u)); }
+  .lv-way header { flex-wrap: wrap; gap: 0 calc(20 * var(--u)); }
+  .earns { grid-template-columns: minmax(0, 1fr); grid-auto-rows: calc(200 * var(--u)); }
+  .earns > li:nth-child(n) { padding-left: var(--left); }
+}
+
+/* a phone held sideways: the workshop at the left, and beside it all there is to pick */
+@media (orientation: landscape) and (max-height: 500px) {
+  .garage-page > .page-tabs > button { padding: 0 calc(18 * var(--u)); }
+  .garage-page > .page-tabs > button:first-child { padding-left: var(--left); }
+  .garage-page[data-tab='looks'] { --tray-h: 0px; --k: 0.8; --under: var(--bottom); }
+  .stage { right: var(--sheet); }
+  .stage-room { --floor: 0px; left: calc(50% + env(safe-area-inset-left) / 2); }
+  .stage-remark { right: 0; width: auto; padding-bottom: calc(10 * var(--u) + var(--bottom)); }
+  .trying > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 calc(10 * var(--u)); }
+  .tray { inset: var(--under-bar) 0 0 auto; width: var(--sheet); height: auto; }
+  .tray-groups > button:first-child { padding-left: 0; }
+  .tray-parts { padding: 0 calc(var(--right) - 12 * var(--u)) 0 calc(14 * var(--u)); }
+  .tray-parts > button { font-size: 13px; }
+  .tray-row { padding-left: calc(26 * var(--u)); }
+
+  /* a line of its own for how far it is would take the rider's place: it goes up beside the pages */
+  .garage-page[data-tab='levels'] { --way-h: calc(132 * var(--u) + var(--bottom)); }
+  .lv-way { padding: 0; }
+  .lv-way header { position: fixed; inset: 0 0 auto calc(var(--left) + 512 * var(--u)); z-index: 11; align-items: center; height: var(--bar); padding-left: calc(26 * var(--u)); background: var(--block); }
+  .lv-way header p { overflow: hidden; text-overflow: ellipsis; }
+  /* there's the way back to a ride beside it too */
+  :root:has(.back) .lv-way header { left: auto; }
+  :root:has(.back) .lv-way header p { display: none; }
+  .lv-stops { padding-top: 0; }
+  .lv-stops::before, .lv-stops::after { top: calc(36 * var(--u)); }
+  .lv-stops button { height: calc(132 * var(--u)); padding-top: calc(12 * var(--u)); }
+  .lv-stops b { margin-bottom: calc(8 * var(--u)); }
+  .lv-rider { left: calc(50% + 40 * var(--u)); top: var(--under-bar); height: calc(100dvh - var(--under-bar) - var(--way-h)); }
+  .lv-about { top: calc(var(--under-bar) + var(--tabs) + 14 * var(--u)); left: var(--left); width: calc(450 * var(--u)); }
+  .lv-nr { margin-bottom: calc(14 * var(--u)); font-size: calc(120 * var(--u)); line-height: calc(96 * var(--u)); }
+  .lv-about h1 { margin-bottom: calc(8 * var(--u)); font-size: calc(48 * var(--u)); }
+  .lv-about h1[data-long] { font-size: calc(36 * var(--u)); }
+  .lv-column { top: calc(var(--under-bar) + 14 * var(--u)); }
+  .lv-speed { left: auto; right: 0; padding: 0 var(--right) 0 calc(26 * var(--u)); }
+
+  .earns { grid-auto-rows: calc(206 * var(--u)); }
+}

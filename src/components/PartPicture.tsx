@@ -3,7 +3,7 @@ import type { Look, Slot } from '../game/look';
 import { has3D } from '../has3d';
 
 /** on screen (CSS pixels) */
-const [W, H] = [112, 78];
+const [W, H] = [144, 100];
 
 type Draw = (canvas: HTMLCanvasElement, look: Look, slot: Slot) => Promise<void>;
 const waiting: { run: (draw: Draw) => Promise<void> }[] = [];

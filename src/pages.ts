@@ -7,7 +7,7 @@ const FETCH = {
   home: () => import('./components/home/Home').then((m) => ({ default: m.Home })),
   ride: () => import('./components/ride/RideView').then((m) => ({ default: m.RideView })),
   challenges: () => import('./components/train/Train').then((m) => ({ default: m.Train })),
-  garage: () => import('./components/Garage').then((m) => ({ default: m.GarageScreen })),
+  garage: () => import('./components/garage/Garage').then((m) => ({ default: m.Garage })),
   settings: () => import('./components/Settings').then((m) => ({ default: m.SettingsScreen })),
 };
 

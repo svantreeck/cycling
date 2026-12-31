@@ -1,5 +1,6 @@
 /** The top of every page: the pages at the left, your devices at the right, and what the rider has to be told right below. */
 import { levelProgress } from '../../game/xp';
+import { nextGear, toNext } from '../garage/levelStops';
 import { useGame, type Screen } from '../../store/gameStore';
 import './shell.css';
 import type { Phase } from './usePhase';
@@ -15,10 +16,11 @@ const PAGES: [Screen, string][] = [
 export function Shell({ page, phase }: { page: Screen | null; phase: Phase }) {
   const { setScreen } = useGame.getState();
   const riding = useGame((s) => !!s.ride) && !phase;
+  const garage = useGame((s) => page === 'garage' && s.tabs.garage);
   // the loading of a ride is on Home, and its place is the ride's
   const go = (to: Screen) => setScreen(phase && to === 'home' ? 'ride' : to);
   return (
-    <header className="shell" data-page={page ?? undefined} data-phase={phase ?? undefined}>
+    <header className="shell" data-page={page ?? undefined} data-over={garage === 'looks' || page === 'home' || undefined} data-phase={phase ?? undefined}>
       <nav className="pages choices" aria-label="Pages">
         {PAGES.map(([id, name]) => (
           <button key={id} aria-current={page === id ? 'page' : undefined} onClick={() => go(id)}>
@@ -34,9 +36,9 @@ export function Shell({ page, phase }: { page: Screen | null; phase: Phase }) {
         )}
       </nav>
       <div className="shell-side">
-        <Devices home={page === 'home'} />
+        {!garage && <Devices home={page === 'home'} />}
         {/* after a ride too, where it says how much further that has got you */}
-        {(page === 'home' || !page) && <Level />}
+        {(page === 'home' || !page || (garage && garage !== 'levels')) && <Level gear={!!garage} />}
       </div>
     </header>
   );
@@ -68,18 +70,22 @@ function Devices({ home }: { home: boolean }) {
   );
 }
 
-/** Your level, and how far it is to the next. */
-function Level() {
+/** Your level, and how far it is to the next, or in the garage the next thing there will be to wear. */
+function Level({ gear }: { gear: boolean }) {
   const levels = useGame((s) => s.profile.levels);
   const openTab = useGame((s) => s.openTab);
-  const { xp, need, stars, next } = levelProgress(levels);
+  const { xp, need, stars } = levelProgress(levels);
+  const next = gear ? nextGear(levels.level) : null;
   return (
     <button className="level black" onClick={() => openTab('garage', 'levels')}>
-      <b>{`Level ${levels.level}${stars ? `, ${stars === 1 ? 'a star' : `${stars} stars`}` : ''}`}</b>
+      <b>
+        {`Level ${levels.level}`}
+        {stars > 0 && <span className="level-stars">{`, ${stars === 1 ? 'a star' : `${stars} stars`}`}</span>}
+      </b>
       <span className="gauge">
         <i style={{ transform: `scaleX(${Math.min(1, xp / need)})` }} />
       </span>
-      <span className="level-to">{`${Math.max(0, Math.ceil(need - xp)).toLocaleString('en-US')} XP to ${next.replace('level ', '')}`}</span>
+      <span className="level-to">{next ? `Next, at ${next.level}: ${next.name}` : toNext(levels).replace('level ', '')}</span>
     </button>
   );
 }

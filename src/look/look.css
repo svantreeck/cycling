@@ -167,6 +167,14 @@ a, .link { color: inherit; font-weight: 700; text-decoration: underline; text-un
 /* how long in each power zone (ZoneBar.tsx) */
 .zones { display: flex; height: calc(12 * var(--u)); min-height: 7px; margin-top: calc(9 * var(--u)); }
 
+/* ---- the rider and their parts in 3D, each on a canvas that's empty until it's been drawn (Avatar.tsx, PartPicture.tsx) */
+.avatar { display: block; max-width: 100%; height: auto; }
+canvas:is(.avatar, .part-picture) { opacity: 0; transition: opacity 0.3s; }
+canvas:is(.ready, .drawn) { opacity: 1; }
+.avatar.turnable { cursor: grab; touch-action: pan-y; }
+.avatar.turnable:active { cursor: grabbing; }
+.part-picture, .part-gap { display: block; }
+
 /* ---- how blocks come in from the edge they belong to */
 @keyframes from-left { from { transform: translateX(-100%); } }
 @keyframes from-right { from { transform: translateX(100%); } }

@@ -51,9 +51,10 @@ export function Fit({ as: Tag = 'span', className = '', children: text }: { as?:
       const how = known.get(key);
       if (how) return put(how);
       put(fitted(1));
-      const room = wide(el.parentElement!);
+      const { paddingLeft, paddingRight } = getComputedStyle(el.parentElement!);
+      const room = wide(el.parentElement!) - parseFloat(paddingLeft) - parseFloat(paddingRight);
       // nothing to measure while it's hidden
-      if (!room) return;
+      if (!(room > 0)) return;
       const share = room / wide();
       let found = fitted(share);
       put(found);

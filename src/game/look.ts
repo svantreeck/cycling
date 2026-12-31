@@ -79,7 +79,7 @@ interface SlotInfo<T extends string> {
 /** Solid colors, free for everyone */
 export const COLORS: { id: string; name: string }[] = [
   { id: '#ffffff', name: 'White' },
-  { id: '#95a5a6', name: 'Grey' },
+  { id: '#95a5a6', name: 'Gray' },
   { id: '#111111', name: 'Black' },
   { id: '#c0392b', name: 'Crimson' },
   { id: '#e74c3c', name: 'Red' },

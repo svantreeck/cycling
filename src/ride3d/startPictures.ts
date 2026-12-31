@@ -1,8 +1,8 @@
 /**
- * Dev only (start-pictures.html, not part of the build): takes the pictures of the starts that Home shows, and
- * build/starts.mjs saves them. Each is what a ride sees before it begins, from the same camera (startShot in chase.ts),
- * only without the rider: Home puts them there, in what they're wearing (startRider.ts). So each comes with the light
- * they stand in, and if that's the sun, a picture of nothing but their shadow, to go over it with them.
+ * Dev only (build/pictures.mjs, not part of the build): takes the pictures of the starts that Home shows. Each is what a
+ * ride sees before it begins, from the same camera (startShot in chase.ts), only without the rider: Home puts them there,
+ * in what they're wearing (startRider.ts). So each comes with the light they stand in, and if that's the sun, a picture of
+ * nothing but their shadow, to go over it with them.
  */
 import '../fastArrays';
 import * as THREE from 'three/webgpu';
@@ -15,6 +15,7 @@ import { PICTURE_ASPECT } from './screen';
 import { seenFrom, startRoad } from './startPlace';
 import type { StartLight } from './startRider';
 import { finish } from './steps';
+import { sendNote, sendPicture, taking } from './taking';
 import { GRID_HIGH_M, World } from './world';
 
 const HEIGHT = 1200;
@@ -36,8 +37,7 @@ const LEAST = 500;
 const SKIES: Settings['sky'][] = ['day', 'dusk'];
 const nextRefresh = () => new Promise(requestAnimationFrame);
 
-const send = (name: string, body: Blob | string) => fetch(`/taken/${name}`, { method: 'POST', body });
-const savePicture = async (name: string, picture: OffscreenCanvas) => send(`${name}.webp`, await picture.convertToBlob({ type: 'image/webp', quality: QUALITY }));
+const savePicture = (name: string, picture: OffscreenCanvas) => sendPicture(name, picture, QUALITY);
 
 async function takeAll(sky: Settings['sky']) {
   const canvas = document.body.appendChild(document.createElement('canvas'));
@@ -115,9 +115,6 @@ function shadeOf(without: OffscreenCanvas, withIt: OffscreenCanvas) {
   return { shade, left };
 }
 
-/** As this repository keeps its files. */
-const written = (x: unknown) => `${JSON.stringify(x, null, 2)}\n`;
-
 /** The light a rider stands in there, whose shadow leaves so much of it on the road (0…1). */
 function lightAt(world: World, left: number): StartLight {
   const sun = world['sun'];
@@ -138,13 +135,10 @@ function lightAt(world: World, left: number): StartLight {
   };
 }
 
-try {
+await taking(async () => {
   const lights: Record<string, unknown> = {};
   for (const sky of SKIES) lights[sky] = await takeAll(sky);
-  await send('light.json', written(lights));
+  await sendNote('light', lights);
   const { along } = finish(landsOf(startRoad(START_IDS[0]), GRID_HIGH_M));
-  await send('seen.json', written(Object.fromEntries(START_IDS.map((start) => [start, seenFrom(start, along)]))));
-  await send('done', '');
-} catch (e) {
-  await send('failed', String((e as Error).stack ?? e));
-}
+  await sendNote('seen', Object.fromEntries(START_IDS.map((start) => [start, seenFrom(start, along)])));
+});

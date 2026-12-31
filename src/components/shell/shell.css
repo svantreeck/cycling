@@ -4,14 +4,16 @@
   /* the bar at the top is so high, off a phone's camera */
   --bar: max(calc(52 * var(--u)), var(--tap));
   --under-bar: calc(var(--bar) + var(--top));
+  /* and the parts of a page under it so high */
+  --tabs: max(calc(48 * var(--u)), var(--tap));
   /* what slides off the screen as a ride begins takes this long */
   --off: 450ms cubic-bezier(0.3, 0, 0.2, 1);
 }
 
 .shell { position: fixed; inset: 0 0 auto; z-index: 10; display: flex; align-items: flex-start; justify-content: space-between; pointer-events: none; }
 .shell > *, .shell-side > * { pointer-events: auto; }
-/* what goes by under it isn't seen between its two blocks. On Home that's the picture, and after a ride the world */
-.shell[data-page]:not([data-page='home'])::before { content: ''; position: absolute; inset: 0 0 auto; z-index: -1; height: var(--under-bar); background: var(--page); }
+/* what goes by under it isn't seen between its two blocks, but for a picture that goes all the way up, or after a ride the world */
+.shell[data-page]:not([data-over])::before { content: ''; position: absolute; inset: 0 0 auto; z-index: -1; height: var(--under-bar); background: var(--page); }
 .shell-side { display: flex; flex-direction: column; align-items: flex-end; min-width: 0; pointer-events: none; }
 
 .pages { flex: none; height: var(--under-bar); padding: var(--top) 0 0; transition: transform var(--off); }
@@ -32,7 +34,7 @@
 .devices > .devices-short { display: none; justify-content: center; gap: calc(8 * var(--u)); }
 .looking { max-width: calc(520 * var(--u)); margin: 0; padding: 0 var(--right) calc(10 * var(--u)) calc(26 * var(--u)); font-size: max(13px, calc(19 * var(--u))); text-align: right; }
 
-.level { position: relative; display: flex; align-items: center; gap: calc(16 * var(--u)); height: calc(44 * var(--u)); padding: 0 var(--right) calc(6 * var(--u)) calc(26 * var(--u)); font-size: max(13px, calc(20 * var(--u))); font-weight: 700; white-space: nowrap; transition: transform var(--off); }
+.level { position: relative; display: flex; align-items: center; gap: calc(16 * var(--u)); max-width: 100%; height: calc(44 * var(--u)); padding: 0 var(--right) calc(6 * var(--u)) calc(26 * var(--u)); font-size: max(13px, calc(20 * var(--u))); font-weight: 700; white-space: nowrap; transition: transform var(--off); }
 /* it lies on the picture: small, but easy to hit */
 .level::after { content: ''; position: absolute; inset: 0 0 calc(44 * var(--u) - var(--tap)); }
 .level b { font-weight: 800; }
@@ -40,6 +42,11 @@
 /* after a ride it's the top of a sheet */
 .shell:not([data-page]) .level { width: calc(380 * var(--u) + env(safe-area-inset-right)); }
 .shell:not([data-page]) .level .gauge { flex: 1; }
+/* in the garage it has the devices' place */
+.shell[data-page='garage'] .level { height: var(--under-bar); padding: var(--top) var(--right) 0 calc(26 * var(--u)); font-weight: 800; }
+.shell[data-page='garage'] .level-to { overflow: hidden; font-weight: 700; text-overflow: ellipsis; }
+/* with the way back to a ride beside it there's less room: how far it is gives way first */
+.shell[data-page='garage'] .gauge { flex: 0 1000 calc(150 * var(--u)); min-width: calc(40 * var(--u)); }
 
 /* the ride begins */
 .shell[data-phase='leaving'] :is(.pages, .devices, .looking) { transform: translateY(calc(-3 * var(--under-bar))); }
@@ -48,7 +55,7 @@
 /* ---- a page, and its parts under the bar */
 .page { min-height: 100dvh; padding-top: var(--under-bar); }
 .page-tabs { justify-self: start; width: fit-content; max-width: 100%; background: var(--tray); }
-.page-tabs > button { min-height: max(calc(48 * var(--u)), var(--tap)); font-size: max(15px, calc(21 * var(--u))); }
+.page-tabs > button { min-height: var(--tabs); font-size: max(15px, calc(21 * var(--u))); }
 
 /* ---- notices: news, so they're white */
 .notices { position: fixed; top: var(--under-bar); left: 50%; z-index: 60; display: grid; gap: calc(6 * var(--u)); width: min(calc(560 * var(--u)), 100vw); transform: translateX(-50%); }
@@ -70,6 +77,13 @@
   .level .gauge { width: calc(96 * var(--u)); }
   .level-to { display: none; }
 }
+/* a phone held sideways has the garage's parts in a sheet at the right, and this on top of it, as wide */
+@media (orientation: landscape) and (max-height: 500px) {
+  :root { --sheet: calc(640 * var(--u) + var(--right)); }
+  .shell[data-page='garage'][data-over] .level { width: var(--sheet); }
+  .shell[data-page='garage'][data-over] .gauge { flex: 1; }
+  .shell[data-page='garage'][data-over] .level-to { display: block; }
+}
 /* upright there's room for the pages, and that's it */
 @media (orientation: portrait) {
   .devices > button { display: none; }
@@ -78,11 +92,17 @@
 /* on a phone the bar goes all the way across */
 @media (orientation: portrait) and (max-width: 500px) {
   .pages { flex: 1; }
-  .shell-side { align-items: stretch; }
+  /* no hair of the page between the two */
+  .shell-side { align-items: stretch; margin-left: -1px; }
   .devices { justify-content: flex-end; }
   .level { align-self: flex-end; }
   .pages > button { padding-inline: calc(20 * var(--u)); }
   .back > .back-to { display: none; }
   .back > .back-to + span { display: inline; }
   .notices[data-riding] { left: 0; top: var(--under-bar); width: 100%; }
+  .shell[data-page='garage'] .level { align-self: auto; justify-content: flex-end; padding-left: calc(6 * var(--u)); }
+  .shell[data-page='garage'] :is(.gauge, .level-stars), .shell[data-page='garage']:has(.back) .level { display: none; }
+}
+@media (orientation: portrait) and (max-width: 389px) {
+  .shell[data-page='garage'] .level { display: none; }
 }
