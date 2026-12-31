@@ -9,7 +9,7 @@ import { lookOf } from '../game/look';
 import { useLook } from '../store/useLook';
 import { wheelGap } from '../game/pacer';
 import type { Route } from '../game/routes';
-import { routeOf, START_IDS, STARTS, type StartId, type Trip } from '../game/world/trip';
+import { routeOf, RUN_UP_M, START_IDS, STARTS, type StartId, type Trip } from '../game/world/trip';
 import { useWorldShown } from '../components/ride/useWorldShown';
 import { WorldLoading } from '../components/ride/WorldLoading';
 import { saveCrash, startAgainWith } from '../crashes';
@@ -29,7 +29,7 @@ import { World } from './world';
 import { NO_WAY, wayAhead, type Riding } from './way';
 
 /** where the rider was last drawn, so the finish panel shows the scene where the ride ended */
-let lastDrawn = 0;
+let lastDrawn = -RUN_UP_M;
 /** and the way they went to get there (game/world/trip.ts) */
 let lastTrip: Trip | undefined;
 /** with no ride on, the world is seen from where the next one starts */
@@ -295,10 +295,9 @@ export default function RideScene({ active, onFail }: Props) {
         }
         lastDrawn = d;
         lastTrip = ride.trip;
-      } else if (!s.lastRide && (d !== 0 || lastTrip)) {
+      } else if (!s.lastRide && (d !== -RUN_UP_M || lastTrip)) {
         // the finish panel is closed: back to the start line for the next ride
-        d = 0;
-        lastDrawn = 0;
+        d = lastDrawn = -RUN_UP_M;
         lastTrip = undefined;
       }
       // the road ahead changes when you choose another way at a junction, and is laid out further as you go
@@ -327,7 +326,7 @@ export default function RideScene({ active, onFail }: Props) {
         // not before it has begun, nor while it waits for the world
         standing: !!ride && ride.elapsedSec > 0 && !s.held && (s.virtualKph ?? 0) < STANDS_KPH,
         still: lessMotion.matches,
-        start: screen.start && { at: screen.start, waits: s.held },
+        start: screen.start && { at: screen.start, waits: s.held || (!ride && !s.lastRide) },
         room: screen.room,
         ghost: ride ? ghost.step({ dt, route, d, v, sec, attempt: ride.quests.attempt, lap: ride.quests.lap, records: s.profile.segments, on: s.profile.settings.ghost && !s.pace.on }) : null,
         pacer: ride ? pacer.step({ dt, d, pacer: ride.pacer ?? null, routeD: ride.routeD, paused: ride.paused }) : null,
