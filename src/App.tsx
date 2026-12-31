@@ -1,12 +1,11 @@
 import { Suspense, useEffect, useState } from 'react';
 import { DevicesModal } from './components/ConnectPanel';
 import { Broken, Guard } from './components/Guard';
-import { CelebrationModal } from './components/LevelUpModal';
 import { Notices } from './components/shell/Notices';
 import { Said, Shell } from './components/shell/Shell';
 import { usePhase } from './components/shell/usePhase';
 import { useKeys } from './keys';
-import { PAGES, Setup, Summary, useGraphicsSoon, usePagesSoon } from './pages';
+import { BigNews, PAGES, Setup, Summary, useGraphicsSoon, usePagesSoon } from './pages';
 import { useGame } from './store/gameStore';
 
 export default function App() {
@@ -24,7 +23,8 @@ export default function App() {
   const ride = useGame((s) => !!s.ride);
   const over = useGame((s) => !s.ride && s.screen === 'ride' && !!s.lastRide);
   const onboarded = useGame((s) => s.profile.settings.onboarded);
-  const celebrations = useGame((s) => s.celebrations.length);
+  // a ride shows them in passing
+  const news = useGame((s) => (s.ride ? 0 : s.celebrations.length));
   const phase = usePhase();
   // the world is there for a ride, and stays while you look at how it went; it isn't built just for that
   const [world, setWorld] = useState(false);
@@ -40,11 +40,11 @@ export default function App() {
       {inWorld && (
         <Guard fallback={screen === 'ride' ? <Broken /> : null}>
           <Suspense>
-            <RideView hidden={screen !== 'ride'} />
+            <RideView hidden={screen !== 'ride' || !!news} />
           </Suspense>
         </Guard>
       )}
-      {over && (
+      {over && !news && (
         <Guard fallback={<Broken />}>
           <Suspense>
             <Summary plain={!inWorld} />
@@ -63,10 +63,12 @@ export default function App() {
       <Notices riding={riding} />
 
       <DevicesModal />
-      {/* a ride shows them in passing. One that breaks is over */}
-      {!ride && (
-        <Guard key={celebrations} fallback={null} onError={() => useGame.getState().dismissCelebration()}>
-          <CelebrationModal />
+      {/* if it breaks, it's over */}
+      {!!news && (
+        <Guard key={news} fallback={null} onError={() => useGame.getState().dismissCelebration()}>
+          <Suspense>
+            <BigNews />
+          </Suspense>
         </Guard>
       )}
       {!riding && <Said />}

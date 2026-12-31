@@ -72,8 +72,6 @@
 .chip.active { background: var(--gold); border-color: var(--gold); color: var(--old-ink); font-weight: 700; }
 .chip.small { font-size: 0.75rem; padding: 4px 10px; }
 
-.tier-title { font-weight: 800; font-size: 1.05rem; }
-
 /* settings */
 .setting { margin: 10px 0; }
 .segmented { display: inline-flex; max-width: 100%; margin-top: 6px; background: var(--well); border: 1px solid rgba(255, 213, 79, 0.28); border-radius: 10px; padding: 3px; gap: 3px; }
@@ -92,23 +90,6 @@
 /* a modal's action row stays in view at the bottom while the rest scrolls */
 .modal-foot { position: sticky; bottom: -24px; margin: 14px -24px -24px; padding: 12px 24px 16px; background: #1c1430; border-top: 1px solid var(--edge); display: flex; gap: 10px; flex-wrap: wrap; z-index: 1; }
 @keyframes modal-up { from { transform: translateY(16px); opacity: 0; } }
-.modal.levelup { text-align: center; text-wrap: balance; border-color: var(--gold); box-shadow: 0 0 60px rgba(255, 213, 79, 0.25); }
-.modal.levelup .avatar { margin: 0 auto 14px; }
-.levelup-burst + .avatar { margin-top: 10px; }
-.levelup .upgrades { text-wrap: wrap; }
-.levelup .modal-foot { justify-content: center; }
-/* with more than one thing to show, and room for it: the rider on the left, what's new on the right */
-@media (min-width: 700px) {
-  .modal.levelup:has(.tier-unlock ~ .tier-unlock) { max-width: 800px; }
-  .levelup:has(.tier-unlock ~ .tier-unlock) .levelup-cols { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 0 24px; }
-  .levelup:has(.tier-unlock ~ .tier-unlock) .levelup-rider { position: sticky; top: 0; align-self: start; }
-  .levelup:has(.tier-unlock ~ .tier-unlock) .levelup-gains { align-self: center; }
-}
-.levelup-burst { font-size: 1rem; font-weight: 900; letter-spacing: 6px; color: var(--gold); }
-.levelup-num { font-size: 5rem; font-weight: 800; line-height: 1; background: linear-gradient(180deg, #fff59d, #ff8f00); -webkit-background-clip: text; background-clip: text; color: transparent; animation: pop 0.6s ease-out; }
-.tier-unlock { background: rgba(255, 231, 166, 0.05); border: 1px solid rgba(255, 213, 79, 0.2); border-radius: 12px; padding: 10px; margin: 10px 0; }
-.tier-unlock .btn { margin-top: 8px; }
-.big-emoji { font-size: 3rem; }
 
 /* avatar fx */
 .av-aura { animation: aura 2.4s ease-in-out infinite; transform-origin: 160px 115px; }
@@ -118,7 +99,6 @@
 .av-sparkle path { animation: twinkle 1.8s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
 
 @keyframes pulse { 50% { opacity: 0.5; } }
-@keyframes pop { 0% { transform: scale(0.4); opacity: 0; } 70% { transform: scale(1.15); } 100% { transform: scale(1); opacity: 1; } }
 @keyframes aura { 50% { opacity: 0.55; transform: scale(1.05); } }
 @keyframes flicker { from { transform: scaleX(0.9) scaleY(1); } to { transform: scaleX(1.1) scaleY(0.92); } }
 @keyframes dash { to { stroke-dashoffset: 34; } }
@@ -209,12 +189,6 @@
 .body-field { display: inline-flex; align-items: center; gap: 4px; }
 .body-field input { width: 76px; }
 .body-field .unit { color: var(--muted); font-size: 0.85rem; }
-
-/* Bike & kit upgrades */
-.upgrades { list-style: none; padding: 0; margin: 6px 0 0; display: flex; flex-direction: column; gap: 4px; text-align: left; font-size: 0.8rem; }
-.upgrades li { display: flex; gap: 6px; align-items: baseline; }
-.upgrade-icon { flex: none; }
-.speed-gain { margin: 10px 0; font-weight: 700; color: var(--gold); }
 
 /* Ride settings */
 .ride-settings .setting { display: flex; flex-direction: column; gap: 2px; }

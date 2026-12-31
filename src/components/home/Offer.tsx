@@ -25,10 +25,10 @@ export function OfferBlock({ offer: { title, facts, why, steps, round, news }, m
   );
 }
 
-/** `letter`: A on the Click presses it. */
-export function GoButton({ go: { big, small, quiet, busy }, letter, onPress }: { go: Go; letter: boolean; onPress(): void }) {
+/** `letter`: A on the Click presses it. `first`: Enter does too, to begin with. */
+export function GoButton({ go: { big, small, quiet, busy }, letter, first, onPress }: { go: Go; letter: boolean; first?: boolean; onPress(): void }) {
   return (
-    <button className={`go ${quiet ? 'black' : 'yellow'}`} data-long={big.length > 5 || undefined} disabled={busy} onClick={onPress}>
+    <button className={`go ${quiet ? 'black' : 'yellow'}`} data-long={big.length > 5 || undefined} disabled={busy} data-first={first} onClick={onPress}>
       <span className="go-big">
         {letter && <Disc action="select" />}
         <Fit as="b">{big}</Fit>

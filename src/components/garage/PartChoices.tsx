@@ -1,10 +1,8 @@
 import { COLORS, type Look, type Slot } from '../../game/look';
-import { Fit } from '../../look/Fit';
-import { Icon } from '../../look/Icon';
 import type { Profile } from '../../store/persistence';
-import { PartPicture } from '../PartPicture';
 import { Color, Colors } from './Colors';
-import { cardsOf, whenYours, type Card, type Part } from './lookParts';
+import { cardsOf, type Card, type Part } from './lookParts';
+import { PartCard } from './PartCard';
 
 /** All there is for one part: solid colors, and a picture of each of the others on the rider's own bike or kit. */
 export function PartChoices({ part, look, profile, onPick, onHide }: { part: Part; look: Look; profile: Profile; onPick(slot: Slot, id: string, locked: boolean): void; onHide(hide: boolean): void }) {
@@ -38,15 +36,5 @@ export function PartChoices({ part, look, profile, onPick, onHide }: { part: Par
         {!hideLocked && toEarn.map(card)}
       </div>
     </>
-  );
-}
-
-function PartCard({ card: { slot, option, locked, on }, look, onPick }: { card: Card; look: Look; onPick(): void }) {
-  return (
-    <button className="pick" aria-pressed={on} data-locked={locked || undefined} aria-label={locked ? `${option.name}, ${option.earn ? `for "${whenYours(option)}"` : `yours at level ${option.level}`}` : undefined} onClick={onPick}>
-      <PartPicture look={{ ...look, [slot]: option.id } as Look} slot={slot} swatch={option.swatch} />
-      {locked && <span className="pick-lock black">{option.earn ? <Icon name="star" /> : whenYours(option)}</span>}
-      <Fit>{option.name}</Fit>
-    </button>
   );
 }

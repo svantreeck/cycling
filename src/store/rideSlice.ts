@@ -391,7 +391,8 @@ export function createRideSlice(set: SetState, get: GetState, profile: Profile, 
     },
 
     dismissOutcome: () => set({ outcome: null, runSnap: null }),
-    dismissCelebration: () => set((s) => ({ celebrations: s.celebrations.slice(1), ...(s.ride && { cheered: [...s.cheered, ...s.celebrations.slice(0, 1)] }) })),
+    // a ride shows them one by one, and all of them again after it, when they have a page together
+    dismissCelebration: () => set((s) => (s.ride ? { celebrations: s.celebrations.slice(1), cheered: [...s.cheered, ...s.celebrations.slice(0, 1)] } : { celebrations: [] })),
     dismissSummary: () => set((s) => ({ lastRide: null, recovered: false, outcome: null, screen: s.screen === 'ride' ? 'home' : s.screen })),
   };
 

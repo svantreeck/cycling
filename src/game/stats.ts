@@ -10,12 +10,12 @@ import { ZONES } from './zones';
 export const SYSTEMS: FitnessSystem[] = ['endurance', 'tempo', 'threshold', 'vo2max', 'anaerobic'];
 
 /** each has the color of the zone that trains it most */
-export const SYSTEM_INFO: Record<FitnessSystem, { name: string; icon: string; color: string; blurb: string }> = {
-  endurance: { name: 'Endurance', icon: '🫁', color: ZONES[1].color, blurb: 'Aerobic base from Zone 2 riding.' },
-  tempo: { name: 'Tempo', icon: '🛤️', color: ZONES[2].color, blurb: 'Stamina for steady, moderately hard efforts.' },
-  threshold: { name: 'Threshold', icon: '⛰️', color: ZONES[3].color, blurb: 'The power you can hold for about an hour.' },
-  vo2max: { name: 'VO₂max', icon: '❤️‍🔥', color: ZONES[4].color, blurb: 'Your aerobic ceiling, for 3–8 minute efforts.' },
-  anaerobic: { name: 'Anaerobic', icon: '⚡', color: ZONES[5].color, blurb: 'Punch and sprint power.' },
+export const SYSTEM_INFO: Record<FitnessSystem, { name: string; color: string; blurb: string }> = {
+  endurance: { name: 'Endurance', color: ZONES[1].color, blurb: 'Aerobic base from Zone 2 riding.' },
+  tempo: { name: 'Tempo', color: ZONES[2].color, blurb: 'Stamina for steady, moderately hard efforts.' },
+  threshold: { name: 'Threshold', color: ZONES[3].color, blurb: 'The power you can hold for about an hour.' },
+  vo2max: { name: 'VO₂max', color: ZONES[4].color, blurb: 'Your aerobic ceiling, for 3–8 minute efforts.' },
+  anaerobic: { name: 'Anaerobic', color: ZONES[5].color, blurb: 'Punch and sprint power.' },
 };
 
 export type Stats = Record<FitnessSystem, number>;

@@ -23,6 +23,10 @@ export const PAGES = {
 const fetchSummary = () => import('./components/summary/Summary').then((m) => ({ default: m.Summary }));
 export const Summary = lazy(fetchSummary);
 
+/** new levels, stars and achievements */
+const fetchNews = () => import('./components/news/BigNews').then((m) => ({ default: m.BigNews }));
+export const BigNews = lazy(fetchNews);
+
 /** the welcome for a new rider */
 export const Setup = lazy(() => import('./components/Setup').then((m) => ({ default: m.Setup })));
 
@@ -45,7 +49,7 @@ export function usePagesSoon() {
   useEffect(
     () =>
       whenIdle(() => {
-        const all: (() => Promise<unknown>)[] = [...Object.values(FETCH), fetchSummary];
+        const all: (() => Promise<unknown>)[] = [...Object.values(FETCH), fetchSummary, fetchNews];
         if (has3D()) all.push(() => import('./ride3d/RideScene'));
         // if one fails, there's no harm done until it's opened, which says so and offers a reload
         for (const fetch of all) fetch().catch(() => {});

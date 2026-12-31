@@ -6,19 +6,9 @@
 .garage-page > .page-tabs { position: relative; z-index: 2; }
 .garage-page:is([data-tab='looks'], [data-tab='levels']) { height: 100dvh; min-height: 0; overflow: hidden; }
 
-/* the rider in 3D, in the middle of whatever box they're given, which they may reach out of */
-.rider { position: absolute; inset: 0; display: grid; grid-template-rows: 100%; place-items: center; }
-.rider .avatar { max-width: none; margin: 0 -100vw; }
-/* a trail is longer than their picture is wide: it fades out where that ends */
-.rider[data-trail] .avatar { --mask: linear-gradient(90deg, transparent, #000 14% 86%, transparent); -webkit-mask: var(--mask); mask: var(--mask); }
-
 /* ---- looks: the workshop, as large as is left of the screen above the tray, and the rider in it */
-.garage-page[data-tab='looks'] { --tray-h: calc(248 * var(--u) + var(--bottom)); --k: 1; }
-.stage { position: absolute; inset: 0 0 var(--tray-h); overflow: hidden; background: #31263e; }
-/* the floor in front of the mat is below the edge */
-.stage-room { --floor: calc(80 * var(--k) * var(--u)); position: absolute; left: 50%; bottom: calc(-1 * var(--floor)); height: max(100dvh - var(--tray-h) + var(--floor), var(--tall) * var(--k) * var(--u), 100vw * var(--tall) / var(--wide)); aspect-ratio: var(--wide) / var(--tall); transform: translateX(-50%); }
-.stage-room img { display: block; width: 100%; height: 100%; }
-.stage-place { position: absolute; left: 0; right: 0; }
+.garage-page[data-tab='looks'] { --tray-h: calc(248 * var(--u) + var(--bottom)); }
+.garage-page .stage { bottom: var(--tray-h); }
 .stage-remark { position: absolute; left: 0; bottom: 0; width: min-content; min-width: calc(286 * var(--u) + var(--left)); margin: 0; padding: calc(10 * var(--u)) calc(26 * var(--u)) calc(10 * var(--u)) var(--left); font-size: max(13px, calc(19 * var(--u))); line-height: 1.3; }
 
 .trying { position: absolute; right: 0; top: var(--under-bar); width: calc(330 * var(--u) + var(--right)); padding: calc(14 * var(--u)) var(--right) calc(12 * var(--u)) calc(26 * var(--u)); font-size: max(13px, calc(20 * var(--u))); line-height: 1.27; font-weight: 700; }
@@ -52,14 +42,6 @@
 
 .picks { display: flex; gap: calc(10 * var(--u)); }
 .picks:first-child { padding-left: var(--left); }
-.pick { position: relative; flex: none; display: flex; flex-direction: column; justify-content: space-between; width: calc(152 * var(--u)); height: calc(156 * var(--u)); padding: calc(6 * var(--u)) calc(4 * var(--u)) calc(7 * var(--u)); background: var(--tray); font-size: max(12px, calc(18 * var(--u))); line-height: calc(24 * var(--u)); font-weight: 700; }
-.pick[aria-pressed='true'] { background: var(--white); color: var(--block); }
-.pick[aria-pressed='true'][data-locked] { background: var(--road); color: var(--white); }
-.pick .fit { width: 100%; padding: 0 calc(4 * var(--u)) 0 calc(7 * var(--u)); }
-.pick .part-picture { width: calc(144 * var(--u)); height: calc(100 * var(--u)); }
-.pick[data-locked]:not([aria-pressed='true']) .part-picture.drawn { opacity: 0.45; }
-.pick-lock { position: absolute; right: 0; top: 0; min-height: calc(30 * var(--u)); padding: calc(3 * var(--u)) calc(9 * var(--u)); font-size: max(11px, calc(17 * var(--u))); font-weight: 800; }
-.pick-lock .icon { display: block; width: calc(20 * var(--u)); height: calc(24 * var(--u)); }
 .to-earn { flex: none; display: flex; flex-direction: column; justify-content: center; gap: calc(6 * var(--u)); width: calc(132 * var(--u)); height: calc(156 * var(--u)); padding: 0 calc(8 * var(--u)) 0 calc(12 * var(--u)); font-size: max(12px, calc(18 * var(--u))); line-height: 1.25; font-weight: 700; }
 .to-earn .link { min-height: 0; }
 
@@ -149,9 +131,9 @@
   .colors { position: static; grid-template-columns: repeat(7, minmax(0, 1fr)); padding: 0 0 calc(16 * var(--u)); }
   .colors[data-big] { grid-template-columns: repeat(var(--many), minmax(0, 1fr)); gap: calc(12 * var(--u)); }
   .picks, .picks:first-child { display: grid; grid-template-columns: repeat(auto-fill, minmax(calc(142 * var(--u)), 1fr)); padding: 0; }
-  .pick { width: auto; height: auto; gap: calc(4 * var(--u)); }
-  .pick .part-picture { width: 100%; height: auto; aspect-ratio: 144 / 100; }
-  .pick .fit { padding: 0 calc(3 * var(--u)) 0 calc(5 * var(--u)); }
+  .picks .pick { width: auto; height: auto; gap: calc(4 * var(--u)); }
+  .picks .pick .part-picture { width: 100%; height: auto; aspect-ratio: 144 / 100; }
+  .picks .pick .fit { padding: 0 calc(3 * var(--u)) 0 calc(5 * var(--u)); }
   .to-earn { width: auto; height: auto; }
   .wardrobe { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 0; }
   .outfit { grid-template-rows: calc(86 * var(--u)) 1fr; height: calc(168 * var(--u)); }
@@ -159,8 +141,7 @@
 
 /* held upright: the workshop on top, down to the floor before the mat, where the strip goes */
 @media (orientation: portrait) {
-  .garage-page[data-tab='looks'] { --tray-h: calc(100dvh - var(--under-bar) - 598 * var(--u)); --k: 0.92; }
-  .stage-room { --floor: 0px; }
+  .garage-page[data-tab='looks'] { --tray-h: calc(100dvh - var(--under-bar) - 598 * var(--u)); --k: 0.92; --below: 0px; }
   .colors { position: sticky; top: calc(-14 * var(--u)); grid-template-columns: repeat(14, minmax(0, 1fr)); margin-top: calc(-14 * var(--u)); padding-top: calc(14 * var(--u)); }
 
   .lv-rider { --words: 304; left: calc(50% + 40 * var(--u)); top: auto; bottom: calc(var(--way-h) + 46 * var(--u)); width: calc(620 * var(--u)); height: min(calc(100dvh - var(--under-bar) - var(--way-h) - var(--words) * var(--u)), calc(560 * var(--u))); }
@@ -195,9 +176,8 @@
 @media (orientation: landscape) and (max-height: 500px) {
   .garage-page > .page-tabs > button { padding: 0 calc(18 * var(--u)); }
   .garage-page > .page-tabs > button:first-child { padding-left: var(--left); }
-  .garage-page[data-tab='looks'] { --tray-h: 0px; --k: 0.8; --under: var(--bottom); }
-  .stage { right: var(--sheet); }
-  .stage-room { --floor: 0px; left: calc(50% + env(safe-area-inset-left) / 2); }
+  .garage-page[data-tab='looks'] { --tray-h: 0px; --k: 0.8; --below: 0px; --aside: calc(env(safe-area-inset-left) / 2); --under: var(--bottom); }
+  .garage-page .stage { right: var(--sheet); }
   .stage-remark { right: 0; width: auto; padding-bottom: calc(10 * var(--u) + var(--bottom)); }
   .trying > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 calc(10 * var(--u)); }
   .tray { inset: var(--under-bar) 0 0 auto; width: var(--sheet); height: auto; }

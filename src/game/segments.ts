@@ -26,7 +26,6 @@ export interface Segment {
 
 export interface SegmentKindInfo {
   label: string;
-  icon: string;
   /** on the map */
   color: string;
   /** XP for the first finish of the day, and on top of that for beating your best */
@@ -55,7 +54,6 @@ export interface SegmentKindInfo {
 export const SEGMENT_KINDS: Record<SegmentKind, SegmentKindInfo> = {
   climb: {
     label: 'Climb',
-    icon: '⛰',
     color: '#ff7043',
     xp: 100,
     bestXp: 50,
@@ -69,7 +67,6 @@ export const SEGMENT_KINDS: Record<SegmentKind, SegmentKindInfo> = {
   // a minute or so, and several to a lap: together they're worth about one climb
   hill: {
     label: 'Hill',
-    icon: '⛰',
     color: '#ff7043',
     xp: 35,
     bestXp: 50,
@@ -82,7 +79,6 @@ export const SEGMENT_KINDS: Record<SegmentKind, SegmentKindInfo> = {
   },
   sprint: {
     label: 'Sprint',
-    icon: '⚡',
     color: '#43d17a',
     xp: 25,
     bestXp: 50,
@@ -95,7 +91,6 @@ export const SEGMENT_KINDS: Record<SegmentKind, SegmentKindInfo> = {
   },
   lap: {
     label: 'Lap',
-    icon: '⏱',
     color: '#ffd54f',
     // every lap already earns LAP_XP
     xp: 0,

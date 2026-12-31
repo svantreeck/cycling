@@ -23,6 +23,8 @@
   .offer :is(.bars, .hills) { flex: none; height: calc(62 * var(--u)); }
   .go { height: calc(148 * var(--u)); padding-left: var(--left); }
 }
+/* it ends at the screen's edges, so what says that the keyboard is on it goes inside */
+.go:focus-visible { outline-color: var(--ink); outline-offset: calc(-12 * var(--u)); box-shadow: none; }
 /* on a phone the name has a line of its own */
 @media (orientation: portrait) and (max-width: 500px) {
   .offer-head { flex-wrap: wrap; }

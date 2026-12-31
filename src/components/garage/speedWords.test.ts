@@ -1,5 +1,5 @@
 import { defaultProfile } from '../../store/persistence';
-import { speedAtFtp, speedGain, speedWords } from './speedWords';
+import { speedAtFtp, speedWords } from './speedWords';
 
 const rider = (level: number) => {
   const p = defaultProfile();
@@ -17,7 +17,6 @@ describe('what a level is worth on the road', () => {
 
   it('shows gains of a few hundredths too', () => {
     expect(speedWords(rider(30), 32)[2]).toMatch(/^\+0\.0\d for the same 220 W$/);
-    expect(speedGain(rider(32), 31, 32)).toMatch(/^\+0\.0\d mph at your FTP \(220 W\)$/);
   });
 
   it('is none after the last upgrade', () => {

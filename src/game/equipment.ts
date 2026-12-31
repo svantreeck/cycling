@@ -22,7 +22,6 @@ export interface Upgrade {
   /** the level that brings it */
   level: number;
   name: string;
-  icon: string;
   blurb: string;
   /** cda multiplies the drag factor; crr and eta replace the current values */
   effect: { cda?: number; crr?: number; eta?: number };
@@ -32,18 +31,18 @@ export interface Upgrade {
 export const ROOKIE_SETUP: BikeSetup = { cdaFactor: 1.25, crr: 0.006, eta: 0.95 };
 
 export const UPGRADES: Upgrade[] = [
-  { level: 2, name: 'Clean, lubed chain', icon: '⛓️', blurb: 'Less power lost between pedals and wheel.', effect: { eta: 0.965 } },
-  { level: 3, name: 'Road tires', icon: '🛞', blurb: 'Narrower tires at the right pressure roll easier.', effect: { crr: 0.0048 } },
-  { level: 5, name: 'Team kit & helmet', icon: '👕', blurb: 'Fitted kit stops flapping in the wind.', effect: { cda: 0.95 } },
-  { level: 7, name: 'Bike fit', icon: '📐', blurb: 'A lower, narrower position: less of you in the wind.', effect: { cda: 0.94 } },
-  { level: 10, name: 'Aero helmet & deep wheels', icon: '⛑️', blurb: 'Deep-section carbon wheels and a smooth helmet cut through the air.', effect: { cda: 0.94 } },
-  { level: 12, name: 'Waxed chain', icon: '🕯️', blurb: 'Lower friction than oil, and it stays clean.', effect: { eta: 0.975 } },
-  { level: 15, name: 'Race tires & latex tubes', icon: '🏁', blurb: 'Supple casings waste far less energy.', effect: { crr: 0.0036 } },
-  { level: 17, name: 'Skinsuit & shoe covers', icon: '🥇', blurb: 'Every seam smoothed.', effect: { cda: 0.97 } },
-  { level: 20, name: 'TT bike & disc wheel', icon: '🚀', blurb: 'Aero bars tuck you in; the disc wheel slices the air.', effect: { cda: 0.92 } },
-  { level: 25, name: 'Tubeless race tires', icon: '💨', blurb: 'The fastest-rolling tires there are.', effect: { crr: 0.0031 } },
-  { level: 32, name: 'Ceramic bearings & big pulleys', icon: '⚙️', blurb: 'The last few watts of friction, gone.', effect: { eta: 0.98 } },
-  { level: 40, name: 'Wind-tunnel position', icon: '🌪️', blurb: 'Fine-tuned in the tunnel, down to the millimeter.', effect: { cda: 0.97 } },
+  { level: 2, name: 'Clean, lubed chain', blurb: 'Less power lost between pedals and wheel.', effect: { eta: 0.965 } },
+  { level: 3, name: 'Road tires', blurb: 'Narrower tires at the right pressure roll easier.', effect: { crr: 0.0048 } },
+  { level: 5, name: 'Team kit & helmet', blurb: 'Fitted kit stops flapping in the wind.', effect: { cda: 0.95 } },
+  { level: 7, name: 'Bike fit', blurb: 'A lower, narrower position: less of you in the wind.', effect: { cda: 0.94 } },
+  { level: 10, name: 'Aero helmet & deep wheels', blurb: 'Deep-section carbon wheels and a smooth helmet cut through the air.', effect: { cda: 0.94 } },
+  { level: 12, name: 'Waxed chain', blurb: 'Lower friction than oil, and it stays clean.', effect: { eta: 0.975 } },
+  { level: 15, name: 'Race tires & latex tubes', blurb: 'Supple casings waste far less energy.', effect: { crr: 0.0036 } },
+  { level: 17, name: 'Skinsuit & shoe covers', blurb: 'Every seam smoothed.', effect: { cda: 0.97 } },
+  { level: 20, name: 'TT bike & disc wheel', blurb: 'Aero bars tuck you in; the disc wheel slices the air.', effect: { cda: 0.92 } },
+  { level: 25, name: 'Tubeless race tires', blurb: 'The fastest-rolling tires there are.', effect: { crr: 0.0031 } },
+  { level: 32, name: 'Ceramic bearings & big pulleys', blurb: 'The last few watts of friction, gone.', effect: { eta: 0.98 } },
+  { level: 40, name: 'Wind-tunnel position', blurb: 'Fine-tuned in the tunnel, down to the millimeter.', effect: { cda: 0.97 } },
 ];
 
 const apply = (s: BikeSetup, u: Upgrade): BikeSetup => ({

@@ -1,9 +1,7 @@
 import { useState, type ReactNode } from 'react';
-import { followLevel, gearOf, lookOf, renameOutfit, saveOutfit, wearOutfit, type Cosmetics, type Gear, type Look, type Slot } from '../../game/look';
+import { followLevel, gearOf, lookOf, renameOutfit, sameGear, saveOutfit, wearOutfit, type Cosmetics, type Look } from '../../game/look';
 import { Sure } from '../../look/Sure';
 import { Avatar } from '../Avatar';
-
-const same = (a: Gear, b: Gear) => (Object.keys(a) as Slot[]).every((s) => a[s] === b[s]);
 
 /** What comes with the rider's level, and looks of their own to change back to. */
 export function Outfits({ cosmetics, level, onChange }: { cosmetics: Cosmetics; level: number; onChange(c: Cosmetics): void }) {
@@ -11,7 +9,7 @@ export function Outfits({ cosmetics, level, onChange }: { cosmetics: Cosmetics; 
   const [asking, setAsking] = useState<number | null>(null);
   const { outfits, gear: own, self } = cosmetics;
   const gear = gearOf(cosmetics, level);
-  const saved = outfits.some((o) => o && same(o.gear, gear));
+  const saved = outfits.some((o) => o && sameGear(o.gear, gear));
   const done = (c: Cosmetics) => (setAsking(null), onChange(c));
   const follow = () => done(followLevel(cosmetics));
   return (
@@ -26,7 +24,7 @@ export function Outfits({ cosmetics, level, onChange }: { cosmetics: Cosmetics; 
         )}
       </Outfit>
       {outfits.map((o, i) => {
-        const on = !!own && !!o && same(o.gear, gear);
+        const on = !!own && !!o && sameGear(o.gear, gear);
         const save = () => done(saveOutfit(cosmetics, level, i, o?.name ?? `Outfit ${i + 1}`));
         return (
           <Outfit key={i} look={o && { ...o.gear, ...self }} on={on} ask={asking === i + 1 && { question: `Replace "${o?.name}" with what you have on now?`, yes: 'Replace it', onYes: save, onNo: () => setAsking(null) }}>

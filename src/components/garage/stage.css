@@ -1,0 +1,16 @@
+/*
+ * The rider in the workshop (Stage.tsx), or on their own (Rider.tsx), in points of the design (`--u`, look.css). Whatever
+ * they're in may say how large they are (`--k`), how far right of the middle (`--aside`), and how much of the floor in front of
+ * their mat is below the lower edge (`--below`).
+ */
+
+/* the rider in 3D, in the middle of whatever box they're given, which they may reach out of */
+.rider { position: absolute; inset: 0; display: grid; grid-template-rows: 100%; place-items: center; }
+.rider .avatar { max-width: none; margin: 0 -100vw; }
+/* a trail is longer than their picture is wide: it fades out where that ends */
+.rider[data-trail] .avatar { --mask: linear-gradient(90deg, transparent, #000 14% 86%, transparent); -webkit-mask: var(--mask); mask: var(--mask); }
+
+.stage { position: absolute; inset: 0; overflow: hidden; background: #31263e; }
+.stage-room { --floor: var(--below, calc(80 * var(--k, 1) * var(--u))); --x: var(--aside, 0px); position: absolute; left: calc(50% + var(--x)); bottom: calc(-1 * var(--floor)); height: max(100% + var(--floor), var(--tall) * var(--k, 1) * var(--u), (100vw + 2 * max(var(--x), -1 * var(--x))) * var(--tall) / var(--wide)); aspect-ratio: var(--wide) / var(--tall); transform: translateX(-50%); }
+.stage-room img { display: block; width: 100%; height: 100%; }
+.stage-place { position: absolute; left: 0; right: 0; }

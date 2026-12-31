@@ -1,5 +1,5 @@
 import { localDate } from '../../dates';
-import { titleFor } from '../../game/avatarTiers';
+import { tierFor } from '../../game/avatarTiers';
 import { isTest } from '../../game/challenges';
 import { levelProgress } from '../../game/xp';
 import { Icon } from '../../look/Icon';
@@ -48,7 +48,7 @@ function Panel() {
       <div className="menu-off" onClick={() => setMenu(null)} />
       <div className="menu black" role="dialog" aria-label="Menu">
         <h2>
-          Level {levels.level} <small>{stars ? `${stars} ${stars === 1 ? 'star' : 'stars'}` : titleFor(levels)}</small>
+          Level {levels.level} <small>{stars ? `${stars} ${stars === 1 ? 'star' : 'stars'}` : tierFor(levels.level).title}</small>
         </h2>
         <span className="gauge">
           <i style={{ transform: `scaleX(${Math.min(1, xp / need)})` }} />

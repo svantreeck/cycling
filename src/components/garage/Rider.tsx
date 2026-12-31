@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import type { Look } from '../../game/look';
 import { WORKSHOP } from '../../ride3d/workshopView';
 import { Avatar } from '../Avatar';
+import './stage.css';
 
 /** a rider's picture is this wide for its height (Avatar.tsx) */
 const ASPECT = 320 / 220;
