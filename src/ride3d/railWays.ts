@@ -41,12 +41,12 @@ function wayTo(route: Route, rail: Rail, o: StationAt): DoorPath {
     const { line, stepM } = evenly([edge, at(o.way, -BOARDS_M)]);
     const long = (line.length - 1) * stepM;
     const { y: rails } = at(o.way, 0);
-    return { ...own, line, stepM, up: (s) => y + ((rails - y) * s) / long, over: { s: o.way, at: long + BOARDS_M } };
+    return { ...own, line, stepM, up: line.map((_, i) => y + ((rails - y) * i * stepM) / long), over: { s: o.way, at: long + BOARDS_M } };
   }
   const top = at(o.s + o.end * PLATFORM.half, ROUND_OUT_M);
   const { line, stepM } = rounded([edge, at(o.way, ROUND_OUT_M), top], ROUND_BEND_M);
   const long = (line.length - 1) * stepM;
-  return { ...own, line, stepM, up: (s) => top.y + PLATFORM.top - (long - s) * TO_PLATFORM };
+  return { ...own, line, stepM, up: line.map((_, i) => top.y + PLATFORM.top - (long - i * stepM) * TO_PLATFORM) };
 }
 export const waysToStations = (route: Route, rail: Rail) => rail.stations.map((o) => wayTo(route, rail, o));
 
@@ -68,7 +68,7 @@ export function wayOver(route: Route, rail: Rail, door: Door & { d: number }, fr
     const { line, stepM } = evenly([edge, ...curve(from, { x: door.x, z: door.z, dx: -door.dx, dz: -door.dz })]);
     if (!line.every((p) => open(p.x, p.z))) continue;
     const { paving, half, gate, grand, dark } = door;
-    const up = (at: number) => track.y - Math.max(0, Math.abs(at - off) - BOARDS_M) * TO_RAILS;
+    const up = line.map((_, i) => track.y - Math.max(0, Math.abs(i * stepM - off) - BOARDS_M) * TO_RAILS);
     return { d, side, line, stepM, fromM: FROM_M, paving, snow: false, half, gate, grand, dark, up, over: { s, at: off } };
   }
   return null;

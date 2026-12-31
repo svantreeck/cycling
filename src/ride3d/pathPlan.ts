@@ -74,8 +74,8 @@ export interface DoorPath extends Dress {
   stepM: number;
   /** its start, from the middle of the road (m) */
   fromM: number;
-  /** on a bank of earth it's this high at so far along it, wherever the ground isn't (railWays.ts) */
-  up?: (s: number) => number;
+  /** on a bank of earth it's this high at each of those, wherever the ground isn't (railWays.ts) */
+  up?: number[];
   /** it goes over a railway on boards: where along that, and how far along the path (m) */
   over?: { s: number; at: number };
 }

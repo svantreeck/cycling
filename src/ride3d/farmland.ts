@@ -7,6 +7,7 @@
 import * as THREE from 'three/webgpu';
 import { smooth } from '../game/ease';
 import { routeAt, type Route, type LandId } from '../game/routes';
+import { ready } from './book';
 import { coveringFor, type Facing } from './coverings';
 import { nearOnly } from './far';
 import { pick, rng } from './kit';
@@ -220,10 +221,33 @@ export class Farmland {
   }
 
   private field(f: Field) {
-    const { route, low, ground } = this.o;
+    const { route, low } = this.o;
+    const line = new Sweep({ at: (d) => routeAt(route, d) });
+    const plants = ready('rows', () => this.sow(f, line));
+    const mesh = line.build(this.rowsOf(f.crop));
+    if (mesh) {
+      mesh.traverse((m) => {
+        m.receiveShadow = !low;
+      });
+      const p = line.point((f.from + f.to) / 2, (f.side * (f.near + f.far)) / 2, 0);
+      this.group.add(nearOnly(mesh));
+      this.rows.push({ mesh, x: p.x, z: p.z });
+    }
+    if (low) return;
+    const some = Math.ceil(plants.length / Math.max(1, Math.round((f.to - f.from) / PATCH_M)));
+    for (let i = 0; i < plants.length; i += some) {
+      const mesh = this.details(f, plants.slice(i, i + some), f.seed + i * 5);
+      if (!mesh) continue;
+      this.group.add(moves(mesh));
+      this.plants.push({ mesh, all: mesh.count });
+    }
+  }
+
+  /** The rows themselves, each put into `line`, and where they are. */
+  private sow(f: Field, line: Sweep): Planted[] {
+    const { low, ground } = this.o;
     const rand = rng(f.seed);
     const row = ROWS[f.crop];
-    const line = new Sweep({ at: (d) => routeAt(route, d) });
     const spot = (d: number, out: number, up: number) => {
       const p = line.point(d, f.side * out, 0);
       p.y = ground(p.x, p.z) + up;
@@ -241,9 +265,8 @@ export class Farmland {
     };
     const plants: Planted[] = [];
     for (let i = 0; i <= n; i++) {
-      const mid = f.from + i * every;
       // the ends aren't all in line
-      const [a, b] = [f.near + rand() * 0.7, f.far - rand() * 1.2];
+      const [mid, a, b] = [f.from + i * every, f.near + rand() * 0.7, f.far - rand() * 1.2].map((x) => Math.round(x * 1024) / 1024);
       const steps = Math.max(4, Math.round((b - a) / STEP_M) + 2);
       const side = leafy(pick(rand, row.sides));
       let last: ReturnType<typeof section> | null = null;
@@ -284,23 +307,7 @@ export class Farmland {
       }
       plants.push({ mid, a, b });
     }
-    const mesh = line.build(this.rowsOf(f.crop));
-    if (mesh) {
-      mesh.traverse((m) => {
-        m.receiveShadow = !low;
-      });
-      const { x, z } = spot((f.from + f.to) / 2, (f.near + f.far) / 2, 0);
-      this.group.add(nearOnly(mesh));
-      this.rows.push({ mesh, x, z });
-    }
-    if (low) return;
-    const some = Math.ceil(plants.length / Math.max(1, Math.round((f.to - f.from) / PATCH_M)));
-    for (let i = 0; i < plants.length; i += some) {
-      const mesh = this.details(f, plants.slice(i, i + some), f.seed + i * 5);
-      if (!mesh) continue;
-      this.group.add(moves(mesh));
-      this.plants.push({ mesh, all: mesh.count });
-    }
+    return plants;
   }
 
   /** The flower heads, the stalks or the pumpkins. There are half a million of them in the world, so where each stands is worked out when you come near (late.ts). */
@@ -314,8 +321,11 @@ export class Farmland {
     };
     const row = ROWS[crop];
     const all = () => plants(crop, row, rows, rng(seed + 1));
-    let n = 0;
-    for (const _ of all()) n++;
+    const n = ready('how many', () => {
+      let n = 0;
+      for (const _ of all()) n++;
+      return n;
+    });
     if (!n) return null;
     const turn = turns(n);
     const matrices = (to: Float32Array) => {

@@ -38,8 +38,8 @@ it('leaves the larger of two trees in nearly the same spot, and has them make ro
   expect(thinOut([small, large, beside, pine, inRoom, squeezed], others)).toEqual([large, beside, inRoom, squeezed]);
   expect(inRoom.h).toBe(9);
   expect(squeezed.h).toBeLessThan(9);
-  // and then they're among the others
-  expect(others.crowded(0, 0, 3, 'round')).toBe(true);
+  // and along the next road
+  others.plant(large);
   expect(thinOut([tree('broadleaf', 0, 0, 20)], others)).toEqual([]);
 });
 

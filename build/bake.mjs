@@ -1,17 +1,22 @@
 /**
  * What riders' devices needn't work out for themselves: `npm run build` makes it first, for the app to fetch
- * (src/ride3d/ahead.ts). It's a list of every way to draw that a ride asks of the graphics card, for each kind of
- * device, sky and level of graphics. The code for that is the app's own (src/ride3d/bake.ts), bundled to run in Node.
+ * (src/ride3d/ahead.ts). For each sky and level of graphics that's the book of the world (src/ride3d/book.ts), and for each
+ * kind of device a list of every way to draw that a ride asks of the graphics card. The code for that is the app's own
+ * (src/ride3d/bake.ts), bundled to run in Node.
  */
+import { createHash } from 'node:crypto';
 import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { availableParallelism } from 'node:os';
-import { isMainThread, Worker, workerData } from 'node:worker_threads';
-import { gzipSync } from 'node:zlib';
+import { promisify } from 'node:util';
+import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads';
+import * as zlib from 'node:zlib';
 import { build } from 'vite';
 
 const root = new URL('../', import.meta.url);
 const to = new URL('baked/', root);
 const bundled = new URL('node_modules/.bake/', root);
+const DEVICES = { ios: 'iPhone', other: '' };
+const zipped = (what) => promisify(zlib.gzip)(what, { level: 9 });
 
 async function all() {
   const started = performance.now();
@@ -24,27 +29,42 @@ async function all() {
     ssr: { noExternal: true },
     build: { ssr: 'src/ride3d/bake.ts', target: 'node24', minify: false, outDir: bundled.pathname, rolldownOptions: { output: { entryFileNames: 'bake.mjs' } } },
   });
-  const kinds = ['ios', 'other'].flatMap((device) => ['day', 'dusk'].flatMap((sky) => ['ultra', 'medium', 'low'].map((quality) => ({ device, sky, quality }))));
-  // each takes a processor and a gigabyte
+  const kinds = ['ultra', 'medium', 'low'].flatMap((quality) => ['day', 'dusk'].map((sky) => ({ sky, quality })));
+  const books = {};
+  // each takes a processor and two gigabytes
   const next = kinds.values();
   const some = async () => {
-    for (const workerData of next) {
+    for (const kind of next) {
       await new Promise((done, failed) => {
-        const worker = new Worker(new URL(import.meta.url), { workerData });
+        const worker = new Worker(new URL(import.meta.url), { workerData: kind });
+        worker.on('message', (chapters) => (books[`${kind.sky} ${kind.quality}`] = chapters));
         worker.on('error', failed);
-        worker.on('exit', (code) => (code ? failed(new Error(`${JSON.stringify(workerData)} stopped with ${code}`)) : done()));
+        worker.on('exit', (code) => (code ? failed(new Error(`${JSON.stringify(kind)} stopped with ${code}`)) : done()));
       });
     }
   };
   await Promise.all(Array.from({ length: Math.min(4, availableParallelism()) }, some));
-  console.log(`made ${kinds.length} lists of shaders in ${((performance.now() - started) / 1000).toFixed(1)} s`);
+  await writeFile(new URL('books.json', to), JSON.stringify(books));
+  const largest = Math.max(...Object.values(books).map((chapters) => chapters.reduce((sum, [, , bytes]) => sum + bytes, 0)));
+  console.log(`worked out ${kinds.length} scenes in ${((performance.now() - started) / 1000).toFixed(1)} s: up to ${(largest / 1e6).toFixed(1)} MB each`);
 }
 
 /** in a thread of its own, as there's one page and one graphics card to a thread */
-async function one({ device, sky, quality }) {
-  const { waysOf } = await import(new URL('bake.mjs', bundled));
-  const ways = await waysOf(sky, quality, device === 'ios' ? 'iPhone' : '');
-  await writeFile(new URL(`ways-${device}-${sky}-${quality}.bin`, to), gzipSync(JSON.stringify(ways), { level: 9 }));
+async function one(kind) {
+  const { bookOf, waysOf } = await import(new URL('bake.mjs', bundled));
+  const book = await bookOf(kind);
+  for (const [device, userAgent] of Object.entries(DEVICES)) {
+    const ways = await waysOf(kind, book, userAgent);
+    await writeFile(new URL(`ways-${device}-${kind.sky}-${kind.quality}.bin`, to), await zipped(JSON.stringify(ways)));
+  }
+  const chapters = book.map(async ({ name, bytes, ms }) => {
+    // those that are the same in several books are one file
+    const file = `chapter-${createHash('sha256').update(bytes).digest('hex').slice(0, 12)}.bin`;
+    const zip = await zipped(bytes);
+    await writeFile(new URL(file, to), zip);
+    return [name, file, zip.length, Math.round(ms)];
+  });
+  parentPort.postMessage(await Promise.all(chapters));
 }
 
 await (isMainThread ? all() : one(workerData));

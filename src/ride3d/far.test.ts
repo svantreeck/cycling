@@ -1,10 +1,11 @@
 import * as THREE from 'three/webgpu';
-import { FAR_M, farMesh, mergeable, NEAR_AGAIN_M, piecesOf } from './far';
+import { FAR_M, farMesh, farShape, mergeable, NEAR_AGAIN_M, piecesOf, type Piece } from './far';
 import { Heap } from './heap';
 import { Kit } from './kit';
 import { moves, Scenery } from './scenery';
 import { slim } from './slim';
 import { listCard } from './written';
+import { finish } from './steps';
 
 const middle = new THREE.Vector3(100, 0, 50);
 const flat = (more: THREE.MeshLambertMaterialParameters = {}) => new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, ...more });
@@ -21,6 +22,11 @@ function slimmed(mesh: THREE.Mesh) {
   slim(mesh);
   return mesh;
 }
+/** all of them as one */
+function asOne(pieces: Piece[]) {
+  const far = farShape(pieces, middle);
+  return far && farMesh(far);
+}
 /** the color of a corner, as light */
 function colorAt(g: THREE.BufferGeometry, i: number) {
   const c = g.getAttribute('color').array;
@@ -29,7 +35,7 @@ function colorAt(g: THREE.BufferGeometry, i: number) {
 
 describe('a square of the land as one', () => {
   it('has all that is big enough to see from there, in its place, the largest first', () => {
-    const one = farMesh([house(90, [0.1, 2, 8]), house(120, [5])].flatMap((m) => piecesOf(m)), middle)!;
+    const one = asOne([house(90, [0.1, 2, 8]), house(120, [5])].flatMap((m) => piecesOf(m)))!;
     expect(one.geometry.index!.count).toBe(3 * 36);
     const ends = one.userData.ends as Uint32Array;
     expect([...new Set(ends)].sort((a, b) => a - b)).toEqual([0, 36, 72, 108]);
@@ -42,25 +48,25 @@ describe('a square of the land as one', () => {
   });
 
   it('has one corner where there are several too near each other to tell apart, those of the largest part', () => {
-    const one = farMesh(piecesOf(house(90, [7.8, 8])), middle)!;
+    const one = asOne(piecesOf(house(90, [7.8, 8])))!;
     expect(one.geometry.getAttribute('position').count).toBe(8);
     for (const x of one.geometry.getAttribute('position').array) expect(Math.min(...[-14, -6, -4, 4].map((side) => Math.abs(x - side)))).toBeLessThan(1e-4);
     // of a post that's as thin as that nothing is left, and what stands by it is as it was
     const post = new Kit();
     post.add(new THREE.BoxGeometry(0.2, 6, 0.2), '#808080');
     const thin = slimmed(post.build(flat())!);
-    expect(farMesh([...piecesOf(thin), ...piecesOf(house(90, [8]))], middle)!.geometry.index!.count).toBe(36);
-    expect(farMesh(piecesOf(thin), middle)).toBeNull();
+    expect(asOne([...piecesOf(thin), ...piecesOf(house(90, [8]))])!.geometry.index!.count).toBe(36);
+    expect(asOne(piecesOf(thin))).toBeNull();
   });
 
   it('is nothing if there is nothing that big', () => {
-    expect(farMesh(piecesOf(house(0, [0.1])), middle)).toBeNull();
+    expect(asOne(piecesOf(house(0, [0.1])))).toBeNull();
   });
 
   it('has each thing in its own color, and each of many', () => {
     const many = new THREE.InstancedMesh(house(0, [4]).geometry, flat({ color: new THREE.Color(0.5, 1, 1) }), 2);
     [0, 1].forEach((i) => (many.setMatrixAt(i, new THREE.Matrix4().setPosition(i * 20, 0, 0)), many.setColorAt(i, new THREE.Color(1, i ? 0.25 : 1, 1))));
-    const { geometry: g } = farMesh(piecesOf(many), middle)!;
+    const { geometry: g } = asOne(piecesOf(many))!;
     const gray = new THREE.Color('#808080').r;
     const [a, b] = [colorAt(g, 0), colorAt(g, g.index!.getX(36))];
     [gray / 2, gray, gray].forEach((x, k) => expect(a[k]).toBeCloseTo(x, 2));
@@ -74,13 +80,13 @@ describe('a square of the land as one', () => {
       const normal = b.clone().sub(a).cross(c.clone().sub(a)).normalize();
       return normal.dot(a.add(b).add(c).divideScalar(3).sub(mesh.geometry.boundingBox!.getCenter(new THREE.Vector3()))) > 0;
     };
-    const two = farMesh(piecesOf(house(0, [4], flat({ side: THREE.DoubleSide }))), middle)!;
+    const two = asOne(piecesOf(house(0, [4], flat({ side: THREE.DoubleSide }))))!;
     expect(two.geometry.index!.count).toBe(72);
     expect([outward(two, 0), outward(two, 1)]).toEqual([true, false]);
     const turned = house(0, [4]);
     turned.scale.x = -1;
     turned.updateMatrixWorld();
-    const one = farMesh(piecesOf(turned), middle)!;
+    const one = asOne(piecesOf(turned))!;
     expect(Array.from({ length: 12 }, (_, i) => outward(one, i))).toEqual(Array(12).fill(true));
   });
 
@@ -97,7 +103,7 @@ describe('scenery with far-off squares', () => {
     const scene = new THREE.Scene().add(...things);
     const scenery = new Scenery();
     scenery.heap = new Heap(listCard().card);
-    scenery.take(scene, [], { first: false, mirrored: false });
+    finish(scenery.take(scene, [], { first: false, mirrored: false }));
     /** what's drawn after that many frames there, looking along x */
     const drawn = (x: number, frames = 1) => {
       camera.position.set(x, 0, 50);

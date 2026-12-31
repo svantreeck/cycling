@@ -7,6 +7,7 @@ import type { Glance } from './hidden';
 import { Kit } from './kit';
 import { ROWS } from './pulled';
 import { moves, Scenery } from './scenery';
+import { finish } from './steps';
 import { listCard } from './written';
 
 const VERTICES = 36;
@@ -35,7 +36,7 @@ function taken(...things: THREE.Object3D[]) {
   const scene = new THREE.Scene().add(...things);
   const scenery = new Scenery();
   scenery.heap = new Heap(listCard().card);
-  scenery.take(scene, [], { first: true, mirrored: true });
+  finish(scenery.take(scene, [], { first: true, mirrored: true }));
   const parts = (as: 'view' | 'mirror' | 'sharp' | 'mid' | 'wide') => {
     scenery.seenBy(camera, as);
     return scenery.group.for(camera).parts;

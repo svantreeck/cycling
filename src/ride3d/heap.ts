@@ -4,6 +4,7 @@
  */
 import * as THREE from 'three/webgpu';
 import { layoutOf, LISTS, ROWS, WORD, type Layout } from './pulled';
+import { unread } from './unread';
 
 /** the lists of corners and of triangles are this long (bytes), but for a shape that's longer yet. A shader may be shown 128 MB at the most */
 const CORNERS = 1 << 24;
@@ -54,8 +55,9 @@ export class Heap {
   /** the layouts three.js has made for them have no names of their own */
   private names = new Map<GPUBindGroupLayout, number>();
   private words = new Uint32Array(1 << 16);
-  /** how much memory it takes there (bytes) */
+  /** how much memory it takes there, and how much of its shapes has been handed over so far (bytes) */
   bytes = 0;
+  given = 0;
 
   constructor(private card: Card) {}
 
@@ -79,7 +81,8 @@ export class Heap {
   shape(g: THREE.BufferGeometry): Shape {
     const had = this.shapes.get(g);
     if (had) return had;
-    const layout = layoutOf(g);
+    const kept = unread(g);
+    const layout = kept?.layout ?? layoutOf(g);
     const { words } = layout;
     const n = g.getAttribute('position').count;
     const each = words * WORD;
@@ -87,9 +90,11 @@ export class Heap {
     const corners = this.list(this.corners, 'corners', CORNERS, (n + 1) * each, GPUBufferUsage.STORAGE);
     const base = Math.ceil(corners.used / each);
     if (this.words.length < n * words) this.words = new Uint32Array(2 ** Math.ceil(Math.log2(n * words)));
-    weave(g, layout, this.words, n);
+    if (kept) kept.unpack(this.words);
+    else weave(g, layout, this.words, n);
     if (n) this.card.write(corners.buffer, base * each, this.words, 0, n * words);
     corners.used = (base + n) * each;
+    this.given += n * each;
 
     const { index } = g;
     const known = index && this.shared.get(index);
@@ -110,6 +115,7 @@ export class Heap {
     if (odd) all.set(of);
     if (all.length) this.card.write(triangles.buffer, at, all, 0, all.length);
     triangles.used = at + all.byteLength;
+    this.given += all.byteLength;
     return { triangles, first: at / of.BYTES_PER_ELEMENT, wide: of.BYTES_PER_ELEMENT === 4 };
   }
 

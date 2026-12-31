@@ -52,6 +52,11 @@ function alike(attributes: THREE.BufferAttribute[], n: number) {
     roundInto(keys, start, each, array, itemSize, n);
     return start + itemSize;
   }, 0);
+  const { of, from } = alikeBy(keys, each, n);
+  return { of: from.length > 65_535 ? of : new Uint16Array(of), from };
+}
+/** The same, by `each` whole numbers that there are of one. */
+export function alikeBy(keys: Int32Array, each: number, n: number) {
   const spots = 2 ** Math.ceil(Math.log2(n * 2));
   // which is kept there, counting from 1
   const table = new Int32Array(spots);
@@ -66,7 +71,7 @@ function alike(attributes: THREE.BufferAttribute[], n: number) {
     }
     of[i] = table[spot] - 1;
   }
-  return { of: kept > 65_535 ? of : new Uint16Array(of), from: from.subarray(0, kept) };
+  return { of, from: from.subarray(0, kept) };
 }
 function roundInto(keys: Int32Array, start: number, each: number, array: THREE.TypedArray, size: number, n: number) {
   const by = array instanceof Float32Array ? 1 / ALIKE : 1;
@@ -115,19 +120,22 @@ export function slim(o: THREE.Object3D) {
   o.traverse((x) => {
     const mesh = x as THREE.Mesh;
     if (!mesh.isMesh) return;
-    const { geometry: g, material, userData } = mesh;
-    const faceted = [material].flat().every(flat);
-    const own = userData.ends || userData.swept;
-    if (own) {
-      if (faceted) g.deleteAttribute('normal');
-      const color = g.getAttribute('color') as THREE.BufferAttribute;
-      if (color.itemSize === 3) g.setAttribute('color', new THREE.BufferAttribute(packed(color.array), 4, true));
-    }
-    // where faces share corners, some graphics cards get a few dots along their edges wrong: on a puff of smoke in the sky you'd see them
-    const puff = (material as THREE.MeshLambertMaterial).flatShading && (material as THREE.Material).transparent;
-    if (!puff) mesh.geometry = welded(g, faceted);
+    const own = !!(mesh.userData.ends || mesh.userData.swept);
+    mesh.geometry = slimmed(mesh.geometry, mesh.material, own);
     if (own) forgetful(mesh.geometry);
   });
+}
+/** A shape as slim as it can be, for that material: once it is, it stays as it is. */
+export function slimmed(g: THREE.BufferGeometry, material: THREE.Material | THREE.Material[], own: boolean) {
+  const faceted = [material].flat().every(flat);
+  if (own) {
+    if (faceted) g.deleteAttribute('normal');
+    const color = g.getAttribute('color') as THREE.BufferAttribute;
+    if (color.itemSize === 3) g.setAttribute('color', new THREE.BufferAttribute(packed(color.array), 4, true));
+  }
+  // where faces share corners, some graphics cards get a few dots along their edges wrong: on a puff of smoke in the sky you'd see them
+  const puff = (material as THREE.MeshLambertMaterial).flatShading && (material as THREE.Material).transparent;
+  return puff ? g : welded(g, faceted);
 }
 
 /** Works out the box and the ball round a shape, if it hasn't been yet: as three.js does, but that asks for each corner by itself, and there are millions. */

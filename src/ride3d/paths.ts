@@ -87,8 +87,14 @@ export function* pathsFor(route: Route, terrain: Terrain, plan: Placed[], boatho
   });
   if (remotes.length) paths.push(...(yield* planTracks(route, remotes, countryOf(terrain, others, paths, gates))));
   for (const p of plan) if (p.kind === 'village' && hasLanes(route, p)) paths.push(...lanesIn(route, p, paths));
+  for (const { line, up } of paths) {
+    for (const s of line) for (const k of ['x', 'z', 'dx', 'dz'] as const) s[k] = fine(s[k]);
+    up?.forEach((y, i) => (up[i] = fine(y)));
+  }
   return paths;
 }
+/** there are thousands of spots along them, which are kept in a file (book.ts): what's finer than this would make that longer (m) */
+const fine = (x: number) => Math.round(x * 4096) / 4096;
 
 /** the path that comes up to a door, if one does */
 const endOf = (paths: DoorPath[], door: Point) => paths.find(({ line }) => line.some((s) => Math.hypot(s.x - door.x, s.z - door.z) < 0.3));
@@ -192,7 +198,7 @@ export function layOn({ line, stepM, inner, paving, open, up }: DoorPath, over: 
   return (half: number, off = 0): ((s: number) => Required<OnLine>) => {
     const across = [off - half, off, off + half];
     const under = line.map(({ x, z, dx, dz }) => across.map((l) => over(x - dz * l, z + dx * l)));
-    const banks = under.map((ys, i) => (up ? up(i * stepM) - ys[1] : -Infinity));
+    const banks = under.map((ys, i) => (up ? up[i] - ys[1] : -Infinity));
     const leans = under.map((_, i) => {
       const near = under.slice(Math.max(0, i - LEAN_OVER), i + LEAN_OVER + 1);
       const lean = near.reduce((sum, [a, , b]) => sum + b - a, 0) / near.length / (2 * half);
@@ -200,7 +206,7 @@ export function layOn({ line, stepM, inner, paving, open, up }: DoorPath, over: 
     });
     const high = under.map((ys, i) => {
       const y = Math.max(...ys.map((y, j) => y - across[j] * leans[i]));
-      const own = up ? up(i * stepM) : -Infinity;
+      const own = up ? up[i] : -Infinity;
       return (up ? (y + own + Math.hypot(y - own, INTO_BANK_M)) / 2 : y) - sunk(i * stepM);
     });
     return (s) => {

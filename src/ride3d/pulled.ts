@@ -6,6 +6,7 @@
  */
 import * as THREE from 'three/webgpu';
 import { cameraPosition, cameraViewMatrix, cross, dot, instanceIndex, mat3, mat4, modelNormalMatrix, modelWorldMatrix, positionLocal, sharedUniformGroup, sign, storage, uint, uintBitsToFloat, unpackSnorm4x8, unpackUnorm4x8, varying, vec2, vec3, vec4, vertexIndex, type Val } from './tsl';
+import { kindOf } from './unread';
 
 type Builder = THREE.NodeBuilder & { shaderStage: string; object: THREE.Object3D; context: Record<string, unknown>; increaseUsage(n: unknown): number };
 
@@ -30,13 +31,16 @@ const layouts = new Map<string, Layout>();
 export function layoutOf({ attributes }: THREE.BufferGeometry): Layout {
   const names = Object.keys(attributes).filter((n) => n !== 'position').sort();
   const all = ['position', ...names].map((name) => {
-    const { array, itemSize: size, normalized } = attributes[name] as THREE.BufferAttribute;
-    const small = normalized && size === 4 && (array instanceof Uint8Array || array instanceof Int8Array);
-    return { name, size, how: !small ? 'numbers' : array instanceof Int8Array ? 'signed' : 'small' } as const;
+    const { itemSize: size, normalized } = attributes[name];
+    const kind = kindOf(attributes[name]);
+    const small = normalized && size === 4;
+    return { name, size, how: small && kind === Int8Array ? 'signed' : small && kind === Uint8Array ? 'small' : 'numbers' } as const;
   });
-  return layoutFor(all.map((s) => `${s.name} ${s.how} ${s.size}`).join(', '), all);
+  return layoutFor(all);
 }
-function layoutFor(key: string, all: Omit<Said, 'at'>[], words?: number) {
+/** The one for corners of which that's said. */
+export const layoutFor = (all: Omit<Said, 'at'>[]) => laidOut(all.map((s) => `${s.name} ${s.how} ${s.size}`).join(', '), all);
+function laidOut(key: string, all: Omit<Said, 'at'>[], words?: number) {
   const had = layouts.get(key);
   if (had) return had;
   let at = 0;
@@ -50,7 +54,7 @@ function layoutFor(key: string, all: Omit<Said, 'at'>[], words?: number) {
   return out;
 }
 /** The same corners, of which it's only told where they are. */
-export const placesOnly = ({ words }: Layout) => layoutFor(`position of ${words}`, [{ name: 'position', how: 'numbers', size: 3 }], words);
+export const placesOnly = ({ words }: Layout) => laidOut(`position of ${words}`, [{ name: 'position', how: 'numbers', size: 3 }], words);
 
 /** what both lists are bound as: what stands in for them until something's drawn, as three.js never sees the real ones (heap.ts) */
 export const LISTS = 'lists';

@@ -849,6 +849,9 @@ export const FINE = 4;
  */
 export const splitAcross = (h00: number, h10: number, h01: number, h11: number) => Math.abs(h00 - h11) < Math.abs(h10 - h01);
 
+/** the ground is drawn in steps of 2 mm up and down: it's kept in a file (book.ts), and what's in between would double that */
+const drawnAt = (y: number) => Math.round(y * 512) / 512;
+
 export const terrainGrid = (t: Terrain, step: number) => finish(gridInSteps(t, step));
 
 /** terrainGrid, a row at a time (steps.ts) */
@@ -859,7 +862,7 @@ export function* gridInSteps(t: Terrain, step: number): Steps<TerrainGrid> {
   for (let j = 0; j < rows; j++) {
     yield;
     for (let i = 0; i < cols; i++) {
-      heights[j * cols + i] = t.heightAt(t.minX + i * step, t.minZ + j * step);
+      heights[j * cols + i] = drawnAt(t.heightAt(t.minX + i * step, t.minZ + j * step));
     }
   }
   const grid: TerrainGrid = { minX: t.minX, minZ: t.minZ, step, cols, rows, heights, fine: new Map() };
@@ -885,7 +888,7 @@ export function* gridInSteps(t: Terrain, step: number): Steps<TerrainGrid> {
         // along an edge it shares with an ordinary cell it follows that cell's straight side, so no gap shows
         const seam = (a === 0 && !isFine.has(cell - 1)) || (a === FINE && !isFine.has(cell + 1)) || (b === 0 && !isFine.has(cell - cols)) || (b === FINE && !isFine.has(cell + cols));
         const [x, z] = [t.minX + (i + u) * step, t.minZ + (j + w) * step];
-        hs[b * (FINE + 1) + a] = seam ? gridHeightAt(grid, x, z, cell) : t.heightAt(x, z);
+        hs[b * (FINE + 1) + a] = drawnAt(seam ? gridHeightAt(grid, x, z, cell) : t.heightAt(x, z));
       }
     grid.fine.set(cell, hs);
   }

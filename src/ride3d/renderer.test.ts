@@ -1,9 +1,10 @@
 import * as THREE from 'three/webgpu';
 import { Heap } from './heap';
+import { pretend } from './pretend';
 import { gather, makeRenderer, start } from './renderer';
 import { Scenery } from './scenery';
+import { finish } from './steps';
 import { Sun, SunShadow } from './sunShadow';
-import { pretend } from './pretend';
 
 it('has the graphics card let go of the samples of each pixel once they are mixed', () =>
   pretend(async (canvas) => {
@@ -38,7 +39,7 @@ async function sunny(canvas: HTMLCanvasElement) {
   const scene = new THREE.Scene().add(sun, ...things);
   const scenery = new Scenery();
   scenery.heap = new Heap(handover.card);
-  scenery.take(scene, [], { first: false, mirrored: false });
+  finish(scenery.take(scene, [], { first: false, mirrored: false }));
   const camera = new THREE.PerspectiveCamera();
   scene.onBeforeRender = (_r, _s, c) => scenery.seenBy(c, c === camera ? 'view' : 'mid');
   const draw = (x: number) => {

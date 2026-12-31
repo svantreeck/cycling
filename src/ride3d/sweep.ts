@@ -1,8 +1,9 @@
 /** Shapes that follow a line: the railway's track and viaducts, the river's bridges. */
 import * as THREE from 'three/webgpu';
+import { inScene, Tally } from './book';
 import { coveringFor, lit, SPAN_M, type Covering, type Facing } from './coverings';
-import { hung, type Col } from './kit';
-import { flat, packed } from './slim';
+import { hung, type Built, type Col } from './kit';
+import { flat, packed, slimmed } from './slim';
 
 /** a point that knows where it is by the line: how far along it, how far right, and how high over it */
 export class Place extends THREE.Vector3 {
@@ -46,6 +47,7 @@ export class Sweep {
   private plain = none();
   private covered = new Map<Covering, Faces>();
   private c = new THREE.Color();
+  private tally = new Tally();
 
   constructor(private line: Line) {}
 
@@ -62,6 +64,9 @@ export class Sweep {
   face(a: Place, b: Place, c: Place, d: Place, color: Col | Facing): void;
   face(a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, d: THREE.Vector3, color: Col): void;
   face(a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, d: THREE.Vector3, color: Col | Facing) {
+    if (!this.tally.skip()) this.put(a, b, c, d, color);
+  }
+  private put(a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, d: THREE.Vector3, color: Col | Facing) {
     const of = typeof color === 'object' && 'of' in color ? color.of : null;
     let to = this.plain;
     if (of) {
@@ -81,36 +86,53 @@ export class Sweep {
 
   /** the outline `[right, up from the line][]` carried from s0 to s1; `colors` has one for each of its sides */
   carry(s0: number, s1: number, outline: [number, number][], colors: (Col | Facing)[], step = 4) {
+    if (this.tally.skip()) return;
     const n = Math.max(1, Math.round((s1 - s0) / step));
     for (let i = 0; i < n; i++) {
       const [a, b] = [s0 + ((s1 - s0) * i) / n, s0 + ((s1 - s0) * (i + 1)) / n];
       const [ya, yb] = [this.line.at(a).y, this.line.at(b).y];
       for (let k = 0; k + 1 < outline.length; k++) {
         const [[l0, u0], [l1, u1]] = [outline[k], outline[k + 1]];
-        this.face(this.point(a, l0, ya + u0), this.point(b, l0, yb + u0), this.point(a, l1, ya + u1), this.point(b, l1, yb + u1), colors[k % colors.length]);
+        this.put(this.point(a, l0, ya + u0), this.point(b, l0, yb + u0), this.point(a, l1, ya + u1), this.point(b, l1, yb + u1), colors[k % colors.length]);
       }
     }
   }
 
   /** a square beam between two points, `w` thick */
   beam(a: THREE.Vector3, b: THREE.Vector3, w: number, color: Col) {
+    if (this.tally.skip()) return;
     const along = new THREE.Vector3().subVectors(b, a).normalize();
     const side = Math.abs(along.y) > 0.9 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0);
     const u = new THREE.Vector3().crossVectors(along, side).normalize().multiplyScalar(w / 2);
     const v = new THREE.Vector3().crossVectors(along, u).normalize().multiplyScalar(w / 2);
     const at = (p: THREE.Vector3, i: number, j: number) => p.clone().addScaledVector(u, i).addScaledVector(v, j);
     const ring: [number, number][] = [[-1, -1], [1, -1], [1, 1], [-1, 1], [-1, -1]];
-    for (let k = 0; k < 4; k++) this.face(at(a, ...ring[k]), at(b, ...ring[k]), at(a, ...ring[k + 1]), at(b, ...ring[k + 1]), color);
+    for (let k = 0; k < 4; k++) this.put(at(a, ...ring[k]), at(b, ...ring[k]), at(a, ...ring[k + 1]), at(b, ...ring[k + 1]), color);
   }
 
   /** One mesh, with what's covered hung from it. */
   build(mat: THREE.Material): THREE.Mesh | null {
-    const meshes = this.plain.pos.length ? [shape(this.plain, mat)] : [];
-    // the faces are wound either way round
-    for (const [of, faces] of this.covered) meshes.push(shape(faces, coveringFor(mat, of, THREE.DoubleSide)));
-    return hung(meshes);
+    return hung(
+      this.tally.ready(() => this.shapes(mat)).map(({ of, g }) => {
+        const m = new THREE.Mesh(g, clothed(mat, of));
+        m.userData.swept = true;
+        return m;
+      }),
+    );
+  }
+
+  private shapes(mat: THREE.Material): Built[] {
+    const all: [Covering | null, Faces][] = [...(this.plain.pos.length ? [[null, this.plain] as [null, Faces]] : []), ...this.covered];
+    return all.map(([of, faces]) => {
+      const m = clothed(mat, of);
+      const g = shape(faces, m);
+      // that's how the scene wants it, and the book too
+      return { of, g: inScene() ? slimmed(g, m, true) : g };
+    });
   }
 }
+/** the faces are wound either way round */
+const clothed = (mat: THREE.Material, of: Covering | null) => (of ? coveringFor(mat, of, THREE.DoubleSide) : mat);
 
 function shape({ pos, col, uv, of }: Faces, mat: THREE.Material) {
   let g = new THREE.BufferGeometry();
@@ -123,9 +145,7 @@ function shape({ pos, col, uv, of }: Faces, mat: THREE.Material) {
     g = g.toNonIndexed();
     g.computeVertexNormals();
   }
-  const mesh = new THREE.Mesh(g, mat);
-  mesh.userData.swept = true;
-  return mesh;
+  return g;
 }
 
 /** Where a face's points are on its picture, in the line's own measures: the face is seen from the side it looks to most. */

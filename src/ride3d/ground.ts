@@ -1,6 +1,7 @@
 /** The land a scene stands on, as it's drawn: what it's covered with, and its shapes. */
 import * as THREE from 'three/webgpu';
 import type { Route } from '../game/routes';
+import { readyInSteps } from './book';
 import { withRock } from './cliffs';
 import type { Levels } from './farParts';
 import { groundCover, sandShare, tones, type Blend, type GroundKind } from './groundCover';
@@ -170,9 +171,31 @@ function inLevels(mesh: THREE.Mesh, levels: Levels) {
 
 /** The land itself, and the plain beyond it: says how it's cut up. */
 export function* buildLand({ terrain: tr, grid, cover, shaded, show }: LandOpts): Steps<LandPieces> {
-  const { cols, rows, heights, step: STEP } = grid;
   const mat = cover.on(new THREE.MeshLambertMaterial({ flatShading: true }));
   const pieces = new LandPieces();
+  const all = yield* readyInSteps('land', () => cutUp(tr, grid));
+  for (const { ti, tj, g, levels } of all) {
+    const mesh = new THREE.Mesh(g, mat);
+    mesh.receiveShadow = shaded;
+    inLevels(mesh, levels);
+    pieces.set(ti, tj, { levels, ball: g.boundingSphere! });
+    forgetful(g);
+    show(mesh);
+    yield;
+  }
+  if (grid.fine.size) yield* buildBanks({ terrain: tr, grid, cover, shaded, show });
+  // the plain beyond, so the distance never shows a gap
+  const plain = new THREE.Mesh(new THREE.PlaneGeometry(40000, 40000), cover.plain());
+  plain.rotation.x = -Math.PI / 2;
+  plain.position.set((tr.minX + tr.maxX) / 2, tr.plainY - 0.5, (tr.minZ + tr.maxZ) / 2);
+  show(plain);
+  return pieces;
+}
+
+/** Its shapes: each a piece of so many squares, and which is the first of those. */
+function* cutUp(tr: Terrain, grid: TerrainGrid): Steps<{ ti: number; tj: number; g: THREE.BufferGeometry; levels: SquareLevels }[]> {
+  const { cols, rows, heights, step: STEP } = grid;
+  const all: { ti: number; tj: number; g: THREE.BufferGeometry; levels: SquareLevels }[] = [];
   // pieces without a gap are all cut up alike, so those of a size share the list of their triangles
   const lists = new Map<string, THREE.BufferAttribute>();
   for (let tj = 0; tj < rows - 1; tj += PIECE)
@@ -195,20 +218,9 @@ export function* buildLand({ terrain: tr, grid, cover, shaded, show }: LandOpts)
       const list = whole ? `${w} ${h}` : `${ti},${tj}`;
       g.setIndex(lists.get(list) ?? idx);
       lists.set(list, g.index!);
-      const mesh = new THREE.Mesh(g, mat);
-      mesh.receiveShadow = shaded;
-      inLevels(mesh, levels);
-      pieces.set(ti, tj, { levels, ball: g.boundingSphere! });
-      forgetful(g);
-      show(mesh);
+      all.push({ ti, tj, g, levels });
     }
-  if (grid.fine.size) yield* buildBanks({ terrain: tr, grid, cover, shaded, show });
-  // the plain beyond, so the distance never shows a gap
-  const plain = new THREE.Mesh(new THREE.PlaneGeometry(40000, 40000), cover.plain());
-  plain.rotation.x = -Math.PI / 2;
-  plain.position.set((tr.minX + tr.maxX) / 2, tr.plainY - 0.5, (tr.minZ + tr.maxZ) / 2);
-  show(plain);
-  return pieces;
+  return all;
 }
 
 /** a finer cell is drawn as this many corners, each of its quarters as two triangles, row by row */
@@ -285,6 +297,19 @@ const APART_M = 1;
  */
 function* buildBanks({ terrain: tr, grid: g, cover, shaded, show }: LandOpts): Steps {
   const mat = cover.banks();
+  for (const { g: one, levels } of yield* readyInSteps('banks', () => cutBanks(tr, g, cover.shore))) {
+    const mesh = new THREE.Mesh(one, mat);
+    mesh.receiveShadow = shaded;
+    inLevels(mesh, levels);
+    forgetful(one);
+    show(mesh);
+    yield;
+  }
+}
+
+/** Its shapes, in the same way. */
+function* cutBanks(tr: Terrain, g: TerrainGrid, shore: boolean): Steps<{ g: THREE.BufferGeometry; levels: Levels }[]> {
+  const all: { g: THREE.BufferGeometry; levels: Levels }[] = [];
   const { lake } = tr;
   // in squares that the graphics card can skip when out of view, or draw more coarsely from far off
   const LOT = 24;
@@ -331,7 +356,7 @@ function* buildBanks({ terrain: tr, grid: g, cover, shaded, show }: LandOpts): S
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     geo.setAttribute('facing', new THREE.BufferAttribute(facing, 4, true));
     geo.setAttribute('own', new THREE.BufferAttribute(own, 4, true));
-    if (cover.shore) geo.setAttribute('above', new THREE.BufferAttribute(above, 1));
+    if (shore) geo.setAttribute('above', new THREE.BufferAttribute(above, 1));
     const one = welded(geo, true);
     const which = one.index!.array;
     const of = new Uint32Array(cells.length * EACH);
@@ -344,10 +369,7 @@ function* buildBanks({ terrain: tr, grid: g, cover, shaded, show }: LandOpts): S
     const { idx, levels } = banksOf(cells, of, g.step);
     one.setIndex(idx);
     one.computeBoundingSphere();
-    const mesh = new THREE.Mesh(one, mat);
-    mesh.receiveShadow = shaded;
-    inLevels(mesh, levels);
-    forgetful(one);
-    show(mesh);
+    all.push({ g: one, levels });
   }
+  return all;
 }

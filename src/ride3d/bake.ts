@@ -6,7 +6,8 @@ import '../fastArrays';
 import { defaultCosmetics, lookOf, SLOTS, type Look } from '../game/look';
 import { routeOf } from '../game/world/trip';
 import { HIGH_SHARE, type Settings } from '../settings';
-import { openCard } from './card';
+import { Reading, Writing, type Book } from './book';
+import { drop, openCard } from './card';
 import type { Ways } from './known';
 import { pretend, refresh } from './pretend';
 import type { Quality } from './quality';
@@ -24,13 +25,56 @@ function everyLook(): Look[] {
 /** what the scene is drawn at when it's to be drawn smaller, by the rider's choice or as that's all the device can do */
 const SHARES = [1, HIGH_SHARE, 0.67];
 
-/** Every way to draw that a ride asks of the graphics card, in that order. `userAgent` says on what: a phone's pixels are so small that some things are left out. */
-export const waysOf = (sky: Settings['sky'], quality: Quality, userAgent: string): Promise<Ways> =>
+interface Kind {
+  sky: Settings['sky'];
+  quality: Quality;
+}
+/** A chapter of a book: what it's called, what's in it, and how long that took to work out (ms). */
+interface Chapter {
+  name: string;
+  bytes: Uint8Array;
+  ms: number;
+}
+
+/** Build a scene with that book, and do something with it, on a device that says it's a `userAgent`. Another one has another graphics card. */
+const withScene = <T>({ sky, quality }: Kind, look: Look, book: Book, then: (world: World) => Promise<T>, userAgent?: string) =>
   pretend(async (canvas) => {
-    const [look, ...looks] = everyLook();
-    const world = new World(canvas, routeOf({ routeId: 'world' }), { theme: sky, camera: 'flow', look, quality });
+    const world = new World(canvas, routeOf({ routeId: 'world' }), { theme: sky, camera: 'flow', look, quality, book });
     await world.start();
     for (const _ of world.build()) refresh();
+    const out = await then(world);
+    world.dispose();
+    drop((await openCard()).device);
+    return out;
+  }, userAgent);
+
+/** Everything that takes long to work out of a scene, as it's written down (book.ts). */
+export async function bookOf(kind: Kind): Promise<Chapter[]> {
+  const all: { name: string; page: Writing }[] = [];
+  const book: Book = {
+    *open(name) {
+      const page = new Writing();
+      all.push({ name, page });
+      return page;
+    },
+  };
+  await withScene(kind, everyLook()[0], book, async () => {});
+  return all.map(({ name, page: { bytes, ms } }) => ({ name, bytes, ms }));
+}
+
+/**
+ * Every way to draw that a ride asks of the graphics card, in that order. `userAgent` says on what: a phone's pixels are so
+ * small that some things are left out. The scene is read from its book, which shows that one can: also here, where there has been
+ * another like it before.
+ */
+export function waysOf(kind: Kind, chapters: Chapter[], userAgent: string): Promise<Ways> {
+  const [look, ...looks] = everyLook();
+  const book: Book = {
+    *open(name) {
+      return new Reading(name, chapters.find((c) => c.name === name)!.bytes);
+    },
+  };
+  const draw = async (world: World) => {
     world.resize(800, 500);
     const others = { d: 5, v: 8 };
     const ride = async () => {
@@ -45,7 +89,7 @@ export const waysOf = (sky: Settings['sky'], quality: Quality, userAgent: string
       world.setRider(l);
       await ride();
     }
-    if (quality === 'ultra') {
+    if (kind.quality === 'ultra') {
       for (const share of SHARES) {
         for (const smooth of [true, false]) {
           world.setDetail({ ...world.detail, share, smooth });
@@ -53,7 +97,7 @@ export const waysOf = (sky: Settings['sky'], quality: Quality, userAgent: string
         }
       }
     }
-    const { known } = await openCard();
-    world.dispose();
-    return known.all;
-  }, userAgent);
+    return (await openCard()).known.all;
+  };
+  return withScene(kind, look, book, draw, userAgent);
+}

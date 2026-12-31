@@ -106,7 +106,7 @@ You need Node 24 or later.
 npm install
 npm run dev     # local dev server at http://localhost:5173
 npm test        # unit tests (vitest)
-npm run build   # type-check, list the shaders, and production build into dist/
+npm run build   # type-check, work out the world ahead of time, and production build into dist/
 ```
 
 Every push to `main` builds the app and deploys it to GitHub Pages with
@@ -155,6 +155,22 @@ next to nothing. A few things follow from that:
   picture. Have others differ by a number they're told (`uniform`, `shared`, `tinted`) rather than by their text.
 - **Changes to three.js itself** belong in `renderer.ts`, and in `texts.ts` for how it writes shaders, so there's one
   place to look when it's updated.
+
+Building the world takes a phone a long time, and most of it comes out the same everywhere. So `npm run build` does it
+once, in Node, with a page and a graphics card that only seem to be there (`bake.ts`), for each sky and level of
+graphics. What takes long to work out goes into a book: how high the land is, what stands where, and the shapes of it
+all (`book.ts`, `packed.ts`). That's some 22 MB, which the app fetches while the rider is still on another page
+(`ahead.ts`). A ride then runs the same code, which reads from the book instead of working things out, and works out
+whatever hasn't come in time (`shelf.ts`). In development there's no book, so you always see what you've just changed.
+For that to go well:
+
+- **Something that takes long to work out** goes through `ready(said, make)`. `said` is a little about how it came to be,
+  such as how many parts it has, so that it shows if the book is about something else. `make` can give plain values,
+  lists, colors, points and shapes. A `Kit` or a `Sweep` does this by itself.
+- **It has to come out the same on every device and each time:** no `Math.random()`, no clock, and nothing left behind by
+  the world before it; what's made once and kept for the next goes in `aside(...)`. Browsers also differ in the last digit
+  of a sine, so round a number before anything is decided by it.
+- **If it doesn't,** the ride throws away what it has built (`Astray`), and builds the world without the book.
 
 `everyRoute.test.ts` builds and draws every route on a pretend graphics card, and fails if a shader can't be written,
 something moves that isn't marked, or anything stands on a road. `written(...)` gives a test the shaders of a single

@@ -1,11 +1,12 @@
 /** What the landmarks and the railway are built from: unit shapes, and a kit that merges colored parts into one mesh. */
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { inScene, Tally } from './book';
 import { coveringFor, lit, SPAN_M, type Covering } from './coverings';
-import { endsOf, largestFirst, sizeOf } from './farParts';
+import { endsOf, largestFirst, sizeOf, type Ends } from './farParts';
 import type { Fire, Flame } from './fire';
 import { FIRE, type Lamp, type Light } from './lights';
-import { flat, packedColor } from './slim';
+import { flat, packedColor, slimmed } from './slim';
 import type { Plume, Puffs } from './smoke';
 import { SNOW, snowOn } from './snowCap';
 import { asNumber, type TreeSpec } from './trees';
@@ -136,6 +137,13 @@ interface Part extends Corners {
   color: Float32Array;
 }
 
+/** What a kit or a sweep has built, in one material: what covers it, if anything does, its shape, and where each size of its parts ends (farParts.ts). */
+export interface Built {
+  of: Covering | null;
+  g: THREE.BufferGeometry;
+  ends?: Ends;
+}
+
 /**
  * Collects colored parts and merges them into one mesh. Parts are placed in the current frame (push/pop), so a
  * house can be built in its own coordinates and turned as a whole.
@@ -151,6 +159,7 @@ export class Kit {
   private fires: Fire[] = [];
   private m = new THREE.Matrix4();
   private c = new THREE.Color();
+  private tally = new Tally();
 
   /** Does snow lie at a spot, in the kit's own coordinates? Said before anything goes in, it'll be on all that's built (snowCap.ts). */
   snowy?: (x: number, y: number, z: number) => boolean;
@@ -171,6 +180,7 @@ export class Kit {
   }
 
   add(geo: THREE.BufferGeometry, color: Paint, t: Xf = {}) {
+    if (this.tally.skip()) return;
     this.part(this.instead?.(geo) ?? geo, color, this.at(t));
   }
 
@@ -202,6 +212,7 @@ export class Kit {
 
   /** a piece of roof or stone wall (roofs.ts and stonework.ts build them), which keeps its place on the picture */
   cover(of: Covering, geo: THREE.BufferGeometry, color: Col, t: Xf = {}) {
+    if (this.tally.skip()) return;
     const had = this.covered.get(of) ?? [];
     this.covered.set(of, had);
     had.push(placed(geo, this.colorsOf(geo, color), new THREE.Matrix4().multiplyMatrices(this.frame, this.at(t)), true));
@@ -215,6 +226,7 @@ export class Kit {
 
   /** a unit-height shape (on y = 0) stretched from a to b, `w` thick */
   tube(geo: THREE.BufferGeometry, color: Paint, a: THREE.Vector3, b: THREE.Vector3, w: number) {
+    if (this.tally.skip()) return;
     const dir = new THREE.Vector3().subVectors(b, a);
     const len = dir.length();
     this.m.compose(a, new THREE.Quaternion().setFromUnitVectors(Y, dir.normalize()), new THREE.Vector3(w, len, w));
@@ -281,12 +293,13 @@ export class Kit {
 
   /** One mesh, with what's covered hung from it. Its largest parts come first (farParts.ts), unless they're to stay `inOrder`. */
   build(mat: THREE.Material, { inOrder = false } = {}): THREE.Mesh | null {
-    if (this.snowy) this.snowOver(this.snowy);
-    // a material with a picture has to know where on it each part is
-    const pictured = !!(mat as THREE.MeshLambertMaterial).map;
-    const meshes = this.parts.length ? [flat(mat) ? joined(this.parts, mat, inOrder) : merged(this.parts.map((p) => whole(p, pictured)), mat, inOrder)] : [];
-    for (const [of, geos] of this.covered) meshes.push(merged(geos, coveringFor(mat, of), inOrder));
-    const mesh = hung(meshes);
+    const mesh = hung(
+      this.tally.ready(() => this.shapes(mat, inOrder)).map(({ of, g, ends }) => {
+        const m = new THREE.Mesh(g, of ? coveringFor(mat, of) : mat);
+        if (ends) m.userData.ends = ends;
+        return m;
+      }),
+    );
     if (mesh && this.lamps.length) mesh.userData.lamps = this.lamps;
     const { plants, plumes, fires } = this;
     for (const [name, some] of Object.entries({ plants, plumes, fires })) {
@@ -294,13 +307,23 @@ export class Kit {
       if (!mesh) throw new Error(`there has to be something built where there are ${name}`);
       mesh.userData[name] = some;
     }
-    this.parts = [];
-    this.covered.clear();
     this.lamps = [];
     this.plants = [];
     this.plumes = [];
     this.fires = [];
     return mesh;
+  }
+
+  private shapes(mat: THREE.Material, inOrder: boolean): Built[] {
+    if (this.snowy) this.snowOver(this.snowy);
+    // a material with a picture has to know where on it each part is
+    const pictured = !!(mat as THREE.MeshLambertMaterial).map;
+    const all: Built[] = this.parts.length ? [{ of: null, ...(flat(mat) ? joined(this.parts, inOrder) : merged(this.parts.map((p) => whole(p, pictured)), inOrder)) }] : [];
+    for (const [of, geos] of this.covered) all.push({ of, ...merged(geos, inOrder) });
+    this.parts = [];
+    this.covered.clear();
+    // that's how the scene wants it, and the book too
+    return inScene() && !inOrder ? all.map((b) => ({ ...b, g: slimmed(b.g, b.of ? coveringFor(mat, b.of) : mat, true) })) : all;
   }
 }
 
@@ -344,7 +367,7 @@ const whole = ({ geo, version, color, m }: Part, pictured: boolean) => {
 };
 
 /** All the parts as one shape, for a material that works out for itself which way its faces look: the corners are shared, and colors take 4 bytes (slim.ts). */
-function joined(all: Part[], mat: THREE.Material, inOrder: boolean) {
+function joined(all: Part[], inOrder: boolean) {
   const sized = all.map((p) => ({ p, count: p.of.length, size: inOrder ? 0 : sizeOf(p.at, p.of) }));
   if (!inOrder) sized.sort((a, b) => b.size - a.size);
   const corners = all.reduce((n, p) => n + p.at.length / 3, 0);
@@ -365,17 +388,13 @@ function joined(all: Part[], mat: THREE.Material, inOrder: boolean) {
   g.setAttribute('color', new THREE.BufferAttribute(colors, 4, true));
   g.setIndex(new THREE.BufferAttribute(of, 1));
   g.computeBoundingSphere();
-  const mesh = new THREE.Mesh(g, mat);
-  if (!inOrder) mesh.userData.ends = endsOf(sized);
-  return mesh;
+  return { g, ends: inOrder ? undefined : endsOf(sized) };
 }
 
-function merged(parts: THREE.BufferGeometry[], mat: THREE.Material, inOrder: boolean) {
+function merged(parts: THREE.BufferGeometry[], inOrder: boolean) {
   const { geos, ends } = inOrder ? { geos: parts, ends: undefined } : largestFirst(parts);
   const g = mergeGeometries(geos);
   geos.forEach((x) => x.dispose());
   g.computeBoundingSphere();
-  const mesh = new THREE.Mesh(g, mat);
-  if (ends) mesh.userData.ends = ends;
-  return mesh;
+  return { g, ends };
 }

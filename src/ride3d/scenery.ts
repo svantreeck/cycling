@@ -8,13 +8,16 @@
  */
 import * as THREE from 'three/webgpu';
 import { Batches, looksOf, Slots, Still, type Batch, type Draw, type Slot } from './batches';
+import { ready } from './book';
 import type { Seer } from './crowd';
-import { Corners, FAR_M, farMesh, mergeable, NEAR_AGAIN_M, piecesOf, SQUARE_M } from './far';
+import { Corners, FAR_M, farMesh, farShape, mergeable, NEAR_AGAIN_M, piecesOf, SQUARE_M } from './far';
 import { endFor, FIRST_M, itemSize, levelFor, solid, BIG, type Ends, type Levels } from './farParts';
 import type { Heap } from './heap';
 import type { Glance } from './hidden';
 import { ROWS } from './pulled';
 import { measure } from './slim';
+import type { Steps } from './steps';
+import { kindOf as numbersOf } from './unread';
 
 /** the smallest cells are this big, and things too big for them go in bigger ones (m) */
 const CELL_M = 140;
@@ -230,7 +233,7 @@ function within(o: THREE.Object3D, those: (THREE.Object3D | undefined)[]) {
 /** The kind of something that moves: all that share a shader and the way they're drawn are of one. */
 export function kindOf(own: THREE.Mesh, mirrored: boolean) {
   const { isInstancedMesh, instanceColor } = own as THREE.InstancedMesh;
-  const shape = Object.entries(own.geometry.attributes).map(([name, a]) => `${name} ${a.array.constructor.name} ${a.itemSize} ${a.normalized}`);
+  const shape = Object.entries(own.geometry.attributes).map(([name, a]) => `${name} ${numbersOf(a).name} ${a.itemSize} ${a.normalized}`);
   return [looksOf(own.material as THREE.Material), own.receiveShadow, own.castShadow, !!isInstancedMesh, !!instanceColor, mirrored, ...shape.sort()].join();
 }
 
@@ -280,7 +283,7 @@ export class Scenery {
   }
 
   /** Take everything that keeps still out of `scene`: all that isn't said to move (`moves`). What's in `unmirrored` doesn't show in the water. */
-  take(scene: THREE.Scene, unmirrored: (THREE.Object3D | undefined)[], { first, mirrored }: { first: boolean; mirrored: boolean }) {
+  *take(scene: THREE.Scene, unmirrored: (THREE.Object3D | undefined)[], { first, mirrored }: { first: boolean; mirrored: boolean }): Steps {
     scene.updateMatrixWorld();
     const found: Found[] = [];
     const look = (o: THREE.Object3D, above: THREE.Object3D[]) => {
@@ -295,7 +298,8 @@ export class Scenery {
       const parts = ball && split(many, ball);
       return parts ? parts.map((some) => ({ own, above, some, ball: ballOf(many, some) })) : [{ own, above, ball }];
     });
-    const all = [...items, ...this.squaresOf(items, unmirrored)];
+    yield;
+    const all = [...items, ...(yield* this.squaresOf(items, unmirrored))];
     const timesOf = ({ own, some }: Item) => ((own as THREE.InstancedMesh).isInstancedMesh ? (some ?? (own as THREE.InstancedMesh)).count : 1);
     this.rows = new Float32Array(all.reduce((n, x) => n + timesOf(x), 0) * ROWS * 4);
     let from = 0;
@@ -374,30 +378,39 @@ export class Scenery {
   }
 
   /** Put what can be drawn as one from far off in squares, and make what's drawn then. */
-  private squaresOf(items: Item[], unmirrored: (THREE.Object3D | undefined)[]): Item[] {
-    const all = new Map<string, { item: Item; box: THREE.Box3 }[]>();
-    for (const item of items) {
-      const { own, some, ball } = item;
-      if (!mergeable(own as THREE.InstancedMesh, some) || this.apart(item, unmirrored)) continue;
-      const box = ball ? ball.getBoundingBox(new THREE.Box3()) : boxOf(own);
-      const [wide, deep] = [box.max.x - box.min.x, box.max.z - box.min.z];
-      if (Math.max(wide, deep) > SQUARE_M * 1.5) continue;
-      const key = `${Math.floor((box.min.x + wide / 2) / SQUARE_M)} ${Math.floor((box.min.z + deep / 2) / SQUARE_M)}`;
-      const had = all.get(key);
-      if (had) had.push({ item, box });
-      else all.set(key, [{ item, box }]);
-    }
+  private *squaresOf(items: Item[], unmirrored: (THREE.Object3D | undefined)[]): Steps<Item[]> {
+    const boxFor = ({ own, ball }: Item) => (ball ? ball.getBoundingBox(new THREE.Box3()) : boxOf(own));
+    // which one each of them is in, or that it's in none
+    const which = ready(items.length, () => {
+      const known = new Map<string, number>();
+      return items.map((item) => {
+        if (!mergeable(item.own as THREE.InstancedMesh, item.some) || this.apart(item, unmirrored)) return -1;
+        const { min, max } = boxFor(item);
+        const [wide, deep] = [max.x - min.x, max.z - min.z];
+        if (Math.max(wide, deep) > SQUARE_M * 1.5) return -1;
+        const key = `${Math.floor((min.x + wide / 2) / SQUARE_M)} ${Math.floor((min.z + deep / 2) / SQUARE_M)}`;
+        if (!known.has(key)) known.set(key, known.size);
+        return known.get(key)!;
+      });
+    });
+    const all: Item[][] = [];
+    which.forEach((k, i) => k >= 0 && (all[k] ??= []).push(items[i]));
     const corners = new Corners();
-    return [...all.values()].flatMap((those) => {
-      const box = those.reduce((b, x) => b.union(x.box), new THREE.Box3());
-      const own = those.length > 1 ? farMesh(those.flatMap(({ item }) => piecesOf(item.own, item.some)), box.getCenter(new THREE.Vector3()), corners) : null;
-      if (!own) return [];
+    const made: Item[] = [];
+    for (const those of all) {
+      if (those.length < 2) continue;
+      yield;
+      const box = those.reduce((b, item) => b.union(boxFor(item)), new THREE.Box3());
+      const far = ready(those.length, () => farShape(those.flatMap(({ own, some }) => piecesOf(own, some)), box.getCenter(new THREE.Vector3()), corners));
+      if (!far) continue;
+      const own = farMesh(far);
       const square: Square = { box, cells: new Set(), far: false, both: 0 };
       this.squares.push(square);
       this.kept.add(own);
-      for (const { item } of those) item.square = square;
-      return [{ own, above: [], square, whole: true }];
-    });
+      for (const item of those) item.square = square;
+      made.push({ own, above: [], square, whole: true });
+    }
+    return made;
   }
 
   private squares: Square[] = [];
@@ -539,16 +552,10 @@ export class Scenery {
   /** Give the graphics card all the shapes of a cell there's something to draw of. How many bytes was that? */
   private bring(cell: Cell) {
     const heap = this.heap!;
-    let bytes = 0;
-    for (const { own, much } of cell.things) {
-      if (heap.has(own.geometry) || !much.some((n) => n)) continue;
-      const { index, attributes } = own.geometry;
-      bytes += index?.array.byteLength ?? 0;
-      for (const a of Object.values(attributes)) bytes += a.array.byteLength;
-      heap.shape(own.geometry);
-    }
+    const before = heap.given;
+    for (const { own, much } of cell.things) if (much.some((n) => n)) heap.shape(own.geometry);
     cell.there = true;
-    return bytes;
+    return heap.given - before;
   }
 
   /** what three.js hasn't been shown yet, for each kind of picture: one of each kind of thing, the nearest first, and all the rest, the nearest last */

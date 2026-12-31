@@ -12,6 +12,7 @@ import { worldRoads } from '../game/world/roads';
 import { isIOS } from '../device';
 import type { CameraMode, SkyTheme } from '../settings';
 import { Beacons } from './beacons';
+import { chapter, type Book } from './book';
 import { drop } from './card';
 import { shotFor } from './chase';
 import { Effects, lively, small, tagSmall } from './effects';
@@ -83,6 +84,8 @@ export interface WorldOpts {
   camera: CameraMode;
   look: Look;
   quality: Quality;
+  /** what has been worked out beforehand, for this sky and quality */
+  book?: Book;
 }
 
 export interface FrameState {
@@ -126,6 +129,11 @@ const MOUNTAIN = LANDS.indexOf('emberwood');
 
 /** the shaders of this many kinds of things are asked for at once, while the world is being built */
 const TOGETHER = 16;
+
+/** One after the other. */
+function* eachOf(all: Steps[]): Steps {
+  for (const steps of all) yield* steps;
+}
 
 /** how far along loading is, 0…1, and what it's doing */
 export type Progress = (share: number, doing: string) => void;
@@ -283,10 +291,11 @@ export class World {
   /** Everything in the scene, a piece at a time. */
   *build(progress: Progress = () => {}): Steps {
     const { route, opts } = this;
+    const { book } = opts;
     const low = opts.quality === 'low';
     const t = this.look;
     progress(0, 'Shaping the land');
-    const { terrain, along, grid } = yield* landsOf(route, low ? GRID_LOW_M : GRID_HIGH_M);
+    const { terrain, along, grid } = yield* landsOf(route, low ? GRID_LOW_M : GRID_HIGH_M, book);
     this.terrain = terrain;
     this.plan = along.flatMap((a) => a.plan);
     this.ponds = this.plan.flatMap(({ x, z, r, water }) => (water ? [{ ball: new THREE.Sphere(new THREE.Vector3(x, water.level, z), r - water.bank), level: water.level }] : []));
@@ -337,7 +346,7 @@ export class World {
     this.flames = new Flames(this.wind.time);
     const show = (...things: THREE.Object3D[]) => this.show(...things);
     const cover = new Cover(ground, t, terrain.lake?.level, looks?.blend(terrain), this.clock);
-    const land = yield* buildLand({ terrain, grid, cover, shaded: !low, show });
+    const land = yield* chapter(book, 'ground', buildLand({ terrain, grid, cover, shaded: !low, show }));
     yield* this.getReady();
     const roadColor = looks && ((of: 'road' | 'line', x: number, z: number) => looks.color(of, terrain.sharesAt(x, z)));
     for (const a of along) {
@@ -347,18 +356,16 @@ export class World {
       const heights = CHARACTER[a.route.land].alpine ? ground : a.route;
       this.places.push({ along: a, place: new Place({ ...a, others, grid, land, cover, look, roadColor, heights, dusk: opts.theme === 'dusk', low, lamplit: !!this.effects, wind: this.wind, smoke: this.smoke, reflections, show }) });
     }
-    for (const { place } of this.places) {
-      place.buildRoad();
-      yield;
-    }
+    const each = (build: (place: Place) => Steps) => eachOf(this.places.map(({ place }) => build(place)));
+    yield* chapter(book, 'roads', each((place) => place.buildRoad()));
     yield* this.getReady();
-    for (const { place } of this.places) yield* place.planBeside();
+    yield* chapter(book, 'beside', each((place) => place.planBeside()));
     const plots = this.places.find(({ place }) => place.onPlots)?.place.onPlots;
     const woods = new Thicket();
     yield* this.getReady();
-    for (const [i, { place }] of this.places.entries()) {
+    for (const [i, { along: { id }, place }] of this.places.entries()) {
       progress(0.5 + (0.2 * i) / this.places.length, 'Planting the trees');
-      yield* place.buildTrees(woods, plots);
+      yield* chapter(book, `trees ${id}`, place.buildTrees(woods, plots));
       if (!low) place.buildMeadow();
       yield;
       yield* this.getReady();
@@ -371,12 +378,10 @@ export class World {
     yield;
     yield* this.getReady();
     this.show(buildHorizon(CHARACTER[this.home].horizon, terrain, LAND_DEFS[this.home].scenery.hills, t.far, rng(99)));
-    for (const [i, { place }] of this.places.entries()) {
+    for (const [i, { along: { id }, place }] of this.places.entries()) {
       progress(0.7 + (0.2 * i) / this.places.length, 'Adding the landmarks');
       yield;
-      place.buildMarkers();
-      yield;
-      yield* place.buildSights();
+      yield* chapter(book, `sights ${id}`, place.buildSights());
       yield* this.getReady();
     }
     yield* this.getReady(true);
@@ -413,7 +418,7 @@ export class World {
 
     this.reflections?.find(this.scene);
     this.unreflected = [...this.places.flatMap(({ place }) => place.tiny), this.paint.mesh, this.marker, this.flurries?.mesh, this.birds.group, this.smoke.mesh];
-    this.scenery.take(this.scene, this.unreflected, { first: !low, mirrored: !!this.reflections?.mirrored });
+    yield* chapter(book, 'far', this.scenery.take(this.scene, this.unreflected, { first: !low, mirrored: !!this.reflections?.mirrored }));
     for (const { place } of this.places) place.settle();
     // three.js asks this before it draws from any camera
     this.scene.onBeforeRender = (_r, _s, camera) => {

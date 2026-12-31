@@ -1,9 +1,10 @@
 /**
- * Work done a little at a time, so the page can draw and answer in between: a generator that stops after each piece.
+ * Work done a little at a time, so the page can draw and answer in between: a generator that stops after each piece. If it
+ * says what for, it can only go on once that's there.
  */
-export type Steps<T = void> = Generator<void, T, void>;
+export type Steps<T = void> = Generator<Promise<unknown> | void, T, void>;
 
-/** Do all of it now. */
+/** Do all of it now, if there's nothing it has to wait for. */
 export function finish<T>(steps: Steps<T>): T {
   for (;;) {
     const r = steps.next();
@@ -34,6 +35,10 @@ export async function inSlices<T>(steps: Steps<T>, stopped: () => boolean = () =
     do {
       const r = steps.next();
       if (r.done) return r.value;
+      if (r.value) {
+        await r.value;
+        break;
+      }
     } while (performance.now() < until);
     await breathe();
     if (stopped()) return undefined;

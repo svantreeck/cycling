@@ -16,10 +16,12 @@ import { isIOS } from '../device';
 import { type GraphicsQuality, type Settings } from '../settings';
 import { useGame } from '../store/gameStore';
 import { Beat } from './beat';
+import { Astray } from './book';
 import { frameLog, GpuClock } from './frameRate';
 import { Ghost } from './ghost';
 import { PacerView } from './pacerView';
 import { levelFor, levelName, Pace, picturedAs, type Detail, type Quality } from './quality';
+import { bookFor, doWithout } from './shelf';
 import { World } from './world';
 import { gradeAhead, GuideEaser, guideAhead } from './guide';
 
@@ -124,17 +126,21 @@ export default function RideScene({ active, onFail }: Props) {
       setTimeout(() => {
         if (gone || lost) return;
         console.warn('3D view unavailable', e);
-        failRef.current();
+        if (!(e instanceof Astray)) return failRef.current();
+        doWithout();
+        setAgain((a) => ({ note: '', times: a.times + 1 }));
       }, 500);
     };
     setLoading({ share: 0, doing: '', done: false });
     let w: World;
+    const quality = startAt(settings.graphics);
     try {
       w = new World(canvas, routeOf({ routeId: 'world', trip: useGame.getState().ride?.trip ?? lastTrip ?? FROM[useGame.getState().tripStart] }), {
         theme: settings.sky,
         camera: settings.camera,
         look: lookOf(cosmetics, levels.level),
-        quality: startAt(settings.graphics),
+        quality,
+        book: bookFor(settings.sky, quality),
       });
       w.setDetail(pictured(w.detail, settings));
     } catch (e) {

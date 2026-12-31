@@ -7,11 +7,13 @@ import type { Route } from '../game/routes';
 import { isTrip, roadAt } from '../game/world/trip';
 import { ROAD_IDS, worldRoads, type RoadId } from '../game/world/roads';
 import type { SkyTheme } from '../settings';
+import { chapter, readyInSteps, type Book } from './book';
 import type { Blend } from './groundCover';
 import { makeRoom, planLandmarks, type Placed } from './landmarkPlan';
 import { LOOK, type SceneLook } from './looks';
+import { Sheet } from './packed';
 import type { Steps } from './steps';
-import { gridInSteps, LANDS, Terrain, type TerrainGrid } from './terrain';
+import { FINE, gridInSteps, LANDS, Terrain, type TerrainGrid } from './terrain';
 import { alongRoad, WorldTerrain } from './worldTerrain';
 
 /** a road, the ground as it knows it, and its landmarks */
@@ -31,17 +33,37 @@ export interface Lands {
 /** the ground of everything seen so far, by route and mesh spacing: the same every time, and slow to work out */
 const known = new Map<string, Lands>();
 
-export function* landsOf(route: Route, step: number): Steps<Lands> {
+export function* landsOf(route: Route, step: number, book?: Book): Steps<Lands> {
   const key = `${route.id} ${step}`;
   const had = known.get(key);
   if (had) return had;
-  const lands = isTrip(route) ? yield* world() : yield* one(route);
-  yield;
-  const grid = yield* gridInSteps(lands.terrain, step);
-  lands.terrain.drawn = grid;
-  const all = { ...lands, grid };
+  const all = yield* chapter(book, 'land', lay(route, step));
   known.set(key, all);
   return all;
+}
+
+function* lay(route: Route, step: number): Steps<Lands> {
+  const lands = isTrip(route) ? yield* world() : yield* one(route);
+  yield;
+  const grid = opened(
+    yield* readyInSteps('heights', function* () {
+      return folded(yield* gridInSteps(lands.terrain, step));
+    }),
+  );
+  lands.terrain.drawn = grid;
+  return { ...lands, grid };
+}
+
+/** The ground's heights as the book has them: those of the finer cells all in one. */
+function folded({ heights, fine, cols, ...rest }: TerrainGrid) {
+  const each = (FINE + 1) ** 2;
+  const all = new Float32Array(fine.size * each);
+  [...fine.values()].forEach((hs, i) => all.set(hs, i * each));
+  return { ...rest, cols, heights: new Sheet(cols, heights), cells: [...fine.keys()], fine: new Sheet(FINE + 1, all) };
+}
+function opened({ heights, cells, fine, ...rest }: ReturnType<typeof folded>): TerrainGrid {
+  const each = (FINE + 1) ** 2;
+  return { ...rest, heights: heights.all, fine: new Map(cells.map((cell, i) => [cell, fine.all.subarray(i * each, (i + 1) * each)])) };
 }
 
 // landmarks are placed before the ground is drawn: ponds dig into it, and trees keep off them all

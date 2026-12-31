@@ -50,7 +50,7 @@ export function usePagesSoon() {
   );
 }
 
-/** And have the graphics card get ready for a ride, with the sky and the level of graphics that the rider has picked. */
+/** And get ready for a ride, with the sky and the level of graphics that the rider has picked: what it needs is fetched, and the graphics card works it out. */
 export function useGraphicsSoon() {
   const sky = useGame((s) => s.profile.settings.sky);
   const graphics = useGame((s) => s.profile.settings.graphics);
@@ -58,7 +58,7 @@ export function useGraphicsSoon() {
     let over = false;
     const off = whenIdle(() => {
       if (!has3D()) return;
-      import('./ride3d/ahead').then((m) => m.workOutAhead({ sky, graphics }, () => over)).catch(() => {});
+      import('./ride3d/ahead').then((m) => m.getReady({ sky, graphics }, () => over)).catch(() => {});
     });
     return () => {
       over = true;

@@ -9,6 +9,7 @@ import * as THREE from 'three/webgpu';
 import { plainOf } from './coverings';
 import { endFor, LOG, sizeAt, stepFor, STEPS, shapeSize, type Ends } from './farParts';
 import { forgetful, measure } from './slim';
+import { isThere } from './unread';
 
 /** the squares are this big, and nothing wider than this is put in one (m) */
 export const SQUARE_M = 560;
@@ -68,7 +69,7 @@ export function mergeable(own: THREE.InstancedMesh, some: Many = own) {
   // not those that are only worked out once they're near (late.ts)
   if (isInstancedMesh && (Object.getOwnPropertyDescriptor(some.instanceMatrix, 'array')?.get || (cornersOf(g) / 3) * some.count > MOST)) return false;
   const color = g.getAttribute('color');
-  if (m.vertexColors && !(color?.itemSize === 4 && color.array.length)) return false;
+  if (m.vertexColors && !(color?.itemSize === 4 && isThere(color))) return false;
   return plainOf(m) !== null && (m.customProgramCacheKey() === usual || !!m.map);
 }
 
@@ -161,8 +162,15 @@ export class Corners {
   }
 }
 
+/** Many of them in one: their shape, which lies round `middle`, and where each size of its parts ends. */
+interface Far {
+  g: THREE.BufferGeometry;
+  middle: THREE.Vector3;
+  ends: Ends;
+}
+
 /** All of them in one, round `middle`; null if there's nothing big enough. */
-export function farMesh(pieces: Piece[], middle: THREE.Vector3, corners = new Corners()): THREE.Mesh | null {
+export function farShape(pieces: Piece[], middle: THREE.Vector3, corners = new Corners()): Far | null {
   const all = pieces.map((p) => {
     const { at, geometry: g, material: m, tint } = p;
     const scale = at.getMaxScaleOnAxis();
@@ -204,6 +212,10 @@ export function farMesh(pieces: Piece[], middle: THREE.Vector3, corners = new Co
   g.setAttribute('color', new THREE.BufferAttribute(new Uint8Array(corners.colors.slice(0, corners.count).buffer), 4, true));
   const of = corners.of.subarray(0, n);
   g.setIndex(new THREE.BufferAttribute(corners.count > 65_535 ? of.slice() : new Uint16Array(of), 1));
+  return { g, middle, ends };
+}
+let shared: THREE.MeshLambertMaterial | undefined;
+export function farMesh({ g, middle, ends }: Far) {
   measure(g);
   forgetful(g);
   const mesh = new THREE.Mesh(g, (shared ??= plain()));
@@ -255,4 +267,3 @@ function addRun(corners: Corners, { index, from, colors, roots, both, turned, e,
   }
   return n;
 }
-let shared: THREE.MeshLambertMaterial | undefined;

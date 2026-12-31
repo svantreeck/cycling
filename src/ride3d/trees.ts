@@ -179,6 +179,9 @@ const ONE_SPOT = 0.3;
 export class Thicket {
   private squares = new Map<number, { x: number; z: number; reach: number; top: Top }[]>();
 
+  plant({ x, z, kind, h, girth }: TreeSpec) {
+    this.add(x, z, canopy(kind, h, girth), topOf(kind));
+  }
   /** `reach` is how far its branches do (canopy) */
   add(x: number, z: number, reach: number, top: Top) {
     const key = squareAt(Math.floor(x / SQUARE_M), Math.floor(z / SQUARE_M));
@@ -213,7 +216,7 @@ export class Thicket {
 
 /**
  * Leaves out trees that stand in nearly the same spot as a larger one, and has the rest make room for those that are there
- * already, along other roads (`others`), which these then belong to.
+ * already, along other roads (`others`).
  */
 export function thinOut(trees: TreeSpec[], others: Thicket) {
   const mine = new Thicket();
@@ -227,7 +230,5 @@ export function thinOut(trees: TreeSpec[], others: Thicket) {
     mine.add(t.x, t.z, reach * fits, top);
     stay.add(t);
   }
-  const left = trees.filter((t) => stay.has(t));
-  for (const t of left) others.add(t.x, t.z, canopy(t.kind, t.h, t.girth), topOf(t.kind));
-  return left;
+  return trees.filter((t) => stay.has(t));
 }

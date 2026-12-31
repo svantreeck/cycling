@@ -7,6 +7,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { lapPos, routeAt, segmentsOf, type Route, type LandId } from '../game/routes';
 import { SEGMENT_KINDS } from '../game/segments';
 import type { Beacon } from './beacons';
+import { ready, readyInSteps } from './book';
 import { WOODS_AT } from './ember/land';
 import { BAMBOO_AT } from './jade/land';
 import { lowSpots } from './airfield/circuit';
@@ -130,6 +131,25 @@ interface LotScene {
   dispose(): void;
 }
 
+/** A stone by the road: where it lies, how it's turned, how large it is, and how white, or whether snow lies on top of it. */
+interface Stone {
+  x: number;
+  y: number;
+  z: number;
+  rx: number;
+  ry: number;
+  rz: number;
+  size: number;
+  snow: number;
+  snowed: boolean;
+}
+/** what's finer than this (m, or whatever it is) would only make the file longer that these are kept in (book.ts) */
+const FINE = 1 / 256;
+function rounded<T extends object, K extends keyof T>(o: T, keys: K[]): T {
+  for (const k of keys) if (o[k] !== undefined) (o as Record<K, number>)[k] = Math.round((o[k] as number) / FINE) * FINE;
+  return o;
+}
+
 /** no tree's branches reach further than this (m) */
 const REACH_M = 14;
 /** the most room anything asks for beside a landmark (m) */
@@ -224,6 +244,8 @@ export class Place {
   /** What stands along the road, once there's the road itself and its trees. */
   *buildSights(): Steps {
     const { route, terrain, plan, grid, land, cover, dusk, low, reflections, show } = this.o;
+    this.buildMarkers();
+    yield;
     this.landmarks = new Landmarks({ route, terrain, grid, plan, paths: this.paths, dusk, low, reflections, snowy: this.snowy });
     yield* this.landmarks.build();
     show(this.landmarks.group);
@@ -641,9 +663,9 @@ export class Place {
   }
 
   /** Put part of the road in the scene, in stretches. `seen`: it's left out where something this big would be too small to see (m). */
-  private lay(strip: THREE.BufferGeometry, mat: THREE.Material, { shaded = false, seen }: { shaded?: boolean; seen?: number }) {
-    for (const g of stretches(strip, this.o.route.lengthM)) {
-      if (seen) g.deleteAttribute('normal').deleteAttribute('lay');
+  private lay(what: string, strip: () => THREE.BufferGeometry, mat: THREE.Material, { shaded = false, seen }: { shaded?: boolean; seen?: number }) {
+    const all = ready(what, () => stretches(strip(), this.o.route.lengthM).map((g) => (seen ? g.deleteAttribute('normal').deleteAttribute('lay') : g)));
+    for (const g of all) {
       forgetful(g);
       const mesh = new THREE.Mesh(g, mat);
       mesh.receiveShadow = shaded && !this.o.low;
@@ -706,25 +728,46 @@ export class Place {
     return g;
   }
 
-  buildRoad() {
+  *buildRoad(): Steps {
     const t = this.o.look;
-    const { route, terrain, roadColor } = this.o;
-    this.lay(mergeGeometries([-1, 1].map((sgn) => this.verge(sgn))), this.o.cover.laid(DIP_FULL_M - ROAD_HALF), { shaded: true });
-    let surface = route.open && roadColor ? this.besideMain(ROAD_UP_M) : this.loopStrip(-ROAD_HALF, ROAD_HALF, ROAD_UP_M, { level: true });
-    // the forks where it's this road that leaves or joins the other
-    const own = this.forks.filter(({ k }) => k === 0).map(({ fork }) => fork);
-    const mouth = this.tee?.side === route ? this.tee : undefined;
-    // in the world roads change color from land to land, and meet
-    if (roadColor) {
-      const lay = surface.getAttribute('lay');
-      // no dust gathers but along the edges
-      const joined = (l: number, d: number): number => (l ? (Math.abs(l) !== ROAD_HALF || this.clean(d, Math.sign(l)) ? 1 : 0) : (joined(-ROAD_HALF, d) + joined(ROAD_HALF, d)) / 2);
-      surface.setAttribute('joined', new THREE.BufferAttribute(Float32Array.from({ length: lay.count }, (_, i) => joined(lay.getX(i), lay.getY(i))), 1));
-      surface = this.colored(mergeGeometries([surface, ...own.map((fork) => this.between(fork, ROAD_UP_M)), ...(mouth ? [this.mouth(mouth, ROAD_UP_M)] : [])]), 'road');
-    }
+    const { roadColor } = this.o;
+    this.lay('verges', () => mergeGeometries([-1, 1].map((sgn) => this.verge(sgn))), this.o.cover.laid(DIP_FULL_M - ROAD_HALF), { shaded: true });
+    yield;
     const paved = asphalt(new THREE.MeshLambertMaterial({ color: roadColor ? '#ffffff' : t.road, vertexColors: !!roadColor, side: THREE.DoubleSide }), ROAD_HALF, t.gravel, !!roadColor);
-    this.lay(surface, paved, { shaded: true });
+    this.lay('road', () => this.surface(), paved, { shaded: true });
+    yield;
     const lineMat = wornPaint(new THREE.MeshBasicMaterial({ color: roadColor ? '#ffffff' : t.line, vertexColors: !!roadColor, side: THREE.DoubleSide, ...onTop(1) }));
+    this.lay('lines', () => this.lines(), lineMat, { seen: LINES_SEEN_AS_M });
+    yield;
+    if (this.alpine) this.buildLeaves();
+  }
+
+  /** the forks where it's this road that leaves or joins the other */
+  private get leaves() {
+    return this.forks.filter(({ k }) => k === 0).map(({ fork }) => fork);
+  }
+  /** and where it's this street that leaves another */
+  private get ownMouth() {
+    return this.tee?.side === this.o.route ? this.tee : undefined;
+  }
+
+  /** What you ride on, with all that's paved between it and other roads. */
+  private surface() {
+    const { route, roadColor } = this.o;
+    const surface = route.open && roadColor ? this.besideMain(ROAD_UP_M) : this.loopStrip(-ROAD_HALF, ROAD_HALF, ROAD_UP_M, { level: true });
+    // in the world roads change color from land to land, and meet
+    if (!roadColor) return surface;
+    const lay = surface.getAttribute('lay');
+    // no dust gathers but along the edges
+    const joined = (l: number, d: number): number => (l ? (Math.abs(l) !== ROAD_HALF || this.clean(d, Math.sign(l)) ? 1 : 0) : (joined(-ROAD_HALF, d) + joined(ROAD_HALF, d)) / 2);
+    surface.setAttribute('joined', new THREE.BufferAttribute(Float32Array.from({ length: lay.count }, (_, i) => joined(lay.getX(i), lay.getY(i))), 1));
+    const mouth = this.ownMouth;
+    return this.colored(mergeGeometries([surface, ...this.leaves.map((fork) => this.between(fork, ROAD_UP_M)), ...(mouth ? [this.mouth(mouth, ROAD_UP_M)] : [])]), 'road');
+  }
+
+  /** What's painted on it. */
+  private lines() {
+    const { route, terrain, roadColor } = this.o;
     // where two roads meet, the lines along their edges run into each other
     const [inner, outer] = EDGE_LINE;
     const mid = (inner + outer) / 2;
@@ -740,7 +783,7 @@ export class Place {
       return this.rounds(d) || terrain.mainRoad(x, z).off < DASH_OFF_M;
     };
     const [pos, lay, idx]: number[][] = [[], [], []];
-    const L = this.o.route.lengthM;
+    const L = route.lengthM;
     /** a patch of paint along a line on the road, from `left` to `right` of it */
     const patch = (line: { d: number; l: number }[], left: number, right: number) => {
       line.forEach(({ d, l: mid }, i) => {
@@ -757,7 +800,7 @@ export class Place {
     for (let d = 0; d < L - DASH.long - 1; d += DASH.every) if (!onMain(d) && !onMain(d + DASH.long)) patch(middleLine(route, d, d + DASH.long), -DASH.half, DASH.half);
     for (const c of crosswalksOf(route)) for (const { from, to, left, right } of stripes(c)) patch(pointsAlong(route, from, to, true).map((d) => ({ d, l: 0 })), left, right);
     // and chevrons between this road and another, or what's painted on the mouth of a street
-    for (const { d, sides: [near, far] } of [...own.flatMap((fork) => fork.stripes), ...(mouth?.paint ?? [])])
+    for (const { d, sides: [near, far] } of [...this.leaves.flatMap((fork) => fork.stripes), ...(this.ownMouth?.paint ?? [])])
       near.forEach((_, i) => {
         const n = pos.length / 3;
         for (const { x, y, z } of [near[i], far[i]]) {
@@ -767,8 +810,7 @@ export class Place {
         if (i) idx.push(n - 2, n - 1, n, n - 1, n + 1, n);
       });
     const lines = mergeGeometries([...edges, ...(idx.length ? [shaped(Float32Array.from(pos), Float32Array.from(lay), idx)] : [])]);
-    this.lay(roadColor ? this.colored(lines, 'line') : lines, lineMat, { seen: LINES_SEEN_AS_M });
-    if (this.alpine) this.buildLeaves();
+    return roadColor ? this.colored(lines, 'line') : lines;
   }
 
   /** Grass and flowers by the road, clear of the crowds, the landmarks and the railway. */
@@ -906,7 +948,6 @@ export class Place {
         return (tr.rail?.nearest(x, z)?.dist ?? Infinity) > 16 && (tr.water(x, z)?.edge ?? Infinity) > 12;
       },
     }).filter((p) => Array.from({ length: Math.ceil((p.far - p.near) / 8) + 1 }, (_, i) => Math.min(p.far, p.near + i * 8)).every((l) => this.offLater(p.side * l, p.from, p.to, 8)));
-    this.onPlots = new Plots(r, this.plots);
     this.fields = this.plots.flatMap((p) => (p.along || p.near > PLANTS_WITHIN_M || p.crop === 'hay' || p.crop === 'plowed' ? [] : [{ ...p, crop: p.crop as Crop, far: Math.min(p.far, p.near + (p.near < ROWS.by ? ROWS.deep : ROWS.fewer)) }]));
   }
 
@@ -970,6 +1011,11 @@ export class Place {
 
   /** The paths, walls and fields along the road, which come before anything is planted, on this road or any other. */
   *planBeside(): Steps {
+    ({ boathouses: this.boathouses, paths: this.paths, alongRoad: this.alongRoad, fields: this.fields, plots: this.plots } = yield* readyInSteps('beside', () => this.beside()));
+    if (this.o.route.land === 'rolling') this.onPlots = new Plots(this.o.route, this.plots);
+  }
+
+  private *beside() {
     this.boathouses = planBoathouses(this.o.route, this.o.terrain, this.o.plan);
     this.paths = yield* pathsFor(this.o.route, this.o.terrain, this.o.plan, this.boathouses);
     const { runs, finds } = planRoadside(this.o.route.land, this.o.route.lengthM, (d, l, margin) => this.roomBeside(d, l, margin), (d) => this.zoneAt(d));
@@ -978,6 +1024,8 @@ export class Place {
     const { land, lengthM } = this.o.route;
     if (land === 'rolling') this.planPlots();
     else this.fields = planFields(land, lengthM, (d, l) => this.roomForField(d, l)).filter((f) => this.offLater(f.side * f.near, f.from, f.to, 6));
+    const { boathouses, paths, alongRoad, fields, plots } = this;
+    return { boathouses, paths, alongRoad, fields, plots };
   }
 
   /**
@@ -986,6 +1034,17 @@ export class Place {
    */
   *buildTrees(others: Thicket, plots?: Plots): Steps {
     this.onPlots = plots;
+    const { river } = this.o.terrain;
+    if (river) this.riverside = planRiverside(river);
+    const { trees, stones } = yield* readyInSteps('trees', () => this.plant(others));
+    for (const t of trees) others.plant(t);
+    this.trees = trees;
+    yield;
+    this.strew(stones);
+  }
+
+  /** Where the trees and stones are, and what each is like. */
+  private *plant(others: Thicket): Steps<{ trees: TreeSpec[]; stones: Stone[] }> {
     const r = this.o.route;
     const tr = this.o.terrain;
     const [rand, swap] = [rng(42), rng(87)];
@@ -1082,7 +1141,6 @@ export class Place {
     }
     yield* this.plantWoods(WOODED[r.land] * (this.o.low ? 0.45 : 1), (d, l, main) => plant(d, l, luck() < 0.7 ? main : undefined), (d) => pickWood(woodsAt(d), luck()), (luck = rng(77)));
     trees.push(...this.treesByPonds(woods));
-    if (tr.river) this.riverside = planRiverside(tr.river);
     // none in a wall, or in front of what's by the road
     const crops = this.fields.flatMap((f) => {
       // a spot every few meters, close enough together that no trunk fits between
@@ -1112,18 +1170,12 @@ export class Place {
       if (out < 70 && cropsBy.at(t.x, t.z).some((o) => (o.x - t.x) ** 2 + (o.z - t.z) ** 2 < (3 + w) ** 2)) return true;
       return out < 30 && keptBy.at(t.x, t.z).some((o) => (o.x - t.x) ** 2 + (o.z - t.z) ** 2 < (o.r + w) ** 2);
     };
-    this.trees = thinOut(trees.filter((t) => !inWay(t)), others);
+    const left = thinOut(trees.filter((t) => !inWay(t)), others).map((t) => rounded(t, ['x', 'y', 'z', 'h', 'girth', 'rot', 'snow']));
     yield;
 
-    const m = new THREE.Matrix4();
-    const q = new THREE.Quaternion();
     const R = Math.ceil(520 * this.share);
-    const rocks = scatteredStones(R, this.o.low);
-    const [stone, snow, c] = [new THREE.Color('#8d877c'), new THREE.Color(SNOW), new THREE.Color()];
-    /** where those lie that have snow on them */
-    const snowed: THREE.Matrix4[] = [];
-    let nr = 0;
-    for (let tries = 0; nr + snowed.length < R && tries < R * 3; tries++) {
+    const stones: Stone[] = [];
+    for (let tries = 0; stones.length < R && tries < R * 3; tries++) {
       const d = rand() * r.lengthM;
       const l = (rand() < 0.5 ? -1 : 1) * (7 + rand() * 120);
       const p = this.side(d, l);
@@ -1137,26 +1189,27 @@ export class Place {
       if (tr.lake && (tr.lake.town(p.x, p.z) < 6 || tr.lake.isResort(p.x, p.z, 6))) continue;
       if (this.onLater(p.x, p.z, s + 1) || keptBy.at(p.x, p.z).some((o) => Math.hypot(o.x - p.x, o.z - p.z) < o.r + s)) continue;
       const y = tr.heightAt(p.x, p.z);
-      const under = this.snowy(y);
-      m.compose(new THREE.Vector3(p.x, y, p.z), q.setFromEuler(under ? new THREE.Euler(0, ry * 2, 0) : new THREE.Euler(rx, ry, rz)), new THREE.Vector3(s, s * 0.7, s));
-      if (under) snowed.push(m.clone());
-      else {
-        rocks.setColorAt(nr, c.copy(stone).lerp(snow, this.alpine ? snowiness(this.climbed(y)) * 0.6 : 0));
-        rocks.setMatrixAt(nr++, m);
-      }
+      const snowed = this.snowy(y);
+      stones.push(rounded({ x: p.x, y, z: p.z, size: s, snowed, ...(snowed ? { rx: 0, ry: ry * 2, rz: 0, snow: 0 } : { rx, ry, rz, snow: this.alpine ? snowiness(this.climbed(y)) * 0.6 : 0 }) }, ['x', 'y', 'z', 'size', 'rx', 'ry', 'rz', 'snow']));
     }
-    rocks.count = nr;
-    const all: THREE.InstancedMesh[] = [rocks];
-    if (snowed.length)
-      snowedStones(snowed.length).forEach((mesh, i) => {
-        snowed.forEach((at, k) => {
-          mesh.setMatrixAt(k, at);
-          if (!i) mesh.setColorAt(k, stone);
-        });
-        all.push(mesh);
+    return { trees: left, stones };
+  }
+
+  /** The stones that lie there. */
+  private strew(stones: Stone[]) {
+    const [stone, snow, c] = [new THREE.Color('#8d877c'), new THREE.Color(SNOW), new THREE.Color()];
+    const [m, q] = [new THREE.Matrix4(), new THREE.Quaternion()];
+    const [bare, snowed] = [false, true].map((is) => stones.filter((s) => s.snowed === is));
+    const put = (mesh: THREE.InstancedMesh, all: Stone[], colored: boolean) => {
+      all.forEach(({ x, y, z, rx, ry, rz, size, snow: white }, i) => {
+        mesh.setMatrixAt(i, m.compose(new THREE.Vector3(x, y, z), q.setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(size, size * 0.7, size)));
+        if (colored) mesh.setColorAt(i, c.copy(stone).lerp(snow, white));
       });
-    for (const mesh of all) mesh.castShadow = !this.o.low;
-    this.o.show(...all);
+      mesh.castShadow = !this.o.low;
+      this.o.show(mesh);
+    };
+    if (bare.length) put(scatteredStones(bare.length, this.o.low), bare, true);
+    if (snowed.length) snowedStones(snowed.length).forEach((mesh, i) => put(mesh, snowed, !i));
   }
 
   /** A sprint on the road: a green start line, green edge lines through it, and a checkered finish line. */
@@ -1199,7 +1252,7 @@ export class Place {
     this.beacons.push({ at: p, color, h });
   }
 
-  buildMarkers() {
+  private buildMarkers() {
     const r = this.o.route;
     for (const s of r.segments) if (SEGMENT_KINDS[s.kind].uphill) this.beacon(s.endM, SEGMENT_KINDS[s.kind].color, 60);
     this.buildSprintPaint();

@@ -20,6 +20,7 @@ import type { Seer } from './crowd';
 import { FAR_M } from './far';
 import type { Forest } from './forest';
 import { rideTest, type Row } from './rideTest';
+import { bookFor } from './shelf';
 import { World } from './world';
 
 const RIDE = new URLSearchParams(location.search).has('ride');
@@ -87,7 +88,8 @@ const say = (text: string) => (out.innerHTML = `<p>${text}</p>`);
 
 async function run() {
   const canvas = document.getElementById('c') as HTMLCanvasElement;
-  const world = new World(canvas, roadFrom('town'), { theme: TREES ? 'day' : 'dusk', camera: TREES ? 'low' : 'flow', look: lookOf(defaultCosmetics(), 14), quality: 'ultra' });
+  const theme = TREES ? 'day' : 'dusk';
+  const world = new World(canvas, roadFrom('town'), { theme, camera: TREES ? 'low' : 'flow', look: lookOf(defaultCosmetics(), 14), quality: 'ultra', book: bookFor(theme, 'ultra') });
   /** rejects once there's no going on */
   let stop!: (why: Error) => void;
   const stopped = new Promise<never>((_, no) => (stop = no));
