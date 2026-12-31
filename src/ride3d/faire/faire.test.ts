@@ -6,6 +6,7 @@ import { Kit, rng } from '../kit';
 import { makeRoom, offFrom, planLandmarks } from '../landmarkPlan';
 import type { Area } from '../lot';
 import { planLanes } from '../pathPlan';
+import { Pumpkins } from '../pumpkin';
 import { gridHeightAt, terrainGrid } from '../terrain';
 import { GRID_HIGH_M, GRID_LOW_M } from '../world';
 import { alongRoad, WorldTerrain } from '../worldTerrain';
@@ -196,7 +197,7 @@ it('keeps them out of the lists, off the road, and the dance clear', () => {
 });
 
 it('is built of sound shapes, and not too many', () => {
-  const kits = { c: new Kit(), k: new Kit(), fine: new Kit(), lit: new Kit(), signs: new Kit(), cloth: new Cloth() } satisfies FaireKits;
+  const kits = { c: new Kit(), k: new Kit(), fine: new Kit(), lit: new Kit(), signs: new Kit(), cloth: new Cloth(), crop: new Pumpkins() } satisfies FaireKits;
   const [round, cones] = [new Kit(), new Kit()];
   const all = [kits.c, kits.k, kits.fine, kits.lit, kits.signs, round, cones];
   const at = (a: number, l: number) => {
@@ -222,7 +223,7 @@ it('is built of sound shapes, and not too many', () => {
   // whatever moved into a frame of its own has moved back out
   for (const kit of all) expect(kit.frame.equals(new THREE.Matrix4())).toBe(true);
   let tris = 0;
-  for (const kit of [...all, ribbons()])
+  for (const kit of [...all, kits.crop, ribbons()])
     kit.build(new THREE.MeshLambertMaterial({ vertexColors: true }))!.traverse((o) => {
       const { attributes, index } = (o as THREE.Mesh).geometry;
       for (const { array } of Object.values(attributes)) expect(array.every(Number.isFinite)).toBe(true);

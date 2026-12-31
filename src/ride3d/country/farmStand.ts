@@ -10,7 +10,7 @@ import { parkedBike } from '../parkedBike';
 import { gable } from '../roofs';
 import { block } from '../walls';
 import { hollowBoard } from './sheets';
-import { crate, inFrame, IRON, pumpkin, V, WHITE, within, WOOD, type Yard } from './yard';
+import { crate, inFrame, IRON, V, WHITE, within, WOOD, type Yard } from './yard';
 
 /** the stand: the middle of its front, the way it's turned, how wide and deep it is, and how high up to its roof */
 export const STAND = { x: -2.6, z: -0.6, ry: 0.22, w: 7.6, d: 3.4, h: 2.75, floor: 0.22 };
@@ -30,7 +30,7 @@ const CRATES: (Col | 'corn')[][] = [
 ];
 
 /** Says how high the floor behind the counter is. */
-export function farmStand({ k, g, art, ground, base, rand, dusk }: Yard) {
+export function farmStand({ k, g, art, crop, ground, base, rand, dusk }: Yard) {
   const { w, d, h, floor } = STAND;
   const y = base(STAND.x, STAND.z - d / 2, w * 0.8);
   within([k, g, art], STAND.x, y, STAND.z, STAND.ry, () => {
@@ -123,14 +123,14 @@ export function farmStand({ k, g, art, ground, base, rand, dusk }: Yard) {
     for (let i = 0; i < 15; i++) {
       const up = i > 9 ? 0.42 : 0;
       const [x, z] = i > 9 ? [-1.1 + (i - 10) * 0.56, (rand() - 0.5) * 0.6] : [-1.5 + (i % 5) * 0.75, i < 5 ? -0.42 : 0.42];
-      pumpkin(k, x, 0.98 + up, z, 0.62 + rand() * 0.18, shade('#e0812a', 0.9 + rand() * 0.2));
+      crop.add(k, x, 0.98 + up, z, 0.62 + rand() * 0.18, { skin: shade('#e0812a', 0.9 + rand() * 0.2) });
     }
   });
   const by = (x: number, z: number, draw: (y: number) => void) => draw(ground(x, z));
   for (const [x, z, ry] of [[-8.7, -0.7, 0.4], [-8.2, -1.7, 0.2]]) by(x, z, (at) => bale(k, x, at - 0.04, z, ry));
   bale(k, -8.5, ground(-8.5, -1.2) + 0.42, -1.2, 1.1);
-  for (const [x, z, s, c] of [[-7.4, 0.2, 0.7, '#dd7a26'], [-8.1, 0.6, 0.55, '#e8a03a'], [-9.2, 0.35, 0.62, '#dd7a26'], [-7, 0.95, 0.44, '#f0e7d2'], [1.9, 1.7, 0.66, '#dd7a26'], [2.5, 2, 0.5, '#e8a03a'], [1.5, 2.2, 0.42, '#f0e7d2']] as const) by(x, z, (at) => pumpkin(k, x, at - 0.03, z, s, c));
-  pumpkin(k, -8.5, ground(-8.5, -1.2) + 0.88, -1.2, 0.6);
+  for (const [x, z, s, c] of [[-7.4, 0.2, 0.7, '#dd7a26'], [-8.1, 0.6, 0.55, '#e8a03a'], [-9.2, 0.35, 0.62, '#dd7a26'], [-7, 0.95, 0.44, '#f0e7d2'], [1.9, 1.7, 0.66, '#dd7a26'], [2.5, 2, 0.5, '#e8a03a'], [1.5, 2.2, 0.42, '#f0e7d2']] as const) by(x, z, (at) => crop.add(k, x, at - 0.03, z, s, { skin: c }));
+  crop.add(k, -8.5, ground(-8.5, -1.2) + 0.88, -1.2, 0.6);
 
   // ---- the farmer's old truck, its bed full
   within([k], -9.1, base(-9.1, -5.9, 2.6), -5.9, -0.75, () => {

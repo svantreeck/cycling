@@ -1,7 +1,8 @@
 /** What the places by the road are built with. Each is drawn in its own measures, its front (+z) to who comes up the road (landmarks.ts). */
 import * as THREE from 'three/webgpu';
 import type { Covering } from '../coverings';
-import { BOX, cyl, shade, SLAB, type Col, type Kit } from '../kit';
+import { BOX, shade, SLAB, type Col, type Kit } from '../kit';
+import type { Pumpkins } from '../pumpkin';
 import type { Site } from '../stonework';
 
 export interface Yard extends Site {
@@ -10,6 +11,8 @@ export interface Yard extends Site {
   dry: Kit;
   /** what's painted, all on one sheet (sheets.ts) */
   art: Kit;
+  /** pumpkins, each put where it lies in the frame of one of the kits */
+  crop: Pumpkins;
   /** What's round, by what covers it: it's smooth. Each shape in it has to know where it is on the covering's picture. */
   round: (of: Covering) => Kit;
   /** Have something turn at (x, y, z), about the way it faces, so many radians a second. */
@@ -86,23 +89,4 @@ export function crate(k: Kit, x: number, y: number, z: number, tilt: number, fil
   k.add(SLAB, shade(color, 0.55), { y: 0.06, sx: long, sy: 0.03, sz: deep });
   fill((u, v) => ({ x: (u - 0.5) * (long - 0.16), y: 0.2, z: (v - 0.5) * (deep - 0.14) }));
   k.pop();
-}
-
-/** a pumpkin 1 m across with ribs, that sits on y 0 */
-const PUMPKIN = (() => {
-  const g = new THREE.SphereGeometry(0.5, 14, 6);
-  const p = g.getAttribute('position');
-  for (let i = 0; i < p.count; i++) {
-    const [x, y, z] = [p.getX(i), p.getY(i), p.getZ(i)];
-    const out = Math.hypot(x, z);
-    // in at every other line, and sunk in round its stalk
-    const rib = 1 - 0.12 * (Math.round((Math.atan2(x, z) / Math.PI) * 7 + 14) % 2);
-    p.setXYZ(i, x * rib, (y * 0.78 - (y > 0 ? 0.16 * (1 - out / 0.5) ** 2 : 0) + 0.38) * 0.98, z * rib);
-  }
-  g.computeVertexNormals();
-  return g;
-})();
-export function pumpkin(k: Kit, x: number, y: number, z: number, s: number, color: Col = '#dd7a26') {
-  k.add(PUMPKIN, color, { x, y, z, ry: x * 7 + z * 3, sx: s, sy: s, sz: s });
-  k.add(cyl(5, 0.34), '#6b7a3a', { x, y: y + 0.6 * s, z, rz: 0.3, sx: 0.15 * s, sy: 0.24 * s, sz: 0.15 * s });
 }

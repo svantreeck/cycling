@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu';
 import { Kit, rng } from '../kit';
 import { planLandmarks, type Placed } from '../landmarkPlan';
 import type { Local } from '../locals';
+import { Pumpkins } from '../pumpkin';
 import { worldRoads } from '../../game/world/roads';
 import { alongRoad, WorldTerrain } from '../worldTerrain';
 import { dogCamp, MUSHERS } from './dogs';
@@ -33,13 +34,14 @@ const placed = (['hills', 'mountain'] as const).flatMap((id) => planLandmarks(ro
 
 /** Everything a place is built of, on level ground, as triangles. */
 function built(draw: (o: Yard) => number | void) {
-  const [k, g, art, rounds] = [new Kit(), new Kit(), new Kit(), new Map<string, Kit>()];
+  const [k, g, art, rounds, crop] = [new Kit(), new Kit(), new Kit(), new Map<string, Kit>(), new Pumpkins()];
   const [turning, planted]: THREE.BufferGeometry[][] = [[], []];
   const floor = draw({
     k,
     dry: k,
     g,
     art,
+    crop,
     rand: rng(7),
     glow: '#ffffff',
     dusk: true,
@@ -55,6 +57,7 @@ function built(draw: (o: Yard) => number | void) {
     expect(kit.frame.equals(new THREE.Matrix4())).toBe(true);
     kit.build(new THREE.MeshLambertMaterial({ vertexColors: true }))?.traverse((o) => solid.push((o as THREE.Mesh).geometry));
   }
+  crop.build(new THREE.MeshLambertMaterial({ vertexColors: true }))?.traverse((o) => solid.push((o as THREE.Mesh).geometry));
   return { solid: solid.filter(Boolean).map(corners), turning: turning.filter(Boolean).map(corners), planted: planted.map(corners), floor: typeof floor === 'number' ? floor : 0 };
 }
 /** three corners to a triangle, nine numbers */

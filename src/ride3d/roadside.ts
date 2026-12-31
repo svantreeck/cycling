@@ -14,6 +14,7 @@ import { FIND_R, RUN_L, RUN_STEP_M, type Find, type FindKind, type RoadsidePlan,
 import { parkedBike } from './parkedBike';
 import { boulder, monolith } from './rocks';
 import { gable } from './roofs';
+import { Pumpkins } from './pumpkin';
 import { TRADES } from './sellers';
 import { SNOW } from './snowCap';
 import type { Steps } from './steps';
@@ -50,6 +51,8 @@ export class Roadside {
   private solid = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide });
   /** its faces are seen from both sides, so their shadows are cast from a little further back, or they'd speckle themselves */
   private glow = asLight(new THREE.MeshBasicMaterial({ vertexColors: true }));
+  /** for pumpkins, which are round */
+  private round = new THREE.MeshLambertMaterial({ vertexColors: true });
   private folk: Folk[] = [];
   /** how many there have been of each kind so far */
   private had = new Map<FindKind, number>();
@@ -155,7 +158,7 @@ export class Roadside {
   }
 
   private find({ kind, d, l, seed }: Find) {
-    const [k, g] = [new Kit(), new Kit()];
+    const [k, g, crop] = [new Kit(), new Kit(), new Pumpkins()];
     const p = this.spot(d, l);
     const side = Math.sign(l);
     // it faces the road, and a little toward those coming up it
@@ -167,9 +170,10 @@ export class Roadside {
       return this.o.terrain.vergeAt(d + wx * p.dx + wz * p.dz, l - wx * p.dz + wz * p.dx) - p.y;
     };
     for (const kit of [k, g]) kit.push(p.x, p.y, p.z, ry);
-    FINDS[kind]({ k, g: this.o.dusk ? g : k, dusk: this.o.dusk, rand: rng(seed), ground });
+    FINDS[kind]({ k, g: this.o.dusk ? g : k, crop, dusk: this.o.dusk, rand: rng(seed), ground });
     this.trade(kind, k, { ...p, ry }, ground, seed);
     this.put(k.build(this.solid), p.x, p.z, FIND_SEEN_M);
+    this.put(crop.build(this.round), p.x, p.z, FIND_SEEN_M);
     const shining = g.build(this.glow);
     if (!shining) return;
     this.group.add(shining);
@@ -381,6 +385,7 @@ interface Scene {
   k: Kit;
   /** what shines after dark goes in here */
   g: Kit;
+  crop: Pumpkins;
   dusk: boolean;
   rand: () => number;
   /** the height of the ground, from that in the middle: it stands on that, its front to +z */
@@ -422,22 +427,10 @@ export function bale(k: Kit, x: number, y: number, z: number, ry: number, r = 0.
   k.pop();
 }
 
-/** a ribbed pumpkin on the ground */
-const PUMPKIN = (() => {
-  const g = new THREE.SphereGeometry(0.5, 12, 6);
-  const p = g.getAttribute('position');
-  for (let i = 0; i < p.count; i++) {
-    const [x, y, z] = [p.getX(i), p.getY(i), p.getZ(i)];
-    const a = Math.round((Math.atan2(z, x) / Math.PI) * 6);
-    const k = a % 2 ? 0.86 : 1.04;
-    p.setXYZ(i, x * k, y * 0.74 - (Math.hypot(x, z) < 0.1 ? Math.sign(y) * 0.05 : 0), z * k);
-  }
-  return g.translate(0, 0.34, 0);
-})();
-const ORANGES = ['#e8791f', '#f08c2a', '#d9661a', '#eda24a', '#e9dcc0'];
-function pumpkin(k: Kit, rand: () => number, x: number, y: number, z: number, s: number) {
-  k.add(PUMPKIN, pick(rand, ORANGES), { x, y, z, ry: rand() * 3, rz: (rand() - 0.5) * 0.25, sx: s, sy: s, sz: s });
-  k.add(cyl(5, 0.3), '#6f7f3f', { x, y: y + s * 0.62, z, rz: 0.25, sx: s * 0.16, sy: s * 0.26, sz: s * 0.16 });
+const SKINS = ['#e8791f', '#f08c2a', '#d9661a', '#eda24a', '#e9dcc0'];
+/** a pumpkin about `wide` across, on the ground or on what's under it */
+function pumpkin({ k, crop, rand }: Scene, x: number, y: number, z: number, wide: number, growing = false) {
+  crop.add(k, x, y, z, wide, { skin: pick(rand, SKINS), ry: rand() * 3, tilt: (rand() - 0.5) * 0.25, growing });
 }
 
 /** a board on two posts, `w` × `h`, with lines like writing on it */
@@ -620,22 +613,20 @@ const FINDS: Record<FindKind, (s: Scene) => void> = {
   },
 
   // ------------------------------ Emberwood
-  pumpkins({ k, rand, ground }) {
+  pumpkins(scene) {
+    const { k, rand, ground } = scene;
     // a patch of them among their leaves, with a price on a board
     for (let i = 0; i < 17; i++) {
       const [x, z] = [(rand() - 0.5) * 4.4, (rand() - 0.5) * 2.6];
-      pumpkin(k, rand, x, ground(x, z) - 0.04, z, 0.45 + rand() ** 2 * 0.65);
-    }
-    for (let i = 0; i < 16; i++) {
-      const [x, z] = [(rand() - 0.5) * 4.6, (rand() - 0.5) * 2.8];
-      k.add(CONE8, pick(rand, ['#94843f', '#a38d45', '#7f8440']), { x, y: ground(x, z) + 0.16, z, rx: Math.PI + (rand() - 0.5) * 0.5, sx: 0.6, sy: 0.16, sz: 0.6 });
+      pumpkin(scene, x, ground(x, z) - 0.04, z, 0.45 + rand() ** 2 * 0.65, true);
     }
     k.push(1.9, ground(1.9, -1.1), -1.1, -0.2);
     k.add(BOX, WOOD, { y: -0.3, z: -0.05, sx: 0.12, sy: 1.6, sz: 0.1 });
     board(k, 1, 0.62, 0.85, '#5b3b26', '#f4d9a0', 2);
     k.pop();
   },
-  scarecrow({ k, rand, ground }) {
+  scarecrow(scene) {
+    const { k, rand, ground } = scene;
     k.add(BOX, WOOD, { y: -0.4, sx: 0.12, sy: 2.5, sz: 0.12 });
     k.add(SLAB, WOOD, { y: 1.55, sx: 2, sy: 0.1, sz: 0.1 });
     const shirt = pick(rand, ['#b5392f', '#34567f', '#4f7a45']);
@@ -662,7 +653,7 @@ const FINDS: Record<FindKind, (s: Scene) => void> = {
       for (let i = 0; i < 11; i++) k.tube(LOG, pick(rand, ['#c9a85a', '#b8954a', '#d8bb74']), new THREE.Vector3(x + Math.cos(i * 0.57) * 0.5, y - 0.1, -0.5 + Math.sin(i * 0.57) * 0.5), new THREE.Vector3(x - Math.cos(i * 0.57) * 0.22, y + 1.9 + rand() * 0.35, -0.5 - Math.sin(i * 0.57) * 0.22), 0.13);
       k.add(CYL8, '#8a6a3a', { x, y: y + 1.05, z: -0.5, sx: 0.46, sy: 0.12, sz: 0.46 });
     }
-    for (const [x, z, s] of [[-0.7, 0.6, 0.62], [0.75, 0.7, 0.5], [0.2, 0.95, 0.4]]) pumpkin(k, rand, x, ground(x, z) - 0.03, z, s);
+    for (const [x, z, s] of [[-0.7, 0.6, 0.62], [0.75, 0.7, 0.5], [0.2, 0.95, 0.4]]) pumpkin(scene, x, ground(x, z) - 0.03, z, s);
   },
   leafPile({ k, rand, ground }) {
     // raked up, with the rake left standing in it
@@ -727,10 +718,11 @@ const FINDS: Record<FindKind, (s: Scene) => void> = {
       k.add(CONE8, '#c8402f', { x, y: ground(x, z) + 0.17 * s, z, sx: 0.32 * s, sy: 0.15 * s, sz: 0.32 * s });
     }
   },
-  harvestCart({ k, g, dusk, rand, ground }) {
+  harvestCart(scene) {
+    const { k, g, dusk, rand, ground } = scene;
     cart(k, '#8a5a3a');
-    for (let i = 0; i < 15; i++) pumpkin(k, rand, ((i % 5) - 2) * 0.55, 1.05 + Math.floor(i / 10) * 0.32, ((Math.floor(i / 5) % 3) - 1) * 0.46 * (i < 10 ? 1 : 0.5) + (i < 10 ? 0.22 : 0), 0.52 + rand() * 0.16);
-    for (const [x, z, s] of [[-1.7, 1.1, 0.8], [-1.1, 1.35, 0.5], [0.2, 1.3, 0.62]]) pumpkin(k, rand, x, ground(x, z) - 0.04, z, s);
+    for (let i = 0; i < 15; i++) pumpkin(scene, ((i % 5) - 2) * 0.55, 1.05 + Math.floor(i / 10) * 0.32, ((Math.floor(i / 5) % 3) - 1) * 0.46 * (i < 10 ? 1 : 0.5) + (i < 10 ? 0.22 : 0), 0.52 + rand() * 0.16);
+    for (const [x, z, s] of [[-1.7, 1.1, 0.8], [-1.1, 1.35, 0.5], [0.2, 1.3, 0.62]]) pumpkin(scene, x, ground(x, z) - 0.04, z, s);
     // a lantern on a crook
     k.tube(LOG, IRON, new THREE.Vector3(1.45, 1.4, 0.7), new THREE.Vector3(1.45, 2.5, 0.7), 0.06);
     k.add(SLAB, IRON, { x: 1.3, y: 2.48, z: 0.7, sx: 0.36, sy: 0.05, sz: 0.05 });

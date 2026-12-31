@@ -58,6 +58,7 @@ import { Folk, type Person } from './folk';
 import { forBeach, forSnow } from './holidayClothes';
 import { parkedBike } from './parkedBike';
 import { outlineOf, waterOf } from './pondShape';
+import { Pumpkins } from './pumpkin';
 import { LOCAL_SIZE, LOCALS, LOCALS_SEEN, LOG_OUT_M, LOGS, type Local } from './locals';
 import { GARDEN, GATE_HALF, hasLanes, homesOf, LAMPS, WELL } from './village';
 import { TALL_M, Weebles } from './weeble';
@@ -886,12 +887,13 @@ export class Landmarks {
   /** One of the places in country/, with its ground worn bare here and there. */
   private country(k: Kit, g: Kit, p: Placed, rand: () => number, grp: THREE.Group, draw: (o: Yard) => number | void, worn?: Bare) {
     const { dusk, low } = this.o;
-    const [art, dry, rounds] = [new Kit(), k.snowy ? new Kit() : k, new Map<Covering, Kit>()];
+    const [art, dry, rounds, crop] = [new Kit(), k.snowy ? new Kit() : k, new Map<Covering, Kit>(), new Pumpkins()];
     const floor = draw({
       ...this.site(k, g, p, rand),
       dusk,
       dry,
       art,
+      crop,
       round(of) {
         if (!rounds.has(of)) rounds.set(of, new Kit());
         return rounds.get(of)!;
@@ -919,6 +921,11 @@ export class Landmarks {
       m.castShadow = !low;
       grp.add(m);
     }
+    const pumpkins = crop.build((this.skins ??= new THREE.MeshLambertMaterial({ vertexColors: true })));
+    if (pumpkins) {
+      pumpkins.castShadow = !low;
+      grp.add(pumpkins);
+    }
     const signs = art.build((this.sheet ??= painted(this.o.route.land === 'emberwood' ? 'emberwood' : 'rolling', dusk)));
     if (signs) {
       signs.castShadow = false;
@@ -928,6 +935,7 @@ export class Landmarks {
   }
   private sheet?: THREE.Material;
   private leaves?: THREE.Material;
+  private skins?: THREE.Material;
   private smoothed = new Map<Covering, THREE.Material>();
   /** a covering for what's round */
   private smooth(of: Covering) {

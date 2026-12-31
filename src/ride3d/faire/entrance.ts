@@ -10,7 +10,7 @@ import { crown } from '../rounded';
 import { block } from '../walls';
 import { ARMS, MERRY_ARMS, PAINTS, showing } from './heraldry';
 import { buckler, sword } from './market';
-import { bale, DARK_OAK, finial, GOLD, hanging, IRON, OAK, PALE_OAK, POLE, pumpkin, shield, sign, topiary, torch, V, type FaireKits } from './props';
+import { bale, DARK_OAK, finial, GOLD, hanging, IRON, OAK, PALE_OAK, POLE, shield, sign, topiary, torch, V, type FaireKits } from './props';
 import { sheets, tent } from './tents';
 
 const PLASTER = '#f0e4c9';
@@ -21,7 +21,7 @@ const SHINGLES: Roof = { of: 'shake', color: '#8a6a4c' };
 // ------------------------------------------------------------ the board by the road
 
 export function board(o: FaireKits, dusk: boolean) {
-  const { k, fine, lit, signs, cloth } = o;
+  const { k, fine, lit, signs, cloth, crop } = o;
   const [w, h] = [3.4, 2.1];
   for (const e of [-1, 1]) {
     k.add(BOX, OAK, { x: e * (w / 2 + 0.28), y: -0.8, sx: 0.26, sy: 4.4, sz: 0.26 });
@@ -39,7 +39,8 @@ export function board(o: FaireKits, dusk: boolean) {
   bale(k, -0.9, 0, 0.75, 0.12);
   bale(k, 0.35, 0, 0.85, -0.1);
   bale(k, -0.35, 0.5, 0.78, 0.05);
-  for (const [x, y, z, s] of [[0.55, 0.5, 0.85, 0.85], [1.45, 0, 0.8, 1.15], [1.95, 0, 1.15, 0.75], [-1.75, 0, 0.95, 1]]) pumpkin(k, x, y, z, s);
+  // to the left of it the ground is level: to the right it goes up to the road
+  for (const [x, y, z, s] of [[0.55, 0.5, 0.85, 0.54], [-1.75, 0, 0.95, 0.74], [-2.4, 0, 1.15, 0.5], [-1.35, 0, 1.45, 0.46]]) crop.add(k, x, y, z, s);
 }
 
 // ------------------------------------------------------------ the arch

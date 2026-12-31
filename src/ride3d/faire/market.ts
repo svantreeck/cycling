@@ -2,14 +2,17 @@
 import * as THREE from 'three/webgpu';
 import { BLOB, BOX, CONE4, CONE8, cyl, CYL12, CYL8, pick, ROCK, shade, SLAB, type Col, type Kit } from '../kit';
 import { FIRE, LANTERN } from '../lights';
+import type { Pumpkins } from '../pumpkin';
 import { turned, type Side } from '../rounded';
 import { PAINTS, showing, type Paint, type Sign } from './heraldry';
-import { GOLD, IRON, OAK, PALE_OAK, POLE, pumpkin } from './props';
+import { GOLD, IRON, OAK, PALE_OAK, POLE } from './props';
 import { canopy, sheets, type Stripes, type Tenting } from './tents';
 
 export interface MarketKits extends Tenting {
   /** too small to see from far off */
   fine: Kit;
+  /** pumpkins, each put where it lies in the frame of one of the kits */
+  crop: Pumpkins;
   /** what's lit after dark, or `fine` by day */
   lit: Kit;
   signs: Kit;
@@ -166,15 +169,15 @@ export const STALLS: Record<string, Stall> = {
     sign: 'fruit',
     stripes: ['green', 'white'],
     skirt: 'green',
-    goods({ fine: k }, _dusk, rand) {
+    goods({ fine: k, crop }, _dusk, rand) {
       const crops = ['#c8402f', '#d9a83a', '#7fae3f', '#e07b2e', '#8a3f6a'];
       for (let i = 0; i < 5; i++) crate(k, -1.66 + i * 0.83, STALL.counter, FRONT_Z - 0.06, crops[i], rand);
       for (let i = 0; i < 4; i++) crate(k, -1.2 + i * 0.82, 0.42, FRONT_Z + 0.85, crops[(i + 2) % 5], rand, 0.42);
       for (let i = 0; i < 4; i++) k.add(BOX, OAK, { x: -1.2 + i * 0.82, z: FRONT_Z + 0.85, sx: 0.7, sy: 0.42, sz: 0.5 });
       // pumpkins, on the grass and on the shelf
-      for (const [x, z, s] of [[2.6, 1, 1.2], [3.2, 0.7, 0.9], [2.9, 1.7, 0.8]]) pumpkin(k, x, 0, z, s);
+      for (const [x, z, s] of [[2.6, 1, 0.76], [3.2, 0.7, 0.58], [2.9, 1.7, 0.5]]) crop.add(k, x, 0, z, s);
       shelves(k, 1.3, 1, 0);
-      for (let i = 0; i < 5; i++) pumpkin(k, -1.4 + i * 0.7, 1.33, BACK_Z, 0.62);
+      for (let i = 0; i < 5; i++) crop.add(k, -1.4 + i * 0.7, 1.33, BACK_Z, 0.4);
     },
   },
   mead: {

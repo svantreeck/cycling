@@ -29,11 +29,6 @@ export function bale(k: Kit, x: number, y: number, z: number, ry = 0) {
   k.pop();
 }
 
-export function pumpkin(k: Kit, x: number, y: number, z: number, s: number) {
-  for (let i = 0; i < 5; i++) k.add(BLOB, shade('#dd7a26', 0.92 + (i % 2) * 0.16), { x: x + Math.cos(i * 1.257) * 0.12 * s, y: y + 0.2 * s, z: z + Math.sin(i * 1.257) * 0.12 * s, sx: 0.36 * s, sy: 0.42 * s, sz: 0.36 * s });
-  k.add(CYL8, '#5f7a3a', { x, y: y + 0.38 * s, z, sx: 0.07 * s, sy: 0.14 * s, sz: 0.07 * s });
-}
-
 /** A fire in an iron basket on a post, `h` up. */
 export function torch(k: Kit, h: number) {
   k.add(BOX, DARK_OAK, { y: -0.3, sx: 0.15, sy: h + 0.3, sz: 0.15 });

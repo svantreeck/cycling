@@ -3,6 +3,7 @@ import * as THREE from 'three/webgpu';
 import { cladRound } from '../coverings';
 import { Kit, rng } from '../kit';
 import { LOOK } from '../looks';
+import { Pumpkins } from '../pumpkin';
 import { moves } from '../scenery';
 import { extend } from '../shaders';
 import { slopeOn } from '../slopes';
@@ -54,6 +55,8 @@ export class FaireScene {
   private camp?: { a: number; l: number };
   /** what's on the counters: too small to matter in the river's reflection */
   readonly tiny: THREE.Object3D[] = [];
+  /** the pumpkins', which are round */
+  private skins = new THREE.MeshLambertMaterial({ vertexColors: true });
 
   constructor(o: FaireOpts) {
     this.stage = new Stage(o);
@@ -155,10 +158,10 @@ export class FaireScene {
   private stretch(mid: number, { signs, cloth }: Pick<FaireKits, 'signs' | 'cloth'>, cloths: THREE.Material, draw: (o: FaireKits, put: Put) => void) {
     const { stage } = this;
     const { faire, dusk } = stage.o;
-    const [k, c, fine] = [new Kit(), new Kit(), new Kit()];
+    const [k, c, fine, crop] = [new Kit(), new Kit(), new Kit(), new Pumpkins()];
     const lit = dusk ? new Kit() : k;
     const all = [...new Set([k, c, fine, lit, signs])];
-    draw({ k, c, fine, lit, signs, cloth }, (a, l, way, put) => {
+    draw({ k, c, fine, crop, lit, signs, cloth }, (a, l, way, put) => {
       const { x, y, z } = this.spot(a, l);
       all.forEach((kit) => kit.push(x, y, z, faire.facing + way));
       put();
@@ -169,6 +172,7 @@ export class FaireScene {
     const goods = fine.build(stage.closed);
     stage.put(goods, { casts: false, within: { ...faire.at(mid, MEADOW.near), m: FINE_M } });
     if (goods) this.tiny.push(goods);
+    stage.put(crop.build(this.skins), { within: { ...faire.at(mid, MEADOW.near), m: FINE_M } });
     if (dusk) stage.putLights(lit.build(stage.glow));
   }
 
