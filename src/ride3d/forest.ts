@@ -12,6 +12,9 @@ import { PLANTED, type Planted } from './garden';
 import { EACH, Greens, lies } from './greens';
 import type { Glance } from './hidden';
 import { InShade, MOST } from './inShade';
+import { PART, type Several } from './handover';
+import { kindOf } from './pulled';
+import { forgetful } from './slim';
 import { finish, type Steps } from './steps';
 import { canopy, type TreeKind, type TreeSpec } from './trees';
 import { shadowReach, View, type Block } from './view';
@@ -126,69 +129,188 @@ const [HIGH, TALL, BY] = [1, 3, 7];
 
 /** changed places this near each other are sent to the graphics card together, with those between */
 const TOGETHER = 32;
-/** there's room for so many trees at first */
-const ROOM = 64;
+/** there's room for so many trees at first, and in a stand once it has one */
+const ROOM = 8192;
+const FEW = 16;
+
+/** Where the shape of a stand is among all: how many corners its triangles have, from which on, and what to add to their numbers. */
+interface Stretch {
+  count: number;
+  first: number;
+  base: number;
+}
+
+/**
+ * Stands that are drawn from the same two lists, one of the corners of all their shapes, and one of all trees that are in
+ * them. So there's nothing to tell the graphics card between two of the same material, and three.js takes those for one thing.
+ */
+class Wood {
+  readonly stands: Stand[] = [];
+  readonly groves: Grove[] = [];
+  private corners?: THREE.BufferGeometry;
+  /** the trees: each stand has a stretch of it */
+  private list = new THREE.InstancedInterleavedBuffer(new Float32Array(ROOM * EACH), EACH);
+  private end = 0;
+  /** stretches nobody needs any more, by how long they are */
+  private free = new Map<number, number[]>();
+
+  /** Put the shapes of all stands together: from then on they can be drawn. */
+  *join(): Steps {
+    const { stands } = this;
+    const shapes = stands.map((s) => s.shape!);
+    if (!shapes.length) return;
+    const all = new THREE.BufferGeometry();
+    const total = (of: (g: THREE.BufferGeometry) => number) => shapes.reduce((n, g) => n + of(g), 0);
+    const corners = total((g) => g.attributes.position.count);
+    for (const [name, a] of Object.entries(shapes[0].attributes)) all.setAttribute(name, new THREE.BufferAttribute(new (kindOf(a))(corners * a.itemSize), a.itemSize, a.normalized));
+    const index = new Uint16Array(total((g) => g.index!.count));
+    let [first, base] = [0, 0];
+    for (const [i, g] of shapes.entries()) {
+      for (const [name, a] of Object.entries(g.attributes)) (all.attributes[name].array as Float32Array).set(a.array, base * a.itemSize);
+      const { count, array } = g.index!;
+      index.set(array, first);
+      stands[i].stretch = { count, first, base };
+      stands[i].shape = undefined;
+      first += count;
+      base += g.attributes.position.count;
+      if (i % 16 === 15) yield;
+    }
+    all.setIndex(new THREE.BufferAttribute(index, 1));
+    forgetful(all);
+    this.corners = all;
+    this.lay();
+  }
+
+  /** Have it all drawn from these lists. */
+  private lay() {
+    const g = new THREE.InstancedBufferGeometry();
+    for (const [name, a] of Object.entries(this.corners!.attributes)) g.setAttribute(name, a);
+    ['spot', 'turn', 'tint'].forEach((name, i) => g.setAttribute(name, new THREE.InterleavedBufferAttribute(this.list, 4, i * 4)));
+    g.setIndex(this.corners!.index);
+    g.instanceCount = 1;
+    // the forest looks at what's in view itself
+    g.boundingSphere = new THREE.Sphere();
+    for (const { mesh } of this.groves) mesh.geometry = g;
+  }
+
+  /** A stretch of the list for `n` trees: where it begins. */
+  room(n: number) {
+    const had = this.free.get(n)?.pop();
+    if (had !== undefined) return had;
+    const from = this.end;
+    this.end += n;
+    const { array } = this.list;
+    if (this.end * EACH > array.length) {
+      const all = new Float32Array(array.length * 2);
+      all.set(array);
+      this.list = new THREE.InstancedInterleavedBuffer(all, EACH);
+      this.lay();
+    }
+    return from;
+  }
+  leave(from: number, n: number) {
+    const same = this.free.get(n);
+    if (same) same.push(from);
+    else this.free.set(n, [from]);
+  }
+  get numbers() {
+    return this.list;
+  }
+
+  /** Before they're drawn: send the graphics card what has changed. */
+  send() {
+    for (const s of this.stands) s.send();
+    for (const g of this.groves) g.lay();
+  }
+}
+
+/** The stands of a wood that are of the same material, and show in the same pictures: three.js takes them for one thing. */
+class Grove {
+  readonly mesh = new THREE.Mesh<THREE.InstancedBufferGeometry>();
+  readonly stands: Stand[] = [];
+  changed = false;
+  /** what's drawn of it */
+  private several: Several = { n: 0, numbers: new Uint32Array(0) };
+
+  constructor(readonly to: THREE.Group, readonly mat: THREE.Material, casts: boolean, receives: boolean) {
+    Object.assign(this.mesh, { material: mat, castShadow: casts, receiveShadow: receives, frustumCulled: false, visible: false });
+    this.mesh.userData.several = this.several;
+    to.add(this.mesh);
+  }
+
+  /** Note how many trees are in each stand, and where. */
+  lay() {
+    if (!this.changed) return;
+    this.changed = false;
+    const { stands, several, mesh } = this;
+    if (several.numbers.length < stands.length * PART) several.numbers = new Uint32Array(stands.length * PART);
+    let n = 0;
+    for (const { size, from, stretch } of stands) {
+      if (!size) continue;
+      const { count, first, base } = stretch!;
+      several.numbers.set([count, size, first, base, from], n++ * PART);
+    }
+    several.n = n;
+    mesh.visible = n > 0;
+  }
+}
 
 /** Every tree of one shape, drawn together. Trees come and go; the gap left is filled by the last one. */
 class Stand {
-  readonly mesh: THREE.Mesh<THREE.InstancedBufferGeometry>;
   /** which those are, by number */
   private mine: number[] = [];
-  private numbers = new THREE.InstancedInterleavedBuffer(new Float32Array(0), EACH);
+  /** where they are in the list of the wood, and for how many there's room */
+  from = 0;
+  private room = 0;
   private changed: number[] = [];
+  /** where its shape is, once they have been put together */
+  stretch?: Stretch;
 
   /** `no`: its number, from 1 on. `at` is where all trees are drawn, or their shadows, and `end` how far off the next shape takes over (m) */
-  constructor(readonly no: number, private trees: Trees, private at: Places, private shape: THREE.BufferGeometry, mat: THREE.Material, private end: number, shaded: boolean) {
-    this.mesh = new THREE.Mesh(this.sized(ROOM), mat);
-    this.mesh.castShadow = at === trees.shade;
-    this.mesh.receiveShadow = shaded;
-    // the forest looks at what's in view itself
-    this.mesh.frustumCulled = false;
-    this.mesh.visible = false;
+  constructor(readonly no: number, private trees: Trees, private at: Places, public shape: THREE.BufferGeometry | undefined, private end: number, private wood: Wood, private grove: Grove) {
+    wood.stands.push(this);
+    grove.stands.push(this);
   }
 
-  /** The shape with room for so many. */
-  private sized(room: number) {
-    const all = new Float32Array(room * EACH);
-    all.set(this.numbers.array);
-    this.numbers = new THREE.InstancedInterleavedBuffer(all, EACH);
-    const g = new THREE.InstancedBufferGeometry();
-    for (const [name, a] of Object.entries(this.shape.attributes)) g.setAttribute(name, a);
-    ['spot', 'turn', 'tint'].forEach((name, i) => g.setAttribute(name, new THREE.InterleavedBufferAttribute(this.numbers, 4, i * 4)));
-    g.setIndex(this.shape.index);
-    g.boundingSphere = this.shape.boundingSphere;
-    g.instanceCount = this.mine.length;
-    return g;
+  get size() {
+    return this.mine.length;
   }
 
   add(t: number) {
     const slot = this.mine.length;
-    if (slot * EACH === this.numbers.array.length) this.mesh.geometry = this.sized(slot * 2);
+    if (slot === this.room) this.widen();
     this.at.stand[t] = this.no;
     this.put(t, slot);
-    this.counted();
+    this.grove.changed = true;
+  }
+  private widen() {
+    const { wood, from, room, mine } = this;
+    this.room = room * 2 || FEW;
+    this.from = wood.room(this.room);
+    if (!room) return;
+    wood.numbers.array.copyWithin(this.from * EACH, from * EACH, (from + room) * EACH);
+    wood.leave(from, room);
+    this.changed = mine.map((_, slot) => slot);
   }
 
   remove(t: number) {
+    const { mine, wood, grove } = this;
     const slot = this.at.slot[t];
     this.at.stand[t] = 0;
-    const last = this.mine.pop()!;
+    const last = mine.pop()!;
     if (last !== t) this.put(last, slot);
-    this.counted();
-  }
-
-  /** nor is it looked through for every picture when it has none */
-  private counted() {
-    this.mesh.geometry.instanceCount = this.mine.length;
-    this.mesh.visible = this.mine.length > 0;
+    grove.changed = true;
+    if (mine.length) return;
+    wood.leave(this.from, this.room);
+    this.room = this.changed.length = 0;
   }
 
   private put(t: number, slot: number) {
     this.mine[slot] = t;
     this.at.slot[t] = slot;
     const { told } = this.trees;
-    const { array: a } = this.numbers;
-    const [i, from] = [slot * EACH, t * EACH];
+    const { array: a } = this.wood.numbers;
+    const [i, from] = [(this.from + slot) * EACH, t * EACH];
     for (let k = 0; k < EACH; k++) a[i + k] = told[from + k];
     a[i + BY] = Math.min(NEVER_M, this.end * told[from + BY]);
     this.changed.push(slot);
@@ -196,14 +318,14 @@ class Stand {
 
   /** Send the graphics card what changed, and little else: what lies close together goes at once, as each time costs more than what's in it. */
   send() {
-    const { changed, numbers } = this;
+    const { changed, from: start, wood: { numbers } } = this;
     if (!changed.length) return;
     changed.sort((a, b) => a - b);
     let from = changed[0];
     for (let i = 0; i < changed.length; i++) {
       const slot = changed[i];
       if (i + 1 < changed.length && changed[i + 1] - slot <= TOGETHER) continue;
-      numbers.addUpdateRange(from * EACH, (slot + 1 - from) * EACH);
+      numbers.addUpdateRange((start + from) * EACH, (slot + 1 - from) * EACH);
       from = changed[i + 1];
     }
     numbers.needsUpdate = true;
@@ -308,6 +430,7 @@ export class Forest {
   private sorts = new Map<Kind, Sort>();
   private shapes: Shape[] = [];
   private stands: Stand[] = [];
+  private woods: Wood[] = [];
   private view = new View();
   private seenFrom: { x: number; z: number } | null = null;
   private sun: THREE.Vector3;
@@ -327,7 +450,11 @@ export class Forest {
 
   /** Get the shapes of these kinds, one at a time: a world has some of each. Without it, they're made once there's one of a kind. */
   *prepare(kinds = KINDS): Steps {
-    for (const kind of kinds) if (!this.sorts.has(kind)) this.sorts.set(kind, yield* this.sortOf(kind));
+    const wood = new Wood();
+    for (const kind of kinds) if (!this.sorts.has(kind)) this.sorts.set(kind, yield* this.sortOf(kind, wood));
+    if (!wood.stands.length) return;
+    yield* wood.join();
+    this.woods.push(wood);
   }
 
   /** Draw what grows in `o` too (kit.ts `grow`), if anything does. */
@@ -359,24 +486,30 @@ export class Forest {
     }
   }
 
-  private *sortOf(kind: Kind): Steps<Sort> {
+  private *sortOf(kind: Kind, wood: Wood): Steps<Sort> {
     const wild = kind in LOOKS;
     const { as: habit, looks } = wild ? { as: WILD, looks: LOOKS[kind as TreeKind] } : PLANTED[kind as Planted];
-    const mine = yield* this.shapesFor(habit, looks);
+    const mine = yield* this.shapesFor(habit, looks, wood);
     const first = this.shapes.length;
     this.shapes.push(...mine);
     return { habit, first, looks: looks.length, met: 0, group: wild ? 0 : this.sorts.size + 1 };
   }
 
   /** What the different looks of a kind are drawn in: from far off they're all alike. */
-  private *shapesFor(habit: Habit, looks: Look[]): Steps<Shape[]> {
+  private *shapesFor(habit: Habit, looks: Look[], wood: Wood): Steps<Shape[]> {
     const { steps, ends, shaded } = habit;
     const { greens, trees, stands } = this;
     const alike: Level = 5;
+    const groveOf = (to: THREE.Group, mat: THREE.Material, takesShade: boolean) => {
+      const had = wood.groves.find((g) => g.to === to && g.mat === mat);
+      if (had) return had;
+      const grove = new Grove(to, mat, to !== this.crowns, takesShade);
+      wood.groves.push(grove);
+      return grove;
+    };
     const stand = (shape: THREE.BufferGeometry, mat: THREE.Material, end: number, to: THREE.Group, takesShade = false) => {
-      const s = new Stand(stands.length + 1, trees, to === this.crowns ? trees.crown : trees.shade, shape, mat, end, takesShade);
+      const s = new Stand(stands.length + 1, trees, to === this.crowns ? trees.crown : trees.shade, shape, end, wood, groveOf(to, mat, takesShade));
       stands.push(s);
-      to.add(s.mesh);
       return s;
     };
     const all: Shape[] = [];
@@ -522,7 +655,7 @@ export class Forest {
         if (lot.seen || lot.shades) patch.shows = true;
       }
     }
-    for (const stand of this.stands) stand.send();
+    for (const wood of this.woods) wood.send();
   }
 
   /** See to it that the trees of a lot are drawn as this camera sees them. */

@@ -8,7 +8,7 @@ import { Again } from './again';
 import { Tape, type Batch, type Still } from './batches';
 import { Blocks, type Backend as BlocksBackend } from './blocks';
 import { openCard } from './card';
-import { Handover, type Backend, type Picture } from './handover';
+import { Handover, type Backend, type Picture, type Several } from './handover';
 import type { Known } from './known';
 import { agains } from './passes';
 import { KINDS } from './shaders';
@@ -184,9 +184,22 @@ export function gather(renderer: THREE.WebGPURenderer) {
   const { backend } = inside;
   const blocks = new Blocks(backend, () => inside._currentRenderBundle !== null);
   playBatches(renderer, blocks.told);
+  drawSeveral(inside);
   const handover = new Handover(backend, blocks);
   agains.set(renderer, new Again(renderer, handover));
   return handover;
+}
+
+/** Of what says so (`userData.several`), draw those parts, and not all of it: three.js sees to all it needs. */
+function drawSeveral({ backend }: Inside) {
+  const { draw } = backend;
+  backend.draw = function (o, info) {
+    const { several } = o.object.userData as { several?: Several };
+    const { currentPass: picture } = this.get(o.context) as Pass;
+    const had = picture.length;
+    draw.call(this, o, info);
+    if (several && picture.length > had) picture.instead(several);
+  };
 }
 
 /** Have three.js say when the graphics card has been given an attribute, as its older renderer did: see `slim`. */
@@ -236,6 +249,7 @@ interface Numbers extends Uniforms {
 /** what three.js keeps for a thing in a kind of picture */
 interface Drawn {
   object: THREE.Mesh;
+  context: object;
   /** what's the same for all that share its shader */
   getNodeBuilderState(): { updateNodes: Changing[]; updateBeforeNodes: Changing[]; updateAfterNodes: Changing[] };
   getBindings(): { bindings: Numbers[] }[];
@@ -275,7 +289,7 @@ interface Inside {
     /** is it to be looked at whether they've changed? */
     updateGroup(n: Numbers): boolean;
   };
-  backend: Backend & BlocksBackend & { get(o: object): object; beginBundle(context: object): void; finishBundle(context: object, bundle: object): void; updateBinding(n: Uniforms): void };
+  backend: Backend & BlocksBackend & { get(o: object): object; beginBundle(context: object): void; finishBundle(context: object, bundle: object): void; updateBinding(n: Uniforms): void; draw(o: Drawn, info: object): void };
 }
 
 /**

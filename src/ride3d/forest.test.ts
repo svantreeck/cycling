@@ -3,6 +3,7 @@ import { WILD } from './crowns';
 import { Forest, SHADED_M } from './forest';
 import { PLANTED } from './garden';
 import { EACH } from './greens';
+import { PART, type Several } from './handover';
 import type { Glance } from './hidden';
 import { TREE_KINDS, type TreeSpec } from './trees';
 import { Wind } from './wind';
@@ -25,20 +26,27 @@ function forest(low = false, specs = row(), by = light) {
 /** on a screen as sharp as an iPad's, or so many times as sharp */
 const pixel = (sharp = 1) => 1 / (1312 * sharp);
 
-type Drawn = { x: number; mesh: THREE.Mesh<THREE.InstancedBufferGeometry>; end: number };
+type Drawn = { x: number; corners: number; end: number };
 const meshes = (g: THREE.Object3D) => g.children as THREE.Mesh<THREE.InstancedBufferGeometry>[];
 const numbers = (mesh: THREE.Mesh) => (mesh.geometry.getAttribute('spot') as THREE.InterleavedBufferAttribute).data as THREE.InstancedInterleavedBuffer;
-/** what's drawn of a group of the forest's: where each tree is (its x), and up to where it has that shape */
-const inIt = (g: THREE.Object3D): Drawn[] =>
+/** what the graphics card is told of each tree that's drawn of a group, and how many corners the triangles of its shape have */
+const told = (g: THREE.Object3D) =>
   meshes(g).flatMap((mesh) => {
     const { array } = numbers(mesh);
-    expect(mesh.visible).toBe(mesh.geometry.instanceCount > 0);
-    return Array.from({ length: mesh.geometry.instanceCount }, (_, i) => {
-      const [x, end, red] = [0, 7, 8].map((k) => array[i * EACH + k]);
-      // it kept its own color wherever it was moved to
-      expect(red).toBeCloseTo(x / 5 / N, 5);
-      return { x, mesh, end };
+    const { n, numbers: p } = mesh.userData.several as Several;
+    expect(mesh.visible).toBe(n > 0);
+    return Array.from({ length: n }, (_, k) => [...p.slice(k * PART)]).flatMap(([corners, times, , , from]) => {
+      expect(times).toBeGreaterThan(0);
+      return Array.from({ length: times }, (_, i) => ({ corners, all: [...array.slice((from + i) * EACH, (from + i + 1) * EACH)] }));
     });
+  });
+/** what's drawn of a group of the forest's: where each tree is (its x), and up to where it has that shape */
+const inIt = (g: THREE.Object3D): Drawn[] =>
+  told(g).map(({ corners, all }) => {
+    const [x, end, red] = [0, 7, 8].map((k) => all[k]);
+    // it kept its own color wherever it was moved to
+    expect(red).toBeCloseTo(x / 5 / N, 5);
+    return { x, corners, end };
   }).sort((a, b) => a.x - b.x);
 const crowns = (f: Forest) => inIt(f.group.children[0]);
 const shades = (f: Forest) => f.group.children.slice(1).map(inIt);
@@ -97,7 +105,7 @@ it('draws every tree in view while the camera goes round someone, never far from
     for (let turn = 0; turn < 2 * Math.PI; turn += 0.05) {
       const c = camera(x - 3 * Math.cos(turn), -3 * Math.sin(turn), turn);
       f.update(c, null);
-      const drawn = new Set(meshes(f.group.children[0]).flatMap((m) => Array.from({ length: m.geometry.instanceCount }, (_, i) => numbers(m).array[i * EACH])));
+      const drawn = new Set(told(f.group.children[0]).map(({ all }) => all[0]));
       const view = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse));
       for (const t of wood) if (!drawn.has(t.x) && view.containsPoint(new THREE.Vector3(t.x, 5, t.z))) missing.add(`${t.x}, from ${x} turned ${turn.toFixed(2)}`);
     }
@@ -168,7 +176,7 @@ it('finds out at once that whole stretches of woods are behind a hill, and not o
   const view = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse));
   const inView = specs.filter(({ x, z }) => view.containsPoint(new THREE.Vector3(x, 5, z)));
   f.update(c, null, Infinity, { glance, version: 1 });
-  const drawn = new Set(f.group.children[0].children.flatMap((m) => { const { array } = numbers(m as THREE.Mesh); return Array.from({ length: (m as THREE.Mesh<THREE.InstancedBufferGeometry>).geometry.instanceCount }, (_, i) => `${array[i * EACH]} ${array[i * EACH + 2]}`); }));
+  const drawn = new Set(told(f.group.children[0]).map(({ all: [x, , z] }) => `${x} ${z}`));
   const isDrawn = ({ x, z }: { x: number; z: number }) => drawn.has(`${x} ${z}`);
   // up to a square of land beyond the hill, some of which can still be seen
   expect(inView.filter((t) => t.x <= HILL && !isDrawn(t))).toEqual([]);
@@ -181,18 +189,23 @@ it('tells the graphics card of many changed trees in few pieces, with all of the
   const f = forest();
   f.update(camera(0), null);
   const all = f.group.children.flatMap(meshes);
-  const before = all.map((m) => (numbers(m).clearUpdateRanges(), { all: numbers(m), was: numbers(m).array.slice() }));
+  const lists = () => new Set(all.map(numbers));
+  /** which of a list's trees are drawn, by stand */
+  const drawn = (list: object) => all.filter((m) => numbers(m) === list).flatMap((m) => { const { n, numbers: p } = m.userData.several as Several; return Array.from({ length: n }, (_, k) => ({ from: p[k * PART + 4], n: p[k * PART + 1] })); });
+  const before = new Map([...lists()].map((l) => (l.clearUpdateRanges(), [l, l.array.slice()])));
   f.update(camera(300), null);
-  let pieces = 0;
-  all.forEach((m, i) => {
-    const now = numbers(m);
-    // it has got more room, and is sent as a whole
-    if (now !== before[i].all) return;
-    pieces += now.updateRanges.length;
-    for (let k = 0; k < m.geometry.instanceCount * EACH; k++) if (now.array[k] !== before[i].was[k]) expect(now.updateRanges.some((r) => k >= r.start && k < r.start + r.count)).toBe(true);
-  });
+  expect(lists()).toEqual(new Set(before.keys()));
+  let [pieces, stands] = [0, 0];
+  for (const [list, was] of before) {
+    const { array, updateRanges: sent } = list;
+    pieces += sent.length;
+    for (const { from, n } of drawn(list)) {
+      stands++;
+      for (let k = from * EACH; k < (from + n) * EACH; k++) if (array[k] !== was[k]) expect(sent.some((r) => k >= r.start && k < r.start + r.count)).toBe(true);
+    }
+  }
   expect(pieces).toBeGreaterThan(0);
-  expect(pieces).toBeLessThanOrEqual(all.length * 2);
+  expect(pieces).toBeLessThanOrEqual(stands * 2);
 });
 
 it('finds trees that come out of the haze as the camera goes on, or as the haze lifts', () => {
@@ -210,7 +223,7 @@ it('finds trees that come out of the haze as the camera goes on, or as the haze 
 });
 
 it('makes do with fewer triangles and no shadows on low graphics, also when they drop to it', () => {
-  const tris = (f: Forest) => crowns(f).reduce((n, { mesh }) => n + mesh.geometry.index!.count / 3, 0);
+  const tris = (f: Forest) => crowns(f).reduce((n, { corners }) => n + corners / 3, 0);
   const [f, low] = [forest(), forest(true)];
   const c = camera(1000);
   for (const x of [f, low]) x.update(c, null, Infinity, undefined, pixel());
@@ -243,10 +256,7 @@ it('tells the graphics card how far up each of them is in the shade of the other
   // the sun is low, and right behind the row from where it begins
   const f = forest(false, row(20), { ...light, sun: new THREE.Vector3(-0.95, 0.3, 0).normalize() });
   f.update(camera(-30), null);
-  const lies = meshes(f.group.children[0]).flatMap((mesh) => {
-    const { array } = numbers(mesh);
-    return Array.from({ length: mesh.geometry.instanceCount }, (_, i) => ({ x: array[i * EACH], shade: array[i * EACH + 6] }));
-  });
+  const lies = told(f.group.children[0]).map(({ all }) => ({ x: all[0], shade: all[6] }));
   expect(lies.length).toBe(20);
   for (const { x, shade } of lies) x ? expect(shade, `at ${x}`).toBeGreaterThan(0.2) : expect(shade).toBe(0);
 });
@@ -255,13 +265,7 @@ describe('what people plant', () => {
   const plant = (o: Partial<TreeSpec> = {}): TreeSpec => ({ kind: 'hedge', x: 0, y: 0, z: 0, h: 1, girth: 1, rot: 0, color: new THREE.Color(), ...o });
   /** where each of those drawn is, how tall it is, and the way it's turned */
   const drawn = (f: Forest) =>
-    meshes(f.group.children[0]).flatMap((mesh) => {
-      const { array } = numbers(mesh);
-      return Array.from({ length: mesh.geometry.instanceCount }, (_, i) => {
-        const [x, y, z, h, c, s] = array.slice(i * EACH);
-        return { x, y, z, h, rot: Math.atan2(s, c), mesh };
-      });
-    });
+    told(f.group.children[0]).map(({ corners, all: [x, y, z, h, c, s] }) => ({ x, y, z, h, rot: Math.atan2(s, c), corners }));
 
   it('grows where it was planted in a thing, wherever that stands and however it is turned', () => {
     const [outer, inner] = [new THREE.Group(), new THREE.Group()];
@@ -291,7 +295,7 @@ describe('what people plant', () => {
     const f = forest(false, []);
     f.take(Object.assign(new THREE.Group(), { userData: { plants: [plant({ x: 60, z: 2, h: 0.5 }), plant({ x: 60, z: -2, h: 3 })] } }));
     f.update(camera(0), null);
-    const tris = (h: number) => drawn(f).filter((t) => t.h === h).map(({ mesh }) => mesh.geometry.index!.count / 3);
+    const tris = (h: number) => drawn(f).filter((t) => t.h === h).map(({ corners }) => corners / 3);
     expect(tris(0.5)[0]).toBeLessThan(tris(3)[0]);
     const { ends } = PLANTED.hedge.as;
     f.update(camera(60 - ends[ends.length - 1] * 0.5 - 20), null);
@@ -310,4 +314,26 @@ describe('what people plant', () => {
     expect(view.containsPoint(new THREE.Vector3(20, 1, 17))).toBe(true);
     expect(drawn(f).length).toBe(1);
   });
+});
+
+it('has a place of its own in the lists for every tree, however many come and go, and none for long that nobody needs', () => {
+  // far more than there's room for at first, in woods thick enough to fill the view
+  const side = 220;
+  const wood = Array.from({ length: side * side }, (_, i): TreeSpec => ({ ...row(5)[i % 5], x: (i % side) * 3, z: Math.floor(i / side) * 3, color: new THREE.Color(0, 0, 0) }));
+  const f = forest(false, wood);
+  let most = 0;
+  for (let i = 0; i < 40; i++) {
+    f.update(camera(100 + i * 12, 330, i * 0.9), null);
+    const all = f.group.children.flatMap(meshes);
+    for (const list of new Set(all.map(numbers))) {
+      const parts = all.filter((m) => numbers(m) === list).flatMap((m) => { const { n, numbers: p } = m.userData.several as Several; return Array.from({ length: n }, (_, k) => [p[k * PART + 4], p[k * PART + 4] + p[k * PART + 1]]); }).sort(([a], [b]) => a - b);
+      parts.slice(1).forEach(([from], k) => expect(from).toBeGreaterThanOrEqual(parts[k][1]));
+      expect(parts.at(-1)?.[1] ?? 0).toBeLessThanOrEqual(list.count);
+      most = Math.max(most, list.count);
+    }
+    const now = told(f.group.children[0]).map(({ all: [x, , z] }) => `${x} ${z}`);
+    expect(new Set(now).size).toBe(now.length);
+  }
+  expect(most).toBeGreaterThan(8192);
+  expect(most).toBeLessThan(wood.length * 4);
 });

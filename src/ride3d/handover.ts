@@ -17,12 +17,23 @@ const enum Call {
   Index,
   Draw,
   DrawIndexed,
+  Several,
   Still,
   Viewport,
   Scissor,
   Stencil,
   Blend,
 }
+
+/**
+ * Something of which only several parts are drawn, one right after another (forest.ts). There are five numbers for each part: how
+ * many corners, how many times, from which corner on, what to add to their numbers, and where the first of them stands.
+ */
+export interface Several {
+  n: number;
+  numbers: Uint32Array;
+}
+export const PART = 5;
 
 /**
  * One picture, as the calls that draw it, kept until it's done: up to then what it's drawn with may still change, and
@@ -77,6 +88,16 @@ export class Picture {
     this.calls[this.c++] = Call.DrawIndexed;
     this.four(count, times, first, base);
     this.numbers[this.n++] = from;
+  }
+  /** how many calls there are */
+  get length() {
+    return this.c;
+  }
+  /** What was drawn last is there in parts: draw those instead of all of it. */
+  instead(several: Several) {
+    this.n -= PART;
+    this.calls[this.c - 1] = Call.Several;
+    this.things[this.t++] = several;
   }
   /** The still scenery that's in it: see `play`. `told` are the numbers all of it is told. */
   still(runs: Runs, tapes: readonly (Tape | undefined)[], heap: Heap, told: readonly GPUBuffer[]) {
@@ -143,6 +164,11 @@ export class Picture {
           on.drawIndexed(n[i], n[i + 1], n[i + 2], n[i + 3], n[i + 4]);
           i += 5;
           break;
+        case Call.Several: {
+          const { n: parts, numbers: part } = things[t++] as Several;
+          for (let p = 0; p < parts * PART; p += PART) on.drawIndexed(part[p], part[p + 1], part[p + 2], part[p + 3], part[p + 4]);
+          break;
+        }
         case Call.Still:
           play(on, things[t++] as Runs, things[t++] as Tape[], things[t++] as Heap);
           for (const b of things[t++] as GPUBuffer[]) uses.buffer(b);

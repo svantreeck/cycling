@@ -1,6 +1,8 @@
 import * as THREE from 'three/webgpu';
 import { Heap } from './heap';
 import { pretend } from './pretend';
+import { openCard } from './card';
+import { PART, type Several } from './handover';
 import { forgetDrawn, gather, makeRenderer, start } from './renderer';
 import { Scenery } from './scenery';
 import { finish } from './steps';
@@ -126,4 +128,35 @@ it('is shown what has a picture on it again once that was let go of, or it would
     expect(now.filter((x, i) => x !== was[i])).toHaveLength(1);
     draw(2);
     expect(taped()).toEqual(now);
+  }));
+
+it('draws only the parts of a thing that has some, one after another, and what comes next as a whole', () =>
+  pretend(async (canvas) => {
+    const { device } = await openCard();
+    const drawn: number[][] = [];
+    let set = 0;
+    const pass = new Proxy({}, { get: (_, call) => (...a: number[]) => void (call === 'drawIndexed' ? drawn.push(a) : call === 'setPipeline' && set++) });
+    device.createCommandEncoder = () => ({ beginRenderPass: () => pass, copyBufferToBuffer: () => {}, finish: () => ({}) }) as unknown as GPUCommandEncoder;
+    const renderer = makeRenderer({ canvas });
+    await start(renderer);
+    const handover = gather(renderer);
+    const several: Several = { n: 2, numbers: new Uint32Array([6, 3, 0, 0, 0, 12, 1, 24, 8, 40, 9, 9, 9, 9, 9]) };
+    const [parts, whole] = [0, 1].map((i) => Object.assign(new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial()), { renderOrder: i, frustumCulled: false }));
+    parts.userData.several = several;
+    const scene = new THREE.Scene().add(parts, whole);
+    renderer.setRenderTarget(new THREE.RenderTarget(4, 4));
+    const frame = () => {
+      drawn.length = set = 0;
+      handover.begin();
+      renderer.render(scene, new THREE.PerspectiveCamera());
+      handover.end();
+      return [...drawn];
+    };
+    const all = [36, 1, 0, 0, 0];
+    expect(frame()).toEqual([[6, 3, 0, 0, 0], [12, 1, 24, 8, 40], all]);
+    expect(set).toBeLessThanOrEqual(2);
+    several.n = 1;
+    expect(frame()).toEqual([[6, 3, 0, 0, 0], all]);
+    several.numbers.copyWithin(0, 2 * PART);
+    expect(frame()).toEqual([[9, 9, 9, 9, 9], all]);
   }));
