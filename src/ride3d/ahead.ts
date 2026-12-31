@@ -10,6 +10,7 @@ import type { Settings } from '../settings';
 import { openCard } from './card';
 import type { Ways } from './known';
 import { levelFor, type Quality } from './quality';
+import { quiet } from './quiet';
 
 /** where the lists for the graphics card are, by what they're called */
 const LISTS: Record<string, string | undefined> = import.meta.env.PROD ? import.meta.glob<string>('/baked/ways-*.bin', { query: '?url&no-inline', import: 'default', eager: true }) : {};
@@ -89,7 +90,7 @@ async function workOut(what: string, stopped?: () => boolean, atOnce?: number) {
   if (stopped?.()) return;
   // all it says is the same everywhere, but for how a canvas likes its colors
   const ways = JSON.parse(text.replaceAll('bgra8unorm', navigator.gpu.getPreferredCanvasFormat())) as Ways;
-  await known.ahead(ways, stopped, atOnce);
+  await known.ahead(ways, stopped, atOnce, quiet);
   if (!stopped?.()) through.set(known, had.add(what));
 }
 

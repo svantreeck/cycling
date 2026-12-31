@@ -21,8 +21,10 @@ export interface Ways {
   ways: Way[];
 }
 
-/** so many are worked out at a time, ahead: browsers do them side by side, but there's to be room for what's asked for meanwhile */
+/** so many are worked out at a time, ahead, by a card that does them on the side: there's to be room for what's asked for meanwhile */
 const AT_ONCE = 4;
+/** one that doesn't gets this long (ms) before it's everyone else's turn: it's done with several by then, if the browser has kept them */
+const TURN_MS = 8;
 
 export class Known {
   private modules = new Map<string, GPUShaderModule>();
@@ -37,6 +39,11 @@ export class Known {
   private made = new Map<string, GPURenderPipeline>();
   /** the one that was last asked for ahead of time, if it was there already: whoever asked is told a while later */
   there?: GPURenderPipeline;
+  /**
+   * Does the card do them on the side? In Safari on an iPad it doesn't: whatever else it's asked for waits until it's done
+   * with one, and so does the page if there's a picture on it that moves. No browser says so, but it shows (`ahead`).
+   */
+  private aside = false;
 
   /** From here on `device` remembers. */
   constructor(private device: GPUDevice) {
@@ -86,20 +93,34 @@ export class Known {
     return { texts: [...this.modules.keys()], groups: [...this.groups.keys()].map((g) => JSON.parse(g) as GPUBindGroupLayoutEntry[]), ways: [...this.asked].map((w) => JSON.parse(w) as Way) };
   }
 
-  /** Work these out before anyone asks, so many at a time. What the card can't do is left for whoever needs it, to say so. */
-  async ahead({ texts, groups, ways }: Ways, stopped = () => false, atOnce = AT_ONCE) {
+  /**
+   * Work these out before anyone asks: `atOnce` of them at a time, or as many as won't be noticed. If all else has to wait
+   * for the card meanwhile, it's one by one, when it's `quiet`. What the card can't do is left for whoever needs it, to say so.
+   */
+  async ahead({ texts, groups, ways }: Ways, stopped = () => false, atOnce?: number, quiet = async () => {}) {
     const { device } = this;
     const module = (i: number) => device.createShaderModule({ code: texts[i] });
     const layout = (told: Way['told']) => (told === 'auto' ? told : device.createPipelineLayout({ bindGroupLayouts: told.map((i) => device.createBindGroupLayout({ entries: groups[i] })) }));
-    const next = ways.values();
-    const some = async () => {
-      for (const { vertex, fragment, told, rest: { corners, pixels, ...rest } } of next) {
-        if (stopped()) return;
-        device.pushErrorScope('validation');
-        const made = device.createRenderPipelineAsync({ ...rest, layout: layout(told), vertex: { ...corners, module: module(vertex) }, ...(pixels && { fragment: { ...pixels, module: module(fragment!) } }) });
-        await Promise.allSettled([made, device.popErrorScope()]);
+    const going = new Set<Promise<unknown>>();
+    let until = -Infinity;
+    for (const { vertex, fragment, told, rest: { corners, pixels, ...rest } } of ways) {
+      while (going.size >= (atOnce ?? (this.aside ? AT_ONCE : 1))) await Promise.race(going);
+      if (!atOnce && !this.aside && performance.now() > until) {
+        await quiet();
+        until = performance.now() + TURN_MS;
       }
-    };
-    await Promise.all(Array.from({ length: Math.min(atOnce, ways.length) }, some));
+      if (stopped()) break;
+      const asked = performance.now();
+      const since = () => performance.now() - asked;
+      device.pushErrorScope('validation');
+      const made = device.createRenderPipelineAsync({ ...rest, layout: layout(told), vertex: { ...corners, module: module(vertex) }, ...(pixels && { fragment: { ...pixels, module: module(fragment!) } }) });
+      const one = Promise.allSettled([device.popErrorScope().then(since), made]).then(([answered]) => {
+        going.delete(one);
+        // it had an answer to the next question long before it was done with this one, which it was doing alone
+        if (!atOnce && since() > 30 && answered.status === 'fulfilled' && answered.value < since() / 5) this.aside = true;
+      });
+      going.add(one);
+    }
+    await Promise.all(going);
   }
 }

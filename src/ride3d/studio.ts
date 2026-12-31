@@ -7,6 +7,7 @@
  * the card is done, which is too much for thirty pictures a second.
  */
 import * as THREE from 'three/webgpu';
+import { goesFirst } from './quiet';
 import { makeRenderer, start, unhurried } from './renderer';
 import { disposeTree, letGo } from './riderParts';
 
@@ -67,6 +68,11 @@ class Studio {
     this.draw = unhurried(this.renderer, known);
   }
 
+  /** Is there one that's still to come, and isn't waiting for the graphics card? */
+  get pressing() {
+    return [...this.wanted].some(([p, w]) => !p.there && !w.held);
+  }
+
   forget(picture: Picture) {
     this.wanted.get(picture)?.finish();
     this.wanted.delete(picture);
@@ -105,6 +111,7 @@ class Studio {
         });
         return;
       }
+      picture.there = true;
       wanted.finish();
     } catch (e) {
       // the graphics card is gone, or has no room: the ones after it may still work out
@@ -137,6 +144,7 @@ class Studio {
 }
 
 let studio: Studio | undefined;
+goesFirst(() => !!studio?.pressing);
 /** how many pictures there are on the page */
 let pictures = 0;
 let closing = 0;
@@ -145,6 +153,8 @@ const direct = new Map<HTMLCanvasElement, { target: THREE.CanvasTarget; wantedBy
 
 /** One canvas on the page. `pose` is asked for what to show each time it's drawn, when it's its turn: that's soon enough to put it together. */
 export class Picture {
+  /** it has been taken at least once */
+  there = false;
   readonly own?: THREE.CanvasTarget;
   readonly copy?: CanvasRenderingContext2D;
 

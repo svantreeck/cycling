@@ -77,3 +77,47 @@ it('stops when it is told to', async () => {
   await known.ahead(await listOf('a', 'b', 'c', 'd', 'e', 'f'), () => ++asked > 3);
   expect(made.length).toBeLessThan(6);
 });
+
+/** a card that takes so long (ms) for each: on the side, or with whatever else it's asked waiting until that's done */
+function slowCard(aside: boolean, each = 60) {
+  vi.useFakeTimers();
+  onTestFinished(() => void vi.useRealTimers());
+  const { made, device, known } = card();
+  const at = (t: number) => new Promise<void>((done) => setTimeout(done, t - performance.now()));
+  const make = device.createRenderPipelineAsync.bind(device);
+  let [now, most, free] = [0, 0, 0];
+  device.createRenderPipelineAsync = async (d) => {
+    most = Math.max(most, ++now);
+    free = (aside ? performance.now() : Math.max(free, performance.now())) + each;
+    await at(free);
+    now--;
+    return make(d);
+  };
+  device.popErrorScope = async () => at(aside ? performance.now() + 1 : free).then(() => null);
+  const quiet = vi.fn(async () => {});
+  /** how many were asked for at the same time, and how often it waited for some quiet */
+  const go = async (ways: Ways, atOnce?: number) => {
+    const all = known.ahead(ways, undefined, atOnce, quiet);
+    await vi.runAllTimersAsync();
+    await all;
+    return { made: made.length, most, quiet: quiet.mock.calls.length };
+  };
+  return go;
+}
+
+it('asks for a few at a time if the card does them on the side, as it finds out with the first', async () => {
+  const list = await listOf(...'abcdefghij');
+  expect(await slowCard(true)(list)).toEqual({ made: 10, most: 4, quiet: 1 });
+});
+
+it('goes one by one where all else has to wait meanwhile, whenever there is time for one', async () => {
+  const list = await listOf(...'abcdefghij');
+  expect(await slowCard(false)(list)).toEqual({ made: 10, most: 1, quiet: 10 });
+  // these were there from before: some are done in no time
+  expect(await slowCard(false, 1)(list)).toEqual({ made: 10, most: 1, quiet: 2 });
+});
+
+it('waits for nothing while someone is waiting for them', async () => {
+  const list = await listOf(...'abcdefghij');
+  for (const aside of [true, false]) expect(await slowCard(aside)(list, 8)).toEqual({ made: 10, most: 8, quiet: 0 });
+});

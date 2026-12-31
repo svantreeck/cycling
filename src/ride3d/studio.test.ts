@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { drop, openCard } from './card';
 import { pretend, refresh } from './pretend';
+import { quiet } from './quiet';
 import { breathe } from './steps';
 import { Picture } from './studio';
 
@@ -76,6 +77,24 @@ it('takes one picture that keeps still at each refresh of the screen, and only t
     leave(a.picture, b.picture, rider.picture);
   }));
 
+it('goes before what nobody is waiting for, until each picture has been there once', () =>
+  pretend(async () => {
+    const all = [sheet(), sheet(), sheet()].map((canvas) => ({ canvas, picture: new Picture(canvas, () => shot()) }));
+    const there: number[] = [];
+    const wait = () => void quiet().then(() => there.push(all.filter(({ canvas }) => canvas.copied.mock.calls.length).length));
+    for (const { picture } of all) void picture.draw();
+    await breathe();
+    wait();
+    for (let i = 0; i < 6; i++) await next();
+    expect(there).toEqual([3]);
+    void all[0].picture.draw();
+    wait();
+    await next();
+    await breathe();
+    expect(there).toEqual([3, 3]);
+    leave(...all.map(({ picture }) => picture));
+  }));
+
 it('never shows a picture with something missing, and takes the others meanwhile', () =>
   fresh(async () => {
     const ready = slow();
@@ -98,6 +117,12 @@ it('never shows a picture with something missing, and takes the others meanwhile
     expect(quick.copied).toHaveBeenCalledTimes(2);
     expect(late.copied).not.toHaveBeenCalled();
     expect(there).not.toHaveBeenCalled();
+    // it's the card that this one is waiting for, so whatever else there is can go on
+    const time = vi.fn();
+    void quiet().then(time);
+    await next();
+    await breathe();
+    expect(time).toHaveBeenCalledOnce();
     give();
     await next();
     await next();
