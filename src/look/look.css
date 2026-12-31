@@ -137,6 +137,10 @@ button:disabled { cursor: default; }
 .press.white { --bg: var(--white); --ink: var(--block); }
 .press:disabled { --bg: #1d2027; --ink: #7d8494; }
 .press .disc { --d: calc(36 * var(--u)); }
+/* it can't be undone, so it asks first (Sure.tsx) */
+.press.danger { --ink: #ff8b86; }
+.sure { display: flex; flex-wrap: wrap; align-items: center; gap: calc(10 * var(--u)) calc(12 * var(--u)); }
+.sure p { flex: 1 1 calc(300 * var(--u)); margin: 0; }
 a, .link { color: inherit; font-weight: 700; text-decoration: underline; text-underline-offset: 0.18em; text-decoration-thickness: 0.09em; }
 .link { min-height: var(--tap); }
 
@@ -159,6 +163,9 @@ a, .link { color: inherit; font-weight: 700; text-decoration: underline; text-un
 /* how far along something is */
 .gauge { display: block; height: calc(10 * var(--u)); min-height: 6px; background: var(--track); overflow: hidden; }
 .gauge > i { display: block; height: 100%; background: var(--fill, var(--yellow)); transform-origin: left; }
+
+/* how long in each power zone (ZoneBar.tsx) */
+.zones { display: flex; height: calc(12 * var(--u)); min-height: 7px; margin-top: calc(9 * var(--u)); }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; }

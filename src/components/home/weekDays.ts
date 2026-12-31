@@ -1,7 +1,7 @@
 /** The week on Home: what you rode, and what the coach has in mind. */
 import { riddenName, timeText } from '../../game/challenges';
 import { suggestionName, type ForecastDay, type TrainingPlan } from '../../game/coach';
-import { localDate } from '../../dates';
+import { localDate, shortDay } from '../../dates';
 import type { RideSummary } from '../../store/persistence';
 
 export interface WeekDay {
@@ -18,7 +18,6 @@ export interface WeekDay {
   much: string;
 }
 
-const NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const LONG = 7;
 /** at least so many days ahead are in view: at the end of a week, that week has none left */
 const AHEAD = 3;
@@ -52,7 +51,7 @@ export function weekOf({ rides, plan, ahead, offer, now = Date.now() }: { rides:
     const at = new Date(today.getFullYear(), today.getMonth(), today.getDate() + i - past, 12);
     const key = localDate(at);
     const there = rides.filter((r) => localDate(new Date(r.startedAt)) === key);
-    const day = { key, name: NAMES[at.getDay()], today: i === past };
+    const day = { key, name: shortDay(at.getDay()), today: i === past };
     if (there.length) return { ...day, ...rode(there) };
     if (plan?.goal === 'event' && plan.eventDate === key) return { ...day, ...REST, rest: false, what: 'Your event' };
     if (day.today) return { ...day, ...(offer ? { done: false, rest: false, ...offer } : REST) };

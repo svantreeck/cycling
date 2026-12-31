@@ -2,6 +2,7 @@ import { challengeById, type WorkoutCategory } from './challenges';
 import type { Feel, RideLog } from './coach';
 import { median } from './rideMetrics';
 import { placeOf } from './world/trip';
+import { WEEKDAYS } from '../dates';
 
 /**
  * The coach's opinions: trends across several rides in cadence, heart rate at a given power and post-ride check-ins.
@@ -69,12 +70,11 @@ export function rideFeel(r: RideLog): Feel | undefined {
 }
 
 const pct = (x: number) => `${Math.round(x)}%`;
-const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 /** "today", "on Sunday" or, further back, on a date as the rider writes them, to finish a sentence with */
 function onDay(at: number, now: number) {
   const d = new Date(at);
   if (d.toDateString() === new Date(now).toDateString()) return 'today';
-  return now - at < 6 * DAY ? `on ${DAYS[d.getDay()]}` : `on ${d.toLocaleDateString(undefined, { day: 'numeric', month: 'long' })}`;
+  return now - at < 6 * DAY ? `on ${WEEKDAYS[d.getDay()]}` : `on ${d.toLocaleDateString(undefined, { day: 'numeric', month: 'long' })}`;
 }
 
 /** Power held for 20 minutes since the FTP was last set, or the rider last said "not now", that puts the FTP higher. */

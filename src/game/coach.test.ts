@@ -1,6 +1,7 @@
 import { challengeById } from './challenges';
 import {
   blockInfo,
+  blockWeeks,
   dayIndex,
   forecastDays,
   hardPerWeek,
@@ -319,6 +320,19 @@ describe('training blocks', () => {
     expect(weekProgress([], plan, MON - 21 * DAY).target).toBe(base);
     expect(weekProgress([], plan, MON - 7 * DAY).target).toBe(Math.round((base * 1.15) / 10) * 10);
     expect(weekProgress([], plan, MON).target).toBe(Math.round((base * 0.65) / 10) * 10);
+  });
+
+  it('shows how each week of a block went, against what it asked for', () => {
+    // three weeks into the block that starts 21 days before MON: the recovery week begins
+    const rides = [ride(MON, 20, { tss: 200 }), ride(MON, 18, { tss: 130 }), ride(MON, 10, { tss: 120 }), ride(MON, 0, { tss: 40 })];
+    const weeks = blockWeeks(rides, plan, MON);
+    expect(weeks.map((w) => w.is)).toEqual(['past', 'past', 'past', 'now']);
+    expect(weeks.map((w) => w.tss)).toEqual([330, 120, 0, 40]);
+    expect(weeks.map((w) => w.kept)).toEqual([true, false, false, false]);
+    expect(weeks.map((w) => w.recovery)).toEqual([false, false, false, true]);
+    expect(weeks[3].target).toBe(weekProgress(rides, plan, MON).target);
+    // a week later a new block has begun, and none of it is ridden yet
+    expect(blockWeeks(rides, plan, MON + 7 * DAY).map((w) => [w.is, w.tss])).toEqual([['now', 0], ['ahead', 0], ['ahead', 0], ['ahead', 0]]);
   });
 
   it('suggests the FTP retest in the retest window until promoted', () => {

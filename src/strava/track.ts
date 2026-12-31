@@ -117,5 +117,6 @@ export function loadTrack(rideId: string, storage: Storage | undefined = globalT
   };
 }
 
-export const hasTrack = (rideId: string, storage: Storage | undefined = globalThis.localStorage) =>
-  readAll(storage).some((t) => t.rideId === rideId);
+/** The rides whose track is still kept. */
+export const tracked = (storage: Storage | undefined = globalThis.localStorage) => readAll(storage).map((t) => t.rideId);
+export const hasTrack = (rideId: string, storage?: Storage) => tracked(storage).includes(rideId);

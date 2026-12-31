@@ -1,7 +1,7 @@
-import { useMemo, type MouseEvent } from 'react';
+import { useMemo } from 'react';
 import { elevationAhead, lapAt, lapsDone, routeAt, segmentsOf, type Route } from '../../game/routes';
 import { SEGMENT_KINDS } from '../../game/segments';
-import { aroundHere, roundFacts, routeOf, START_IDS, STARTS, type StartId, type TripRoute } from '../../game/world/trip';
+import { aroundHere, routeOf, type TripRoute } from '../../game/world/trip';
 import { Fit } from '../../look/Fit';
 import { gradeColor } from '../../ride3d/guide';
 import { trainNow } from '../../ride3d/rail';
@@ -130,42 +130,5 @@ function RoadAhead({ route, d, unit }: { route: Route; d: number; unit: SpeedUni
         ))}
       </svg>
     </figure>
-  );
-}
-
-/** the map in the start picker is drawn this big (points) */
-const PICKER = 200;
-
-/**
- * Where a ride could begin: the loop it would go round lit, from a dot where it starts. A tap on a road picks the loop
- * that has it. It's for the eye: the names beside it are what a keyboard or a screen reader uses.
- */
-export function StartMap({ start, onPick }: { start: StartId; onPick: (id: StartId) => void }) {
-  const map = useMemo(() => landMap(whole(PICKER)), []);
-  const rounds = useMemo(
-    () =>
-      START_IDS.map((id) => {
-        const route = routeOf({ routeId: 'world', trip: { start: id, switched: [] } });
-        const { lengthM } = roundFacts(STARTS[id].round);
-        const at = Array.from({ length: Math.ceil(lengthM / STEP_M) + 1 }, (_, i) => routeAt(route, Math.min(lengthM, i * STEP_M))).map((p) => map.at(p.x, p.z));
-        return { id, at, path: `M${at.map((p) => p.map((v) => v.toFixed(1)).join(',')).join('L')}` };
-      }),
-    [map],
-  );
-  const pick = (e: MouseEvent<SVGSVGElement>) => {
-    const box = e.currentTarget.getBoundingClientRect();
-    const [x, y] = [((e.clientX - box.left) / box.width) * PICKER, ((e.clientY - box.top) / box.height) * PICKER];
-    const off = rounds.map(({ id, at }) => ({ id, m: Math.min(...at.map(([a, b]) => Math.hypot(a - x, b - y))) }));
-    onPick(off.reduce((a, b) => (b.m < a.m ? b : a)).id);
-  };
-  const { path, at } = rounds.find((r) => r.id === start)!;
-  return (
-    <svg viewBox={`0 0 ${PICKER} ${PICKER}`} className="start-map" aria-hidden="true" onClick={pick}>
-      <path d={map.lakes} fill="var(--water)" />
-      <path d={map.rivers} fill="none" stroke="var(--water)" strokeWidth={1.3} />
-      <path d={map.roads} fill="none" stroke="var(--road)" strokeWidth={2.4} strokeLinejoin="round" />
-      <path d={path} fill="none" stroke="var(--white)" strokeWidth={3.2} strokeLinejoin="round" strokeLinecap="round" />
-      <circle cx={at[0][0]} cy={at[0][1]} r={6} fill="var(--yellow)" stroke="var(--block)" strokeWidth={2.5} />
-    </svg>
   );
 }

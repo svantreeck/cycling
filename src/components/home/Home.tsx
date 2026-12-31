@@ -5,7 +5,6 @@
  * (usePhase.ts).
  */
 import { useMemo } from 'react';
-import { isWebBluetoothAvailable } from '../../ble/ftms';
 import type { Challenge } from '../../game/challenges';
 import { forecastDays, trainingLoad, type TrainingLoad } from '../../game/coach';
 import { START_IDS, STARTS } from '../../game/world/trip';
@@ -17,14 +16,15 @@ import { useLook } from '../../store/useLook';
 import type { Mood } from '../FlatAvatar';
 import { LoadingBar, LoadingNote } from '../ride/LoadingBar';
 import type { Phase } from '../shell/usePhase';
-import { tapDevice } from '../shell/useDevices';
 import { CoachNote, No3D } from './CoachNote';
 import './home.css';
 import { GoButton, OfferBlock } from './Offer';
+import { workoutOffer } from './offers';
 import { StartPicker } from './StartMap';
 import { StartPicture } from './StartPicture';
 import { Riding } from './Riding';
-import { betterStart, dayFor, freeOffer, goFor, kindsOf, ladderOf, offerFor, workoutOffer, type Go } from './today';
+import { betterStart, dayFor, freeOffer, kindsOf, ladderOf, offerFor } from './today';
+import { useGo } from './useGo';
 import { Week } from './Week';
 
 /** how the rider holds their head */
@@ -36,9 +36,8 @@ export function Home({ phase = null }: { phase?: Phase }) {
   const start = useGame((s) => s.tripStart);
   const run = useGame((s) => s.run);
   const riding = useGame((s) => !!s.ride) && !phase;
-  const bike = useBike();
   const look = useLook();
-  const { setTodayPick, setTripStart, startToday, startChallenge, setDevicesOpen, setScreen, cancelRide } = useGame.getState();
+  const { setTodayPick, setTripStart, setScreen, cancelRide } = useGame.getState();
 
   const day = useMemo(() => dayFor(profile, pick), [profile, pick]);
   const ahead = useMemo(() => forecastDays(profile), [profile]);
@@ -47,34 +46,19 @@ export function Home({ phase = null }: { phase?: Phase }) {
 
   // the ride that's being loaded may have been picked in Train
   const other = phase && run && (free || run.challenge.id !== workout.id) ? run.challenge : null;
-  const offer = other ? workoutOffer(other, other.description) : phase && !run ? freeOffer(day, start, profile.settings.speedUnit) : offerFor(day, profile, { start, ahead });
-  const go = goFor({ day, start, bike, ride: riding ? (run ? 'workout' : 'free') : null });
+  const offer = other ? workoutOffer(other, other.description, profile) : phase && !run ? freeOffer(day, start, profile.settings.speedUnit) : offerFor(day, profile, { start, ahead });
+  const { go, press, byClick } = useGo({ workout: free ? null : day.off ? suggestion.workout : workout, start, anyway: !!day.off });
   const kinds = kindsOf(day);
   const ladder = ladderOf(workout);
 
   const choose = (w: Challenge | null, asFree = false) => setTodayPick({ suggestionId: suggestion.workout.id, workoutId: (w ?? workout).id, free: asFree });
   const by = (n: 1 | -1) => setTripStart(START_IDS[(START_IDS.indexOf(start) + n + START_IDS.length) % START_IDS.length]);
-  const act: Record<Go['does'], () => void> = {
-    start: () => (free && riding ? setScreen('ride') : startToday()),
-    anyway: () => {
-      const { id } = suggestion.workout;
-      if (bike.conn === 'connected') startChallenge(id);
-      else setDevicesOpen(true, { workoutId: id });
-    },
-    connect: () => tapDevice({ kind: 'trainer', does: 'connect' }),
-    devices: () => setDevicesOpen(true, free ? {} : { workoutId: workout.id }),
-    back: () => setScreen('ride'),
-  };
-  const press = act[go.does];
-
-  // connecting takes a tap, as the browser asks which one
-  const starts = go.does === 'start' || go.does === 'anyway';
   const steps = !free && !day.off && !(riding && run);
   usePresses(
     phase || riding
       ? {}
       : {
-          select: () => starts && press(),
+          select: () => byClick && press(),
           shiftUp: () => steps && ladder.harder && choose(ladder.harder),
           shiftDown: () => steps && ladder.easier && choose(ladder.easier),
           harder: () => by(-1),
@@ -138,17 +122,10 @@ export function Home({ phase = null }: { phase?: Phase }) {
             <LoadingNote />
           </>
         ) : (
-          <GoButton go={go} letter={starts && !riding} onPress={press} />
+          <GoButton go={go} letter={byClick && !riding} onPress={press} />
         )}
       </div>
       <Week ahead={ahead} offer={day.off ? null : free ? { what: STARTS[start].name, much: '' } : { what: workout.name, much: offer.facts[0] }} />
     </main>
   );
-}
-
-function useBike() {
-  const conn = useGame((s) => s.conn);
-  const name = useGame((s) => s.trainer?.name ?? s.remembered.trainer?.name);
-  const looking = useGame((s) => s.autoStatus.trainer);
-  return { conn, name, looking, bluetooth: isWebBluetoothAvailable() };
 }

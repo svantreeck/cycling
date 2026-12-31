@@ -2,7 +2,7 @@ import type { CSSProperties } from 'react';
 import { barHeight, chartColor, type Step } from '../game/challenges';
 import type { StepState } from '../game/stepList';
 
-const styleOf = (s: Step, frac?: number) => ({ flexGrow: s.durationSec, '--c': chartColor(s), '--h': `${(barHeight(s) * 100).toFixed(0)}%`, ...(frac != null && { '--p': `${(frac * 100).toFixed(1)}%` }) }) as CSSProperties;
+const styleOf = (s: Step, frac?: number): CSSProperties => ({ flexGrow: s.durationSec, '--c': chartColor(s), '--h': `${(barHeight(s) * 100).toFixed(0)}%`, ...(frac != null && { '--p': `${(frac * 100).toFixed(1)}%` }) });
 
 interface Props {
   steps: readonly Step[];

@@ -1,7 +1,8 @@
 import { FIRST_SPIN, RAMP_TEST, challengeById } from '../../game/challenges';
 import { forecastDays } from '../../game/coach';
 import { newProfile, type Profile, type RideSummary } from '../../store/persistence';
-import { betterStart, dayFor, goFor, kindsOf, ladderOf, nextRide, offerFor, type Bike } from './today';
+import { goFor, workoutOffer, type Bike } from './offers';
+import { betterStart, dayFor, kindsOf, ladderOf, nextRide, offerFor } from './today';
 
 const DAY = 864e5;
 // a Thursday
@@ -80,7 +81,10 @@ describe('what Home offers', () => {
     const { day, offer } = offered(p);
     expect(day.off).toBe('rest');
     expect(offer).toMatchObject({ title: 'Rest day', news: true });
-    expect(goFor({ day, start: 'town', bike: BIKE, ride: null })).toMatchObject({ big: 'Ride', small: 'anyway, 30 easy minutes', does: 'anyway', quiet: true });
+    const anyway = { workout: day.suggestion.workout, start: 'town' as const, anyway: true };
+    expect(goFor(anyway, BIKE, null)).toMatchObject({ big: 'Ride', small: 'anyway, 30 easy minutes', does: 'start', quiet: true });
+    // the window that connects a trainer goes on to start it
+    expect(goFor(anyway, { ...BIKE, conn: 'disconnected' }, null)).toMatchObject({ big: 'Ride', does: 'devices' });
   });
 
   it('is the event on its day', () => {
@@ -109,9 +113,19 @@ describe('the next ride', () => {
   });
 });
 
+describe('a workout in the big block', () => {
+  it('says what it brings, which for a test is less the second time', () => {
+    const facts = (count: number, bonus = false) => workoutOffer(RAMP_TEST, '', { completed: { [RAMP_TEST.id]: { count, attempts: count } } }, bonus).facts;
+    // it ends when you do, so there's no training load to it
+    expect(facts(0)).toEqual([expect.stringMatching(/min/), '+150 XP']);
+    expect(facts(1)[1]).toBe('+38 XP');
+    expect(facts(1, true)[1]).toBe('+57 XP today');
+  });
+});
+
 describe('the big button', () => {
-  const day = dayFor(rider(), null, NOW);
-  const go = (bike: Partial<Bike>, ride: 'free' | 'workout' | null = null, d = day) => goFor({ day: d, start: 'jade', bike: { ...BIKE, ...bike }, ride });
+  const workout = challengeById('wk-ss-2x10')!;
+  const go = (bike: Partial<Bike>, ride: 'free' | 'workout' | null = null, what: typeof workout | null = workout) => goFor({ workout: what, start: 'jade' }, { ...BIKE, ...bike }, ride);
 
   it('starts when there is a trainer', () => {
     expect(go({})).toEqual({ big: 'Start', small: 'from Jadewater', does: 'start' });
@@ -130,6 +144,6 @@ describe('the big button', () => {
   it('leads back to a ride that is on, or starts the workout in it', () => {
     expect(go({}, 'workout')).toEqual({ big: 'Back', small: 'to your ride', does: 'back' });
     expect(go({}, 'free')).toEqual({ big: 'Start', small: 'in this ride', does: 'start' });
-    expect(go({}, 'free', { ...day, free: true }).does).toBe('back');
+    expect(go({}, 'free', null).does).toBe('back');
   });
 });

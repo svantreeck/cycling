@@ -6,7 +6,7 @@ import { useGame } from './store/gameStore';
 const FETCH = {
   home: () => import('./components/home/Home').then((m) => ({ default: m.Home })),
   ride: () => import('./components/ride/RideView').then((m) => ({ default: m.RideView })),
-  challenges: () => import('./components/Train').then((m) => ({ default: m.TrainScreen })),
+  challenges: () => import('./components/train/Train').then((m) => ({ default: m.Train })),
   garage: () => import('./components/Garage').then((m) => ({ default: m.GarageScreen })),
   settings: () => import('./components/Settings').then((m) => ({ default: m.SettingsScreen })),
 };

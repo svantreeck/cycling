@@ -43,13 +43,7 @@ export default function App() {
       {page && (
         <Guard key={page} fallback={<Broken />}>
           <Suspense>
-            {Page ? (
-              <main className="app">
-                <Page />
-              </main>
-            ) : (
-              <Home phase={phase} />
-            )}
+            {Page ? <Page /> : <Home phase={phase} />}
           </Suspense>
         </Guard>
       )}

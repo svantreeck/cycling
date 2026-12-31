@@ -10,6 +10,8 @@
 
 .shell { position: fixed; inset: 0 0 auto; z-index: 10; display: flex; align-items: flex-start; justify-content: space-between; pointer-events: none; }
 .shell > *, .shell-side > * { pointer-events: auto; }
+/* what goes by under it isn't seen between its two blocks. On Home that's the picture */
+.shell:not([data-page='home'])::before { content: ''; position: absolute; inset: 0 0 auto; z-index: -1; height: var(--under-bar); background: var(--page); }
 .shell-side { display: flex; flex-direction: column; align-items: flex-end; min-width: 0; pointer-events: none; }
 
 .pages { flex: none; height: var(--under-bar); padding: var(--top) 0 0 env(safe-area-inset-left); transition: transform var(--off); }
@@ -38,8 +40,9 @@
 .shell[data-phase='leaving'] :is(.pages, .devices, .looking) { transform: translateY(calc(-3 * var(--under-bar))); }
 .shell[data-phase='leaving'] .level { transform: translateX(110%); }
 
-/* ---- the parts of a page, under the bar */
-.page-tabs { width: fit-content; max-width: 100%; background: var(--tray); }
+/* ---- a page, and its parts under the bar */
+.page { min-height: 100dvh; padding-top: var(--under-bar); }
+.page-tabs { justify-self: start; width: fit-content; max-width: 100%; background: var(--tray); }
 .page-tabs > button { min-height: max(calc(48 * var(--u)), var(--tap)); font-size: max(15px, calc(21 * var(--u))); }
 
 /* ---- notices: news, so they're white */

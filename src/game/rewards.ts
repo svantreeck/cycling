@@ -22,6 +22,12 @@ export interface Reward {
   lines: string[];
 }
 
+/** The XP that finishing it brings, but for what a higher FTP adds. Training is meant to be repeated, so a workout pays full every time; a test doesn't. */
+export function worth(c: Challenge, { previousCompletions = 0, isBonus = false }: Partial<Pick<RewardInput, 'previousCompletions' | 'isBonus'>>): number {
+  const base = isTest(c) && previousCompletions > 0 ? Math.round(c.xpReward * REPEAT_FACTOR) : c.xpReward;
+  return isBonus ? Math.round(base * BONUS_FACTOR) : base;
+}
+
 /** The extra XP when this was today's ride, noted in `lines`. */
 function todayExtra(base: number, isBonus: boolean, lines: string[]): number {
   if (!isBonus) return 0;

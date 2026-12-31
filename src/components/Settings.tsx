@@ -12,12 +12,12 @@ import { Segmented } from './Segmented';
 /** The rider's details, how rides look and feel, and their saved data. */
 export function SettingsScreen() {
   return (
-    <div>
+    <main className="app">
       <RiderSettings />
       <RideSettings />
       <SaveData />
       <About />
-    </div>
+    </main>
   );
 }
 

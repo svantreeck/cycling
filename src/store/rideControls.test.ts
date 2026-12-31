@@ -120,7 +120,7 @@ describe("the A button and the workout's steps", () => {
     // and with nothing open, A does what the page has for it
     A();
     expect(useGame.getState().run).toBeNull();
-    const leave = setPresses({ select: () => useGame.getState().startToday() });
+    const leave = setPresses({ select: () => useGame.getState().startChallenge('wk-z2-30') });
     A();
     leave();
     expect(useGame.getState().run).not.toBeNull();
@@ -253,7 +253,7 @@ describe("today's ride bonus", () => {
     vi.setSystemTime(new Date(2026, 11, 19, 18, 0));
     // today's ride, swapped for this workout
     useGame.getState().setTodayPick({ suggestionId: suggestToday(useGame.getState().profile).workout.id, workoutId: workout.id });
-    useGame.getState().startToday();
+    useGame.getState().startChallenge(workout.id);
     const { challenge } = useGame.getState().run!;
     expect(challenge.id).toBe(workout.id);
     const finish = () => {

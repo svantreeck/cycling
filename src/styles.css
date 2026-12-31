@@ -1,6 +1,6 @@
 :root {
   /* Dusk and gold: the look of the 3D ride view, used on every screen. */
-  --bg: #120d1f;
+  --old-bg: #120d1f;
   --panel: rgba(28, 20, 43, 0.9);
   --panel-2: #2c2144;
   --well: #120c1c;
@@ -10,7 +10,7 @@
   --accent-2: #ff8a65;
   --gold: #ffd54f;
   --gold-soft: #ffe7a6;
-  --ink: #1a1408;
+  --old-ink: #1a1408;
   --edge: rgba(255, 213, 79, 0.26);
   --edge-strong: rgba(255, 213, 79, 0.55);
   --danger: #ff6b6b;
@@ -18,7 +18,7 @@
   --radius: 14px;
   font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   color: var(--text);
-  background: var(--bg);
+  background: var(--old-bg);
   color-scheme: dark;
 }
 
@@ -47,7 +47,7 @@ p { line-height: 1.45; }
 .btn { background: rgba(20, 15, 10, 0.6); color: var(--gold-soft); border: 1px solid rgba(255, 213, 79, 0.35); padding: 9px 16px; border-radius: 10px; cursor: pointer; font-size: 0.95rem; font-weight: 700; }
 .btn:hover:not(:disabled) { filter: brightness(1.2); border-color: var(--edge-strong); }
 .btn:disabled { opacity: 0.45; cursor: not-allowed; }
-.btn.primary { background: linear-gradient(180deg, #ffe38a, #ffc93c); color: var(--ink); border: none; box-shadow: 0 2px 0 #b27d12, 0 6px 18px rgba(255, 193, 7, 0.18); }
+.btn.primary { background: linear-gradient(180deg, #ffe38a, #ffc93c); color: var(--old-ink); border: none; box-shadow: 0 2px 0 #b27d12, 0 6px 18px rgba(255, 193, 7, 0.18); }
 .btn.primary:hover:not(:disabled) { filter: brightness(1.06); }
 /* a gold button that can't be pressed yet (e.g. no trainer): an outline, so it doesn't read as muddy gold */
 .btn.primary:disabled { background: rgba(255, 213, 79, 0.08); color: rgba(255, 231, 166, 0.6); border: 1px dashed rgba(255, 213, 79, 0.4); box-shadow: none; opacity: 1; }
@@ -114,7 +114,7 @@ input[type='range'] { padding: 0; }
 .ch-meta .xp { color: var(--gold); font-weight: 700; }
 .ch.bonus { box-shadow: 0 0 0 1px var(--gold), 0 0 20px rgba(255, 213, 79, 0.15); }
 .filter-row { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0 0; }
-.chip.active { background: var(--gold); border-color: var(--gold); color: var(--ink); font-weight: 700; }
+.chip.active { background: var(--gold); border-color: var(--gold); color: var(--old-ink); font-weight: 700; }
 .timeline.small { height: 36px; padding: 3px; }
 .ch.workout.cat-endurance { border-top: 3px solid #3498db; }
 .ch.workout.cat-tempo { border-top: 3px solid #2ecc71; }
@@ -223,7 +223,7 @@ input[type='range'] { padding: 0; }
 .segmented { display: inline-flex; max-width: 100%; margin-top: 6px; background: var(--well); border: 1px solid rgba(255, 213, 79, 0.28); border-radius: 10px; padding: 3px; gap: 3px; }
 .segmented button { background: none; border: none; color: var(--muted); padding: 6px min(14px, 2.6vw); border-radius: 7px; cursor: pointer; font-weight: 700; font-size: 0.9rem; }
 .segmented button:hover:not(.active) { color: var(--text); }
-.segmented button.active { background: var(--gold); color: var(--ink); }
+.segmented button.active { background: var(--gold); color: var(--old-ink); }
 .train > .segmented { display: flex; width: fit-content; margin: 16px 0 12px; }
 
 /* sim */
@@ -396,7 +396,7 @@ input[type='range'] { padding: 0; }
 .setup-steps li.on { color: var(--gold); border-color: var(--gold); font-weight: 700; }
 .setup-steps li.done { color: var(--text); border-color: rgba(255, 213, 79, 0.5); }
 .setup-dot { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 0.75rem; font-weight: 800; background: rgba(255, 213, 79, 0.12); flex: none; }
-.setup-steps li.on .setup-dot { background: var(--gold); color: var(--ink); }
+.setup-steps li.on .setup-dot { background: var(--gold); color: var(--old-ink); }
 .modal.setup label.setup-ftp { flex-direction: row; align-items: center; gap: 8px; margin-top: 8px; }
 .setup-ftp input { width: 110px; }
 @media (max-width: 600px) { .setup-label { display: none; } }
@@ -414,10 +414,10 @@ input[type='range'] { padding: 0; }
 .slot-links { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 
 /* Zwift Click button pictures beside on-screen controls (only for buttons a connected side has). */
-.click-hint { display: inline-flex; align-items: center; justify-content: center; flex: none; min-width: 20px; height: 20px; padding: 0 4px; border-radius: 10px; background: var(--text); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.5); color: var(--ink); font-size: 0.7rem; font-weight: 800; line-height: 1; vertical-align: middle; }
+.click-hint { display: inline-flex; align-items: center; justify-content: center; flex: none; min-width: 20px; height: 20px; padding: 0 4px; border-radius: 10px; background: var(--text); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.5); color: var(--old-ink); font-size: 0.7rem; font-weight: 800; line-height: 1; vertical-align: middle; }
 .modal-foot .click-hint { margin-right: 7px; }
 .click-hint.shift { min-width: 28px; font-size: 0.95rem; }
-.btn.primary .click-hint { background: var(--ink); color: var(--gold); }
+.btn.primary .click-hint { background: var(--old-ink); color: var(--gold); }
 .click-hint-hold { margin-right: 3px; font-size: 0.62rem; }
 .click-hint.side-left .click-hint-glyph { font-size: 0.62rem; }
 .keep-riding { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }

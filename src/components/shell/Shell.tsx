@@ -18,7 +18,7 @@ export function Shell({ page, phase }: { page: Screen | null; phase: Phase }) {
   // the loading of a ride is on Home, and its place is the ride's
   const go = (to: Screen) => setScreen(phase && to === 'home' ? 'ride' : to);
   return (
-    <header className="shell" data-phase={phase ?? undefined}>
+    <header className="shell" data-page={page ?? undefined} data-phase={phase ?? undefined}>
       <nav className="pages choices" aria-label="Pages">
         {PAGES.map(([id, name]) => (
           <button key={id} aria-current={page === id ? 'page' : undefined} onClick={() => go(id)}>

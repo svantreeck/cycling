@@ -6,7 +6,7 @@ import { challengeById, isTest } from '../game/challenges';
 import { suggestToday, type Feel } from '../game/coach';
 import type { QuestEvent } from '../game/quests';
 import { routeOf, switchTurn, turnTaken, turnToChoose, type StartId, type Turn } from '../game/world/trip';
-import { ridesFree, todayBonusId, todayWorkoutId, type TodayPick } from '../game/todayBonus';
+import { todayBonusId, type TodayPick } from '../game/todayBonus';
 import { has3D } from '../has3d';
 import { saveTrack, TrackRecorder } from '../strava/track';
 import { keepScreenAwake } from '../wakeLock';
@@ -92,8 +92,6 @@ export interface RideSlice {
   takeTurn(): void;
   /** Start a ride, from the start that's picked. */
   startRide(): void;
-  /** Start today's ride: the coach's, or what the rider picked instead (game/todayBonus.ts). */
-  startToday(): void;
   /** Give up a ride that's still waiting for the world. */
   cancelRide(): void;
   /** The world is in view, or there won't be one: a ride needn't wait for it. False once it's gone again. */
@@ -291,13 +289,6 @@ export function createRideSlice(set: SetState, get: GetState, profile: Profile, 
       rolling = { ...rolling, mps: 0 };
       const ride = newRide('world', Date.now(), tripStart);
       change({ ...get().profile, lastStart: tripStart }, { questFeed: [], ride, held: has3D() && !worldShown, lastRide: null, recovered: false, screen: 'ride' });
-    },
-
-    startToday: () => {
-      const { profile, todayPick } = get();
-      const suggestion = suggestToday(profile);
-      if (ridesFree(suggestion, todayPick)) return get().startRide();
-      get().startChallenge(todayWorkoutId(suggestion.workout.id, todayPick));
     },
 
     cancelRide: () => {

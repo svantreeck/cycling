@@ -70,6 +70,16 @@ export function dayIndex(ms: number): number {
   return Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86_400_000);
 }
 
+/** Training stress by day (dayIndex). */
+function tssByDay(rides: RideLog[]): Map<number, number> {
+  const daily = new Map<number, number>();
+  for (const r of rides) {
+    const day = dayIndex(r.startedAt);
+    daily.set(day, (daily.get(day) ?? 0) + rideTss(r));
+  }
+  return daily;
+}
+
 export interface TrainingLoad {
   /** chronic training load: 42-day average daily TSS */
   fitness: number;
@@ -88,8 +98,7 @@ const ATL_DAYS = 7;
 
 export function trainingLoad(rides: RideLog[], now = Date.now()): TrainingLoad {
   const today = dayIndex(now);
-  const daily = new Map<number, number>();
-  for (const r of rides) daily.set(dayIndex(r.startedAt), (daily.get(dayIndex(r.startedAt)) ?? 0) + rideTss(r));
+  const daily = tssByDay(rides);
   const first = Math.min(today, ...daily.keys());
   let ctl = 0;
   let atl = 0;
@@ -339,31 +348,50 @@ export interface WeekProgress {
 /** A week counts for the streak at 80% of its target, so one missed ride doesn't break it. */
 export const STREAK_FRACTION = 0.8;
 
+/** What was ridden in the week that begins with day `start`, what the plan asks of it, and whether that's enough. */
+function weekOf(daily: Map<number, number>, plan: TrainingPlan, start: number) {
+  const target = Math.round((weeklyTargetTss(plan) * weekLoad(plan, start)) / 10) * 10;
+  let tss = 0;
+  for (let d = start; d < start + 7; d++) tss += daily.get(d) ?? 0;
+  return { tss: Math.round(tss), target, kept: target > 0 && tss >= target * STREAK_FRACTION };
+}
+
+export interface BlockWeek {
+  is: 'past' | 'now' | 'ahead';
+  /** the last week of a block has less to ride, and ends with an FTP test */
+  recovery: boolean;
+  /** next to the first week's */
+  load: number;
+  tss: number;
+  target: number;
+  /** it counts for the streak */
+  kept: boolean;
+}
+
+/** The weeks of the block the plan is in. */
+export function blockWeeks(rides: RideLog[], plan: TrainingPlan, now = Date.now()): BlockWeek[] {
+  const { week: at } = blockInfo(plan, now);
+  const daily = tssByDay(rides);
+  const first = weekStart(dayIndex(now)) - (at - 1) * 7;
+  return BLOCK_WEEK_LOAD.map((load, i) => ({
+    is: i + 1 < at ? 'past' : i + 1 === at ? 'now' : 'ahead',
+    recovery: i + 1 === BLOCK_WEEKS,
+    load,
+    ...weekOf(daily, plan, first + i * 7),
+  }));
+}
+
 export function weekProgress(rides: RideLog[], plan: TrainingPlan, now = Date.now()): WeekProgress {
   const today = dayIndex(now);
-  const daily = new Map<number, number>();
-  for (const r of rides) daily.set(dayIndex(r.startedAt), (daily.get(dayIndex(r.startedAt)) ?? 0) + rideTss(r));
-  const base = weeklyTargetTss(plan);
-  const targetFor = (weekStartDay: number) => Math.round((base * weekLoad(plan, weekStartDay)) / 10) * 10;
-  const weekTss = (start: number) => {
-    let t = 0;
-    for (let d = start; d < start + 7; d++) t += daily.get(d) ?? 0;
-    return t;
-  };
+  const daily = tssByDay(rides);
   const start = weekStart(today);
-  const target = targetFor(start);
+  const { tss, target, kept: thisWeekDone } = weekOf(daily, plan, start);
   const days: WeekDay[] = Array.from({ length: 7 }, (_, i) => {
     const day = start + i;
     return { day, weekday: weekday(day), plannedMin: plan.minutesByDay[weekday(day)], tss: Math.round(daily.get(day) ?? 0), isToday: day === today };
   });
-  const tss = Math.round(weekTss(start));
-  const thisWeekDone = target > 0 && tss >= target * STREAK_FRACTION;
   let streak = thisWeekDone ? 1 : 0;
-  for (let w = start - 7; w >= start - 7 * 104; w -= 7) {
-    const t = targetFor(w);
-    if (t > 0 && weekTss(w) >= t * STREAK_FRACTION) streak++;
-    else break;
-  }
+  for (let w = start - 7; w >= start - 7 * 104 && weekOf(daily, plan, w).kept; w -= 7) streak++;
   return { tss, target, days, streak, thisWeekDone };
 }
 
@@ -417,6 +445,9 @@ function progressIn(cat: WorkoutCategory, attempts: Attempt[], maxMin: number, f
   return { workout: rungs[idx], why };
 }
 
+/** The workout of a kind that's next for this rider: a step up from the last one, or that one again. */
+export const nextOfKind = (p: CoachProfile, cat: Exclude<WorkoutCategory, 'ftp'>, maxMin = Infinity) => progressIn(cat, workoutAttempts(p.rides), maxMin).workout;
+
 const daysAgo = (n: number) => (n === 0 ? 'today' : n === 1 ? 'yesterday' : `${n} days ago`);
 const parseDate = (s: string) => {
   const [y, m, d] = s.split('-').map(Number);
@@ -424,7 +455,7 @@ const parseDate = (s: string) => {
 };
 
 /** days until the plan's event: negative once it's over, null without one */
-const daysToEvent = (plan: TrainingPlan | undefined, now: number) => (plan?.goal === 'event' && plan.eventDate ? dayIndex(parseDate(plan.eventDate)) - dayIndex(now) : null);
+export const daysToEvent = (plan: TrainingPlan | undefined, now: number) => (plan?.goal === 'event' && plan.eventDate ? dayIndex(parseDate(plan.eventDate)) - dayIndex(now) : null);
 /** sessions get shorter this many days before it */
 const TAPER_DAYS = 7;
 

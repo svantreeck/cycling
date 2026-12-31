@@ -277,20 +277,20 @@ export function waysAt(route: TripRoute, turn: Turn): { stay: Way; off: Way } {
   };
 }
 
+/** What's timed on a round: the climbs and sprints on its road, and once around it. */
+export function timedOn(id: RoundId): { segments: Segment[]; lap: Segment } {
+  const { route } = worldRoads().roads[id];
+  return { segments: route.segments, lap: { ...route.lap, name: `Lap: ${ROUND_NAMES[id]}`, startM: 0, endM: roundFacts(id).lengthM } };
+}
+
 /** What a route is called and what's timed on it: all there is, wherever a ride went. */
 export function placeOf(id: RouteId): { name: string; region: string; segments: Segment[]; laps: Segment[] } {
   if (id !== 'world') {
     const { name, region, segments, lap } = getRoute(id);
     return { name, region, segments, laps: [lap] };
   }
-  const { roads } = worldRoads();
-  const rounds = (['lake', 'mountain', 'valley', 'hills', 'jade'] as const).map((r) => ({ id: r, route: roads[r].route }));
-  return {
-    name: WORLD_NAME,
-    region: 'All five lands',
-    segments: rounds.flatMap(({ route }) => route.segments),
-    laps: rounds.map(({ id: r, route }) => ({ ...route.lap, name: `Lap: ${ROUND_NAMES[r]}`, startM: 0, endM: roundFacts(r).lengthM })),
-  };
+  const rounds = START_IDS.map((start) => timedOn(STARTS[start].round));
+  return { name: WORLD_NAME, region: 'All five lands', segments: rounds.flatMap((r) => r.segments), laps: rounds.map((r) => r.lap) };
 }
 
 /** the quests offered are those this far ahead on a trip (m) */

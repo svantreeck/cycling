@@ -1,4 +1,5 @@
 import type { FitnessSystem } from './challenges';
+import { ZONES } from './zones';
 
 /**
  * RPG-style fitness stats. Every ride adds points to the systems it trained, based on time in each power zone:
@@ -8,12 +9,13 @@ import type { FitnessSystem } from './challenges';
 
 export const SYSTEMS: FitnessSystem[] = ['endurance', 'tempo', 'threshold', 'vo2max', 'anaerobic'];
 
+/** each has the color of the zone that trains it most */
 export const SYSTEM_INFO: Record<FitnessSystem, { name: string; icon: string; color: string; blurb: string }> = {
-  endurance: { name: 'Endurance', icon: '🫁', color: '#3498db', blurb: 'Aerobic base from Zone 2 riding.' },
-  tempo: { name: 'Tempo', icon: '🛤️', color: '#2ecc71', blurb: 'Stamina for steady, moderately hard efforts.' },
-  threshold: { name: 'Threshold', icon: '⛰️', color: '#f1c40f', blurb: 'The power you can hold for about an hour.' },
-  vo2max: { name: 'VO₂max', icon: '❤️‍🔥', color: '#e67e22', blurb: 'Your aerobic ceiling, for 3–8 minute efforts.' },
-  anaerobic: { name: 'Anaerobic', icon: '⚡', color: '#e74c3c', blurb: 'Punch and sprint power.' },
+  endurance: { name: 'Endurance', icon: '🫁', color: ZONES[1].color, blurb: 'Aerobic base from Zone 2 riding.' },
+  tempo: { name: 'Tempo', icon: '🛤️', color: ZONES[2].color, blurb: 'Stamina for steady, moderately hard efforts.' },
+  threshold: { name: 'Threshold', icon: '⛰️', color: ZONES[3].color, blurb: 'The power you can hold for about an hour.' },
+  vo2max: { name: 'VO₂max', icon: '❤️‍🔥', color: ZONES[4].color, blurb: 'Your aerobic ceiling, for 3–8 minute efforts.' },
+  anaerobic: { name: 'Anaerobic', icon: '⚡', color: ZONES[5].color, blurb: 'Punch and sprint power.' },
 };
 
 export type Stats = Record<FitnessSystem, number>;

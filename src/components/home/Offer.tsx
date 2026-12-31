@@ -5,7 +5,7 @@ import { Bars } from '../../look/Bars';
 import { Disc } from '../../look/Disc';
 import { Fit } from '../../look/Fit';
 import './offer.css';
-import type { Go, Offer } from './today';
+import type { Go, Offer } from './offers';
 
 /** `more`: what else there is to do about it, after the reason. */
 export function OfferBlock({ offer: { title, facts, why, steps, round, news }, more }: { offer: Offer; more?: ReactNode }) {

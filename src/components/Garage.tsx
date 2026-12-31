@@ -44,12 +44,12 @@ const PARTS: Partial<Record<Section, Part[]>> = {
 /** The rider and bike: how they look, what makes the bike fast, and the titles along the way. */
 export function GarageScreen() {
   return (
-    <>
+    <main className="app">
       <LookPicker />
       <Achievements />
       <Upgrades />
       <Titles />
-    </>
+    </main>
   );
 }
 

@@ -53,7 +53,7 @@
 .home > .home-ladder { position: absolute; right: 0; top: calc(150 * var(--u) + var(--top)); padding-right: env(safe-area-inset-right); background: var(--block); }
 
 /* ---- the big block, and beside it Start, or the loading */
-.offer { grid-area: 4 / 1; }
+.home > .offer { grid-area: 4 / 1; }
 .home-go { grid-area: 4 / 2; }
 .home .cancel { position: absolute; right: 0; bottom: 100%; --bg: var(--block); }
 .home .loading-note { position: absolute; right: 100%; bottom: 100%; width: calc(100vw - 380 * var(--u) - env(safe-area-inset-right)); padding-left: var(--left); }
