@@ -17,7 +17,7 @@ it('has the graphics card let go of the samples of each pixel once they are mixe
 /** what's kept for each kind of picture the still scenery is in: see `Common` */
 interface Kept {
   common?: { numbers: Set<{ buffer: Float32Array; uniforms: { nodeUniform: { name: string }; offset: number }[] }> };
-  tapes: ({ version: number; settings: object[] } | undefined)[];
+  tapes: ({ version: number; settings: { groups: object[] }[] } | undefined)[];
 }
 
 /** a few things that keep still, in the sun, the first with a picture on it, and what draws them */
@@ -54,7 +54,7 @@ async function sunny(canvas: HTMLCanvasElement) {
     handover.end();
   };
   const kinds = () => [...(scenery.group as unknown as { kinds: Map<object, Kept> }).kinds.values()];
-  return { scenery, camera, map, draw, kinds, taped: () => kinds().flatMap((k) => k.tapes.flatMap((t) => (t ? [t.settings[0]] : []))) };
+  return { renderer, scenery, camera, map, draw, kinds, taped: () => kinds().flatMap((k) => k.tapes.flatMap((t) => (t ? [t.settings[0]] : []))) };
 }
 
 it('leaves the page alone between pictures', () =>
@@ -128,6 +128,23 @@ it('is shown what has a picture on it again once that was let go of, or it would
     expect(now.filter((x, i) => x !== was[i])).toHaveLength(1);
     draw(2);
     expect(taped()).toEqual(now);
+  }));
+
+it('mentions a picture that was let go of nowhere any more, or the graphics card would keep it', () =>
+  pretend(async (canvas) => {
+    const { device } = await openCard();
+    // each is another
+    device.createBindGroup = () => ({}) as GPUBindGroup;
+    const { renderer, draw, map, kinds } = await sunny(canvas);
+    const { backend, _textures: textures } = renderer as unknown as { backend: { get(o: object): { group?: object } }; _textures: { get(t: object): { bindGroups: Set<object> } } };
+    draw(0);
+    const mentions = [...textures.get(map).bindGroups];
+    const had = mentions.map((g) => backend.get(g).group);
+    const kept = () => [...mentions.map((g) => backend.get(g).group), ...kinds().flatMap((k) => k.tapes.flatMap((t) => t?.settings.flatMap((s) => s.groups) ?? []))].filter((g) => g && had.includes(g));
+    // by three.js, and on the tape
+    expect(kept()).toHaveLength(2);
+    map.dispose();
+    expect(kept()).toEqual([]);
   }));
 
 it('draws only the parts of a thing that has some, one after another, and what comes next as a whole', () =>

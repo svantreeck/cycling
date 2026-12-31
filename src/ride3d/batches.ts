@@ -14,8 +14,8 @@ export interface Batch {
   readonly kind: number;
   /** what three.js is shown for it: a single triangle, without any size */
   readonly mesh: THREE.Mesh;
-  /** how often a picture on it was let go of, as signs far behind you are (signs.ts): what's on tape from before then still has that */
-  gone: number;
+  /** what's been noted of how three.js draws it, for each kind of picture it's been in */
+  readonly tapes: Tape[];
 }
 
 /** All that makes a thing's shader, or the way it's drawn, differ from another's. */
@@ -59,6 +59,8 @@ export class Batches {
   private kinds = new Map<string, number>();
   /** what's drawn before anything else, or stands in the way (hidden.ts): only how far off it is, and a bit further than that */
   private bare = SIDES.map((side) => new THREE.MeshBasicMaterial({ colorWrite: false, fog: false, side, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 4 }));
+  /** what's to be done once a picture is let go of. Some are there for all worlds to come, and would keep this one through that */
+  private told: [THREE.Texture, () => void][] = [];
   /** what's in the sun's way: by which side the sun is stopped */
   private casters = SIDES.map((shadowSide) => new THREE.MeshBasicMaterial({ fog: false, shadowSide }));
 
@@ -76,8 +78,14 @@ export class Batches {
     const looks = `${looksOf(mat)} ${how}`;
     const kind = this.kinds.get(looks) ?? this.kinds.size;
     this.kinds.set(looks, kind);
-    const batch: Batch = { id: this.all.length, kind, mesh, gone: 0 };
-    for (const v of Object.values(mat)) if ((v as THREE.Texture | null)?.isTexture) (v as THREE.Texture).addEventListener('dispose', () => batch.gone++);
+    const batch: Batch = { id: this.all.length, kind, mesh, tapes: [] };
+    // a picture on it that's let go of, as signs far behind you are (signs.ts), would still be there for as long as it's on a tape
+    const forget = () => batch.tapes.forEach((t) => t.clear());
+    for (const v of Object.values(mat) as (THREE.Texture | null)[]) {
+      if (!v?.isTexture) continue;
+      v.addEventListener('dispose', forget);
+      this.told.push([v, forget]);
+    }
     this.byKey.set(key, batch);
     this.all.push(batch);
     return batch;
@@ -111,6 +119,7 @@ export class Batches {
 
   dispose() {
     for (const m of [...this.bare, ...this.casters]) m.dispose();
+    for (const [map, forget] of this.told.splice(0)) map.removeEventListener('dispose', forget);
   }
 }
 const turned = ({ matrixWorld }: THREE.Mesh) => matrixWorld.determinant() < 0;
@@ -224,8 +233,6 @@ interface Setting {
 export class Tape {
   /** -1: it's to be made anew, as something was missing or has changed since */
   version = -1;
-  /** how often a picture on what's on it had been let go of by then */
-  gone = 0;
   /** what something that shows both its sides, one after the other, takes twice */
   readonly settings: Setting[] = [];
   private pipeline!: GPURenderPipeline;
@@ -234,7 +241,9 @@ export class Tape {
   /** `told`: what's known of a bind group, if it's for the lists */
   constructor(private told: (g: GPUBindGroup) => Told | undefined) {}
 
+  /** It's to be made anew, before anything is drawn with it again. */
   clear() {
+    this.version = -1;
     this.settings.length = this.groups.length = 0;
   }
   setPipeline(p: GPURenderPipeline) {
@@ -319,7 +328,7 @@ export class Still extends THREE.BundleGroup {
   /** Show three.js all of it again: something has changed about how it's drawn. */
   again() {
     for (const k of this.kinds.values()) {
-      for (const t of k.tapes) if (t) t.version = -1;
+      for (const t of k.tapes) t?.clear();
       k.common = undefined;
     }
   }

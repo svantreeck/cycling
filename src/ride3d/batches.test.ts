@@ -3,7 +3,7 @@ import { Batches, play, Runs, Slots, Tape, type Batch, type Draw } from './batch
 import { Heap, type Shape, type Told } from './heap';
 import { listCard } from './written';
 
-const batch = (id: number, kind = id) => ({ id, kind, mesh: new THREE.Mesh(), gone: 0 }) satisfies Batch;
+const batch = (id: number, kind = id) => ({ id, kind, mesh: new THREE.Mesh(), tapes: [] }) satisfies Batch;
 const lists = [0, 1].map((n) => ({ n, buffer: `list ${n}` }) as unknown as Shape['corners']);
 const slots = new Slots();
 /** something to draw: `count` tells them apart */
@@ -142,6 +142,18 @@ describe('what is drawn alike', () => {
     expect(leaf.mesh.material).toBe(cut);
     // the sun sees the backs of what you see the fronts of, as three.js has it
     expect((plain.mesh.material as THREE.Material).shadowSide).toBe(THREE.BackSide);
+  });
+
+  it('is shown to three.js anew once a picture on it was let go of, and is then forgotten by a picture that outlives it', () => {
+    const all = new Batches();
+    const map = new THREE.Texture();
+    const batch = all.seen(thing(lambert({ map })));
+    const tape = Object.assign(new Tape(() => undefined), { version: 3 });
+    batch.tapes.push(tape);
+    map.dispose();
+    expect(tape.version).toBe(-1);
+    all.dispose();
+    expect((map as unknown as { _listeners: { dispose: unknown[] } })._listeners.dispose).toEqual([]);
   });
 
   it('is only as far off as it is, where nothing else matters: so all of them are drawn alike there', () => {

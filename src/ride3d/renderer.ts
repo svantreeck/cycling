@@ -185,6 +185,7 @@ export function gather(renderer: THREE.WebGPURenderer) {
   const blocks = new Blocks(backend, () => inside._currentRenderBundle !== null);
   playBatches(renderer, blocks.told);
   drawSeveral(inside);
+  letGoOfTextures(inside);
   const handover = new Handover(backend, blocks);
   agains.set(renderer, new Again(renderer, handover));
   return handover;
@@ -199,6 +200,17 @@ function drawSeveral({ backend }: Inside) {
     const had = picture.length;
     draw.call(this, o, info);
     if (several && picture.length > had) picture.instead(several);
+  };
+}
+
+/** Have three.js no longer mention a texture that's thrown away: there's no more room for others as long as it does. */
+function letGoOfTextures({ _textures: textures, backend }: Inside) {
+  const { _destroyTexture } = textures;
+  textures._destroyTexture = function (t) {
+    const mentions = this.has(t) ? this.get(t).bindGroups : undefined;
+    _destroyTexture.call(this, t);
+    // it makes them anew before it draws with them again
+    mentions?.forEach((g) => delete (backend.get(g) as { group?: GPUBindGroup }).group);
   };
 }
 
@@ -282,6 +294,8 @@ interface Inside {
   _currentRenderContext: { clippingContext: object };
   /** what's being recorded, if anything is */
   _currentRenderBundle: object | null;
+  /** what it knows of each texture: also all that mentions it */
+  _textures: { has(t: THREE.Texture): boolean; get(t: THREE.Texture): { bindGroups?: Set<object> }; _destroyTexture(t: THREE.Texture): void };
   _pipelines: { updateForRender(o: { object: THREE.Object3D }): void; getForRender(o: { object: THREE.Object3D }, making?: Promise<void>[]): object };
   _nodes: {
     needsRefresh(o: Drawn): number;
@@ -349,12 +363,11 @@ function playBatches(renderer: THREE.WebGPURenderer, told: Blocks['told']) {
   const { createRenderBundleEncoder: encoder } = device;
 
   /** Have three.js draw a batch's stand-in on a tape. */
-  const record = (tape: Tape, { mesh, gone }: Batch, still: Still, camera: THREE.Camera, scene: THREE.Scene, lights: object, common: Common) => {
+  const record = (tape: Tape, { mesh }: Batch, still: Still, camera: THREE.Camera, scene: THREE.Scene, lights: object, common: Common) => {
     const context = inside._currentRenderContext;
     const holder = { bundleGroup: still };
     const data = Object.assign(backend.get(holder), { renderObjects: [] as Drawn[], version: 0 });
     tape.clear();
-    tape.gone = gone;
     device.createRenderBundleEncoder = () => {
       device.createRenderBundleEncoder = encoder;
       return tape as unknown as GPURenderBundleEncoder;
@@ -389,8 +402,9 @@ function playBatches(renderer: THREE.WebGPURenderer, told: Blocks['told']) {
       const { tapes } = kind;
       const common = (kind.common ??= new Common());
       const look = (b: Batch) => {
-        const tape = (tapes[b.id] ??= new Tape(told));
-        if (tape.version < 0 || tape.gone !== b.gone) record(tape, b, still, camera, scene, lights, common);
+        let tape = tapes[b.id];
+        if (!tape) b.tapes.push((tape = tapes[b.id] = new Tape(told)));
+        if (tape.version < 0) record(tape, b, still, camera, scene, lights, common);
       };
       runs.batches.forEach(look);
       runs.coming.splice(0).forEach(look);
