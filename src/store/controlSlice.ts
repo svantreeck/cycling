@@ -20,6 +20,8 @@ export interface ControlSlice {
   gear: number;
   /** brief feedback for controller/keyboard actions */
   toast: { text: string; id: number } | null;
+  /** the last button pressed on the controller or the keyboard, and how many that makes: the one on the screen lights up */
+  pressed: { action: ControllerAction; nth: number } | null;
   /**
    * The workout map (the workout profile opened up across the ride view, to jump to a step), or null when closed.
    * `pick` is the step offered for the jump. While it's open it takes every controller press.
@@ -197,9 +199,11 @@ export function createControlSlice(set: SetState, get: GetState, { link, steer, 
   return {
     gear: DEFAULT_GEAR,
     toast: null,
+    pressed: null,
     workoutMap: null,
 
     controllerAction: (a) => {
+      set({ pressed: { action: a, nth: (get().pressed?.nth ?? 0) + 1 } });
       const { workoutMap, devicesOpen } = get();
       // the Devices window opens over the map
       if (workoutMap && !devicesOpen) steerMap(a, workoutMap.pick);

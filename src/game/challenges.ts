@@ -1,3 +1,5 @@
+import { ZONES } from './zones';
+
 export type StepMode = 'erg' | 'free';
 export type StepKind = 'warmup' | 'work' | 'rest' | 'effort' | 'cooldown';
 
@@ -12,26 +14,28 @@ export interface Step {
   tip?: string;
 }
 
-/** easy steps: bright, to read well on the road */
-const EASY = '#c9d3dc';
+const [EASY, ENDURANCE, TEMPO, THRESHOLD, VO2MAX, ANAEROBIC, ALL_OUT] = ZONES.map((z) => z.color);
 
-/** A step's color along the edges of the road, matching the power-zone colors in zones.ts. */
+/** A step's color on the road: that of its power zone. */
 export const stepColor = (s: Step) => {
-  if (s.kind === 'effort') return '#9b59b6';
+  if (s.kind === 'effort') return ALL_OUT;
   const p = s.targetPctFtp ?? 50;
-  if (p >= 121) return '#e74c3c';
-  if (p >= 106) return '#e67e22';
-  if (p >= 91) return '#f1c40f';
-  if (p >= 76) return '#2ecc71';
-  if (p >= 56) return '#3498db';
+  if (p >= 121) return ANAEROBIC;
+  if (p >= 106) return VO2MAX;
+  if (p >= 91) return THRESHOLD;
+  if (p >= 76) return TEMPO;
+  if (p >= 56) return ENDURANCE;
   return EASY;
 };
 
-/** A step's color in a workout's chart: the same, but a quiet grey for easy steps, whose bright color stands out too much there. */
+/** A step's color in a workout's bars: the same, but a quieter gray for easy steps, whose bright color stands out too much there. */
 export const chartColor = (s: Step) => {
   const c = stepColor(s);
-  return c === EASY ? '#8593a3' : c;
+  return c === EASY ? '#aeb9c4' : c;
 };
+
+/** How tall a step's bar is, as a share of the tallest: a sprint, or anything from about 130% of FTP. */
+export const barHeight = (s: Step) => (s.kind === 'effort' ? 1 : Math.min(1, (s.targetPctFtp ?? 50) / 128));
 
 /** What a workout is filed under in the list. */
 export type WorkoutCategory = 'endurance' | 'tempo' | 'sweetspot' | 'threshold' | 'vo2max' | 'anaerobic' | 'sprint' | 'ftp';

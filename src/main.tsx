@@ -5,6 +5,7 @@ import { keepAddress } from './address';
 import App from './App';
 import { Broken, Guard } from './components/Guard';
 import './styles.css';
+import './look/look.css';
 
 keepAddress();
 
