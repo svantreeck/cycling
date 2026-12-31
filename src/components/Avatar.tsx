@@ -22,7 +22,7 @@ export function Avatar(props: AvatarProps) {
   return flat ? <FlatAvatar {...props} /> : <RiderPortrait {...props} onFail={() => setFlat(true)} />;
 }
 
-function RiderPortrait({ look, idleSpin = false, turnable = false, turned = 0, inRoom = false, mood = 'neutral', width = 320, onFail }: AvatarProps & { onFail: () => void }) {
+function RiderPortrait({ look, idleSpin = false, turnable = false, turned = 0, mood = 'neutral', width = 320, onFail }: AvatarProps & { onFail: () => void }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const [ready, setReady] = useState(false);
   const near = useNear(ref);
@@ -48,7 +48,7 @@ function RiderPortrait({ look, idleSpin = false, turnable = false, turned = 0, i
     openPortraits()
       .then(async ({ Portrait }) => {
         if (gone || !ref.current) return;
-        const portrait = new Portrait(ref.current, { look, mood, inRoom, moves });
+        const portrait = new Portrait(ref.current, { look, mood, moves });
         shown.current = portrait;
         portrait.turn = turn.current;
         stop = () => portrait.dispose();
@@ -76,7 +76,7 @@ function RiderPortrait({ look, idleSpin = false, turnable = false, turned = 0, i
       shown.current = null;
       stop();
     };
-  }, [near, key, inRoom, moves, turnable]);
+  }, [near, key, moves, turnable]);
 
   const turnBy = (angle: number) => {
     turn.current += angle;

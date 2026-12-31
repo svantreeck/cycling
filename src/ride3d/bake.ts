@@ -113,8 +113,8 @@ export const waysOfPictures = () =>
   pretend(async (canvas) => {
     const looks = everyLook();
     const mood = 'neutral';
-    const portraits = [...looks.map((look) => ({ look })), { look: looks[0], inRoom: true }].map((how) => () => {
-      const one = new Portrait(canvas, { mood, ...how });
+    const portraits = looks.map((look) => () => {
+      const one = new Portrait(canvas, { look, mood });
       return { draw: () => one.draw(0, 0, 0), dispose: () => one.dispose() };
     });
     for (const make of [() => new StartRider(canvas, { start: 'town', sky: 'day', look: looks[0], mood }), ...portraits]) {

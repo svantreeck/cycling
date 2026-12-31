@@ -37,7 +37,7 @@ it('has the list of shaders for pictures name all that the garage can ask for', 
       for (const { id } of options.length ? options : [{ id: '#c0392b' }]) {
         const look = { ...plain, [slot]: id } as Look;
         await taken(drawPart(canvas, look, slot));
-        const all = new Portrait(canvas, { look, mood: 'neutral', inRoom: true });
+        const all = new Portrait(canvas, { look, mood: 'neutral' });
         await taken(all.draw(0, 0, 0));
         all.dispose();
       }

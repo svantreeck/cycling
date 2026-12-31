@@ -11,8 +11,6 @@ export interface AvatarProps {
   turnable?: boolean;
   /** how far they're turned from the usual view at first (radians, only in 3D) */
   turned?: number;
-  /** in the workshop (only in 3D) */
-  inRoom?: boolean;
   /** how fresh the rider is, from their training form; changes posture and face */
   mood?: Mood;
   width?: number;

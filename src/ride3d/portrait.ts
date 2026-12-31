@@ -7,7 +7,6 @@ import { RiderModel } from './rider';
 import { disposeTree } from './riderParts';
 import { Picture, type Shot } from './studio';
 import { length, max, min, uv } from './tsl';
-import { workshop } from './workshop';
 
 /** how far the head hangs, by how fresh the rider is (radians) */
 const NOD: Record<Mood, number> = { fresh: -0.08, neutral: 0, tired: 0.24, exhausted: 0.42 };
@@ -29,8 +28,6 @@ class Scenery {
   readonly scene = new THREE.Scene();
   readonly camera = new THREE.PerspectiveCamera(THREE.MathUtils.radToDeg(2 * Math.atan(HALF_VIEW_M / DISTANCE_M)), 1, 1, 20);
   private floor = contactShadow();
-  /** made when it's first needed */
-  private room?: THREE.Group;
   private rider?: THREE.Object3D;
 
   constructor() {
@@ -44,17 +41,12 @@ class Scenery {
     this.scene.add(new THREE.HemisphereLight('#e6e9ff', '#6b5a78', 1.3), key, rim, this.floor);
   }
 
-  /** One rider, turned that far: `half` the height in view (m), round `at`. `inRoom` puts them in the workshop. */
-  show(rider: THREE.Object3D, turn: number, half: number, { at = LOOK_AT, inRoom = false } = {}): Shot {
+  /** One rider, turned that far: `half` the height in view (m), round `at`. */
+  show(rider: THREE.Object3D, turn: number, half: number, at = LOOK_AT): Shot {
     const { scene, camera } = this;
     this.rider?.removeFromParent();
     scene.add((this.rider = rider));
     this.floor.rotation.y = rider.rotation.y = turn;
-    if (inRoom && !this.room) {
-      scene.add((this.room = workshop()));
-      this.room.rotation.y = Math.atan2(FROM.x, FROM.z);
-    }
-    if (this.room) this.room.visible = inRoom;
     camera.zoom = HALF_VIEW_M / half;
     camera.position.copy(at).addScaledVector(FROM, DISTANCE_M);
     return this;
@@ -138,7 +130,7 @@ export async function drawPart(canvas: HTMLCanvasElement, look: Look, slot: Slot
       to = spot ? rider.spot(spot) : at && new THREE.Vector3(at[0], at[1] + RAISE_M, at[2]);
       to?.applyAxisAngle(new THREE.Vector3(0, 1, 0), turn);
     }
-    return show(rider.group, turn, half, { at: to });
+    return show(rider.group, turn, half, to);
   });
   try {
     await picture.draw();
@@ -158,7 +150,7 @@ export class Portrait {
   private dt = 0;
   private pace = { cadence: 0, mps: 0 };
 
-  constructor(canvas: HTMLCanvasElement, { look, mood, inRoom = false, moves = false }: { look: Look; mood: Mood; inRoom?: boolean; moves?: boolean }) {
+  constructor(canvas: HTMLCanvasElement, { look, mood, moves = false }: { look: Look; mood: Mood; moves?: boolean }) {
     const half = halfFor(look);
     this.picture = new Picture(
       canvas,
@@ -169,7 +161,7 @@ export class Portrait {
         }
         this.rider.update(this.dt, this.pace.cadence, this.pace.mps, RUSH_MPS);
         this.dt = 0;
-        return show(this.rider.group, this.turn, half, { inRoom });
+        return show(this.rider.group, this.turn, half);
       },
       moves,
     );
