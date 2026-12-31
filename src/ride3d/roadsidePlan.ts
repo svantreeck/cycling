@@ -49,6 +49,8 @@ export const RUN_L = 8.4;
 /** a run is between so long, and there's this much between one and the next on its side (m) */
 const RUN_M = [70, 230];
 const GAP_M = [90, 380];
+/** and this much at least on either side of one that has to be there (m) */
+const BY_GIVEN_M = 20;
 /** where they're measured, along the road (m) */
 export const RUN_STEP_M = 2.5;
 /** there's something to come across every so often, one side or the other, this far from the road (m) */
@@ -79,16 +81,17 @@ export interface Find {
   seed: number;
 }
 
-/** `open` says whether there's room for something `l` meters right of the road at d, and `margin` around it; `zone` whether that stretch is unlike the rest. */
-export function planRoadside(id: LandId, lengthM: number, open: (d: number, l: number, margin: number) => boolean, zone: (d: number) => Zone | null = () => null) {
+/** `open` says whether there's room for something `l` meters right of the road at d, and `margin` around it; `zone` whether that stretch is unlike the rest; and `given` are runs that have to be there. */
+export function planRoadside(id: LandId, lengthM: number, open: (d: number, l: number, margin: number) => boolean, zone: (d: number) => Zone | null = () => null, given: Run[] = []) {
   const themeAt = (d: number) => {
     const z = zone(d);
     return z ? ZONES[z] : THEMES[id];
   };
   const rand = rng(911);
   const between = ([a, b]: number[]) => a + rand() * (b - a);
-  const runs: Run[] = [];
+  const runs = [...given];
   for (const side of [1, -1] as const) {
+    const free = (d: number) => !given.some((r) => r.side === side && d > r.from - BY_GIVEN_M && d < r.to + BY_GIVEN_M);
     let d = between(GAP_M);
     while (d < lengthM - 20) {
       const { runs: kinds } = themeAt(d);
@@ -102,7 +105,7 @@ export function planRoadside(id: LandId, lengthM: number, open: (d: number, l: n
       };
       let at = d;
       for (; at <= end; at += RUN_STEP_M) {
-        if (themeAt(at).runs === kinds && open(at, side * RUN_L, 0.9)) continue;
+        if (themeAt(at).runs === kinds && free(at) && open(at, side * RUN_L, 0.9)) continue;
         add(at - RUN_STEP_M);
         from = at + RUN_STEP_M;
       }

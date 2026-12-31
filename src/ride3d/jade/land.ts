@@ -51,9 +51,11 @@ const PARTS: [number, JadePart][] = [[560, 'street'], [2180, 'bamboo'], [top + 4
 /** where ninjas watch who comes through the pines: along the road, and how far right of it (m) */
 export const WATCHERS: [number, number][] = [[3745, 13], [3800, -12], [3862, 15], [3925, -14], [3990, 11.5], [4035, -16], [4090, 14], [4150, -12.5], [4215, 13], [4640, -13], [4700, 14]];
 
-/** and where three of them dash across it, each a little further on than the last: from here on the left to among the trees on the right (m along it, and right of it) */
+/** Where three of them dash across it, each a little further on than the last (m along it, and right of it). They come out from behind a bamboo fence on the left, and are gone behind one on the right. */
 type OnRoad = [d: number, l: number];
-export const DASHES = [0, 1, 2].map((i): [OnRoad, OnRoad] => [[4060 + i * 1.7, -9.5 - i * 0.8], [4063 + i * 1.7, 13 + i * 0.8]]);
+export const DASHES = [0, 1, 2].map((i): [OnRoad, OnRoad] => [[4055 + i * 1.7, -9.8 - i * 0.4], [4066 + i * 1.7, 10.4 + i * 0.4]]);
+/** both fences end just before they'd run into them: on that side, from here to here along the road (m) */
+export const HIDES: { side: 1 | -1; from: number; to: number }[] = [{ side: -1, from: 4030, to: 4054.5 }, { side: 1, from: 4030, to: 4063.5 }];
 /** nothing stands nearer than this to where they run (m) */
 const DASH_CLEAR_M = 1;
 

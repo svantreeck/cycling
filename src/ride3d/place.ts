@@ -9,7 +9,7 @@ import { SEGMENT_KINDS } from '../game/segments';
 import type { Beacon } from './beacons';
 import { ready, readyInSteps } from './book';
 import { WOODS_AT } from './ember/land';
-import { BAMBOO_AT } from './jade/land';
+import { BAMBOO_AT, HIDES } from './jade/land';
 import { lowSpots } from './airfield/circuit';
 import { AirfieldScene } from './airfield/scene';
 import { FaireScene } from './faire/scene';
@@ -34,7 +34,7 @@ import { buildCropland } from './cropland';
 import { Farmland, inField, planFields, type Crop, type Field } from './farmland';
 import { alike, forksOn, onFork, TUCK, type Fork, type Rib } from './forks';
 import { Roadside } from './roadside';
-import { FIND_R, planByPaths, planRoadside, RUN_L, type RoadsidePlan, type Zone } from './roadsidePlan';
+import { FIND_R, planByPaths, planRoadside, RUN_L, type RoadsidePlan, type Run, type Zone } from './roadsidePlan';
 import { asphalt, wornPaint } from './asphalt';
 import { lushAt, type Cover, type LandPieces } from './ground';
 import { Meadow } from './meadow';
@@ -1018,7 +1018,8 @@ export class Place {
   private *beside() {
     this.boathouses = planBoathouses(this.o.route, this.o.terrain, this.o.plan);
     this.paths = yield* pathsFor(this.o.route, this.o.terrain, this.o.plan, this.boathouses);
-    const { runs, finds } = planRoadside(this.o.route.land, this.o.route.lengthM, (d, l, margin) => this.roomBeside(d, l, margin), (d) => this.zoneAt(d));
+    const hides = this.o.terrain.jade ? HIDES.map((o): Run => ({ ...o, kind: 'bambooFence', seed: 0 })) : [];
+    const { runs, finds } = planRoadside(this.o.route.land, this.o.route.lengthM, (d, l, margin) => this.roomBeside(d, l, margin), (d) => this.zoneAt(d), hides);
     finds.push(...planByPaths(this.o.route, this.paths, (d, l, margin) => this.roomBeside(d, l, margin, -4)));
     this.alongRoad = { runs: runs.filter((o) => this.offLater(o.side * RUN_L, o.from, o.to)), finds: finds.filter((o) => this.offLater(o.l, o.d, o.d, FIND_R)) };
     const { land, lengthM } = this.o.route;

@@ -26,6 +26,17 @@ describe('beside the road', () => {
     for (const f of finds) expect(open(f.d, f.l)).toBe(true);
   });
 
+  it('has the runs that have to be there, with nothing by them, and all else as it would be', () => {
+    const given = [{ kind: 'rails', side: 1, from: 2000, to: 2030, seed: 0 } as const];
+    const [bare, all] = [[], given].map((g) => planRoadside('valley', 8000, () => true, () => null, g));
+    expect(all.runs[0]).toEqual(given[0]);
+    const near = (r: { side: number; from: number; to: number }) => r.side === 1 && r.to > 1980 && r.from < 2050;
+    expect(all.runs.filter(near)).toHaveLength(1);
+    expect(all.finds.filter((f) => f.l > 0 && f.d > 2000 && f.d < 2030)).toEqual([]);
+    const elsewhere = (runs: typeof all.runs) => runs.filter((r) => r.side === -1 || r.from > 2300 || r.to < 1700);
+    expect(elsewhere(all.runs)).toEqual(elsewhere(bare.runs));
+  });
+
   it('hides nothing behind a wall', () => {
     const { runs, finds } = planRoadside('rolling', 15_000, () => true);
     for (const f of finds) expect(runs.some((r) => r.side === Math.sign(f.l) && f.d + FIND_R > r.from && f.d - FIND_R < r.to)).toBe(false);
