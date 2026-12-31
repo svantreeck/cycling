@@ -3,13 +3,15 @@ import { Known, type Ways } from './known';
 /** a graphics card that notes what it has to work out, and can't do anything with `bad` in it */
 function card() {
   const made: string[] = [];
+  /** the shaders it was given to read */
+  const read: string[] = [];
   const pipeline = (d: GPURenderPipelineDescriptor) => {
     const { code } = d.vertex.module as unknown as { code: string };
     made.push(code);
     return { code };
   };
   const device = {
-    createShaderModule: ({ code }: { code: string }) => ({ code }),
+    createShaderModule: ({ code }: { code: string }) => (read.push(code), { code, getCompilationInfo: async () => `about ${code}` }),
     createBindGroupLayout: () => ({}),
     createPipelineLayout: () => ({}),
     createRenderPipeline: pipeline,
@@ -21,7 +23,7 @@ function card() {
     pushErrorScope() {},
     popErrorScope: async () => null,
   } as unknown as GPUDevice;
-  return { made, device, known: new Known(device) };
+  return { made, read, device, known: new Known(device) };
 }
 
 /** what three.js asks for: everything made anew each time */
@@ -46,6 +48,28 @@ it('works out each way to draw once, whoever asks', async () => {
   await device.createRenderPipelineAsync(wanted(device, 'house', { told: 'texture' }));
   await device.createRenderPipelineAsync(wanted(device, 'tree'));
   expect(made).toEqual(['house', 'house', 'house', 'tree']);
+});
+
+it('has the card read a shader only when it is to draw with it, and keeps nothing of that', async () => {
+  vi.useFakeTimers();
+  onTestFinished(() => void vi.useRealTimers());
+  const { read, device } = card();
+  const module = device.createShaderModule({ code: 'house' });
+  expect(device.createShaderModule({ code: 'house' })).toBe(module);
+  expect(read).toEqual([]);
+  // several ways to draw may be worked out from it, one soon after the other
+  await device.createRenderPipelineAsync(wanted(device, 'house'));
+  vi.advanceTimersByTime(3000);
+  device.createRenderPipeline(wanted(device, 'house', { blend: true }));
+  vi.advanceTimersByTime(3000);
+  await device.createRenderPipelineAsync(wanted(device, 'house', { told: 'texture' }));
+  expect(read).toEqual(['house', 'house pixels']);
+  vi.advanceTimersByTime(6000);
+  // it's no trouble to read it again
+  await device.createRenderPipelineAsync(wanted(device, 'house', { blend: true, told: 'texture' }));
+  expect(read).toEqual(['house', 'house pixels', 'house', 'house pixels']);
+  // three.js asks for this when a shader is no good
+  expect(await module.getCompilationInfo()).toBe('about house');
 });
 
 it('tries again what went wrong', async () => {

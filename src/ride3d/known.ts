@@ -27,9 +27,22 @@ export interface Ways {
 const AT_ONCE = 4;
 /** one that doesn't gets this long (ms) before it's everyone else's turn: it's done with several by then, if the browser has kept them */
 const TURN_MS = 8;
+/** what the card has read of a shader is let go of once none has been worked out for this long (ms) */
+const FORGET_MS = 5000;
+
+/** What whoever wants a shader is given for it. */
+interface Text extends GPUShaderModule {
+  code: string;
+}
 
 export class Known {
-  private modules = new Map<string, GPUShaderModule>();
+  private modules = new Map<string, Text>();
+  /**
+   * What the card has read of them, to work out how to draw with them. In Safari that takes a hundred times as much memory as
+   * the text, more than all the pictures of a ride do, and it can't be told to let go: so nobody else gets hold of these.
+   */
+  private read = new Map<Text, GPUShaderModule>();
+  private forgetting?: ReturnType<typeof setTimeout>;
   private groups = new Map<string, GPUBindGroupLayout>();
   private layouts = new Map<string, GPUPipelineLayout>();
   /** which of them something is, or which groups a layout has */
@@ -58,8 +71,27 @@ export class Known {
       }
       return had;
     };
+    const read = (m: GPUShaderModule) => {
+      const text = m as Text;
+      let one = this.read.get(text);
+      if (!one) this.read.set(text, (one = createShaderModule.call(device, { code: text.code })));
+      clearTimeout(this.forgetting);
+      this.forgetting = setTimeout(() => this.read.clear(), FORGET_MS);
+      // the build isn't to wait for that
+      (this.forgetting as unknown as { unref?(): void }).unref?.();
+      return one;
+    };
+    const written = (code: string): Text => {
+      const text = { code, label: '', getCompilationInfo: () => read(text).getCompilationInfo() } as Text;
+      return text;
+    };
+    const readAll = ({ vertex, fragment, ...rest }: GPURenderPipelineDescriptor): GPURenderPipelineDescriptor => ({
+      ...rest,
+      vertex: { ...vertex, module: read(vertex.module) },
+      ...(fragment && { fragment: { ...fragment, module: read(fragment.module) } }),
+    });
     Object.assign(device, {
-      createShaderModule: (d) => once(this.modules, d.code, () => createShaderModule.call(device, d)),
+      createShaderModule: (d) => once(this.modules, d.code, () => written(d.code)),
       createBindGroupLayout: (d) => once(this.groups, JSON.stringify(d.entries), () => createBindGroupLayout.call(device, d)),
       createPipelineLayout: (d) => {
         const told = Array.from(d.bindGroupLayouts, (g) => this.numbers.get(g!)!);
@@ -68,13 +100,13 @@ export class Known {
         return layout;
       },
       // it can't be known yet whether one that's wanted at once will do, so those aren't kept
-      createRenderPipeline: (d) => this.made.get(this.keyOf(d)) ?? createRenderPipeline.call(device, d),
+      createRenderPipeline: (d) => this.made.get(this.keyOf(d)) ?? createRenderPipeline.call(device, readAll(d)),
       createRenderPipelineAsync: (d) => {
         const key = this.keyOf(d);
         this.there = this.made.get(key);
         let making = this.making.get(key);
         if (!making) {
-          this.making.set(key, (making = createRenderPipelineAsync.call(device, d)));
+          this.making.set(key, (making = createRenderPipelineAsync.call(device, readAll(d))));
           making.then((way) => this.made.set(key, way), () => this.making.delete(key));
         }
         return making;
