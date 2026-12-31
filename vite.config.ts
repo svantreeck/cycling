@@ -25,5 +25,5 @@ export default defineConfig({
   build: { chunkSizeWarningLimit: 1100, rolldownOptions: { input: ['index.html', 'graphics-test.html'] } },
   // the set-up is the first thing the app does too (main.tsx); whole worlds are built in some tests, which takes a slow machine a while
   // styles are empty in tests, but for the one that reads them (src/components/styles.test.ts)
-  test: { globals: true, environment: 'node', setupFiles: ['src/fastArrays.ts'], testTimeout: 30_000, css: { include: /\.css\?raw/ } },
+  test: { globals: true, environment: 'node', setupFiles: ['src/fastArrays.ts'], testTimeout: 30_000, hookTimeout: 30_000, css: { include: /\.css\?raw/ } },
 });
