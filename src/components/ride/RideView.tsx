@@ -18,6 +18,7 @@ import { TodayCard } from '../TodayCard';
 import { OutcomeCard } from '../OutcomeCard';
 import { RideSummaryCard } from '../RideSummary';
 import { RideHud } from './RideHud';
+import { useWorldShown } from './useWorldShown';
 import { WorldLoading } from './WorldLoading';
 
 const RideScene = lazy(() => import('../../ride3d/RideScene'));
@@ -47,6 +48,7 @@ export function RideView({ hidden }: { hidden: boolean }) {
 
 /** No 3D: the rider on the dusk backdrop, as before routes. */
 function FlatStage() {
+  useWorldShown(true);
   const look = useLook();
   const cadence = useGame((s) => s.sample?.cadence ?? 0);
   const kph = useGame((s) => s.virtualKph ?? 0);

@@ -10,6 +10,7 @@ import { lookOf } from '../game/look';
 import { useLook } from '../store/useLook';
 import { wheelWatts } from '../game/pacer';
 import { routeOf, START_IDS, STARTS, type StartId, type Trip } from '../game/world/trip';
+import { useWorldShown } from '../components/ride/useWorldShown';
 import { WorldLoading } from '../components/ride/WorldLoading';
 import { saveCrash, startAgainWith } from '../crashes';
 import { isIOS } from '../device';
@@ -101,6 +102,8 @@ export default function RideScene({ active, onFail }: Props) {
   const [loading, setLoading] = useState({ share: 0, doing: '', done: false });
   /** how often the graphics card was lost, and what to say about it while the scene is built again */
   const [again, setAgain] = useState({ times: 0, note: '' });
+  // while the rider is on another page nothing is drawn: then it's enough that it's ready
+  useWorldShown(loading.done || (!!world && !active));
   const sky = useGame((s) => s.profile.settings.sky);
   const graphics = useGame((s) => s.profile.settings.graphics);
   const smooth = useGame((s) => s.profile.settings.smooth);

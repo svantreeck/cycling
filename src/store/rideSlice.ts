@@ -7,6 +7,7 @@ import type { Feel } from '../game/coach';
 import type { QuestEvent } from '../game/quests';
 import { routeOf, switchTurn, turnToChoose, type StartId } from '../game/world/trip';
 import { todayBonusId, type TodayPick } from '../game/todayBonus';
+import { has3D } from '../has3d';
 import { saveTrack, TrackRecorder } from '../strava/track';
 import { keepScreenAwake } from '../wakeLock';
 import { finishRun, type RunOutcome } from './finishRun';
@@ -23,6 +24,9 @@ const clampErg = (w: number) => Math.round(Math.min(ERG_MAX_W, Math.max(ERG_MIN_
 
 /** the ride under way is saved this often */
 const KEEP_MS = 30_000;
+
+/** a ride waits no longer than this for the world to be in view (ms), whatever is keeping it */
+const HOLD_MAX_MS = 90_000;
 
 /** the pacer rides at this share of FTP until you say otherwise: in their draft that's an endurance pace for you */
 const PACE_SHARE = 0.7;
@@ -47,6 +51,8 @@ export type QuestNotice = QuestEvent & { id: number; at: number };
 
 export interface RideSlice {
   ride: LiveRide | null;
+  /** it has only just been picked: its clock, and its workout's, start once the world is in view */
+  held: boolean;
   /** the ride just finished, while its summary is up */
   lastRide: RideSummary | null;
   /** `lastRide` was cut short when the browser closed, and has just been put in the history */
@@ -76,6 +82,8 @@ export interface RideSlice {
   takeTurn(): void;
   /** Start a ride, from the start that's picked. */
   startRide(): void;
+  /** The world is in view, or there won't be one: a ride needn't wait for it. False once it's gone again. */
+  setWorldShown(shown: boolean): void;
   endRide(): void;
   startChallenge(id: string): void;
   abortChallenge(): void;
@@ -118,6 +126,7 @@ export function createRideSlice(set: SetState, get: GetState, profile: Profile, 
   let noticeId = 0;
   /** when the ride under way was last saved */
   let keptAt = 0;
+  let worldShown = false;
 
   /** Out of ERG, and away from the pacer. */
   const rideAlone = () => set((s) => ({ freeErg: { ...s.freeErg, on: false }, pace: { ...s.pace, on: false } }));
@@ -164,8 +173,23 @@ export function createRideSlice(set: SetState, get: GetState, profile: Profile, 
     return runSnap;
   };
 
+  /** Is the ride still to begin? */
+  const waits = () => {
+    const { ride, held } = get();
+    if (!ride || !held) return false;
+    if (Date.now() - ride.startedAt < HOLD_MAX_MS) return true;
+    set({ held: false });
+    return false;
+  };
+
   /** A reading from the trainer: move everything on by it. */
   const onSample = (sample: TrainerSample) => {
+    if (waits()) {
+      // it doesn't count yet, but shows that the trainer is there, which has its first watts or the road's grade already
+      rolling = standstill();
+      set({ sample, virtualKph: 0 });
+      return link.followRoad();
+    }
     const { ride, profile, heartRate, questFeed, celebrations, trainer, pace } = get();
     if (ride) {
       const now = Date.now();
@@ -193,6 +217,7 @@ export function createRideSlice(set: SetState, get: GetState, profile: Profile, 
 
   const slice: RideSlice = {
     ride: null,
+    held: false,
     lastRide: null,
     recovered: false,
     run: null,
@@ -223,7 +248,14 @@ export function createRideSlice(set: SetState, get: GetState, profile: Profile, 
       keepScreenAwake(true);
       track = new TrackRecorder();
       rolling = { ...rolling, mps: 0 };
-      change({ ...get().profile, lastStart: tripStart }, { questFeed: [], ride: newRide('world', Date.now(), tripStart), lastRide: null, recovered: false, screen: 'ride' });
+      const ride = newRide('world', Date.now(), tripStart);
+      change({ ...get().profile, lastStart: tripStart }, { questFeed: [], ride, held: has3D() && !worldShown, lastRide: null, recovered: false, screen: 'ride' });
+    },
+
+    setWorldShown: (shown) => {
+      worldShown = shown;
+      // one that's built again in the middle of a ride doesn't stop it
+      if (shown) set({ held: false });
     },
 
     endRide: () => {
@@ -236,7 +268,7 @@ export function createRideSlice(set: SetState, get: GetState, profile: Profile, 
       const done = finishRide(ride, profile, track);
       if (done.kept && track.points.length) saveTrack({ rideId: done.summary.id, startedAt: ride.startedAt, points: track.points });
       dropUnfinished();
-      const saved = change(done.profile, { ride: null, workoutMap: null, lastRide: done.summary, celebrations: [...celebrations, ...done.celebrations] });
+      const saved = change(done.profile, { ride: null, held: false, workoutMap: null, lastRide: done.summary, celebrations: [...celebrations, ...done.celebrations] });
       // a ride that couldn't be saved is worth a warning even if an earlier one was dismissed
       set({ saveFailed: !saved });
       void get().protectStorage();

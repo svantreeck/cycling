@@ -47,6 +47,7 @@ const EXTENSIONS = navigator.maxTouchPoints > 1 ? 'Settings → Apps → Safari 
  */
 export function WorldLoading({ share, doing, done, note }: { /** 0…1 */ share: number; doing: string; done: boolean; /** why it's loading again */ note?: string }) {
   const start = useGame((s) => s.tripStart);
+  const held = useGame((s) => s.held);
   const shape = useMemo(() => outline(start), [start]);
   const { name } = STARTS[start];
   const pct = Math.round(share * 100);
@@ -69,6 +70,7 @@ export function WorldLoading({ share, doing, done, note }: { /** 0…1 */ share:
           </div>
         </div>
         <div className="rv-loading-doing">{doing || 'Getting started'}</div>
+        {held && <p className="rv-loading-note">Your ride starts once it's loaded.</p>}
         {note && (
           <p className="rv-loading-note" role="status">
             {note}
