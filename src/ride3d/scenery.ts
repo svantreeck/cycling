@@ -7,7 +7,6 @@
  * things are made of (batches.ts).
  */
 import * as THREE from 'three/webgpu';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Batches, looksOf, Slots, Still, type Batch, type Draw, type Slot } from './batches';
 import type { Seer } from './crowd';
 import { Corners, FAR_M, farMesh, mergeable, NEAR_AGAIN_M, piecesOf, SQUARE_M } from './far';
@@ -15,7 +14,7 @@ import { endFor, FIRST_M, itemSize, levelFor, solid, BIG, type Ends, type Levels
 import type { Heap } from './heap';
 import type { Glance } from './hidden';
 import { ROWS } from './pulled';
-import { forgetful, measure } from './slim';
+import { measure } from './slim';
 
 /** the smallest cells are this big, and things too big for them go in bigger ones (m) */
 const CELL_M = 140;
@@ -23,8 +22,6 @@ const CELL_M = 140;
 const HEAVY = 10_000;
 /** many of the same that stand further apart than a few cells, as the stones along a whole road do, are split into squares (m) */
 const SPLIT_M = 560;
-/** roads and the like are joined over squares this big (m) */
-const JOINED_M = 2240;
 /** more detail is drawn than there need be, as much as if it were this much nearer, and less again once that's this much more than enough */
 const NEARER = 0.85;
 const FARTHER = 1.6;
@@ -224,47 +221,6 @@ interface Item extends Found {
   whole?: boolean;
 }
 
-/**
- * Roads, verges and shores come in hundreds of pieces of a few materials: join those that lie in the same square of the land.
- * Only what's always drawn whole, as buildings and the ground have detail of their own to leave out.
- */
-function joinAlike(found: Found[], may: (f: Found) => boolean): Found[] {
-  const alike = new Map<string, Found[]>();
-  const rest: Found[] = [];
-  for (const f of found) {
-    const { geometry: g, material, userData, matrixWorld, castShadow, receiveShadow, renderOrder, children } = f.own;
-    const mat = material as THREE.Material;
-    if ((f.own as THREE.InstancedMesh).isInstancedMesh || userData.ends || userData.levels || userData.each || mat.userData.water || children.length || !may(f) || mergeable(f.own as THREE.InstancedMesh)) {
-      rest.push(f);
-      continue;
-    }
-    const { x, z } = boxOf(f.own).getCenter(new THREE.Vector3());
-    const shape = Object.entries(g.attributes).map(([name, a]) => `${name} ${a.array.constructor.name} ${a.itemSize} ${a.normalized}`).sort();
-    const key = [mat.uuid, castShadow, receiveShadow, renderOrder, !!g.index, ...shape, ...matrixWorld.elements, Math.floor(x / JOINED_M), Math.floor(z / JOINED_M)].join();
-    const had = alike.get(key);
-    if (had) had.push(f);
-    else alike.set(key, [f]);
-  }
-  for (const those of alike.values()) {
-    const [{ own, above }] = those;
-    const g = those.length > 1 ? mergeGeometries(those.map((f) => f.own.geometry)) : null;
-    if (!g) {
-      rest.push(...those);
-      continue;
-    }
-    forgetful(g);
-    for (const f of those) f.own.removeFromParent();
-    const one = new THREE.Mesh(g, own.material);
-    Object.assign(one, { castShadow: own.castShadow, receiveShadow: own.receiveShadow, renderOrder: own.renderOrder, userData: own.userData });
-    own.matrixWorld.decompose(one.position, one.quaternion, one.scale);
-    one.updateMatrix();
-    one.matrixWorld.copy(own.matrixWorld);
-    // in the place of the first, but not of what that's in, whose place it already has
-    rest.push({ own: one, above: above.slice(0, 0) });
-  }
-  return rest;
-}
-
 /** Is it one of those, or in one? */
 function within(o: THREE.Object3D, those: (THREE.Object3D | undefined)[]) {
   for (let p: THREE.Object3D | null = o; p; p = p.parent) if (those.includes(p)) return true;
@@ -333,8 +289,7 @@ export class Scenery {
       for (const c of o.children) look(c, [...above, o]);
     };
     for (const c of scene.children) look(c, []);
-    const joined = joinAlike(found, (f) => !this.apart(f, unmirrored));
-    const items = joined.flatMap(({ own, above }): Item[] => {
+    const items = found.flatMap(({ own, above }): Item[] => {
       const many = own as THREE.InstancedMesh;
       const ball = many.isInstancedMesh ? ballOf(many) : undefined;
       const parts = ball && split(many, ball);
@@ -349,7 +304,7 @@ export class Scenery {
       from += timesOf(item);
     }
     this.heap?.stand(this.rows);
-    for (const { own } of joined) {
+    for (const { own } of found) {
       // it may hold others that move
       if (own.children.length) this.standIn(own);
       own.removeFromParent();

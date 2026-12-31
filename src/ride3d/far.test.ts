@@ -138,13 +138,4 @@ describe('scenery with far-off squares', () => {
     const { drawn } = riding(house(0, [6]), house(30, [6]), moves(house(60, [6])));
     expect(drawn(-FAR_M - 200)[0].count).toBe(72);
   });
-
-  it('has roads of one material joined, whole, each where it was', () => {
-    const mat = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide });
-    const road = (x: number, own = mat) => new THREE.Mesh(new THREE.PlaneGeometry(40, 8).rotateX(-Math.PI / 2).translate(x, 0, 50), own);
-    const { drawn, scenery } = riding(road(100), road(140), road(180), road(220, new THREE.MeshLambertMaterial()));
-    expect(drawn(0).map((d) => d.count / 6).sort()).toEqual([1, 3]);
-    const joined = (scenery.kept.children as THREE.Mesh[]).find((m) => m.geometry.index!.count > 6)!;
-    expect([joined.geometry.boundingBox!.min.x, joined.geometry.boundingBox!.max.x]).toEqual([80, 200]);
-  });
 });

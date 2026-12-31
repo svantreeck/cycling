@@ -46,6 +46,7 @@ import { onRiverside, planRiverside, type Riverside } from './riverside';
 import { RiverScene } from './riverScene';
 import { DASH, EDGE_LINE, middleLine, onTop, PAINT_M, pointsAlong, ROAD_HALF, ROAD_UP_M, turnsAt, warps } from './roadSurface';
 import { gatesFor, Signs } from './signs';
+import { forgetful } from './slim';
 import { SNOW } from './snowCap';
 import type { Steps } from './steps';
 import { stretches } from './stretches';
@@ -643,6 +644,7 @@ export class Place {
   private lay(strip: THREE.BufferGeometry, mat: THREE.Material, { shaded = false, seen }: { shaded?: boolean; seen?: number }) {
     for (const g of stretches(strip, this.o.route.lengthM)) {
       if (seen) g.deleteAttribute('normal').deleteAttribute('lay');
+      forgetful(g);
       const mesh = new THREE.Mesh(g, mat);
       mesh.receiveShadow = shaded && !this.o.low;
       mesh.userData.each = seen;
