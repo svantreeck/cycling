@@ -16,6 +16,7 @@ import { extend } from './shaders';
 import { welded } from './slim';
 import { attribute, positionLocal, select, vec3 } from './tsl';
 import { fineShadow, type Shade } from './sunShadow';
+import { View } from './view';
 import { COLORS, type Weebles } from './weeble';
 
 /** those who look taller than this have a face (pixels) */
@@ -210,8 +211,7 @@ export class Crowd {
   /** which outfit each person wears, or -1 */
   private worn = new Int8Array(0);
   private all = { at: new Float32Array(0), colors: new Float32Array(0) };
-  private view = new THREE.Frustum();
-  private ball = new THREE.Sphere(new THREE.Vector3(), ROOM_M);
+  private view = new View();
   /** 0 not there, 1 out of view, 2 in view, 3 in view and near; and 4 more if they look tiny */
   private how = new Uint8Array(0);
   /** the last picture of shadows theirs reaches: 0 none, 1 near, 2 the middle one, 3 the widest */
@@ -298,11 +298,11 @@ export class Crowd {
 
   /** Before each frame, with the camera in its place. `pixel` is how big something 1 m away has to be to cover one, and `reach` how far from the camera each picture of the shadows goes (m). */
   update(pixel: number, reach: Partial<Record<Shade, number>> = {}) {
-    const { near, far, tiny, close, shade, camera, how, casts, worn, view, ball, outfits, all } = this;
+    const { near, far, tiny, close, shade, camera, how, casts, worn, view, outfits, all } = this;
     if (!near || !far || !tiny) return;
     const { sharp = CLOSE_M, mid = Infinity, wide = Infinity } = reach;
     camera.updateMatrixWorld();
-    view.setFromProjectionMatrix(M.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    view.look(camera);
     const { x, y, z } = camera.position;
     camera.getWorldDirection(AHEAD);
     for (const d of [near, far, tiny, close, shade]) d?.start();
@@ -315,17 +315,20 @@ export class Crowd {
     casts.fill(0);
     for (const { weebles, from } of this.groups) {
       if (!shown(weebles.group)) continue;
-      all.at.set(weebles.at, from * 16);
+      const { at } = all;
+      at.set(weebles.at, from * 16);
       for (let i = from; i < from + weebles.count; i++) {
         const a = i * 16;
-        const tall = Math.hypot(all.at[a], all.at[a + 1], all.at[a + 2]);
+        const tall = long(at[a], at[a + 1], at[a + 2]);
         if (!tall) continue;
-        ball.center.set(all.at[a + 12], all.at[a + 13], all.at[a + 14]);
-        const away = Math.hypot(ball.center.x - x, ball.center.y - y, ball.center.z - z);
-        const seen = view.intersectsSphere(ball);
+        const dx = at[a + 12] - x;
+        const dy = at[a + 13] - y;
+        const dz = at[a + 14] - z;
+        const away = long(dx, dy, dz);
+        const seen = view.holds(at[a + 12], at[a + 13], at[a + 14], ROOM_M);
         if (!seen && away > BEHIND_M) continue;
         how[i] = (!seen ? 1 : tall > away * pixel * FACE_PX ? 3 : 2) + (tall < away * pixel * TINY_PX ? 4 : 0);
-        const ahead = ball.center.sub(camera.position).dot(AHEAD) - SHADOW_M;
+        const ahead = dx * AHEAD.x + dy * AHEAD.y + dz * AHEAD.z - SHADOW_M;
         if (ahead > -2 * SHADOW_M) casts[i] = ahead < sharp ? 1 : ahead < mid ? 2 : ahead < wide ? 3 : 0;
         const k = worn[i];
         if (k < 0) continue;
@@ -362,8 +365,9 @@ export class Crowd {
   }
 }
 
-const M = new THREE.Matrix4();
 const AHEAD = new THREE.Vector3();
+/** Math.hypot, in a fraction of the time: there are hundreds to ask about for every frame */
+const long = (x: number, y: number, z: number) => Math.sqrt(x * x + y * y + z * z);
 
 /** Is it visible, and everything it's in? */
 function shown(o: THREE.Object3D) {

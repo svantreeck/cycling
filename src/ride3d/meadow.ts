@@ -176,6 +176,8 @@ const KEPT_M = 105;
 const PLANT_MS = 0.8;
 /** farther than this from where you were, everything is planted at once (m) */
 const ELSEWHERE_M = 60;
+/** once all is planted there's nothing to do until you've gone this much further (m) */
+const TEND_M = 3;
 
 /** One piece's place among the instances of a kind. */
 interface Bed {
@@ -230,6 +232,8 @@ export class Meadow {
   private mids: { x: number; z: number }[];
   private planting?: Generator<void, void>;
   private from?: { x: number; z: number };
+  /** where you were when it was last seen to, if that's done */
+  private tended?: { x: number; z: number };
   private tones: THREE.Color[];
   private blooms: THREE.Color[];
   private flora: Flora;
@@ -262,8 +266,11 @@ export class Meadow {
 
   /** Plant what's coming near, and dig up what's far behind. */
   update(x: number, z: number) {
-    const jumped = !this.from || Math.hypot(x - this.from.x, z - this.from.z) > ELSEWHERE_M;
+    const { from, tended } = this;
+    if (tended && Math.hypot(x - tended.x, z - tended.z) < TEND_M) return;
+    const jumped = !from || Math.hypot(x - from.x, z - from.z) > ELSEWHERE_M;
     this.from = { x, z };
+    this.tended = undefined;
     if (jumped) this.planting = undefined;
     const until = performance.now() + (jumped ? Infinity : PLANT_MS);
     this.planting ??= this.next(x, z);
@@ -299,6 +306,7 @@ export class Meadow {
         yield;
       }
     }
+    this.tended = { x, z };
   }
 
   private *plant(i: number, bed: number) {
