@@ -4,7 +4,7 @@ import { isTest } from '../../game/challenges';
 import { levelProgress } from '../../game/xp';
 import { Icon } from '../../look/Icon';
 import { useGame, type Screen } from '../../store/gameStore';
-import { Numbers } from './Numbers';
+import { Speed } from './Numbers';
 import { questList } from './questList';
 import { useNow } from './useNow';
 
@@ -57,8 +57,12 @@ function Panel() {
           {Math.max(1, Math.ceil(need - xp)).toLocaleString('en-US')} XP to {next}
           {earned > 0 && <span>+{earned.toLocaleString('en-US')} on this ride</span>}
         </p>
-        {/* the step's clock has their place on the screen */}
-        {run && <Numbers />}
+        {/* a workout's screen has no place for it */}
+        {run && (
+          <div className="numbers">
+            <Speed />
+          </div>
+        )}
         <h3>Quests on this ride</h3>
         <ul className="quests">
           {quests.map((q) => (

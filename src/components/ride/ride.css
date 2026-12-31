@@ -186,6 +186,13 @@
 .ride-screen .low { position: absolute; left: max(calc(44 * var(--u)), env(safe-area-inset-left)); bottom: max(calc(34 * var(--u)), var(--bottom)); min-width: calc(370 * var(--u)); }
 .ride-screen .watts { display: flex; align-items: baseline; gap: calc(10 * var(--u)); font-size: calc(44 * var(--u)); font-weight: 800; letter-spacing: 0; text-shadow: 0 calc(3 * var(--u)) calc(22 * var(--u)) rgba(12, 12, 15, 0.65), 0 0 calc(4 * var(--u)) rgba(12, 12, 15, 0.6); }
 .ride-screen .watts b { font-size: calc(190 * var(--u)); line-height: calc(150 * var(--u)); letter-spacing: -0.053em; }
+/* in a workout your heart and legs stand beside them, in two short rows */
+.ride-screen .body { position: absolute; left: calc(100% + 6 * var(--u)); bottom: 0; display: grid; grid-template-columns: minmax(calc(82 * var(--u)), auto) auto; align-items: baseline; gap: 0 calc(6 * var(--u)); text-shadow: 0 calc(2 * var(--u)) calc(14 * var(--u)) rgba(12, 12, 15, 0.7), 0 0 calc(3 * var(--u)) rgba(12, 12, 15, 0.7); }
+.ride-screen .body > span { display: contents; }
+.ride-screen .body b { justify-self: end; font-size: calc(46 * var(--u)); line-height: calc(48 * var(--u)); font-weight: 800; letter-spacing: -0.02em; }
+.ride-screen .body small { font-size: calc(20 * var(--u)); font-weight: 800; }
+/* the map needs the place */
+.ride-screen[data-menu='map'] .body { visibility: hidden; }
 .ride-screen .numbers { position: absolute; right: max(calc(44 * var(--u)), var(--out-r)); bottom: max(calc(34 * var(--u)), var(--bottom)); display: flex; gap: calc(34 * var(--u)); text-shadow: 0 calc(2 * var(--u)) calc(14 * var(--u)) rgba(12, 12, 15, 0.7), 0 0 calc(3 * var(--u)) rgba(12, 12, 15, 0.7); }
 .ride-screen .numbers b { display: block; font-size: calc(48 * var(--u)); line-height: 1; font-weight: 800; letter-spacing: -0.02em; }
 .ride-screen .numbers small { font-size: calc(20 * var(--u)); line-height: calc(26 * var(--u)); font-weight: 800; }
@@ -296,12 +303,15 @@
   .ride-screen .menu nav { grid-area: 1 / 2 / -1 / 3; align-self: start; margin: calc(var(--menu) + 4 * var(--u)) 0 0; }
   .ride-screen .menu nav button { font-stretch: 88%; }
   .ride-screen .menu-end { grid-area: 1 / 2 / -1 / 3; align-self: end; bottom: 0; margin: 0; padding-bottom: calc(14 * var(--u) + var(--bottom)); }
+  /* it would cut them in two */
+  .ride-screen[data-menu] .body { visibility: hidden; }
   /* between the words and the numbers */
   .ride-screen .world { --words: calc(var(--corner-in) + var(--left) + 10 * var(--u)); --at-right: calc(385 * var(--u) + var(--out-r)); justify-content: center; padding: 0 var(--at-right) 0 var(--words); }
   .ride-screen .world-map { height: min(100% - 40 * var(--u), 100vw - var(--words) - var(--at-right)); margin: 0; }
   .ride-screen[data-menu='map'] :is(.modes, .pacer-watts) { display: none; }
 
   .ride-screen .frames { flex-wrap: wrap; justify-content: center; max-width: 170px; }
+  .ride-screen .low:has(.body) ~ .frames { left: calc(50% + 20px); }
 }
 
 /* ---- held upright: the watts and a step's clock share a narrow screen, and there's height for the rest */
@@ -311,6 +321,9 @@
   .ride-screen .modes[data-way='pacer'] .modes-hold { display: none; }
   .ride-screen .watts b[data-long] { font-size: calc(140 * var(--u)); }
   .ride-screen .step-clock b[data-long] { font-size: calc(96 * var(--u)); }
+  /* the clock is beside the watts, so heart and legs are in one row above them */
+  .ride-screen .body { left: 0; bottom: calc(100% + 10 * var(--u)); display: flex; gap: calc(22 * var(--u)); white-space: nowrap; }
+  .ride-screen .body > span { display: inline; }
   /* as far as the watts */
   .ride-screen .step-clock { width: calc(340 * var(--u)); }
   .ride-screen .paused { white-space: normal; text-wrap: balance; }
@@ -327,6 +340,7 @@
   .ride-screen[data-menu='map'] :is(.modes, .pacer-watts) { display: none; }
 
   .ride-screen .frames { flex-wrap: wrap; left: var(--left); bottom: calc(210 * var(--u) + var(--bottom)); max-width: calc(50vw - 75 * var(--u)); transform: none; }
+  .ride-screen .low:has(.body) ~ .frames { bottom: calc(262 * var(--u) + var(--bottom)); }
 }
 /* and on a phone each has half of it. The choices are below the menu's button, and the column is further down, by the thumb */
 @media (orientation: portrait) and (max-width: 500px) {
@@ -376,6 +390,7 @@
   .ride-screen .outcome-big b { font-size: calc(108 * var(--u)); line-height: calc(100 * var(--u)); }
   /* beside the column, as whatever opens up there */
   .ride-screen .menu { right: auto; left: 0; width: calc(100% - var(--dial-w)); min-height: 0; padding-right: calc(26 * var(--u)); padding-left: var(--left); animation-name: from-left; }
+  .ride-screen[data-menu] .body { visibility: hidden; }
   .ride-screen .menu h2 { margin-right: 0; }
 }
 /* the smallest of them, in Safari with its bars: what's open takes all of its height, and a turn the place of the pacer's row */

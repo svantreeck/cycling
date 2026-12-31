@@ -13,7 +13,7 @@ import { Dial } from './Dial';
 import { FrameRate } from './FrameRate';
 import { Menu } from './Menu';
 import { Modes } from './Modes';
-import { NoTrainer, Numbers, Stopped, Watts } from './Numbers';
+import { Body, NoTrainer, Numbers, Stopped, Watts } from './Numbers';
 import { PacerTag } from './PacerTag';
 import './ride.css';
 import { Cracking, NextStep, StepClock, StepPaused } from './StepClock';
@@ -31,9 +31,12 @@ function roomIn(blocks: HTMLElement): Room {
   // held upright, what says that you've stopped reaches under you
   const stopped = blocks.querySelector<HTMLElement>('.paused');
   const under = stopped && stopped.offsetLeft < w * (0.5 + BIKE) ? stopped.offsetTop : h;
-  const numbers = Math.min(watts.offsetTop, under) / h;
-  const free = watts.offsetLeft + watts.offsetWidth < w * (0.5 - RIDER);
-  return { numbers, between: free ? Math.max(numbers, ROOM.between) : numbers };
+  const inWay = (right: number) => right >= w * (0.5 - RIDER);
+  // heart and legs, beside the watts or above them, only count where they reach as far as the rider
+  const body = watts.querySelector<HTMLElement>('.body');
+  const beside = body && inWay(watts.offsetLeft + body.offsetLeft + body.offsetWidth) ? watts.offsetTop + body.offsetTop : h;
+  const numbers = Math.min(watts.offsetTop, under, beside) / h;
+  return { numbers, between: inWay(watts.offsetLeft + watts.offsetWidth) ? numbers : Math.max(numbers, Math.min(ROOM.between, beside / h)) };
 }
 
 export function RideScreen() {
@@ -46,13 +49,16 @@ export function RideScreen() {
   const menu = useGame((s) => s.menu);
   const outcome = useGame((s) => !!s.outcome);
   const rests = useResting();
-  useRoom(root, roomIn, paused);
+  // what's measured of the rider's body, and so how much there is of it, comes and goes with the devices
+  const body = useGame((s) => (s.run && s.conn === 'connected' ? (s.hrm ? 1 : 0) + (s.sample && !s.sample.noCadence ? 2 : 0) : 0));
+  useRoom(root, roomIn, `${paused} ${body}`);
   return (
     <div ref={root} className="ride-screen" data-rests={rests || undefined} data-menu={menu ?? undefined} data-over={outcome || undefined}>
       {pacing && <PacerTag />}
       {menu === 'map' && <WorldMap />}
       <div className="low">
         {trainer ? <Watts /> : <NoTrainer />}
+        {trainer && run && <Body />}
       </div>
       {run ? paused ? <StepPaused /> : <StepClock /> : paused ? <Stopped /> : <Numbers />}
       {run ? <NextStep /> : !outcome && <Modes />}
