@@ -2,10 +2,12 @@ import { useState } from 'react';
 import { GOALS } from '../game/coach';
 import { useGame } from '../store/gameStore';
 import { ChallengeBoard } from './ChallengeBoard';
+import { ComingUp } from './ComingUp';
 import { PlanSetup } from './PlanSetup';
 import { RideLog } from './RideLog';
 import { Segmented } from './Segmented';
 import { StatsPanel } from './StatsPanel';
+import { WeekCard } from './WeekCard';
 
 const TABS = [
   { value: 'workouts', label: 'Workouts' },
@@ -15,10 +17,11 @@ const TABS = [
 
 /** Workouts to pick from, the plan they're part of and the fitness they build, and the rides so far. */
 export function TrainScreen() {
-  const [tab, setTab] = useState<(typeof TABS)[number]['value']>('workouts');
+  const tab = useGame((s) => s.tabs.challenges);
+  const openTab = useGame((s) => s.openTab);
   return (
     <div className="train">
-      <Segmented label="Train sections" value={tab} options={[...TABS]} onPick={setTab} />
+      <Segmented label="Train sections" value={tab} options={[...TABS]} onPick={(t) => openTab('challenges', t)} />
       {tab === 'workouts' && <ChallengeBoard />}
       {tab === 'plan' && <Plan />}
       {tab === 'rides' && <RideLog />}
@@ -31,6 +34,8 @@ function Plan() {
   const [editingPlan, setEditingPlan] = useState(false);
   return (
     <>
+      <WeekCard />
+      <ComingUp />
       <div className="card">
         <h3>Training plan</h3>
         <p className="muted small">

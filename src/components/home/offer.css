@@ -1,0 +1,31 @@
+/* What there is to ride, and the button that starts it (Offer.tsx): on Home and in Train. */
+.offer { display: flex; flex-direction: column; min-width: 0; height: calc(176 * var(--u)); padding: calc(14 * var(--u)) calc(26 * var(--u)) calc(12 * var(--u)) var(--left); }
+.offer-head { display: flex; align-items: baseline; column-gap: calc(22 * var(--u)); font-size: calc(24 * var(--u)); font-weight: 800; letter-spacing: -0.02em; white-space: nowrap; }
+.offer-head h1 { flex: 1; font-size: calc(48 * var(--u)); line-height: calc(50 * var(--u)); font-weight: 800; letter-spacing: -0.042em; }
+.offer-why { flex: none; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; margin: calc(2 * var(--u)) 0 0; font-size: max(14px, calc(19 * var(--u))); line-height: 1.37; }
+.offer .link { position: relative; min-height: 0; }
+.offer .link::after { content: ''; position: absolute; inset: calc(-12 * var(--u)) calc(-8 * var(--u)); }
+.offer :is(.bars, .hills) { flex: 0 1 calc(62 * var(--u)); min-height: 0; margin-top: calc(10 * var(--u)); }
+.offer .hills { display: block; width: 100%; }
+
+.go { display: flex; flex-direction: column; justify-content: center; width: 100%; height: calc(176 * var(--u)); padding: 0 var(--right) 0 calc(34 * var(--u)); }
+.go-big { display: flex; align-items: center; gap: calc(22 * var(--u)); min-width: 0; }
+.go .disc { --d: calc(74 * var(--u)); }
+.go b { flex: 1; font-size: calc(92 * var(--u)); line-height: calc(88 * var(--u)); font-weight: 800; letter-spacing: -0.045em; }
+.go[data-long] b { font-size: calc(74 * var(--u)); }
+.go small { font-size: max(14px, calc(23 * var(--u))); line-height: 1.3; font-weight: 700; }
+.go:active { --bg: #ffe25c; }
+.go.black:active { --bg: var(--tray); }
+.go:disabled { --bg: var(--tray); --ink: var(--white); }
+
+@media (orientation: portrait) {
+  .offer { height: auto; min-height: calc(176 * var(--u)); padding-right: var(--right); }
+  .offer :is(.bars, .hills) { flex: none; height: calc(62 * var(--u)); }
+  .go { height: calc(148 * var(--u)); padding-left: var(--left); }
+}
+/* on a phone the name has a line of its own */
+@media (orientation: portrait) and (max-width: 500px) {
+  .offer-head { flex-wrap: wrap; }
+  .offer-head h1 { flex: 1 0 100%; font-size: calc(54 * var(--u)); line-height: calc(58 * var(--u)); }
+  .offer-why { -webkit-line-clamp: 5; margin-top: calc(8 * var(--u)); }
+}

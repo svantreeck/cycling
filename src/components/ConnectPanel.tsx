@@ -30,17 +30,6 @@ export function simulatorAllowed(): boolean {
   }
 }
 
-export function ConnectionChip() {
-  const { conn, trainer, setDevicesOpen } = useGame();
-  const label =
-    conn === 'connected' ? trainer?.name ?? 'Connected' : conn === 'connecting' ? 'Connecting…' : conn === 'lost' ? 'Connection lost' : 'No trainer';
-  return (
-    <button className={`chip conn-${conn}`} onClick={() => setDevicesOpen(true)} title="Devices">
-      <span className="dot" /> {label}
-    </button>
-  );
-}
-
 /** One "Devices" card: a Trainer slot and a Virtual shifters slot, each showing its connect buttons or what's connected. */
 export function ConnectPanel() {
   const bt = isWebBluetoothAvailable();
@@ -382,7 +371,7 @@ function ZwiftClickPanel({ click }: { click: ZwiftClickController }) {
 }
 
 /** On-screen buttons for the simulated controller. */
-export function MockControllerPad() {
+function MockControllerPad() {
   const controller = useGame((s) => s.controller);
   if (!(controller instanceof MockController)) return null;
   const buttons: [ControllerAction, string][] = [
@@ -410,7 +399,7 @@ export function MockControllerPad() {
   );
 }
 
-/** Every device card in a window, from the top-bar chip or the "Devices" link on Today's ride. */
+/** Every device card in a window. */
 export function DevicesModal() {
   const open = useGame((s) => s.devicesOpen);
   const setOpen = useGame((s) => s.setDevicesOpen);
@@ -428,6 +417,7 @@ export function DevicesModal() {
       <div className="modal devices-modal" role="dialog" aria-label="Devices" onClick={(e) => e.stopPropagation()}>
         <h2>Devices</h2>
         <ConnectPanel />
+        <MockControllerPad />
         <div className="modal-foot">
           <button className="btn primary" disabled={connecting} onClick={finish}>
             {!connecting && <ClickHint action="select" sides={sides} />}

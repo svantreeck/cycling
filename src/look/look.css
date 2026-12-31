@@ -69,6 +69,8 @@ body {
   font-weight: 600;
   line-height: 1.35;
   font-variant-numeric: tabular-nums;
+  /* the font draws a space in close to a P or a T, until "XP to" reads as one word */
+  word-spacing: 0.06em;
   -webkit-font-smoothing: antialiased;
 }
 button, input, select, textarea { font: inherit; color: inherit; letter-spacing: inherit; }
@@ -114,7 +116,6 @@ button:disabled { cursor: default; }
 .column small { font-size: max(11px, calc(18 * var(--u))); line-height: 1.22; font-weight: 700; white-space: nowrap; }
 .column-value { display: flex; flex-direction: column; align-items: center; justify-content: center; height: calc(96 * var(--u)); }
 .column-value b { font-size: calc(52 * var(--u)); line-height: 0.96; font-weight: 800; letter-spacing: -0.04em; }
-/* four digits */
 .column-value b.long { font-stretch: 75%; letter-spacing: -0.05em; }
 /* the one to press now, or under a finger */
 .column button.want, .column button:active:not(:disabled) { --bg: var(--yellow); --ink: var(--block); }
@@ -131,7 +132,7 @@ button:disabled { cursor: default; }
 .choices > :is([aria-pressed='true'], [aria-checked='true'], [aria-selected='true'], [aria-current='page']) { --bg: var(--white); --ink: var(--block); background: var(--bg); color: var(--ink); }
 
 /* ---- a button of its own */
-.press { --bg: var(--tray); --ink: var(--white); display: inline-flex; align-items: center; justify-content: center; gap: calc(12 * var(--u)); min-height: max(var(--tap), calc(56 * var(--u))); padding: 0 calc(26 * var(--u)); background: var(--bg); color: var(--ink); font-size: max(15px, calc(21 * var(--u))); font-weight: 800; letter-spacing: -0.01em; text-align: center; }
+.press { --bg: var(--tray); --ink: var(--white); display: inline-flex; align-items: center; justify-content: center; gap: calc(12 * var(--u)); min-height: max(var(--tap), calc(56 * var(--u))); padding: 0 calc(26 * var(--u)); background: var(--bg); color: var(--ink); font-size: max(15px, calc(21 * var(--u))); font-weight: 800; letter-spacing: -0.01em; text-align: center; white-space: nowrap; }
 .press.yellow { --bg: var(--yellow); --ink: var(--block); }
 .press.white { --bg: var(--white); --ink: var(--block); }
 .press:disabled { --bg: #1d2027; --ink: #7d8494; }

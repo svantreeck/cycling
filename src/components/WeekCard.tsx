@@ -16,7 +16,7 @@ export function WeekCard() {
 
   if (!plan || !week) {
     return (
-      <section className="card week empty">
+      <section className="card weekcard empty">
         <div>
           <h3>Set a goal</h3>
           <p className="muted small">Tell the coach what you're training for and when you can ride. You'll get a weekly target and suggestions that fit your schedule.</p>
@@ -35,7 +35,7 @@ export function WeekCard() {
   const daysLeft = plan.goal === 'event' && plan.eventDate ? eventCountdown(plan.eventDate) : null;
 
   return (
-    <section className="card week">
+    <section className="card weekcard">
       <svg viewBox="0 0 100 100" width={104} className="ring" aria-label={`${week.tss} of ${week.target} TSS this week`}>
         <circle cx={50} cy={50} r={R} fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth={10} />
         {/* the streak threshold */}

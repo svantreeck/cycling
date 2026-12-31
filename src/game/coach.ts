@@ -166,6 +166,8 @@ export interface Suggestion {
   reason: string;
   /** the trend that shaped this suggestion, if one did */
   insight?: Insight;
+  /** the reason without what's already said beside it: that it's a rest day, or what the trend itself says */
+  brief?: string;
   /** where to go for a ride without a workout, if the rider would like that better */
   free?: FreeRide;
 }
@@ -176,6 +178,8 @@ export interface FreeRide {
   /** it comes before the workout today */
   leads: boolean;
   text: string;
+  /** the same in a line or two, for someone who's about to ride it */
+  brief: string;
 }
 
 // ---- goals and plans --------------------------------------------------------
@@ -459,8 +463,8 @@ const EASY_MAX = 0.75;
  */
 function freeRide(p: CoachProfile, s: Suggestion, now: number): FreeRide | undefined {
   if (s.kind === 'recovery' || s.kind === 'endurance') {
-    const text = `Rather ride free? Keep to ${STARTS[FLATS].name} and stay under ${Math.round((p.ftp * EASY_MAX) / 5) * 5} W, so it's still an easy day.`;
-    return { start: FLATS, leads: false, text };
+    const brief = `Keep to ${STARTS[FLATS].name} and stay under ${Math.round((p.ftp * EASY_MAX) / 5) * 5} W, so it's still an easy day.`;
+    return { start: FLATS, leads: false, text: `Rather ride free? ${brief}`, brief };
   }
   if (s.kind !== 'hard' || p.rides.length < MOUNTAIN_AFTER_RIDES) return undefined;
   const today = dayIndex(now);
@@ -477,6 +481,7 @@ function freeRide(p: CoachProfile, s: Suggestion, now: number): FreeRide | undef
     start: MOUNTAIN,
     leads: true,
     text: `You're ${formLabel === 'Fresh' ? 'fresh' : 'rested enough'}, so it's a good day for this week's mountain ride. Ride free from ${STARTS[MOUNTAIN].name} and hold one steady effort all the way up the climb: start near ${p.ftp} W, and build if it feels good. Afterward the coach checks whether your FTP has gone up.`,
+    brief: `You're ${formLabel === 'Fresh' ? 'fresh' : 'rested'}. Hold one steady effort all the way up the climb, starting near ${p.ftp} W. Then the coach checks your FTP.`,
   };
 }
 
@@ -548,7 +553,8 @@ function workoutToday(p: CoachProfile, now: number): Suggestion {
 
   // 4. Rest day in the plan.
   if (plan && dayMin === 0) {
-    return { workout: recovery, kind: 'rest', reason: "Today is a rest day in your plan. If you'd like to ride anyway, keep it very easy." };
+    const brief = "If you'd like to ride anyway, keep it very easy.";
+    return { workout: recovery, kind: 'rest', reason: `Today is a rest day in your plan. ${brief}`, brief };
   }
 
   // 5. Deep fatigue.
@@ -564,7 +570,8 @@ function workoutToday(p: CoachProfile, now: number): Suggestion {
   const notes = coachNotes(p, now);
   const backOff = notes.find((n) => n.id === 'feel-hard' || n.id === 'tired-hr');
   if (backOff) {
-    return { workout: recovery, kind: 'recovery', insight: backOff, reason: `${backOff.text} An easy spin today lets you catch up.` };
+    const brief = 'An easy spin today lets you catch up.';
+    return { workout: recovery, kind: 'recovery', insight: backOff, reason: `${backOff.text} ${brief}`, brief };
   }
 
   const hardDays = new Set(p.rides.filter((r) => dayIndex(r.startedAt) < today && isHardRide(r)).map((r) => dayIndex(r.startedAt)));
@@ -583,12 +590,8 @@ function workoutToday(p: CoachProfile, now: number): Suggestion {
   // ends in a retest anyway) and away from an event.
   const ftpLow = notes.find((n) => n.id === 'ftp-low');
   if (ftpLow && !block?.recovery && !hardDays.has(today - 1) && load.form >= -15 && (toEvent == null || toEvent > TAPER_DAYS)) {
-    return {
-      workout: RAMP_TEST,
-      kind: 'test',
-      insight: ftpLow,
-      reason: `${ftpLow.text} Retest to set your new FTP, or raise it to ${ftpLow.raiseFtpTo} W if you'd rather not test today.`,
-    };
+    const brief = `Retest to set your new FTP, or raise it to ${ftpLow.raiseFtpTo} W if you'd rather not test today.`;
+    return { workout: RAMP_TEST, kind: 'test', insight: ftpLow, reason: `${ftpLow.text} ${brief}`, brief };
   }
 
   const hardThisWeek = [...hardDays].filter((d) => d >= today - 7).length;

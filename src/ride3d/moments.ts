@@ -12,8 +12,9 @@
 import { smooth } from '../game/ease';
 import type { Away } from './chase';
 
-/** from the picture of the start to its place takes it this long (s) */
+/** from the picture of the start to its place takes it this long (s), once the picture has gone from in front of it: it sees the same until then */
 export const START_SEC = 2.8;
+const FADES_SEC = 0.35;
 /** it rises this gently, and settles (s) */
 const RISE_SEC = 3.5;
 const SETTLE_SEC = 4;
@@ -44,7 +45,7 @@ export class Moments implements Away {
   rise = 0;
   close = 0;
   round = 0;
-  /** how much of START_SEC is left */
+  /** how much of START_SEC is left, and before that a little more */
   private toGo = 0;
   private risen = 0;
   private stood = 0;
@@ -60,8 +61,8 @@ export class Moments implements Away {
 
   update(dt: number, { waits = false, junction, standing, still }: Now) {
     if (still) return this.reset();
-    this.toGo = waits ? 1 : Math.max(0, this.toGo - dt / START_SEC);
-    this.start = smooth(this.toGo);
+    this.toGo = waits ? 1 + FADES_SEC / START_SEC : Math.max(0, this.toGo - dt / START_SEC);
+    this.start = smooth(Math.min(1, this.toGo));
     this.risen = Math.min(1, Math.max(0, this.risen + (junction ? dt / RISE_SEC : -dt / SETTLE_SEC)));
     this.rise = smooth(this.risen);
     this.stood = standing ? this.stood + dt : 0;

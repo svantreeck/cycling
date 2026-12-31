@@ -13,11 +13,19 @@ export const screenAt = (hash: string) => (Object.keys(NAMES) as Screen[]).find(
 
 /** Open the page the address says, and keep the two the same from now on. */
 export function keepAddress(win: Pick<Window, 'location' | 'history' | 'addEventListener' | 'scrollTo'> = window) {
-  const open = () => useGame.getState().setScreen(screenAt(win.location.hash));
+  let opening = false;
+  const open = () => {
+    opening = true;
+    useGame.getState().setScreen(screenAt(win.location.hash));
+    opening = false;
+    const { screen } = useGame.getState();
+    // it can lead elsewhere, as a ride's does without a ride: then it's gone, or the back button would never get past it
+    if (screenAt(win.location.hash) !== screen) win.history.replaceState(null, '', addressOf(screen));
+  };
   open();
   win.addEventListener('popstate', open);
   useGame.subscribe(({ screen }) => {
-    if (screenAt(win.location.hash) === screen) return;
+    if (opening || screenAt(win.location.hash) === screen) return;
     win.history.pushState(null, '', addressOf(screen));
     win.scrollTo(0, 0);
   });

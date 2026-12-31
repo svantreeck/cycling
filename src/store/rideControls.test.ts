@@ -29,6 +29,7 @@ const fake = vi.hoisted(() => {
 vi.mock('../ble/mockTrainer', () => ({ MockTrainer: fake.FakeTrainer }));
 
 const { useGame } = await import('./gameStore');
+const { setPresses } = await import('./pagePresses');
 
 let t = 0;
 function pedal(sec: number, power = 150) {
@@ -115,9 +116,13 @@ describe("the A button and the workout's steps", () => {
     while (useGame.getState().celebrations.length) A();
     expect(useGame.getState().lastRide).not.toBeNull();
     A();
-    expect(useGame.getState().lastRide).toBeNull();
-    // and with nothing open, A starts today's workout
+    expect(useGame.getState()).toMatchObject({ lastRide: null, screen: 'home' });
+    // and with nothing open, A does what the page has for it
     A();
+    expect(useGame.getState().run).toBeNull();
+    const leave = setPresses({ select: () => useGame.getState().startToday() });
+    A();
+    leave();
     expect(useGame.getState().run).not.toBeNull();
   });
 });
@@ -248,7 +253,7 @@ describe("today's ride bonus", () => {
     vi.setSystemTime(new Date(2026, 11, 19, 18, 0));
     // today's ride, swapped for this workout
     useGame.getState().setTodayPick({ suggestionId: suggestToday(useGame.getState().profile).workout.id, workoutId: workout.id });
-    A();
+    useGame.getState().startToday();
     const { challenge } = useGame.getState().run!;
     expect(challenge.id).toBe(workout.id);
     const finish = () => {

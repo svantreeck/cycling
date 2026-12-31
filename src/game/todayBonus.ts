@@ -1,11 +1,13 @@
-/** Today's ride pays ×1.5 XP, once a day. */
+/** Today's ride: the coach's, or what the rider picked instead. It pays ×1.5 XP, once a day. */
 import { localDate } from '../dates';
-import { suggestToday, type CoachProfile, type FreeRide, type Suggestion } from './coach';
+import { suggestToday, type CoachProfile, type Suggestion } from './coach';
 
-/** A swap chosen on the Today card. It counts only while the suggestion it replaced is still the current one. */
+/** What the rider picked on Home. It counts only while the suggestion it replaced is still the current one. */
 export interface TodayPick {
   suggestionId: string;
   workoutId: string;
+  /** they'd rather ride free, whatever the workout is */
+  free?: boolean;
 }
 
 type BonusProfile = CoachProfile & { bonusClaimedOn?: string };
@@ -17,9 +19,9 @@ export function todayWorkoutId(suggestedId: string, pick: TodayPick | null): str
   return pick?.suggestionId === suggestedId ? pick.workoutId : suggestedId;
 }
 
-/** The free ride that comes before today's workout, unless the rider has picked another workout: they want one, then. */
-export function leadingFreeRide(s: Suggestion, pick: TodayPick | null): FreeRide | undefined {
-  return s.free?.leads && pick?.suggestionId !== s.workout.id ? s.free : undefined;
+/** Is it a ride without a workout? If the coach says so, or the rider: one who has picked another workout wants a workout. */
+export function ridesFree(s: Suggestion, pick: TodayPick | null): boolean {
+  return pick?.suggestionId === s.workout.id ? !!pick.free : !!s.free?.leads;
 }
 
 /** The workout that earns the bonus. None once claimed, and none on rest days: it shouldn't tempt anyone into riding then. */

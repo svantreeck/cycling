@@ -21,11 +21,13 @@ export interface Way {
  * your watts or which workout. It's laid out like the Click, whose presses light the same buttons.
  */
 export function Column({ label, value, unit, up, down, letters = true }: { label: string; value: ReactNode; unit: string; up: Way; down: Way; /** do the Click's buttons work it now? */ letters?: boolean }) {
+  // four digits, or letters, which are wider
+  const long = String(value).length > (Number.isNaN(Number(value)) ? 2 : 3);
   return (
     <div className="column black" role="group" aria-label={label}>
       <End way={up} action="shiftUp" letters={letters} />
       <div className="column-value">
-        <b className={String(value).length > 3 ? 'long' : undefined}>{value}</b>
+        <b className={long ? 'long' : undefined}>{value}</b>
         <small>{unit}</small>
       </div>
       <End way={down} action="shiftDown" letters={letters} />

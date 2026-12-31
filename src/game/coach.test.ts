@@ -20,7 +20,7 @@ import {
 } from './coach';
 import { getRoute, segmentsOf } from './routes';
 import { worldId } from './world/roads';
-import { leadingFreeRide } from './todayBonus';
+import { ridesFree } from './todayBonus';
 
 const WED = new Date(2026, 10, 18, 12).getTime(); // Wednesday
 const SAT = new Date(2026, 10, 21, 12).getTime(); // Saturday
@@ -490,7 +490,12 @@ describe('riding free', () => {
 
   it('gives way to a workout the rider picks instead', () => {
     const s = suggestToday(tested(easyWeek(WED)), WED);
-    expect(leadingFreeRide(s, null)).toBe(s.free);
-    expect(leadingFreeRide(s, { suggestionId: s.workout.id, workoutId: 'wk-z2-45' })).toBeUndefined();
+    expect(ridesFree(s, null)).toBe(true);
+    expect(ridesFree(s, { suggestionId: s.workout.id, workoutId: 'wk-z2-45' })).toBe(false);
+    // and back, or for the day's own workout after all
+    expect(ridesFree(s, { suggestionId: s.workout.id, workoutId: 'wk-z2-45', free: true })).toBe(true);
+    expect(ridesFree(s, { suggestionId: s.workout.id, workoutId: s.workout.id, free: false })).toBe(false);
+    // a pick for a day that's over says nothing about this one
+    expect(ridesFree(s, { suggestionId: 'wk-tempo-45', workoutId: 'wk-tempo-45', free: false })).toBe(true);
   });
 });

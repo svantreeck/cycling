@@ -1,0 +1,79 @@
+/* The top of every page (Shell.tsx), and the notices under it. */
+
+:root {
+  /* the bar at the top is so high, off a phone's camera */
+  --bar: max(calc(52 * var(--u)), var(--tap));
+  --under-bar: calc(var(--bar) + var(--top));
+  /* what slides off the screen as a ride begins takes this long */
+  --off: 450ms cubic-bezier(0.3, 0, 0.2, 1);
+}
+
+.shell { position: fixed; inset: 0 0 auto; z-index: 10; display: flex; align-items: flex-start; justify-content: space-between; pointer-events: none; }
+.shell > *, .shell-side > * { pointer-events: auto; }
+.shell-side { display: flex; flex-direction: column; align-items: flex-end; min-width: 0; pointer-events: none; }
+
+.pages { flex: none; height: var(--under-bar); padding: var(--top) 0 0 env(safe-area-inset-left); transition: transform var(--off); }
+.pages > button { padding: 0 calc(26 * var(--u)); font-size: calc(25 * var(--u)); }
+.pages > .back { background: var(--bg); color: var(--ink); }
+.back > .back-to + span { display: none; }
+
+.devices { display: flex; height: var(--under-bar); padding: var(--top) max(calc(13 * var(--u)), env(safe-area-inset-right)) 0 calc(13 * var(--u)); white-space: nowrap; transition: transform var(--off); }
+.devices > button { display: flex; align-items: center; gap: calc(9 * var(--u)); min-width: var(--tap); padding: 0 calc(13 * var(--u)); font-size: calc(20 * var(--u)); font-weight: 700; }
+.devices span { overflow: hidden; max-width: calc(190 * var(--u)); text-overflow: ellipsis; }
+.dot { flex: none; width: calc(14 * var(--u)); height: calc(14 * var(--u)); border: calc(3 * var(--u)) solid currentColor; border-radius: 50%; }
+[data-is='on'] > .dot, .dot[data-is='on'] { background: currentColor; }
+[data-is='busy'] > .dot, .dot[data-is='busy'] { animation: looking 1.2s ease-in-out infinite; }
+[data-is='lost'] > .dot, .dot[data-is='lost'] { border-color: var(--alarm); }
+@keyframes looking { 50% { opacity: 0.25; } }
+.devices > .devices-short { display: none; justify-content: center; gap: calc(8 * var(--u)); }
+.looking { max-width: calc(520 * var(--u)); margin: 0; padding: 0 var(--right) calc(10 * var(--u)) calc(26 * var(--u)); font-size: max(13px, calc(19 * var(--u))); text-align: right; }
+
+.level { position: relative; display: flex; align-items: center; gap: calc(16 * var(--u)); height: calc(44 * var(--u)); padding: 0 var(--right) calc(6 * var(--u)) calc(26 * var(--u)); font-size: max(13px, calc(20 * var(--u))); font-weight: 700; white-space: nowrap; transition: transform var(--off); }
+/* it lies on the picture: small, but easy to hit */
+.level::after { content: ''; position: absolute; inset: 0 0 calc(44 * var(--u) - var(--tap)); }
+.level b { font-weight: 800; }
+.level .gauge { width: calc(150 * var(--u)); }
+
+/* the ride begins */
+.shell[data-phase='leaving'] :is(.pages, .devices, .looking) { transform: translateY(calc(-3 * var(--under-bar))); }
+.shell[data-phase='leaving'] .level { transform: translateX(110%); }
+
+/* ---- the parts of a page, under the bar */
+.page-tabs { width: fit-content; max-width: 100%; background: var(--tray); }
+.page-tabs > button { min-height: max(calc(48 * var(--u)), var(--tap)); font-size: max(15px, calc(21 * var(--u))); }
+
+/* ---- notices: news, so they're white */
+.notices { position: fixed; top: var(--under-bar); left: 50%; z-index: 60; display: grid; gap: calc(6 * var(--u)); width: min(calc(560 * var(--u)), 100vw); transform: translateX(-50%); }
+.notice { position: relative; padding: calc(16 * var(--u)) max(calc(76 * var(--u)), var(--tap)) calc(18 * var(--u)) calc(26 * var(--u)); }
+.notice h2 { margin: 0; font-size: max(17px, calc(25 * var(--u))); line-height: 1.2; font-weight: 800; letter-spacing: -0.02em; }
+.notice p { margin: calc(6 * var(--u)) 0 0; font-size: max(14px, calc(19 * var(--u))); }
+.notice .press { margin-top: calc(14 * var(--u)); }
+.notice-close { position: absolute; right: 0; top: 0; display: grid; place-items: center; width: max(calc(64 * var(--u)), var(--tap)); height: max(calc(60 * var(--u)), var(--tap)); }
+.notice-close svg { width: calc(26 * var(--u)); height: calc(26 * var(--u)); min-width: 18px; min-height: 18px; }
+/* over a ride, between the corner and the menu */
+.notices[data-riding] { top: calc(var(--top) + 8 * var(--u)); left: calc(466 * var(--u)); width: calc(100vw - 890 * var(--u)); transform: none; }
+
+/* ---- a part of the app that broke */
+.broken { display: grid; gap: calc(14 * var(--u)); justify-items: start; align-content: center; min-height: 60dvh; padding: var(--under-bar) var(--left); }
+.broken h2 { margin: 0; font-size: calc(48 * var(--u)); line-height: 1.05; font-weight: 800; letter-spacing: -0.04em; }
+.broken p { max-width: 34em; margin: 0; }
+
+/* upright there's room for the pages, and that's it */
+@media (orientation: portrait) {
+  .devices > button { display: none; }
+  .devices > .devices-short { display: flex; }
+  .level .gauge { width: calc(96 * var(--u)); }
+  .level-to { display: none; }
+}
+/* on a phone the bar goes all the way across */
+@media (orientation: portrait) and (max-width: 500px) {
+  .pages { flex: 1; }
+  .shell-side { align-items: stretch; }
+  .devices { justify-content: flex-end; }
+  .level { align-self: flex-end; }
+  .pages > button { padding-inline: calc(20 * var(--u)); }
+  .pages > button:first-child { padding-left: calc(26 * var(--u)); }
+  .back > .back-to { display: none; }
+  .back > .back-to + span { display: inline; }
+  .notices[data-riding] { left: 0; top: var(--under-bar); width: 100%; }
+}

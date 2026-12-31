@@ -3,10 +3,10 @@ import type { TrainerSample } from '../ble/trainer';
 import { localDate } from '../dates';
 import { ChallengeRun, type RunSnapshot, type TrainerCommand } from '../game/challengeEngine';
 import { challengeById, isTest } from '../game/challenges';
-import type { Feel } from '../game/coach';
+import { suggestToday, type Feel } from '../game/coach';
 import type { QuestEvent } from '../game/quests';
 import { routeOf, switchTurn, turnTaken, turnToChoose, type StartId, type Turn } from '../game/world/trip';
-import { todayBonusId, type TodayPick } from '../game/todayBonus';
+import { ridesFree, todayBonusId, todayWorkoutId, type TodayPick } from '../game/todayBonus';
 import { has3D } from '../has3d';
 import { saveTrack, TrackRecorder } from '../strava/track';
 import { keepScreenAwake } from '../wakeLock';
@@ -92,6 +92,10 @@ export interface RideSlice {
   takeTurn(): void;
   /** Start a ride, from the start that's picked. */
   startRide(): void;
+  /** Start today's ride: the coach's, or what the rider picked instead (game/todayBonus.ts). */
+  startToday(): void;
+  /** Give up a ride that's still waiting for the world. */
+  cancelRide(): void;
   /** The world is in view, or there won't be one: a ride needn't wait for it. False once it's gone again. */
   setWorldShown(shown: boolean): void;
   endRide(): void;
@@ -138,6 +142,12 @@ type Ridden = LiveRide['challenges'][number];
 function rate(list: Ridden[], feel: Feel, matches: (c: Ridden) => boolean): Ridden[] {
   const at = list.map(matches).lastIndexOf(true);
   return at < 0 ? list : list.map((c, i) => (i === at ? { ...c, feel } : c));
+}
+
+/** Where the first ride begins: at the mountain, if that's what the coach has for today, or else where the last one did. */
+function startFor(profile: Profile): StartId {
+  const { free } = suggestToday(profile);
+  return free?.leads ? free.start : (profile.lastStart ?? 'town');
 }
 
 interface Hooks {
@@ -259,7 +269,7 @@ export function createRideSlice(set: SetState, get: GetState, profile: Profile, 
     virtualKph: null,
     readAt: 0,
     shifting: false,
-    tripStart: profile.lastStart ?? 'town',
+    tripStart: startFor(profile),
     questFeed: [],
     todayPick: null,
 
@@ -283,6 +293,21 @@ export function createRideSlice(set: SetState, get: GetState, profile: Profile, 
       change({ ...get().profile, lastStart: tripStart }, { questFeed: [], ride, held: has3D() && !worldShown, lastRide: null, recovered: false, screen: 'ride' });
     },
 
+    startToday: () => {
+      const { profile, todayPick } = get();
+      const suggestion = suggestToday(profile);
+      if (ridesFree(suggestion, todayPick)) return get().startRide();
+      get().startChallenge(todayWorkoutId(suggestion.workout.id, todayPick));
+    },
+
+    cancelRide: () => {
+      if (!get().held) return;
+      link.send([{ type: 'free' }]);
+      keepScreenAwake(false);
+      dropUnfinished();
+      set({ ride: null, held: false, run: null, runSnap: null, screen: 'home' });
+    },
+
     setWorldShown: (shown) => {
       worldShown = shown;
       // one that's built again in the middle of a ride doesn't stop it
@@ -299,7 +324,7 @@ export function createRideSlice(set: SetState, get: GetState, profile: Profile, 
       const done = finishRide(ride, profile, track);
       if (done.kept && track.points.length) saveTrack({ rideId: done.summary.id, startedAt: ride.startedAt, points: track.points });
       dropUnfinished();
-      const saved = change(done.profile, { ride: null, held: false, picker: null, menu: null, lastRide: done.summary, celebrations: [...together([...cheered, ...celebrations]), ...done.celebrations], cheered: [] });
+      const saved = change(done.profile, { ride: null, held: false, picker: null, menu: null, lastRide: done.summary, screen: 'ride', celebrations: [...together([...cheered, ...celebrations]), ...done.celebrations], cheered: [] });
       // a ride that couldn't be saved is worth a warning even if an earlier one was dismissed
       set({ saveFailed: !saved });
       void get().protectStorage();
@@ -376,7 +401,7 @@ export function createRideSlice(set: SetState, get: GetState, profile: Profile, 
 
     dismissOutcome: () => set({ outcome: null, runSnap: null }),
     dismissCelebration: () => set((s) => ({ celebrations: s.celebrations.slice(1), ...(s.ride && { cheered: [...s.cheered, ...s.celebrations.slice(0, 1)] }) })),
-    dismissSummary: () => set({ lastRide: null, recovered: false, outcome: null }),
+    dismissSummary: () => set((s) => ({ lastRide: null, recovered: false, outcome: null, screen: s.screen === 'ride' ? 'home' : s.screen })),
   };
 
   return {

@@ -1,10 +1,9 @@
 /** The part of the store that answers the handlebar controller and the keyboard, and the workout's steps they pick from. */
 import type { ControllerAction } from '../ble/controller';
-import { suggestToday } from '../game/coach';
 import { isTest } from '../game/challenges';
 import { clampGear, DEFAULT_GEAR } from '../game/gears';
 import { stepTitle, type Change } from '../game/stepList';
-import { leadingFreeRide, todayWorkoutId } from '../game/todayBonus';
+import { pressOnPage } from './pagePresses';
 import { endsRideOnA, turnNow, type Steer } from './rideSlice';
 import type { GetState, SetState } from './slice';
 import type { TrainerLink } from './trainerLink';
@@ -139,17 +138,21 @@ export function createControlSlice(set: SetState, get: GetState, { link, steer, 
     say('Pacer', `at ${get().pace.watts} W`, true);
   };
 
-  /** A with no ride on: close what's up, or press the Devices window's button, or start today's ride. */
+  /** With no ride on, the buttons are the page's, unless something is open over it or it's the last ride's summary. */
+  const onPage = (a: ControllerAction) => {
+    const { ride, celebrations, devicesOpen, lastRide, screen } = get();
+    if (ride || celebrations.length || devicesOpen || (lastRide && screen === 'ride')) return false;
+    // nothing there is held down: it's a slow press
+    return pressOnPage(a === 'hold' ? 'select' : a);
+  };
+
+  /** A with no ride on and none for the page: close what's up, or press the Devices window's button. */
   const selectOnPage = () => {
-    const { conn, profile, celebrations, devicesOpen, todayPick, lastRide } = get();
+    const { celebrations, devicesOpen, lastRide, screen } = get();
     if (celebrations.length) return get().dismissCelebration();
     if (devicesOpen) return get().finishDevices();
     // with the workout's outcome, which is part of it
-    if (lastRide) return get().dismissSummary();
-    if (conn !== 'connected') return;
-    const suggestion = suggestToday(profile);
-    if (leadingFreeRide(suggestion, todayPick)) return get().startRide();
-    get().startChallenge(todayWorkoutId(suggestion.workout.id, todayPick));
+    if (lastRide && screen === 'ride') get().dismissSummary();
   };
 
   /**
@@ -245,7 +248,7 @@ export function createControlSlice(set: SetState, get: GetState, { link, steer, 
       const { picker, devicesOpen } = get();
       // the Devices window opens over the steps, and a junction comes before them
       if (picker && !devicesOpen && !turnNow(get())) pickWith(a, picker.step);
-      else actions[a]();
+      else if (!onPage(a)) actions[a]();
     },
     openPicker: (step) => {
       const { run } = get();

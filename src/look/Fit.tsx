@@ -5,6 +5,8 @@ const NARROWER = 0.0082;
 const NARROWEST = 75;
 /** and nothing is set smaller than this share of its size: what's too long even then is cut off */
 const SMALLEST = 0.75;
+/** it's set again when it's still too wide, up to so many times, each a percent narrower */
+const MORE = 4;
 
 type Set = { stretch: string; size: string };
 /** how texts have been set, by where they are and what they look like: all digits are equally wide, so a number that counts is measured once */
@@ -37,18 +39,26 @@ export function Fit({ as: Tag = 'span', className = '', children: text }: { as?:
   const say = String(text);
   useLayoutEffect(() => {
     const el = line.current!;
+    // to a fraction of a pixel: that's enough to have the end cut off
+    const wide = (of = el as Element) => of.getBoundingClientRect().width;
+    const put = ({ stretch, size }: Set) => {
+      el.style.fontStretch = stretch;
+      el.style.fontSize = size;
+    };
     const set = () => {
       const key = `${Tag} ${className} ${say.replace(/\d/g, '0')}`;
-      let how = known.get(key);
-      if (!how) {
-        el.style.fontStretch = el.style.fontSize = '';
-        const [room, wide] = [el.parentElement!.clientWidth, el.getBoundingClientRect().width];
-        // nothing to measure while it's hidden
-        if (!room) return;
-        known.set(key, (how = fitted(room / wide)));
-      }
-      el.style.fontStretch = how.stretch;
-      el.style.fontSize = how.size;
+      const how = known.get(key);
+      if (how) return put(how);
+      put(fitted(1));
+      const room = wide(el.parentElement!);
+      // nothing to measure while it's hidden
+      if (!room) return;
+      const share = room / wide();
+      let found = fitted(share);
+      put(found);
+      // small type on a screen with large pixels doesn't get narrower quite evenly
+      for (let less = 1; share < 1 && less <= MORE && wide() > room; less++) put((found = fitted(share * (1 - less / 100))));
+      known.set(key, found);
     };
     set();
     shown.add(set);

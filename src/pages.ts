@@ -4,7 +4,7 @@ import { has3D } from './has3d';
 import { useGame } from './store/gameStore';
 
 const FETCH = {
-  home: () => import('./components/Home').then((m) => ({ default: m.Home })),
+  home: () => import('./components/home/Home').then((m) => ({ default: m.Home })),
   ride: () => import('./components/ride/RideView').then((m) => ({ default: m.RideView })),
   challenges: () => import('./components/Train').then((m) => ({ default: m.TrainScreen })),
   garage: () => import('./components/Garage').then((m) => ({ default: m.GarageScreen })),

@@ -115,6 +115,21 @@ describe('a ride started while the world is still loading', () => {
     expect(g().runSnap!.stepElapsedSec).toBe(11);
   });
 
+  it('can be given up, and is as if it had never been', () => {
+    const rides = g().profile.rides.length;
+    g().setPace({ on: true });
+    g().startChallenge(workout.id);
+    pedal(5);
+    g().cancelRide();
+    expect(g()).toMatchObject({ ride: null, run: null, runSnap: null, held: false, lastRide: null, screen: 'home' });
+    expect(g().profile.rides).toHaveLength(rides);
+    // but only until it has begun
+    g().startRide();
+    show(true);
+    g().cancelRide();
+    expect(g().ride).not.toBeNull();
+  });
+
   it('that ends before it began leaves nothing behind', () => {
     const rides = g().profile.rides.length;
     g().startChallenge(workout.id);

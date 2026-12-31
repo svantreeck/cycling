@@ -109,15 +109,15 @@ describe('riding a route', () => {
     expect(after.rides).toEqual(before.rides);
   });
 
-  it("on the coach's mountain day, A rides from the start that's picked", () => {
-    const { profile, setTripStart, dismissSummary, controllerAction } = useGame.getState();
+  it("on the coach's mountain day, today's ride is a free one, from the start that's picked", () => {
+    const { profile, setTripStart, dismissSummary, startToday } = useGame.getState();
     dismissSummary();
     // three easy rides, the last two days ago: rested, and due a hard day
     const easy = (days: number) => ({ ...profile.rides[0], id: `easy${days}`, startedAt: Date.now() - days * 86400000, durationSec: 2700, zoneSec: [0, 2700, 0, 0, 0, 0, 0], tss: 30, simulated: false, route: undefined, challenges: [], feel: 'right' as const });
     useGame.setState({ celebrations: [], profile: { ...profile, rides: [easy(9), easy(6), easy(2)], ftpHistory: [{ at: Date.now() - 20 * 86400000, ftp: profile.ftp }] } });
     expect(suggestToday(useGame.getState().profile).free).toMatchObject({ start: 'mountain', leads: true });
     setTripStart('valley');
-    controllerAction('select');
+    startToday();
     expect(useGame.getState().ride).toMatchObject({ routeId: 'world', trip: { start: 'valley' } });
   });
 });

@@ -23,15 +23,6 @@
 }
 
 * { box-sizing: border-box; }
-body { margin: 0; min-height: 100vh; }
-/* A still dusk sky behind every screen: a fixed layer, since background-attachment: fixed is ignored on iPad. */
-body::before {
-  content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none;
-  background:
-    url('./assets/dusk-ridges.svg') center bottom / max(100%, 1400px) auto no-repeat,
-    radial-gradient(ellipse 60% 35% at 70% 92%, rgba(255, 168, 104, 0.35), transparent 70%),
-    linear-gradient(180deg, #14153a 0%, #241a46 38%, #4a2a58 70%, #7a4060 100%);
-}
 h2, h3, h4 { margin: 0 0 8px; font-weight: 800; letter-spacing: -0.2px; }
 h2 { font-size: 1.55rem; }
 /* small uppercase gold label above a group, as in the ride view's quest log */
@@ -44,16 +35,10 @@ p { line-height: 1.45; }
 .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 
 /* layout */
-.app { max-width: 1100px; margin: 0 auto; padding: 0 16px 48px; }
-.topbar { position: sticky; top: 0; z-index: 10; background: linear-gradient(180deg, rgba(18, 13, 31, 0.94), rgba(18, 13, 31, 0.8)); backdrop-filter: blur(8px); border-bottom: 1px solid rgba(255, 213, 79, 0.16); }
-.topbar-inner { max-width: 1100px; margin: 0 auto; padding: 12px 16px; display: flex; align-items: center; gap: 16px; }
-.logo { font-weight: 800; letter-spacing: -0.3px; font-size: 1.3rem; background: linear-gradient(180deg, #fff1c2, var(--gold) 55%, #e0a030); -webkit-background-clip: text; background-clip: text; color: transparent; }
-nav { display: flex; gap: 4px; flex: 1; }
+.app { max-width: 1100px; margin: 0 auto; padding: calc(var(--under-bar) + 12px) 16px 48px; }
 .tab { background: none; border: 1px solid transparent; color: var(--muted); padding: 7px 14px; border-radius: 10px; cursor: pointer; font-family: inherit; font-weight: 600; font-size: 1rem; position: relative; }
 .tab:hover { color: var(--text); }
 .tab.active { background: rgba(255, 213, 79, 0.12); border-color: var(--edge); color: var(--gold); }
-.live-dot { position: absolute; top: 6px; right: 6px; width: 7px; height: 7px; border-radius: 50%; background: var(--danger); animation: pulse 1.2s infinite; }
-main { display: block; }
 
 /* the panel: dusk purple with a thin gold edge */
 .card { background: var(--panel); border-radius: var(--radius); padding: 16px; margin: 12px 0; border: 1px solid var(--edge); box-shadow: 0 10px 30px rgba(6, 3, 14, 0.35), inset 0 1px 0 rgba(255, 231, 166, 0.06); }
@@ -88,12 +73,6 @@ label { display: flex; flex-direction: column; gap: 6px; margin: 10px 0; }
 input[type='range'] { padding: 0; }
 
 .banner { background: rgba(255, 170, 60, 0.14); border: 1px solid rgba(255, 170, 60, 0.35); color: #ffd59a; padding: 10px 12px; border-radius: 10px; margin-bottom: 10px; width: 100%; }
-.toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); padding: 12px 18px; border-radius: 12px; z-index: 50; cursor: pointer; max-width: 90vw; }
-/* above everything, first-run setup included; at the top, clear of the finish panel's button */
-.storage-notice { position: fixed; top: 76px; left: 50%; transform: translateX(-50%); width: min(520px, calc(100vw - 32px)); z-index: 150; background: #4a1f25; border: 1px solid #8c3a44; border-radius: 12px; padding: 14px 18px; box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5); }
-.storage-notice.good { background: #1d3a2c; border-color: rgba(102, 187, 106, 0.6); }
-.storage-notice p { margin: 6px 0 12px; font-size: 0.92rem; }
-.toast.error { background: #4a1f25; border: 1px solid #8c3a44; }
 
 /* xp bar */
 .xpbar { margin: 10px 0; }
@@ -102,13 +81,6 @@ input[type='range'] { padding: 0; }
 .xpbar-track { position: relative; height: 14px; background: var(--well); border-radius: 999px; overflow: hidden; border: 1px solid rgba(255, 213, 79, 0.18); }
 .xpbar-fill { height: 100%; background: linear-gradient(90deg, #ffb300, #ffe082); border-radius: 999px; transition: width 0.3s; }
 .xpbar.compact .xpbar-track { height: 8px; }
-
-/* home */
-.hero { display: flex; gap: 24px; align-items: center; flex-wrap: wrap; }
-.hero-name { font-size: 1.8rem; font-weight: 800; }
-.hero-title { color: var(--accent); font-weight: 700; text-transform: uppercase; letter-spacing: 2px; font-size: 0.85rem; }
-.hero-stats { display: flex; gap: 18px; margin: 8px 0; color: var(--muted); }
-.hero-stats strong { color: var(--text); }
 .connect { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .connect.warn { border-color: var(--danger); }
 
@@ -298,35 +270,14 @@ input[type='range'] { padding: 0; }
 @keyframes flap { 50% { transform: rotate(-8deg); } }
 @keyframes twinkle { 0%, 100% { opacity: 0.2; transform: scale(0.6); } 50% { opacity: 1; transform: scale(1.2); } }
 
-@media (max-width: 720px) {
-  /* the name and the trainer on one line, the pages on the next */
-  .topbar-inner { flex-wrap: wrap; justify-content: space-between; gap: 6px 16px; padding: 8px 12px; }
-  .topbar nav { order: 1; flex: 1 0 100%; justify-content: space-between; gap: 0; }
-  .topbar .tab { padding: 7px clamp(6px, 2.4vw, 14px); font-size: clamp(0.88rem, 4vw, 1rem); }
-}
-
 /* today's ride */
 .today { border: 1px solid var(--edge-strong); background: linear-gradient(160deg, rgba(48, 32, 70, 0.94), rgba(28, 20, 43, 0.94)); box-shadow: 0 10px 30px rgba(6, 3, 14, 0.35), 0 0 34px rgba(255, 213, 79, 0.08); display: flex; flex-direction: column; gap: 10px; }
 .today h2 { margin: 0; }
-.today-head { display: flex; align-items: center; gap: 10px; }
-.today-reason { margin: 0; font-size: 1rem; }
-.today-or { margin: 0; }
-.today-workout { display: flex; flex-direction: column; gap: 6px; }
-.today-title { display: flex; align-items: center; gap: 8px; }
-.today-title h3 { margin: 0; }
-.today-actions { display: flex; flex-direction: column; gap: 8px; }
-.swap-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-.swap-row .chip:disabled { opacity: 0.35; cursor: default; }
-.load-strip { display: flex; gap: 16px; flex-wrap: wrap; font-size: 0.85rem; color: var(--muted); }
-.load-strip strong { color: var(--text); }
-.load-strip .form-fresh { color: var(--ok); }
-.load-strip .form-building { color: #f1c40f; }
-.load-strip .form-overreaching { color: var(--danger); }
 
 /* weekly goal + plan setup */
-.week { display: flex; gap: 18px; align-items: center; }
-.week.empty { justify-content: space-between; }
-.week h3 { margin: 0; }
+.weekcard { display: flex; gap: 18px; align-items: center; }
+.weekcard.empty { justify-content: space-between; }
+.weekcard h3 { margin: 0; }
 .week-info { display: flex; flex-direction: column; gap: 8px; flex: 1; }
 .week-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .ring-big { fill: var(--text); font-size: 20px; font-weight: 800; }
@@ -366,7 +317,6 @@ input[type='range'] { padding: 0; }
 .coach-notes ul { margin: 0 0 8px; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
 .coach-next { margin: 6px 0 0; }
 .coach-actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
-.coach-note { margin: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .stat-up .levelup-num { font-size: 2.6rem; }
 
 /* training blocks */
@@ -386,11 +336,6 @@ input[type='range'] { padding: 0; }
 .av-sweat { animation: sweat 1.8s ease-in infinite; }
 .av-energy { animation: pulse 1.2s ease-in-out infinite; }
 @keyframes sweat { 0% { opacity: 0; transform: translateY(-2px); } 20% { opacity: 1; } 100% { opacity: 0; transform: translateY(9px); } }
-/* a solid badge on the frame's bottom edge: see-through, it and the frame showed through each other */
-.pill.mood-pill { position: relative; align-self: center; margin-top: -11px; background: var(--gold); color: var(--ink); }
-.hero-avatar { display: flex; flex-direction: column; }
-.hero-rider { padding: 0; border: 0; background: none; cursor: pointer; border-radius: 12px; }
-.hero-rider:hover { filter: brightness(1.12); }
 
 /* controller */
 .controller-help { flex-basis: 100%; margin: 4px 0 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; }
@@ -424,33 +369,9 @@ input[type='range'] { padding: 0; }
 .slot-dot { margin-left: auto; display: inline-flex; }
 .slot-dot .dot { width: 9px; height: 9px; border-radius: 50%; }
 .slot-dot.conn-disconnected .dot { background: var(--muted); }
-
-/* Home: two columns on wide screens so it fits an iPad in landscape without scrolling */
-.home-grid { display: grid; gap: 12px; margin-top: 12px; }
-.home-col { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
-.home-col > .card { margin: 0; }
-@media (min-width: 900px) { .home-grid { grid-template-columns: minmax(0, 6fr) minmax(0, 5fr); align-items: start; } }
-.home .hero { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-areas: 'avatar id' 'xp xp' 'sys sys'; gap: 10px 16px; align-items: center; }
-.hero-avatar { grid-area: avatar; }
-.hero-id { grid-area: id; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.hero-xp { grid-area: xp; min-width: 0; }
-.hero-sys { grid-area: sys; min-width: 0; }
-/* Portrait tablets: one column, so put the XP and stat bars beside the avatar to save height. */
-@media (min-width: 600px) and (max-width: 899px) {
-  .home .hero { grid-template-areas: 'avatar id' 'avatar xp' 'avatar sys'; align-items: start; }
-}
-.hero .hero-stats { flex-wrap: wrap; gap: 12px; margin: 4px 0 0; }
-.today-start { display: flex; gap: 10px; flex-wrap: wrap; }
-.today-start .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
 /* Ready to ride: the devices a ride uses, on one line */
 .ready { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; border-radius: 10px; background: rgba(255, 213, 79, 0.06); border: 1px solid rgba(255, 213, 79, 0.18); }
 .ready.ok { background: rgba(95, 211, 138, 0.06); border-color: rgba(95, 211, 138, 0.25); }
-.ready-items { display: flex; align-items: center; gap: 8px 14px; flex-wrap: wrap; }
-.ready-dev { font-size: 0.9rem; font-weight: 700; }
-.ready-dev.ok { color: var(--ok); }
-.ready-dev.warn { color: #ffb3b3; font-weight: 600; }
-.ready-more { margin-left: auto; }
-.today-done { display: flex; flex-direction: column; gap: 8px; }
 /* the week ahead */
 .ahead-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
 .ahead-head h3 { margin: 0; }
@@ -462,10 +383,6 @@ input[type='range'] { padding: 0; }
 .ahead-day.kind-hard .ahead-kind, .ahead-day.kind-test .ahead-kind { color: var(--gold); }
 .ahead-day.kind-hard { background: rgba(255, 213, 79, 0.07); }
 .ahead-day.kind-rest { opacity: 0.6; }
-.today-done-title { font-weight: 800; font-size: 1.3rem; color: var(--ok); }
-.today-done-rides { margin: 0; padding-left: 18px; }
-.today-done p { margin: 0; }
-.today .load-strip { border-top: 1px solid rgba(246, 236, 214, 0.08); padding-top: 8px; font-size: 0.8rem; }
 .devices-modal { max-width: 760px; }
 .devices-modal h2 { margin: 0 0 12px; }
 .modal .card.devices { background: none; border: 0; padding: 0; margin: 0; box-shadow: none; }
@@ -483,13 +400,12 @@ input[type='range'] { padding: 0; }
 .modal.setup label.setup-ftp { flex-direction: row; align-items: center; gap: 8px; margin-top: 8px; }
 .setup-ftp input { width: 110px; }
 @media (max-width: 600px) { .setup-label { display: none; } }
-.today-start .btn.primary { flex: 1; }
 .pill.bonus { background: rgba(255, 213, 79, 0.15); color: var(--gold); border: 1px solid rgba(255, 213, 79, 0.5); }
 .pill.done { background: rgba(95, 211, 138, 0.15); color: var(--ok); }
 .devices .device-grid { grid-template-columns: repeat(auto-fit, minmax(165px, 1fr)); gap: 10px; }
 .devices .device-slot { padding: 10px 12px; gap: 8px; }
 .devices .device-row { flex-wrap: wrap; }
-.week.empty .btn { white-space: nowrap; }
+.weekcard.empty .btn { white-space: nowrap; }
 .flag-tip { margin: 10px 0 0; }
 .flag-tip code { font-size: 0.75rem; background: rgba(246, 236, 214, 0.08); padding: 1px 5px; border-radius: 4px; user-select: all; word-break: break-all; }
 .slot-main { width: 100%; font-size: 0.85rem; padding: 8px 10px; }
@@ -539,46 +455,11 @@ input[type='range'] { padding: 0; }
   .modal, .chip.undo { animation: none; }
 }
 
-/* ===================================================================== Ride view (3D) */
-.topbar[hidden] { display: none; }
-.rideview { position: fixed; inset: 0; z-index: 5; overflow: hidden; color: var(--text); }
-.rideview[hidden] { display: none; }
-.rideview.riding { z-index: 20; }
-.rv-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-.rv-canvas { transition: opacity 0.35s ease-out; }
-.rv-canvas.moving { opacity: 0; transition: none; }
-/* while a route's world is built: there at once, and fading away over the finished scene */
-.rv-loading { position: absolute; inset: 0; display: grid; place-items: center; padding: 76px 16px 16px; pointer-events: none; background: linear-gradient(180deg, #14153a 0%, #241a46 38%, #4a2a58 70%, #7a4060 100%); }
-.rv-loading.done { opacity: 0; visibility: hidden; transition: opacity 0.6s ease-out, visibility 0s 0.6s; }
-.rv-loading-card { width: min(420px, 100%); text-align: center; }
-.rv-loading-name { font-size: 1.7rem; font-weight: 800; letter-spacing: -0.3px; margin: 4px 0 14px; }
-.rv-loading-road { position: relative; overflow: hidden; height: 84px; border-bottom: 2px solid rgba(255, 213, 79, 0.35); }
-.rv-loading-road svg { display: block; width: 100%; height: 84px; fill: rgba(246, 236, 214, 0.16); }
-.rv-loading-fill { position: absolute; inset: 0; overflow: hidden; }
-.rv-loading-fill, .rv-loading-fill > div { transition: transform 0.45s linear; will-change: transform; }
-.rv-loading-fill svg { fill: var(--gold); }
-.rv-loading-doing { margin-top: 12px; color: var(--muted); font-size: 0.9rem; }
-/* clear of the ride's buttons on a phone */
-.rv-loading-note { max-width: 256px; margin: 14px auto 0; font-size: 0.9rem; line-height: 1.45; text-wrap: balance; }
-/* clear of the start and finish panels, which take the left side, or on a phone nearly all of it */
-@media (min-width: 900px) { .rideview:not(.riding) .rv-loading { padding-left: 492px; } }
-@media (max-width: 899px) {
-  .rideview:not(.riding) .rv-loading { place-items: end center; z-index: 1; background: none; }
-  .rideview:not(.riding) .rv-loading-card { padding: 10px 14px; background: #1b1329; border: 1px solid var(--edge); border-radius: var(--radius); }
-  .rideview:not(.riding) .rv-loading-name { font-size: 1.1rem; margin: 0 0 6px; }
-  .rideview:not(.riding) .rv-loading-road, .rideview:not(.riding) .rv-loading-road svg { height: 40px; }
-  .rideview:not(.riding) .rv-loading-doing { margin-top: 6px; }
-}
-.rv-flat { position: absolute; inset: 0; display: grid; place-items: center; padding-top: 10vh; }
-@media (max-width: 380px) { .riding .rv-loading :is(.kicker, .rv-loading-name) { display: none; } }
-
 /* start line and finish: a column over the scene, under the top bar */
 .rv-side { position: absolute; top: 76px; left: 16px; bottom: 16px; width: min(460px, calc(100% - 32px)); overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding-bottom: 8px; scrollbar-width: thin; }
 .rv-side > .card { margin: 0; }
 /* portrait tablets: the finish panel can use more of the width */
 @media (orientation: portrait) and (min-width: 700px) { .rv-finish { width: min(620px, calc(100% - 32px)); } }
-.rv-startside > .card { margin: 0; }
-.rv-startline { padding: 0 4px; text-shadow: 0 1px 4px rgba(0, 0, 0, 0.6); }
 /* where the next ride starts (Today's ride, Train): one tap to pick, on a map or by name */
 .route-pick { container-type: inline-size; display: flex; flex-direction: column; gap: 6px; }
 .route-chip { display: flex; flex-direction: column; justify-content: center; gap: 1px; min-height: 48px; padding: 6px 8px; border-radius: 10px; text-align: center; font: inherit; color: var(--text); cursor: pointer; background: rgba(20, 15, 10, 0.45); border: 1px solid rgba(255, 213, 79, 0.18); }
@@ -622,17 +503,6 @@ input[type='range'] { padding: 0; }
   .best-route .history td:nth-child(4) { width: 25%; }
   .best-route .history td:last-child { width: 24%; }
 }
-@media (max-width: 720px) and (min-height: 481px) {
-  /* between the readout and your sheet, and clear of the buttons */
-  .riding .rv-loading { place-items: end center; padding-bottom: 156px; }
-  .riding .rv-loading-card { width: 256px; }
-  .riding .rv-loading-name { font-size: 1.1rem; margin: 0 0 6px; }
-  .riding .rv-loading-road, .riding .rv-loading-road svg { height: 40px; }
-  .riding .rv-loading-doing, .riding .rv-loading-note { margin-top: 6px; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .rv-loading.done { transition: none; }
-}
 .rv-finish > .btn.big { position: sticky; bottom: 0; box-shadow: 0 -8px 24px rgba(10, 6, 20, 0.6), 0 2px 0 #b27d12; }
 
 /* Touch screens (iPad): small controls grow to a comfortable 44 px tap size; desktop keeps the compact look. */
@@ -648,5 +518,3 @@ input[type='range'] { padding: 0; }
   a:not(.btn) { padding-block: 10px; margin-block: -10px; }
 }
 
-/* ---- the app broke ---- */
-.broken { max-width: 420px; margin: 20vh auto 0; padding: 0 20px; text-align: center; }

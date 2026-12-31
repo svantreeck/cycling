@@ -20,8 +20,11 @@ describe('at the start', () => {
     expect(m.start).toBe(0);
     run(m, 20, { ...RIDES, waits: true });
     expect(m.start).toBe(1);
+    // the picture fades first
+    run(m, 0.3, RIDES);
+    expect(m.start).toBe(1);
     let last = 1;
-    run(m, START_SEC + 0.1, RIDES, () => {
+    run(m, START_SEC + 0.2, RIDES, () => {
       expect(last - m.start).toBeLessThan(0.02);
       last = m.start;
     });
