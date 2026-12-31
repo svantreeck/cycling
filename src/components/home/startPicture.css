@@ -1,0 +1,6 @@
+/* The start line and its rider (StartPicture.tsx), on whatever page. Where on the page, and how big, is up to that */
+.start-picture { position: absolute; aspect-ratio: 1.8; background: #2c313b; }
+.layer, .shade { position: absolute; inset: 0; opacity: 0; transition: opacity 260ms; }
+.layer[data-on], .shade[data-on] { opacity: 1; }
+.layer img { display: block; width: 100%; height: 100%; }
+.start-you { position: absolute; left: 60%; top: 29%; width: 19%; height: 48%; }

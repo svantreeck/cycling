@@ -109,13 +109,15 @@ export interface Profile {
   lastStart?: StartId;
 }
 
+/** until they've said what they're called */
+export const DEFAULT_NAME = 'Rider';
 /** 5'10" and 180 lb */
 export const DEFAULT_HEIGHT_CM = 177.8;
 export const DEFAULT_WEIGHT_KG = 81.65;
 
 export const defaultProfile = (): Profile => ({
   schemaVersion: SCHEMA_VERSION,
-  name: 'Rider',
+  name: DEFAULT_NAME,
   ftp: 200,
   ftpHistory: [],
   levels: initialLevelState(),

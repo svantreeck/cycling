@@ -1,5 +1,6 @@
 import { setPresses } from './pagePresses';
 import { useGame } from './gameStore';
+import { levelUp } from './rideSession';
 
 const g = useGame.getState;
 
@@ -33,6 +34,16 @@ describe("the Click's buttons on a page", () => {
     g().setDevicesOpen(true);
     g().controllerAction('select');
     expect(g().devicesOpen).toBe(false);
+    expect(did).toEqual([]);
+  });
+
+  it('close that window before what there is to celebrate, which waits for it', () => {
+    useGame.setState({ celebrations: [levelUp(3, 4)] });
+    g().setDevicesOpen(true);
+    g().controllerAction('select');
+    expect(g()).toMatchObject({ devicesOpen: false, celebrations: [{ kind: 'levelUp' }] });
+    g().controllerAction('select');
+    expect(g().celebrations).toEqual([]);
     expect(did).toEqual([]);
   });
 

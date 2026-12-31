@@ -8,7 +8,7 @@ const FETCH = {
   ride: () => import('./components/ride/RideView').then((m) => ({ default: m.RideView })),
   challenges: () => import('./components/train/Train').then((m) => ({ default: m.Train })),
   garage: () => import('./components/garage/Garage').then((m) => ({ default: m.Garage })),
-  settings: () => import('./components/Settings').then((m) => ({ default: m.SettingsScreen })),
+  settings: () => import('./components/settings/Settings').then((m) => ({ default: m.SettingsPage })),
 };
 
 export const PAGES = {
@@ -26,6 +26,10 @@ export const Summary = lazy(fetchSummary);
 /** new levels, stars and achievements */
 const fetchNews = () => import('./components/news/BigNews').then((m) => ({ default: m.BigNews }));
 export const BigNews = lazy(fetchNews);
+
+/** the window over all of them with your devices */
+const fetchDevices = () => import('./components/devices/DevicesWindow').then((m) => ({ default: m.DevicesWindow }));
+export const DevicesWindow = lazy(fetchDevices);
 
 /** the welcome for a new rider */
 export const Setup = lazy(() => import('./components/Setup').then((m) => ({ default: m.Setup })));
@@ -49,7 +53,7 @@ export function usePagesSoon() {
   useEffect(
     () =>
       whenIdle(() => {
-        const all: (() => Promise<unknown>)[] = [...Object.values(FETCH), fetchSummary, fetchNews];
+        const all: (() => Promise<unknown>)[] = [...Object.values(FETCH), fetchSummary, fetchNews, fetchDevices];
         if (has3D()) all.push(() => import('./ride3d/RideScene'));
         // if one fails, there's no harm done until it's opened, which says so and offers a reload
         for (const fetch of all) fetch().catch(() => {});

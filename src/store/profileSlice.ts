@@ -10,6 +10,8 @@ import { errorMessage, type GetState, type SetState } from './slice';
 import type { GameState } from './gameStore';
 
 const AUTOSAVE_MS = 30_000;
+/** a new FTP so soon after the last one corrects it, as while it's being set in Settings (ms) */
+const CORRECTS_MS = 60_000;
 
 export interface ProfileSlice {
   profile: Profile;
@@ -29,7 +31,8 @@ export interface ProfileSlice {
   dismissFtpNudge(): void;
   /** Delete one of your fastest times on a climb or sprint (0 = the best). XP and past rides stay. */
   deleteSegmentTime(id: string, index: number): void;
-  importJson(json: string): void;
+  /** Put a backup in place of what's here. False if it isn't one, which is in `error` then. */
+  importJson(json: string): boolean;
   exportJson(): string;
   resetProfile(): void;
   /** Celebrate what past rides achieved before there were achievements, and levels gained when those got cheaper. */
@@ -44,6 +47,13 @@ export interface ProfileSlice {
  * the rider achieved by it is noted and celebrated, and so are levels an older profile gained on being read.
  */
 export type ChangeProfile = (next: Profile, also?: Partial<GameState>) => boolean;
+
+/** A new FTP goes into the history, or in the place of one it corrects. */
+function withFtp(history: Profile['ftpHistory'], ftp: number, now = Date.now()): Profile['ftpHistory'] {
+  const last = history.at(-1);
+  const kept = last && now - last.at < CORRECTS_MS ? history.slice(0, -1) : history;
+  return kept.at(-1)?.ftp === ftp ? kept : [...kept, { at: now, ftp }];
+}
 
 /** Work out trend metrics for saved rides that predate them but still have a stored track (the last few rides). */
 function backfillMetrics(profile: Profile): Profile {
@@ -100,10 +110,8 @@ export function createProfileSlice(set: SetState, get: GetState) {
     updateProfile: (patch) => {
       const { profile } = get();
       const next = { ...profile, ...patch };
-      // a new FTP, or a first one entered by hand (even if it matches the 200 W default), goes into the history
-      if (patch.ftp != null && (patch.ftp !== profile.ftp || profile.ftpHistory.length === 0)) {
-        next.ftpHistory = [...next.ftpHistory, { at: Date.now(), ftp: patch.ftp }];
-      }
+      // or a first one entered by hand, even if it matches the 200 W default
+      if (patch.ftp != null && (patch.ftp !== profile.ftp || profile.ftpHistory.length === 0)) next.ftpHistory = withFtp(profile.ftpHistory, patch.ftp);
       change(next);
     },
     guessFtp: () => {
@@ -125,8 +133,10 @@ export function createProfileSlice(set: SetState, get: GetState) {
     importJson: (json) => {
       try {
         change(importProfile(json), { error: null });
+        return true;
       } catch (e) {
         set({ error: errorMessage(e) });
+        return false;
       }
     },
     exportJson: () => exportProfile(get().profile),

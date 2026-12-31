@@ -91,7 +91,7 @@ its watts under **Devices → Trainer**. Its buttons show in browsers without Bl
 ## Your data
 
 Everything stays in your browser's local storage. There are no accounts, servers or analytics. Clearing your browser
-data deletes your progress, so use **Settings → Export backup** now and then. Nothing is uploaded anywhere unless you
+data deletes your progress, so use **Settings → Data → Save a backup** now and then. Nothing is uploaded anywhere unless you
 upload a ride file yourself.
 
 The app asks the browser not to clear your data by itself, and **Settings** says whether it agreed. If

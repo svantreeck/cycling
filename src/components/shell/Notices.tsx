@@ -35,13 +35,13 @@ export function Notices({ riding }: { riding: boolean }) {
 function Storage() {
   const saveFailed = useGame((s) => s.saveFailed);
   const unreadable = useGame((s) => s.unreadable);
-  const { dismissStorageNotice, exportJson } = useGame.getState();
+  const { dismissStorageNotice, exportJson, openTab } = useGame.getState();
   if (saveFailed)
     return (
       <Notice alert title="Your progress isn't being saved" onClose={dismissStorageNotice}>
-        <p>This browser's storage is full or turned off. Export a backup before you close the app, or you'll lose what you've done since the last save.</p>
+        <p>This browser's storage is full or turned off. Save a backup before you close the app, or you'll lose what you've done since the last save.</p>
         <button className="press yellow" onClick={() => void saveBackup(exportJson())}>
-          Export backup
+          Save a backup
         </button>
       </Notice>
     );
@@ -49,7 +49,13 @@ function Storage() {
   const copy = unreadableCopy();
   return (
     <Notice alert title="Your saved rider couldn't be read" onClose={dismissStorageNotice}>
-      <p>This is a fresh start. {copy ? 'The old data is still in this browser. ' : ''}If you have a backup, import it in Settings.</p>
+      <p>
+        This is a fresh start. {copy ? 'The old data is still in this browser. ' : ''}If you have a backup,{' '}
+        <button className="link" onClick={() => openTab('settings', 'data')}>
+          bring it back in Settings
+        </button>
+        .
+      </p>
       {copy && (
         <button className="press yellow" onClick={() => void saveUnreadable(copy)}>
           Save the old data

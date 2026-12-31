@@ -14,6 +14,10 @@
 .shell > *, .shell-side > * { pointer-events: auto; }
 /* what goes by under it isn't seen between its two blocks, but for a picture that goes all the way up, or after a ride the world */
 .shell[data-page]:not([data-over])::before { content: ''; position: absolute; inset: 0 0 auto; z-index: -1; height: var(--under-bar); background: var(--page); }
+/* and Settings has one held sideways */
+@media (orientation: landscape) {
+  .shell[data-page='settings']:not([data-over])::before { content: none; }
+}
 .shell-side { display: flex; flex-direction: column; align-items: flex-end; min-width: 0; pointer-events: none; }
 
 .pages { flex: none; height: var(--under-bar); padding: var(--top) 0 0; transition: transform var(--off); }

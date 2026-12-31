@@ -7,6 +7,7 @@ import { PICTURE_ASPECT, RIDER_IN_PICTURE as PART, screen } from '../../ride3d/s
 import type { Settings } from '../../settings';
 import type { Mood } from '../FlatAvatar';
 import type { Phase } from '../shell/usePhase';
+import './startPicture.css';
 import { useLayers } from './useLayers';
 
 type Sky = Settings['sky'];

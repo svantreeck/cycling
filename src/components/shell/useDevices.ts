@@ -13,7 +13,7 @@ export interface Device {
   does: 'connect' | 'open';
 }
 
-const IS: Record<GameState['conn'] | 'reconnecting', Device['is']> = { connected: 'on', connecting: 'busy', reconnecting: 'busy', lost: 'lost', disconnected: 'off' };
+export const IS: Record<GameState['conn'] | 'reconnecting', Device['is']> = { connected: 'on', connecting: 'busy', reconnecting: 'busy', lost: 'lost', disconnected: 'off' };
 const HOW: Record<Device['is'], string> = { on: 'connected', busy: 'connecting', lost: 'connection lost', off: 'not connected' };
 
 type Seen = Pick<GameState, 'trainer' | 'conn' | 'remembered' | 'controller' | 'controllerConn' | 'hrm' | 'hrmConn' | 'heartRate'>;

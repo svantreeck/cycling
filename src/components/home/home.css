@@ -16,11 +16,7 @@
  * ---- the picture, on every screen with the rider's wheels, which are 74.5% down it, where the blocks below begin. It
  * reaches the top and both sides from there
  */
-.home .start-picture { --right-by: -50%; position: absolute; grid-area: 1 / 1 / 4 / -1; left: 50%; bottom: 0; z-index: 0; height: max(calc(820 * var(--u)), calc(100vw / 1.8), calc(100% / 0.745)); aspect-ratio: 1.8; transform: translate(var(--right-by), 25.5%); background: #2c313b; }
-.home .layer, .home .shade { position: absolute; inset: 0; opacity: 0; transition: opacity 260ms; }
-.home .layer[data-on], .home .shade[data-on] { opacity: 1; }
-.home .layer img { display: block; width: 100%; height: 100%; }
-.home .start-you { position: absolute; left: 60%; top: 29%; width: 19%; height: 48%; }
+.home > .start-picture { --right-by: -50%; grid-area: 1 / 1 / 4 / -1; left: 50%; bottom: 0; z-index: 0; height: max(calc(820 * var(--u)), calc(100vw / 1.8), calc(100% / 0.745)); transform: translate(var(--right-by), 25.5%); }
 
 /* ---- where to start */
 .home .home-side { grid-area: 2 / 1; place-self: start; }
@@ -92,7 +88,7 @@
  */
 @media (orientation: landscape) and (max-height: 500px) {
   .home { --low: calc(176 * var(--u)); --peek: calc(38 * var(--u) + 0.5 * var(--bottom)); --kinds: max(calc(60 * var(--u)), var(--tap)); --side: calc(330 * var(--u) + var(--left)); --view: calc(100dvh - var(--low) - var(--peek)); grid-template-rows: var(--under-bar) calc(var(--view) - var(--under-bar) - var(--kinds)) auto var(--low) auto; }
-  .home .start-picture {
+  .home > .start-picture {
     --right-by: 0%;
     --tall: max(calc((var(--view) - var(--under-bar) - 4 * var(--u)) / 0.58), calc((100vw - var(--side)) / 1.8));
     left: clamp(calc(100vw - 1.8 * var(--tall)), calc(100vw - env(safe-area-inset-right) - 130 * var(--u) - 1.377 * var(--tall)), var(--side));
@@ -116,7 +112,7 @@
 /* ---- upright: the picture on top, with nothing on it, and everything else in bands below */
 @media (orientation: portrait) {
   .home { grid-template: var(--under-bar) minmax(calc(290 * var(--u)), 1fr) repeat(6, auto) / minmax(0, 1fr) auto; }
-  .home .start-picture { --right-by: -54.5%; grid-area: 1 / 1 / 3 / -1; height: max(62vw, calc(100% / 0.745)); }
+  .home > .start-picture { --right-by: -54.5%; grid-area: 1 / 1 / 3 / -1; height: max(62vw, calc(100% / 0.745)); }
   .home .home-side { grid-area: 3 / 1 / 4 / -1; place-self: stretch; }
   .home .starts { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; width: auto; padding-block: calc(8 * var(--u)); }
   .home .starts-keys { position: static; order: 1; gap: calc(12 * var(--u)); padding-right: calc(var(--right) - 8 * var(--u)); }
@@ -151,7 +147,7 @@
 }
 @media (orientation: portrait) and (max-width: 500px) {
   /* the bar covers all of what's above the view */
-  .home .start-picture { grid-row: 2 / 3; height: calc(100% / 0.72); }
+  .home > .start-picture { grid-row: 2 / 3; height: calc(100% / 0.72); }
   .home .week { display: block; }
   .home .week-goal { display: grid; grid-template-columns: auto 1fr; align-items: baseline; column-gap: calc(10 * var(--u)); width: 100%; padding-right: var(--right); }
   .home .week-goal .gauge { grid-area: 2 / 1 / 3 / -1; }

@@ -1,12 +1,14 @@
 import { Suspense, useEffect, useState } from 'react';
-import { DevicesModal } from './components/ConnectPanel';
 import { Broken, Guard } from './components/Guard';
 import { Notices } from './components/shell/Notices';
 import { Said, Shell } from './components/shell/Shell';
 import { usePhase } from './components/shell/usePhase';
 import { useKeys } from './keys';
-import { BigNews, PAGES, Setup, Summary, useGraphicsSoon, usePagesSoon } from './pages';
+import { BigNews, DevicesWindow, PAGES, Setup, Summary, useGraphicsSoon, usePagesSoon } from './pages';
 import { useGame } from './store/gameStore';
+
+/** it couldn't be fetched, most likely, as there's a newer version of the app by now */
+const NO_WINDOW = "Your devices couldn't be opened. Reload the page to try again. Everything is saved, also a ride you're on.";
 
 export default function App() {
   useKeys();
@@ -23,8 +25,9 @@ export default function App() {
   const ride = useGame((s) => !!s.ride);
   const over = useGame((s) => !s.ride && s.screen === 'ride' && !!s.lastRide);
   const onboarded = useGame((s) => s.profile.settings.onboarded);
-  // a ride shows them in passing
-  const news = useGame((s) => (s.ride ? 0 : s.celebrations.length));
+  const devices = useGame((s) => s.devicesOpen);
+  // a ride shows them in passing, and what's open already is closed first
+  const news = useGame((s) => (s.ride || s.devicesOpen ? 0 : s.celebrations.length));
   const phase = usePhase();
   // the world is there for a ride, and stays while you look at how it went; it isn't built just for that
   const [world, setWorld] = useState(false);
@@ -62,7 +65,13 @@ export default function App() {
       {!riding && <Shell page={page} phase={phase} />}
       <Notices riding={riding} />
 
-      <DevicesModal />
+      {devices && (
+        <Guard fallback={null} onError={() => useGame.setState({ devicesOpen: false, error: NO_WINDOW })}>
+          <Suspense>
+            <DevicesWindow />
+          </Suspense>
+        </Guard>
+      )}
       {/* if it breaks, it's over */}
       {!!news && (
         <Guard key={news} fallback={null} onError={() => useGame.getState().dismissCelebration()}>

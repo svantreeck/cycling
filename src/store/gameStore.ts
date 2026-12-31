@@ -19,6 +19,7 @@ export type Screen = 'home' | 'ride' | 'challenges' | 'garage' | 'settings';
 export interface Tabs {
   challenges: 'workouts' | 'plan' | 'rides';
   garage: 'looks' | 'levels' | 'achievements';
+  settings: 'rider' | 'riding' | 'picture' | 'devices' | 'data' | 'about';
 }
 
 /** A workout, or without one a free ride. */
@@ -70,7 +71,7 @@ export const useGame = create<GameState>((set, get) => {
     recoverRide: recover,
 
     screen: 'home',
-    tabs: { challenges: 'workouts', garage: 'looks' },
+    tabs: { challenges: 'workouts', garage: 'looks', settings: 'rider' },
     error: null,
     devicesOpen: false,
     rideWaiting: null,

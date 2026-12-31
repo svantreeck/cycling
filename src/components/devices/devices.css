@@ -1,0 +1,40 @@
+/* Your devices (DeviceRows.tsx), rows as in Settings (settings/rows.css), and the window with them (DevicesWindow.tsx) */
+
+.device-note { margin: 0; padding: calc(16 * var(--u)) var(--row-right, calc(28 * var(--u))) calc(18 * var(--u)) var(--row-left, calc(28 * var(--u))); font-size: max(14px, calc(20 * var(--u))); line-height: 1.32; text-wrap: pretty; }
+.device-note b { font-weight: 800; }
+
+.click-sides { display: grid; gap: calc(6 * var(--u)); margin: calc(12 * var(--u)) 0 0; padding: 0; list-style: none; font-size: max(14px, calc(20 * var(--u))); line-height: 1.3; }
+.click-sides .dot { display: inline-block; margin-right: calc(8 * var(--u)); }
+.click-sides b { font-weight: 800; }
+.click-steps { display: grid; gap: calc(8 * var(--u)); margin: calc(14 * var(--u)) 0 0; padding-left: 1.4em; font-size: max(14px, calc(19 * var(--u))); line-height: 1.32; }
+.device-push { display: flex; align-items: center; gap: calc(20 * var(--u)); min-height: var(--tap); margin-top: calc(8 * var(--u)); }
+.device-push b { flex: none; min-width: 4.1em; font-size: calc(34 * var(--u)); line-height: 1.2; font-weight: 800; letter-spacing: -0.035em; }
+.device-push input { flex: 1; min-width: 0; height: var(--tap); margin: 0; accent-color: var(--yellow); }
+.click-pad .press { flex: 1 1 auto; min-width: calc(96 * var(--u)); min-height: max(calc(50 * var(--u)), var(--tap)); padding: 0 calc(12 * var(--u)); font-size: max(15px, calc(20 * var(--u))); }
+
+/* ---- the window: a sheet from the right edge, with its button where Start is. What's behind it goes dark, and closes it */
+.devices-cover { position: fixed; inset: 0; z-index: 50; display: flex; justify-content: flex-end; background: rgb(12 12 15 / 0.62); animation: dim 0.25s; }
+@keyframes dim { from { background: transparent; } }
+.devices-window { --row-left: calc(34 * var(--u)); --row-right: var(--right); display: flex; flex-direction: column; width: min(calc(610 * var(--u) + env(safe-area-inset-right)), 100%); padding-top: var(--top); animation: from-right 0.25s cubic-bezier(0.2, 0, 0, 1); }
+.devices-window > * { flex: none; }
+.devices-window > header { display: flex; align-items: center; justify-content: space-between; padding-left: var(--row-left); }
+.devices-window h1 { margin: 0; font-size: calc(38 * var(--u)); line-height: calc(68 * var(--u)); font-weight: 800; letter-spacing: -0.04em; }
+.devices-window > header button { display: grid; place-items: center; width: max(calc(54 * var(--u) + var(--right)), var(--tap)); height: max(calc(68 * var(--u)), var(--tap)); }
+.devices-window > header .icon { width: max(calc(28 * var(--u)), 18px); height: max(calc(28 * var(--u)), 18px); }
+.devices-list { flex: 0 1 auto; overflow: hidden auto; min-height: 0; margin-bottom: auto; background: var(--page); }
+/* the sheet goes on in black below them */
+.devices-list > :last-child { box-shadow: none; }
+/* low enough for all three to show above it */
+.devices-window .go { height: calc(136 * var(--u) + var(--bottom)); padding: 0 var(--right) var(--bottom) var(--row-left); }
+.devices-window .go b { font-size: calc(76 * var(--u)); line-height: calc(72 * var(--u)); }
+.devices-window .go .disc { --d: calc(62 * var(--u)); }
+
+/* a phone held sideways has little height for them: the button is on one line */
+@media (orientation: landscape) and (max-height: 500px) {
+  .devices-window .go { flex-direction: row; align-items: center; justify-content: flex-start; gap: calc(26 * var(--u)); height: calc(92 * var(--u) + var(--bottom)); }
+}
+/* upright it comes from below, all the way across */
+@media (orientation: portrait) {
+  .devices-cover { align-items: flex-end; }
+  .devices-window { --row-left: var(--left); width: 100%; max-height: 100dvh; padding-top: 0; animation-name: from-below; }
+}

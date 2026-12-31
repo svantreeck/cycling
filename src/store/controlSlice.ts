@@ -146,11 +146,11 @@ export function createControlSlice(set: SetState, get: GetState, { link, steer, 
     return pressOnPage(a === 'hold' ? 'select' : a);
   };
 
-  /** A with no ride on and none for the page: close what's up, or press the Devices window's button. */
+  /** A with no ride on and none for the page: press the Devices window's button, or close what's up. */
   const selectOnPage = () => {
     const { celebrations, devicesOpen, lastRide, screen } = get();
-    if (celebrations.length) return get().dismissCelebration();
     if (devicesOpen) return get().finishDevices();
+    if (celebrations.length) return get().dismissCelebration();
     // with the workout's outcome, which is part of it
     if (lastRide && screen === 'ride') get().dismissSummary();
   };

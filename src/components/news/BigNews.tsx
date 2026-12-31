@@ -8,18 +8,17 @@ import { gearOf, sameGear, type Look } from '../../game/look';
 import { Fit } from '../../look/Fit';
 import { Tick } from '../../look/Icon';
 import { useCover } from '../../look/useCover';
-import { useGame, type Screen } from '../../store/gameStore';
+import { useGame } from '../../store/gameStore';
 import type { Profile } from '../../store/persistence';
 import { together } from '../../store/rideSession';
 import { PartCard } from '../garage/PartCard';
 import { gained, perSpeed, speedAtFtp } from '../garage/speedWords';
 import { Stage } from '../garage/Stage';
 import { GoButton } from '../home/Offer';
+import { BACK_TO } from '../shell/backTo';
 import { flip, newGear, newParts, oldGear } from './newGear';
 import './news.css';
 import { newsBlocks, type NewsBlock } from './newsWords';
-
-const BACK: Record<Screen, string> = { home: 'back to Home', challenges: 'back to Train', garage: 'back to the garage', settings: 'back to Settings', ride: 'how your ride went' };
 
 export function BigNews() {
   const all = useGame((s) => s.celebrations);
@@ -65,7 +64,7 @@ export function BigNews() {
       )}
       {up && <Bike profile={profile} from={up.levels[0] - 1} to={levels.level} />}
       <div className="news-go">
-        <GoButton go={{ big: screen === 'ride' ? 'Next' : 'Done', small: BACK[screen], does: 'back' }} letter first onPress={dismissCelebration} />
+        <GoButton go={{ big: screen === 'ride' ? 'Next' : 'Done', small: BACK_TO[screen], does: 'back' }} letter first onPress={dismissCelebration} />
       </div>
     </main>
   );
