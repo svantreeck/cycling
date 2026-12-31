@@ -229,7 +229,7 @@ function changing<K extends Kind>(Base: K) {
 
     /** Nothing in our changes needs looking at for each thing by itself: see `shared` (tsl.ts). */
     setupObserver(b: Builder) {
-      return unwatched(super.setupObserver(b) as object);
+      return unwatched(super.setupObserver(b) as object, this as unknown as THREE.NodeMaterial);
     }
 
     setupLighting(b: Builder) {
@@ -258,8 +258,14 @@ function changing<K extends Kind>(Base: K) {
   };
 }
 
-/** Tell three.js that a shader has nothing in it that it has to look at for each thing. */
-export const unwatched = <T extends object>(observer: T) => Object.assign(observer, { hasNode: false });
+const live = new WeakSet<object>();
+/** This way to place a shape goes by numbers of the thing itself. three.js can't tell when they change, so it sends them for every picture. */
+export function byItself(placed: Val): Val {
+  live.add(placed);
+  return placed;
+}
+/** Tell three.js that a shader has nothing else in it that it has to look at for each thing. */
+export const unwatched = <T extends object>(observer: T, { positionNode }: { positionNode: object | null }) => Object.assign(observer, { hasNode: !!positionNode && live.has(positionNode) });
 
 /** what each of three.js's plain materials is drawn with (renderer.ts) */
 export const KINDS = {

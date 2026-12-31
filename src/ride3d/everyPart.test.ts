@@ -25,8 +25,8 @@ it.each<[Slot, string, object?]>([...choices, ...wheels])('builds a rider with %
   rider.group.traverse((o) => {
     const mesh = o as THREE.Mesh;
     if (!mesh.isMesh) return;
-    const at = mesh.geometry.getAttribute('position');
-    for (let i = 0; i < at.count; i++) far = Math.max(far, p.fromBufferAttribute(at, i).applyMatrix4(mesh.matrixWorld).distanceTo(mid));
+    const { count } = mesh.geometry.getAttribute('position');
+    for (let i = 0; i < count; i++) far = Math.max(far, mesh.getVertexPosition(i, p).applyMatrix4(mesh.matrixWorld).distanceTo(mid));
   });
   expect(far).toBeGreaterThan(0.8);
   expect(far).toBeLessThan(slot === 'sparkles' ? 2 : slot === 'trail' ? 3 : REACH_M);

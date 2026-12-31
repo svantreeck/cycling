@@ -177,8 +177,8 @@ it.each<RouteId>([...ROUTE_IDS, 'world'])('draws %s, with nothing recorded that 
   const { texts } = (await openCard()).known.all;
   expect(texts.length).toBeGreaterThan(50);
   expect(texts.flatMap((code) => code.match(/(?<!@)\b(?!vec|[iuf]32)[a-z]\w*\( -?[\d.]+(, -?[\d.]+)* \)/g) ?? [])).toEqual([]);
-  // three.js writes a shader for each number of copies of a thing that has more than seven attributes, of which most aren't there before a ride (warmUp.ts)
-  expect(texts.filter((code) => code.includes('@vertex') && /value : array< array<vec4<f32>, 4>/.test(code))).toEqual([]);
+  // three.js writes a shader for each number of copies of a thing that has more than seven attributes, of which most aren't there before a ride (warmUp.ts); a rider always has as many parts
+  expect(texts.filter((code) => code.includes('@vertex') && /value : array< array<vec4<f32>, 4>/.test(code) && !/\bjoint : vec4/.test(code))).toEqual([]);
   // and all but the one with which three.js makes pictures smaller are quick to work out (texts.ts)
   expect(texts.filter((code) => /mat\dx\d/.test(code)).length).toBeLessThanOrEqual(1);
   // the world takes 10 s on a Mac, and GitHub's computers, which have to pass this before anything goes live, are about 3 times slower
