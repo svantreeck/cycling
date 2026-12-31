@@ -14,6 +14,8 @@ export interface Batch {
   readonly kind: number;
   /** what three.js is shown for it: a single triangle, without any size */
   readonly mesh: THREE.Mesh;
+  /** how often a picture on it was let go of, as signs far behind you are (signs.ts): what's on tape from before then still has that */
+  gone: number;
 }
 
 /** All that makes a thing's shader, or the way it's drawn, differ from another's. */
@@ -74,7 +76,8 @@ export class Batches {
     const looks = `${looksOf(mat)} ${how}`;
     const kind = this.kinds.get(looks) ?? this.kinds.size;
     this.kinds.set(looks, kind);
-    const batch = { id: this.all.length, kind, mesh };
+    const batch: Batch = { id: this.all.length, kind, mesh, gone: 0 };
+    for (const v of Object.values(mat)) if ((v as THREE.Texture | null)?.isTexture) (v as THREE.Texture).addEventListener('dispose', () => batch.gone++);
     this.byKey.set(key, batch);
     this.all.push(batch);
     return batch;
@@ -214,6 +217,8 @@ interface Setting {
 export class Tape {
   /** -1: it's to be made anew, as something was missing or has changed since */
   version = -1;
+  /** how often a picture on what's on it had been let go of by then */
+  gone = 0;
   /** what something that shows both its sides, one after the other, takes twice */
   readonly settings: Setting[] = [];
   private pipeline!: GPURenderPipeline;

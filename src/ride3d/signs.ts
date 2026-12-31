@@ -92,7 +92,7 @@ export function picture(wide: number, high: number, draw: (g: CanvasRenderingCon
   tex.colorSpace = THREE.SRGBColorSpace;
   // read at a slant, and from far off
   tex.anisotropy = 8;
-  /** Have the graphics card forget it too, to be painted again when it's next drawn. Nothing that's kept of how the scenery is drawn (batches.ts) may still be using it. */
+  /** Have the graphics card forget it too, to be painted again when it's next drawn. */
   const release = () => {
     if (!gone) return;
     gone = false;

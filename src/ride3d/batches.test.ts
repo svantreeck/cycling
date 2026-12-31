@@ -3,7 +3,7 @@ import { Batches, play, Runs, Slots, Tape, type Batch, type Draw } from './batch
 import { Heap, type Shape, type Told } from './heap';
 import { listCard } from './written';
 
-const batch = (id: number, kind = id) => ({ id, kind, mesh: new THREE.Mesh() }) satisfies Batch;
+const batch = (id: number, kind = id) => ({ id, kind, mesh: new THREE.Mesh(), gone: 0 }) satisfies Batch;
 const lists = [0, 1].map((n) => ({ n, buffer: `list ${n}` }) as unknown as Shape['corners']);
 const slots = new Slots();
 /** something to draw: `count` tells them apart */

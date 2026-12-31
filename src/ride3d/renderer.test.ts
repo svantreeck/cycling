@@ -17,7 +17,7 @@ interface Kept {
   tapes: ({ version: number; settings: object[] } | undefined)[];
 }
 
-/** a few things that keep still, in the sun, and what draws them */
+/** a few things that keep still, in the sun, the first with a picture on it, and what draws them */
 async function sunny(canvas: HTMLCanvasElement) {
   const renderer = makeRenderer({ canvas });
   renderer.shadowMap.enabled = true;
@@ -27,8 +27,10 @@ async function sunny(canvas: HTMLCanvasElement) {
   sun.position.set(3, 5, 2);
   sun.castShadow = true;
   sun.shadow = new SunShadow();
+  const map = new THREE.DataTexture(new Uint8Array(4), 1, 1);
+  map.needsUpdate = true;
   const things = ['red', 'blue', 'green'].map((color, i) => {
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshLambertMaterial({ color, flatShading: i === 1 }));
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshLambertMaterial({ color, flatShading: i === 1, map: i ? null : map }));
     mesh.position.x = i;
     // the flat one is drawn first, with a shader that knows nothing of shadows
     return Object.assign(mesh, { castShadow: true, receiveShadow: i !== 1 });
@@ -49,7 +51,8 @@ async function sunny(canvas: HTMLCanvasElement) {
     renderer.render(scene, camera);
     handover.end();
   };
-  return { scenery, camera, draw, kinds: () => [...(scenery.group as unknown as { kinds: Map<object, Kept> }).kinds.values()] };
+  const kinds = () => [...(scenery.group as unknown as { kinds: Map<object, Kept> }).kinds.values()];
+  return { scenery, camera, map, draw, kinds, taped: () => kinds().flatMap((k) => k.tapes.flatMap((t) => (t ? [t.settings[0]] : []))) };
 }
 
 it('tells the still scenery where the camera is, though the shadows are drawn once its picture has begun', () =>
@@ -69,8 +72,7 @@ it('tells the still scenery where the camera is, though the shadows are drawn on
 
 it('is shown one of each kind of thing in the scenery once, and all of them anew when that has changed', () =>
   pretend(async (canvas) => {
-    const { draw, scenery, kinds } = await sunny(canvas);
-    const taped = () => kinds().flatMap((k) => k.tapes.flatMap((t) => (t ? [t.settings[0]] : [])));
+    const { draw, scenery, taped } = await sunny(canvas);
     draw(0);
     const was = taped();
     // three colors as you see them, and what all of them are for the sun
@@ -80,4 +82,19 @@ it('is shown one of each kind of thing in the scenery once, and all of them anew
     scenery.again();
     draw(2);
     expect(taped().map((x, i) => x === was[i])).toEqual([false, false, false, false]);
+  }));
+
+it('is shown what has a picture on it again once that was let go of, or it would be drawn with one that is gone', () =>
+  pretend(async (canvas) => {
+    const { draw, map, taped } = await sunny(canvas);
+    draw(0);
+    const was = taped();
+    map.dispose();
+    map.needsUpdate = true;
+    draw(1);
+    const now = taped();
+    // not what the sun sees of it: that has no picture
+    expect(now.filter((x, i) => x !== was[i])).toHaveLength(1);
+    draw(2);
+    expect(taped()).toEqual(now);
   }));

@@ -260,11 +260,12 @@ function playBatches(renderer: THREE.WebGPURenderer, told: Blocks['told']) {
   const { createRenderBundleEncoder: encoder } = device;
 
   /** Have three.js draw a batch's stand-in on a tape. */
-  const record = (tape: Tape, { mesh }: Batch, still: Still, camera: THREE.Camera, scene: THREE.Scene, lights: object, common: Common) => {
+  const record = (tape: Tape, { mesh, gone }: Batch, still: Still, camera: THREE.Camera, scene: THREE.Scene, lights: object, common: Common) => {
     const context = inside._currentRenderContext;
     const holder = { bundleGroup: still };
     const data = Object.assign(backend.get(holder), { renderObjects: [] as Drawn[], version: 0 });
     tape.clear();
+    tape.gone = gone;
     device.createRenderBundleEncoder = () => {
       device.createRenderBundleEncoder = encoder;
       return tape as unknown as GPURenderBundleEncoder;
@@ -300,7 +301,7 @@ function playBatches(renderer: THREE.WebGPURenderer, told: Blocks['told']) {
       const common = (kind.common ??= new Common());
       const look = (b: Batch) => {
         const tape = (tapes[b.id] ??= new Tape(told));
-        if (tape.version < 0) record(tape, b, still, camera, scene, lights, common);
+        if (tape.version < 0 || tape.gone !== b.gone) record(tape, b, still, camera, scene, lights, common);
       };
       runs.batches.forEach(look);
       runs.coming.splice(0).forEach(look);

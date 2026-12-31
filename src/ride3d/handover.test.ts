@@ -259,7 +259,7 @@ it('draws the still scenery in its place among all else, and nothing of it that 
   tape.setBindGroup(0, 'lists' as never);
   tape.drawIndexed();
   const shape = { corners: { n: 0 }, triangles: { n: 0, buffer: buffer(4, INDEX) }, wide: false } as unknown as Shape;
-  const slot = new Slots().of({ id: 0, kind: 0, mesh: new THREE.Mesh() }, shape);
+  const slot = new Slots().of({ id: 0, kind: 0, mesh: new THREE.Mesh(), gone: 0 }, shape);
   const runs = new Runs();
   const heap = { group: () => 'its lists' } as unknown as Heap;
   const all = [3, 6].map((count) => ({ slot, count, times: 1, first: 0, base: 0, from: 0 }));
