@@ -92,8 +92,7 @@
 .turn-in { display: flex; align-items: center; gap: calc(22 * var(--u)); height: calc(104 * var(--u)); }
 .turn-in svg { flex-shrink: 0; width: calc(104 * var(--u)); height: calc(104 * var(--u)); }
 .turn-left { display: flex; align-items: baseline; gap: calc(10 * var(--u)); font-size: calc(44 * var(--u)); line-height: 1; font-weight: 800; letter-spacing: -0.02em; }
-/* room for two digits, so that nothing moves as the count goes from 10 to 9 */
-.turn-left b { min-width: 1.15em; font-size: calc(124 * var(--u)); line-height: calc(104 * var(--u)); letter-spacing: -0.048em; text-align: right; }
+.turn-left b { font-size: calc(124 * var(--u)); line-height: calc(104 * var(--u)); letter-spacing: -0.048em; }
 /* a distance */
 .turn-left b.far { font-size: calc(104 * var(--u)); }
 .turn-place { margin-block: calc(8 * var(--u)) calc(4 * var(--u)); font-size: calc(56 * var(--u)); line-height: 1; font-weight: 800; letter-spacing: -0.036em; }

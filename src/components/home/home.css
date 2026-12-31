@@ -86,18 +86,32 @@
   .home[data-phase] > .home-ladder { transform: translateX(110%); }
 }
 
-/* ---- a phone held sideways: the week is below the fold, and what kind of ride beside the map, not under it */
+/*
+ * ---- a phone held sideways: what kind of ride beside the map, not under it, and of the week no more than its days look
+ * out at the bottom, as there's more below. The picture is only as tall as leaves the sign over the start line and the
+ * rider's head free of the bar, and stands with the rider next to the column
+ */
 @media (orientation: landscape) and (max-height: 500px) {
-  .home { --low: calc(176 * var(--u) + var(--bottom)); --kinds: max(calc(60 * var(--u)), var(--tap)); grid-template-rows: var(--under-bar) calc(100dvh - var(--under-bar) - var(--kinds) - var(--low)) auto var(--low) auto; }
+  .home { --low: calc(176 * var(--u)); --peek: calc(38 * var(--u) + 0.5 * var(--bottom)); --kinds: max(calc(60 * var(--u)), var(--tap)); --side: calc(330 * var(--u) + var(--left)); --view: calc(100dvh - var(--low) - var(--peek)); grid-template-rows: var(--under-bar) calc(var(--view) - var(--under-bar) - var(--kinds)) auto var(--low) auto; }
+  .start-picture {
+    --right-by: 0%;
+    --tall: max(calc((var(--view) - var(--under-bar) - 4 * var(--u)) / 0.58), calc((100vw - var(--side)) / 1.8));
+    left: clamp(calc(100vw - 1.8 * var(--tall)), calc(100vw - env(safe-area-inset-right) - 130 * var(--u) - 1.377 * var(--tall)), var(--side));
+    height: var(--tall);
+  }
   .home-side { grid-row: 2 / 4; align-self: stretch; }
   .starts { display: flex; flex-direction: column; justify-content: space-between; height: 100%; }
   .starts-map { flex: 0 1 calc(238 * var(--u)); width: auto; min-height: 0; aspect-ratio: 256 / 238; align-self: flex-start; }
-  .home-kinds { margin-left: calc(330 * var(--u) + var(--left)); }
+  .home-kinds { margin-left: var(--side); }
   .remark, .remark.white { left: 0; bottom: 100%; }
   .remark.white { width: calc(520 * var(--u)); }
-  .home > .home-ladder { top: calc(124 * var(--u) + var(--top)); }
+  .home > .home-ladder { top: calc(122 * var(--u) + var(--top)); }
+  .home-ladder .column button { height: calc(92 * var(--u)); }
+  .home-ladder .column-value { height: calc(92 * var(--u)); }
   .home > .offer, .home :is(.go, .loading) { height: 100%; }
-  .home > .offer, .home :is(.go, .loading-words) { padding-bottom: calc(12 * var(--u) + var(--bottom)); }
+  /* the picture doesn't go on under the map, so that stays until the ride begins */
+  .home[data-phase='held'] > .home-side { visibility: inherit; transform: none; }
+  .home[data-phase] > .home-kinds { transform: translateY(105%); }
 }
 
 /* ---- upright: the picture on top, with nothing on it, and everything else in bands below */

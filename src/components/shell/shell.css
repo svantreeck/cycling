@@ -58,12 +58,14 @@
 .broken h2 { margin: 0; font-size: calc(48 * var(--u)); line-height: 1.05; font-weight: 800; letter-spacing: -0.04em; }
 .broken p { max-width: 34em; margin: 0; }
 
+@media (orientation: portrait), (max-height: 500px) {
+  .level .gauge { width: calc(96 * var(--u)); }
+  .level-to { display: none; }
+}
 /* upright there's room for the pages, and that's it */
 @media (orientation: portrait) {
   .devices > button { display: none; }
   .devices > .devices-short { display: flex; }
-  .level .gauge { width: calc(96 * var(--u)); }
-  .level-to { display: none; }
 }
 /* on a phone the bar goes all the way across */
 @media (orientation: portrait) and (max-width: 500px) {
