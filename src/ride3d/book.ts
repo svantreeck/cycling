@@ -10,7 +10,7 @@
  * so on this device, the chapter is no use to it, and what it has built so far is thrown away.
  */
 import * as THREE from 'three/webgpu';
-import { In, Out, readCorners, readList, readTriangles, Sheet, writeCorners, writeList, writeTriangles } from './packed';
+import { In, Out, readList, Sheet, writeCorners, writeList, writeTriangles } from './packed';
 import { layoutFor, type Layout } from './pulled';
 import type { Steps } from './steps';
 import { unreadList, unreadShape } from './unread';
@@ -320,14 +320,11 @@ export class Reading implements Page {
     const packed = this.bytes.slice(at, end);
     const [min, max] = [0, 3].map((i) => new THREE.Vector3().fromArray(box, i).divideScalar(STEPS));
     const layout = this.layouts[as];
-    return unreadShape(layout, n, list && this.list(list), new THREE.Box3(min, max), r / STEPS, (out) => readCorners(new In(packed), layout, n, out));
+    return unreadShape(layout, n, list && this.list(list), new THREE.Box3(min, max), r / STEPS, packed);
   }
   private list({ at, end, n, wide }: List) {
     let had = this.lists.get(at);
-    if (!had) {
-      const packed = this.bytes.slice(at, end);
-      this.lists.set(at, (had = unreadList(wide, n, () => readTriangles(new In(packed), wide ? new Uint32Array(n) : new Uint16Array(n)))));
-    }
+    if (!had) this.lists.set(at, (had = unreadList(wide, n, this.bytes.slice(at, end))));
     return had;
   }
 }

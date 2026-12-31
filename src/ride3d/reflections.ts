@@ -41,7 +41,7 @@ export class Reflections {
   private uniforms = { mirrorAt: shared(new THREE.Matrix4()), mirrorY: shared(0), mirrored: shared(0) };
   private mirror?: THREE.RenderTarget;
   private camera = new THREE.PerspectiveCamera();
-  private waters: { mesh: THREE.Mesh; box: THREE.Box3; surface: Surface }[] = [];
+  private waters: { mesh?: THREE.Mesh; box: THREE.Box3; surface: Surface }[] = [];
   private size = new THREE.Vector2();
   /** the first frame has no shadows yet for it to show */
   private frames = 0;
@@ -107,6 +107,11 @@ export class Reflections {
       const m = o as THREE.Mesh;
       if ((m.material as THREE.Material | undefined)?.userData?.water) this.waters.push({ mesh: m, box: new THREE.Box3().setFromObject(m), surface: surfaceOf(m) });
     });
+  }
+
+  /** Once what keeps still has been taken out of the scene (scenery.ts), which sees to it that no water shows itself: only what's left has to be hidden for that. */
+  settle() {
+    for (const w of this.waters) if (!w.mesh?.parent) w.mesh = undefined;
   }
 
   /** The part of the view with water in it, if any is near enough to show the land. */

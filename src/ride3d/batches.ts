@@ -102,6 +102,13 @@ export class Batches {
     return this.make(this.casters[SIDES.indexOf((mat.shadowSide ?? SHADED[mat.side]) as 0)], placesOnly(layout), { casts: true, turned: turned(own) });
   }
 
+  /** What things are made of, but for what only says how far off they are. */
+  get materials() {
+    const all = new Set(this.all.map((b) => b.mesh.material as THREE.Material));
+    for (const m of [...this.bare, ...this.casters]) all.delete(m);
+    return all;
+  }
+
   dispose() {
     for (const m of [...this.bare, ...this.casters]) m.dispose();
   }

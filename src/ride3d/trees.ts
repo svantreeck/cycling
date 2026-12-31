@@ -190,11 +190,6 @@ export class Thicket {
     else this.squares.set(key, [{ x, z, reach, top }]);
   }
 
-  /** There's nothing more to plant. */
-  clear() {
-    this.squares.clear();
-  }
-
   /** What size to grow a tree there, out of 1, to keep clear of the other sorts; 0 if there's no room for it. */
   fit(x: number, z: number, reach: number, top: Top) {
     let room = reach;

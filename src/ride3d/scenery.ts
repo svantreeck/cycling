@@ -5,19 +5,22 @@
  * every kind of picture. They only change as you come nearer or get further away: how small a part of a house shows, or
  * whether a thing is near enough at all. For each picture those of all the cells in view are put together, sorted by what
  * things are made of (batches.ts).
+ *
+ * What a thing was made as is let go of: a mesh and its shape are some forty small objects to three.js. Now and then Safari
+ * goes through all there is in memory, and the ride stands still for as long as that takes.
  */
 import * as THREE from 'three/webgpu';
-import { Batches, looksOf, Slots, Still, type Batch, type Draw, type Slot } from './batches';
+import { Batches, looksOf, Slots, Still, type Batch, type Draw } from './batches';
 import { ready } from './book';
 import type { Seer } from './crowd';
-import { Corners, FAR_M, farMesh, farShape, mergeable, NEAR_AGAIN_M, piecesOf, SQUARE_M } from './far';
+import { Corners, FAR_M, farMesh, farShape, isNear, mergeable, NEAR_AGAIN_M, piecesOf, SQUARE_M, type Near } from './far';
 import { endFor, FIRST_M, itemSize, levelFor, solid, BIG, type Ends, type Levels } from './farParts';
-import type { Heap } from './heap';
+import { Forms, type Form, type Heap } from './heap';
 import type { Glance } from './hidden';
-import { ROWS } from './pulled';
+import { kindOf as numbersOf, ROWS } from './pulled';
 import { measure } from './slim';
 import type { Steps } from './steps';
-import { kindOf as numbersOf } from './unread';
+import { awayFrom, View, type Block } from './view';
 
 /** the smallest cells are this big, and things too big for them go in bigger ones (m) */
 const CELL_M = 140;
@@ -67,7 +70,7 @@ interface Sizes {
 const BOTH = 90;
 
 /** a cell as you see it; what's drawn of it before anything else; as the water sees it; as the sun does, in each of the pictures of its shadows; and what of it hides others (hidden.ts) */
-const enum View {
+const enum Look {
   Color,
   First,
   Mirrored,
@@ -76,77 +79,121 @@ const enum View {
   Wide,
   Blocks,
 }
-const VIEWS = [View.Color, View.First, View.Mirrored, View.Sharp, View.Mid, View.Wide, View.Blocks] as const;
+const LOOKS = [Look.Color, Look.First, Look.Mirrored, Look.Sharp, Look.Mid, Look.Wide, Look.Blocks] as const;
 /** the sharpest shadows show as much of a thing as you see */
-const LOOKED_AT = VIEWS.filter((v) => v !== View.Sharp);
+const LOOKED_AT = LOOKS.filter((v) => v !== Look.Sharp);
 /** what each who looks at it is shown */
-const SHOWN: Record<Seer, View> = { view: View.Color, mirror: View.Mirrored, sharp: View.Sharp, mid: View.Mid, wide: View.Wide };
+const SHOWN: Record<Seer, Look> = { view: Look.Color, mirror: Look.Mirrored, sharp: Look.Sharp, mid: Look.Mid, wide: Look.Wide };
 
 /** three.js tells apart these kinds of pictures: all of the sun's shadows are drawn alike. What is shown in each */
 const WHO = ['view', 'mirror', 'mid'] as const satisfies Seer[];
-const SHOWS = { view: [View.First, View.Color], mirror: [View.Mirrored], mid: [View.Sharp] } as const;
+const SHOWS = { view: [Look.First, Look.Color], mirror: [Look.Mirrored], mid: [Look.Sharp] } as const;
 const forEachWho = <T>(make: () => T) => ({ view: make(), mirror: make(), mid: make() });
 
-interface Thing {
-  /** what it was made as, which isn't in the scene any more, and what that was in: those say if it's to be seen */
-  own: THREE.Mesh;
-  above: THREE.Object3D[];
-  /** many of the same: how many there were in all */
-  all?: number;
-  ends?: Ends;
-  /** the ground: coarser and coarser */
-  levels?: Levels;
-  /** many of the same: how big one is (m), and they're all left out at once when that's too small. The same goes for what says so itself (`userData.each`) */
-  each?: number;
-  /** does it fade into the haze? */
-  fades: boolean;
-  count: number;
-  scale: number;
-  ball: THREE.Sphere;
-  box: THREE.Box3;
-  lit: boolean;
+/** What a thing is drawn as in each picture that shows it: all of which that's the same have one in common. */
+type As = readonly (Batch | undefined)[];
+
+/** What's kept of a thing: a box round it, and what it takes to draw it. */
+interface Thing extends Block {
+  /** its place among all there are */
+  readonly n: number;
+  /** a ball round the middle of the box has all of it (m) */
+  readonly r: number;
+  readonly form: Form;
+  readonly as: As;
   /** how many times it's there, and at which of all places the first is (pulled.ts) */
-  times: number;
-  from: number;
-  /** what it's drawn as in each picture that shows it, and in which lists that is, once it's there */
-  as: (Batch | undefined)[];
-  slots: (Slot | undefined)[];
-  /** how much of it is drawn there: so many of its triangles' corners, or for the ground, which of its levels, from 1 */
-  much: number[];
-  /** does something stand in front of it, as you see it and in the water: see `judge` */
-  hidden: { view: boolean; mirror: boolean };
+  readonly times: number;
+  readonly from: number;
+  readonly scale: number;
+  /** is it a lamp or a lit window, and does it fade into the haze? */
+  readonly lit: boolean;
+  readonly fades: boolean;
+  /** when it's there, if not always */
+  near?: Near;
+  readonly ends?: Ends;
+  /** the ground: coarser and coarser */
+  readonly levels?: Levels;
+  /** many of the same: how big one is (m), and they're all left out at once when that's too small. The same goes for what says so itself (`userData.each`) */
+  readonly each?: number;
   /** the square it's in, which from far off is drawn as one, and whether it's that one (far.ts) */
-  square?: Square;
-  whole?: boolean;
+  readonly square?: Square;
+  readonly whole: boolean;
 }
 interface Drawn extends Draw {
   readonly of: Thing;
 }
 /** A piece of the land, and all that stands in it that can be drawn as one. */
 interface Square {
-  box: THREE.Box3;
-  cells: Set<Cell>;
+  readonly box: Block;
+  readonly cells: Set<Cell>;
   far: boolean;
   /** until when it's drawn both ways, in frames */
   both: number;
 }
 
-class Cell {
-  /** `lies`: all in it lies on the land and lets it show through, so it's drawn after the other cells */
-  constructor(readonly lies: boolean) {}
-  readonly box = new THREE.Box3();
+class Cell implements Block {
+  constructor(
+    /** its place among all there are */
+    readonly n: number,
+    /** all in it lies on the land and lets it show through, so it's drawn after the other cells */
+    readonly lies: boolean,
+  ) {}
+  x = 0;
+  y = 0;
+  z = 0;
+  hx = -Infinity;
+  hy = -Infinity;
+  hz = -Infinity;
   readonly things: Thing[] = [];
-  /** what's drawn of it in each picture, and whether that has changed since it was put together */
-  readonly draws = VIEWS.map((): Drawn[] => []);
-  readonly stale = VIEWS.map(() => false);
-  /** is anything left to draw in each? */
-  readonly some = VIEWS.map(() => false);
-  /** where the camera was when its detail was last looked at */
-  at?: THREE.Vector3;
   /** does the graphics card have all its shapes? */
   there = false;
-  /** is some of it hidden, or all, from you and in the water, and by which glance (hidden.ts)? */
-  readonly hidden = { view: { some: false, all: false, judged: -1 }, mirror: { some: false, all: false, judged: -1 } };
+  /** where the camera was when its detail was last looked at: nowhere if that's to be done again */
+  private atX = NaN;
+  private atY = 0;
+  private atZ = 0;
+
+  add(t: Thing) {
+    this.things.push(t);
+    for (const [c, h] of [['x', 'hx'], ['y', 'hy'], ['z', 'hz']] as const) {
+      const [from, to] = [Math.min(this[c] - this[h], t[c] - t[h]), Math.max(this[c] + this[h], t[c] + t[h])];
+      [this[c], this[h]] = [(from + to) / 2, (to - from) / 2];
+    }
+  }
+
+  /** Has it yet to be looked at from about there? The further off it is, the less it matters how far exactly. */
+  due(from: THREE.Vector3) {
+    const dx = from.x - this.atX;
+    const dy = from.y - this.atY;
+    const dz = from.z - this.atZ;
+    return !(Math.sqrt(dx * dx + dy * dy + dz * dz) < 1 + awayFrom(this, from) * 0.05);
+  }
+  looked({ x, y, z }: THREE.Vector3) {
+    [this.atX, this.atY, this.atZ] = [x, y, z];
+  }
+  again() {
+    this.atX = NaN;
+  }
+}
+
+/** What there is for each kind of picture. */
+class Picture {
+  /** how much of each thing is drawn: so many of its triangles' corners, or for the ground, which of its levels, from 1 */
+  much = new Uint32Array(0);
+  /** the cells with anything to draw in them, and what that is, if it's been put together since it last changed */
+  readonly cells = new Map<Cell, Drawn[] | undefined>();
+}
+
+/** how much of a cell is hidden */
+const enum Hides {
+  None,
+  Some,
+  All,
+}
+/** What stands behind something else, from you or in the water: each thing, how much of each cell, and by which glance that was (hidden.ts). */
+class Behind {
+  things = new Uint8Array(0);
+  cells = new Uint8Array(0);
+  by = new Int32Array(0);
 }
 
 /** Is it something for us, if it keeps still? */
@@ -214,7 +261,7 @@ function guest(own: THREE.Mesh) {
 }
 
 /** Something found in the scene, and all it's in. */
-interface Found {
+export interface Found {
   own: THREE.Mesh;
   above: THREE.Object3D[];
 }
@@ -258,26 +305,35 @@ function ballOf(many: THREE.InstancedMesh, some?: Some) {
 function boxOf({ geometry, matrixWorld }: THREE.Mesh) {
   return measure(geometry).boundingBox!.clone().applyMatrix4(matrixWorld);
 }
+function blockOf({ min, max }: THREE.Box3): Block {
+  return { x: (min.x + max.x) / 2, y: (min.y + max.y) / 2, z: (min.z + max.z) / 2, hx: (max.x - min.x) / 2, hy: (max.y - min.y) / 2, hz: (max.z - min.z) / 2 };
+}
+
+/** What's only needed while things are being taken out of the scene. */
+interface Taking {
+  first: boolean;
+  forms: Forms;
+  /** where everything stands */
+  rows: Float32Array;
+  /** cells by where they are, and what things are drawn as, by which batches those are */
+  cells: Map<string, Cell>;
+  as: Map<string, As>;
+}
 
 export class Scenery {
   /** what three.js finds in the scene in place of it all */
   readonly group: Still;
   /** what may stand in the way of others, for hidden.ts */
   readonly blocks: Still;
-  /** what was in the scene before, whose materials and shapes are still in use */
-  readonly kept = new THREE.Group();
   readonly batches = new Batches();
   /** the lists on the graphics card, once there is one */
   heap?: Heap;
   private slots = new Slots();
-  /** where everything stands */
-  private rows = new Float32Array(0);
-  private cells = new Map<string, Cell>();
-  /** those with anything to draw in them, for each picture */
-  private busy = VIEWS.map(() => new Set<Cell>());
+  private cells: Cell[] = [];
+  private looks = LOOKS.map(() => new Picture());
+  private behind = { view: new Behind(), mirror: new Behind() };
   private from = new THREE.Vector3(Infinity, 0, 0);
-  private frustum = new THREE.Frustum();
-  private view = new THREE.Matrix4();
+  private view = new View();
 
   constructor() {
     const heap = () => this.heap;
@@ -285,12 +341,16 @@ export class Scenery {
     this.blocks = new Still(heap);
   }
 
-  /** Take everything that keeps still out of `scene`: all that isn't said to move (`moves`). What's in `unmirrored` doesn't show in the water. */
-  *take(scene: THREE.Scene, unmirrored: (THREE.Object3D | undefined)[], { first, mirrored }: { first: boolean; mirrored: boolean }): Steps {
+  /**
+   * Take everything that keeps still out of `scene`: all that isn't said to move (`moves`). What's in `unmirrored` doesn't
+   * show in the water. Returns what it was, for whoever would like to check on it: nobody needs that any more.
+   */
+  *take(scene: THREE.Scene, unmirrored: (THREE.Object3D | undefined)[], { first, mirrored }: { first: boolean; mirrored: boolean }): Steps<Found[]> {
     scene.updateMatrixWorld();
     const found: Found[] = [];
     const look = (o: THREE.Object3D, above: THREE.Object3D[]) => {
-      if (o.userData.moves) return;
+      // whoever hides something will show it, one day
+      if (o.userData.moves || !o.visible) return;
       if (drawable(o)) found.push({ own: o, above });
       for (const c of o.children) look(c, [...above, o]);
     };
@@ -304,80 +364,84 @@ export class Scenery {
     yield;
     const all = [...items, ...(yield* this.squaresOf(items, unmirrored))];
     const timesOf = ({ own, some }: Item) => ((own as THREE.InstancedMesh).isInstancedMesh ? (some ?? (own as THREE.InstancedMesh)).count : 1);
-    this.rows = new Float32Array(all.reduce((n, x) => n + timesOf(x), 0) * ROWS * 4);
+    const taking: Taking = { first, forms: new Forms(), rows: new Float32Array(all.reduce((n, x) => n + timesOf(x), 0) * ROWS * 4), cells: new Map(), as: new Map() };
     let from = 0;
-    for (const item of all) {
-      this.settle(item, from, timesOf(item), { first, mirrored: mirrored && ![item.own, ...item.above].some((o) => unmirrored.includes(o)) });
-      from += timesOf(item);
-    }
-    this.heap?.stand(this.rows);
+    all.forEach((item, n) => {
+      const times = timesOf(item);
+      this.settle(item, { n, from, times, mirrored: mirrored && ![item.own, ...item.above].some((o) => unmirrored.includes(o)) }, taking);
+      from += times;
+    });
+    for (const x of this.looks) x.much = new Uint32Array(all.length);
+    for (const x of [this.behind.view, this.behind.mirror]) [x.things, x.cells, x.by] = [new Uint8Array(all.length), new Uint8Array(this.cells.length), new Int32Array(this.cells.length).fill(-1)];
+    this.heap?.stand(taking.rows);
     for (const { own } of found) {
       // it may hold others that move
       if (own.children.length) this.standIn(own);
       own.removeFromParent();
-      this.kept.add(own);
     }
     for (const c of [...scene.children]) this.clear(c);
     scene.add(this.group);
+    return found;
   }
 
   /** What a thing is drawn as in each picture that shows it. */
-  private drawnAs(own: THREE.Mesh, { first, mirrored, whole = false }: { first: boolean; mirrored: boolean; whole?: boolean }) {
+  private drawnAs(own: THREE.Mesh, { first, mirrored, whole = false }: { first: boolean; mirrored: boolean; whole?: boolean }): As {
     const { batches } = this;
     const { water } = (own.material as THREE.Material).userData;
     const { ends, levels, onLand, fineShadow } = own.userData;
-    const as: Thing['as'] = VIEWS.map(() => undefined);
-    as[View.Color] = batches.seen(own);
-    if (mirrored && !water) as[View.Mirrored] = as[View.Color];
-    if (own.castShadow) as[View.Sharp] = batches.casting(own);
-    if (!fineShadow) as[View.Mid] = as[View.Wide] = as[View.Sharp];
+    const as: (Batch | undefined)[] = LOOKS.map(() => undefined);
+    as[Look.Color] = batches.seen(own);
+    if (mirrored && !water) as[Look.Mirrored] = as[Look.Color];
+    if (own.castShadow) as[Look.Sharp] = batches.casting(own);
+    if (!fineShadow) as[Look.Mid] = as[Look.Wide] = as[Look.Sharp];
     const near = !!ends && !(own as THREE.InstancedMesh).isInstancedMesh && solid(own) && !whole;
-    if (first && near) as[View.First] = batches.far(own);
+    if (first && near) as[Look.First] = batches.far(own);
     // what grows on the land hides no more than that does
-    if ((levels && !onLand) || near) as[View.Blocks] = batches.far(own);
+    if ((levels && !onLand) || near) as[Look.Blocks] = batches.far(own);
     return as;
   }
 
-  /** Put a thing in its cell, and say where it stands: at the places from `from` on. */
-  private settle({ own, above, some, square, whole, ball: round }: Item, from: number, times: number, pictures: { first: boolean; mirrored: boolean }) {
+  /** Put a thing in its cell, as the `n`th there is, and say where it stands: at the places from `from` on. */
+  private settle({ own, above, some, square, whole = false, ball: round }: Item, { n, from, times, mirrored }: { n: number; from: number; times: number; mirrored: boolean }, { first, forms, rows, cells, as }: Taking) {
     const g = measure(own.geometry);
     const many = own as THREE.InstancedMesh;
     const mat = own.material as THREE.MeshLambertMaterial;
-    const count = g.index?.count ?? g.getAttribute('position').count;
-    const ball = round ?? g.boundingSphere!.clone().applyMatrix4(own.matrixWorld);
-    const box = many.isInstancedMesh ? ball.getBoundingBox(new THREE.Box3()) : boxOf(own);
-    const cell = this.cellFor(ball, !!mat.userData.lies, whole || (!many.isInstancedMesh && count > HEAVY * 3) ? own : undefined);
+    const { ends, levels, each } = own.userData as { ends?: Ends; levels?: Levels; each?: number };
+    const form = forms.of(g);
+    const { center, radius } = round ?? g.boundingSphere!.clone().applyMatrix4(own.matrixWorld);
+    const block = blockOf(many.isInstancedMesh ? new THREE.Sphere(center, radius).getBoundingBox(new THREE.Box3()) : boxOf(own));
+    const drawn = this.drawnAs(own, { first, mirrored, whole });
+    const alike = drawn.map((b) => b?.id).join();
+    if (!as.has(alike)) as.set(alike, drawn);
     const thing: Thing = {
-      own,
-      above,
-      all: many.isInstancedMesh ? many.count : undefined,
-      ends: many.isInstancedMesh ? undefined : (own.userData.ends as Ends | undefined),
-      levels: own.userData.levels as Levels | undefined,
-      each: (own.userData.each as number | undefined) ?? (many.isInstancedMesh ? itemSize(many) : undefined),
-      fades: (mat as unknown as { fog?: boolean }).fog !== false,
-      count,
-      scale: own.matrixWorld.getMaxScaleOnAxis(),
-      ball,
-      box,
-      lit: !!(mat as unknown as THREE.MeshBasicMaterial).isMeshBasicMaterial,
+      ...block,
+      n,
+      // it's round the same middle but for rounding
+      r: radius + center.distanceTo(new THREE.Vector3(block.x, block.y, block.z)),
+      form,
+      as: as.get(alike)!,
       times,
       from,
-      as: this.drawnAs(own, { ...pictures, whole }),
-      slots: VIEWS.map(() => undefined),
-      much: VIEWS.map(() => 0),
-      hidden: { view: false, mirror: false },
-      ...(square && { square, whole }),
+      scale: own.matrixWorld.getMaxScaleOnAxis(),
+      lit: !!(mat as unknown as THREE.MeshBasicMaterial).isMeshBasicMaterial,
+      fades: (mat as unknown as { fog?: boolean }).fog !== false,
+      near: [own, ...above].find((o) => o.userData.near)?.userData.near as Near | undefined,
+      ends: many.isInstancedMesh ? undefined : ends,
+      levels,
+      each: each ?? (many.isInstancedMesh ? itemSize(many) : undefined),
+      square,
+      whole,
     };
-    if (mat.map) this.hang(mat.map, ball);
+    if (mat.map) this.hang(mat.map, thing);
+    stand(own, some, rows, from);
+    const cell = this.cellFor(thing, cells, { lies: !!mat.userData.lies, alone: whole || (!many.isInstancedMesh && form.faces.n > HEAVY * 3) });
+    cell.add(thing);
     square?.cells.add(cell);
-    stand(own, some, this.rows, from);
-    cell.things.push(thing);
-    cell.box.union(box);
   }
 
   /** Does something in it, or it in something, come and go, or not show in the water? */
   private apart({ own, above }: Found, unmirrored: (THREE.Object3D | undefined)[]) {
-    return [own, ...above].some((o) => !o.visible || o.userData.nearOnly || unmirrored.includes(o));
+    return [own, ...above].some((o) => o.userData.near || unmirrored.includes(o));
   }
 
   /** Put what can be drawn as one from far off in squares, and make what's drawn then. */
@@ -406,12 +470,10 @@ export class Scenery {
       const box = those.reduce((b, item) => b.union(boxFor(item)), new THREE.Box3());
       const far = ready(those.length, () => farShape(those.flatMap(({ own, some }) => piecesOf(own, some)), box.getCenter(new THREE.Vector3()), corners));
       if (!far) continue;
-      const own = farMesh(far);
-      const square: Square = { box, cells: new Set(), far: false, both: 0 };
+      const square: Square = { box: blockOf(box), cells: new Set(), far: false, both: 0 };
       this.squares.push(square);
-      this.kept.add(own);
       for (const item of those) item.square = square;
-      made.push({ own, above: [], square, whole: true });
+      made.push({ own: farMesh(far), above: [], square, whole: true });
     }
     return made;
   }
@@ -420,11 +482,11 @@ export class Scenery {
   /** Which squares are drawn as one, seen from there? `jumped`: from one frame to the next. */
   private changeSquares(from: THREE.Vector3, jumped: boolean) {
     for (const s of this.squares) {
-      const away = s.box.distanceToPoint(from);
+      const away = awayFrom(s.box, from);
       const far = away > (s.far ? NEAR_AGAIN_M : FAR_M);
       if (far !== s.far) [s.far, s.both] = [far, jumped ? this.frame : this.frame + BOTH];
       else if (s.both !== this.frame) continue;
-      for (const c of s.cells) c.at = undefined;
+      for (const c of s.cells) c.again();
     }
   }
 
@@ -448,12 +510,15 @@ export class Scenery {
     own.parent!.add(o);
   }
 
-  /** The cell for something there, or for that alone. */
-  private cellFor({ center: { x, z }, radius }: THREE.Sphere, lies: boolean, alone?: THREE.Mesh) {
-    const size = CELL_M * 2 ** Math.max(0, Math.ceil(Math.log2((2 * radius) / CELL_M)));
-    const key = alone ? alone.uuid : `${size} ${Math.floor(x / size)} ${Math.floor(z / size)} ${lies}`;
-    const cell = this.cells.get(key) ?? new Cell(lies);
-    this.cells.set(key, cell);
+  /** The cell for a thing, or for that alone. */
+  private cellFor({ n, x, z, r }: Thing, cells: Taking['cells'], { lies, alone }: { lies: boolean; alone: boolean }) {
+    const size = CELL_M * 2 ** Math.max(0, Math.ceil(Math.log2((2 * r) / CELL_M)));
+    const key = alone ? `${n}` : `${size} ${Math.floor(x / size)} ${Math.floor(z / size)} ${lies}`;
+    let cell = cells.get(key);
+    if (!cell) {
+      cells.set(key, (cell = new Cell(this.cells.length, lies)));
+      this.cells.push(cell);
+    }
     return cell;
   }
 
@@ -467,96 +532,95 @@ export class Scenery {
     const { mid = 0, wide = 0 } = sizes;
     if (Math.abs(mid - this.shades.mid) > mid * 0.2 || Math.abs(wide - this.shades.wide) > wide * 0.2) {
       this.shades = { mid, wide };
-      for (const cell of this.cells.values()) cell.at = undefined;
+      for (const cell of this.cells) cell.again();
     }
     this.coming = jumped ? Infinity : BRING;
     // a shape that took more than there was for a frame has the next ones wait
     this.ahead = Math.min(AHEAD, this.ahead + AHEAD);
     let left = jumped ? Infinity : AT_ONCE;
-    for (const cell of this.cells.values()) {
-      const away = cell.box.distanceToPoint(from);
-      // the further off, the less it matters how far exactly
-      if (cell.at && cell.at.distanceTo(from) < 1 + away * 0.05) continue;
+    for (const cell of this.cells) {
+      if (!cell.due(from)) continue;
       if (left <= 0) break;
       left -= cell.things.length;
       this.fit(cell, from, sizes);
-      (cell.at ??= new THREE.Vector3()).copy(from);
+      cell.looked(from);
     }
   }
 
   /** Look at how much of everything in a cell is to be drawn. */
   private fit(cell: Cell, from: THREE.Vector3, sizes: Sizes) {
-    const { stale } = cell;
+    const { looks } = this;
+    // a bit for each picture
+    let changed = 0;
     for (const t of cell.things) {
-      const shows = t.own.visible && t.above.every((o) => o.visible);
-      const away = Math.max(0, t.ball.center.distanceTo(from) - t.ball.radius);
+      const shows = !t.near || isNear(t.near, from);
+      const away = Math.max(0, awayOf(t, from));
       for (const v of LOOKED_AT) {
         if (!t.as[v]) continue;
-        const now = t.much[v];
+        const now = looks[v].much[t.n];
         // enough, and not far too much
         if (shows ? now >= this.need(t, v, away, away, sizes) && now <= this.need(t, v, away / FARTHER, away, sizes) : !now) continue;
         const next = shows ? this.need(t, v, away * NEARER, away, sizes) : 0;
         if (next === now) continue;
-        t.much[v] = next;
-        stale[v] = true;
-        if (v === View.Color && t.as[View.Sharp]) {
-          t.much[View.Sharp] = next;
-          stale[View.Sharp] = true;
+        looks[v].much[t.n] = next;
+        changed |= 1 << v;
+        if (v === Look.Color && t.as[Look.Sharp]) {
+          looks[Look.Sharp].much[t.n] = next;
+          changed |= 1 << Look.Sharp;
         }
       }
     }
-    for (const v of VIEWS) if (stale[v]) {
-        cell.some[v] = cell.things.some((t) => t.much[v]);
-        if (cell.some[v]) this.busy[v].add(cell);
-        else this.busy[v].delete(cell);
-      }
+    if (!changed) return;
+    for (const v of LOOKS) {
+      if (!(changed & (1 << v))) continue;
+      const { much, cells } = looks[v];
+      if (cell.things.some((t) => much[t.n])) cells.set(cell, undefined);
+      else cells.delete(cell);
+    }
   }
 
   /** How much of a thing `away` meters off there has to be in a picture, if it were `m` meters off. */
-  private need(t: Thing, v: View, m: number, away: number, { view, mirror, hazeM = Infinity }: Sizes): number {
+  private need(t: Thing, v: Look, m: number, away: number, { view, mirror, hazeM = Infinity }: Sizes): number {
     const { square } = t;
     // is it drawn like this, or as part of its square?
-    const turn = !square || square.far === !!t.whole || this.frame < square.both;
+    const turn = !square || square.far === t.whole || this.frame < square.both;
     const least = t.lit ? view.lit : view.least;
     switch (v) {
-      case View.Color:
+      case Look.Color:
         return turn ? upTo(t, m, least, hazeM) : 0;
-      case View.Mirrored:
+      case Look.Mirrored:
         return turn && mirror ? upTo(t, m, t.lit ? mirror.lit : mirror.least, hazeM) : 0;
       // up close, whatever is as big as it would have to be a few meters away
-      case View.First:
+      case Look.First:
         return away < FIRST_M ? upTo(t, Math.max(m, 10), view.least * BIG, hazeM) : 0;
-      case View.Blocks:
+      case Look.Blocks:
         return t.levels ? levelFor(t.levels, m, view.least * COARSER) : away < BLOCKS_M ? upTo(t, Math.max(m, 10), view.least * BIG, hazeM) : 0;
       default: {
         // the sun is as far from everything, and what's too small for you to see needs no shadow either
-        const shade = v === View.Mid ? this.shades.mid : this.shades.wide;
+        const shade = v === Look.Mid ? this.shades.mid : this.shades.wide;
         return shade ? Math.min(upTo(t, m, least, hazeM), upTo(t, 1, shade, hazeM)) : 0;
       }
     }
   }
 
   /** What there is to draw of a cell in a picture: the graphics card has its shapes. */
-  private drawsOf(cell: Cell, v: View) {
-    const draws = cell.draws[v];
-    if (!cell.stale[v]) return draws;
-    cell.stale[v] = false;
-    draws.length = 0;
-    for (const t of cell.things) {
-      const much = t.much[v];
-      if (!much || (v === View.Sharp && !t.own.castShadow)) continue;
-      const shape = this.heap!.shape(t.own.geometry);
-      const level = t.levels?.[much - 1];
-      draws.push({ of: t, slot: (t.slots[v] ??= this.slots.of(t.as[v]!, shape)), count: level?.count ?? much, times: t.times, first: shape.first + (level?.start ?? 0), base: shape.base, from: t.from });
-    }
+  private drawsOf(cell: Cell, v: Look) {
+    const { much, cells } = this.looks[v];
+    let draws = cells.get(cell);
+    if (!draws) cells.set(cell, (draws = cell.things.flatMap((t) => (much[t.n] ? this.drawOf(t, v, much[t.n]) : []))));
     return draws;
+  }
+  private drawOf(t: Thing, v: Look, much: number): Drawn {
+    const shape = this.heap!.shape(t.form);
+    const level = t.levels?.[much - 1];
+    return { of: t, slot: this.slots.of(t.as[v]!, shape), count: level?.count ?? much, times: t.times, first: shape.first + (level?.start ?? 0), base: shape.base, from: t.from };
   }
 
   /** Give the graphics card all the shapes of a cell there's something to draw of. How many bytes was that? */
   private bring(cell: Cell) {
     const heap = this.heap!;
     const before = heap.given;
-    for (const { own, much } of cell.things) if (much.some((n) => n)) heap.shape(own.geometry);
+    for (const t of cell.things) if (this.looks.some(({ much }) => much[t.n])) heap.shape(t.form);
     cell.there = true;
     return heap.given - before;
   }
@@ -578,7 +642,7 @@ export class Scenery {
   expect(own: THREE.Mesh) {
     this.introduce(this.drawnAs(own, { first: true, mirrored: true }));
   }
-  private introduce(as: Thing['as']) {
+  private introduce(as: As) {
     for (const who of WHO) for (const v of SHOWS[who]) {
       const b = as[v];
       if (!b || this.known[who].has(b.kind)) continue;
@@ -601,10 +665,13 @@ export class Scenery {
    * is all that share a shader: there are some fifty, for thousands of things. `moving` is what else there is, but this.
    */
   startRehearsing(from: THREE.Vector3, moving: (THREE.Object3D | undefined)[] = [], unmirrored: (THREE.Object3D | undefined)[] = []) {
-    const things = [...this.cells.values()].flatMap((c) => c.things).map((t) => ({ t, away: t.ball.center.distanceTo(from) - t.ball.radius })).sort((a, b) => a.away - b.away);
-    for (const { t } of things) this.introduce(t.as);
+    // how near there's something that's drawn as that
+    const nearest = new Map<As, number>();
+    for (const { things } of this.cells) for (const t of things) nearest.set(t.as, Math.min(nearest.get(t.as) ?? Infinity, awayOf(t, from)));
+    const those = [...nearest].sort(([, a], [, b]) => a - b).map(([as]) => as);
+    for (const as of those) this.introduce(as);
     for (const who of WHO) {
-      const all = new Set(things.flatMap(({ t: { as } }) => SHOWS[who].flatMap((v) => as[v] ?? [])));
+      const all = new Set(those.flatMap((as) => SHOWS[who].flatMap((v) => as[v] ?? [])));
       for (const b of this.kinds[who]) all.delete(b);
       this.rest[who] = [...all].reverse().filter((b) => {
         const { map } = b.mesh.material as THREE.MeshLambertMaterial;
@@ -613,7 +680,7 @@ export class Scenery {
         return false;
       });
     }
-    const mirrors = things.some(({ t: { as } }) => as[View.Mirrored]);
+    const mirrors = those.some((as) => as[Look.Mirrored]);
     const strange = new Map<string, Scenery['strange'][number]>();
     for (const top of moving)
       top?.traverse((o) => {
@@ -653,16 +720,16 @@ export class Scenery {
     }
   }
 
-  /** what has a picture on it, and where that is */
-  private pictures = new Map<THREE.Texture, THREE.Sphere[]>();
+  /** what each picture is on */
+  private pictures = new Map<THREE.Texture, Thing[]>();
   /** those the graphics card has yet to be given, */
   private blank = new Set<THREE.Texture>();
   /** and what they're on: three.js is shown that after, or it would have them painted there and then */
   private waiting = new Map<THREE.Texture, { who: (typeof WHO)[number]; b: Batch }[]>();
-  private hang(map: THREE.Texture, ball: THREE.Sphere) {
+  private hang(map: THREE.Texture, on: Thing) {
     const had = this.pictures.get(map);
-    if (had) return void had.push(ball);
-    this.pictures.set(map, [ball]);
+    if (had) return void had.push(on);
+    this.pictures.set(map, [on]);
     this.blank.add(map);
     if (map.userData.comesAndGoes) map.addEventListener('dispose', () => this.blank.add(map));
   }
@@ -686,8 +753,8 @@ export class Scenery {
     let least = Infinity;
     for (const map of this.blank) {
       const most = map.userData.comesAndGoes ? reach : ever;
-      for (const { center, radius } of this.pictures.get(map)!) {
-        const away = center.distanceTo(this.from) - radius;
+      for (const t of this.pictures.get(map)!) {
+        const away = awayOf(t, this.from);
         if (away < most && away < least) [next, least] = [map, away];
       }
     }
@@ -707,73 +774,72 @@ export class Scenery {
   /** Does the graphics card have what's in a cell that's in view, or can it be given that now? */
   private admit(cell: Cell) {
     if (cell.there) return true;
-    if (!this.heap || (this.coming <= 0 && cell.box.distanceToPoint(this.from) > NEAR_M)) return false;
+    if (!this.heap || (this.coming <= 0 && awayFrom(cell, this.from) > NEAR_M)) return false;
     this.coming -= this.bring(cell);
     return true;
   }
 
   /** What was last seen to be in the way, if anything is known, and which look that was. */
   glance?: { glance: Glance; version: number };
-  /** Is all of this cell hidden? Then what's in it may as well be handed over for when it no longer is. If not, which of it is? */
-  private judge(cell: Cell, as: 'view' | 'mirror') {
+  /** How much of this cell is hidden? If it's all of it, what's in it may as well be handed over for when it no longer is. */
+  private judge(cell: Cell, as: 'view' | 'mirror'): Hides {
     const { glance } = this;
-    const hidden = cell.hidden[as];
-    if (!glance) return (hidden.some = false);
-    if (hidden.judged !== glance.version) {
-      hidden.judged = glance.version;
-      const hides = (box: THREE.Box3) => glance.glance.hides(box, as === 'mirror');
-      hidden.all = hidden.some = hides(cell.box);
-      if (!hidden.all) {
-        hidden.all = true;
-        for (const t of cell.things) {
-          if (!t.much[SHOWN[as]]) continue;
-          if ((t.hidden[as] = hides(t.box))) hidden.some = true;
-          else hidden.all = false;
-        }
-      }
+    if (!glance) return Hides.None;
+    const { n } = cell;
+    const { things, cells, by } = this.behind[as];
+    if (by[n] !== glance.version) {
+      by[n] = glance.version;
+      const hides = (b: Block) => glance.glance.hides(b, as === 'mirror');
+      cells[n] = hides(cell) ? Hides.All : this.judgeEach(cell, this.looks[SHOWN[as]].much, things, hides);
     }
-    if (hidden.all && !cell.there && this.ahead > 0 && this.heap) this.ahead -= this.bring(cell);
-    return hidden.all;
+    if (cells[n] === Hides.All && !cell.there && this.ahead > 0 && this.heap) this.ahead -= this.bring(cell);
+    return cells[n];
+  }
+  private judgeEach({ things }: Cell, much: Uint32Array, hidden: Uint8Array, hides: (b: Block) => boolean) {
+    let [some, all] = [false, true];
+    for (const t of things) {
+      if (!much[t.n]) continue;
+      if ((hidden[t.n] = +hides(t))) some = true;
+      else all = false;
+    }
+    return all ? Hides.All : some ? Hides.Some : Hides.None;
   }
 
   /** The nearest cell that hasn't been in view yet: round the next corner, most likely. */
   private nearestNew() {
     let best: Cell | undefined;
     let least = AHEAD_M;
-    for (const cell of this.busy[View.Color]) {
+    for (const cell of this.looks[Look.Color].cells.keys()) {
       if (cell.there) continue;
-      const away = cell.box.distanceToPoint(this.from);
+      const away = awayFrom(cell, this.from);
       if (away < least) [best, least] = [cell, away];
     }
     return best;
   }
 
-  /** What a camera has in view from now on. */
-  private lookFrom(camera: THREE.Camera) {
-    this.view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
-    this.frustum.setFromProjectionMatrix(this.view, camera.coordinateSystem);
-  }
-  /** Add what's in view of all that. `as`: leave out what's hidden from there as well. */
-  private pick(all: Drawn[], to: Draw[], whole: boolean, as?: 'view' | 'mirror') {
-    for (const d of all) if ((whole || this.frustum.intersectsBox(d.of.box)) && !(as && d.of.hidden[as])) to.push(d);
+  /** Add what's in view of all that, but for what's `hidden`. */
+  private pick(all: Drawn[], to: Draw[], whole: boolean, hidden?: Uint8Array) {
+    for (const d of all) if ((whole || this.view.sees(d.of)) && !hidden?.[d.of.n]) to.push(d);
   }
 
   /** Before anything is drawn from a camera: put together what it sees. */
   seenBy(camera: THREE.Camera, as: Seer) {
     for (const g of this.guests) g.mesh.visible = this.together ? g.as.includes(as) : g.as.at(-1) === as;
-    this.lookFrom(camera);
+    this.view.look(camera);
     const which = SHOWN[as];
-    const looks = as === 'view' || as === 'mirror' ? as : undefined;
+    const behind = as === 'view' || as === 'mirror' ? as : undefined;
     const runs = this.group.for(camera);
     const [before, seen, after] = runs.parts;
     before.length = seen.length = after.length = 0;
     // most have nothing in them that's big enough to be seen from here
-    for (const cell of this.busy[which]) {
-      const inView = sees(this.frustum, cell.box);
-      if (!inView || (looks && this.judge(cell, looks)) || !this.admit(cell)) continue;
+    for (const cell of this.looks[which].cells.keys()) {
+      const inView = this.view.sees(cell);
+      if (!inView) continue;
+      const hides = behind ? this.judge(cell, behind) : Hides.None;
+      if (hides === Hides.All || !this.admit(cell)) continue;
       const whole = inView > 1;
-      const hidden = looks && cell.hidden[looks].some ? looks : undefined;
-      if (as === 'view' && cell.some[View.First]) this.pick(this.drawsOf(cell, View.First), before, whole, hidden);
+      const hidden = behind && hides ? this.behind[behind].things : undefined;
+      if (as === 'view' && this.looks[Look.First].cells.has(cell)) this.pick(this.drawsOf(cell, Look.First), before, whole, hidden);
       this.pick(this.drawsOf(cell, which), cell.lies ? after : seen, whole, hidden);
     }
     // unless there was a lot to hand over already
@@ -791,67 +857,40 @@ export class Scenery {
 
   /** What may stand in the way of others in the view of `camera`, for a picture from `by` (hidden.ts). */
   standing(camera: THREE.Camera, by: THREE.Camera) {
-    this.lookFrom(camera);
+    this.view.look(camera);
     const runs = this.blocks.for(by);
     const [, all] = runs.parts;
     all.length = 0;
-    for (const cell of this.busy[View.Blocks]) {
-      const inView = sees(this.frustum, cell.box);
-      if (inView && this.admit(cell)) this.pick(this.drawsOf(cell, View.Blocks), all, inView > 1);
+    for (const cell of this.looks[Look.Blocks].cells.keys()) {
+      const inView = this.view.sees(cell);
+      if (inView && this.admit(cell)) this.pick(this.drawsOf(cell, Look.Blocks), all, inView > 1);
     }
     runs.lay();
   }
 
-  /** Have three.js draw it all anew: something's changed about how it's drawn. */
+  /** Have three.js draw it all anew: something's changed about how it's drawn, and maybe about how near you have to be for some of it. */
   again() {
     for (const who of WHO) this.known[who].clear();
     this.group.again();
     this.blocks.again();
+    for (const cell of this.cells) cell.again();
   }
 
-  /** Whether each thing casts a shadow may have changed. */
-  recast() {
-    for (const cell of this.cells.values()) cell.stale[View.Sharp] = true;
-    this.again();
+  /** What it's all made of, which is the world's to throw away. */
+  get materials() {
+    return this.batches.materials;
   }
 
-  /** For checking: what has moved after all, and so stands still where it shouldn't. */
-  astray() {
-    const out: THREE.Mesh[] = [];
-    for (const { things } of this.cells.values())
-      for (const { own, above, all, times, from } of things) {
-        const at = new THREE.Matrix4();
-        for (const o of [...above, own]) {
-          o.updateMatrix();
-          at.multiply(o.matrix);
-        }
-        const many = own as THREE.InstancedMesh;
-        if (many.isInstancedMesh && many.count !== all) out.push(own);
-        // of those that were split up, it isn't known which this is
-        if (many.isInstancedMesh && times !== all) continue;
-        if (many.isInstancedMesh) at.multiply(new THREE.Matrix4().fromArray(many.instanceMatrix.array));
-        const was = this.rows.subarray(from * ROWS * 4);
-        if (Array.from({ length: 12 }, (_, k) => at.elements[(k % 4) * 4 + (k >> 2)]).some((x, k) => Math.abs(x - was[k]) > 0.002)) out.push(own);
-      }
-    return out;
-  }
-
-  /** the materials and shapes in `kept` are the world's to throw away */
   dispose() {
     this.batches.dispose();
     this.heap?.dispose();
   }
 }
 
-/** Is a box in view: 0 not at all, 1 perhaps, 2 all of it. */
-function sees({ planes }: THREE.Frustum, { min, max }: THREE.Box3) {
-  let all = 2;
-  for (const { normal: { x, y, z }, constant } of planes) {
-    // how far the nearest and the farthest of its corners are on the inside
-    if ((x > 0 ? max.x : min.x) * x + (y > 0 ? max.y : min.y) * y + (z > 0 ? max.z : min.z) * z + constant < 0) return 0;
-    if ((x > 0 ? min.x : max.x) * x + (y > 0 ? min.y : max.y) * y + (z > 0 ? min.z : max.z) * z + constant < 0) all = 1;
-  }
-  return all;
+/** How far the nearest of a thing may be from there (m): less than 0 if that's in the ball round it. */
+function awayOf({ x, y, z, r }: Thing, from: THREE.Vector3) {
+  const [dx, dy, dz] = [from.x - x, from.y - y, from.z - z];
+  return Math.sqrt(dx * dx + dy * dy + dz * dz) - r;
 }
 
 /** How much of a thing to draw from `m` meters off, with nothing left out that's bigger than `least` for each meter: see `much`. */
@@ -859,6 +898,7 @@ function upTo(t: Thing, m: number, least: number, hazeM: number) {
   const hazy = t.fades && m > hazeM ? HAZY : 1;
   if (t.levels) return levelFor(t.levels, m, least * hazy);
   const small = m * least * hazy;
-  if (t.each !== undefined) return t.each < small ? 0 : t.count;
-  return t.ends ? (endFor(t.ends, small / t.scale) ?? t.count) : t.count;
+  const all = t.form.faces.n;
+  if (t.each !== undefined) return t.each < small ? 0 : all;
+  return t.ends ? (endFor(t.ends, small / t.scale) ?? all) : all;
 }

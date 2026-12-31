@@ -1,6 +1,23 @@
 /** What a camera sees, or the shadow of: all the rest needn't be drawn. */
 import * as THREE from 'three/webgpu';
 
+type At = Pick<THREE.Vector3, 'x' | 'y' | 'z'>;
+
+/** a box, by its middle, and how far it goes from there each way (m) */
+export interface Block extends At {
+  hx: number;
+  hy: number;
+  hz: number;
+}
+
+/** How far a spot is from a box (m), 0 inside it. */
+export function awayFrom({ x, y, z, hx, hy, hz }: Block, at: At) {
+  const dx = Math.max(0, Math.abs(at.x - x) - hx);
+  const dy = Math.max(0, Math.abs(at.y - y) - hy);
+  const dz = Math.max(0, Math.abs(at.z - z) - hz);
+  return Math.sqrt(dx * dx + dy * dy + dz * dz);
+}
+
 /** a shadow is followed no further than this (m): the ones further off than world.ts SHADOW_FAR_M aren't drawn */
 const SHADOW_MOST_M = 320;
 const SHADOW_STEP_M = 8;
@@ -27,16 +44,32 @@ export function shadowReach(x: number, y: number, z: number, r: number, sun: THR
 export class View {
   private frustum = new THREE.Frustum();
   private m = new THREE.Matrix4();
-  /** its six sides, four numbers each: written out, as it's asked of every wood there is, for every frame */
+  /** its six sides, four numbers each: written out, as it's asked of thousands of things for every frame */
   private sides = new Float64Array(24);
   private level: number | null = null;
 
-  /** `level` is the height of water that shows reflections, if any */
-  look(camera: THREE.PerspectiveCamera, level: number | null) {
-    camera.updateMatrixWorld();
-    this.frustum.setFromProjectionMatrix(this.m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-    this.frustum.planes.forEach(({ normal: { x, y, z }, constant }, i) => this.sides.set([x, y, z, constant], i * 4));
+  /** Look from where a camera is now. `level` is the height of water that shows reflections, if any. */
+  look(camera: THREE.Camera, level: number | null = null) {
+    this.frustum.setFromProjectionMatrix(this.m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem);
+    this.frustum.planes.forEach(({ normal, constant }, i) => {
+      normal.toArray(this.sides, i * 4);
+      this.sides[i * 4 + 3] = constant;
+    });
     this.level = level;
+  }
+
+  /** Is a box there in the picture: 0 not at all, 1 perhaps, 2 all of it? */
+  sees({ x, y, z, hx, hy, hz }: Block) {
+    const { sides: s } = this;
+    let all = 2;
+    for (let i = 0; i < 24; i += 4) {
+      const off = s[i] * x + s[i + 1] * y + s[i + 2] * z + s[i + 3];
+      // how much nearer its nearest corner is to that side than its middle
+      const reach = Math.abs(s[i]) * hx + Math.abs(s[i + 1]) * hy + Math.abs(s[i + 2]) * hz;
+      if (off < -reach) return 0;
+      if (off < reach) all = 1;
+    }
+    return all;
   }
 
   /** Is any of a ball there in the picture, or in the water? */

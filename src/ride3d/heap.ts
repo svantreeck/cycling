@@ -3,8 +3,9 @@
  * shaders look things up in (pulled.ts). What's in there stays there.
  */
 import * as THREE from 'three/webgpu';
-import { layoutOf, LISTS, ROWS, WORD, type Layout } from './pulled';
-import { unread } from './unread';
+import { In, readCorners, trianglesFrom } from './packed';
+import { kindOf, layoutOf, LISTS, ROWS, WORD, type Layout } from './pulled';
+import { unread, unreadFaces } from './unread';
 
 /** the lists of corners and of triangles are this long (bytes), but for a shape that's longer yet. A shader may be shown 128 MB at the most */
 const CORNERS = 1 << 24;
@@ -30,6 +31,52 @@ export interface Shape extends Triangles {
   base: number;
 }
 
+/** Which corners the triangles of a shape have: `n` numbers, of 16 bits unless they're `wide`. They're let go of once they're in a list: packed, as the book has them, or as they are, and with neither each corner is there once. */
+interface Faces {
+  readonly n: number;
+  readonly wide: boolean;
+  packed?: Uint8Array;
+  numbers?: Uint16Array | Uint32Array;
+  at?: Triangles;
+}
+/** A shape as it's kept until it's in the lists, and after: three.js would have a dozen things for each. */
+export interface Form {
+  readonly layout: Layout;
+  /** how many corners it has */
+  readonly n: number;
+  readonly faces: Faces;
+  /** what there is to say about them, until it's there: packed, or the shape itself */
+  packed?: Uint8Array;
+  own?: THREE.BufferGeometry;
+  /** where it is, once it's there */
+  at?: Shape;
+}
+
+/** Shapes as that: many things may have the same one, and many shapes the same triangles, as the squares of the land do. */
+export class Forms {
+  private all = new Map<THREE.BufferGeometry, Form>();
+  private shared = new Map<THREE.BufferAttribute, Faces>();
+
+  of(g: THREE.BufferGeometry) {
+    let form = this.all.get(g);
+    if (!form) {
+      const n = g.getAttribute('position').count;
+      const packed = unread(g);
+      this.all.set(g, (form = { layout: packed?.layout ?? layoutOf(g), n, faces: this.facesOf(g.index, n), packed: packed?.packed, own: packed ? undefined : g, at: undefined }));
+    }
+    return form;
+  }
+  private facesOf(index: THREE.BufferAttribute | null, n: number): Faces {
+    if (!index) return { n, wide: true };
+    let faces = this.shared.get(index);
+    if (!faces) {
+      const packed = unreadFaces(index);
+      this.shared.set(index, (faces = { n: index.count, wide: kindOf(index) === Uint32Array, packed, numbers: packed ? undefined : (index.array as Uint16Array | Uint32Array), at: undefined }));
+    }
+    return faces;
+  }
+}
+
 /** What it needs of a graphics card. `write` has to come before all that's drawn from then on, and may as well come before what already waits to be drawn. */
 export interface Card {
   device: Pick<GPUDevice, 'createBuffer' | 'createBindGroup'>;
@@ -48,9 +95,6 @@ export class Heap {
   private corners: List[] = [];
   private triangles: List[] = [];
   private places?: GPUBuffer;
-  private shapes = new WeakMap<THREE.BufferGeometry, Shape>();
-  /** shapes may have their triangles in common, as the squares of the land do */
-  private shared = new WeakMap<THREE.BufferAttribute, Triangles>();
   private groups = new Map<string, GPUBindGroup>();
   /** the layouts three.js has made for them have no names of their own */
   private names = new Map<GPUBindGroupLayout, number>();
@@ -72,41 +116,33 @@ export class Heap {
     return l;
   }
 
-  /** Is it there already? */
-  has(g: THREE.BufferGeometry) {
-    return this.shapes.has(g);
+  /** Where a shape is: it's put there if it isn't yet. */
+  shape(form: Form): Shape {
+    return (form.at ??= this.put(form));
   }
 
-  /** Where a shape is, once it's been put there: `g` may forget its numbers after that. */
-  shape(g: THREE.BufferGeometry): Shape {
-    const had = this.shapes.get(g);
-    if (had) return had;
-    const kept = unread(g);
-    const layout = kept?.layout ?? layoutOf(g);
+  private put(form: Form): Shape {
+    const { layout, n, faces, packed, own } = form;
     const { words } = layout;
-    const n = g.getAttribute('position').count;
     const each = words * WORD;
     // corners are counted from the start of the list, as if all in it were of this kind
     const corners = this.list(this.corners, 'corners', CORNERS, (n + 1) * each, GPUBufferUsage.STORAGE);
     const base = Math.ceil(corners.used / each);
     if (this.words.length < n * words) this.words = new Uint32Array(2 ** Math.ceil(Math.log2(n * words)));
-    if (kept) kept.unpack(this.words);
-    else weave(g, layout, this.words, n);
+    if (packed) readCorners(new In(packed), layout, n, this.words);
+    else weave(own!, layout, this.words, n);
     if (n) this.card.write(corners.buffer, base * each, this.words, 0, n * words);
     corners.used = (base + n) * each;
     this.given += n * each;
-
-    const { index } = g;
-    const known = index && this.shared.get(index);
-    const triangles = known ?? this.trianglesOf(index ? (index.array as Uint16Array | Uint32Array) : Uint32Array.from({ length: n }, (_, i) => i));
-    if (index && !known) this.shared.set(index, triangles);
-    const shape = { corners, base, ...triangles };
-    this.shapes.set(g, shape);
-    for (const a of [...Object.values(g.attributes), g.index] as (THREE.BufferAttribute | null)[]) (a as unknown as { onUploadCallback?(): void } | null)?.onUploadCallback?.();
-    return shape;
+    faces.at ??= this.trianglesOf(faces);
+    form.packed = form.own = faces.packed = faces.numbers = undefined;
+    // who else may need its numbers says so (slim.ts)
+    if (own) for (const a of [...Object.values(own.attributes), own.index] as (THREE.BufferAttribute | null)[]) (a as unknown as { onUploadCallback?(): void } | null)?.onUploadCallback?.();
+    return { corners, base, ...faces.at };
   }
 
-  private trianglesOf(of: Uint16Array | Uint32Array): Triangles {
+  private trianglesOf({ n, wide, packed, numbers }: Faces): Triangles {
+    const of = packed ? trianglesFrom(packed, n, wide) : (numbers ?? Uint32Array.from({ length: n }, (_, i) => i));
     const triangles = this.list(this.triangles, 'triangles', TRIANGLES, even(of.byteLength, 4), GPUBufferUsage.INDEX);
     const at = triangles.used;
     // whole words only
@@ -116,7 +152,7 @@ export class Heap {
     if (all.length) this.card.write(triangles.buffer, at, all, 0, all.length);
     triangles.used = at + all.byteLength;
     this.given += all.byteLength;
-    return { triangles, first: at / of.BYTES_PER_ELEMENT, wide: of.BYTES_PER_ELEMENT === 4 };
+    return { triangles, first: at / of.BYTES_PER_ELEMENT, wide };
   }
 
   /** Say where everything stands: four times four numbers each (pulled.ts). */

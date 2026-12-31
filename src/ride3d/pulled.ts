@@ -6,7 +6,6 @@
  */
 import * as THREE from 'three/webgpu';
 import { cameraPosition, cameraViewMatrix, cross, dot, instanceIndex, mat3, mat4, modelNormalMatrix, modelWorldMatrix, positionLocal, sharedUniformGroup, sign, storage, uint, uintBitsToFloat, unpackSnorm4x8, unpackUnorm4x8, varying, vec2, vec3, vec4, vertexIndex, type Val } from './tsl';
-import { kindOf } from './unread';
 
 type Builder = THREE.NodeBuilder & { shaderStage: string; object: THREE.Object3D; context: Record<string, unknown>; increaseUsage(n: unknown): number };
 
@@ -25,6 +24,10 @@ export interface Layout {
   readonly said: readonly Said[];
 }
 export const WORD = 4;
+
+export type Kind = new (n: number) => THREE.TypedArray;
+/** What kind of numbers something is said in. What's still packed says so itself (unread.ts): to ask that of its numbers would have them read. */
+export const kindOf = (a: THREE.BufferAttribute | THREE.InterleavedBufferAttribute | THREE.GLBufferAttribute) => (a as { kind?: Kind }).kind ?? ((a as THREE.BufferAttribute).array.constructor as Kind);
 
 const layouts = new Map<string, Layout>();
 /** Where it is comes first, so that whoever only wants that needn't know the rest. */

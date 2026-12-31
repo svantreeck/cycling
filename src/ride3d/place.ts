@@ -358,7 +358,6 @@ export class Place {
     this.railway?.update(dt, d, v);
     this.riverScene?.update(time, x, z);
     this.roadside.update(time, x, z);
-    this.farmland.update(x, z);
     this.lakeScene?.update(time, x, z);
     this.emberScene?.update(time, x, z);
     this.jadeScene?.update(time, x, z);

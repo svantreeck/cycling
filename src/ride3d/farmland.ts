@@ -182,7 +182,6 @@ export class Farmland {
   /** lit from above, like the grass (meadow.ts) */
   private stalks = growing(eitherSide(new THREE.MeshLambertMaterial({ vertexColors: true })));
   private round = growing(new THREE.MeshLambertMaterial({ vertexColors: true }));
-  private rows: { mesh: THREE.Object3D; x: number; z: number }[] = [];
   private plants: { mesh: THREE.InstancedMesh; all: number }[] = [];
 
   constructor(private o: FarmlandOpts) {}
@@ -192,11 +191,6 @@ export class Farmland {
       this.field(f);
       yield;
     }
-  }
-
-  /** `x`, `z` is where the rider is */
-  update(x: number, z: number) {
-    for (const r of this.rows) r.mesh.visible = Math.hypot(r.x - x, r.z - z) < SEEN_M;
   }
 
   /** `x`, `z` is where you see it from. The fewer of a field's plants have come up, the fewer are drawn. */
@@ -230,8 +224,7 @@ export class Farmland {
         m.receiveShadow = !low;
       });
       const p = line.point((f.from + f.to) / 2, (f.side * (f.near + f.far)) / 2, 0);
-      this.group.add(nearOnly(mesh));
-      this.rows.push({ mesh, x: p.x, z: p.z });
+      this.group.add(nearOnly(mesh, { x: p.x, z: p.z, within: SEEN_M }));
     }
     if (low) return;
     const some = Math.ceil(plants.length / Math.max(1, Math.round((f.to - f.from) / PATCH_M)));

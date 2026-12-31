@@ -10,7 +10,7 @@
  * And graphics-test.html?ride compares that with drawing as a ride does, or ?ride=full and ?ride=77 with doing so at that size (rideTest.ts).
  */
 import '../fastArrays';
-import type { Box3, Mesh, Vector3 } from 'three/webgpu';
+import type { Vector3 } from 'three/webgpu';
 import { defaultCosmetics, lookOf } from '../game/look';
 import { routeOf, type StartId } from '../game/world/trip';
 import { compilerOff } from '../compiler';
@@ -18,10 +18,11 @@ import { autoLevel } from '../settings';
 import { shadersNow } from './ahead';
 import type { Draw } from './batches';
 import type { Seer } from './crowd';
-import { FAR_M } from './far';
+import { FAR_M, type Near } from './far';
 import type { Forest } from './forest';
 import { rideTest, type Row } from './rideTest';
 import { bookFor } from './shelf';
+import { awayFrom, type Block } from './view';
 import { World } from './world';
 
 const RIDE = new URLSearchParams(location.search).has('ride');
@@ -60,14 +61,9 @@ interface Found {
 }
 
 type Drawn = { draw(...a: never[]): unknown };
-interface Thing {
-  own: Mesh;
+interface Thing extends Block {
   levels?: unknown;
-  box: Box3;
-}
-interface Cell {
-  at?: unknown;
-  things: Thing[];
+  near?: Near;
 }
 /** what the world keeps to itself */
 interface Inside {
@@ -80,7 +76,7 @@ interface Inside {
   forest: Forest;
   crowd: { group: { visible: boolean } };
   places: { place: { meadow?: { group: { visible: boolean } } } }[];
-  scenery: { cells: Map<string, Cell>; from: Vector3; squares: { far: boolean; both: number }[]; changeSquares?(): void };
+  scenery: { cells: { things: Thing[]; again(): void }[]; from: Vector3; squares: { far: boolean; both: number }[]; changeSquares?(): void };
   renderer: { _animation?: { nodes?: { nodeFrame?: { update(): void } } } };
 }
 
@@ -119,11 +115,9 @@ async function run() {
     return () => world.setDetail({ ...world.detail, share: was });
   };
   const { scenery } = world;
-  // there are none until it has loaded
-  const cells = () => [...w.scenery.cells.values()];
   /** look at how much of everything to draw all over again, and all at once */
   const refit = () => {
-    for (const c of cells()) c.at = undefined;
+    for (const c of w.scenery.cells) c.again();
     w.scenery.from.set(Infinity, 0, 0);
   };
   /** Leave out what looks smaller than so many times as much as usual. */
@@ -138,11 +132,12 @@ async function run() {
   };
   /** Leave the ground out, or all but the ground. */
   const only = (ground: boolean) => {
-    const were = cells().flatMap((c) => c.things).filter((t) => !!t.levels !== ground).map((t) => t.own).filter((o) => o.visible);
-    for (const o of were) o.visible = false;
+    const were = w.scenery.cells.flatMap((c) => c.things).filter((t) => !!t.levels !== ground).map((t) => ({ t, near: t.near }));
+    // nowhere is near enough
+    for (const { t } of were) t.near = { x: 0, z: 0, within: 0 };
     refit();
     return () => {
-      for (const o of were) o.visible = true;
+      for (const { t, near } of were) t.near = near;
       refit();
     };
   };
@@ -164,7 +159,7 @@ async function run() {
   };
   const unseen = (...by: Seer[]) => change(by, () => undefined);
   /** Leave out the buildings and land that are further off than FAR_M, or those that aren't, in the view and in the water. */
-  const onSide = (far: boolean) => change(['view', 'mirror'], (d) => (d.of.box.distanceToPoint(w.scenery.from) > FAR_M === far ? undefined : d));
+  const onSide = (far: boolean) => change(['view', 'mirror'], (d) => (awayFrom(d.of, w.scenery.from) > FAR_M === far ? undefined : d));
   /** Draw far-off squares of the land piece by piece, not as one (far.ts). */
   const inPieces = () => {
     w.scenery.changeSquares = () => {};

@@ -5,8 +5,8 @@
  * still scenery has stand-ins of its own (batches.ts).
  */
 import * as THREE from 'three/webgpu';
+import { kindOf as numbersOf } from './pulled';
 import { drawable, kindOf, type Scenery } from './scenery';
-import { kindOf as numbersOf } from './unread';
 
 /** A shape with the same kinds of numbers as `g`, all 0. The real ones may be forgotten once the graphics card has them (slim.ts), so they aren't touched. */
 function nothingLike(g: THREE.BufferGeometry) {

@@ -1,7 +1,7 @@
 /** What the parts of a route's own scenery (a town, a beach, a ski village) are built with, and put into. */
 import * as THREE from 'three/webgpu';
 import { routeAt, type Route } from '../game/routes';
-import { nearOnly } from './far';
+import { nearOnly, type Near } from './far';
 import { asLight, WINDOW } from './lights';
 import type { Kit } from './kit';
 import type { Reflections } from './reflections';
@@ -46,14 +46,11 @@ export class Stage<O extends StageBase = StageOpts> {
   private windows = asLight(new THREE.MeshBasicMaterial({ vertexColors: true }), WINDOW);
   /** shadows are cast from a little further back than the faces, or those would speckle themselves */
   private folk: Folk[] = [];
-  /** things too small to make out from further than `within` */
-  private small: { mesh: THREE.Object3D; x: number; z: number; within: number; fine: boolean }[] = [];
+  /** when windowsills and the like are there */
+  private fine: Near[] = [];
   private textures: THREE.Texture[] = [];
-  private fineM: number;
 
-  constructor(readonly o: O) {
-    this.fineM = o.low ? FINE_LOW_M : FINE_M;
-  }
+  constructor(readonly o: O) {}
 
   /** the spot `l` meters right of the road at distance d, `up` above it */
   side(d: number, l: number, up = 0) {
@@ -61,7 +58,7 @@ export class Stage<O extends StageBase = StageOpts> {
     return new THREE.Vector3(p.x - p.dz * l, p.y + up, p.z + p.dx * l);
   }
 
-  /** Add what a kit or a sweep has built, if anything. */
+  /** Add what a kit or a sweep has built, if anything. `within`: it's too small to make out from further off than that. */
   put(mesh: THREE.Mesh | null, { casts = true, within }: { casts?: boolean; within?: { x: number; z: number; m: number } } = {}) {
     if (!mesh) return;
     // and the roofs with it
@@ -70,8 +67,7 @@ export class Stage<O extends StageBase = StageOpts> {
       o.receiveShadow = !this.o.low;
       thick(o);
     });
-    this.group.add(mesh);
-    if (within) this.small.push({ mesh: nearOnly(mesh), x: within.x, z: within.z, within: within.m, fine: false });
+    this.group.add(within ? nearOnly(mesh, { x: within.x, z: within.z, within: within.m }) : mesh);
   }
 
   /** lamps and lit windows */
@@ -85,8 +81,9 @@ export class Stage<O extends StageBase = StageOpts> {
     this.putLights(h.lit.build(this.windows));
     const mesh = h.fine.build(this.closed);
     if (!mesh) return;
-    this.put(mesh, { casts: false });
-    this.small.push({ mesh: nearOnly(mesh), x, z, within: 0, fine: true });
+    const near = { x, z, within: this.o.low ? FINE_LOW_M : FINE_M };
+    this.fine.push(near);
+    this.put(nearOnly(mesh, near), { casts: false });
   }
 
   people(list: Person[], seed: number) {
@@ -127,12 +124,11 @@ export class Stage<O extends StageBase = StageOpts> {
   update(time: number, x: number, z: number) {
     this.clock.value = time;
     for (const f of this.folk) f.update(time, x, z);
-    for (const s of this.small) s.mesh.visible = Math.hypot(s.x - x, s.z - z) < (s.fine ? this.fineM : s.within);
   }
 
   /** drop to cheaper rendering, mid-ride */
   setLow() {
-    this.fineM = FINE_LOW_M;
+    for (const n of this.fine) n.within = FINE_LOW_M;
     this.folk.forEach((f) => f.setLow());
   }
 

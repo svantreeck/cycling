@@ -8,6 +8,7 @@
 import * as THREE from 'three/webgpu';
 import { climbStats, elevationAhead, linesOf, routeAt, type Route } from '../game/routes';
 import { SEGMENT_KINDS, type Segment } from '../game/segments';
+import { nearOnly } from './far';
 import { BOARD, BOARD_Z, buildGate, covered, INK, MIDDLE, outline, slab, STONE_DARK, STYLE, TIMBER_DARK, WHITE, type GateKind } from './gates';
 import { gradeColor } from './guide';
 import { junctionSigns, type JunctionSign } from './junctions';
@@ -275,7 +276,7 @@ const FORGET_FRAMES = 90;
 
 export class Signs {
   readonly group = new THREE.Group();
-  private far: { face: THREE.Object3D; map: ReturnType<typeof picture>; x: number; z: number; hidden: number }[] = [];
+  private far: { map: ReturnType<typeof picture>; x: number; z: number; hidden: number }[] = [];
   private textures: THREE.Texture[] = [];
   private solid = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
 
@@ -288,7 +289,8 @@ export class Signs {
   /** Have what's painted on it there only while you're near enough to read it. */
   private comesAndGoes(face: THREE.Object3D, map: ReturnType<typeof picture>, { x, z }: { x: number; z: number }) {
     map.userData.comesAndGoes = true;
-    this.far.push({ face, map, x, z, hidden: 0 });
+    nearOnly(face, { x, z, within: READ_M });
+    this.far.push({ map, x, z, hidden: 0 });
   }
 
   /** Painted, but never too dark to read: you mostly come to them from the side the sun isn't on. */
@@ -419,11 +421,10 @@ export class Signs {
     this.group.add(bodies, numbers);
   }
 
-  /** Each frame, seen from (x, z): keep only what's painted on those near enough to be read. A gate's takes 2 MB, and the world has dozens. */
+  /** Each frame, seen from (x, z): let go of what's painted on those far behind you. A gate's takes 2 MB, and the world has dozens. */
   see(x: number, z: number) {
     for (const s of this.far) {
       const away = Math.hypot(s.x - x, s.z - z);
-      s.face.visible = away < READ_M;
       s.hidden = away < FORGET_M ? 0 : s.hidden + 1;
       if (s.hidden >= FORGET_FRAMES) s.map.release();
     }

@@ -119,10 +119,9 @@ describe('scenery with far-off squares', () => {
   }
 
   it('are one thing to draw from far off, and all they are made of from near', () => {
-    const { drawn, scenery } = riding(house(0, [6]), house(30, [6]), house(60, [6]));
+    const { drawn } = riding(house(0, [6]), house(30, [6]), house(60, [6]));
     expect(drawn(-FAR_M - 200)).toHaveLength(1);
     expect(drawn(-100)).toHaveLength(3);
-    expect(scenery.astray()).toEqual([]);
   });
 
   it('are drawn both ways for a while when riding from one to the other, and do not go back and forth', () => {

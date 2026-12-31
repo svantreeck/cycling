@@ -15,7 +15,7 @@ const glance = (far: (x: number, y: number) => number, water: (x: number, y: num
   const all = Array.from({ length: W * H }, (_, i) => [i % W, Math.floor(i / W)] as const);
   return new Glance(Uint16Array.from(all.flatMap(([x, y]) => [Math.ceil(kept(far(x, y))), +water(x, y)])), W, H, viewOf(camera));
 };
-const box = (x: number, y: number, z: number, side = 4) => new THREE.Box3().setFromCenterAndSize(new THREE.Vector3(x, y, z), new THREE.Vector3(side, side, side));
+const box = (x: number, y: number, z: number, side = 4) => ({ x, y, z, hx: side / 2, hy: side / 2, hz: side / 2 });
 
 it('hides what lies wholly behind something, and nothing else', () => {
   const wall = glance(() => 50);
@@ -47,7 +47,7 @@ it('tells far-off things quickly, and never hides what a closer look would show'
     const [x, y, z, half] = [(u(131) - 0.5) * 1600, (u(457) - 0.5) * 300, -250 - u(613) * 1500, 5 + u(271) * 20];
     for (const mirrored of [false, true]) {
       const slow = hills.hides(box(x, y, z, half * 2), mirrored);
-      const quick = hills.hidesFar({ x, y, z, hx: half, hy: half, hz: half }, mirrored);
+      const quick = hills.hidesFar(box(x, y, z, half * 2), mirrored);
       if (quick) expect(slow).toBe(true);
       if (slow) quick ? both++ : only++;
     }

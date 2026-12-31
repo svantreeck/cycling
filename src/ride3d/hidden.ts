@@ -9,6 +9,7 @@
 import * as THREE from 'three/webgpu';
 import { drawPass, passMaterial } from './passes';
 import { ceil, float, floor, Fn, ivec2, log2, max, min, perspectiveDepthToViewZ, screenCoordinate, select, texture, uniform, vec2, vec4 } from './tsl';
+import type { Block } from './view';
 
 /** what's read back is this wide, and the picture itself so many times as wide and tall: of those only the farthest counts */
 const WIDE = 256;
@@ -37,16 +38,6 @@ const POWERS = 16;
 /** a distance (m) as it's kept, before rounding: they're compared like this, as there's no need to work out what they were */
 export const kept = (m: number) => (Math.log2(m) / POWERS) * 65535;
 
-/** a box, by its middle, and how far it goes from there each way (m) */
-export interface Block {
-  x: number;
-  y: number;
-  z: number;
-  hx: number;
-  hy: number;
-  hz: number;
-}
-
 /** What was seen from somewhere. */
 export class Glance {
   private corner = new THREE.Vector4();
@@ -65,23 +56,26 @@ export class Glance {
   }
 
   /**
-   * Is all of `box` behind something? `mirrored`: also as water shows it. There you look from as far under the water as you
+   * Is all of a box behind something? `mirrored`: also as water shows it. There you look from as far under the water as you
    * are above it, so what stands in the way, being solid down to the ground, hides all it hides from you, and more.
    */
-  hides({ min, max }: THREE.Box3, mirrored = false) {
-    const { corner: c } = this;
+  hides({ x, y, z, hx, hy, hz }: Block, mirrored = false) {
+    const e = this.view.elements;
     let [x0, x1, y0, y1, near] = [Infinity, -Infinity, Infinity, -Infinity, Infinity];
     for (let i = 0; i < 8; i++) {
-      c.set(i & 1 ? max.x : min.x, i & 2 ? max.y : min.y, i & 4 ? max.z : min.z, 1).applyMatrix4(this.view);
+      const cx = i & 1 ? x + hx : x - hx;
+      const cy = i & 2 ? y + hy : y - hy;
+      const cz = i & 4 ? z + hz : z - hz;
+      const w = e[3] * cx + e[7] * cy + e[11] * cz + e[15];
       // it reaches as far as the camera
-      if (c.w < 1) return false;
-      const x = c.x / c.w;
-      const y = c.y / c.w;
-      x0 = Math.min(x0, x);
-      x1 = Math.max(x1, x);
-      y0 = Math.min(y0, y);
-      y1 = Math.max(y1, y);
-      near = Math.min(near, c.w);
+      if (w < 1) return false;
+      const across = (e[0] * cx + e[4] * cy + e[8] * cz + e[12]) / w;
+      const up = (e[1] * cx + e[5] * cy + e[9] * cz + e[13]) / w;
+      x0 = Math.min(x0, across);
+      x1 = Math.max(x1, across);
+      y0 = Math.min(y0, up);
+      y1 = Math.max(y1, up);
+      near = Math.min(near, w);
     }
     return this.covers(x0, x1, y0, y1, near, mirrored);
   }

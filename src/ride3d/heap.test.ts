@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { Heap, type Shape, type Told } from './heap';
+import { Forms, Heap, type Shape, type Told } from './heap';
 import { layoutOf, ROWS } from './pulled';
 import { forgetful } from './slim';
 import { listCard } from './written';
@@ -35,13 +35,14 @@ it('puts shapes of all kinds one after another, each as it was', () => {
   const heap = new Heap(card);
   // an odd number of triangles is an odd number of small numbers, and those with more to say about a corner take more room
   const all = [shape(5), shape(7, { uv: true }), shape(3, { indexed: false }), shape(9, { wide: true }), shape(5, { uv: true }), shape(4)];
-  const places = all.map((g) => heap.shape(g));
+  const forms = new Forms();
+  const places = all.map((g) => heap.shape(forms.of(g)));
   all.forEach((g, i) => {
     const count = g.index?.count ?? g.getAttribute('position').count;
     expect(found(places[i], { layout: layoutOf(g), count })).toEqual(wanted(g, count));
   });
   expect(new Set(places.map((p) => p.corners)).size).toBe(1);
-  expect(heap.shape(all[1])).toBe(places[1]);
+  expect(heap.shape(forms.of(all[1]))).toBe(places[1]);
 });
 
 it('has triangles that shapes share only once, also once they have been forgotten', () => {
@@ -52,9 +53,12 @@ it('has triangles that shapes share only once, also once they have been forgotte
   b.getAttribute('position').array.fill(3);
   forgetful(a);
   const want = wanted(b, 18);
-  const one = heap.shape(a);
+  const forms = new Forms();
+  const [first, second] = [forms.of(a), forms.of(b)];
+  const one = heap.shape(first);
   expect(a.getAttribute('position').array.length).toBe(0);
-  const other = heap.shape(b);
+  expect([first.own, first.faces.numbers]).toEqual([undefined, undefined]);
+  const other = heap.shape(second);
   expect([other.triangles, other.first]).toEqual([one.triangles, one.first]);
   expect(found(other, { layout: layoutOf(b), count: 18 })).toEqual(want);
 });
@@ -63,14 +67,14 @@ it('says so when it is handed a shape whose numbers are gone', () => {
   const { card } = listCard();
   const g = shape(4);
   forgetful(g);
-  new Heap(card).shape(g);
-  expect(() => new Heap(card).shape(g)).toThrow('gone');
+  new Heap(card).shape(new Forms().of(g));
+  expect(() => new Heap(card).shape(new Forms().of(g))).toThrow('gone');
 });
 
 it('begins another list once one is full, and has one of their own for what is larger than that', () => {
   const { card, made } = listCard();
   const heap = new Heap(card);
-  const of = (n: number) => heap.shape(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(3 * n), 3)));
+  const of = (n: number) => heap.shape(new Forms().of(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(3 * n), 3))));
   const [a, b, c] = [of(900_000), of(900_000), of(2_000_000)];
   expect([a, b, c].map((s) => s.corners.n)).toEqual([0, 1, 2]);
   expect(heap.bytes).toBe(made.reduce((n, m) => n + m.size, 0));
@@ -82,7 +86,7 @@ it('hands a shader the lists in the order it wants them, and makes that anew onc
   const { card } = listCard();
   const heap = new Heap(card);
   heap.stand(new Float32Array(ROWS * 4));
-  const { corners } = heap.shape(shape(3));
+  const { corners } = heap.shape(new Forms().of(shape(3)));
   const [one, other] = [{}, {}].map((layout, i): Told => ({ layout: layout as GPUBindGroupLayout, order: i ? ['places', 'corners'] : ['corners', 'places'] }));
   const said = (g: GPUBindGroup) => (g as unknown as { entries: { resource: { buffer: { label: string } } }[] }).entries.map((e) => e.resource.buffer.label);
   expect([one, other].map((t) => said(heap.group(t, corners)))).toEqual([['corners', 'places'], ['places', 'corners']]);

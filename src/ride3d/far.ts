@@ -46,9 +46,22 @@ export function piecesOf(own: THREE.Mesh, some?: Many): Piece[] {
   }));
 }
 
-/** Mark something that's only there while you're near it, which it sees to itself. */
-export function nearOnly<O extends THREE.Object3D>(o: O) {
-  o.userData.nearOnly = true;
+/** When something's there: only seen from less than `within` off (x, z), and no nearer than `from` (m). */
+export interface Near {
+  x: number;
+  z: number;
+  within: number;
+  from?: number;
+}
+export function isNear({ x, z, within, from = 0 }: Near, at: { x: number; z: number }) {
+  const [dx, dz] = [at.x - x, at.z - z];
+  const away = dx * dx + dz * dz;
+  return away < within * within && away >= from * from;
+}
+
+/** Have something that keeps still be there only while you're near it, with all that's in it: scenery.ts sees to that. */
+export function nearOnly<O extends THREE.Object3D>(o: O, near: Near) {
+  o.userData.near = near;
   return o;
 }
 

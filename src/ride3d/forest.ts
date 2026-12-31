@@ -10,11 +10,11 @@ import type { Seer } from './crowd';
 import { LOOKS, PICTURED, WILD, type Habit, type Level, type Look } from './crowns';
 import { PLANTED, type Planted } from './garden';
 import { EACH, Greens, lies } from './greens';
-import type { Block, Glance } from './hidden';
+import type { Glance } from './hidden';
 import { InShade, MOST } from './inShade';
 import { finish, type Steps } from './steps';
 import { canopy, type TreeKind, type TreeSpec } from './trees';
-import { shadowReach, View } from './view';
+import { shadowReach, View, type Block } from './view';
 import type { Wind } from './wind';
 
 /** trees nearer the camera than this cast a shadow (m): past where those end (world.ts SHADOW_FAR_M), corners of the view included */
@@ -441,6 +441,7 @@ export class Forest {
     const moved = !this.seenFrom || far(position.x - this.seenFrom.x, position.z - this.seenFrom.z) >= STEP_M;
     if (moved) this.seenFrom = { x: position.x, z: position.z };
     const { around, view, sun, ground, sharp } = this;
+    camera.updateMatrixWorld();
     view.look(camera, level);
     if (around.from.distanceTo(position) + hazeM - around.hazeM >= AROUND_M) {
       around.from.copy(position);

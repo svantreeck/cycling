@@ -1,5 +1,5 @@
 /**
- * Numbers and shapes in few bytes: the app's build writes them, and riders' devices read them (readyMade.ts). What comes
+ * Numbers and shapes in few bytes: the app's build writes them, and riders' devices read them (book.ts). What comes
  * next is mostly near what came before it, so only how far it is from that is kept, in a byte or two. Zipped, a shape
  * takes a tenth of what it does on the graphics card. Each way of writing something stands next to that of reading it.
  */
@@ -215,6 +215,9 @@ export function readTriangles<T extends Uint16Array | Uint32Array>(from: In, to:
   }
   return to;
 }
+
+/** Those of a shape, from bytes of their own: `n` numbers, `wide` if 16 bits won't do for them. */
+export const trianglesFrom = (packed: Uint8Array, n: number, wide: boolean) => readTriangles(new In(packed), wide ? new Uint32Array(n) : new Uint16Array(n));
 
 /** What's said of each corner, in whole steps: `each` numbers for one, side by side. */
 interface Whole {

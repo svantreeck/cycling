@@ -56,7 +56,6 @@ export class Roadside {
   private folk: Folk[] = [];
   /** how many there have been of each kind so far */
   private had = new Map<FindKind, number>();
-  private parts: { mesh: THREE.Object3D; x: number; z: number; within: number; from?: number }[] = [];
 
   private plants: TreeSpec[] = (this.group.userData.plants = []);
 
@@ -76,10 +75,6 @@ export class Roadside {
 
   /** `x`, `z` is where the rider is */
   update(time: number, x: number, z: number) {
-    for (const p of this.parts) {
-      const away = Math.hypot(p.x - x, p.z - z);
-      p.mesh.visible = away < p.within && away >= (p.from ?? 0);
-    }
     for (const f of this.folk) f.update(time, x, z);
   }
 
@@ -94,8 +89,7 @@ export class Roadside {
       m.castShadow = m.receiveShadow = !this.o.low;
       thick(m);
     });
-    this.group.add(mesh);
-    this.parts.push({ mesh: nearOnly(mesh), x, z, within });
+    this.group.add(nearOnly(mesh, { x, z, within }));
   }
 
   /** a spot on the ground beside the road */
@@ -151,8 +145,7 @@ export class Roadside {
       for (const [mesh, within, from] of [[near, half + FENCE_NEAR_M, 0], [far, half + RUN_SEEN_M, half + FENCE_NEAR_M]] as const) {
         mesh.castShadow = mesh.receiveShadow = !this.o.low;
         thick(mesh);
-        this.group.add(mesh);
-        this.parts.push({ mesh: nearOnly(mesh), x: mid.x, z: mid.z, within, from });
+        this.group.add(nearOnly(mesh, { x: mid.x, z: mid.z, within, from }));
       }
     });
   }
@@ -175,9 +168,7 @@ export class Roadside {
     this.put(k.build(this.solid), p.x, p.z, FIND_SEEN_M);
     this.put(crop.build(this.round), p.x, p.z, FIND_SEEN_M);
     const shining = g.build(this.glow);
-    if (!shining) return;
-    this.group.add(shining);
-    this.parts.push({ mesh: nearOnly(shining), x: p.x, z: p.z, within: FIND_SEEN_M });
+    if (shining) this.group.add(nearOnly(shining, { x: p.x, z: p.z, within: FIND_SEEN_M }));
   }
 
   /** Somebody to keep it, and their customers with their bikes, if it's a place that sells something. */

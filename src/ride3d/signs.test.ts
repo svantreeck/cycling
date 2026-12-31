@@ -1,6 +1,7 @@
 import type * as THREE from 'three/webgpu';
 import { getRoute, routeAt, ROUTE_IDS } from '../game/routes';
 import { ROAD_IDS, VALLEY_LINE_M, worldRoads } from '../game/world/roads';
+import { isNear, type Near } from './far';
 import { junctionSigns } from './junctions';
 import { pen } from './pretend';
 import { gatesFor, Signs, stonesOn } from './signs';
@@ -62,7 +63,12 @@ it('has a small signpost on the verge before each of the world\'s junctions, wit
 it('has what a gate says painted when it is asked for, forgotten once you are far off, and then painted again', () => {
   vi.stubGlobal('document', { createElement: () => ({ getContext: () => pen }) });
   const signs = new Signs({ route: getRoute('valley'), terrain: {} as never, dusk: false, low: false, snowy: () => false });
-  const [{ face, map, x, z }] = signs['far'];
+  const [{ map, x, z }] = signs['far'];
+  let near!: Near;
+  signs.group.traverse((o) => {
+    if (((o as THREE.Mesh).material as THREE.MeshLambertMaterial | undefined)?.map === (map as THREE.Texture)) near = o.userData.near as Near;
+  });
+  const shows = (off: number) => isNear(near, { x: x + off, z });
   const ride = (off: number) => {
     for (let i = 0; i < 100; i++) signs.see(x + off, z);
   };
@@ -74,11 +80,11 @@ it('has what a gate says painted when it is asked for, forgotten once you are fa
   expect([map.userData.comesAndGoes, painted()]).toEqual([true, true]);
   handOver();
   ride(0);
-  expect([face.visible, painted(), forgotten.mock.calls.length]).toEqual([true, false, 0]);
+  expect([shows(0), painted(), forgotten.mock.calls.length]).toEqual([true, false, 0]);
   ride(1100);
-  expect([face.visible, painted(), forgotten.mock.calls.length]).toEqual([false, false, 0]);
+  expect([shows(1100), painted(), forgotten.mock.calls.length]).toEqual([false, false, 0]);
   ride(1300);
-  expect([face.visible, painted(), forgotten.mock.calls.length]).toEqual([false, true, 1]);
+  expect([shows(1300), painted(), forgotten.mock.calls.length]).toEqual([false, true, 1]);
   // handed over after all, while you're still far off: that's forgotten too
   handOver();
   ride(1300);

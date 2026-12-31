@@ -4,9 +4,8 @@
  * here asks for the numbers all the same, they're unpacked for that.
  */
 import * as THREE from 'three/webgpu';
-import type { Layout } from './pulled';
-
-type Kind = new (n: number) => THREE.TypedArray;
+import { In, readCorners, trianglesFrom } from './packed';
+import type { Kind, Layout } from './pulled';
 
 /** Something said about each corner, or which corners the triangles have: only read when it's asked for. */
 class Unread extends THREE.BufferAttribute {
@@ -59,33 +58,36 @@ Object.defineProperty(Unread.prototype, 'array', {
   },
 });
 
-/** What kind of numbers something is said in: to ask that of them would have them read. */
-export const kindOf = (a: THREE.BufferAttribute | THREE.InterleavedBufferAttribute | THREE.GLBufferAttribute) => (a instanceof Unread ? a.kind : ((a as THREE.BufferAttribute).array.constructor as Kind));
-
 /** Are its numbers still here, or has the graphics card had them (slim.ts)? */
 export const isThere = (a: THREE.BufferAttribute | THREE.InterleavedBufferAttribute) => (a instanceof Unread ? a.there : a.array.length > 0);
 
-/** Which corners the triangles of a shape have: `n` numbers. */
-export const unreadList = (wide: boolean, n: number, read: () => THREE.TypedArray): THREE.BufferAttribute => new Unread(wide ? Uint32Array : Uint16Array, 1, n, read);
+const lists = new WeakMap<THREE.BufferAttribute, Uint8Array>();
+/** Which corners the triangles of a shape have: `n` numbers, as they came. */
+export function unreadList(wide: boolean, n: number, packed: Uint8Array): THREE.BufferAttribute {
+  const list = new Unread(wide ? Uint32Array : Uint16Array, 1, n, () => trianglesFrom(packed, n, wide), () => lists.delete(list));
+  lists.set(list, packed);
+  return list;
+}
+/** That again, unless the graphics card has had it. */
+export const unreadFaces = (index: THREE.BufferAttribute) => lists.get(index);
 
-/** What there is to say about the `n` corners of a shape, for the graphics card: `unpack` puts it in words of 4 bytes, corner by corner. */
+/** What there is to say about the corners of a shape, as it came. */
 interface Corners {
   readonly layout: Layout;
-  readonly n: number;
-  unpack(out: Uint32Array): void;
+  readonly packed: Uint8Array;
   /** has anything here asked for some of it? */
   asked: boolean;
 }
 const known = new WeakMap<THREE.BufferGeometry, Corners>();
 
 /** A shape of which nothing has been read yet but how big it is. */
-export function unreadShape(layout: Layout, n: number, index: THREE.BufferAttribute | null, box: THREE.Box3, radius: number, unpack: (out: Uint32Array) => void) {
+export function unreadShape(layout: Layout, n: number, index: THREE.BufferAttribute | null, box: THREE.Box3, radius: number, packed: Uint8Array) {
   const g = new THREE.BufferGeometry();
-  const corners: Corners = { layout, n, unpack, asked: false };
+  const corners: Corners = { layout, packed, asked: false };
   let all: Uint32Array | undefined;
   const ask = () => {
     corners.asked = true;
-    if (!all) unpack((all = new Uint32Array(n * layout.words)));
+    if (!all) readCorners(new In(packed), layout, n, (all = new Uint32Array(n * layout.words)));
     return all;
   };
   for (const { name, how, size, at } of layout.said) {

@@ -57,7 +57,7 @@ import { Heap } from './heap';
 import { moves, Scenery } from './scenery';
 import { standAside } from './shaders';
 import { breathe, inSlices, type Steps } from './steps';
-import { gridHeightAt, LANDS, type Terrain } from './terrain';
+import { gridHeightAt, LANDS, type Terrain, type TerrainGrid } from './terrain';
 import { buildLand, Cover } from './ground';
 import { Place } from './place';
 import { Pulse } from './pulse';
@@ -160,6 +160,10 @@ const LEAVE_OUT_PX = { low: 1.5, medium: 1, ultra: 1 };
 
 /** and those smaller than this in a picture of the sun's shadows cast none there (its pixels, sunShadow.ts) */
 const SHADE_PX = 1.5;
+
+/** How high the land is, and what color a road or its lines are. The world goes on asking for as long as it's there, so these aren't made in one of its steps (`build`). */
+const heightsOn = (grid: TerrainGrid) => (x: number, z: number) => gridHeightAt(grid, x, z);
+const roadColorsOf = (looks: Looks, land: { sharesAt(x: number, z: number): number[] }) => (of: 'road' | 'line', x: number, z: number) => looks.color(of, land.sharesAt(x, z));
 
 /**
  * One route's scene, or the whole world's. Making one only starts the renderer: `load` builds the rest a little at a time, or finish(build())
@@ -311,7 +315,10 @@ export class World {
     this.camera.updateProjectionMatrix();
   }
 
-  /** Everything in the scene, a piece at a time. */
+  /**
+   * Everything in the scene, a piece at a time. No function that's still of use after that is made in here: with it, Safari
+   * would keep all that was ever in hand here, and in every step on the way, and go through that whenever it tidies up.
+   */
   *build(progress: Progress = () => {}): Steps {
     const { route, opts } = this;
     const { book } = opts;
@@ -367,11 +374,11 @@ export class World {
 
     this.smoke = new Smoke(this.wind.time, sunDir, low);
     this.flames = new Flames(this.wind.time);
-    const show = (...things: THREE.Object3D[]) => this.show(...things);
+    const show = this.show.bind(this);
     const cover = new Cover(ground, t, terrain.lake?.level, looks?.blend(terrain), this.clock);
     const land = yield* chapter(book, 'ground', buildLand({ terrain, grid, cover, shaded: !low, show }));
     yield* this.getReady();
-    const roadColor = looks && ((of: 'road' | 'line', x: number, z: number) => looks.color(of, terrain.sharesAt(x, z)));
+    const roadColor = looks && roadColorsOf(looks, terrain);
     for (const a of along) {
       const look = looks ? LOOK[a.route.land][opts.theme] : t;
       const others = along.filter((o) => o !== a).flatMap((o) => o.plan);
@@ -393,11 +400,9 @@ export class World {
       yield;
       yield* this.getReady();
     }
-    // Safari keeps all that's in hand here for as long as any function made here is in use, and goes through it every time it tidies up
-    woods.clear();
     // all the woods together: a few kinds of tree, drawn once each however many roads they stand by
     this.wind.live.on = !low;
-    this.forest = new Forest(this.places.flatMap(({ place }) => place.trees), low, this.wind, { sun: sunDir, ground: (x, z) => gridHeightAt(grid, x, z) });
+    this.forest = new Forest(this.places.flatMap(({ place }) => place.trees), low, this.wind, { sun: sunDir, ground: heightsOn(grid) });
     this.show(moves(this.forest.group));
     for (const { place } of this.places) place.trees = [];
     yield;
@@ -415,7 +420,7 @@ export class World {
     this.crowd.build(!low);
     this.show(moves(this.crowd.group));
     this.birds = new Birds(
-      along.flatMap((a) => flocksBy({ route: a.route, terrain: a.terrain, plan: [...a.plan, ...along.filter((o) => o !== a).flatMap((o) => o.plan)], ground: (x, z) => gridHeightAt(grid, x, z), low }, a.plan)),
+      along.flatMap((a) => flocksBy({ route: a.route, terrain: a.terrain, plan: [...a.plan, ...along.filter((o) => o !== a).flatMap((o) => o.plan)], ground: heightsOn(grid), low }, a.plan)),
     );
     this.show(...[this.birds.group, this.smoke.mesh, this.flames.mesh].map(moves));
     yield;
@@ -438,10 +443,16 @@ export class World {
 
     yield* chapter(book, 'shade', this.forest.settle());
     this.reflections?.find(this.scene);
-    this.unreflected = [...this.places.flatMap(({ place }) => place.tiny), ...this.paint.meshes, this.flurries?.mesh, this.birds.group, this.smoke.mesh];
-    yield* chapter(book, 'far', this.scenery.take(this.scene, this.unreflected, { first: !low, mirrored: !!this.reflections?.mirrored }));
+    const tiny = [...this.places.flatMap(({ place }) => place.tiny), ...this.paint.meshes, this.flurries?.mesh, this.birds.group, this.smoke.mesh];
+    yield* chapter(book, 'far', this.scenery.take(this.scene, tiny, { first: !low, mirrored: !!this.reflections?.mirrored }));
+    this.unreflected = tiny.filter((o) => o?.parent);
+    this.reflections?.settle();
     for (const { place } of this.places) place.settle();
-    // three.js asks this before it draws from any camera
+    this.followCameras();
+  }
+
+  /** Put together what each camera sees, which three.js asks for before it draws from it. */
+  private followCameras() {
     this.scene.onBeforeRender = (_r, _s, camera) => {
       const as = this.seer(camera);
       this.scenery.seenBy(camera, as);
@@ -591,8 +602,7 @@ export class World {
     if (this.shadow.sharp && q !== 'ultra') {
       this.shadow.sharp = false;
       this.sun.reshade();
-      for (const o of [this.scene, this.scenery.kept]) tellSharp(o, false);
-      this.scenery.recast();
+      tellSharp(this.scene, false);
     }
     this.sky.setQuality(q);
     this.renderer.shadowMap.enabled = q !== 'low';
@@ -605,11 +615,10 @@ export class World {
       this.forest.setLow();
     }
     for (const { place } of this.places) place.showMeadow(q !== 'low');
-    for (const all of [this.scene, this.scenery.kept])
-      all.traverse((o) => {
-        const m = o as THREE.Mesh;
-        if (m.material) (Array.isArray(m.material) ? m.material : [m.material]).forEach((x) => (x.needsUpdate = true));
-      });
+    this.scene.traverse((o) => {
+      for (const m of [(o as THREE.Mesh).material ?? []].flat()) m.needsUpdate = true;
+    });
+    for (const m of this.scenery.materials) m.needsUpdate = true;
     this.scenery.again();
     // they're all drawn another way now
     this.rehearsed = false;
@@ -880,7 +889,7 @@ export class World {
       for (const x of ([] as THREE.Material[]).concat(m.material ?? [])) letGo(x);
     };
     this.scene.traverse(away);
-    this.scenery.kept.traverse(away);
+    for (const m of this.scenery.materials) letGo(m);
     letGo(this.renderer);
     // three.js holds on to the last material it has drawn with, and that to whatever hangs together with it
     this.scene.clear();

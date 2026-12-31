@@ -169,11 +169,7 @@ it('is a whole road and all that stands along it, the same when read as when wor
       const world = new World(canvas, routeOf({ routeId: 'rolling' }), { theme: 'dusk', look: lookOf(defaultCosmetics(), 1), quality: 'medium', book });
       await world.start();
       finish(world.build());
-      const all: string[] = [];
-      world.scenery.kept.traverse((o) => {
-        const { geometry: g, userData, count } = o as THREE.InstancedMesh;
-        if (g) all.push([Object.keys(g.attributes).sort(), g.index?.count ?? g.getAttribute('position').count, count, userData.lamps?.length, userData.levels?.length].join());
-      });
+      const all = world.scenery['cells'].flatMap((c) => c.things).map(({ form, times, levels, whole }) => [form.layout.key, form.faces.n, times, levels?.length, whole].join());
       world.dispose();
       return all;
     };

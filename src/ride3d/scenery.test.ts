@@ -1,6 +1,8 @@
 import * as THREE from 'three/webgpu';
+import { watch } from './astray';
 import type { Draw } from './batches';
 import { lies } from './effects';
+import { nearOnly } from './far';
 import { sizeOf } from './farParts';
 import { Heap } from './heap';
 import type { Glance } from './hidden';
@@ -8,6 +10,7 @@ import { Kit } from './kit';
 import { ROWS } from './pulled';
 import { moves, Scenery } from './scenery';
 import { finish } from './steps';
+import type { Block } from './view';
 import { listCard } from './written';
 
 const VERTICES = 36;
@@ -35,8 +38,9 @@ function look(x: number, to: number) {
 function taken(...things: THREE.Object3D[]) {
   const scene = new THREE.Scene().add(...things);
   const scenery = new Scenery();
-  scenery.heap = new Heap(listCard().card);
-  finish(scenery.take(scene, [], { first: true, mirrored: true }));
+  const { card, made } = listCard();
+  scenery.heap = new Heap(card);
+  const astray = watch(finish(scenery.take(scene, [], { first: true, mirrored: true })));
   const parts = (as: 'view' | 'mirror' | 'sharp' | 'mid' | 'wide') => {
     scenery.seenBy(camera, as);
     return scenery.group.for(camera).parts;
@@ -44,13 +48,18 @@ function taken(...things: THREE.Object3D[]) {
   /** how many parts of a house that is */
   const count = (all: readonly Draw[]) => all.reduce((n, d) => n + d.count * d.times, 0) / VERTICES;
   /** where each of all that stands, and its color if it has one */
-  const places = (all: readonly Draw[]) => all.flatMap((d) => Array.from({ length: d.times }, (_, i) => scenery['rows'].subarray((d.from + i) * ROWS * 4)).map((r) => ({ x: r[3], red: r[12] })));
+  const rows = new Float32Array(made.find((b) => b.label === 'places')!.bytes.buffer);
+  const places = (all: readonly Draw[]) => all.flatMap((d) => Array.from({ length: d.times }, (_, i) => rows.subarray((d.from + i) * ROWS * 4)).map((r) => ({ x: r[3], red: r[12] })));
+  /** does the graphics card have the shapes of each? */
+  const had = () => scenery['cells'].flatMap((c) => c.things).sort((a, b) => a.n - b.n).map((t) => !!t.form.at);
   return {
     scene,
     scenery,
     parts,
     count,
     places,
+    had,
+    astray,
     /** how many parts are drawn from there: before anything else, in color, and in the water */
     from(x: number, least = PIXEL, lit = least) {
       scenery.update(at(x), { view: { least, lit }, mirror: { least: 4 * least, lit } });
@@ -115,11 +124,42 @@ it('has what is drawn of a thing stay the same until there is to be more or less
 
 it('leaves what moves in the scene, and what is see-through, and says what moves after all', () => {
   const [stays, turns, glass, forgotten] = [house(), house(), house(0, [1], new THREE.MeshLambertMaterial({ transparent: true })), house()];
-  const { scene, scenery } = taken(stays, moves(turns), glass, forgotten);
+  const { scene, astray } = taken(stays, moves(turns), glass, forgotten);
   expect([stays, turns, glass, forgotten].map((o) => o.parent === scene)).toEqual([false, true, true, false]);
-  expect(scenery.astray()).toEqual([]);
+  expect(astray()).toEqual([]);
   turns.rotation.z = forgotten.rotation.z = 1;
-  expect(scenery.astray()).toEqual([forgotten]);
+  expect(astray()).toEqual([forgotten]);
+});
+
+it('has what is only there while you are near it be there just then, with all that is in it', () => {
+  const [fine, plain] = [house(), house(100)];
+  const roof = house(0, [1, 1]);
+  const rule = { x: 0, z: 0, within: 60 };
+  const { scenery, from, parts } = taken(nearOnly(fine, rule).add(roof), nearOnly(plain, { x: 0, z: 0, within: 500, from: 60 }));
+  /** how many things there are, seen from there */
+  const seen = (x: number) => (look(x, x > 50 ? 0 : 1000), from(x), parts('view')[1].length);
+  expect([seen(0), seen(50), seen(70), seen(300), seen(600), seen(0)]).toEqual([2, 0, 0, 1, 0, 2]);
+  // it may change how near that is
+  rule.within = 400;
+  scenery.again();
+  expect(seen(300)).toBe(3);
+});
+
+it('holds on to nothing that things were made as, once the graphics card has their shapes', () => {
+  const mat = new THREE.MeshLambertMaterial();
+  const things = [house(20, undefined, mat), house(30, undefined, mat), Object.assign(posts(1), { material: mat })];
+  const { scenery, from } = taken(new THREE.Group().add(...things));
+  look(0, 1);
+  from(0);
+  const made = new Set<unknown>(things.flatMap((o) => [o, o.parent, o.geometry, o.matrixWorld, ...Object.values(o.geometry.attributes)]));
+  const [found, seen] = [new Set<unknown>(), new Set<unknown>([scenery])];
+  for (const x of seen) {
+    if (made.has(x)) found.add(x);
+    if (typeof x !== 'object' || !x || ArrayBuffer.isView(x)) continue;
+    for (const y of x instanceof Map ? [...x.keys(), ...x.values()] : x instanceof Set ? x : Object.values(x)) seen.add(y);
+  }
+  expect(seen).toContain(mat);
+  expect([...found]).toEqual([null].filter((x) => seen.has(x)));
 });
 
 /** `n` posts `size` m big, in one place */
@@ -157,7 +197,7 @@ it('splits many of the same that are spread out, and draws those in view', () =>
     far.setMatrixAt(i, new THREE.Matrix4().setPosition(i * 25 - 2500, 0, 0));
     far.setColorAt(i, tint.setScalar(i / 256));
   }
-  const { scenery, from, parts, places } = taken(far, near);
+  const { from, parts, places } = taken(far, near);
   // from high above, everything's in view
   camera.position.set(0, 5000, 0);
   camera.lookAt(0, 0, 0);
@@ -167,7 +207,6 @@ it('splits many of the same that are spread out, and draws those in view', () =>
   // everyone is there once, with their own color
   expect(tinted().length).toBeGreaterThan(5);
   expect(places(tinted()).map(({ x, red }) => [x, red * 256]).sort(([a], [b]) => a - b)).toEqual(Array.from({ length: 200 }, (_, i) => [i * 25 - 2500, i]));
-  expect(scenery.astray()).toEqual([]);
 
   look(0, 1);
   expect(parts('view')[1].some((d) => d.times === 200)).toBe(true);
@@ -212,7 +251,7 @@ describe('what comes into view', () => {
       o.position.x = x;
       return o;
     });
-    const { scenery, from, parts } = taken(...things);
+    const { had, from, parts } = taken(...things);
     const shown = () => parts('view')[1].length;
     look(0, -1);
     from(0);
@@ -223,28 +262,28 @@ describe('what comes into view', () => {
     expect(seen[0]).toBeLessThan(5);
     expect(seen.at(-1)).toBe(5);
     expect(seen).toEqual([...seen].sort());
-    expect(things.every((o) => scenery.heap!.has(o.geometry))).toBe(true);
+    expect(had()).toEqual(things.map(() => true));
   });
 
   it('is left out while it is hidden, but handed over for when it shows, and what is round the corner is too', () => {
     const things = [house(100, [5]), house(600, [5]), house(-300, [5])];
-    const { scenery, from, parts, places } = taken(...things);
+    const { scenery, from, parts, places, had } = taken(...things);
     const see = (to: number, hidden: number) => {
-      scenery.glance = { version: hidden, glance: { hides: (b: THREE.Box3) => b.min.x > hidden } as Glance };
+      scenery.glance = { version: hidden, glance: { hides: (b: Block) => b.x - b.hx > hidden } as Glance };
       look(0, to);
       from(0);
       return places(parts('view')[1]).map((p) => p.x);
     };
-    expect(things.map((o) => scenery.heap!.has(o.geometry))).toEqual([false, false, false]);
+    expect(had()).toEqual([false, false, false]);
     for (let i = 0; i < 4; i++) expect(see(1, 300)).toEqual([100]);
-    expect(things.map((o) => scenery.heap!.has(o.geometry))).toEqual([true, true, true]);
+    expect(had()).toEqual([true, true, true]);
     expect(see(1, 1000)).toEqual([100, 600]);
     expect(see(-1, 1000)).toEqual([-300]);
   });
 
   it('is left out thing by thing when only some of what stands together is hidden', () => {
     const { scenery, from, parts, places } = taken(house(20, [5]), house(60, [5]));
-    scenery.glance = { version: 1, glance: { hides: (b: THREE.Box3) => b.min.x > 40 } as Glance };
+    scenery.glance = { version: 1, glance: { hides: (b: Block) => b.x - b.hx > 40 } as Glance };
     look(0, 1);
     from(0);
     expect(places(parts('view')[1]).map((p) => p.x)).toEqual([20]);

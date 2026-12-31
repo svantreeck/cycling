@@ -32,7 +32,6 @@ import { frontDoor, house, type HouseSpec } from './houses';
 import { BLOB, BOX, CONE4, CONE8, cyl, CYL12, CYL8, DOME, Kit, pick, rng, shade, skip, SLAB, type Col } from './kit';
 import { crowdZones, planBalloons, sceneryOf, type Placed, avenueSpots } from './landmarkPlan';
 import { lively } from './effects';
-import { nearOnly } from './far';
 import { LOOK } from './looks';
 import type { Steps } from './steps';
 import { fineShadow } from './sunShadow';
@@ -911,7 +910,7 @@ export class Landmarks {
         const m = new THREE.InstancedMesh(one, (this.leaves ??= eitherSide(new THREE.MeshLambertMaterial({ vertexColors: true }))), at.length);
         at.forEach((to, i) => m.setMatrixAt(i, to));
         m.receiveShadow = true;
-        grp.add(nearOnly(m));
+        grp.add(m);
       },
     });
     if (typeof floor === 'number') this.floors.set(p, floor);
