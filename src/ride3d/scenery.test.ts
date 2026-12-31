@@ -311,12 +311,79 @@ describe('what comes into view', () => {
     expect((['view', 'mirror', 'mid'] as const).map((as) => coming(scenery, as).length > 0)).toEqual([true, true, true]);
   });
 
+  /** the next frame, seen from the same place */
+  const onward = (scenery: Scenery) => scenery.update(at(0), { view: { least: PIXEL, lit: PIXEL }, mirror: { least: PIXEL, lit: PIXEL } });
+
+  it('is shown to it a few at a time, now and then', () => {
+    const { scene, scenery } = taken(...Array.from({ length: 100 }, (_, i) => house(100 + i, [1], new THREE.MeshLambertMaterial({ color: i }))));
+    look(0, -1);
+    scenery.startRehearsing(at(0));
+    while (scenery.rehearsing) (scenery.rehearse(scene, true), coming(scenery, 'view'), coming(scenery, 'mirror'));
+    const next = () => {
+      onward(scenery);
+      scenery.rehearse(scene);
+      return [coming(scenery, 'view'), coming(scenery, 'mirror')].map((all) => all.length);
+    };
+    expect(Array.from({ length: 16 }, next).filter(([n]) => n)).toEqual([[8, 8], [8, 8]]);
+  });
+
+  /** a sign with a picture that goes by where it is */
+  const signAt = (x: number, comesAndGoes = false) => {
+    const map = Object.assign(new THREE.Texture(), { name: `${x}`, userData: { comesAndGoes } });
+    return { map, sign: house(x, [1], new THREE.MeshLambertMaterial({ map })) };
+  };
+
+  it('is shown to it only once its picture is painted, as three.js would have that done there and then', () => {
+    const [near, far] = [100, 5000].map((x) => signAt(x));
+    const { scene, scenery, from } = taken(near.sign, far.sign);
+    look(0, -1);
+    from(0);
+    scenery.startRehearsing(at(0));
+    const seen: THREE.Material[] = [];
+    const frames = (n: number) => {
+      for (let i = 0; i < n; i++) (onward(scenery), scenery.rehearse(scene), seen.push(...coming(scenery, 'view').map((b) => b.mesh.material as THREE.Material)));
+    };
+    frames(20);
+    expect(seen).toContain(near.sign.material);
+    expect(seen).not.toContain(far.sign.material);
+    const renderer = { initTexture() {} };
+    while (scenery.paintAhead(renderer, 500));
+    frames(20);
+    expect(seen).not.toContain(far.sign.material);
+    while (scenery.paintAhead(renderer, 500, Infinity));
+    frames(8);
+    expect(seen).toContain(far.sign.material);
+  });
+
+  it('has those pictures that come and go painted only when you are near, each time, and the others from however far off', () => {
+    const signs = [signAt(200, true), signAt(3000, true), signAt(4000)];
+    const { scenery, from } = taken(...signs.map((s) => s.sign));
+    const sent: string[] = [];
+    const paint = (x: number) => {
+      from(x);
+      while (scenery.paintAhead({ initTexture: (t: THREE.Texture) => void sent.push(t.name) }, 500, Infinity));
+      return sent.splice(0);
+    };
+    expect(paint(0)).toEqual(['200', '4000']);
+    expect(paint(0)).toEqual([]);
+    expect(paint(2700)).toEqual(['3000']);
+    // the graphics card is told to forget it
+    signs[0].map.dispose();
+    expect(paint(2700)).toEqual([]);
+    expect(paint(0)).toEqual(['200']);
+  });
+
   it('has its pictures painted as you come near, the nearest first, each once', () => {
-    const signs = [300, 100, 900].map((x) => house(x, [1], new THREE.MeshLambertMaterial({ map: Object.assign(new THREE.Texture(), { name: `${x}` }) })));
+    const signs = [300, 100, 900].map((x) => signAt(x).sign);
     const { scenery, from } = taken(...signs);
     from(0);
     const sent: string[] = [];
     const renderer = { initTexture: (t: THREE.Texture) => void sent.push(t.name) };
+    // painting it, and handing it over, each take a while
+    scenery.paintAhead(renderer, 500);
+    expect(sent).toEqual([]);
+    scenery.paintAhead(renderer, 500);
+    expect(sent).toEqual(['100']);
     while (scenery.paintAhead(renderer, 500));
     expect(sent).toEqual(['100', '300']);
     from(700);

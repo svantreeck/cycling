@@ -265,15 +265,17 @@ export interface SignsOpts {
   snowy: (y: number) => boolean;
 }
 
-/** What's painted on a gate shows from this near, and is blank boards from further off; the graphics card forgets it from this far off (m) */
+/** What's painted on a gate shows from this near, and is blank boards from further off (m) */
 const READ_M = 900;
+/** it's painted a little before that, */
+export const PAINT_AHEAD_M = 1000;
+/** and the graphics card forgets it from this far off, once it's been out of the picture for so many frames */
 const FORGET_M = 1200;
-/** and only once it's been out of the picture for so many frames */
 const FORGET_FRAMES = 90;
 
 export class Signs {
   readonly group = new THREE.Group();
-  private far: { face: THREE.Object3D; map: { release(): void }; x: number; z: number; hidden: number }[] = [];
+  private far: { face: THREE.Object3D; map: ReturnType<typeof picture>; x: number; z: number; hidden: number }[] = [];
   private textures: THREE.Texture[] = [];
   private solid = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
 
@@ -281,6 +283,12 @@ export class Signs {
     for (const g of gatesFor(o.route)) this.gate(g);
     for (const j of junctionSigns(o.route)) this.signpost(j);
     this.milestones();
+  }
+
+  /** Have what's painted on it there only while you're near enough to read it. */
+  private comesAndGoes(face: THREE.Object3D, map: ReturnType<typeof picture>, { x, z }: { x: number; z: number }) {
+    map.userData.comesAndGoes = true;
+    this.far.push({ face, map, x, z, hidden: 0 });
   }
 
   /** Painted, but never too dark to read: you mostly come to them from the side the sun isn't on. */
@@ -301,7 +309,7 @@ export class Signs {
     const map = picture(BOARD.half * 2 * PX, high * PX, (c) => paint(c, gate, r, high));
     const board = new THREE.Mesh(face(outline(gate.kind), -BOARD.half, BOARD.y0, BOARD.half * 2, high), this.painted(map));
     board.position.z = BOARD_Z + 0.004;
-    this.far.push({ face: board, map, x: p.x, z: p.z, hidden: 0 });
+    this.comesAndGoes(board, map, p);
     g.add(frame, board);
     g.position.set(p.x, p.y, p.z);
     // it faces the riders coming up to it
@@ -332,7 +340,7 @@ export class Signs {
       const front = new THREE.Mesh(face(shape, side > 0 ? -0.12 : -long, 0, long + 0.12, tall), this.painted(map));
       front.position.set(0, ARM.up[i], 0).add(new THREE.Vector3(0, 0, 0.119).applyAxisAngle(THREE.Object3D.DEFAULT_UP, away));
       front.rotation.y = away;
-      this.far.push({ face: front, map, x, z, hidden: 0 });
+      this.comesAndGoes(front, map, { x, z });
       g.add(front);
     });
     const post = k.build(this.solid)!;
@@ -417,7 +425,7 @@ export class Signs {
       const away = Math.hypot(s.x - x, s.z - z);
       s.face.visible = away < READ_M;
       s.hidden = away < FORGET_M ? 0 : s.hidden + 1;
-      if (s.hidden === FORGET_FRAMES) s.map.release();
+      if (s.hidden >= FORGET_FRAMES) s.map.release();
     }
   }
 

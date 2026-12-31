@@ -39,6 +39,9 @@ const AHEAD = 1 << 18;
 const AHEAD_M = 500;
 /** so many kinds are rehearsed together before you set off */
 const TOGETHER = 24;
+/** then the rest is shown to three.js a few at a time, once in so many frames */
+const FEW = 8;
+const EVERY = 8;
 /** what stands in the way of others: only what looks big, up to this far off (m), and the land, this many times as coarse as you see it */
 const BLOCKS_M = 1500;
 const COARSER = 4;
@@ -365,7 +368,7 @@ export class Scenery {
       hidden: { view: false, mirror: false },
       ...(square && { square, whole }),
     };
-    if (mat.map) this.pictures.set(mat.map, [...(this.pictures.get(mat.map) ?? []), ball]);
+    if (mat.map) this.hang(mat.map, ball);
     square?.cells.add(cell);
     stand(own, some, this.rows, from);
     cell.things.push(thing);
@@ -603,7 +606,12 @@ export class Scenery {
     for (const who of WHO) {
       const all = new Set(things.flatMap(({ t: { as } }) => SHOWS[who].flatMap((v) => as[v] ?? [])));
       for (const b of this.kinds[who]) all.delete(b);
-      this.rest[who] = [...all].reverse();
+      this.rest[who] = [...all].reverse().filter((b) => {
+        const { map } = b.mesh.material as THREE.MeshLambertMaterial;
+        if (!map || !this.blank.has(map)) return true;
+        this.waiting.set(map, [...(this.waiting.get(map) ?? []), { who, b }]);
+        return false;
+      });
     }
     const mirrors = things.some(({ t: { as } }) => as[View.Mirrored]);
     const strange = new Map<string, Scenery['strange'][number]>();
@@ -647,18 +655,47 @@ export class Scenery {
 
   /** what has a picture on it, and where that is */
   private pictures = new Map<THREE.Texture, THREE.Sphere[]>();
-  /** Give the graphics card the nearest picture it doesn't have yet, painted for it if need be, if there's one within `reach` (m): a big sign takes a moment. Was there any? */
-  paintAhead(renderer: { initTexture(t: THREE.Texture): void }, reach: number) {
+  /** those the graphics card has yet to be given, */
+  private blank = new Set<THREE.Texture>();
+  /** and what they're on: three.js is shown that after, or it would have them painted there and then */
+  private waiting = new Map<THREE.Texture, { who: (typeof WHO)[number]; b: Batch }[]>();
+  private hang(map: THREE.Texture, ball: THREE.Sphere) {
+    const had = this.pictures.get(map);
+    if (had) return void had.push(ball);
+    this.pictures.set(map, [ball]);
+    this.blank.add(map);
+    if (map.userData.comesAndGoes) map.addEventListener('dispose', () => this.blank.add(map));
+  }
+  /** painted, and up next for the graphics card */
+  private painted?: THREE.Texture;
+  /**
+   * Paint the nearest picture that the graphics card doesn't have yet, if there's one within `reach` (m), or give it the one
+   * that's painted: a big sign takes a moment for either. Those that are there for good count from as far off as `ever`. Was
+   * there anything to do?
+   */
+  paintAhead(renderer: { initTexture(t: THREE.Texture): void }, reach: number, ever = reach) {
+    const { painted } = this;
+    this.painted = undefined;
+    if (painted) {
+      renderer.initTexture(painted);
+      for (const { who, b } of this.waiting.get(painted) ?? []) this.rest[who].push(b);
+      this.waiting.delete(painted);
+      return true;
+    }
     let next: THREE.Texture | undefined;
-    let least = reach;
-    for (const [map, balls] of this.pictures)
-      for (const { center, radius } of balls) {
+    let least = Infinity;
+    for (const map of this.blank) {
+      const most = map.userData.comesAndGoes ? reach : ever;
+      for (const { center, radius } of this.pictures.get(map)!) {
         const away = center.distanceTo(this.from) - radius;
-        if (away < least) [next, least] = [map, away];
+        if (away < most && away < least) [next, least] = [map, away];
       }
+    }
     if (!next) return false;
-    this.pictures.delete(next);
-    renderer.initTexture(next);
+    this.blank.delete(next);
+    // it's painted when somebody looks at it (signs.ts)
+    void next.image;
+    this.painted = next;
     return true;
   }
 
@@ -747,7 +784,8 @@ export class Scenery {
     runs.lay();
     if (as !== 'sharp' && as !== 'wide') {
       const now = this.now[as].splice(0);
-      runs.coming.push(...(now.length ? now : this.rest[as].splice(-1)));
+      const rest = this.rest[as];
+      runs.coming.push(...(now.length ? now : rest.splice(Math.max(0, rest.length - (this.frame % EVERY ? 0 : FEW)))));
     }
   }
 

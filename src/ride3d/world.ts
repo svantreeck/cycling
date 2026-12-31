@@ -43,6 +43,7 @@ import { RiderShadow } from './riderShadow';
 import { disposeTree, letGo } from './riderParts';
 import { RoadPaint } from './roadPaint';
 import { ROAD_UP_M } from './roadSurface';
+import { PAINT_AHEAD_M } from './signs';
 import { ShadowTurns, Sun, SunShadow, tellSharp } from './sunShadow';
 import { slim } from './slim';
 import { Smoke } from './smoke';
@@ -72,10 +73,9 @@ const NEAR_M = 0.6;
 const SHADOW_FAR_M = 200;
 /** the first picture waits no longer than this for the graphics card to be ready for it (ms) */
 const SHADERS_MS = 15_000;
-/** signs this near are painted before you set off, so many a frame, and those you come within this of on the way, one in so many frames (m) */
+/** signs this near are painted before you set off, or given to the graphics card, so many a frame, and the others on the way, one in so many frames (m) */
 const PAINT_FIRST_M = 250;
-const PAINT_FIRST = 4;
-const PAINT_AHEAD_M = 600;
+const PAINT_FIRST = 8;
 const PAINT_EVERY = 10;
 /** each of the two shadow maps is this many pixels square */
 const SHADOW_MAP_PX = 2048;
@@ -691,7 +691,7 @@ export class World {
         let painted = 0;
         while (painted < PAINT_FIRST && this.scenery.paintAhead(this.renderer, PAINT_FIRST_M)) painted++;
         this.prepared = painted < PAINT_FIRST && !this.scenery.rehearsing;
-      } else if (this.paints++ % PAINT_EVERY === 0) this.scenery.paintAhead(this.renderer, PAINT_AHEAD_M);
+      } else if (this.paints++ % PAINT_EVERY === 0) this.scenery.paintAhead(this.renderer, PAINT_AHEAD_M, Infinity);
     }
     // everything is in its place now
     this.scene.updateMatrixWorld();
