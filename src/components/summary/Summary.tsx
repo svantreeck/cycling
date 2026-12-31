@@ -9,6 +9,7 @@ import { coachNotes, forecastDays } from '../../game/coach';
 import { rideFeel } from '../../game/insights';
 import { Fit } from '../../look/Fit';
 import { Tick } from '../../look/Icon';
+import type { Room } from '../../ride3d/screen';
 import { useGame } from '../../store/gameStore';
 import type { RideSummary } from '../../store/persistence';
 import { hasTrack } from '../../strava/track';
@@ -38,6 +39,15 @@ const ABOUT_RIDE = {
 };
 const DONE: Go = { big: 'Done', small: 'back to Home', does: 'back' };
 
+/** What the blocks leave for the rider, who's still there in the scene. */
+function roomIn(blocks: HTMLElement): Room {
+  const [came, band] = ['.came', '.sum-band'].map((c) => blocks.querySelector<HTMLElement>(c)!);
+  // upright the blocks are bands, one under the other, with the scene above them
+  const bands = came.offsetWidth > blocks.offsetWidth * 0.6;
+  const numbers = (bands ? came : band).offsetTop / document.documentElement.clientHeight;
+  return { numbers, between: numbers };
+}
+
 export function Summary({ plain }: { plain: boolean }) {
   const ride = useGame((s) => s.lastRide)!;
   const kept = useGame((s) => s.profile.rides.some((r) => r.id === ride.id));
@@ -45,14 +55,7 @@ export function Summary({ plain }: { plain: boolean }) {
   const { dismissSummary } = useGame.getState();
   const [file] = useState(() => kept && hasTrack(ride.id));
   const root = useRef<HTMLElement>(null);
-  useRoom(root, () => {
-    const el = root.current!;
-    const [came, band] = ['.came', '.sum-band'].map((c) => el.querySelector<HTMLElement>(c)!);
-    // upright the blocks are bands, one under the other, with the scene above them
-    const bands = came.offsetWidth > el.offsetWidth * 0.6;
-    const numbers = (bands ? came : band).offsetTop / document.documentElement.clientHeight;
-    return { numbers, between: numbers };
-  });
+  useRoom(root, roomIn);
   return (
     <main ref={root} className="summary" data-plain={plain || undefined}>
       <div className="sum-left">

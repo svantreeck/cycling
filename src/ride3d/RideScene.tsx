@@ -256,8 +256,6 @@ export default function RideScene({ active, onFail }: Props) {
 
     const loop = (now: number) => {
       raf = requestAnimationFrame(loop);
-      // a page has just come before it: there's nothing left to draw on, and this is about to stop
-      if (!canvas.width) return;
       const s = useGame.getState();
       const { ride } = s;
       const idle = !ride || ride.paused;

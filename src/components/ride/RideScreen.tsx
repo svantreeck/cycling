@@ -6,7 +6,7 @@
  * all the time, a running clock and the pacer's tag, is written straight to the page.
  */
 import { useEffect, useRef, useState } from 'react';
-import { ROOM, screen } from '../../ride3d/screen';
+import { ROOM, screen, type Room } from '../../ride3d/screen';
 import { useGame } from '../../store/gameStore';
 import { Corner } from './Corner';
 import { Dial } from './Dial';
@@ -24,9 +24,20 @@ import { WorldMap } from './WorldMap';
 const RIDER = 0.07;
 const BIKE = 0.1;
 
+/** What the numbers at the bottom of the ride screen leave for the rider. */
+function roomIn(blocks: HTMLElement): Room {
+  const { clientWidth: w, clientHeight: h } = blocks;
+  const watts = blocks.querySelector<HTMLElement>('.low')!;
+  // held upright, what says that you've stopped reaches under you
+  const stopped = blocks.querySelector<HTMLElement>('.paused');
+  const under = stopped && stopped.offsetLeft < w * (0.5 + BIKE) ? stopped.offsetTop : h;
+  const numbers = Math.min(watts.offsetTop, under) / h;
+  const free = watts.offsetLeft + watts.offsetWidth < w * (0.5 - RIDER);
+  return { numbers, between: free ? Math.max(numbers, ROOM.between) : numbers };
+}
+
 export function RideScreen() {
   const root = useRef<HTMLDivElement>(null);
-  const low = useRef<HTMLDivElement>(null);
   const startedAt = useGame((s) => s.ride!.startedAt);
   const run = useGame((s) => !!s.run);
   const paused = useGame((s) => (s.run ? !!s.runSnap?.paused : !!s.ride!.paused));
@@ -35,26 +46,12 @@ export function RideScreen() {
   const menu = useGame((s) => s.menu);
   const outcome = useGame((s) => !!s.outcome);
   const rests = useResting();
-  useRoom(
-    root,
-    () => {
-      const { clientWidth: w, clientHeight: h } = root.current!;
-      const watts = low.current!;
-      if (!h) return null;
-      // held upright, what says that you've stopped reaches under you
-      const stopped = root.current!.querySelector<HTMLElement>('.paused');
-      const under = stopped && stopped.offsetLeft < w * (0.5 + BIKE) ? stopped.offsetTop : h;
-      const numbers = Math.min(watts.offsetTop, under) / h;
-      const free = watts.offsetLeft + watts.offsetWidth < w * (0.5 - RIDER);
-      return { numbers, between: free ? Math.max(numbers, ROOM.between) : numbers };
-    },
-    paused,
-  );
+  useRoom(root, roomIn, paused);
   return (
     <div ref={root} className="ride-screen" data-rests={rests || undefined} data-menu={menu ?? undefined} data-over={outcome || undefined}>
       {pacing && <PacerTag />}
       {menu === 'map' && <WorldMap />}
-      <div ref={low} className="low">
+      <div className="low">
         {trainer ? <Watts /> : <NoTrainer />}
       </div>
       {run ? paused ? <StepPaused /> : <StepClock /> : paused ? <Stopped /> : <Numbers />}

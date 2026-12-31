@@ -51,7 +51,8 @@ export function PacerTag() {
     const el = tag.current;
     const over = el?.offsetParent as HTMLElement | null;
     const corner = over?.querySelector<HTMLElement>('.corner');
-    if (!there || !el || !over || !corner) return;
+    const pin = stem.current;
+    if (!there || !el || !over || !corner || !pin) return;
     let size = { w: 0, h: 0, tagW: 0, tagH: 0, u: 1, cornerW: 0, cornerH: 0, from: 0, to: 0 };
     const measure = () => {
       const u = el.offsetWidth / WIDE;
@@ -81,7 +82,7 @@ export function PacerTag() {
       el.style.transform = `translate(${left.toFixed(1)}px, ${top.toFixed(1)}px)`;
       // moved aside, it still has its stem over the head
       const off = Math.min(tagW / 2, Math.max(-tagW / 2, x * w - left - tagW / 2));
-      stem.current!.style.transform = `translateX(${off.toFixed(1)}px)`;
+      pin.style.transform = `translateX(${off.toFixed(1)}px)`;
       if (seen === seenWas) return;
       el.dataset.seen = String((seenWas = seen));
     };

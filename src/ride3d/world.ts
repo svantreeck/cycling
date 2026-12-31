@@ -505,9 +505,11 @@ export class World {
 
   // ---------------------------------------------------------------- per frame
 
+  /** How big it is on the page. While it's hidden there it has no size, and nothing can be drawn on nothing: it keeps the one it had. */
   resize(w: number, h: number) {
+    if (!w || !h) return;
     this.renderer.setSize(w, h, false);
-    this.camera.aspect = w / Math.max(1, h);
+    this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
   }
 
