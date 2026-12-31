@@ -1,20 +1,11 @@
-/** For tests: drawing without a graphics card, and the shaders three.js writes for a material with our changes. */
+/** For tests: a graphics card that keeps what it's given, and the shaders three.js writes for a material with our changes. */
 import * as THREE from 'three/webgpu';
+import { FLAGS, pretend } from './pretend';
 import { makeRenderer, start } from './renderer';
-
-/** stands in for all of the graphics card: whatever is asked of it, it is there, and does nothing */
-const anything: unknown = new Proxy(() => {}, {
-  get: (_, k) => (k === 'then' ? undefined : k === Symbol.toPrimitive ? () => 0 : k === Symbol.iterator ? function* () {} : anything),
-  apply: () => anything,
-});
-/** every shader the graphics card has been given */
-export const shaders = new Set<string>();
-const device = () => new Proxy({ createShaderModule: ({ code }: { code: string }) => (shaders.add(code), anything), features: new Set(['core-features-and-limits']), limits: { maxUniformBufferBindingSize: 65536 }, lost: new Promise(() => {}), popErrorScope: async () => null } as Record<string | symbol, unknown>, { get: (o, k) => (k in o ? o[k] : (anything as Record<string | symbol, unknown>)[k]) });
-const flags = new Proxy({}, { get: () => 1 });
 
 /** A graphics card for the lists of the still scenery (heap.ts), that only keeps what it's given: what's in a buffer is in its `bytes`. */
 export function listCard() {
-  Object.assign(globalThis, { GPUBufferUsage: flags });
+  Object.assign(globalThis, FLAGS);
   const made: { label: string; size: number; bytes: Uint8Array; gone: boolean }[] = [];
   const card = {
     device: {
@@ -34,24 +25,6 @@ export function listCard() {
     },
   };
   return { card, made };
-}
-
-/** pictures are painted on a canvas: one that takes any call will do here */
-const pen = new Proxy({}, { get: (_, k) => (k === 'getImageData' ? (_x: number, _y: number, w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) }) : () => anything), set: () => true });
-
-const canvas = () => ({ style: {}, width: 8, height: 8, addEventListener() {}, removeEventListener() {}, setAttribute() {}, getContext: (kind: string) => (kind === '2d' ? pen : anything) });
-
-/** Run something with a page and a graphics card that only seem to be there; it gets a canvas to draw to. */
-export async function pretend<T>(run: (canvas: HTMLCanvasElement) => Promise<T>): Promise<T> {
-  const page = { document: { createElement: canvas, createElementNS: canvas }, window: { devicePixelRatio: 1 } };
-  Object.assign(globalThis, page, { self: globalThis, requestAnimationFrame: () => 0, cancelAnimationFrame: () => {}, GPUTextureUsage: flags, GPUBufferUsage: flags, GPUShaderStage: flags, GPUMapMode: flags, GPURenderBundleEncoder: class {} });
-  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { userAgent: '', gpu: { getPreferredCanvasFormat: () => 'bgra8unorm', requestAdapter: async () => ({ features: new Set(), limits: {}, requestDevice: async () => device() }) } } });
-  try {
-    return await run(canvas() as never);
-  } finally {
-    // much else goes by whether there's a page
-    for (const k of Object.keys(page)) delete (globalThis as Record<string, unknown>)[k];
-  }
 }
 
 let renderer: THREE.WebGPURenderer | undefined;

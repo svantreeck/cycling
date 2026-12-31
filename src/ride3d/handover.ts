@@ -198,14 +198,21 @@ export class Handover {
   private there?: GPUBuffer;
   /** nothing that's been gathered is drawn with these, as they're only just made */
   private fresh = new Set<GPUBuffer | Piece>();
+  /** have the card do as it did before */
+  private leave: () => void;
 
   /** `blocks`: big buffers for what stays as it is, instead of one for each thing */
   constructor(backend: Backend, private blocks?: Blocks) {
     const { device } = backend;
     this.device = device;
-    const { queue } = device;
+    const { queue, createCommandEncoder, createBuffer } = device;
+    const { submit, writeBuffer } = queue;
+    this.leave = () => {
+      Object.assign(device, { createCommandEncoder, createBuffer });
+      Object.assign(queue, { submit, writeBuffer });
+    };
     const { beginRender } = backend;
-    const real = (this.real = { encoder: device.createCommandEncoder.bind(device), buffer: device.createBuffer.bind(device), submit: queue.submit.bind(queue), write: queue.writeBuffer.bind(queue) });
+    const real = (this.real = { encoder: createCommandEncoder.bind(device), buffer: createBuffer.bind(device), submit: submit.bind(queue), write: writeBuffer.bind(queue) });
     // three.js asks for one of these at the start of each picture. What else asks for one gets a real one
     let starts = false;
     backend.beginRender = function (context) {
@@ -307,6 +314,13 @@ export class Handover {
     for (let i = 0; i < changes; i++) commands.copyBufferToBuffer(this.there, spans[i * 3], to[i], spans[i * 3 + 1], spans[i * 3 + 2]);
     this.changes = 0;
     return commands;
+  }
+
+  /** Nothing more is to be drawn: from here on the card is for whoever comes next. */
+  dispose() {
+    this.leave();
+    this.there?.destroy();
+    this.blocks?.dispose();
   }
 
   /** Hand over what's been gathered so far. */

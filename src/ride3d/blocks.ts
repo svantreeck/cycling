@@ -74,6 +74,10 @@ export class Pool {
     }
     this.left.length = 0;
   }
+
+  dispose() {
+    for (const { buffer } of this.blocks) buffer.destroy();
+  }
 }
 
 /** the part of three.js's renderer that talks to the graphics card */
@@ -89,19 +93,21 @@ export class Blocks {
   private shared = false;
   /** what three.js has made for the lists of the still scenery (heap.ts) */
   private lists = new WeakMap<GPUBindGroup, Told>();
+  /** have the card do as it did before */
+  private leave: () => void;
 
   /** `recording` says whether what's being drawn just now is one of the still scenery's stand-ins (batches.ts). */
   constructor(backend: Backend, private recording: () => boolean) {
     const { device } = backend;
-    const make = device.createBuffer.bind(device);
-    this.pool = new Pool(make, 'things', NUMBERS, GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST);
+    const { createBindGroup } = device;
+    this.leave = () => Object.assign(device, { createBindGroup });
+    this.pool = new Pool(device.createBuffer.bind(device), 'things', NUMBERS, GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST);
     const { createUniformBuffer } = backend;
     backend.createUniformBuffer = (b) => {
       this.shared = b.groupNode?.shared !== false;
       createUniformBuffer.call(backend, b);
       this.shared = false;
     };
-    const bind = device.createBindGroup.bind(device);
     device.createBindGroup = (how) => {
       const all = how.entries as GPUBindGroupEntry[];
       const buffers = all.map((e) => (e.resource as { buffer?: unknown }).buffer);
@@ -109,7 +115,7 @@ export class Blocks {
         const b = buffers[i];
         if (b instanceof Piece) e.resource = { buffer: b.block.buffer, offset: b.from, size: b.size };
       });
-      const group = bind(how);
+      const group = createBindGroup.call(device, how);
       if (how.label === `bindGroup_${LISTS}`) {
         const known = new Map([[backend.get(corners).buffer, 'corners'], [backend.get(places).buffer, 'places']] as const);
         this.lists.set(group, { layout: how.layout as GPUBindGroupLayout, order: buffers.map((b) => known.get(b)!) });
@@ -129,5 +135,10 @@ export class Blocks {
   /** A frame has been handed over. */
   tidy() {
     this.pool.tidy();
+  }
+
+  dispose() {
+    this.leave();
+    this.pool.dispose();
   }
 }

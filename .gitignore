@@ -1,5 +1,6 @@
 node_modules
 dist
+baked
 .DS_Store
 .playwright-mcp
 *.tsbuildinfo

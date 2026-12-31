@@ -12,7 +12,7 @@ import { worldRoads } from '../game/world/roads';
 import { isIOS } from '../device';
 import type { CameraMode, SkyTheme } from '../settings';
 import { Beacons } from './beacons';
-import { shareCard, takeBack } from './card';
+import { drop } from './card';
 import { shotFor } from './chase';
 import { Effects, lively, small, tagSmall } from './effects';
 import { Birds } from './birds';
@@ -196,6 +196,8 @@ export class World {
   readonly hidden = new Hidden(this.scenery.blocks, (same, movedM) => this.pulse.answered(same, movedM));
   private later?: Later;
   private handover?: Handover;
+  /** disposed of */
+  private gone = false;
   private warmUp = new WarmUp(this.scenery);
   /** has one of each kind of thing still to come been put up to be drawn ahead of time (scenery.ts)? */
   private paints = 0;
@@ -255,11 +257,8 @@ export class World {
   async start() {
     const { renderer } = this;
     await start(renderer);
-    const { card } = this;
-    if (card) {
-      shareCard(card);
-      void card.lost.then(() => takeBack(card));
-    }
+    // it wasn't there yet to be let go of
+    if (this.gone) return letGo(renderer);
     this.later = new Later(renderer);
     this.handover = gather(renderer);
     this.scenery.heap = new Heap(this.handover.card);
@@ -783,9 +782,10 @@ export class World {
     return there;
   }
 
-  /** Nobody else is to draw with its connection to the graphics card any more. */
-  keepCard() {
-    takeBack(this.card);
+  /** Give up its connection to the graphics card, and with it all that's there: the next one to draw gets another. */
+  dropCard() {
+    drop(this.card);
+    this.card?.destroy();
   }
   private get card() {
     return (this.renderer.backend as unknown as { device?: GPUDevice }).device;
@@ -793,8 +793,8 @@ export class World {
 
   /** It may be only half built, or its graphics card gone: whatever breaks off, the rest is let go. */
   dispose() {
-    this.keepCard();
-    for (const x of [this.effects, this.scenery, this.hidden, this.sky, this.reflections, ...this.places.map(({ place }) => place), this.sun, this.riderShadow, this.lamps]) letGo(x);
+    this.gone = true;
+    for (const x of [this.handover, this.effects, this.scenery, this.hidden, this.sky, this.reflections, ...this.places.map(({ place }) => place), this.sun, this.riderShadow, this.lamps]) letGo(x);
     const away = (o: THREE.Object3D) => {
       const m = o as THREE.Mesh;
       letGo(m.geometry);
@@ -805,5 +805,8 @@ export class World {
     this.scene.traverse(away);
     this.scenery.kept.traverse(away);
     letGo(this.renderer);
+    // three.js holds on to the last material it has drawn with, and that to whatever hangs together with it
+    this.scene.clear();
+    this.scene.onBeforeRender = () => {};
   }
 }

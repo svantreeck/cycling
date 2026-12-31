@@ -7,10 +7,6 @@
 import * as THREE from 'three/webgpu';
 import { drawable, kindOf, type Scenery } from './scenery';
 
-/** more of the same than this are told to the graphics card in another way (three.js's Instance.js) */
-const FEW = 1024;
-let many: { at: THREE.InstancedBufferAttribute; color: THREE.InstancedBufferAttribute } | undefined;
-
 /** A shape with the same kinds of numbers as `g`, all 0. The real ones may be forgotten once the graphics card has them (slim.ts), so they aren't touched. */
 function nothingLike(g: THREE.BufferGeometry) {
   const some = (g as THREE.InstancedBufferGeometry).isInstancedBufferGeometry;
@@ -30,14 +26,8 @@ function nothingLike(g: THREE.BufferGeometry) {
 
 function standIn(own: THREE.Mesh) {
   const g = nothingLike(own.geometry);
-  const { isInstancedMesh, instanceMatrix, instanceColor } = own as THREE.InstancedMesh;
-  let o: THREE.Mesh = new THREE.Mesh(g, own.material);
-  if (isInstancedMesh) {
-    const zeros = (n: number, size: number) => new THREE.InstancedBufferAttribute(new Float32Array(n * size), size);
-    many ??= { at: zeros(FEW + 1, 16), color: zeros(FEW + 1, 3) };
-    const n = instanceMatrix.count;
-    o = Object.assign(new THREE.InstancedMesh(g, own.material, 0), { instanceMatrix: n > FEW ? many.at : zeros(n, 16), instanceColor: instanceColor && (n > FEW ? many.color : zeros(n, 3)), count: 1 });
-  }
+  const { isInstancedMesh, instanceColor } = own as THREE.InstancedMesh;
+  const o = isInstancedMesh ? Object.assign(new THREE.InstancedMesh(g, own.material, 1), { instanceColor: instanceColor && new THREE.InstancedBufferAttribute(new Float32Array(3), 3) }) : new THREE.Mesh(g, own.material);
   o.matrixAutoUpdate = o.matrixWorldAutoUpdate = false;
   return Object.assign(o, { castShadow: own.castShadow, receiveShadow: own.receiveShadow, renderOrder: own.renderOrder, frustumCulled: false });
 }
@@ -59,12 +49,11 @@ export class WarmUp {
   }
 
   private see(own: THREE.InstancedMesh, still: boolean) {
-    const n = own.isInstancedMesh && !still ? Math.min(own.instanceMatrix.count, FEW + 1) : 0;
-    const like = [(own.material as THREE.Material).id, own.castShadow, own.receiveShadow, n, !!own.instanceColor, still, !!own.userData.levels, !!own.userData.ends, ...Object.entries(own.geometry.attributes).map(([name, a]) => `${name}${a.itemSize}`)].join();
+    const like = [(own.material as THREE.Material).id, own.castShadow, own.receiveShadow, !!own.isInstancedMesh, !!own.instanceColor, still, !!own.userData.levels, !!own.userData.ends, ...Object.entries(own.geometry.attributes).map(([name, a]) => `${name}${a.itemSize}`)].join();
     if (this.alike.has(like)) return;
     this.alike.add(like);
     if (still) return this.scenery.expect(own);
-    const kind = `${kindOf(own, true)} ${n}`;
+    const kind = kindOf(own, true);
     if (this.had.has(kind)) return;
     this.had.add(kind);
     this.waiting.push(own);

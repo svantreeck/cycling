@@ -10,7 +10,6 @@ import type { Mood } from '../components/FlatAvatar';
 import { RAISE_M } from './bikeGeometry';
 import { RiderModel } from './rider';
 import { disposeTree, letGo } from './riderParts';
-import { sharedCard, whenShared } from './card';
 import { makeRenderer, start } from './renderer';
 import { workshop } from './workshop';
 
@@ -23,6 +22,8 @@ const LOOK_AT = new THREE.Vector3(0, 0.81 + RAISE_M, 0.02);
 /** from the rider's right and a little ahead, where the chain and the kit both show */
 const FROM = new THREE.Vector3(-1, 0.2, 0.42).normalize();
 const DISTANCE_M = 7;
+/** nobody has wanted a picture for this long (ms): on to the next page takes less */
+const CLOSE_AFTER_MS = 2000;
 /** where the pedals stand in a still picture: one foot forward, one back */
 const STILL_CRANK = Math.PI * 0.42;
 
@@ -30,12 +31,8 @@ const STILL_CRANK = Math.PI * 0.42;
 const RUSH_MPS = 4;
 
 class Studio {
-  /** the ride's connection to the graphics card, if there's a ride: otherwise it has its own */
-  private readonly card = sharedCard();
-  readonly renderer = makeRenderer({ alpha: true, antialias: true, ...(this.card && { device: this.card }) });
+  readonly renderer = makeRenderer({ alpha: true, antialias: true });
   private started?: Promise<void>;
-  /** the next pictures are drawn by another */
-  private closed = false;
   /** what's still to be drawn, by the canvas it's for */
   private waiting = new Map<HTMLCanvasElement, { shoot: () => void; done: Promise<void>; finish: () => void; fail: (e: unknown) => void }>();
   private busy = false;
@@ -75,7 +72,7 @@ class Studio {
     let fail: (e: unknown) => void = () => {};
     const done = new Promise<void>((yes, no) => ([finish, fail] = [yes, no]));
     this.waiting.set(to, { shoot, done, finish, fail });
-    await (this.started ??= start(this.renderer, this.card));
+    await (this.started ??= start(this.renderer, false));
     void this.work();
     return done;
   }
@@ -83,6 +80,14 @@ class Studio {
   forget(to: HTMLCanvasElement) {
     this.waiting.get(to)?.finish();
     this.waiting.delete(to);
+  }
+
+  /** Give back all it has on the graphics card. */
+  async close() {
+    // not while it's still getting hold of that
+    await this.started?.catch(() => {});
+    for (const o of this.room ? [this.floor, this.room] : [this.floor]) disposeTree(o);
+    letGo(this.renderer);
   }
 
   private async work() {
@@ -102,14 +107,6 @@ class Studio {
       }
     }
     this.busy = false;
-    if (this.closed) letGo(this.renderer);
-  }
-
-  /** Draw what's still to be drawn, and let go of the graphics card. */
-  close() {
-    if (this.closed) return;
-    this.closed = true;
-    if (!this.busy && !this.waiting.size) letGo(this.renderer);
   }
 
   /** Draw one rider, `w` × `h` pixels, onto a canvas of that size: `half` the height in view (m), round `at`. `inRoom` puts them in the workshop. */
@@ -154,11 +151,25 @@ function contactShadow() {
 }
 
 let studio: Studio | undefined;
-// one with the ride's connection when there is one, and never two
-whenShared(() => {
-  studio?.close();
-  studio = undefined;
-});
+/** how many pictures are on show, or being drawn */
+let pictures = 0;
+let closing = 0;
+
+/** Open the studio if it's closed, until as many call `leave`. */
+function enter() {
+  pictures++;
+  clearTimeout(closing);
+  return (studio ??= new Studio());
+}
+
+/** It holds up to 50 MB, which a ride has better use for. */
+function leave() {
+  if (--pictures) return;
+  closing = window.setTimeout(() => {
+    void studio?.close();
+    studio = undefined;
+  }, CLOSE_AFTER_MS);
+}
 
 const halfFor = (look: Look) => HALF_VIEW_M * (look.wings === 'off' ? 1 : WINGSPAN);
 
@@ -199,16 +210,19 @@ const CLOSEUPS: Record<Slot, Closeup> = {
 
 /** Draw a close-up of one part of a look, once. */
 export async function drawPart(canvas: HTMLCanvasElement, look: Look, slot: Slot) {
-  studio ??= new Studio();
   const { spot, at, half = halfFor(look), turn = 0, bike } = CLOSEUPS[slot];
   const rider = new RiderModel(look);
   rider.update(2, (STILL_CRANK / (Math.PI * 4)) * 60, 0, RUSH_MPS);
   if (bike) rider.dismount();
   const to = spot ? rider.spot(spot) : at ? new THREE.Vector3(at[0], at[1] + RAISE_M, at[2]) : LOOK_AT.clone();
   if (spot || at) to.applyAxisAngle(new THREE.Vector3(0, 1, 0), turn);
-  const by = studio;
-  await by.shootLater(canvas, () => by.shoot(rider.group, turn, half, canvas.getContext('2d')!, canvas.width, canvas.height, { at: to }));
-  disposeTree(rider.group);
+  const by = enter();
+  try {
+    await by.shootLater(canvas, () => by.shoot(rider.group, turn, half, canvas.getContext('2d')!, canvas.width, canvas.height, { at: to }));
+  } finally {
+    leave();
+    disposeTree(rider.group);
+  }
 }
 
 export class Portrait {
@@ -223,7 +237,6 @@ export class Portrait {
     private canvas: HTMLCanvasElement,
     { look, mood, inRoom = false }: { look: Look; mood: Mood; inRoom?: boolean },
   ) {
-    studio ??= new Studio();
     this.to = canvas.getContext('2d')!;
     this.rider = new RiderModel(look);
     this.half = halfFor(look);
@@ -231,6 +244,7 @@ export class Portrait {
     this.rider.nod(NOD[mood]);
     // long enough for the trail to have built up
     this.rider.update(2, (STILL_CRANK / (Math.PI * 4)) * 60, 0, RUSH_MPS);
+    enter();
   }
 
   /** `dt` seconds on, at a cadence (rpm) and a speed (km/h). Resolves once it's drawn; throws if there's no 3D after all. */
@@ -242,6 +256,7 @@ export class Portrait {
 
   dispose() {
     studio?.forget(this.canvas);
+    leave();
     disposeTree(this.rider.group);
   }
 }

@@ -131,6 +131,6 @@ describe('drawing them all', () => {
   it('dresses each person in their own colors, and leaves out hats nobody wears', async () => {
     const says = Object.fromEntries(Object.entries(near.geometry.attributes).map(([k, a]) => [k, a.itemSize]));
     const { vertex } = await written(near.material as THREE.Material, { says, many: true });
-    for (const what of ['shirt', 'skin', 'hair', 'hat']) expect(vertex).toMatch(new RegExp(`person_?${what}`, 'i'));
+    for (const what of ['a', 'b', 'c']) expect(vertex).toMatch(new RegExp(`person_?${what}\\b`, 'i'));
   });
 });

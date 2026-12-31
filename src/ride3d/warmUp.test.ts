@@ -58,14 +58,12 @@ describe('stand-ins that get shaders started', () => {
     expect(own.geometry.getAttribute('position').array).toEqual(before);
   });
 
-  it('of many, there is room for as many as make three.js draw them the way it will the real ones', () => {
-    const of = (n: number) => {
-      const { warm } = warming();
-      warm.add(new THREE.InstancedMesh(box(), clear(), n));
-      return warm.next(1, true)![0] as THREE.InstancedMesh;
-    };
-    expect(of(300).instanceMatrix.count).toBe(300);
-    expect(of(5000).instanceMatrix.count).toBeGreaterThan(1024);
-    expect(of(5000).count).toBe(1);
+  it('are one for a thing there are many of, however many', () => {
+    const { warm } = warming();
+    const mat = clear();
+    for (const n of [3, 5000]) warm.add(new THREE.InstancedMesh(box(), mat, n));
+    const some = warm.next(1, true)! as THREE.InstancedMesh[];
+    expect(some).toHaveLength(1);
+    expect(some[0]).toMatchObject({ isInstancedMesh: true, count: 1 });
   });
 });

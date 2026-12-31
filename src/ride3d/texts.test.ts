@@ -3,13 +3,20 @@ import * as THREE from 'three/webgpu';
 import { lively, small, tagSmall } from './effects';
 import { eitherSide, extend, sliding } from './shaders';
 import { Sun } from './sunShadow';
-import { handedOver, renumbered } from './texts';
+import { handedOver, renumbered, rounded } from './texts';
 import { shared, uniform, uv, vec3 } from './tsl';
 import { written } from './written';
 
 it('numbers names by where they first come up in a text', () => {
   const text = 'nodeVar7 = textureSample( nodeUniform3, nodeUniform3_sampler, nodeVarying2 ) * nodeVar12 + nodeVar7; nodeUniform3Struct my_nodeVar7';
   expect(renumbered(text)).toBe('nodeVar0 = textureSample( nodeUniform0, nodeUniform0_sampler, nodeVarying0 ) * nodeVar1 + nodeVar0; nodeUniform0Struct my_nodeVar7');
+});
+
+it('writes numbers with no more digits than browsers agree on', () => {
+  const text = (a: number, b: number) => `vec3<f32>( ${a}, ${b}, 0.5 ) * nodeVar12345678901 + 0.1`;
+  // the sine of 1, and its power, as Safari and Chrome may have it
+  expect(rounded(text(0.8414709848078965, 1.2345678901234567e-7))).toBe(rounded(text(0.8414709848078966, 1.2345678901234569e-7)));
+  expect(rounded(text(0.8414709848078965, 1.2345678901234567e-7))).toBe(text(0.841470985, 1.23456789e-7));
 });
 
 it('leaves out what is handed over and never asked for', () => {

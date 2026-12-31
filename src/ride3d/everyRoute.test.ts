@@ -7,12 +7,14 @@ import * as THREE from 'three/webgpu';
 import { defaultCosmetics, lookOf } from '../game/look';
 import { routeAt, ROUTE_IDS, type Route, type RouteId } from '../game/routes';
 import { routeOf } from '../game/world/trip';
+import { openCard } from './card';
 import type { Folk } from './folk';
 import { forks } from './forks';
 import { MOST_LAMPS, type Lamps } from './lampLight';
 import { besideRoad } from './lands';
 import { ACROSS_M, MIDDLE_M, overRoads, spotsAlong, type Spot } from './onTheRoad';
 import { nearestAlong } from './pathPlan';
+import { pretend } from './pretend';
 import { detailFor } from './quality';
 import { PAINT_M, ROAD_HALF, ROAD_UP_M } from './roadSurface';
 import { breathe, finish } from './steps';
@@ -20,7 +22,6 @@ import { onTee, tees } from './tee';
 import type { Weebles } from './weeble';
 import { World } from './world';
 import { roadsOnMap } from './worldTerrain';
-import { pretend, shaders } from './written';
 
 const FRAMES = 10;
 
@@ -173,9 +174,12 @@ it.each<RouteId>([...ROUTE_IDS, 'world'])('draws %s, with nothing recorded that 
   });
   expect(said.flatMap((s) => s.mock.calls.map((c) => c.join(' ')))).toEqual([]);
   // Firefox can't work out sums of nothing but plain numbers, such as smoothstep( 780.0, 2080.0, 0.0 ), and draws nothing at all then
-  expect(shaders.size).toBeGreaterThan(50);
-  expect([...shaders].flatMap((code) => code.match(/(?<!@)\b(?!vec|[iuf]32)[a-z]\w*\( -?[\d.]+(, -?[\d.]+)* \)/g) ?? [])).toEqual([]);
+  const { texts } = (await openCard()).known.all;
+  expect(texts.length).toBeGreaterThan(50);
+  expect(texts.flatMap((code) => code.match(/(?<!@)\b(?!vec|[iuf]32)[a-z]\w*\( -?[\d.]+(, -?[\d.]+)* \)/g) ?? [])).toEqual([]);
+  // three.js writes a shader for each number of copies of a thing that has more than seven attributes, of which most aren't there before a ride (warmUp.ts)
+  expect(texts.filter((code) => code.includes('@vertex') && /value : array< array<vec4<f32>, 4>/.test(code))).toEqual([]);
   // and all but the one with which three.js makes pictures smaller are quick to work out (texts.ts)
-  expect([...shaders].filter((code) => /mat\dx\d/.test(code)).length).toBeLessThanOrEqual(1);
+  expect(texts.filter((code) => /mat\dx\d/.test(code)).length).toBeLessThanOrEqual(1);
   // the world takes 10 s on a Mac, and GitHub's computers, which have to pass this before anything goes live, are about 3 times slower
 }, 120_000);

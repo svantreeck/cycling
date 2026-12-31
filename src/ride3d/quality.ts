@@ -1,8 +1,10 @@
 /** How much detail the 3D scene draws, and how Auto graphics steps it down on a device that can't keep up. */
-import { autoLevel, HIGH_SHARE, type Settings } from '../settings';
+import { autoLevel, HIGH_SHARE, type GraphicsQuality, type Settings } from '../settings';
 
 /** ultra adds the lighting effects (effects.ts) where the look has them, and is what High draws too, only smaller; low drops shadows (but the rider's) and grass, and halves the trees */
 export type Quality = 'ultra' | 'medium' | 'low';
+/** What's drawn for a setting, unless the device can't keep up. */
+export const levelFor = (graphics: GraphicsQuality): Quality => (graphics === 'low' || graphics === 'medium' ? graphics : 'ultra');
 
 export interface Detail {
   quality: Quality;

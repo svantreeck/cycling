@@ -5,7 +5,7 @@ import { Broken, Guard } from './components/Guard';
 import { CelebrationModal } from './components/LevelUpModal';
 import { StorageNotices } from './components/StorageNotices';
 import { fmtDur } from './game/challenges';
-import { PAGES, Setup, usePagesSoon } from './pages';
+import { PAGES, Setup, useGraphicsSoon, usePagesSoon } from './pages';
 import { useGame, type Screen } from './store/gameStore';
 
 const TABS: { id: Screen; label: string }[] = [
@@ -80,6 +80,7 @@ function ActionToast() {
 export default function App() {
   useControllerKeys();
   usePagesSoon();
+  useGraphicsSoon();
   // Reconnect the trainer and shifters from last time, where the browser allows it without a prompt.
   useEffect(() => {
     useGame.getState().recoverRide();

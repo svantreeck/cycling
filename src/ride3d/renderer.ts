@@ -6,6 +6,7 @@
 import * as THREE from 'three/webgpu';
 import { Tape, type Batch, type Still } from './batches';
 import { Blocks, type Backend as BlocksBackend } from './blocks';
+import { openCard } from './card';
 import { Handover, type Backend, type Picture } from './handover';
 import { KINDS } from './shaders';
 import { sameTexts } from './texts';
@@ -92,12 +93,24 @@ export class Later {
   }
 }
 
-/** Get hold of the graphics card. `shared`: with a connection that's another renderer's (card.ts), which goes on hearing about its errors. */
-export async function start(renderer: THREE.WebGPURenderer, shared?: GPUDevice) {
-  const hears = shared?.onuncapturederror;
+/** Get hold of the graphics card. Whatever goes wrong there is for the `ride` to hear, so that isn't told to the portraits. */
+export async function start(renderer: THREE.WebGPURenderer, ride = true) {
+  const card = await openCard();
+  const { device, hear } = card;
+  // or three.js would get one of its own
+  (renderer.backend as unknown as { parameters: { device: GPUDevice } }).parameters.device = device;
   await renderer.init();
-  if (shared) shared.onuncapturederror = hears ?? null;
-  tellLost(renderer);
+  const errors = device.onuncapturederror;
+  if (ride) card.errors = errors;
+  device.onuncapturederror = card.errors;
+  const lost = ({ message, reason }: GPUDeviceLostInfo) => renderer.onDeviceLost({ api: 'WebGPU', message: message || 'Unknown reason', reason, originalEvent: null });
+  hear.add(lost);
+  const { dispose } = renderer;
+  renderer.dispose = function () {
+    hear.delete(lost);
+    if (card.errors === errors) device.onuncapturederror = card.errors = null;
+    return dispose.call(this);
+  };
   tellSent(renderer);
   sendTogether(renderer);
   sameTexts(renderer);
@@ -110,17 +123,6 @@ export function gather(renderer: THREE.WebGPURenderer) {
   const blocks = new Blocks(backend, () => inside._currentRenderBundle !== null);
   playBatches(renderer, blocks.told);
   return new Handover(backend, blocks);
-}
-
-/**
- * three.js says nothing when the reason a graphics card is gone is that it was destroyed, as only a page itself would do
- * that. But Safari gives that reason too when it takes one away, and after that it tells of no more errors.
- */
-function tellLost(renderer: THREE.WebGPURenderer) {
-  const { device } = renderer.backend as unknown as { device: GPUDevice };
-  void device.lost.then((info) => {
-    if (info.reason === 'destroyed') renderer.onDeviceLost({ api: 'WebGPU', message: info.message || 'Unknown reason', reason: info.reason, originalEvent: info });
-  });
 }
 
 /** Have three.js say when the graphics card has been given an attribute, as its older renderer did: see `slim`. */

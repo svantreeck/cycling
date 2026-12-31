@@ -110,12 +110,14 @@ export function shapeOf(detail: keyof typeof PARTS) {
   return mergeGeometries(parts);
 }
 
-const NAMES = ['shirt', 'skin', 'hair', 'hat'].map((n) => `person_${n}`);
+/** someone's four colors, in three times four numbers: with one attribute more, three.js would write a shader for each number of people (Instance.js) */
+const WEARS = ['a', 'b', 'c'].map((n) => `person_${n}`);
 
 /** Color each of them, and leave the hat off who hasn't one. */
 const dressed = <M extends THREE.Material>(mat: M) => extend(mat, 'person', { tinted: takenColor, placed: hatOff });
 const takes = attribute('takes', 'float');
-const [shirt, skin, hair, hat] = NAMES.map((n) => attribute(n, 'vec3'));
+const [a, b, c] = WEARS.map((n) => attribute(n, 'vec4'));
+const [shirt, skin, hair, hat] = [a.xyz, vec3(a.w, b.xy), vec3(b.zw, c.x), c.yzw];
 const takenColor = select(takes.lessThan(0.5), shirt, select(takes.lessThan(1.5), skin, select(takes.lessThan(2.5), hair, hat)));
 const hatOff = select(takes.greaterThan(2.5).and(hat.x.lessThan(0)), vec3(0), positionLocal);
 /** Clothes can be in the color of a hat that isn't on the head, and parts of them in a color of their own. */
@@ -145,7 +147,7 @@ class Draw {
     this.mesh.frustumCulled = false;
     if (!colored) return;
     const all = (this.colors = new THREE.InstancedInterleavedBuffer(new Float32Array(room * COLORS * 3), COLORS * 3));
-    NAMES.forEach((name, k) => geometry.setAttribute(name, new THREE.InterleavedBufferAttribute(all, 3, k * 3)));
+    WEARS.forEach((name, k) => geometry.setAttribute(name, new THREE.InterleavedBufferAttribute(all, 4, k * 4)));
   }
 
   start() {

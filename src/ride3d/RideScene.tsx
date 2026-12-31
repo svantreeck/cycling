@@ -19,7 +19,7 @@ import { Beat } from './beat';
 import { frameLog, GpuClock } from './frameRate';
 import { Ghost } from './ghost';
 import { PacerView } from './pacerView';
-import { levelName, Pace, picturedAs, type Detail, type Quality } from './quality';
+import { levelFor, levelName, Pace, picturedAs, type Detail, type Quality } from './quality';
 import { World } from './world';
 import { gradeAhead, GuideEaser, guideAhead } from './guide';
 
@@ -43,7 +43,7 @@ const pace = new Pace();
 /** the graphics card was lost: until the rider picks another setting than `graphics`, scenes are built with no more than this */
 let least: { graphics: GraphicsQuality; quality: Quality } | null = null;
 const pictured = (detail: Detail, settings: Settings) => picturedAs(detail, share, settings);
-const startAt = (g: GraphicsQuality): Quality => (least?.graphics === g ? least.quality : g === 'auto' ? (effectsTooSlow ? 'medium' : 'ultra') : g === 'high' ? 'ultra' : g);
+const startAt = (g: GraphicsQuality): Quality => (least?.graphics === g ? least.quality : g === 'auto' && effectsTooSlow ? 'medium' : levelFor(g));
 /** The browser takes a moment to get the graphics card back, and longer if it's lost again soon: ask this often (ms), so many times. */
 const RESTART_MS = 1500;
 const RESTART_TRIES = 7;
@@ -148,7 +148,7 @@ export default function RideScene({ active, onFail }: Props) {
     const startAgain = (why: string, stopped = false) => {
       if (gone || lost) return;
       lost = true;
-      w.keepCard();
+      w.dropCard();
       const now = performance.now();
       const away = document.hidden || now - shownAt < BACK_MS;
       const { quality } = w.detail;

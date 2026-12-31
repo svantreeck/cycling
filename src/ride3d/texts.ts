@@ -46,6 +46,9 @@ export function renumbered(text: string) {
   });
 }
 
+/** Nine digits are all that a graphics card can tell apart. Browsers don't agree on the last few of the sixteen that JavaScript has. */
+export const rounded = (text: string) => text.replace(/\b\d+\.\d{8,}(?:e[-+]?\d+)?/g, (n) => String(+(+n).toPrecision(9)));
+
 /** Leave out what the pixels are handed by the corners round them, and never ask for. */
 export function handedOver(text: string) {
   return text.replace(/(?<=\bfn main\( )[^]*?(?= \) ->)/, (all) =>
@@ -98,6 +101,9 @@ product.generate = function (b, output) {
 export function sameTexts(renderer: THREE.WebGPURenderer) {
   const backend = renderer.backend as unknown as { createNodeBuilder(o: object, r: object): Builder };
   const { createNodeBuilder } = backend;
+  /** what many share, in the order it first came up: three.js goes by when it was made, which can be another time in another browser */
+  const ranks = new Map<number, number>();
+  const rankOf = ({ nodeUniform: { node } }: Told) => ranks.get(node.id) ?? (ranks.set(node.id, ranks.size), ranks.size - 1);
   backend.createNodeBuilder = function (o, r) {
     const b = createNodeBuilder.call(this, o, r);
     const { buildCode, getUniforms, getType } = b;
@@ -107,8 +113,9 @@ export function sameTexts(renderer: THREE.WebGPURenderer) {
       const groups = Object.values(this.uniformGroups);
       // what the pixels ask for comes first, so that they needn't be told of the rest
       for (const { uniforms, groupNode } of groups) {
-        const rank = (u: Told) => (asked.has(u.name) ? 0 : 1);
-        uniforms.sort((x, y) => rank(x) - rank(y) || (groupNode.shared ? x.nodeUniform.node.id - y.nodeUniform.node.id : 0));
+        const last = (u: Told) => (asked.has(u.name) ? 0 : 1);
+        if (groupNode.shared) uniforms.forEach(rankOf);
+        uniforms.sort((x, y) => last(x) - last(y) || (groupNode.shared ? rankOf(x) - rankOf(y) : 0));
         // three.js puts those that many share in order by itself
         uniforms.sort = () => uniforms;
       }
@@ -121,8 +128,8 @@ export function sameTexts(renderer: THREE.WebGPURenderer) {
         return text;
       };
       buildCode.call(this);
-      this.vertexShader &&= renumbered(multiplied(this.vertexShader));
-      this.fragmentShader &&= renumbered(multiplied(handedOver(this.fragmentShader)));
+      this.vertexShader &&= rounded(renumbered(multiplied(this.vertexShader)));
+      this.fragmentShader &&= rounded(renumbered(multiplied(handedOver(this.fragmentShader))));
       this.computeShader &&= multiplied(this.computeShader);
     };
     return b;

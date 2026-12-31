@@ -7,7 +7,8 @@ export function passMaterial() {
   return Object.assign(mat, { depthTest: false, depthWrite: false, fog: false, blending: THREE.NoBlending });
 }
 
-const quad = new THREE.QuadMesh(new THREE.NodeMaterial());
+const NONE = new THREE.NodeMaterial();
+const quad = new THREE.QuadMesh(NONE);
 
 /** Draw it into a picture, or null for the page. */
 export function drawPass(renderer: THREE.WebGPURenderer, mat: THREE.NodeMaterial, to: THREE.RenderTarget | null) {
@@ -15,5 +16,7 @@ export function drawPass(renderer: THREE.WebGPURenderer, mat: THREE.NodeMaterial
   renderer.setRenderTarget(to);
   quad.material = mat;
   quad.render(renderer);
+  // or the last would never be let go of, and all of the world with it
+  quad.material = NONE;
   renderer.setRenderTarget(was);
 }

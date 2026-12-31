@@ -106,7 +106,7 @@ You need Node 24 or later.
 npm install
 npm run dev     # local dev server at http://localhost:5173
 npm test        # unit tests (vitest)
-npm run build   # type-check and production build into dist/
+npm run build   # type-check, list the shaders, and production build into dist/
 ```
 
 Every push to `main` builds the app and deploys it to GitHub Pages with
@@ -140,7 +140,12 @@ next to nothing. A few things follow from that:
 - **Many small things in one mesh** that isn't instanced, such as railway sleepers, say how big one is in
   `userData.each` (m), so they're left out once they're too far off to see (`scenery.ts`).
 - **A new kind of thing** is drawn a moment after it first comes into view, once the graphics card is ready for it
-  (`Later` in `renderer.ts`). Full-screen steps (`passes.ts`) are waited for.
+  (`Later` in `renderer.ts`). Full-screen steps (`passes.ts`) are waited for. Neither shows if the shader is on the list
+  that `npm run build` makes (`build/bake.mjs`): the graphics card goes through that while the rider is still on another
+  page (`ahead.ts`). The list is made by building the world and drawing it in Node (`bake.ts`), and what's not always there,
+  such as a ghost, has to be brought up in it.
+- **Things there are many of** (`InstancedMesh`) can have eight attributes in all, with where each stands and its color:
+  with more, three.js writes another shader for every number of them. Four numbers fit in one (`crowd.ts`).
 - **Something along a whole road** is cut into `stretches(...)` (`stretches.ts`), so only what's in view is drawn.
 - **Hundreds of the same thing** in different places: `manyLater(...)` (`late.ts`), filled in when you come near.
 - **Asking what's near a spot**, for every tree or square of ground: put it in a `Near` (`near.ts`) rather than going

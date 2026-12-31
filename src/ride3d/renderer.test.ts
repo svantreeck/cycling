@@ -3,7 +3,7 @@ import { Heap } from './heap';
 import { gather, makeRenderer, start } from './renderer';
 import { Scenery } from './scenery';
 import { Sun, SunShadow } from './sunShadow';
-import { pretend } from './written';
+import { pretend } from './pretend';
 
 it('has the graphics card let go of the samples of each pixel once they are mixed', () =>
   pretend(async (canvas) => {

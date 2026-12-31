@@ -1,32 +1,44 @@
-import * as THREE from 'three/webgpu';
-import { shareCard, sharedCard, takeBack, whenShared } from './card';
-import { disposeTree } from './riderParts';
+import { drop, openCard } from './card';
+import { pretend } from './pretend';
 
-it('lends out the connection of the ride that is on, and says when that changes', () => {
-  const [first, second] = [{}, {}] as GPUDevice[];
-  const seen: unknown[] = [];
-  whenShared(() => seen.push(sharedCard()));
-  shareCard(first);
-  shareCard(second);
-  // the first ride's is only now found to be gone
-  takeBack(first);
-  expect(sharedCard()).toBe(second);
-  takeBack(second);
-  expect(sharedCard()).toBeUndefined();
-  expect(seen).toEqual([first, second, undefined]);
-});
+/** a graphics card that can be taken away */
+function breakable() {
+  let lose = (_: Partial<GPUDeviceLostInfo>) => {};
+  const device = { lost: new Promise((then) => (lose = then as never)) };
+  const adapter = { features: new Set(), requestDevice: vi.fn(async () => device) };
+  (navigator.gpu as unknown as { requestAdapter: unknown }).requestAdapter = async () => adapter;
+  return { device, lose, asked: adapter.requestDevice };
+}
 
-it('lets go of the rest when one thing breaks off, as it never got to the graphics card', () => {
-  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-  const [bad, good] = [0, 1].map(() => new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial()));
-  bad.geometry.addEventListener('dispose', () => {
-    throw new TypeError('no buffer');
-  });
-  const gone = vi.fn();
-  good.geometry.addEventListener('dispose', gone);
-  bad.material.addEventListener('dispose', gone);
-  disposeTree(new THREE.Group().add(bad, good));
-  expect(gone).toHaveBeenCalledTimes(2);
-  expect(warn).toHaveBeenCalledOnce();
-  warn.mockRestore();
-});
+it('is one connection for all who draw, until the graphics card is gone', () =>
+  pretend(async () => {
+    const first = breakable();
+    const [a, b] = await Promise.all([openCard(), openCard()]);
+    expect(a).toBe(b);
+    expect(first.asked).toHaveBeenCalledOnce();
+    const heard = vi.fn();
+    a.hear.add(heard);
+    // three.js would wait for that itself, and be kept for as long
+    expect(a.device.lost).not.toBe(a.device.lost);
+    first.lose({ reason: 'destroyed' });
+    await vi.waitFor(() => expect(heard).toHaveBeenCalledOnce());
+    breakable();
+    const next = await openCard();
+    expect(next).not.toBe(a);
+    // that one's gone already
+    drop(a.device);
+    expect(await openCard()).toBe(next);
+    drop(next.device);
+    expect(await openCard()).not.toBe(next);
+  }));
+
+it('is asked for again when there was none', () =>
+  pretend(async () => {
+    drop((await openCard()).device);
+    const { gpu } = navigator as unknown as { gpu: { requestAdapter(): Promise<unknown> } };
+    const { requestAdapter } = gpu;
+    gpu.requestAdapter = async () => null;
+    await expect(openCard()).rejects.toThrow();
+    gpu.requestAdapter = requestAdapter;
+    expect((await openCard()).device).toBeDefined();
+  }));

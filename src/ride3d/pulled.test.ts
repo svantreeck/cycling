@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu';
 import { Batches } from './batches';
 import { layoutOf, placesOnly } from './pulled';
 import { makeRenderer, start } from './renderer';
-import { pretend } from './written';
+import { pretend } from './pretend';
 
 function shape(says: Record<string, THREE.BufferAttribute> = {}) {
   const g = new THREE.BoxGeometry();

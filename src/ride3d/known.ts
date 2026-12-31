@@ -1,0 +1,102 @@
+/**
+ * What a graphics card has worked out so far: shaders, and ways to draw with them. One takes a phone up to half a second,
+ * so whoever asks for the same again gets the one there is. A list of them, made when the app is built (bake.ts), can also
+ * be gone through before anyone asks (ahead.ts).
+ */
+
+/** A way to draw: by which shaders, what they're told, and all else that WebGPU wants to know. */
+export interface Way {
+  /** which of the texts, for the corners and for the pixels */
+  vertex: number;
+  fragment?: number;
+  /** which of the groups, or `auto` if WebGPU is to go by the shaders */
+  told: number[] | 'auto';
+  rest: { corners: Omit<GPUVertexState, 'module'>; pixels?: Omit<GPUFragmentState, 'module'> } & Pick<GPURenderPipelineDescriptor, 'primitive' | 'depthStencil' | 'multisample'>;
+}
+export interface Ways {
+  /** the shaders */
+  texts: string[];
+  /** what can be told a shader together */
+  groups: GPUBindGroupLayoutEntry[][];
+  ways: Way[];
+}
+
+/** so many are worked out at a time, ahead: browsers do them side by side, but there's to be room for what's asked for meanwhile */
+const AT_ONCE = 4;
+
+export class Known {
+  private modules = new Map<string, GPUShaderModule>();
+  private groups = new Map<string, GPUBindGroupLayout>();
+  private layouts = new Map<string, GPUPipelineLayout>();
+  /** which of them something is, or which groups a layout has */
+  private numbers = new WeakMap<object, number>();
+  private told = new WeakMap<object, number[]>();
+  /** what's been asked for: all there is to say about each, as a text */
+  private asked = new Set<string>();
+  private making = new Map<string, Promise<GPURenderPipeline>>();
+  private made = new Map<string, GPURenderPipeline>();
+
+  /** From here on `device` remembers. */
+  constructor(private device: GPUDevice) {
+    const { createShaderModule, createBindGroupLayout, createPipelineLayout, createRenderPipeline, createRenderPipelineAsync } = device;
+    const once = <T extends object>(all: Map<string, T>, key: string, make: () => T) => {
+      let had = all.get(key);
+      if (!had) {
+        all.set(key, (had = make()));
+        this.numbers.set(had, all.size - 1);
+      }
+      return had;
+    };
+    Object.assign(device, {
+      createShaderModule: (d) => once(this.modules, d.code, () => createShaderModule.call(device, d)),
+      createBindGroupLayout: (d) => once(this.groups, JSON.stringify(d.entries), () => createBindGroupLayout.call(device, d)),
+      createPipelineLayout: (d) => {
+        const told = Array.from(d.bindGroupLayouts, (g) => this.numbers.get(g!)!);
+        const layout = once(this.layouts, told.join(), () => createPipelineLayout.call(device, d));
+        this.told.set(layout, told);
+        return layout;
+      },
+      // it can't be known yet whether one that's wanted at once will do, so those aren't kept
+      createRenderPipeline: (d) => this.made.get(this.keyOf(d)) ?? createRenderPipeline.call(device, d),
+      createRenderPipelineAsync: (d) => {
+        const key = this.keyOf(d);
+        let making = this.making.get(key);
+        if (!making) {
+          this.making.set(key, (making = createRenderPipelineAsync.call(device, d)));
+          making.then((way) => this.made.set(key, way), () => this.making.delete(key));
+        }
+        return making;
+      },
+    } satisfies Partial<GPUDevice>);
+  }
+
+  private keyOf({ layout, vertex: { module: v, ...corners }, fragment, primitive, depthStencil, multisample }: GPURenderPipelineDescriptor) {
+    const { module: f, ...pixels } = fragment ?? {};
+    const way = { vertex: this.numbers.get(v)!, fragment: f && this.numbers.get(f), told: layout === 'auto' ? layout : this.told.get(layout)!, rest: { corners, pixels: fragment && (pixels as Omit<GPUFragmentState, 'module'>), primitive, depthStencil, multisample } };
+    const key = JSON.stringify(way);
+    this.asked.add(key);
+    return key;
+  }
+
+  /** All that's been asked for, in that order. */
+  get all(): Ways {
+    return { texts: [...this.modules.keys()], groups: [...this.groups.keys()].map((g) => JSON.parse(g) as GPUBindGroupLayoutEntry[]), ways: [...this.asked].map((w) => JSON.parse(w) as Way) };
+  }
+
+  /** Work these out before anyone asks. What the card can't do is left for whoever needs it, to say so. */
+  async ahead({ texts, groups, ways }: Ways, stopped = () => false) {
+    const { device } = this;
+    const module = (i: number) => device.createShaderModule({ code: texts[i] });
+    const layout = (told: Way['told']) => (told === 'auto' ? told : device.createPipelineLayout({ bindGroupLayouts: told.map((i) => device.createBindGroupLayout({ entries: groups[i] })) }));
+    const next = ways.values();
+    const some = async () => {
+      for (const { vertex, fragment, told, rest: { corners, pixels, ...rest } } of next) {
+        if (stopped()) return;
+        device.pushErrorScope('validation');
+        const made = device.createRenderPipelineAsync({ ...rest, layout: layout(told), vertex: { ...corners, module: module(vertex) }, ...(pixels && { fragment: { ...pixels, module: module(fragment!) } }) });
+        await Promise.allSettled([made, device.popErrorScope()]);
+      }
+    };
+    await Promise.all(Array.from({ length: AT_ONCE }, some));
+  }
+}
