@@ -1,11 +1,11 @@
 import { titleFor } from '../../game/avatarTiers';
-import { routeAt, type Route } from '../../game/routes';
+import type { Route } from '../../game/routes';
 import { levelProgress } from '../../game/xp';
 import { useGame } from '../../store/gameStore';
-import { clock, convertSpeed, speedLabel } from '../../units';
+import { clock, convertSpeed, distanceLabel, speedLabel } from '../../units';
 import { ClickHint, useClickSides } from '../ClickHint';
 import { WorkoutProfile } from '../WorkoutProfile';
-import { ElevationStrip, gradeLabel } from './parts';
+import { dist, ElevationStrip } from './parts';
 import { useRunPosition } from './useRunPosition';
 
 /** Who's riding and how it's going: level and XP, the ride's numbers, and the workout or the road ahead. */
@@ -18,7 +18,6 @@ export function CharacterSheet({ route }: { route: Route }) {
   const openWorkoutMap = useGame((s) => s.openWorkoutMap);
   const sides = useClickSides();
   const iv = useRunPosition();
-  const grade = routeAt(route, ride.routeD).grade;
   const { xp, need, next } = levelProgress(levels);
   return (
     <div className="rv-panel rv-char">
@@ -40,8 +39,8 @@ export function CharacterSheet({ route }: { route: Route }) {
         <span>
           <b>{clock(ride.elapsedSec)}</b>
         </span>
-        <span style={{ color: grade > 2 ? '#ffd54f' : grade < -2 ? '#4fc3f7' : undefined }}>
-          <b>{gradeLabel(grade)}</b>
+        <span>
+          <b>{dist(ride.routeD, unit, false)}</b> {distanceLabel(unit)}
         </span>
       </div>
       {iv?.workout ? (

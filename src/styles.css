@@ -664,8 +664,9 @@ input[type='range'] { padding: 0; }
 .rv-xp { margin-left: auto; color: var(--gold); font-weight: 800; }
 .rv-xpbar { height: 6px; background: rgba(255, 255, 255, 0.12); border-radius: 3px; overflow: hidden; }
 .rv-xpbar div { height: 100%; background: linear-gradient(90deg, #ffb300, #ffe082); transition: width 0.4s; }
-.rv-stats { display: flex; justify-content: space-between; gap: 8px; font-size: 0.78rem; color: var(--muted); }
+.rv-stats { display: flex; justify-content: space-between; gap: 8px; font-size: 0.78rem; color: var(--muted); white-space: nowrap; }
 .rv-stats b { font-size: 1.2rem; color: var(--text); }
+@media (max-width: 380px) { .rv-stats { gap: 6px; } .rv-stats b { font-size: 1.1rem; } }
 .rv-mini-profile { position: relative; display: block; width: 100%; padding: 0; border: 0; background: none; cursor: pointer; border-radius: 8px; }
 .rv-mini-profile .timeline { margin: 0; }
 .rv-mini-profile:hover .timeline, .rv-mini-profile:focus-visible .timeline { outline: 2px solid rgba(255, 213, 79, 0.6); }
@@ -911,6 +912,9 @@ input[type='range'] { padding: 0; }
   .rv-way-do { margin-top: 0; font-size: 0.8rem; }
   .rv-char { left: 10px; bottom: 10px; width: 290px; padding: 6px 12px; }
   .rv-char-head, .rv-xpbar, .rv-char .rv-elev { display: none; }
+  /* room for a ride of over an hour, on one line */
+  .rv-stats { gap: 4px; }
+  .rv-stats b { font-size: 1rem; }
   .rv-char .timeline { height: 34px; }
   .rv-corner { top: 10px; right: 10px; }
   .rv-menu { max-height: calc(100vh - 82px); overflow-y: auto; }

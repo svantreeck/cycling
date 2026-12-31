@@ -56,7 +56,7 @@ export function segGap(gap: number, kind: SegmentKind) {
 /** how far ahead the profile shows (m): a round number in the rider's units, 2 miles or 3 km */
 const profileSpan = (unit: SpeedUnit) => (unit === 'mph' ? 2 * M_PER_MILE : 3000);
 
-/** The road's height over the next 2 miles or 3 km, colored by gradient, with climb arches marked. */
+/** The road's height over the next 2 miles or 3 km, colored by gradient, with climb arches marked, and how steep it is where you are. */
 export function ElevationStrip({ route, d, unit, height = 46 }: { route: Route; d: number; unit: SpeedUnit; height?: number }) {
   const spanM = profileSpan(unit);
   // redraw every 10 m: enough for a strip this size
@@ -79,10 +79,12 @@ export function ElevationStrip({ route, d, unit, height = 46 }: { route: Route; 
   // sprints: a green band from banner to line
   const sprints = segmentsOf(route, 'sprint').flatMap((s) => rounds.map((k) => [s.startM + k, s.endM + k])).filter(([a, b]) => b >= from && a <= from + spanM);
   const label = unit === 'mph' ? `Next ${convertDistance(spanM, unit).toFixed(1)} mi` : `Next ${spanM / 1000} km`;
+  const { grade } = routeAt(route, d);
   return (
     <div className="rv-elev">
       <div className="rv-elev-head">
         <span>{label}</span>
+        <span style={{ color: grade > 2 ? '#ffd54f' : grade < -2 ? '#4fc3f7' : undefined }}>{gradeLabel(grade)} here</span>
         <span className="rv-elev-gain">
           ↑ {fmtClimb(pts.slice(1).reduce((a, p, i) => a + Math.max(0, p.y - pts[i].y), 0), unit)}
         </span>
