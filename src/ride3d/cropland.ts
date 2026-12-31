@@ -48,6 +48,8 @@ const SIDES_FROM_M = 0.5;
 const UNDER_M = 0.1;
 /** nobody sees the back of what's further from the road than this (m) */
 const BACK_WITHIN_M = 70;
+/** with less than this left of a plot behind its rows of single plants, that would stand there like a wall (m) */
+const LEAST_BEHIND_M = 6;
 /** how much darker the sides are at the ground */
 const BELOW = 0.68;
 /** its plants stand out from the sides one more than the other: the light on top of them comes down by up to this much of their height, and it's this dark between them */
@@ -153,7 +155,10 @@ export function* buildCropland(stage: Stage<StageBase>, { plots, grid, land, fro
   const grow = growing(stage.o.route, grid, plots, (i, j, n) => laid.shape(i, j, n));
   for (const [k, p] of plots.entries()) {
     if (k % 8 === 0) yield;
-    for (const n of SIZES) grow(p, from(p), n);
+    const near = from(p);
+    // those rows may go all the way to its back
+    if (near > p.near && p.far - near < LEAST_BEHIND_M) continue;
+    for (const n of SIZES) grow(p, near, n);
   }
   for (const mesh of laid.meshes(mat)) {
     yield;

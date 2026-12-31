@@ -76,6 +76,12 @@ describe('what grows on the plots', () => {
     expect(pieces.size).toBe(built(PLOTS).crops.length);
   });
 
+  it('leaves nothing standing behind rows of single plants that go all the way back', () => {
+    const [maize] = PLOTS;
+    expect(built([maize], () => maize.far - 1.6).crops).toHaveLength(0);
+    expect(built([maize], () => maize.far - 20).crops.length).toBeGreaterThan(0);
+  });
+
   it('covers its plots, and lets nothing of the ground through at any distance', () => {
     const { crops } = built(PLOTS);
     for (const n of [1, 2, 4]) {
