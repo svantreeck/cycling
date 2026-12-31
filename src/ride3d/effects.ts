@@ -1,8 +1,8 @@
 /**
  * The lighting effects of ultra graphics: soft shade where things meet, a glow around lights, the light those throw on
  * what's round them (lampLight.ts), and no harsh cut-off where colors get brighter than white. The scene is drawn into a
- * buffer that holds colors brighter than white, the rest is worked out from it at half its size, and then one last step
- * puts it all on the page: each picture of the full size takes time to write and to read back.
+ * buffer that holds colors brighter than white, the rest is worked out from it at half its size or less, and then one last
+ * step puts it all on the page: each picture of the full size takes time to write and to read back.
  */
 import * as THREE from 'three/webgpu';
 import { Edges } from './edges';
@@ -12,7 +12,7 @@ import { MIDDLE_M } from './riderShadow';
 import { Shade } from './shade';
 import { extend, MOST_LIGHT } from './shaders';
 import type { Steps } from './steps';
-import { clamp, float, Fn, max, mix, pow, select, smoothstep, speckle, sRGBTransferOETF, texture, uniform, vec3, vec4, type Val } from './tsl';
+import { clamp, float, Fn, max, mix, pow, select, smoothstep, speckle, sRGBTransferOETF, texture, textureSize, uniform, vec2, vec3, vec4, type Val } from './tsl';
 import { lightness, Upscale } from './upscale';
 
 /** what a look (looks.ts) sets for its effects */
@@ -83,10 +83,19 @@ export function tagSmall(o: THREE.Object3D, live: { on: boolean }) {
   });
 }
 
-/** How wide the glow spreads at each size of picture, every one half as big as the one before (px). */
-const SPREAD_PX = [6, 10, 14, 18, 22];
-/** how much of each there is in it */
-const OF_EACH = 1.8;
+/**
+ * How wide the glow spreads at each size of picture, every one half as big as the one before: the width of the bell curve
+ * it goes by, how far out it looks (px), and how much of each there is in it.
+ */
+const SPREADS: [width: number, reach: number, share: number][] = [
+  [0.91, 3, 1.84],
+  [1.75, 6, 1.94],
+  [2.3, 8, 1.87],
+  [2.98, 10, 1.8],
+  [3.7, 12, 1.8],
+];
+/** The biggest is halved so many times. The glow is too soft for it to show, and from half the size on it takes twice the time, and four times the memory. */
+const HALVED = 2;
 
 /**
  * A glow round what's brighter than white: a picture of only that, spread out wider and wider in ever smaller ones.
@@ -94,10 +103,10 @@ const OF_EACH = 1.8;
  */
 class Glow {
   private bright = glowPicture();
-  private across = SPREAD_PX.map(glowPicture);
-  private down = SPREAD_PX.map(glowPicture);
+  private across = SPREADS.map(glowPicture);
+  private down = SPREADS.map(glowPicture);
   /** for each size, one pixel of it across, and one down */
-  private ways = SPREAD_PX.map(() => [new THREE.Vector2(), new THREE.Vector2()]);
+  private ways = SPREADS.map(() => [new THREE.Vector2(), new THREE.Vector2()]);
   private steps: [THREE.NodeMaterial, THREE.RenderTarget][] = [];
   readonly texture: Val = texture(this.across[0].texture);
 
@@ -108,20 +117,26 @@ class Glow {
     const light = texture(scene);
     add(
       Fn(() => {
-        // it goes far from here, so nothing but light may
-        const c = clamp(light.sample(pictureUV).level(0).rgb, 0, MOST_LIGHT).toVar();
-        const peak = max(c.r, max(c.g, c.b)).toVar();
-        return vec4(c.mul(max(peak.sub(1), 0)).div(max(peak, 1)), 1);
+        const px = vec2(1).div(vec2(textureSize(light, 0))).toVar();
+        const sum = vec3(0).toVar();
+        // sixteen pixels of the scene, four at a look: the graphics card mixes those itself
+        for (const x of [-1, 1]) for (const y of [-1, 1]) {
+          // it goes far from here, so nothing but light may
+          const c = clamp(light.sample(pictureUV.add(px.mul(vec2(x, y)))).level(0).rgb, 0, MOST_LIGHT).toVar();
+          const peak = max(c.r, max(c.g, c.b)).toVar();
+          sum.addAssign(c.mul(max(peak.sub(1), 0)).div(max(peak, 1)));
+        }
+        return vec4(sum.div(4), 1);
       })(),
       this.bright,
     );
-    SPREAD_PX.forEach((px, i) => {
+    SPREADS.forEach((how, i) => {
       const [across, down] = this.ways[i];
-      add(spread(i ? this.down[i - 1] : this.bright, px, across), this.across[i]);
-      add(spread(this.across[i], px, down), this.down[i]);
+      add(spread(i ? this.down[i - 1] : this.bright, how, across), this.across[i]);
+      add(spread(this.across[i], how, down), this.down[i]);
     });
-    const all = this.down.map((p) => texture(p.texture).sample(pictureUV).level(0).rgb).reduce((a, b) => a.add(b));
-    add(vec4(all.mul(strength * OF_EACH), 1), this.across[0]);
+    const all = this.down.map((p, i) => texture(p.texture).sample(pictureUV).level(0).rgb.mul(SPREADS[i][2])).reduce((a, b) => a.add(b));
+    add(vec4(all.mul(strength), 1), this.across[0]);
   }
 
   /** Work it out for the scene as just drawn. */
@@ -132,11 +147,11 @@ class Glow {
   /** `w` by `h` is the size of the scene */
   setSize(w: number, h: number) {
     const half = (n: number, times: number) => Math.max(1, Math.round(n / 2 ** times));
-    this.bright.setSize(half(w, 1), half(h, 1));
-    for (const all of [this.across, this.down]) all.forEach((p, i) => p.setSize(half(w, i + 1), half(h, i + 1)));
+    this.bright.setSize(half(w, HALVED), half(h, HALVED));
+    for (const all of [this.across, this.down]) all.forEach((p, i) => p.setSize(half(w, i + HALVED), half(h, i + HALVED)));
     this.ways.forEach(([across, down], i) => {
-      across.x = 1 / half(w, i + 1);
-      down.y = 1 / half(h, i + 1);
+      across.x = 1 / half(w, i + HALVED);
+      down.y = 1 / half(h, i + HALVED);
     });
   }
 
@@ -147,10 +162,10 @@ class Glow {
 
 const glowPicture = () => new THREE.RenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false });
 
-/** A picture spread out one way, so many pixels of the one it's drawn into. The way, one such pixel long, is a number it's told, so that both have the same shader. */
-function spread(from: THREE.RenderTarget, px: number, way: THREE.Vector2) {
+/** A picture spread out one way. The way, one pixel long of the one it's drawn into, is a number it's told, so that both have the same shader. */
+function spread(from: THREE.RenderTarget, [width, px]: (typeof SPREADS)[number], way: THREE.Vector2) {
   const light = texture(from.texture);
-  const share = (i: number) => (0.39894 * Math.exp((-0.5 * i * i) / (px / 3) ** 2)) / (px / 3);
+  const share = (i: number) => (0.39894 * Math.exp((-0.5 * i * i) / width ** 2)) / width;
   return Fn(() => {
     const step = uniform(way).toVar();
     const at = (off: number) => light.sample(pictureUV.add(step.mul(off))).level(0).rgb;
