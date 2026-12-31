@@ -7,11 +7,12 @@
  * The land and the mountains beyond it keep a hint of their own color, however far off they are. What stands on the land is
  * left out where the haze is at its thickest, so that takes on the color of the ground instead, and is gone before it goes.
  *
- * It lies low: the top of Emberwood stands out of it, so its snow is seen from every other land. The mountains beyond the
- * modeled ground are nearly lost in it.
+ * It lies low: the top of Emberwood stands out of it, so its snow is seen from every other land, and the trees up there stay
+ * as dark as they are, or they'd be paler than the slope behind them. The mountains beyond the modeled ground are nearly lost
+ * in it.
  */
 import * as THREE from 'three/webgpu';
-import { cameraViewMatrix, dot, exp, fog, Fn, max, mix, normalize, positionView, positionWorld, shared, smoothstep, vec3, vec4, type Val } from './tsl';
+import { cameraPosition, cameraViewMatrix, dot, exp, fog, Fn, max, mix, normalize, positionView, pow, shared, smoothstep, vec3, vec4, type Val } from './tsl';
 
 /** how closely the light in it keeps to the sun: at 3, there's half of it left about 40 degrees off */
 const CLOSE = 3;
@@ -25,6 +26,8 @@ const [LOW, MIDDLE] = [-0.035, 0.292];
 const [KEEPS, REACH_M] = [0.34, 18_000];
 /** and how much from here up, where the snow begins on the big climb (m): it gets there over so much below that */
 const [KEEPS_HIGH, HIGH_M, OVER_M] = [0.9, 480, 130];
+/** what stands up there keeps its own color for longer, too: by this power */
+const LATER = 3;
 /** and of the mountains beyond */
 const KEEPS_BEYOND = 0.2;
 /** how light the ground is on the whole, in the sun and the light of the sky */
@@ -56,12 +59,19 @@ export class Haze {
         // past a thing's edge it can lie behind you: see MOST_LIGHT in shaders.ts
         const away = max(positionView.z.negate(), 0).toVar();
         const toward = exp(dot(way, seen(x, y, z)).sub(1).mul(CLOSE)).toVar();
-        const air = mix(mix(color, lit, toward), mid, smoothstep(LOW, MIDDLE, dot(way, seen(0, 1, 0))));
+        const up = seen(0, 1, 0).toVar();
+        const air = mix(mix(color, lit, toward), mid, smoothstep(LOW, MIDDLE, dot(way, up))).toVar();
         const thick = smoothstep(range.x, range.y, away).toVar();
-        const hides = thick.add(thick.mul(thick.oneMinus()).mul(toward).mul(THICKER));
-        const much = land === 'near' ? mix(KEEPS, KEEPS_HIGH, smoothstep(HIGH_M - OVER_M, HIGH_M, positionWorld.y)) : land ? KEEPS_BEYOND : KEEPS;
-        const kept = exp(away.div(-REACH_M)).mul(much);
-        return land ? fog(air, hides.mul(kept.oneMinus())) : fog(mix(air, ground.mul(GROUND_LIT), kept), hides);
+        const hides = thick.add(thick.mul(thick.oneMinus()).mul(toward).mul(THICKER)).toVar();
+        const high = smoothstep(HIGH_M - OVER_M, HIGH_M, cameraPosition.y.add(dot(positionView, up))).toVar();
+        const kept = exp(away.div(-REACH_M)).mul(land === 'beyond' ? KEEPS_BEYOND : mix(KEEPS, KEEPS_HIGH, high)).toVar();
+        const airs = hides.mul(kept.oneMinus()).toVar();
+        if (land) return fog(air, airs);
+        // as much of the air as over the land there, and what's left turns into the ground: later where the air is clear
+        const grounds = kept.mul(hides).toVar();
+        grounds.mulAssign(mix(1, pow(grounds.div(airs.oneMinus()), LATER), high));
+        const all = airs.add(grounds).toVar();
+        return fog(air.mul(airs).add(ground.mul(GROUND_LIT).mul(grounds)).div(max(all, 1e-4)), all);
       })();
     this.node = over();
     landHaze.set(this.node, { near: over('near'), beyond: over('beyond') });
