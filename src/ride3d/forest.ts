@@ -52,6 +52,8 @@ interface Lot {
   /** the shape that all of them have, and the same for their shadows: -1 if they differ */
   level: number;
   shade: number;
+  /** so near that those of them out of view aren't drawn */
+  near: boolean;
 }
 
 /** what a tree is drawn in, at each distance, and its shadow */
@@ -276,7 +278,7 @@ export class Forest {
       for (const mine of bySquare(trees, LOT_M)) {
         const box = boxRound(mine);
         const by = mine.map((t) => t.by);
-        this.lots.push({ trees: mine, habit: mine[0].shape.habit, by: [Math.min(...by), Math.max(...by)], box, ball: box.getBoundingSphere(new THREE.Sphere()), hidden: { yes: false, judged: -1, again: 0 }, seen: false, shades: false, level: -1, shade: -1 });
+        this.lots.push({ trees: mine, habit: mine[0].shape.habit, by: [Math.min(...by), Math.max(...by)], box, ball: box.getBoundingSphere(new THREE.Sphere()), hidden: { yes: false, judged: -1, again: 0 }, seen: false, shades: false, level: -1, shade: -1, near: false });
       }
     }
     // look which are near again
@@ -359,11 +361,12 @@ export class Forest {
       if (seen && away < ends[1] * by[1] * sharp) {
         // some of those round you are out of view, and they have the most triangles
         for (const t of lot.trees) this.dress(t, this.view.holds(t.x, t.y + t.h * MIDDLE, t.z, t.ball) ? levelAt(ends, flatTo(t, position), t.by * sharp, first) : -1);
-        lot.seen = true;
+        lot.seen = lot.near = true;
         lot.level = -1;
         continue;
       }
-      if (seen === lot.seen && !(seen && moved)) continue;
+      if (seen === lot.seen && !lot.near && !(seen && moved)) continue;
+      lot.near = false;
       const [least, most] = [levelAt(ends, Math.max(0, flat - radius), by[1] * sharp, first), levelAt(ends, flat + radius, by[0] * sharp, first)];
       const all = !seen ? -1 : least === most ? least : -1;
       if (seen && lot.seen && all >= 0 && all === lot.level) continue;

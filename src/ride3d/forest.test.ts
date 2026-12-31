@@ -83,6 +83,24 @@ it('draws none of the trees behind the camera, but for those close by', () => {
   expect(at(crowns(f)).at(-1)).toBeLessThan(1100);
 });
 
+it('draws every tree in view while the camera goes round someone, never far from where it was', () => {
+  // a wood, with each tree at an x of its own
+  const wood = Array.from({ length: 900 }, (_, i): TreeSpec => ({ ...row(5)[i % 5], x: (i % 30) * 9 + Math.floor(i / 30) * 0.125, z: Math.floor(i / 30) * 9 - 135 }));
+  const missing = new Set<string>();
+  // some of them pass the distance where they get simpler while others beside them come into view
+  for (let x = 120; x < 150; x += 2) {
+    const f = forest(false, wood);
+    for (let turn = 0; turn < 2 * Math.PI; turn += 0.05) {
+      const c = camera(x - 3 * Math.cos(turn), -3 * Math.sin(turn), turn);
+      f.update(c, null);
+      const drawn = new Set(meshes(f.group.children[0]).flatMap((m) => Array.from({ length: m.geometry.instanceCount }, (_, i) => numbers(m).array[i * EACH])));
+      const view = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse));
+      for (const t of wood) if (!drawn.has(t.x) && view.containsPoint(new THREE.Vector3(t.x, 5, t.z))) missing.add(`${t.x}, from ${x} turned ${turn.toFixed(2)}`);
+    }
+  }
+  expect([...missing]).toEqual([]);
+});
+
 it('gives them more detail the sharper the picture is, without waiting for the camera to move', () => {
   const f = forest();
   const near = () => crowns(f).filter(({ end }) => end === ENDS[0]).length;
