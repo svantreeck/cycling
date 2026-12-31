@@ -152,6 +152,27 @@ it('leaves out trees behind a hill, but not their shadows; once in sight they st
   expect(far()).toBe(0);
 });
 
+it('finds out at once that whole stretches of woods are behind a hill, and not one square more', () => {
+  const [wide, deep] = [40, 100];
+  const specs = Array.from({ length: wide * deep }, (_, i) => ({ ...row(1)[0], x: 100 + Math.floor(i / wide) * 16, z: ((i % wide) - wide / 2) * 16, color: new THREE.Color(0, 0, 0) }));
+  const f = forest(false, specs);
+  const HILL = 600;
+  let asked = 0;
+  const glance = { hidesFar: ({ x, hx }: { x: number; hx: number }) => (asked++, x - hx > HILL) } as unknown as Glance;
+  const c = camera(0);
+  c.updateMatrixWorld();
+  const view = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse));
+  const inView = specs.filter(({ x, z }) => view.containsPoint(new THREE.Vector3(x, 5, z)));
+  f.update(c, null, Infinity, { glance, version: 1 });
+  const drawn = new Set(f.group.children[0].children.flatMap((m) => { const { array } = numbers(m as THREE.Mesh); return Array.from({ length: (m as THREE.Mesh<THREE.InstancedBufferGeometry>).geometry.instanceCount }, (_, i) => `${array[i * EACH]} ${array[i * EACH + 2]}`); }));
+  const isDrawn = ({ x, z }: { x: number; z: number }) => drawn.has(`${x} ${z}`);
+  // up to a square of land beyond the hill, some of which can still be seen
+  expect(inView.filter((t) => t.x <= HILL && !isDrawn(t))).toEqual([]);
+  expect(inView.filter((t) => t.x > HILL + 60 && isDrawn(t))).toEqual([]);
+  const squares = new Set(inView.map(({ x, z }) => `${Math.floor(x / 48)} ${Math.floor(z / 48)}`)).size;
+  expect(asked).toBeLessThan(squares * 0.7);
+});
+
 it('tells the graphics card of many changed trees in few pieces, with all of them in there', () => {
   const f = forest();
   f.update(camera(0), null);

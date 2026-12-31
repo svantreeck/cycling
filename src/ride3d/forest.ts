@@ -28,6 +28,8 @@ const AROUND_M = 60;
 const STEP_M = 4;
 /** they're looked at together, in squares of land this wide (m), to see whether any are in view */
 const LOT_M = 48;
+/** and so many of those each way are first looked at as one, as most of what's around is out of view */
+const PATCH = 4;
 /** only what's this far off may be found to be behind something (m) */
 const BEHIND_M = 60;
 /** the distances are for a screen where something 1 m off and 1 m tall would be this many pixels */
@@ -56,10 +58,23 @@ interface Lot extends Block {
   near: boolean;
   /** how far their shadow reaches (shadowReach): -1 until you've been near */
   reach: number;
-  /** are they all behind something, by which look (hidden.ts), and from which on is it worth finding out again while they're drawn? */
+  /** are they all behind something, as they're taken to be at first, by which look (hidden.ts), and from which on is it worth finding out again while they're drawn? */
   hidden: boolean;
   judged: number;
   again: number;
+}
+
+/** Lots that lie together, in a box, and a ball that has all of theirs in it. */
+interface Patch extends Block {
+  r: number;
+  lots: Lot[];
+  /** how far off the last of them is gone, for a picture as sharp as an iPad's (m) */
+  gone: number;
+  /** is any of them drawn, or any of their shadows? */
+  shows: boolean;
+  /** are all of them behind something, and by which look? */
+  hidden: boolean;
+  judged: number;
 }
 
 /** what a tree is drawn in, at each distance, and its shadow */
@@ -216,10 +231,21 @@ function levelAt(ends: readonly number[], m: number, by: number, from: number) {
 }
 /** how far it is from here to there (m) */
 const far = (x: number, y: number, z = 0) => Math.sqrt(x * x + y * y + z * z);
+/** how far off the nearest of what's in a ball may be (m) */
+const awayFrom = (from: THREE.Vector3, { x, y, z, r }: { x: number; y: number; z: number; r: number }) => far(x - from.x, y - from.y, z - from.z) - r;
 /** the square of land something stands on, as one number, for the `group`th of the sorts that are told apart */
 const squareOf = (group: number, x: number, z: number) => (group * 8192 + Math.floor(x / LOT_M) + 4096) * 8192 + Math.floor(z / LOT_M) + 4096;
 /** further off than anything (m): the graphics card can't work with infinity */
 const NEVER_M = 1e9;
+
+/** where a camera is, how far the haze lets it see (m), what was last seen to stand in the way, whether it's a while since all trees were looked at, and whether water shows them too */
+interface Now {
+  position: THREE.Vector3;
+  hazeM: number;
+  last?: { glance: Glance; version: number };
+  moved: boolean;
+  mirrored: boolean;
+}
 
 /** one sort of what grows */
 interface Sort {
@@ -233,6 +259,25 @@ interface Sort {
   group: number;
 }
 
+/** Put together the lots that lie together. */
+function patched(lots: Lot[]) {
+  const squares = new Map<string, Lot[]>();
+  for (const lot of lots) {
+    const key = `${Math.floor(lot.x / LOT_M / PATCH)} ${Math.floor(lot.z / LOT_M / PATCH)}`;
+    const square = squares.get(key);
+    if (square) square.push(lot);
+    else squares.set(key, [lot]);
+  }
+  return [...squares.values()].map((lots): Patch => {
+    const [[x, hx], [y, hy], [z, hz]] = ([['x', 'hx'], ['y', 'hy'], ['z', 'hz']] as const).map(([k, h]) => {
+      const [from, to] = [Math.min(...lots.map((l) => l[k] - l[h])), Math.max(...lots.map((l) => l[k] + l[h]))];
+      return [(from + to) / 2, (to - from) / 2];
+    });
+    const r = Math.max(...lots.map((l) => far(l.x - x, l.y - y, l.z - z) + l.r));
+    return { x, y, z, hx, hy, hz, r, lots, gone: Math.max(...lots.map(({ habit: { ends }, most }) => ends[ends.length - 1] * most)), shows: false, hidden: false, judged: -1 };
+  });
+}
+
 /** How far up each of them stands in the shade of the others, 0…255 for as much as that can be (inShade.ts `MOST`). */
 function* shadesOf(trees: TreeSpec[], sun: THREE.Vector3): Steps<Uint8Array> {
   const inShade = new InShade(trees, sun);
@@ -244,8 +289,8 @@ function* shadesOf(trees: TreeSpec[], sun: THREE.Vector3): Steps<Uint8Array> {
   return all;
 }
 
-/** the lots near enough to matter for now, as few of the world's are, and where and in what haze that was found out: not yet */
-const nowhere = () => ({ lots: [] as Lot[], from: new THREE.Vector3(Infinity), hazeM: 0 });
+/** the patches near enough to matter for now, as few of the world's are, and where and in what haze that was found out: not yet */
+const nowhere = () => ({ patches: [] as Patch[], from: new THREE.Vector3(Infinity), hazeM: 0 });
 
 export class Forest {
   readonly group = new THREE.Group();
@@ -256,6 +301,7 @@ export class Forest {
   /** what's been planted since they were put in their places (`settle`) */
   private fresh: TreeSpec[] = [];
   private lots: Lot[] = [];
+  private patches: Patch[] = [];
   private sorts = new Map<TreeSpec['kind'], Sort>();
   private shapes: Shape[] = [];
   private stands: Stand[] = [];
@@ -355,7 +401,7 @@ export class Forest {
       const { habit, group } = sorts.get(kind)!;
       const square = squareOf(group, x, z);
       let lot = squares.get(square);
-      if (!lot) squares.set(square, (lot = { x: 0, y: 0, z: 0, hx: 0, hy: 0, hz: 0, r: 0, habit, from: 0, to: 0, least: 0, most: 0, seen: false, shades: false, level: -1, shade: -1, near: false, reach: -1, hidden: false, judged: -1, again: 0 }));
+      if (!lot) squares.set(square, (lot = { x: 0, y: 0, z: 0, hx: 0, hy: 0, hz: 0, r: 0, habit, from: 0, to: 0, least: 0, most: 0, seen: false, shades: false, level: -1, shade: -1, near: false, reach: -1, hidden: true, judged: -1, again: 0 }));
       lot.to++;
       return lot;
     });
@@ -375,6 +421,7 @@ export class Forest {
       this.measure(lot, box);
       this.lots.push(lot);
     }
+    this.patches.push(...patched([...squares.values()]));
     this.around = nowhere();
   }
 
@@ -440,54 +487,62 @@ export class Forest {
     const { position } = camera;
     const moved = !this.seenFrom || far(position.x - this.seenFrom.x, position.z - this.seenFrom.z) >= STEP_M;
     if (moved) this.seenFrom = { x: position.x, z: position.z };
-    const { around, view, sun, ground, sharp } = this;
+    const { around, view, ground, sharp } = this;
     camera.updateMatrixWorld();
     view.look(camera, level);
     if (around.from.distanceTo(position) + hazeM - around.hazeM >= AROUND_M) {
       around.from.copy(position);
       around.hazeM = hazeM;
-      around.lots = this.lots.filter((lot) => lot.seen || lot.shades || this.awayFrom(position, lot) < Math.min(hazeM, this.goneM(lot)) + AROUND_M);
+      around.patches = this.patches.filter((p) => p.shows || awayFrom(position, p) < Math.min(hazeM, p.gone * sharp) + AROUND_M);
     }
-    for (const lot of around.lots) {
-      const { x, y, z, r, habit, from, to } = lot;
-      const { ends } = habit;
-      const away = this.awayFrom(position, lot);
-      const within = away < hazeM && away < this.goneM(lot);
-      if (!within && !lot.seen && !lot.shades) continue;
-      const inView = within && view.holds(x, y, z, r);
-      const flat = far(x - position.x, z - position.z);
-      if (ground && (lot.shades || away < SHADED_M)) {
-        if (lot.reach < 0) lot.reach = shadowReach(x, y, z, r, sun, ground);
-        this.shade(lot, within && away < SHADED_M && (inView || view.catches(x, y, z, r, sun, lot.reach)), flat, moved, position);
+    const now = { position, hazeM, last, moved, mirrored: level !== null };
+    // up to there anything may cast a shadow into view, or be too near to stand behind something
+    const near = ground ? SHADED_M : BEHIND_M;
+    for (const patch of around.patches) {
+      const { x, y, z, r, lots } = patch;
+      const off = awayFrom(position, patch) >= near;
+      // nothing of it shows, nor will it
+      if (!patch.shows && (off || !ground) && (!view.holds(x, y, z, r) || (off && this.buried(patch, now)))) continue;
+      patch.shows = false;
+      for (const lot of lots) {
+        this.look(lot, now);
+        if (lot.seen || lot.shades) patch.shows = true;
       }
-      const seen = inView && !(last && away >= BEHIND_M && this.hides(lot, last, level !== null));
-      const first = this.firstOf(habit);
-      if (seen && away < ends[1] * lot.most * sharp) {
-        // some of those round you are out of view, and they have the most triangles
-        for (let t = from; t < to; t++) this.dress(t, this.isInView(t) ? this.levelOf(t, ends, position, first) : -1);
-        lot.seen = lot.near = true;
-        lot.level = -1;
-        continue;
-      }
-      if (seen === lot.seen && !lot.near && !(seen && moved)) continue;
-      lot.near = false;
-      const [least, most] = [levelAt(ends, Math.max(0, flat - r), lot.most * sharp, first), levelAt(ends, flat + r, lot.least * sharp, first)];
-      const all = !seen ? -1 : least === most ? least : -1;
-      if (seen && lot.seen && all >= 0 && all === lot.level) continue;
-      for (let t = from; t < to; t++) this.dress(t, !seen ? -1 : all >= 0 ? all : this.levelOf(t, ends, position, first));
-      lot.seen = seen;
-      lot.level = all;
     }
     for (const stand of this.stands) stand.send();
   }
 
-  /** how far off the nearest of a lot may be (m) */
-  private awayFrom(from: THREE.Vector3, { x, y, z, r }: Lot) {
-    return far(x - from.x, y - from.y, z - from.z) - r;
-  }
-  /** from how far off they're not drawn at all */
-  private goneM({ habit: { ends }, most }: Lot) {
-    return ends[ends.length - 1] * most * this.sharp;
+  /** See to it that the trees of a lot are drawn as this camera sees them. */
+  private look(lot: Lot, { position, hazeM, last, moved, mirrored }: Now) {
+    const { view, sun, ground, sharp } = this;
+    const { x, y, z, r, habit, from, to } = lot;
+    const { ends } = habit;
+    const away = awayFrom(position, lot);
+    const within = away < hazeM && away < ends[ends.length - 1] * lot.most * sharp;
+    if (!within && !lot.seen && !lot.shades) return;
+    const inView = within && view.holds(x, y, z, r);
+    const flat = far(x - position.x, z - position.z);
+    if (ground && (lot.shades || away < SHADED_M)) {
+      if (lot.reach < 0) lot.reach = shadowReach(x, y, z, r, sun, ground);
+      this.shade(lot, within && away < SHADED_M && (inView || view.catches(x, y, z, r, sun, lot.reach)), flat, moved, position);
+    }
+    const seen = inView && !(last && away >= BEHIND_M && this.hides(lot, last, mirrored));
+    const first = this.firstOf(habit);
+    if (seen && away < ends[1] * lot.most * sharp) {
+      // some of those round you are out of view, and they have the most triangles
+      for (let t = from; t < to; t++) this.dress(t, this.isInView(t) ? this.levelOf(t, ends, position, first) : -1);
+      lot.seen = lot.near = true;
+      lot.level = -1;
+      return;
+    }
+    if (seen === lot.seen && !lot.near && !(seen && moved)) return;
+    lot.near = false;
+    const [least, most] = [levelAt(ends, Math.max(0, flat - r), lot.most * sharp, first), levelAt(ends, flat + r, lot.least * sharp, first)];
+    const all = !seen ? -1 : least === most ? least : -1;
+    if (seen && lot.seen && all >= 0 && all === lot.level) return;
+    for (let t = from; t < to; t++) this.dress(t, !seen ? -1 : all >= 0 ? all : this.levelOf(t, ends, position, first));
+    lot.seen = seen;
+    lot.level = all;
   }
 
   private isInView(t: number) {
@@ -537,6 +592,13 @@ export class Forest {
     this.crowns.visible = !sun;
     this.shades[0].visible = sun;
     this.shades[1].visible = as === 'wide';
+  }
+
+  /** The same for a whole patch, far enough off for that. */
+  private buried(patch: Patch, { last, mirrored }: Pick<Now, 'last' | 'mirrored'>) {
+    if (!last) return false;
+    if (patch.judged !== last.version) [patch.judged, patch.hidden] = [last.version, last.glance.hidesFar(patch, mirrored)];
+    return patch.hidden;
   }
 
   /** Are they all behind something, in the water too if it's `mirrored`? */
