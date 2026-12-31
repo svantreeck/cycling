@@ -4,6 +4,7 @@
  *
  *   /route-check.html?route=emberwood&d=4200&cam=flow&sky=dusk&quality=ultra
  *   /route-check.html?route=world&start=valley&turns=0&d=6300
+ *   /route-check.html?route=lake&d=450&way with a workout painted on the road
  *
  * window.show(d, cam) moves the rider without rebuilding the world; window.ready is true once it's built.
  */
@@ -11,8 +12,8 @@ import '../fastArrays';
 import { defaultCosmetics, lookOf, type Look } from '../game/look';
 import { isRouteId, routeAt } from '../game/routes';
 import { isStartId, routeOf } from '../game/world/trip';
-import { CAMERA_MODES, type CameraMode } from '../settings';
-import { gradeAhead, type GuideSeg } from './guide';
+import { WORKOUTS } from '../game/challenges';
+import { wayAhead, type Way } from './way';
 import { finish } from './steps';
 import { World } from './world';
 
@@ -27,7 +28,6 @@ const info = document.getElementById('info')!;
 const t0 = performance.now();
 const world = new World(canvas, route, {
   theme: q.get('sky') === 'day' ? 'day' : 'dusk',
-  camera: 'flow',
   look: lookAt(+(q.get('level') ?? 14), q.get('kit') ?? '#e0573b'),
   quality: q.get('quality') === 'low' ? 'low' : q.get('quality') === 'ultra' ? 'ultra' : 'medium',
 });
@@ -36,11 +36,32 @@ finish(world.build());
 const buildMs = Math.round(performance.now() - t0);
 world.resize(innerWidth, innerHeight);
 
-/** `ghostM` puts the ghost that many meters ahead (+) or behind (−), and `pacerM` the pacer; `guide` paints targets along the edges */
-function show(d: number, cam: CameraMode = 'flow', ghostM?: number, guide: GuideSeg[] = [], pacerM?: number) {
-  world.setCamera(CAMERA_MODES.includes(cam) ? cam : 'flow');
-  // a few frames so the camera and the power settle
-  for (let i = 0; i < 4; i++) world.frame(i ? 0.06 : 5, { d, v: 8, cadence: 88, powerFrac: 0.85, target: guide[0]?.frac ?? null, grades: gradeAhead(route, d), guide, ghost: ghostM == null ? null : { d: d + ghostM, v: 9, opacity: 1 }, pacer: pacerM == null ? null : { d: d + pacerM, l: Math.abs(pacerM) < 1.9 ? -1.15 : -0.6, v: 8, there: 1 } });
+/** The ride's own view, or two for a closer look that only this page has: from low behind the rider, and from above. */
+const CAMERAS = {
+  flow: null,
+  low: { back: 5.5, right: 0.35, up: 1.35, on: 45, fov: 68 },
+  heli: { back: 26, right: 18, up: 22, on: 8, fov: 50 },
+};
+type Camera = keyof typeof CAMERAS;
+const isCamera = (x: unknown): x is Camera => typeof x === 'string' && x in CAMERAS;
+
+/** What a ride paints on the road: a workout's steps every 12 s, from there on. */
+const painted = (d: number): Way =>
+  wayAhead({ route, d, v: 8, turn: null, attempt: null, workout: { steps: WORKOUTS[0].steps.map((s) => ({ ...s, durationSec: 12 })), stepIndex: 0, stepElapsedSec: 2, ftp: 220, offsetW: 0 }, gap: null });
+
+/** `ghostM` puts the ghost that many meters ahead (+) or behind (−), and `pacerM` the pacer; `way` is what's painted on the road */
+function show(d: number, cam: Camera = 'flow', ghostM?: number, way?: Way, pacerM?: number) {
+  // a few frames so the camera settles
+  for (let i = 0; i < 4; i++) world.frame(i ? 0.06 : 5, { d, v: 8, cadence: 88, way, still: true, ghost: ghostM == null ? null : { d: d + ghostM, v: 9, opacity: 1 }, pacer: pacerM == null ? null : { d: d + pacerM, l: Math.abs(pacerM) < 1.9 ? -1.15 : -0.6, v: 8, there: 1 } });
+  const from = CAMERAS[cam];
+  if (from) {
+    const [p, ahead] = [routeAt(route, d - from.back), routeAt(route, d + from.on)];
+    world.camera.position.set(p.x - p.dz * from.right, p.y + from.up, p.z + p.dx * from.right);
+    world.camera.fov = from.fov;
+    world.camera.updateProjectionMatrix();
+    world.camera.lookAt(ahead.x, ahead.y + (cam === 'low' ? 1.1 : 0), ahead.z);
+    world.renderer.render(world.scene, world.camera);
+  }
   const lap = ((d % route.lengthM) + route.lengthM) % route.lengthM;
   info.textContent = `${route.name} · d ${Math.round(d)} m (lap pos ${Math.round(lap)}) · ${cam} · built in ${buildMs} ms`;
 }
@@ -52,7 +73,7 @@ const refresh = () => new Promise(requestAnimationFrame);
  * Render many views into one contact sheet (a 2D canvas over the page), `cols` wide, each tile `w`×`h`, labeled.
  * Each view is copied out right after it's drawn, so the canvas needn't keep its buffer.
  */
-async function sheet(views: [number, CameraMode, number?][], cols = 4, w = 400, h = 260) {
+async function sheet(views: [number, Camera, number?][], cols = 4, w = 400, h = 260) {
   const rows = Math.ceil(views.length / cols);
   let out = document.getElementById('sheet') as HTMLCanvasElement | null;
   if (!out) {
@@ -122,7 +143,7 @@ async function riderSheet(rows: { level: number; kit: string; label: string; own
   for (const [j, r] of rows.entries()) {
     await refresh();
     world.setRider(lookAt(r.level, r.kit, r.own));
-    for (let i = 0; i < 8; i++) world.frame(0.05, { d, v: 9, cadence: 90, powerFrac: null, target: null, grades: [], guide: [] });
+    for (let i = 0; i < 8; i++) world.frame(0.05, { d, v: 9, cadence: 90 });
     for (const [i, [name, along, side, up]] of angles.entries()) {
       await refresh();
       world.camera.position.set(p.x + ux * along + rx * side, p.y + up, p.z + uz * along + rz * side);
@@ -192,15 +213,18 @@ declare global {
     riderSheet: typeof riderSheet;
     sheet: typeof sheet;
     show: typeof show;
+    painted: typeof painted;
     ready: boolean;
     routeLength: number;
   }
 }
 window.show = show;
+window.painted = painted;
 window.sheet = sheet;
 window.poiSheet = poiSheet;
 window.world = world;
 window.riderSheet = riderSheet;
 window.routeLength = route.lengthM;
-show(+(q.get('d') ?? 0), (q.get('cam') as CameraMode) ?? 'flow');
+const cam = q.get('cam');
+show(+(q.get('d') ?? 0), isCamera(cam) ? cam : 'flow', undefined, q.has('way') ? painted(+(q.get('d') ?? 0)) : undefined);
 window.ready = true;

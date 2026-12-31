@@ -10,12 +10,12 @@ import { facingAt, LAND_DEFS, routeAt, type LandId, type Route } from '../game/r
 import { isTrip, roadAt } from '../game/world/trip';
 import { worldRoads } from '../game/world/roads';
 import { isIOS } from '../device';
-import type { CameraMode, SkyTheme } from '../settings';
+import type { SkyTheme } from '../settings';
 import { Beacons } from './beacons';
 import { chapter, type Book } from './book';
 import { drop } from './card';
-import { shotFor } from './chase';
-import { Effects, lively, small, tagSmall } from './effects';
+import { shotFor, type Room } from './chase';
+import { Effects, small, tagSmall } from './effects';
 import { Birds } from './birds';
 import { Crowd, type Seer } from './crowd';
 import { flocksBy } from './flocks';
@@ -41,9 +41,9 @@ import { PacerModel } from './pacerModel';
 import type { PacerState } from './pacerView';
 import { RiderShadow } from './riderShadow';
 import { disposeTree, letGo } from './riderParts';
-import { RoadPaint } from './roadPaint';
 import { ROAD_UP_M } from './roadSurface';
 import { ShadowTurns, Sun, SunShadow, tellSharp } from './sunShadow';
+import { Moments } from './moments';
 import { slim } from './slim';
 import { Swerve } from './swerve';
 import { Smoke } from './smoke';
@@ -62,7 +62,8 @@ import { Pulse } from './pulse';
 import { Thicket } from './trees';
 import { WarmUp } from './warmUp';
 import { Wind } from './wind';
-import type { GradeSeg, GuideSeg } from './guide';
+import { NO_WAY, type Way } from './way';
+import { WayPaint } from './wayPaint';
 
 /**
  * Nothing closer to the camera than this is drawn. The smaller it is, the worse far-off heights can be told apart: at 0.1
@@ -77,12 +78,14 @@ const PAINT_AHEAD_M = 600;
 const PAINT_EVERY = 10;
 /** each of the two shadow maps is this many pixels square */
 const SHADOW_MAP_PX = 2048;
-/** on ultra a third covers only this far from each camera, sharp enough for the shadows by your wheels: past the rider, and little more */
-const SHARP_M: Record<CameraMode, number> = { flow: 18, low: 15, heli: 46 };
+/** on ultra a third covers only this far from the camera, sharp enough for the shadows by your wheels: past the rider, and little more */
+const SHARP_M = 16;
+
+/** the camera is through an arch by the time the rider is this far past it (m) */
+const THROUGH_M = 10;
 
 export interface WorldOpts {
   theme: SkyTheme;
-  camera: CameraMode;
   look: Look;
   quality: Quality;
   /** what has been worked out beforehand, for this sky and quality */
@@ -94,13 +97,14 @@ export interface FrameState {
   /** m/s */
   v: number;
   cadence: number;
-  /** power as a fraction of FTP; null when there's no ride on */
-  powerFrac: number | null;
-  /** the power to ride at, likewise, if there is one */
-  target: number | null;
-  /** what's coming, painted on the road: its gradient, and a workout's steps */
-  grades: GradeSeg[];
-  guide: GuideSeg[];
+  /** what's painted on the road */
+  way?: Way;
+  /** the rider has stopped in the middle of a ride */
+  standing?: boolean;
+  /** they'd rather have less motion: the camera stays where it is, and nothing unrolls */
+  still?: boolean;
+  /** what the numbers on the screen leave for the rider */
+  room?: Room;
   /** the rider setting the pace of your best time, when there is one */
   ghost?: GhostState | null;
   /** the pacer, while there is one */
@@ -164,7 +168,8 @@ export class World {
   private crowd = new Crowd(this.camera, this.seer);
   private shadowTurns = new ShadowTurns();
   private riderShadow!: RiderShadow;
-  private paint!: RoadPaint;
+  private paint!: WayPaint;
+  private moments = new Moments();
   private camPos = new THREE.Vector3();
   private camLook = new THREE.Vector3();
   private camInit = false;
@@ -173,7 +178,6 @@ export class World {
   private swerves = { rider: { by: new Swerve(), d: 0 }, pacer: { by: new Swerve(), d: 0 } };
   /** the way that's up for the rider, who may be leaning over */
   private up = new THREE.Vector3();
-  private marker!: THREE.Mesh;
   private sky!: Sky;
   plan!: Placed[];
   private ponds: { ball: THREE.Sphere; level: number }[] = [];
@@ -331,7 +335,7 @@ export class World {
     this.sun.shadow = this.shadow;
     this.shadow.mapSize.set(SHADOW_MAP_PX, SHADOW_MAP_PX);
     this.shadow.camera.far = SHADOW_FAR_M;
-    this.shadow.sharpM = SHARP_M[opts.camera];
+    this.shadow.sharpM = SHARP_M;
     this.shadow.sharp = this.detail.quality === 'ultra';
     this.scene.add(this.sun);
     if (looks && sky) {
@@ -406,13 +410,8 @@ export class World {
     this.smallRider();
     this.show(...[this.rider.group, this.ghost.group, this.pacer.group].map(moves));
 
-    this.paint = new RoadPaint(route, t.road);
-    this.show(moves(this.paint.mesh));
-    // "this is you", for the helicopter camera
-    const cone = new THREE.ConeGeometry(0.9, 1.6, 4);
-    cone.rotateX(Math.PI);
-    this.marker = new THREE.Mesh(cone, lively(new THREE.MeshBasicMaterial({ color: '#ffd54f', fog: false })));
-    this.show(moves(this.marker));
+    this.paint = new WayPaint(route);
+    this.show(...this.paint.meshes.map(moves));
     if (snowy) {
       this.flurries = new Flurries(ground, looks ? LOOK.emberwood[opts.theme] : t);
       if (low) this.flurries.calm();
@@ -420,7 +419,7 @@ export class World {
     }
 
     this.reflections?.find(this.scene);
-    this.unreflected = [...this.places.flatMap(({ place }) => place.tiny), this.paint.mesh, this.marker, this.flurries?.mesh, this.birds.group, this.smoke.mesh];
+    this.unreflected = [...this.places.flatMap(({ place }) => place.tiny), ...this.paint.meshes, this.flurries?.mesh, this.birds.group, this.smoke.mesh];
     yield* chapter(book, 'far', this.scenery.take(this.scene, this.unreflected, { first: !low, mirrored: !!this.reflections?.mirrored }));
     for (const { place } of this.places) place.settle();
     // three.js asks this before it draws from any camera
@@ -552,13 +551,6 @@ export class World {
     });
   }
 
-  setCamera(mode: CameraMode) {
-    this.opts.camera = mode;
-    this.shadow.sharpM = SHARP_M[mode];
-    this.shadowTurns.reset();
-    this.camInit = false;
-  }
-
   /** Drop to cheaper rendering (Auto graphics on a slow device). Only its size can go up again: what's left out is never built. */
   setDetail(detail: Detail) {
     const was = this.detail;
@@ -616,10 +608,8 @@ export class World {
     this.face(this.rider, s.d, s.v, veer);
     this.rider.update(dt, s.cadence, s.v);
 
-    this.paint.update(dt, { ...s, camera: this.opts.camera }, !!this.effects?.on);
-    this.marker.visible = this.opts.camera === 'heli';
-    this.marker.position.set(p.x, p.y + 4.2 + Math.sin(this.time * 3) * 0.3, p.z);
-    this.marker.rotation.y += dt * 2;
+    const { way = NO_WAY, standing = false, still = false } = s;
+    this.paint.update(dt, { d: s.d, way, pacer: s.pacer, still }, !!this.effects?.on);
     if (this.changing) this.lightAt(p.x, p.z, dt, Math.hypot(p.x - this.lastRider.x, p.z - this.lastRider.z) > ELSEWHERE_M);
     for (const { along, place } of this.places) {
       const { d, off, on } = whereOn(along, this.route, s.d, p.x, p.z);
@@ -630,9 +620,15 @@ export class World {
       if (!near) place.wake(false);
     }
 
-    const tgt = shotFor(this.opts.camera, this.route, (x, z) => this.terrain.heightAt(x, z), s.d);
     // somewhere else altogether, such as another start: straight there
-    if (this.rider.group.position.distanceTo(this.lastRider) > JUMP_M) this.camInit = false;
+    if (this.rider.group.position.distanceTo(this.lastRider) > JUMP_M) {
+      this.camInit = false;
+      this.moments.reset();
+    }
+    // at a junction it stays where the roads can be seen, but only rises to there once it's through the last arch before that
+    const { fork } = way;
+    this.moments.update(dt, { junction: !!fork && s.d > fork.arch + THROUGH_M, standing: standing && !fork, still });
+    const tgt = shotFor(this.route, (x, z) => this.terrain.heightAt(x, z), s.d, this.camera.aspect, s.room, this.moments);
     const k = this.camInit ? 1 - Math.exp(-dt * 5) : 1;
     // carry the camera along with the rider first, so smoothing never turns into lag at speed
     const riderPos = this.rider.group.position;

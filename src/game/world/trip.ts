@@ -224,6 +224,12 @@ export function switchTurn(trip: Trip, nth: number): Trip {
   return { ...trip, switched: trip.switched.includes(nth) ? before : [...before, nth] };
 }
 
+/** The road that isn't taken at a junction, and how far along that one the junction is. */
+export function leftAside({ exit, takes }: Turn): { route: Route; at: number } {
+  const { roads } = worldRoads();
+  return takes ? { route: roads[exit.from].route, at: exit.d } : { route: roads[exit.to].route, at: 0 };
+}
+
 /** One of the two ways at a junction: what it's called, and how much of it there is and how much of that goes up. */
 export interface Way {
   name: string;

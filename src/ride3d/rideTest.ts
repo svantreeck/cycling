@@ -62,7 +62,7 @@ async function inStep(world: World, name: string, sec: number, going: Promise<ne
     last = now;
     if (t > sec) break;
     const from = performance.now();
-    world.frame(Math.min(0.1, gap / 1000), { d: FROM_M + t * SPEED, v: SPEED, cadence: 88, powerFrac: 0.8, target: null, grades: [], guide: [] });
+    world.frame(Math.min(0.1, gap / 1000), { d: FROM_M + t * SPEED, v: SPEED, cadence: 88 });
     const counts = t > SETTLE_SEC;
     if (counts) {
       gaps.push(gap);

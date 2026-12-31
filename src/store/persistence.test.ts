@@ -47,21 +47,24 @@ describe('persistence', () => {
 
   it("profiles saved before height and weight get 5'10\", 180 lb and imperial units", () => {
     const old = migrate({ name: 'Old', ftp: 250, settings: { onboarded: true, speedUnit: 'mph' } });
-    expect(old).toMatchObject({ heightCm: 177.8, weightKg: 81.65, settings: { onboarded: true, speedUnit: 'mph', bodyUnit: 'imperial', climbFeel: 0.5, graphics: 'auto', sky: 'dusk', camera: 'flow' } });
+    expect(old).toMatchObject({ heightCm: 177.8, weightKg: 81.65, settings: { onboarded: true, speedUnit: 'mph', bodyUnit: 'imperial', climbFeel: 0.5, graphics: 'auto', sky: 'dusk' } });
   });
 
   it.each(['auto', 'low', 'medium', 'high', 'ultra'])('keeps %s graphics', (graphics) => {
     expect(migrate({ ...defaultProfile(), settings: { graphics } }).settings.graphics).toBe(graphics);
   });
 
+  it.each(['flow', 'low', 'heli', 'tv'])('loads what was saved with the %s camera, when there was more than one, and forgets that', (camera) => {
+    const { settings } = migrate({ ...defaultProfile(), settings: { ...defaultProfile().settings, climbFeel: 0.75, camera } });
+    expect(settings).toEqual({ ...defaultProfile().settings, climbFeel: 0.75 });
+  });
+
   it('ride settings default to 50% climb feel, auto graphics and a dusk sky, and bad values fall back', () => {
     expect(defaultProfile().settings).toMatchObject({ climbFeel: 0.5, graphics: 'auto', sky: 'dusk' });
     const kept = migrate({ ...defaultProfile(), settings: { climbFeel: 0.75, graphics: 'low', smooth: false, sky: 'day' } });
     expect(kept.settings).toMatchObject({ climbFeel: 0.75, graphics: 'low', smooth: false, sky: 'day' });
-    const bad = migrate({ settings: { climbFeel: 3, graphics: 'max', sky: 'night', camera: 'tv' }, lastStart: 'moon' as never });
-    expect(bad.settings).toMatchObject({ climbFeel: 0.5, graphics: 'auto', sky: 'dusk', camera: 'flow' });
-    // a camera that's since been removed
-    expect(migrate({ settings: { camera: 'diorama' } }).settings.camera).toBe('flow');
+    const bad = migrate({ settings: { climbFeel: 3, graphics: 'max', sky: 'night' }, lastStart: 'moon' as never });
+    expect(bad.settings).toMatchObject({ climbFeel: 0.5, graphics: 'auto', sky: 'dusk' });
     expect(bad.lastStart).toBeUndefined();
     expect(bad.segments).toEqual({});
     // the ghost is on unless it's been turned off

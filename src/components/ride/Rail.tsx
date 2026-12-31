@@ -4,7 +4,6 @@ import { ERG_STEP_W } from '../../store/controlSlice';
 import { useGame } from '../../store/gameStore';
 import { IDLE_PAUSE_MS } from '../../store/rideSession';
 import { ClickHint, useClickSides } from '../ClickHint';
-import { CAMERA_NAMES, nextCamera } from './camera';
 import { Icon, type IconName } from './parts';
 import { useRunPosition } from './useRunPosition';
 
@@ -42,7 +41,7 @@ function Mode({ on, name, title, onClick }: { on: boolean; name: string; title: 
   );
 }
 
-/** The buttons down the side: gears or watts, skip and pause, the camera, and finishing. */
+/** The buttons down the side: gears or watts, skip and pause, and finishing. */
 export function Rail() {
   const iv = useRunPosition();
   const freeErg = useGame((s) => s.freeErg);
@@ -52,7 +51,6 @@ export function Rail() {
   const trainer = useGame((s) => s.trainer);
   const gear = useGame((s) => s.gear);
   const abortChallenge = useGame((s) => s.abortChallenge);
-  const camera = useGame((s) => s.profile.settings.camera);
   const ergOk = !!trainer?.capabilities.erg;
   // "I'm done" only once the ramp itself has begun: stopping in the warm-up can't set an FTP
   const ramp = iv && isTest(iv.run.challenge) && iv.snap.step.kind === 'work';
@@ -101,10 +99,6 @@ export function Rail() {
       ) : (
         <GearButtons gear={gear} />
       )}
-      <button className="rv-square captioned" onClick={nextCamera} aria-label={`Camera: ${CAMERA_NAMES[camera]}. Change camera`} title={`Camera: ${CAMERA_NAMES[camera]} (C)`}>
-        <Icon name="camera" />
-        <small aria-hidden="true">View</small>
-      </button>
       {/* stopped pedaling in a free ride: the obvious next step is to end it (it's also in the corner menu) */}
       {!iv && notPedaling && (
         <button className="rv-done end" onClick={endRide} title="End the ride and see your summary">

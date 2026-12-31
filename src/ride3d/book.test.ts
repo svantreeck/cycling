@@ -166,7 +166,7 @@ it('is a whole road and all that stands along it, the same when read as when wor
       },
     };
     const build = async (book: Book) => {
-      const world = new World(canvas, routeOf({ routeId: 'rolling' }), { theme: 'dusk', camera: 'flow', look: lookOf(defaultCosmetics(), 1), quality: 'medium', book });
+      const world = new World(canvas, routeOf({ routeId: 'rolling' }), { theme: 'dusk', look: lookOf(defaultCosmetics(), 1), quality: 'medium', book });
       await world.start();
       finish(world.build());
       const all: string[] = [];

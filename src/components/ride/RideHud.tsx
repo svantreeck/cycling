@@ -7,7 +7,6 @@ import { aroundHere, isTrip, routeOf } from '../../game/world/trip';
 import { useLook } from '../../store/useLook';
 import { useGame } from '../../store/gameStore';
 import { OutcomeCard } from '../OutcomeCard';
-import { nextCamera } from './camera';
 import { CharacterSheet } from './CharacterSheet';
 import { CornerMenu } from './CornerMenu';
 import { FrameRate } from './FrameRate';
@@ -69,14 +68,13 @@ export function RideHud() {
   );
 }
 
-/** Keyboard extras for the ride view: C changes camera, Escape closes the workout map. */
+/** Escape closes the workout map. */
 function useRideKeys() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement)?.tagName;
       if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || e.metaKey || e.ctrlKey || e.altKey) return;
-      if (e.key === 'c') nextCamera();
-      else if (e.key === 'Escape') useGame.getState().closeWorkoutMap();
+      if (e.key === 'Escape') useGame.getState().closeWorkoutMap();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);

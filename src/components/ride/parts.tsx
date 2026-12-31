@@ -11,7 +11,6 @@ const PATHS = {
   skip: 'M6 5l9 7-9 7zM17 5h2v14h-2z',
   minus: 'M5 11h14v2H5z',
   plus: 'M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z',
-  camera: 'M4 7h3l2-2h6l2 2h3v12H4zM12 10a3 3 0 100 6 3 3 0 000-6z',
   down: 'M7 10l5 5 5-5z',
   up: 'M7 14l5-5 5 5z',
   flag: 'M6 3h2v18H6zM8 4h10l-2 4 2 4H8z',

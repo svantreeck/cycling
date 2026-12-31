@@ -73,6 +73,9 @@ interface UndoPoint {
   atMs: number;
 }
 
+/** What a step asks for at an FTP and the rider's adjustment (W), or null where it's up to them. */
+export const stepWatts = (s: Step, ftp: number, offsetW = 0): number | null => (s.targetPctFtp == null ? null : Math.max(0, Math.round((s.targetPctFtp / 100) * ftp + offsetW)));
+
 interface Pt {
   t: number;
   power: number;
@@ -127,8 +130,8 @@ export class ChallengeRun {
     const s = this.currentStep;
     if (this.status === 'done') return { type: 'free' };
     if (this.manualPause) return { type: 'free' };
-    if (s.mode === 'erg' && s.targetPctFtp != null) return { type: 'erg', watts: this.targetWatts(s.targetPctFtp) };
-    return { type: 'free' };
+    const watts = s.mode === 'erg' ? stepWatts(s, this.ftp, this.offsetW) : null;
+    return watts == null ? { type: 'free' } : { type: 'erg', watts };
   }
 
   // ---- rider controls (workouts only; the ramp test stays fixed) --------------------------
@@ -319,7 +322,7 @@ export class ChallengeRun {
 
   snapshot(): RunSnapshot {
     const step = this.currentStep;
-    const target = step.mode === 'erg' && step.targetPctFtp != null && !this.manualPause ? this.targetWatts(step.targetPctFtp) : null;
+    const target = step.mode === 'erg' && !this.manualPause ? stepWatts(step, this.ftp, this.offsetW) : null;
     const { progress, label } = this.ruleProgress();
     return {
       challengeId: this.challenge.id,
@@ -343,11 +346,6 @@ export class ChallengeRun {
 
   // ---- internals ----------------------------------------------------------
 
-  /** ERG target including the rider's adjustments (always ≥ 0). */
-  private targetWatts(pct: number) {
-    return Math.max(0, Math.round((pct / 100) * this.ftp + this.offsetW));
-  }
-
   private isDone() {
     return this.status === 'done';
   }
@@ -355,7 +353,7 @@ export class ChallengeRun {
   /** During the ramp: has the rider cracked, and what's their best minute so far? */
   private trackRamp(sample: Reading, dt: number) {
     // without a cadence, the power falling well short of the target says the same
-    const target = this.targetWatts(this.currentStep.targetPctFtp ?? 0);
+    const target = stepWatts(this.currentStep, this.ftp) ?? 0;
     this.lowCadenceMs = pedalingAt(sample, CRACK_CADENCE, target / 2) ? 0 : this.lowCadenceMs + dt;
     if (this.lowCadenceMs >= CRACK_SEC * 1000) return this.endRamp('You cracked. Nice work.', true);
     this.pts.push({ t: sample.t, power: sample.power, dt });

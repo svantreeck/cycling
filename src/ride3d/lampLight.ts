@@ -12,8 +12,8 @@ import { LAYER, MIDDLE_M, REACH_M, RiderPictures } from './riderShadow';
 import { facingOf } from './shade';
 import { extend } from './shaders';
 import {
-  abs, attribute, cameraProjectionMatrix, cameraViewMatrix, cameraWorldMatrix, clamp, diffuseColor, distance, dot, float, Fn, If, int, ivec2, length, max, min, mix, normalize, normalWorld, positionGeometry, positionWorld, renderGroup,
-  screenCoordinate, screenSize, screenUV, select, shared, smoothstep, texture, uniformArray, varying, vec2, vec3, vec4, type Val,
+  abs, attribute, cameraProjectionMatrix, cameraViewMatrix, cameraWorldMatrix, clamp, diffuseColor, distance, dot, float, Fn, If, int, ivec2, length, max, min, mix, normalize, normalWorld, positionGeometry, positionWorld,
+  screenCoordinate, screenSize, screenUV, select, shared, sharedList, smoothstep, texture, varying, vec2, vec3, vec4, type Val,
 } from './tsl';
 
 /** they fade in between these distances from the rider (m): further off, a pool of light is only a line on the road */
@@ -53,9 +53,6 @@ interface Placed extends Lamp {
 /** one of no size, for where there are none */
 const NONE: Placed = { at: new THREE.Vector3(), color: 0, light: new THREE.Color(0), reach: 0, pool: 0, much: 0 };
 
-/** what a few lamps have to tell a shader */
-const list = (values: unknown[], type: string): Val => uniformArray(values, type).setGroup(renderGroup);
-
 /** All the lamps there are, and what those near the rider do to them. */
 export class Lamps {
   private all: Placed[] = [];
@@ -72,7 +69,8 @@ export class Lamps {
   private colors = Array.from({ length: ON_RIDER }, () => new THREE.Vector4());
   /** from the world to its picture of them, 0…1 */
   private into = Array.from({ length: ON_RIDER }, () => new THREE.Matrix4());
-  readonly told = { spots: list(this.spots, 'vec4'), colors: list(this.colors, 'vec4'), into: list(this.into, 'mat4') };
+  /** what they have to tell a shader */
+  readonly told = { spots: sharedList(this.spots, 'vec4'), colors: sharedList(this.colors, 'vec4'), into: sharedList(this.into, 'mat4') };
   /** off once there's no time for them */
   readonly live = { on: true };
 

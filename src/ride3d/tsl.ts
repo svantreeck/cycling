@@ -27,6 +27,8 @@ export const totalSpecular: Val = TSL.property('vec3', 'totalSpecular');
  * each picture. Any others are taken not to change in what keeps still (scenery.ts).
  */
 export const shared = (value: unknown, type?: string): Val => uniform(value, type).setGroup(renderGroup);
+/** and a list of them */
+export const sharedList = (values: unknown[], type: string): Val => uniformArray(values, type).setGroup(renderGroup);
 
 /**
  * A `varying` that never goes past what a shape's corners say. Where edges are smoothed as they're drawn, a pixel that the

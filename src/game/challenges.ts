@@ -406,7 +406,7 @@ export const FIRST_SPIN: Challenge = workout(
     tipStep('Warm up', 'warmup', 2, 60, 'The quest log (top left) tracks this workout, the loop, and the climbs and sprints on the way. The distance you ride earns XP too.'),
     tipStep('Try a block', 'work', 2, 75, 'Too hard or too easy? Tap +5 W or −5 W on the right: it moves every target in the workout.'),
     tipStep('Easy', 'rest', 2, 55, 'Tap the workout strip (bottom left) to see the whole workout and jump to any step. Skip moves on to the next one.'),
-    tipStep('Try a block', 'work', 2, 80, 'View changes the camera. With a Zwift Click, its buttons do all of this from the handlebars.'),
+    tipStep('Try a block', 'work', 2, 80, 'With a Zwift Click, its buttons do all of this from the handlebars.'),
     tipStep('Easy', 'rest', 2, 55, 'Stop pedaling and the workout waits for you. Pause does the same while you keep your legs turning.'),
     tipStep('Steady', 'work', 4, 65, "Nearly there. Next time the coach suggests the Ramp Test: it finds your FTP, so every workout's targets fit you."),
     tipStep('Cool down', 'cooldown', 3, 50, "At the end you choose: end the ride or keep riding. Then your summary, with export to Strava."),
