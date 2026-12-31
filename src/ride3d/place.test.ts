@@ -80,6 +80,21 @@ it('no two trees stand in nearly the same spot or grow into one of another sort,
   expect(mixed).toEqual([]);
 });
 
+it('nothing stands in the way of the ninjas who dash across the road', () => {
+  const { along, places, trees, fences } = planted;
+  const at = along.findIndex((a) => a.id === 'jade');
+  const finds = (places[at] as unknown as { alongRoad: RoadsidePlan }).alongRoad.finds.map(({ d, l }) => {
+    const { x, z, dx, dz } = routeAt(along[at].route, d);
+    return { x: x - dz * l, z: z + dx * l };
+  });
+  const stands = [...trees, ...fences, ...finds];
+  for (const [a, b] of along[at].terrain.jade!.dashes)
+    for (let f = 0; f <= 1; f += 0.02) {
+      const [x, z] = [a.x + (b.x - a.x) * f, a.z + (b.z - a.z) * f];
+      expect(stands.filter((o) => Math.hypot(o.x - x, o.z - z) < 1)).toEqual([]);
+    }
+});
+
 it('no tree stands in the water park, on its lawn, or before it as you come from the hotels', () => {
   const lake = lakeFor(planted.lakeRoad)!;
   const inside = planted.trees.filter((t) => t.road === 'lake' && lake.isParkside(t.x, t.z, t.reach));

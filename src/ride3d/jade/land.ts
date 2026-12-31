@@ -51,6 +51,12 @@ const PARTS: [number, JadePart][] = [[560, 'street'], [2180, 'bamboo'], [top + 4
 /** where ninjas watch who comes through the pines: along the road, and how far right of it (m) */
 export const WATCHERS: [number, number][] = [[3745, 13], [3800, -12], [3862, 15], [3925, -14], [3990, 11.5], [4035, -16], [4090, 14], [4150, -12.5], [4215, 13], [4640, -13], [4700, 14]];
 
+/** and where three of them dash across it, each a little further on than the last: from here on the left to among the trees on the right (m along it, and right of it) */
+type OnRoad = [d: number, l: number];
+export const DASHES = [0, 1, 2].map((i): [OnRoad, OnRoad] => [[4060 + i * 1.7, -9.5 - i * 0.8], [4063 + i * 1.7, 13 + i * 0.8]]);
+/** nothing stands nearer than this to where they run (m) */
+const DASH_CLEAR_M = 1;
+
 /** where the bamboo is thick, along the road (m) */
 export const BAMBOO_AT: [number, number] = [600, 2150];
 
@@ -94,6 +100,14 @@ const FAR_M = 230;
 const OPEN_M = 460;
 
 type NearRoad = { dist: number; roadY: number };
+type Spot = { x: number; z: number };
+
+/** how far a spot is from the line between two others, and how much of the way along that is, 0…1 */
+function offLine(a: Spot, b: Spot, x: number, z: number) {
+  const [ex, ez] = [b.x - a.x, b.z - a.z];
+  const t = Math.min(1, Math.max(0, ((x - a.x) * ex + (z - a.z) * ez) / (ex * ex + ez * ez)));
+  return { off: Math.hypot(x - a.x - ex * t, z - a.z - ez * t), t };
+}
 interface Site extends SiteDef, RoutePoint {}
 
 export class JadeLand {
@@ -105,6 +119,7 @@ export class JadeLand {
   readonly course: { x: number; z: number; half: number }[];
   readonly pools: { x: number; z: number; r: number }[];
   readonly watchers: { x: number; z: number }[];
+  readonly dashes: [Spot, Spot][];
   private bridge: RoutePoint;
   /** behind the paddies, which the sun goes down over */
   private evening: { x: number; z: number };
@@ -125,6 +140,7 @@ export class JadeLand {
     this.all = Object.entries(this.sites) as [SiteId, Site & { y: number }][];
     this.evening = this.beside(SITES.paddies.d, -250);
     this.watchers = WATCHERS.map(([d, l]) => this.beside(d, l));
+    this.dashes = DASHES.map(([a, b]) => [this.beside(...a), this.beside(...b)]);
     this.course = COURSE.map(([d, out, half]) => ({ ...this.beside(d, out), half }));
     this.pools = POOLS.map(([i, r]) => ({ x: this.course[i].x, z: this.course[i].z, r }));
     const [xs, zs] = [this.course.map((p) => p.x), this.course.map((p) => p.z)];
@@ -177,9 +193,8 @@ export class JadeLand {
     let edge = Infinity;
     for (let i = 1; i < this.course.length; i++) {
       const [a, b] = [this.course[i - 1], this.course[i]];
-      const [ex, ez] = [b.x - a.x, b.z - a.z];
-      const t = Math.min(1, Math.max(0, ((x - a.x) * ex + (z - a.z) * ez) / (ex * ex + ez * ez)));
-      edge = softMin(edge, Math.hypot(x - a.x - ex * t, z - a.z - ez * t) - mix(a.half, b.half, t), 6);
+      const { off, t } = offLine(a, b, x, z);
+      edge = softMin(edge, off - mix(a.half, b.half, t), 6);
     }
     for (const p of this.pools) edge = softMin(edge, offLake(p, x, z), 16);
     return edge < FAR_M ? { edge, level: this.level } : null;
@@ -264,7 +279,8 @@ export class JadeLand {
     for (const [id, s] of this.all) {
       if (Math.abs(x - s.x) < SITE_M && Math.abs(z - s.z) < SITE_M && this.off(id, x, z) < 1 + margin) return true;
     }
-    return this.bridgeDist(x, z) < 24 + margin || this.onWalk(x, z, margin) || this.watchers.some((p) => Math.hypot(x - p.x, z - p.z) < 3.4 + margin);
+    if (this.bridgeDist(x, z) < 24 + margin || this.onWalk(x, z, margin) || this.watchers.some((p) => Math.hypot(x - p.x, z - p.z) < 3.4 + margin)) return true;
+    return this.dashes.some(([a, b]) => offLine(a, b, x, z).off < DASH_CLEAR_M + margin);
   }
 
   /** along the moat before the palace, where its guards stand, and the way to its gate */

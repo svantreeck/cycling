@@ -7,7 +7,7 @@ import { boulder } from '../rocks';
 import { moves } from '../scenery';
 import { smooth } from '../terrain';
 import { block, face, fitted } from '../walls';
-import { WATCHERS } from './land';
+import { DASHES, WATCHERS } from './land';
 import { banner, DARK_WOOD, eaves, gardenPine, hall, paperLantern } from './parts';
 import { kits, yard, type JadeStage, type Move } from './stage';
 
@@ -327,17 +327,15 @@ export function buildWatchers(stage: JadeStage) {
     });
   });
   // and three who dash across the road, well before the rider gets there
-  for (let i = 0; i < 3; i++) {
-    const [d, l] = [4060 + i * 1.7, 9.5 + i * 0.8];
-    const [a, b] = [jade.beside(d, -l), jade.beside(d + 3, l)];
+  jade.dashes.forEach(([a, b], i) => {
+    const [[d0, l0], [d1, l1]] = DASHES[i];
     // the road and its verges are higher than the land
     const ups = Array.from({ length: 25 }, (_, n) => {
       const f = n / 24;
-      const h = ground(a.x + (b.x - a.x) * f, a.z + (b.z - a.z) * f);
-      return Math.max(h, stage.o.terrain.vergeAt(d + 3 * f, (2 * f - 1) * l));
+      return Math.max(ground(a.x + (b.x - a.x) * f, a.z + (b.z - a.z) * f), stage.o.terrain.vergeAt(d0 + (d1 - d0) * f, l0 + (l1 - l0) * f));
     });
-    people.push({ ...a, y: ups[0], ry: Math.atan2(b.x - a.x, b.z - a.z), over: { ...b, y: ups[24], from: 85 - i * 5, long: 30 }, ups, wears: 'ninja', shirt: '#2a2d38' });
-  }
+    people.push({ ...a, y: ups[0], ry: Math.atan2(b.x - a.x, b.z - a.z), over: { ...b, y: ups[24], from: 85 - i * 5, long: 35 }, ups, wears: 'ninja', shirt: '#2a2d38' });
+  });
   set.done();
   stage.people(people, 1802);
 }
