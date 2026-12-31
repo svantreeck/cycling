@@ -4,6 +4,7 @@
  * the road.
  */
 import * as THREE from 'three/webgpu';
+import { keepers } from './card';
 import { extend } from './shaders';
 import { Once } from './steps';
 import { length, materialReference, mix, positionView, smoothstep, texture, uv, vec3, vec4, type Val } from './tsl';
@@ -562,6 +563,13 @@ export function cladRound(of: Covering) {
   mat.flatShading = false;
   return mat;
 }
+
+// they'd be black on the walls and roofs of the next world
+keepers.add(() => {
+  pictures.clear();
+  foliage.forget();
+  leafy = undefined;
+});
 
 const means = new WeakMap<THREE.Texture, THREE.Color | null>();
 /** The color of a picture as a whole, as light; null if there's no telling. */

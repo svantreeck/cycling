@@ -6,10 +6,13 @@
  * backdrop instead.
  */
 import { Suspense, useState } from 'react';
+import { saveCrash, whatWent } from '../../crashes';
 import { useLook } from '../../store/useLook';
 import { useGame } from '../../store/gameStore';
 import { has3D } from '../../has3d';
 import { RideScene } from '../../pages';
+import { levelFor } from '../../ride3d/quality';
+import { giveUpAhead } from '../../worldAhead';
 import { Guard } from '../Guard';
 import { FlatAvatar } from '../FlatAvatar';
 import { RideScreen } from './RideScreen';
@@ -21,14 +24,24 @@ export function RideView({ hidden }: { hidden: boolean }) {
   const held = useGame((s) => s.held);
   const [able] = useState(has3D);
   const [failed, setFailed] = useState(false);
+  /** The rest of this ride does without. Nothing is built ahead of the next one any more, which tries again. */
+  const fail = () => {
+    setFailed(true);
+    giveUpAhead();
+  };
+  const broke = (e: unknown) => {
+    const { graphics } = useGame.getState().profile.settings;
+    saveCrash({ at: Date.now(), why: `It broke: ${whatWent(e)}`, quality: levelFor(graphics), share: 1, away: document.hidden, flat: true });
+    fail();
+  };
 
   return (
     <div className="rideview" data-hidden={hidden || undefined}>
       {able && !failed ? (
         // a scene that breaks, or can't be fetched, mustn't end the ride
-        <Guard fallback={<FlatStage />} onError={() => setFailed(true)}>
+        <Guard fallback={<FlatStage />} onError={broke}>
           <Suspense fallback={<WorldLoading share={0} doing="" done={false} />}>
-            <RideScene active={!hidden} onFail={() => setFailed(true)} />
+            <RideScene active={!hidden} onFail={fail} />
           </Suspense>
         </Guard>
       ) : (

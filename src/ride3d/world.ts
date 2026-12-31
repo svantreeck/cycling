@@ -578,6 +578,16 @@ export class World {
     return Math.round((this.renderer.info.memory.total + (this.scenery.heap?.bytes ?? 0) + smoothed) / 1e6);
   }
 
+  /** And how much of that is for the shapes of the scenery. */
+  get shapesMB() {
+    return Math.round((this.scenery.heap?.bytes ?? 0) / 1e6);
+  }
+  /** How large its picture is (px). */
+  get size(): [number, number] {
+    const { width, height } = this.renderer.domElement;
+    return [width, height];
+  }
+
   /** Resolves once the graphics card is done with all it has been given. */
   drawn(): Promise<unknown> | undefined {
     return this.card?.queue.onSubmittedWorkDone();

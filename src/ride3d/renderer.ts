@@ -132,6 +132,8 @@ export function unhurried(renderer: THREE.WebGPURenderer, known: Known) {
 export async function start(renderer: THREE.WebGPURenderer, ride = true) {
   const card = await openCard();
   const { device, hear } = card;
+  // it was lost since the canvas was made, and now there's another
+  if (!card.fits(renderer.domElement)) throw new Error('That canvas is for another graphics card');
   // or three.js would get one of its own
   (renderer.backend as unknown as { parameters: { device: GPUDevice } }).parameters.device = device;
   await renderer.init();

@@ -1,4 +1,6 @@
-import { foliage } from './coverings';
+import * as THREE from 'three/webgpu';
+import { keepers } from './card';
+import { clad, foliage, plainOf } from './coverings';
 
 /** a pen that takes any stroke, and counts them */
 let strokes = 0;
@@ -16,4 +18,14 @@ it('is only drawn once', () => {
   const before = strokes;
   expect(foliage.now).toBe(foliage.now);
   expect(strokes).toBe(before);
+});
+
+it('is painted again after the graphics card was lost, as canvases are blank then, and so are all the others', () => {
+  const pictures = () => [foliage.now, clad('brick').map, clad('leaves').map];
+  const before = pictures();
+  expect(pictures()).toEqual(before);
+  for (const forget of keepers) forget();
+  pictures().forEach((p, i) => expect(p).not.toBe(before[i]));
+  // what has them on it is still known for that
+  expect(plainOf(clad('leaves') as THREE.MeshLambertMaterial)).toBeInstanceOf(THREE.Color);
 });

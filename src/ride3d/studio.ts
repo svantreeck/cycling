@@ -2,11 +2,12 @@
  * Where the small 3D pictures for the menus and popups are taken, on a clear background. One renderer draws them all: each
  * would hold on to the graphics card by itself otherwise, and the title gallery alone has thirteen.
  *
- * A picture that moves is drawn straight onto its own canvas. One that keeps still is drawn on the studio's, and copied: a
- * canvas that the graphics card draws on takes several times the memory. But for a copy the whole page has to wait until
- * the card is done, which is too much for thirty pictures a second.
+ * A picture that moves is drawn straight onto its own canvas, if the card can do that (card.ts). One that keeps still is
+ * drawn on the studio's, and copied: a canvas that the graphics card draws on takes several times the memory. But for a copy
+ * the whole page has to wait until the card is done, which is a lot for thirty pictures a second.
  */
 import * as THREE from 'three/webgpu';
+import { openCard, type Card } from './card';
 import { goesFirst } from './quiet';
 import { giveBack, makeRenderer, start, unhurried } from './renderer';
 import { disposeTree, letGo } from './riderParts';
@@ -33,25 +34,18 @@ interface Wanted {
 }
 
 class Studio {
-  private renderer = makeRenderer({ alpha: true, antialias: true });
   private opened?: Promise<void>;
+  /** these are there once it's open */
+  private card!: Card;
+  private renderer?: THREE.WebGPURenderer;
   private draw!: ReturnType<typeof unhurried>;
   /** the canvas for those that are copied */
-  private still = this.renderer.getCanvasTarget();
+  private still!: THREE.CanvasTarget;
   private wanted = new Map<Picture, Wanted>();
   private busy = false;
   private resting = 0;
   /** all that's been in a picture */
   private seen = new Set<THREE.Scene>();
-
-  constructor() {
-    // the next picture is taken in a new one
-    this.renderer.onDeviceLost = () => {
-      if (studio === this) studio = undefined;
-    };
-    this.renderer.setClearColor(0x000000, 0);
-    this.renderer.setSize(STILL.width, STILL.height, false);
-  }
 
   /** Have a picture taken when it's its turn. Resolves once it's there, and throws if there's no 3D after all, or no longer. */
   async take(picture: Picture) {
@@ -61,15 +55,32 @@ class Studio {
     let fail: (e: unknown) => void = () => {};
     const done = new Promise<void>((yes, no) => ([finish, fail] = [yes, no]));
     this.wanted.set(picture, { done, finish, fail });
-    await (this.opened ??= this.open());
+    await (this.opened ??= this.open().catch((e) => {
+      this.shut();
+      throw e;
+    }));
     void this.work();
     return done;
   }
 
   private async open() {
-    const { known } = await start(this.renderer, false);
-    this.draw = unhurried(this.renderer, known);
+    this.card = await openCard();
+    const renderer = (this.renderer = makeRenderer({ canvas: this.card.canvas(), alpha: true, antialias: true }));
+    this.still = renderer.getCanvasTarget();
+    renderer.onDeviceLost = () => this.shut();
+    renderer.setClearColor(0x000000, 0);
+    renderer.setSize(STILL.width, STILL.height, false);
+    await start(renderer, false);
+    this.draw = unhurried(renderer, this.card.known);
   }
+
+  /** The next picture is taken in a new one. */
+  private shut() {
+    if (studio === this) studio = undefined;
+  }
+
+  /** Is it drawn straight onto its canvas? */
+  private direct = ({ own, canvas }: Picture) => !!own && this.card.fits(canvas);
 
   /** Is there one that's still to come, and isn't waiting for the graphics card? */
   get pressing() {
@@ -95,16 +106,17 @@ class Studio {
     if (this.busy) return;
     this.busy = true;
     clearTimeout(this.resting);
+    const renderer = this.renderer!;
     for (;;) {
       await new Promise(requestAnimationFrame);
       const next = [...this.wanted].filter(([, w]) => !w.held);
       if (!next.length) break;
-      this.renderer.updateFrame();
-      const still = next.find(([p]) => !p.own);
-      for (const one of next) if (one[0].own || one === still) this.takeNow(...one);
+      renderer.updateFrame();
+      const copied = next.find(([p]) => !this.direct(p));
+      for (const one of next) if (one === copied || this.direct(one[0])) this.takeNow(...one);
     }
     this.busy = false;
-    this.resting = setTimeout(() => giveBack(this.renderer), REST_AFTER_MS);
+    this.resting = setTimeout(() => giveBack(renderer), REST_AFTER_MS);
   }
 
   private takeNow(picture: Picture, wanted: Wanted) {
@@ -128,10 +140,13 @@ class Studio {
   }
 
   /** Draw it. If the graphics card is still working on something in it, that's returned, and the canvas stays as it is. */
-  private shoot({ canvas, own, copy, pose }: Picture) {
-    const { renderer } = this;
+  private shoot(picture: Picture) {
+    const renderer = this.renderer!;
+    const { canvas, own, pose } = picture;
     const { width, height } = canvas;
-    renderer.setCanvasTarget(own ?? this.still);
+    const copy = this.direct(picture) ? undefined : canvas.getContext('2d');
+    if (copy === null) throw new Error('That canvas was drawn on with another graphics card');
+    renderer.setCanvasTarget(copy ? this.still : own!);
     const { x, y } = renderer.getSize(new THREE.Vector2());
     if (copy) {
       if (width > x || height > y) renderer.setSize(Math.max(width, x), Math.max(height, y), false);
@@ -165,8 +180,8 @@ const direct = new Map<HTMLCanvasElement, { target: THREE.CanvasTarget; wantedBy
 export class Picture {
   /** it has been taken at least once */
   there = false;
+  /** its canvas, to be drawn on directly: only one that moves has that */
   readonly own?: THREE.CanvasTarget;
-  readonly copy?: CanvasRenderingContext2D;
 
   constructor(
     readonly canvas: HTMLCanvasElement,
@@ -180,7 +195,7 @@ export class Picture {
       if (!on) direct.set(canvas, (on = { target: new THREE.CanvasTarget(canvas), wantedBy: 0 }));
       on.wantedBy++;
       this.own = on.target;
-    } else this.copy = canvas.getContext('2d')!;
+    }
   }
 
   /** Resolves once it's there; throws if there's no 3D after all. */

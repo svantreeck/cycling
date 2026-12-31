@@ -4,7 +4,7 @@ interface Props {
   children: ReactNode;
   /** shown instead once something inside has broken */
   fallback: ReactNode;
-  onError?: () => void;
+  onError?: (e: unknown) => void;
 }
 
 /** Keeps a part of the app that breaks from taking the rest down with it. */
@@ -17,7 +17,7 @@ export class Guard extends Component<Props, { broken: boolean }> {
 
   componentDidCatch(e: unknown) {
     console.error(e);
-    this.props.onError?.();
+    this.props.onError?.(e);
   }
 
   render() {

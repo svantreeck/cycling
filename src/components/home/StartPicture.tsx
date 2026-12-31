@@ -4,6 +4,7 @@ import type { Look } from '../../game/look';
 import { START_IDS, type StartId } from '../../game/world/trip';
 import { has3D } from '../../has3d';
 import { tellHomeThere } from '../../homeThere';
+import { useLosses } from '../../losses';
 import { PICTURE_ASPECT, RIDER_IN_PICTURE as PART, screen } from '../../ride3d/screen';
 import type { Settings } from '../../settings';
 import type { Mood } from '../FlatAvatar';
@@ -31,9 +32,8 @@ export function StartPicture({ start, sky, look, mood, phase, onRider }: { start
   const px = useRiderSize(box);
   const at = `${start}-${sky}`;
   const pictures = useLayers(at);
-  /** how often they were gone, with the graphics card that had drawn them */
-  const [gone, setGone] = useState(0);
-  const riders = useLayers(JSON.stringify({ start, sky, look, mood, px, gone }));
+  const losses = useLosses();
+  const riders = useLayers(JSON.stringify({ start, sky, look, mood, px, losses }));
   const there = pictures.layers.some((l) => l.ready);
   const rider = there && riders.layers.some((l) => l.ready);
   const all = has3D() ? rider : there;
@@ -51,7 +51,7 @@ export function StartPicture({ start, sky, look, mood, phase, onRider }: { start
           {has3D() && <img src={taken(`${key}-shade`)} alt="" className="shade" data-on={rider || undefined} />}
         </div>
       ))}
-      {has3D() && px > 0 && riders.layers.map(({ key, ready }) => <Rider key={key} of={JSON.parse(key)} on={ready && there} onReady={() => riders.ready(key)} onGone={() => setGone((n) => n + 1)} />)}
+      {has3D() && px > 0 && riders.layers.map(({ key, ready }) => <Rider key={key} of={JSON.parse(key)} on={ready && there} onReady={() => riders.ready(key)} />)}
       {rider && !phase && onRider && <button className="start-you" aria-label="Change your look in the garage" onClick={onRider} />}
     </div>
   );
@@ -63,11 +63,11 @@ interface Pose {
   look: Look;
   mood: Mood;
   px: number;
-  gone: number;
+  losses: number;
 }
 
 /** You, in a picture of your own over the other. It's drawn once, and another takes its place when anything about it changes. */
-function Rider({ of: { px, gone: _, ...pose }, on, onReady, onGone }: { of: Pose; on: boolean; onReady(): void; onGone(): void }) {
+function Rider({ of: { px, losses: _, ...pose }, on, onReady }: { of: Pose; on: boolean; onReady(): void }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     let gone = false;
@@ -75,7 +75,7 @@ function Rider({ of: { px, gone: _, ...pose }, on, onReady, onGone }: { of: Pose
     import('../../ride3d/startRider')
       .then(async ({ StartRider }) => {
         if (gone) return;
-        rider = new StartRider(canvas.current!, pose, onGone);
+        rider = new StartRider(canvas.current!, pose);
         await rider.draw();
         if (!gone) onReady();
       })

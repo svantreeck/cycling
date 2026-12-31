@@ -12,7 +12,7 @@ import type { Route } from '../game/routes';
 import { routeOf, RUN_UP_M, START_IDS, STARTS, type StartId, type Trip } from '../game/world/trip';
 import { useWorldShown } from '../components/ride/useWorldShown';
 import { WorldLoading } from '../components/ride/WorldLoading';
-import { saveCrash, startAgainWith } from '../crashes';
+import { browserName, saveCrash, startAgainWith, whatWent } from '../crashes';
 import { isIOS } from '../device';
 import { type GraphicsQuality, type Settings } from '../settings';
 import { useGame, type GameState } from '../store/gameStore';
@@ -21,7 +21,7 @@ import { buildingAhead, builtAhead, giveUpAhead } from '../worldAhead';
 import { shadersNow } from './ahead';
 import { Beat } from './beat';
 import { Astray } from './book';
-import { cardBack } from './card';
+import { cardBack, openCard } from './card';
 import { frameLog, GpuClock } from './frameRate';
 import { Ghost } from './ghost';
 import { PacerView } from './pacerView';
@@ -61,12 +61,14 @@ const pictured = (detail: Detail, settings: Settings) => picturedAs(detail, shar
 const startAt = (g: GraphicsQuality): Quality => (least?.graphics === g ? least.quality : g === 'auto' && effectsTooSlow ? 'medium' : levelFor(g));
 /** a card taken away in the background is only missed once the page shows again: this soon after (ms) */
 const BACK_MS = 3000;
-let shownAt = 0;
+let shownAt = -Infinity;
 /** when the picture last stopped by itself (pulse.ts) */
 let stoppedAt: number | undefined;
 if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => (shownAt = performance.now()));
 /** while the frame rate shows, time the graphics card this often (ms) */
 const TIME_GPU_MS = 250;
+/** how often it's noted how much of the graphics card's memory is used (ms) */
+const MINUTE_MS = 60_000;
 /** with no ride on, or paused, draw about 30 times a second: less heat and battery (just under 1/30 s, as frames never land exactly) */
 const IDLE_FRAME_MS = 30;
 /** smoothing of the speed used to lay out the workout ahead (s) */
@@ -156,10 +158,11 @@ interface Owner {
 }
 
 /**
- * Build the scene, and see to it that there's another if this one loses the graphics card. Returns how to let go of it. What's
- * written inside the component remembers the scene that was there at the time: each would hold on to the one before it.
+ * Build the scene, and see to it that there's another if this one can't be built, or loses the graphics card. Returns how to
+ * let go of it. What's written inside the component remembers the scene that was there at the time: each would hold on to the
+ * one before it.
  */
-function raise(canvas: HTMLCanvasElement, { activeRef, failRef, stopRef, setWorld, setLoading, setAgain }: Owner) {
+function raise(box: HTMLElement, { activeRef, failRef, stopRef, setWorld, setLoading, setAgain }: Owner) {
   const { settings, cosmetics, levels } = useGame.getState().profile;
   let gone = false;
   let lost = false;
@@ -167,70 +170,99 @@ function raise(canvas: HTMLCanvasElement, { activeRef, failRef, stopRef, setWorl
   /** it's only there for a ride that's yet to begin (worldAhead.ts) */
   const ahead = () => !useGame.getState().ride && !activeRef.current;
   if (least && least.graphics !== settings.graphics) least = null;
-  const fail = (e: unknown) => {
-    // a lost card can break things a moment before it's said to be lost, and then it starts again
-    setTimeout(() => {
-      if (gone || lost) return;
-      console.warn('3D view unavailable', e);
-      if (!(e instanceof Astray)) return ahead() ? giveUpAhead() : failRef.current();
-      doWithout();
-      setAgain((a) => ({ note: '', times: a.times + 1 }));
-    }, 500);
-  };
-  setWorld(null);
-  setLoading({ share: 0, doing: '', done: false });
-  if (ahead()) buildingAhead();
-  let w: World;
-  const quality = startAt(settings.graphics);
-  try {
-    w = new World(canvas, routeOf({ routeId: 'world', trip: useGame.getState().ride?.trip ?? lastTrip ?? FROM[useGame.getState().tripStart] }), {
-      theme: settings.sky,
-      look: lookOf(cosmetics, levels.level),
-      quality,
-      gently: ahead,
-      book: bookFor(settings.sky, quality, ahead),
-      shaders: shadersNow(settings.sky, quality, ahead),
-    });
-    w.setDetail(pictured(w.detail, settings));
-  } catch (e) {
-    return fail(e);
-  }
-  const resize = () => w.resize(canvas.clientWidth, canvas.clientHeight);
-  resize();
-  const ro = new ResizeObserver(resize);
-  ro.observe(canvas);
+  const asked = startAt(settings.graphics);
+  let w: World | undefined;
+  /** how much of the graphics card's memory it used at the last full minute, and at the one before that */
+  const memory: (number | undefined)[] = [];
+  const watch = setInterval(() => memory.splice(0, 2, w?.graphicsMB, memory[0]), MINUTE_MS);
   /** build it all again, with a card and a canvas of its own */
   const startAgain = (why: string, stopped = false) => {
     if (gone || lost) return;
     lost = true;
-    w.dropCard();
+    w?.dropCard();
     const now = performance.now();
     const away = document.hidden || now - shownAt < BACK_MS;
-    const { quality } = w.detail;
-    saveCrash({ at: Date.now(), why: why.slice(0, 200), quality, share: w.detail.share, mb: w.graphicsMB, shownSec: Math.round((now - began) / 1000), away });
-    console.warn(stopped ? 'The picture stopped' : 'The graphics card was lost', why);
-    if (ahead() && !away) return giveUpAhead();
+    const { quality, share: drawn } = w?.detail ?? { quality: asked, share: 1 };
+    const { ride } = useGame.getState();
+    const crash = {
+      ...{ at: Date.now(), why, quality, share: drawn, away, browser: browserName(navigator.userAgent), shownSec: Math.round((now - began) / 1000) },
+      ...(w && { mb: w.graphicsMB, shapesMb: w.shapesMB, beforeMb: memory[1], px: w.size }),
+      ...(ride?.trip && { rodeM: Math.round(ride.routeD), from: STARTS[ride.trip.start].name }),
+    };
+    console.warn('The 3D view stopped', why);
+    if (ahead() && !away) {
+      saveCrash(crash);
+      return giveUpAhead();
+    }
     const next = startAgainWith(quality, away, stopped ? { now, before: stoppedAt } : undefined);
+    saveCrash({ ...crash, flat: !next });
     if (stopped) stoppedAt = now;
     if (!next) return failRef.current();
     if (next !== quality) {
       least = { graphics: useGame.getState().profile.settings.graphics, quality: next };
       share = 1;
     }
-    const note = next === quality && !stopped ? '' : `The graphics stopped, so they're starting again${next === quality ? '' : ` on ${levelName({ quality: next, share: 1 })}`}.${useGame.getState().ride ? ' Your ride goes on.' : ''}`;
+    const { held } = useGame.getState();
+    const note = next === quality && !stopped ? '' : `The graphics stopped, so they're starting again${next === quality ? '' : ` on ${levelName({ quality: next, share: 1 })}`}.${ride && !held ? ' Your ride goes on.' : ''}`;
     setWorld(null);
     setLoading({ share: 0, doing: '', done: false });
     setAgain((a) => ({ ...a, note }));
-    void cardBack().then(() => !gone && setAgain((a) => ({ ...a, times: a.times + 1 })));
+    void cardBack().then((there) => {
+      if (gone) return;
+      if (there) return setAgain((a) => ({ ...a, times: a.times + 1 }));
+      saveCrash({ ...crash, at: Date.now(), why: 'The browser had no graphics card to give after that', flat: true });
+      failRef.current();
+    });
   };
-  // the graphics card can be taken away, by the phone or by a driver that restarts, or by Safari for reasons of its own (renderer.ts)
-  w.renderer.onDeviceLost = ({ message, reason }) => startAgain([reason, message].filter(Boolean).join(': '), reason === 'destroyed');
-  stopRef.current = (why) => startAgain(why, true);
-  w.load((share, doing) => !gone && !lost && setLoading({ share, doing, done: false }), () => gone || lost).then((ready) => ready && setWorld(w), fail);
+  /**
+   * It can't be built, or not just now: a browser may have no graphics card to give for a moment, or no memory yet, as what a
+   * lost one had is only let go of later on.
+   */
+  const fail = (e: unknown) => {
+    // a lost card can break things a moment before it's said to be lost
+    setTimeout(() => {
+      if (gone || lost) return;
+      if (!(e instanceof Astray)) return startAgain(`It couldn't be built: ${whatWent(e)}`);
+      console.warn('Built without the book', e);
+      doWithout();
+      setAgain((a) => ({ note: '', times: a.times + 1 }));
+    }, 500);
+  };
+  let canvas: HTMLCanvasElement | undefined;
+  const fit = () => w?.resize(box.clientWidth, box.clientHeight);
+  const ro = new ResizeObserver(fit);
+  setWorld(null);
+  setLoading({ share: 0, doing: '', done: false });
+  if (ahead()) buildingAhead();
+  const build = async () => {
+    // a canvas of the page's own won't always do
+    canvas = (await openCard()).canvas();
+    if (gone) return;
+    box.append(canvas);
+    const own = (w = new World(canvas, routeOf({ routeId: 'world', trip: useGame.getState().ride?.trip ?? lastTrip ?? FROM[useGame.getState().tripStart] }), {
+      theme: settings.sky,
+      look: lookOf(cosmetics, levels.level),
+      quality: asked,
+      gently: ahead,
+      book: bookFor(settings.sky, asked, ahead),
+      shaders: shadersNow(settings.sky, asked, ahead),
+    }));
+    w.setDetail(pictured(w.detail, settings));
+    fit();
+    ro.observe(box);
+    // the graphics card can be taken away, by the phone or by a driver that restarts, or by Safari for reasons of its own (renderer.ts)
+    w.renderer.onDeviceLost = ({ message, reason }) => startAgain([reason, message].filter(Boolean).join(': '), reason === 'destroyed');
+    stopRef.current = (why) => startAgain(why, true);
+    const ready = await w.load((share, doing) => !gone && !lost && setLoading({ share, doing, done: false }), () => gone || lost);
+    if (ready) setWorld(own);
+  };
+  build().catch(fail);
   return () => {
     gone = true;
+    clearInterval(watch);
     ro.disconnect();
-    w.dispose();
+    w?.dispose();
+    canvas?.remove();
   };
 }
 
@@ -242,7 +274,8 @@ interface Props {
 }
 
 export default function RideScene({ active, onFail }: Props) {
-  const canvasRef = useRef<HTMLCanvasElement>(null);
+  /** what the canvas is in: each world comes with its own */
+  const boxRef = useRef<HTMLDivElement>(null);
   const [world, setWorld] = useState<World | null>(null);
   const [loading, setLoading] = useState<Loading>({ share: 0, doing: '', done: false });
   const [again, setAgain] = useState<Again>({ times: 0, note: '' });
@@ -267,7 +300,7 @@ export default function RideScene({ active, onFail }: Props) {
   const stopRef = useRef<(why: string) => void>(() => {});
 
   // the world is rebuilt only for a new sky or level of detail, or once the graphics card was lost; everything else changes on the live one
-  useEffect(() => raise(canvasRef.current!, { activeRef, failRef, stopRef, setWorld, setLoading, setAgain }), [sky, build, again.times]);
+  useEffect(() => raise(boxRef.current!, { activeRef, failRef, stopRef, setWorld, setLoading, setAgain }), [sky, build, again.times]);
 
   useEffect(() => {
     // it was built with less, as the graphics card was lost, and the rider picked again
@@ -297,7 +330,7 @@ export default function RideScene({ active, onFail }: Props) {
   // the frame loop, only while the ride is showing
   useEffect(() => {
     if (!world || !active) return;
-    const canvas = canvasRef.current!;
+    const box = boxRef.current!;
     let raf = 0;
     let last = performance.now();
     let from = useGame.getState().tripStart;
@@ -391,8 +424,8 @@ export default function RideScene({ active, onFail }: Props) {
       if (!ride && s.tripStart !== from) {
         const [a, b] = [STARTS[from], STARTS[s.tripStart]];
         from = s.tripStart;
-        if (a.road !== b.road || a.d !== b.d) canvas.classList.add('moving');
-      } else if (world.ready) canvas.classList.remove('moving');
+        if (a.road !== b.road || a.d !== b.d) box.classList.add('moving');
+      } else if (world.ready) box.classList.remove('moving');
 
       const move = first || lessMotion.matches ? 1 : 1 - Math.exp(-dt / ROOM_SEC);
       room.numbers += (screen.room.numbers - room.numbers) * move;
@@ -473,8 +506,7 @@ export default function RideScene({ active, onFail }: Props) {
   return (
     <>
       {/* what it last drew shouldn't show behind the loading card */}
-      {/* a canvas whose graphics card was lost can't have another */}
-      <canvas key={again.times} ref={canvasRef} className="rv-canvas" style={{ visibility: loading.done ? undefined : 'hidden' }} />
+      <div ref={boxRef} className="rv-canvas" style={{ visibility: loading.done ? undefined : 'hidden' }} />
       <WorldLoading {...loading} note={again.note} />
     </>
   );

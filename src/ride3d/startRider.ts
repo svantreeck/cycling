@@ -8,7 +8,6 @@ import type { Mood } from '../components/FlatAvatar';
 import type { Look } from '../game/look';
 import type { StartId } from '../game/world/trip';
 import type { Settings } from '../settings';
-import { cardBack, openCard, type Card } from './card';
 import { startShot } from './chase';
 import { RiderModel } from './rider';
 import { disposeTree } from './riderParts';
@@ -37,23 +36,14 @@ const NOD: Record<Mood, number> = { fresh: -0.08, neutral: 0, tired: 0.24, exhau
 export class StartRider {
   private rider?: RiderModel;
   private picture: Picture;
-  private hear?: Card['hear'];
 
-  /** If the graphics card is lost, the picture goes with it. It's `gone` once there's a card again: for another picture, on a canvas of its own. */
-  constructor(
-    canvas: HTMLCanvasElement,
-    at: { start: StartId; sky: Settings['sky']; look: Look; mood: Mood },
-    private gone?: () => void,
-  ) {
+  constructor(canvas: HTMLCanvasElement, at: { start: StartId; sky: Settings['sky']; look: Look; mood: Mood }) {
     this.picture = new Picture(canvas, () => this.pose(at), true);
   }
 
-  async draw() {
-    (this.hear = (await openCard()).hear).add(this.lost);
+  draw() {
     return this.picture.draw();
   }
-
-  private lost = () => void cardBack().then(() => this.gone?.());
 
   private pose({ start, sky, look, mood }: ConstructorParameters<typeof StartRider>[1]): Shot {
     const l = LIGHT[sky][start];
@@ -84,8 +74,6 @@ export class StartRider {
   }
 
   dispose() {
-    this.gone = undefined;
-    this.hear?.delete(this.lost);
     this.picture.dispose();
     if (this.rider) disposeTree(this.rider.group);
   }

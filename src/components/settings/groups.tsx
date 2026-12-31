@@ -1,5 +1,6 @@
 /** What there is to set about the rider, how rides feel, and how they look. */
-import { crashText, lastCrash } from '../../crashes';
+import { Fragment } from 'react';
+import { crashText, lastCrashes } from '../../crashes';
 import { isIOS } from '../../device';
 import { autoLevel, CLIMB_FEEL_STEPS, GRAPHICS, type GraphicsQuality, type Settings } from '../../settings';
 import { useGame } from '../../store/gameStore';
@@ -100,7 +101,7 @@ const FULL_SPEED = isIOS() ? 'Full speed is 60.' : "Full speed is 60 to 120, by 
 
 export function PictureRows() {
   const [{ sky, graphics, smooth, fps }, set] = useSettings();
-  const crash = lastCrash();
+  const crashes = lastCrashes();
   return (
     <>
       <Row name="Sky">
@@ -131,7 +132,17 @@ export function PictureRows() {
         say={fps && `How many pictures a second the ride draws, with the average and the slowest 1% so far, and how long each takes the app and the graphics. ${FULL_SPEED}`}
         onPick={(fps) => set({ fps })}
       />
-      {crash && <Row name="The last time it stopped" say={crashText(crash)} />}
+      {crashes.length > 0 && (
+        <Row
+          name={crashes.length > 1 ? 'The last times it stopped' : 'The last time it stopped'}
+          say={crashes.map((c, i) => (
+            <Fragment key={i}>
+              {i > 0 && <br />}
+              {crashText(c)}
+            </Fragment>
+          ))}
+        />
+      )}
     </>
   );
 }

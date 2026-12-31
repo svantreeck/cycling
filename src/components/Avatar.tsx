@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { has3D } from '../has3d';
+import { useLosses } from '../losses';
 import { openPortraits } from '../portraits';
 import { FlatAvatar, type AvatarProps } from './FlatAvatar';
 import { useNear } from './useNear';
@@ -18,6 +19,9 @@ const FRAME_MS = 30;
  * loaded after the page and fades in, once it's in view. The flat drawing stands in where there's no 3D.
  */
 export function Avatar(props: AvatarProps) {
+  return <Rider key={useLosses()} {...props} />;
+}
+function Rider(props: AvatarProps) {
   const [flat, setFlat] = useState(() => !has3D());
   return flat ? <FlatAvatar {...props} /> : <RiderPortrait {...props} onFail={() => setFlat(true)} />;
 }

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Look, Slot } from '../game/look';
 import { has3D } from '../has3d';
+import { useLosses } from '../losses';
 import { openPortraits } from '../portraits';
 import { useNear } from './useNear';
 
@@ -27,8 +28,16 @@ async function work() {
   busy = false;
 }
 
+interface Part {
+  look: Look;
+  slot: Slot;
+  swatch?: string;
+}
 /** A close-up of one part, as it would look on the rider's own bike or kit. Without 3D, its colors (CSS) if it has any. */
-export function PartPicture({ look, slot, swatch }: { look: Look; slot: Slot; swatch?: string }) {
+export function PartPicture(part: Part) {
+  return <CloseUp key={useLosses()} {...part} />;
+}
+function CloseUp({ look, slot, swatch }: Part) {
   const ref = useRef<HTMLCanvasElement>(null);
   const [ready, setReady] = useState(false);
   const near = useNear(ref);

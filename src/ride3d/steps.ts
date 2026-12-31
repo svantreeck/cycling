@@ -32,6 +32,10 @@ export class Once<T> {
     // somebody may not have waited for it
     this.made ??= own;
   }
+  /** It's no good any more: next time it's made again. */
+  forget() {
+    this.made = undefined;
+  }
 }
 
 /** work this long at a time (ms): a frame's worth, less what the page needs of it */
