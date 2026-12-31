@@ -214,19 +214,26 @@ export function paperLantern(k: Kit, g: Kit, dusk: boolean, x: number, y: number
 }
 const LANTERN = new THREE.SphereGeometry(0.5, 9, 6);
 
-/** A red gate over the way through it, along z: its posts `w` apart. */
+/** A red gate over the way through it, along z: its posts `w` apart, which go down so many `feet` (m). */
 export function torii(k: Kit, w: number, h: number, { feet = 0.8, color = RED }: { feet?: number; color?: Col } = {}) {
   const half = w / 2;
+  // the top beam, turned up at its ends under a black cap: the middle of it
+  const n = 8;
+  const top = (e: number) => v(e * (half + 1.6), h + 0.18 + Math.abs(e) ** 3 * 0.5, 0);
   for (const s of [-1, 1]) {
-    k.tube(CYL12, color, v(s * half * 1.03, -feet, 0), v(s * half * 0.97, h, 0), 0.56);
-    k.add(CYL12, '#2c2523', { x: s * half * 1.03, y: -feet, sx: 0.72, sy: feet + 0.55, sz: 0.72 });
+    // a post leans in, and all that's on it goes by that
+    const on = (y: number) => v(s * half * (1.03 - (0.06 * (y + feet)) / (h + feet)), y, 0);
+    const end = top(on(h).x / (half + 1.6)).y;
+    k.tube(CYL12, color, on(-feet), on(end), 0.56);
+    // a ring under the beam, a black sleeve at its foot, and the round stone it stands on
+    k.tube(CYL12, color, on(end - 0.44), on(end - 0.1), 0.78);
+    k.tube(CYL12, '#2c2523', on(-0.1), on(0.72), 0.66);
+    k.add(CYL12, STONE, { x: on(0).x, y: -feet, sx: 1.16, sy: feet + 0.08, sz: 1.16 });
+    k.add(cyl(12, 0.4), shade(STONE, 1.08), { x: on(0).x, y: 0.08, sx: 1.16, sy: 0.12, sz: 1.16 });
   }
   k.add(SLAB, color, { y: h - 1.15, sx: w + 1.3, sy: 0.42, sz: 0.34 });
   k.add(BOX, color, { y: h - 0.96, sx: 0.44, sy: 1, sz: 0.3 });
   k.add(BOX, GOLD, { y: h - 0.86, z: 0, sx: 0.32, sy: 0.72, sz: 0.4 });
-  // the top beam, turned up at its ends under a black cap
-  const n = 6;
-  const top = (e: number) => v(e * (half + 1.6), h + 0.18 + Math.abs(e) ** 3 * 0.5, 0);
   for (let i = 0; i < n; i++) {
     const [a, b] = [top(-1 + (2 * i) / n), top(-1 + (2 * (i + 1)) / n)];
     const mid = a.clone().add(b).multiplyScalar(0.5);
