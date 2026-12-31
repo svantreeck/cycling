@@ -7,10 +7,11 @@
  *
  * The 3D scene (and three.js) loads lazily. Without 3D the ride runs over the flat dusk backdrop instead, and before one it says what would bring it.
  */
-import { lazy, Suspense, useState } from 'react';
+import { Suspense, useState } from 'react';
 import { useLook } from '../../store/useLook';
 import { useGame } from '../../store/gameStore';
 import { has3D } from '../../has3d';
+import { RideScene } from '../../pages';
 import { ClickHint, useClickSides } from '../ClickHint';
 import { Guard } from '../Guard';
 import { FlatAvatar } from '../FlatAvatar';
@@ -20,8 +21,6 @@ import { RideSummaryCard } from '../RideSummary';
 import { RideHud } from './RideHud';
 import { useWorldShown } from './useWorldShown';
 import { WorldLoading } from './WorldLoading';
-
-const RideScene = lazy(() => import('../../ride3d/RideScene'));
 
 export function RideView({ hidden }: { hidden: boolean }) {
   const ride = useGame((s) => s.ride);
