@@ -141,12 +141,28 @@ function mostLamps(world: World) {
   })));
 }
 
+/** the pictures that are there on the graphics card from now on, but for the single pixels that three.js has stand in for others */
+function picturesOn(device: GPUDevice) {
+  const there = new Set<string>();
+  const { createTexture } = device;
+  let n = 0;
+  device.createTexture = (how) => {
+    const picture = createTexture.call(device, how);
+    const { width, height } = picture;
+    const name = `${++n}: ${width} x ${height} ${how.format}`;
+    if (width * height > 1) there.add(name);
+    return Object.assign(picture, { destroy: () => there.delete(name) });
+  };
+  return there;
+}
+
 it.each<RouteId>([...ROUTE_IDS, 'world'])('draws %s, with nothing recorded that moves', async (id) => {
   // three.js only says so when a shader goes wrong
   const said = [vi.spyOn(console, 'error'), vi.spyOn(console, 'warn')].map((s) => s.mockImplementation(() => {}));
   await pretend(async (canvas) => {
     const world = new World(canvas, routeOf({ routeId: id }), { theme: 'dusk', look: lookOf(defaultCosmetics(), 14), quality: 'ultra' });
     await world.start();
+    const pictures = picturesOn((await openCard()).device);
     const found = takenBy(() => finish(world.build()));
     const astray = watch(found);
     const still = found.map((f) => f.own);
@@ -182,7 +198,12 @@ it.each<RouteId>([...ROUTE_IDS, 'world'])('draws %s, with nothing recorded that 
       world.setDetail(detailFor(q));
       ride(0);
     }
+    expect(pictures.size).toBeGreaterThan(20);
     world.dispose();
+    await breathe();
+    // the last frame may only have been on its way
+    ride(0);
+    expect([...pictures]).toEqual([]);
   });
   expect(said.flatMap((s) => s.mock.calls.map((c) => c.join(' ')))).toEqual([]);
   // Firefox can't work out sums of nothing but plain numbers, such as smoothstep( 780.0, 2080.0, 0.0 ), and draws nothing at all then

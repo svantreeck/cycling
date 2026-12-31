@@ -34,7 +34,7 @@ import { leanAt } from './lean';
 import { setLights } from './lights';
 import { detailFor, type Detail, type Quality } from './quality';
 import { Reflections } from './reflections';
-import { gather, Later, makeRenderer, start } from './renderer';
+import { forgetDrawn, gather, Later, makeRenderer, start } from './renderer';
 import type { Look } from '../game/look';
 import { RiderModel } from './rider';
 import { PacerModel } from './pacerModel';
@@ -625,6 +625,8 @@ export class World {
   }
 
   frame(dt: number, s: FrameState) {
+    // whoever draws may only hear of it after one more: that would have three.js make its pictures again, and nobody to put them away
+    if (this.gone) return;
     this.handover?.begin();
     // the last one may have broken off halfway through some other picture
     this.renderer.setRenderTarget(null);
@@ -891,8 +893,9 @@ export class World {
     this.scene.traverse(away);
     for (const m of this.scenery.materials) letGo(m);
     letGo(this.renderer);
-    // three.js holds on to the last material it has drawn with, and that to whatever hangs together with it
+    // three.js holds on to the last thing it has drawn, and that to the scene it's in
     this.scene.clear();
     this.scene.onBeforeRender = () => {};
+    forgetDrawn();
   }
 }

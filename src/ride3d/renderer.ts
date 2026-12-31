@@ -150,6 +150,23 @@ export async function start(renderer: THREE.WebGPURenderer, ride = true) {
   return card;
 }
 
+/** what three.js asks a material for its color with, or for whatever else shaders want of it. Each keeps the last one it asked, and through that all of a world */
+interface Asker {
+  reference: object | null;
+}
+const askers = new Set<Asker>();
+const all = THREE.MaterialNode.prototype as unknown as { getCache(property: string, type: string): Asker };
+const { getCache } = all;
+all.getCache = function (property, type) {
+  const asker = getCache.call(this, property, type);
+  askers.add(asker);
+  return asker;
+};
+/** Nothing that has been drawn is remembered. */
+export function forgetDrawn() {
+  for (const a of askers) a.reference = null;
+}
+
 /** Have whole frames handed over at once, and the still scenery drawn our way. */
 export function gather(renderer: THREE.WebGPURenderer) {
   const inside = renderer as unknown as Inside;

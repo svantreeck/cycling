@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { Heap } from './heap';
-import { pretend } from './pretend';
-import { gather, makeRenderer, start } from './renderer';
+import { pretend, refresh } from './pretend';
+import { forgetDrawn, gather, makeRenderer, start } from './renderer';
 import { Scenery } from './scenery';
 import { finish } from './steps';
 import { Sun, SunShadow } from './sunShadow';
@@ -55,6 +55,26 @@ async function sunny(canvas: HTMLCanvasElement) {
   const kinds = () => [...(scenery.group as unknown as { kinds: Map<object, Kept> }).kinds.values()];
   return { scenery, camera, map, draw, kinds, taped: () => kinds().flatMap((k) => k.tapes.flatMap((t) => (t ? [t.settings[0]] : []))) };
 }
+
+it('can forget the last thing it drew, which three.js would keep, and all of its world', () =>
+  pretend(async (canvas) => {
+    const renderer = makeRenderer({ canvas });
+    await start(renderer);
+    const mat = new THREE.MeshPhongMaterial();
+    const scene = new THREE.Scene().add(new THREE.Mesh(new THREE.BoxGeometry(), mat));
+    const camera = new THREE.PerspectiveCamera();
+    camera.position.z = 5;
+    const { getCache } = THREE.MaterialNode.prototype as unknown as { getCache(property: string, type: string): { reference: object | null } };
+    const last = () => getCache('shininess', 'float').reference;
+    for (const shininess of [10, 20]) {
+      mat.shininess = shininess;
+      refresh();
+      renderer.render(scene, camera);
+      expect(last()).toBe(mat);
+      forgetDrawn();
+      expect(last()).toBeNull();
+    }
+  }));
 
 it('tells the still scenery where the camera is, though the shadows are drawn once its picture has begun', () =>
   pretend(async (canvas) => {
