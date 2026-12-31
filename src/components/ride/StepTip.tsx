@@ -1,23 +1,17 @@
 import { useState } from 'react';
 import { useGame } from '../../store/gameStore';
-import { Icon } from './parts';
-import { useRunPosition } from './useRunPosition';
 
-/** The current step's how-to (First Spin, the ramp test's warm-up), bottom center. Hide closes tips for the ride. */
+/** How to ride the step you're in, below its bars: First Spin has a tip for every step, the ramp test for its warm-up. Hidden, they stay so for the ride. */
 export function StepTip() {
-  const iv = useRunPosition();
+  const tip = useGame((s) => s.runSnap?.step.tip);
   const rideId = useGame((s) => s.ride?.startedAt);
   const [hiddenFor, setHiddenFor] = useState<number | null>(null);
-  const tip = iv?.snap.step.tip;
   if (!tip || hiddenFor === rideId) return null;
   return (
-    <div className="rv-panel rv-tip" role="status" key={tip}>
-      <span className="rv-tip-icon" aria-hidden="true">
-        💡
-      </span>
+    <div className="tip black" role="status">
       <p>{tip}</p>
-      <button className="rv-tip-close" onClick={() => setHiddenFor(rideId ?? null)} aria-label="Hide tips for this ride">
-        <Icon name="close" size={14} />
+      <button className="link" onClick={() => setHiddenFor(rideId ?? null)} aria-label="Hide the tips for this ride">
+        Hide
       </button>
     </div>
   );

@@ -1,0 +1,386 @@
+/*
+ * The ride's screen (RideScreen.tsx): blocks along the edges of the 3D view, in points of the design (`--u`, look.css).
+ * No blur behind them and no shadow that moves: the browser would draw those again with every frame of the scene.
+ */
+
+.rideview { position: fixed; inset: 0; overflow: hidden; }
+.rv-canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; transition: opacity 350ms ease-out; }
+/* elsewhere all of a sudden: it fades in there */
+.rv-canvas.moving { opacity: 0; transition: none; }
+/* no 3D: the rider before a plain backdrop */
+.rv-flat { position: absolute; inset: 0; display: grid; place-items: center; background: linear-gradient(#2b4668, #7d6f86 58%, #3a3d45 58%); }
+/* the world is being built again, during a ride */
+.loading-again { position: absolute; right: 0; bottom: 0; z-index: 1; width: min(100%, calc(412 * var(--u))); }
+
+.ride-screen {
+  /* what's in the corner is so wide, off the screen's edge, and its blocks are so high, without the strip */
+  --corner-in: calc(330 * var(--u));
+  --corner-h: calc(160 * var(--u));
+  /* and at the right side everything is as wide as the column with what slides out beside it, so that it all has one edge */
+  --side-w: calc(412 * var(--u) + var(--out-r));
+  --dial-w: calc(112 * var(--u) + var(--out-r));
+  --dial-top: calc(306 * var(--u));
+  --menu: max(var(--tap), calc(48 * var(--u)));
+  --out-r: env(safe-area-inset-right);
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--white);
+  user-select: none;
+  -webkit-user-select: none;
+}
+.ride-screen > * { pointer-events: auto; }
+
+/*
+ * ---- upper left: the strip and the block below it are one piece with one straight edge, whatever is in them. The corner
+ * has a width, and only the corner; what's in it fills that and never outgrows it (Fit.tsx).
+ */
+.ride-screen .corner { position: absolute; left: 0; top: 0; width: calc(var(--corner-in) + var(--left)); white-space: nowrap; }
+.ride-screen .corner:is([data-about='turn'], [data-about='going']) { --corner-in: calc(426 * var(--u)); }
+.ride-screen .corner[data-about='pick'] { width: 100%; }
+/* as far as the column, which goes on working */
+.ride-screen .corner[data-about='outcome'] { width: calc(100% - var(--dial-w)); }
+.ride-screen .corner > * { width: 100%; text-align: left; }
+/* its three places don't depend on how wide the corner is */
+.ride-screen .strip { display: grid; grid-template-columns: calc(88 * var(--u)) calc(112 * var(--u)) calc(88 * var(--u)); column-gap: calc(8 * var(--u)); align-items: center; height: calc(40 * var(--u) + var(--top)); padding: calc(4 * var(--u) + var(--top)) 0 0 var(--left); font-size: calc(24 * var(--u)); font-weight: 800; letter-spacing: -0.02em; }
+.ride-screen .slope { display: flex; align-items: center; justify-content: center; gap: calc(6 * var(--u)); align-self: stretch; margin-top: calc(-4 * var(--u) - var(--top)); padding-top: calc(4 * var(--u) + var(--top)); }
+.ride-screen .time { grid-column: 3; text-align: right; }
+.ride-screen .slope svg { width: 0.8em; height: 0.8em; }
+
+.ride-screen .corner-map svg { display: block; width: 100%; height: calc(126 * var(--u)); }
+.ride-screen .corner-map p { margin-inline: var(--left) calc(26 * var(--u)); font-size: calc(21 * var(--u)); line-height: calc(34 * var(--u)); }
+
+.ride-screen .count { height: var(--corner-h); padding: calc(9 * var(--u)) calc(26 * var(--u)) 0 var(--left); font-size: calc(21 * var(--u)); line-height: calc(34 * var(--u)); }
+.ride-screen .count strong { font-size: calc(24 * var(--u)); line-height: calc(32 * var(--u)); font-weight: 800; }
+.ride-screen .count-sec { display: flex; align-items: baseline; gap: calc(9 * var(--u)); height: calc(82 * var(--u)); font-size: calc(40 * var(--u)); line-height: 1; font-weight: 800; }
+.ride-screen .count-sec b { font-size: calc(108 * var(--u)); line-height: calc(82 * var(--u)); letter-spacing: -0.05em; transform-origin: 0 80%; animation: count-in 160ms ease-out; }
+@keyframes count-in { from { transform: scale(1.18); } }
+
+.ride-screen .timed { height: var(--corner-h); padding: calc(2 * var(--u)) calc(26 * var(--u)) 0 var(--left); }
+.ride-screen .timed-now { display: flex; align-items: baseline; justify-content: space-between; line-height: calc(56 * var(--u)); font-weight: 800; }
+.ride-screen .timed-now b { font-size: calc(54 * var(--u)); letter-spacing: -0.037em; }
+.ride-screen .timed-now .ahead { color: var(--ahead); }
+.ride-screen .timed-now .behind { color: var(--behind); }
+.ride-screen .timed-now .note { font-size: calc(24 * var(--u)); line-height: 1; color: var(--soft); }
+.ride-screen .gap { align-self: center; min-width: 0; font-size: calc(17 * var(--u)); line-height: calc(20 * var(--u)); font-weight: 700; text-align: right; }
+.ride-screen .gap b { display: block; font-weight: 800; font-size: calc(36 * var(--u)); line-height: calc(33 * var(--u)); letter-spacing: -0.026em; }
+.ride-screen .gap svg { display: inline-block; width: 0.78em; height: 0.78em; margin-right: 0.14em; }
+.ride-screen .timed > svg { display: block; width: calc(304 * var(--u)); height: calc(62 * var(--u)); margin-top: calc(4 * var(--u)); overflow: visible; }
+.ride-screen .timed p { font-size: calc(21 * var(--u)); line-height: calc(36 * var(--u)); }
+
+.ride-screen .news { height: var(--corner-h); padding: calc(9 * var(--u)) calc(26 * var(--u)) 0 var(--left); animation: from-left 260ms cubic-bezier(0.3, 0, 0.2, 1); }
+.ride-screen .news-of { display: flex; align-items: center; gap: calc(10 * var(--u)); font-size: calc(24 * var(--u)); line-height: calc(32 * var(--u)); font-weight: 800; }
+.ride-screen .news-of .disc { --d: calc(30 * var(--u)); }
+.ride-screen .news-big { display: flex; align-items: flex-end; justify-content: space-between; }
+.ride-screen .news-big b { font-size: calc(76 * var(--u)); line-height: 1; font-weight: 800; letter-spacing: -0.053em; }
+.ride-screen .news-big > span:not(.fit) { flex-shrink: 0; padding-bottom: calc(8 * var(--u)); font-size: calc(24 * var(--u)); line-height: 1.1; font-weight: 800; text-align: right; }
+.ride-screen .news-big small { display: block; font-size: calc(17 * var(--u)); font-weight: 700; }
+.ride-screen .news-row { display: flex; justify-content: space-between; gap: calc(10 * var(--u)); font-size: calc(21 * var(--u)); line-height: calc(36 * var(--u)); }
+/* a name in a number's place */
+.ride-screen .news-big.name b { font-size: calc(46 * var(--u)); line-height: calc(76 * var(--u)); letter-spacing: -0.036em; }
+.ride-screen .news-big > .fit { flex: 1; }
+.ride-screen .news.off b { font-size: calc(38 * var(--u)); line-height: 1.2; font-weight: 800; letter-spacing: -0.03em; }
+.ride-screen .news.off p { margin: calc(6 * var(--u)) 0 0; font-size: calc(21 * var(--u)); line-height: 1.3; white-space: normal; }
+
+/* ---- a junction: as big as anything gets */
+.ride-screen .turn { display: flex; flex-direction: column; height: calc(298 * var(--u)); padding: calc(14 * var(--u)) calc(26 * var(--u)) 0 var(--left); font-size: calc(23 * var(--u)); line-height: calc(30 * var(--u)); font-weight: 700; animation: from-left 260ms cubic-bezier(0.3, 0, 0.2, 1); }
+.ride-screen .turn-in { display: flex; align-items: center; gap: calc(22 * var(--u)); height: calc(104 * var(--u)); }
+.ride-screen .turn-in svg { width: calc(104 * var(--u)); height: calc(104 * var(--u)); }
+.ride-screen .turn-left { display: flex; align-items: baseline; gap: calc(10 * var(--u)); font-size: calc(44 * var(--u)); line-height: 1; font-weight: 800; letter-spacing: -0.02em; }
+.ride-screen .turn-left b { font-size: calc(124 * var(--u)); line-height: calc(104 * var(--u)); letter-spacing: -0.048em; }
+/* a distance */
+.ride-screen .turn-left b.far { font-size: calc(104 * var(--u)); }
+.ride-screen .turn-place { margin-block: calc(8 * var(--u)) calc(4 * var(--u)); font-size: calc(56 * var(--u)); line-height: 1; font-weight: 800; letter-spacing: -0.036em; }
+.ride-screen .turn-act { display: flex; align-items: center; gap: calc(14 * var(--u)); min-height: calc(56 * var(--u)); margin-top: calc(8 * var(--u)); font-size: calc(28 * var(--u)); font-weight: 800; }
+.ride-screen .turn-act .disc { --d: calc(56 * var(--u)); }
+/* its end: the choice has been made, and what's left of the block hasn't moved */
+.ride-screen .going { height: calc(204 * var(--u)); animation: none; }
+.ride-screen .going .turn-in { font-size: calc(48 * var(--u)); font-weight: 800; letter-spacing: -0.03em; }
+
+/* ---- a workout's steps, small, and the way back after going to another */
+.ride-screen .steps, .ride-screen .undo { display: flex; flex-direction: column; justify-content: space-between; height: calc(118 * var(--u)); padding: calc(10 * var(--u)) calc(26 * var(--u)) calc(8 * var(--u)) var(--left); font-size: calc(21 * var(--u)); line-height: calc(32 * var(--u)); font-weight: 700; }
+.ride-screen .steps .bars { width: 100%; height: calc(56 * var(--u)); gap: calc(1.5 * var(--u)); }
+.ride-screen .steps > span:last-child, .ride-screen .undo > span { display: flex; align-items: center; gap: calc(10 * var(--u)); }
+.ride-screen .steps .disc, .ride-screen .undo .disc { --d: calc(32 * var(--u)); }
+.ride-screen .undo b { font-size: calc(58 * var(--u)); line-height: calc(56 * var(--u)); font-weight: 800; letter-spacing: -0.034em; }
+/* the steps opened up, with room for the menu's button at the right */
+.ride-screen .picker { display: flex; flex-direction: column; justify-content: space-between; height: calc(248 * var(--u)); }
+.ride-screen .picker .bars { gap: calc(5 * var(--u)); height: calc(104 * var(--u)); margin: calc(12 * var(--u)) calc(126 * var(--u) + var(--out-r)) 0 var(--left); }
+.ride-screen .picker .bars.many { gap: 1px; }
+.ride-screen .picker-do { display: flex; height: calc(120 * var(--u)); font-size: calc(24 * var(--u)); line-height: calc(32 * var(--u)); font-weight: 700; }
+.ride-screen .picker-do > * { min-width: 0; }
+.ride-screen .picker-go { display: flex; align-items: center; gap: calc(22 * var(--u)); flex-shrink: 0; width: calc(434 * var(--u) + var(--left)); padding: 0 calc(26 * var(--u)) 0 var(--left); }
+.ride-screen .picker-go .disc { --d: calc(68 * var(--u)); }
+.ride-screen .picker-go > span:last-child { flex: 1; min-width: 0; }
+.ride-screen .picker-go b { display: block; font-size: calc(56 * var(--u)); line-height: 1; font-weight: 800; letter-spacing: -0.036em; }
+.ride-screen .picker-what { flex: 1; align-self: center; padding-left: calc(26 * var(--u)); text-align: right; }
+.ride-screen .picker-close { display: flex; align-items: center; align-self: center; gap: calc(10 * var(--u)); min-height: var(--tap); margin: 0 calc(140 * var(--u) + var(--out-r)) 0 calc(34 * var(--u)); }
+.ride-screen .picker-close .disc { --d: calc(36 * var(--u)); }
+
+/* ---- a workout or a test is over: what it came to, and what now */
+.ride-screen .outcome { animation: from-left 260ms cubic-bezier(0.3, 0, 0.2, 1); white-space: normal; }
+.ride-screen .outcome-facts { display: grid; grid-template-columns: minmax(0, 1fr) calc(410 * var(--u)); column-gap: calc(40 * var(--u)); padding: calc(24 * var(--u)) calc(30 * var(--u)) calc(24 * var(--u)) var(--left); font-size: calc(21 * var(--u)); line-height: calc(28 * var(--u)); font-weight: 700; }
+.ride-screen .outcome-facts :is(p, h2, h3, ul) { margin: 0; padding: 0; list-style: none; text-wrap-style: pretty; }
+.ride-screen .outcome-of { display: flex; align-items: center; gap: calc(10 * var(--u)); }
+.ride-screen .outcome-of { font-size: calc(26 * var(--u)); line-height: calc(34 * var(--u)); font-weight: 800; }
+.ride-screen .outcome-of .disc { --d: calc(30 * var(--u)); }
+.ride-screen .outcome-facts h2 { font-size: calc(58 * var(--u)); line-height: calc(64 * var(--u)); font-weight: 800; letter-spacing: -0.036em; }
+.ride-screen .outcome-facts h3 { font-size: calc(44 * var(--u)); line-height: calc(48 * var(--u)); font-weight: 800; letter-spacing: -0.03em; }
+.ride-screen .outcome-more > * + h3 { margin-top: calc(18 * var(--u)); }
+.ride-screen .outcome-facts .outcome-big { display: flex; align-items: center; gap: calc(16 * var(--u)); margin: calc(8 * var(--u)) 0 calc(6 * var(--u)); white-space: nowrap; }
+.ride-screen .outcome-big b { font-size: calc(124 * var(--u)); line-height: calc(108 * var(--u)); font-weight: 800; letter-spacing: -0.053em; }
+.ride-screen .outcome-big span { font-size: calc(44 * var(--u)); line-height: 1.05; font-weight: 800; letter-spacing: -0.03em; }
+.ride-screen .outcome-big small { display: block; font-size: calc(24 * var(--u)); letter-spacing: 0; }
+.ride-screen .outcome-other { display: flex; align-items: center; gap: calc(12 * var(--u)); min-height: var(--tap); margin: 0 calc(36 * var(--u)) 0 auto; font-size: calc(28 * var(--u)); font-weight: 800; }
+.ride-screen .outcome-other .disc { --d: calc(44 * var(--u)); }
+.ride-screen .outcome-other:not(:has(.disc)) { text-decoration: underline; text-underline-offset: 0.18em; text-decoration-thickness: 0.09em; }
+/* how to ride the step you're in */
+.ride-screen .tip { display: flex; align-items: flex-end; gap: calc(12 * var(--u)); padding: calc(6 * var(--u)) calc(26 * var(--u)) calc(14 * var(--u)) var(--left); font-size: max(15px, calc(20 * var(--u))); line-height: 1.32; font-weight: 600; white-space: normal; }
+.ride-screen .tip p { flex: 1; margin: 0; }
+.ride-screen .tip .link { flex-shrink: 0; min-width: var(--tap); margin-bottom: calc(-12 * var(--u)); text-align: right; }
+
+/* ---- right: what you're in charge of, with what helps and what you've pressed sliding out beside it */
+.ride-screen .dial { position: absolute; right: 0; top: var(--dial-top); isolation: isolate; }
+.ride-screen .dial .column { position: relative; z-index: 1; width: var(--dial-w); }
+.ride-screen .dial .column > * { padding-right: var(--out-r); }
+/* a test has only its end to press */
+.ride-screen .column .test-end { --bg: var(--yellow); --ink: var(--block); height: calc(200 * var(--u)); gap: calc(8 * var(--u)); }
+.ride-screen .test-end b { font-size: calc(25 * var(--u)); line-height: 1; font-weight: 800; letter-spacing: -0.03em; white-space: nowrap; }
+.ride-screen .hint { position: absolute; right: 100%; width: calc(var(--side-w) - var(--dial-w)); height: calc(100 * var(--u)); padding: calc(10 * var(--u)) calc(26 * var(--u)) calc(12 * var(--u)); font-size: calc(23 * var(--u)); line-height: calc(26 * var(--u)); font-weight: 700; text-align: right; white-space: nowrap; animation: from-right 240ms cubic-bezier(0.3, 0, 0.2, 1); }
+.ride-screen .hint.up { top: 0; }
+.ride-screen .hint.down { bottom: 0; }
+.ride-screen .hint b { display: block; margin-bottom: calc(4 * var(--u)); font-size: calc(46 * var(--u)); line-height: 1; font-weight: 800; letter-spacing: -0.043em; }
+.ride-screen .pop { position: absolute; right: 100%; top: 0; width: calc(var(--side-w) - var(--dial-w)); height: 100%; display: flex; flex-direction: column; justify-content: center; gap: calc(6 * var(--u)); padding: 0 calc(26 * var(--u)); font-size: calc(27 * var(--u)); line-height: calc(32 * var(--u)); text-align: right; white-space: nowrap; pointer-events: none; }
+.ride-screen .pop b { line-height: 1; font-weight: 800; letter-spacing: -0.05em; }
+.ride-screen .pop.huge b { font-size: calc(168 * var(--u)); }
+.ride-screen .pop.big b { font-size: calc(84 * var(--u)); }
+.ride-screen .pop.name b { font-size: calc(64 * var(--u)); }
+.ride-screen .pop.words { white-space: normal; }
+.ride-screen .pop.words b { font-size: calc(40 * var(--u)); line-height: 1.1; letter-spacing: -0.03em; text-wrap: balance; }
+
+/* ---- upper right: the menu's button, and how to ride */
+.ride-screen .menu-disc { position: absolute; right: calc(20 * var(--u) + var(--out-r)); top: calc(20 * var(--u) + var(--top)); display: grid; place-items: center; width: var(--menu); height: var(--menu); border-radius: 50%; }
+.ride-screen .menu-disc svg { width: 50%; height: 50%; }
+.ride-screen .modes { --off: calc(var(--menu) + 40 * var(--u) + var(--out-r)); position: absolute; right: var(--off); top: calc(20 * var(--u) + var(--top)); width: calc(var(--side-w) - var(--off)); }
+.ride-screen .modes .choices > button { flex: 1; min-height: var(--menu); padding: 0; font-size: calc(22 * var(--u)); text-align: center; }
+.ride-screen .modes-hold { position: absolute; right: calc(100% + 16 * var(--u)); top: 0; bottom: 0; display: grid; align-items: center; white-space: nowrap; font-size: calc(20 * var(--u)); font-weight: 800; text-shadow: 0 1px 10px rgba(12, 12, 15, 0.8), 0 0 3px rgba(12, 12, 15, 0.7); }
+/* its buttons are right above the column's */
+.ride-screen .pacer-watts { position: absolute; right: 0; top: calc(84 * var(--u) + var(--top)); display: flex; width: var(--side-w); padding-right: var(--out-r); text-align: center; }
+.ride-screen .pacer-watts > * { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(4 * var(--u)); width: calc(112 * var(--u)); height: calc(92 * var(--u)); font-size: calc(18 * var(--u)); line-height: calc(20 * var(--u)); font-weight: 700; }
+.ride-screen .pacer-watts > span { flex: 1; gap: 0; line-height: calc(22 * var(--u)); white-space: nowrap; }
+.ride-screen .pacer-watts b { font-size: calc(46 * var(--u)); line-height: calc(48 * var(--u)); font-weight: 800; letter-spacing: -0.043em; }
+.ride-screen .pacer-watts .disc { --d: calc(44 * var(--u)); }
+
+/* ---- over the pacer's head; the scene moves it */
+.ride-screen .tag { position: absolute; left: 0; top: 0; width: calc(232 * var(--u)); text-align: center; white-space: nowrap; will-change: transform; }
+.ride-screen > .tag { pointer-events: none; }
+.ride-screen .tag > div { position: relative; height: calc(76 * var(--u)); margin-bottom: calc(30 * var(--u)); padding-top: calc(8 * var(--u)); font-size: calc(20 * var(--u)); line-height: calc(26 * var(--u)); }
+.ride-screen .tag i { position: absolute; left: 50%; top: 100%; width: calc(5 * var(--u)); height: calc(30 * var(--u)); margin: calc(-1 * var(--u)) calc(-2.5 * var(--u)); background: var(--bg); }
+.ride-screen .tag[data-seen='false'] i { display: none; }
+.ride-screen .tag b { display: block; font-size: calc(29 * var(--u)); line-height: calc(32 * var(--u)); font-weight: 800; letter-spacing: -0.034em; }
+
+/* ---- along the bottom: your watts, and the rest of the numbers or the step's clock */
+.ride-screen .low { position: absolute; left: max(calc(44 * var(--u)), env(safe-area-inset-left)); bottom: max(calc(34 * var(--u)), var(--bottom)); min-width: calc(370 * var(--u)); }
+.ride-screen .watts { display: flex; align-items: baseline; gap: calc(10 * var(--u)); font-size: calc(44 * var(--u)); font-weight: 800; letter-spacing: 0; text-shadow: 0 calc(3 * var(--u)) calc(22 * var(--u)) rgba(12, 12, 15, 0.65), 0 0 calc(4 * var(--u)) rgba(12, 12, 15, 0.6); }
+.ride-screen .watts b { font-size: calc(190 * var(--u)); line-height: calc(150 * var(--u)); letter-spacing: -0.053em; }
+.ride-screen .numbers { position: absolute; right: max(calc(44 * var(--u)), var(--out-r)); bottom: max(calc(34 * var(--u)), var(--bottom)); display: flex; gap: calc(34 * var(--u)); text-shadow: 0 calc(2 * var(--u)) calc(14 * var(--u)) rgba(12, 12, 15, 0.7), 0 0 calc(3 * var(--u)) rgba(12, 12, 15, 0.7); }
+.ride-screen .numbers b { display: block; font-size: calc(48 * var(--u)); line-height: 1; font-weight: 800; letter-spacing: -0.02em; }
+.ride-screen .numbers small { font-size: calc(20 * var(--u)); line-height: calc(26 * var(--u)); font-weight: 800; }
+.ride-screen .step-clock { position: absolute; right: max(calc(48 * var(--u)), var(--out-r)); bottom: max(calc(40 * var(--u)), var(--bottom)); font-weight: 800; text-align: right; white-space: nowrap; text-shadow: 0 calc(2 * var(--u)) calc(14 * var(--u)) rgba(12, 12, 15, 0.7), 0 0 calc(3 * var(--u)) rgba(12, 12, 15, 0.7); }
+.ride-screen .step-clock b { display: block; font-size: calc(132 * var(--u)); line-height: calc(112 * var(--u)); letter-spacing: -0.045em; }
+.ride-screen .step-clock b[data-kind='work'] { color: var(--yellow); }
+.ride-screen .step-clock b[data-kind='effort'] { color: var(--allout-ink); }
+.ride-screen .step-clock > span { display: flex; align-items: center; justify-content: flex-end; gap: calc(14 * var(--u)); font-size: calc(36 * var(--u)); line-height: calc(44 * var(--u)); }
+.ride-screen .step-clock svg { width: calc(30 * var(--u)); height: calc(30 * var(--u)); margin: 0 calc(-4 * var(--u)); }
+
+/* ---- standing still, and no trainer: the corners of the bottom */
+.ride-screen .paused, .ride-screen .no-trainer { padding: calc(20 * var(--u)) calc(30 * var(--u)) calc(16 * var(--u) + var(--bottom)); font-size: calc(23 * var(--u)); line-height: calc(30 * var(--u)); font-weight: 700; text-align: left; white-space: nowrap; }
+.ride-screen .paused { position: absolute; right: 0; bottom: 0; width: var(--side-w); min-height: calc(206 * var(--u)); padding-right: calc(30 * var(--u) + var(--out-r)); animation: from-right 260ms cubic-bezier(0.3, 0, 0.2, 1); }
+.ride-screen .paused > b, .ride-screen .no-trainer > b { display: block; font-size: calc(72 * var(--u)); line-height: calc(70 * var(--u)); font-weight: 800; letter-spacing: -0.055em; }
+.ride-screen .paused p { margin: 0; }
+.ride-screen .paused .paused-how { display: flex; align-items: center; gap: calc(12 * var(--u)); min-height: max(var(--tap), calc(44 * var(--u))); margin-top: calc(12 * var(--u)); font-size: calc(25 * var(--u)); font-weight: 800; }
+.ride-screen .paused button.paused-how { text-decoration: underline; text-underline-offset: 0.2em; text-decoration-thickness: 0.1em; }
+.ride-screen .paused-how .disc { --d: calc(44 * var(--u)); }
+.ride-screen .no-trainer { display: block; position: relative; width: calc(386 * var(--u) + var(--left)); margin: 0 0 calc(-1 * max(34 * var(--u), var(--bottom))) calc(-1 * max(44 * var(--u), env(safe-area-inset-left))); padding-left: max(calc(44 * var(--u)), env(safe-area-inset-left)); }
+
+.ride-screen .next-step { position: absolute; right: 0; top: calc(84 * var(--u) + var(--top)); width: var(--side-w); padding: calc(12 * var(--u)) calc(30 * var(--u) + var(--out-r)) calc(14 * var(--u)) calc(30 * var(--u)); font-size: calc(27 * var(--u)); line-height: calc(34 * var(--u)); text-align: right; white-space: nowrap; }
+.ride-screen .next-step p { margin: 0; }
+.ride-screen .next-step p:first-child { font-size: calc(30 * var(--u)); line-height: calc(36 * var(--u)); }
+.ride-screen .next-step b small { font-size: 0.42em; letter-spacing: 0; }
+.ride-screen .next-step b { display: block; font-size: calc(104 * var(--u)); line-height: calc(100 * var(--u)); font-weight: 800; letter-spacing: -0.048em; }
+
+/* ---- the camera goes round someone who's resting: only what they need then stays */
+.ride-screen .dial, .ride-screen .modes, .ride-screen .pacer-watts, .ride-screen .low { transition: opacity 250ms, visibility 250ms; }
+.ride-screen[data-rests] :is(.dial, .modes, .pacer-watts, .low) { opacity: 0; visibility: hidden; transition-duration: 700ms; }
+
+/* ---- the menu */
+.ride-screen .menu-off { position: absolute; inset: 0; }
+.ride-screen .menu { position: absolute; right: 0; top: 0; bottom: 0; display: flex; flex-direction: column; width: min(100%, calc(460 * var(--u) + var(--out-r))); padding: calc(26 * var(--u) + var(--top)) calc(36 * var(--u) + var(--out-r)) calc(32 * var(--u) + var(--bottom)) calc(36 * var(--u)); overflow-y: auto; overscroll-behavior: contain; font-size: calc(19 * var(--u)); line-height: calc(26 * var(--u)); animation: from-right 220ms cubic-bezier(0.3, 0, 0.2, 1); }
+.ride-screen .menu > * { flex: none; }
+.ride-screen .menu h2 { margin: 0 calc(60 * var(--u)) calc(14 * var(--u)) 0; font-size: calc(40 * var(--u)); line-height: 1; font-weight: 800; letter-spacing: -0.025em; }
+.ride-screen .menu h2 small { font-size: calc(21 * var(--u)); font-weight: 700; letter-spacing: 0; color: var(--soft); }
+.ride-screen .menu > p { display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: calc(16 * var(--u)); margin: calc(8 * var(--u)) 0 0; }
+.ride-screen .menu .numbers { position: static; margin-top: calc(12 * var(--u)); text-shadow: none; }
+.ride-screen .menu .numbers b { display: inline; font-size: calc(26 * var(--u)); }
+.ride-screen .menu h3 { margin: calc(18 * var(--u)) 0 0; font-size: inherit; font-weight: 700; color: var(--soft); }
+.ride-screen .quests { margin: 0; padding: 0; list-style: none; font-size: calc(18 * var(--u)); line-height: calc(23 * var(--u)); font-weight: 600; }
+.ride-screen .quests li { display: flex; align-items: center; gap: calc(14 * var(--u)); min-height: calc(64 * var(--u)); padding: calc(5 * var(--u)) 0; border-bottom: 2px solid var(--rule); }
+.ride-screen .quests span { flex: 1; min-width: 0; }
+.ride-screen .quests b { font-size: calc(19 * var(--u)); font-weight: 800; white-space: nowrap; }
+.ride-screen .quests span b { display: block; font-size: calc(23 * var(--u)); line-height: calc(28 * var(--u)); letter-spacing: -0.03em; white-space: normal; }
+.ride-screen .quest-ring { flex-shrink: 0; display: grid; place-items: center; width: calc(28 * var(--u)); height: calc(28 * var(--u)); border: max(2px, calc(3 * var(--u))) solid #7d8494; border-radius: 50%; }
+.ride-screen [data-state='on'] .quest-ring { border-color: var(--yellow); }
+.ride-screen [data-state='done'] .quest-ring { border-color: var(--white); background: var(--white); color: var(--block); }
+.ride-screen .quest-ring svg { width: 80%; height: 80%; }
+.ride-screen .menu nav { display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; margin: calc(12 * var(--u)) 0; }
+.ride-screen .menu nav button { min-height: max(var(--tap), calc(50 * var(--u))); font-size: calc(24 * var(--u)); font-weight: 800; white-space: nowrap; }
+/* always in view, however long the list is */
+.ride-screen .menu-end { position: sticky; bottom: calc(-32 * var(--u) - var(--bottom)); display: flex; flex-direction: column; gap: calc(12 * var(--u)); margin: auto 0 calc(-32 * var(--u) - var(--bottom)); padding: calc(12 * var(--u)) 0 calc(20 * var(--u) + var(--bottom)); background: var(--bg); }
+.ride-screen .menu-end .press { min-height: max(var(--tap), calc(64 * var(--u))); font-size: calc(25 * var(--u)); }
+.ride-screen .menu-end p { margin: 0; font-size: calc(18 * var(--u)); line-height: calc(24 * var(--u)); font-weight: 600; text-align: center; text-wrap: balance; color: var(--soft); }
+
+/* ---- the world map: your watts and the column stay on top of it */
+.ride-screen .world { position: absolute; inset: 0; display: flex; align-items: center; justify-content: flex-end; }
+.ride-screen > .world { pointer-events: none; }
+.ride-screen .world-words { padding: calc(28 * var(--u)) 0 0 var(--left); font-size: calc(21 * var(--u)); line-height: calc(28 * var(--u)); }
+.ride-screen .world-words h2 { font-size: calc(44 * var(--u)); line-height: 1; font-weight: 800; letter-spacing: -0.035em; }
+.ride-screen .world-words p { margin: calc(6 * var(--u)) 0 0; color: var(--soft); }
+.ride-screen .world-words .world-at { color: var(--white); }
+.ride-screen .world-words p.world-at:not(.world-at + .world-at) { margin-top: calc(20 * var(--u)); }
+.ride-screen .road-ahead { margin: calc(26 * var(--u)) 0 0; }
+.ride-screen .road-ahead svg { display: block; width: 100%; max-width: calc(340 * var(--u)); margin-top: calc(8 * var(--u)); }
+.ride-screen .world-map { height: min(100%, calc(100vw - 540 * var(--u))); aspect-ratio: 1; margin-right: calc(130 * var(--u) + var(--out-r)); }
+
+/* how fast it draws, for who has asked for it in Settings */
+.ride-screen .frames { position: absolute; left: 50%; bottom: max(6px, var(--bottom)); display: flex; gap: 0.9em; padding: 0.2em 0.8em; transform: translateX(-50%); font-size: 13px; font-weight: 600; letter-spacing: 0; white-space: nowrap; }
+.ride-screen .frames b { font-weight: 800; }
+
+/*
+ * ---- a phone held sideways: next to no height, but plenty of width. The column begins right under the menu's button, so
+ * that it ends above the numbers, and what's above it on a bigger screen comes in beside it
+ */
+@media (orientation: landscape) and (max-height: 589px) {
+  .ride-screen { --dial-top: calc(var(--menu) + 32 * var(--u) + var(--top)); }
+  /* what opens up over the screen leaves the column free */
+  .ride-screen .corner[data-about='pick'] { width: calc(100% - var(--dial-w)); }
+  .ride-screen .picker .bars, .ride-screen .picker-close { margin-right: calc(26 * var(--u)); }
+
+  .ride-screen .next-step { right: var(--dial-w); top: var(--dial-top); width: calc(var(--side-w) - var(--dial-w)); padding-inline: calc(26 * var(--u)); }
+  /* the pacer's row lies beside the choices */
+  .ride-screen .pacer-watts { right: calc(var(--side-w) + 12 * var(--u)); top: calc(20 * var(--u) + var(--top)); width: calc(2 * var(--menu) + 102 * var(--u)); padding: 0; }
+  .ride-screen .pacer-watts > * { width: var(--menu); height: var(--menu); }
+  .ride-screen .pacer-watts > button > span:not(.disc) { display: none; }
+  .ride-screen .pacer-watts b { font-size: calc(42 * var(--u)); line-height: calc(40 * var(--u)); }
+  .ride-screen .modes[data-way='pacer'] .modes-hold { display: none; }
+
+  .ride-screen .paused { min-height: 0; padding-block: calc(14 * var(--u)) calc(10 * var(--u) + var(--bottom)); }
+  .ride-screen .paused > b { font-size: calc(60 * var(--u)); line-height: calc(56 * var(--u)); }
+  /* no higher than its words, while a finger's target reaches out over the lines around it */
+  .ride-screen .paused .paused-how { margin-block: calc((40 * var(--u) - max(var(--tap), 44 * var(--u))) / 2); }
+
+  .ride-screen .outcome-facts { padding-block: calc(12 * var(--u)) calc(10 * var(--u)); }
+  .ride-screen .outcome-of { line-height: calc(30 * var(--u)); }
+  .ride-screen .outcome-facts h2 { font-size: calc(48 * var(--u)); line-height: calc(52 * var(--u)); }
+  .ride-screen .outcome-facts .outcome-big { margin-block: calc(4 * var(--u)); }
+  .ride-screen .outcome-big b { font-size: calc(100 * var(--u)); line-height: calc(84 * var(--u)); }
+  .ride-screen .outcome .picker-do { height: calc(104 * var(--u)); }
+
+  /* the quests on the left, where to go and the end on the right */
+  .ride-screen .menu { display: grid; grid-template: repeat(5, auto) 1fr / minmax(0, 1fr) calc(300 * var(--u)); column-gap: calc(40 * var(--u)); width: min(100vw - var(--left) - 402 * var(--u), 800 * var(--u) + var(--out-r)); padding-block: calc(24 * var(--u)) 0; }
+  .ride-screen .menu > * { grid-column: 1; }
+  .ride-screen .menu h2 { margin-right: 0; }
+  .ride-screen .menu .quests { padding-bottom: calc(20 * var(--u) + var(--bottom)); }
+  .ride-screen .menu nav { grid-area: 1 / 2 / -1 / 3; align-self: start; margin: calc(var(--menu) + 4 * var(--u)) 0 0; }
+  .ride-screen .menu nav button { font-stretch: 88%; }
+  .ride-screen .menu-end { grid-area: 1 / 2 / -1 / 3; align-self: end; bottom: 0; margin: 0; padding-bottom: calc(14 * var(--u) + var(--bottom)); }
+  /* between the words and the numbers */
+  .ride-screen .world { --words: calc(var(--corner-in) + var(--left) + 10 * var(--u)); --at-right: calc(385 * var(--u) + var(--out-r)); justify-content: center; padding: 0 var(--at-right) 0 var(--words); }
+  .ride-screen .world-map { height: min(100% - 40 * var(--u), 100vw - var(--words) - var(--at-right)); margin: 0; }
+  .ride-screen[data-menu='map'] :is(.modes, .pacer-watts) { display: none; }
+
+  .ride-screen .frames { flex-wrap: wrap; justify-content: center; max-width: 170px; }
+}
+
+/* ---- held upright: the watts and a step's clock share a narrow screen, and there's height for the rest */
+@media (orientation: portrait) {
+  .ride-screen { --side-w: calc(368 * var(--u) + var(--out-r)); }
+  .ride-screen .modes-hold { right: 0; top: calc(100% + 6 * var(--u)); bottom: auto; }
+  .ride-screen .modes[data-way='pacer'] .modes-hold { display: none; }
+  .ride-screen .watts b[data-long] { font-size: calc(140 * var(--u)); }
+  .ride-screen .step-clock b[data-long] { font-size: calc(96 * var(--u)); }
+  /* as far as the watts */
+  .ride-screen .step-clock { width: calc(340 * var(--u)); }
+  .ride-screen .paused { white-space: normal; text-wrap: balance; }
+
+  .ride-screen .picker-what { padding-left: calc(16 * var(--u)); font-size: calc(22 * var(--u)); line-height: calc(29 * var(--u)); white-space: normal; text-wrap: balance; }
+  .ride-screen .picker-close { margin-right: calc(26 * var(--u)); }
+  .ride-screen .outcome-facts { grid-template-columns: minmax(0, 1fr); row-gap: calc(18 * var(--u)); }
+  /* the numbers at the bottom stay in view, and none of the column looks out */
+  .ride-screen .menu { bottom: auto; min-height: calc(620 * var(--u)); max-height: calc(100% - 210 * var(--u) - var(--bottom)); padding-bottom: calc(12 * var(--u)); }
+  .ride-screen .menu-end { bottom: calc(-12 * var(--u)); margin-bottom: calc(-12 * var(--u)); padding-bottom: calc(14 * var(--u)); }
+  /* below the words, above the numbers and beside the column */
+  .ride-screen .world { align-items: flex-end; justify-content: center; padding: 0 var(--dial-w) calc(210 * var(--u) + var(--bottom)) 0; }
+  .ride-screen .world-map { width: min(100% - 30 * var(--u), 100dvh - 670 * var(--u) - var(--top) - var(--bottom)); height: auto; margin: 0; }
+  .ride-screen[data-menu='map'] :is(.modes, .pacer-watts) { display: none; }
+
+  .ride-screen .frames { flex-wrap: wrap; left: var(--left); bottom: calc(210 * var(--u) + var(--bottom)); max-width: calc(50vw - 75 * var(--u)); transform: none; }
+}
+/* and on a phone each has half of it. The choices are below the menu's button, and the column is further down, by the thumb */
+@media (orientation: portrait) and (max-width: 500px) {
+  .ride-screen { --side-w: 50vw; --dial-top: min(445 * var(--u) + var(--top), 100dvh - 540 * var(--u) - var(--bottom)); }
+  /* over the menu, which it's beside: a press of it shows there */
+  .ride-screen .dial { z-index: 1; }
+  .ride-screen .modes { right: calc(20 * var(--u) + var(--out-r)); top: calc(32 * var(--u) + var(--menu) + var(--top)); width: calc(100vw - var(--corner-in) - var(--left) - 28 * var(--u) - var(--out-r)); }
+  .ride-screen .modes[data-turn], .ride-screen[data-menu] :is(.modes, .pacer-watts) { visibility: hidden; }
+  .ride-screen .modes .choices > button { font-size: calc(20 * var(--u)); }
+  .ride-screen .pacer-watts { top: calc(var(--dial-top) - 96 * var(--u)); }
+  .ride-screen .pacer-watts > button { width: calc(90 * var(--u)); }
+  .ride-screen .next-step { top: auto; bottom: calc(100dvh - var(--dial-top) + 12 * var(--u)); padding-inline: calc(26 * var(--u)); }
+
+  .ride-screen .hint, .ride-screen .pop { padding-inline: calc(16 * var(--u)); }
+  .ride-screen .hint b { font-size: calc(38 * var(--u)); }
+  .ride-screen .pop { font-size: calc(22 * var(--u)); line-height: calc(28 * var(--u)); }
+  .ride-screen .pop.huge b { font-size: calc(132 * var(--u)); }
+  .ride-screen .pop.big b { font-size: calc(62 * var(--u)); }
+  .ride-screen .pop.name b { font-size: calc(40 * var(--u)); }
+  .ride-screen .pop.words b { font-size: calc(30 * var(--u)); }
+
+  .ride-screen .low { left: var(--left); min-width: 0; }
+  .ride-screen .watts { font-size: calc(34 * var(--u)); }
+  /* they stay in their half of the narrowest screens too */
+  .ride-screen .watts b { font-size: min(132 * var(--u), 20.8vw); line-height: calc(104 * var(--u)); }
+  .ride-screen .watts b[data-long] { font-size: min(104 * var(--u), 16.4vw); }
+  .ride-screen > .numbers { right: calc(26 * var(--u)); display: grid; grid-template-columns: auto auto; align-items: baseline; gap: 0 calc(8 * var(--u)); }
+  .ride-screen > .numbers > span { display: contents; }
+  .ride-screen > .numbers b { justify-self: end; font-size: calc(46 * var(--u)); line-height: calc(48 * var(--u)); }
+  .ride-screen .step-clock { right: calc(26 * var(--u)); width: calc(50vw - 26 * var(--u)); }
+  .ride-screen .step-clock b { font-size: calc(100 * var(--u)); line-height: calc(88 * var(--u)); }
+  .ride-screen .step-clock b[data-long] { font-size: calc(76 * var(--u)); }
+  .ride-screen .step-clock > span { font-size: calc(31 * var(--u)); line-height: calc(40 * var(--u)); }
+
+  .ride-screen .paused { padding-inline: calc(24 * var(--u)); }
+  .ride-screen .paused > b { font-size: calc(62 * var(--u)); line-height: calc(60 * var(--u)); }
+  .ride-screen .no-trainer { width: 50vw; }
+  .ride-screen .no-trainer > b { font-size: calc(46 * var(--u)); line-height: calc(56 * var(--u)); }
+
+  /* what it says in rows: the step it's about, then what A does with it */
+  .ride-screen .picker { height: auto; }
+  .ride-screen .picker-do { flex-wrap: wrap; height: auto; }
+  .ride-screen .picker .picker-what { order: -2; flex: 1 1 60%; padding-left: var(--left); font-size: inherit; line-height: inherit; text-align: left; white-space: nowrap; }
+  .ride-screen .picker .picker-close { order: -1; }
+  .ride-screen .picker-go { width: 100%; height: calc(120 * var(--u)); }
+  .ride-screen .outcome .outcome-other { min-height: calc(max(var(--tap), 80 * var(--u))); margin-inline: auto; }
+  .ride-screen .outcome-big b { font-size: calc(108 * var(--u)); line-height: calc(100 * var(--u)); }
+  /* beside the column, as whatever opens up there */
+  .ride-screen .menu { right: auto; left: 0; width: calc(100% - var(--dial-w)); min-height: 0; padding-right: calc(26 * var(--u)); padding-left: var(--left); animation-name: from-left; }
+  .ride-screen .menu h2 { margin-right: 0; }
+}
+/* the smallest of them, in Safari with its bars: what's open takes all of its height, and a turn the place of the pacer's row */
+@media (orientation: portrait) and (max-width: 500px) and (max-height: 610px) {
+  .ride-screen .menu { max-height: 100%; }
+  .ride-screen:is([data-menu='menu'], [data-over]) > :is(.low, .numbers, .step-clock) { visibility: hidden; }
+  .ride-screen .modes[data-turn] + .pacer-watts { visibility: hidden; }
+}

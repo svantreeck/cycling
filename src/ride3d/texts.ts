@@ -102,11 +102,14 @@ function asItIs<T>(this: T[]) {
   return this;
 }
 
-/** Have this renderer write its shaders like that. */
-export function sameTexts(renderer: THREE.WebGPURenderer) {
+/**
+ * Have this renderer write its shaders like that. What all of a ride's are told is in the order it first came up, as then
+ * they can share it. Any rider may be the first in a portrait, though, and those go by where it comes up in each.
+ */
+export function sameTexts(renderer: THREE.WebGPURenderer, ride = true) {
   const backend = renderer.backend as unknown as { createNodeBuilder(o: object, r: object): Builder };
   const { createNodeBuilder } = backend;
-  /** what many share, in the order it first came up: three.js goes by when it was made, which can be another time in another browser */
+  /** three.js goes by when something was made, which can be another time in another browser */
   const ranks = new Map<number, number>();
   const rankOf = ({ nodeUniform: { node } }: Told) => ranks.get(node.id) ?? (ranks.set(node.id, ranks.size), ranks.size - 1);
   backend.createNodeBuilder = function (o, r) {
@@ -119,8 +122,9 @@ export function sameTexts(renderer: THREE.WebGPURenderer) {
       // what the pixels ask for comes first, so that they needn't be told of the rest
       for (const { uniforms, groupNode } of groups) {
         const last = (u: Told) => (asked.has(u.name) ? 0 : 1);
-        if (groupNode.shared) uniforms.forEach(rankOf);
-        uniforms.sort((x, y) => last(x) - last(y) || (groupNode.shared ? rankOf(x) - rankOf(y) : 0));
+        const shares = ride && groupNode.shared;
+        if (shares) uniforms.forEach(rankOf);
+        uniforms.sort((x, y) => last(x) - last(y) || (shares ? rankOf(x) - rankOf(y) : 0));
         uniforms.sort = asItIs;
       }
       this.getUniforms = (stage) => {

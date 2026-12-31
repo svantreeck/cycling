@@ -1,11 +1,11 @@
 /** A workout or ramp test is over: what the rider earned, and the rider with it. */
 import { localDate } from '../dates';
 import type { RunResult } from '../game/challengeEngine';
-import { isTest, roman, type Challenge } from '../game/challenges';
+import { isTest, type Challenge } from '../game/challenges';
 import { blockInfo, isPromoted, type Feel } from '../game/coach';
 import { challengeReward, promotionXp } from '../game/rewards';
 import type { Profile } from './persistence';
-import { gainXp, type Celebration } from './rideSession';
+import { gainXp } from './rideSession';
 
 export interface RunOutcome {
   challenge: Challenge;
@@ -45,7 +45,6 @@ export function finishRun(profile: Profile, challenge: Challenge, result: RunRes
   };
   if (result.passed && isBonus) next.bonusClaimedOn = localDate(new Date(now));
 
-  const celebrations: Celebration[] = [];
   let promotion: RunOutcome['promotion'];
   if (result.passed && isTest(challenge)) {
     if (result.newFtp) {
@@ -58,11 +57,10 @@ export function finishRun(profile: Profile, challenge: Challenge, result: RunRes
       const xp = promotionXp(rank);
       next.promotions = [...next.promotions, { planCreatedAt: next.plan!.createdAt, block, at: now, oldFtp, newFtp: next.ftp }];
       reward.xp += xp;
-      reward.lines.push(`Block ${block} complete: promoted to Rank ${roman(rank)}! +${xp} XP`);
-      celebrations.push({ kind: 'promotion', rank, block, oldFtp, newFtp: next.ftp, xp });
+      reward.lines.push(`Training block ${block} complete: ${xp} XP`);
     }
   }
   const gained = gainXp(next, reward.xp);
   const outcome: RunOutcome = { challenge, result, xp: reward.xp, lines: reward.lines, oldFtp, promotion };
-  return { profile: gained.profile, outcome, celebrations: [...celebrations, ...gained.celebrations] };
+  return { profile: gained.profile, outcome, celebrations: gained.celebrations };
 }

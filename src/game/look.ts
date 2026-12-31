@@ -79,7 +79,7 @@ interface SlotInfo<T extends string> {
 /** Solid colors, free for everyone */
 export const COLORS: { id: string; name: string }[] = [
   { id: '#ffffff', name: 'White' },
-  { id: '#95a5a6', name: 'Grey' },
+  { id: '#95a5a6', name: 'Gray' },
   { id: '#111111', name: 'Black' },
   { id: '#c0392b', name: 'Crimson' },
   { id: '#e74c3c', name: 'Red' },
@@ -399,12 +399,32 @@ export function prizeOf(earn: AchievementId): { slot: Slot; option: Option }[] {
   return SLOT_IDS.flatMap((slot) => (SLOTS[slot].options as Option[]).filter((o) => o.earn === earn).map((option) => ({ slot, option })));
 }
 
+/** what it is, for the parts whose own name doesn't always say */
+const WHAT: Partial<Record<Slot, string>> = { paint: 'paint', wheels: 'wheels', tape: 'bar tape', chain: 'chain', design: 'kit', socks: 'socks', shoes: 'shoes', trail: 'trail' };
+const SAYS_SO = /(rims|spokes|wheels|jersey|suit|socks)$|^Wheels/;
+
+/** An option away from the list it's in, where "Gold" alone could be anything: "Gold chain", "Polka dot kit". */
+export function partName(slot: Slot, { name }: Option): string {
+  const what = WHAT[slot];
+  if (!what || SAYS_SO.test(name)) return name;
+  // dots make a dot kit, but five lands stay five
+  return `${slot === 'paint' ? name : name.replace(/s$/, '')} ${what}`;
+}
+
+/** What an achievement brings, by name. */
+export function prizeName(earn: AchievementId): string {
+  const [{ slot, option }] = prizeOf(earn);
+  return partName(slot, option);
+}
+
 /** Put one thing on. A kit color leaves the gear following the rider's level; anything else is their own look now. */
 export function pick(c: Cosmetics, level: number, slot: Slot, id: string): Cosmetics {
   const next = slot === 'kit' ? { ...c, kitColor: id } : c;
   if (slot === 'kit' && !c.gear) return next;
   return { ...next, gear: { ...gearOf(c, level), [slot]: id } };
 }
+
+export const sameGear = (a: Gear, b: Gear) => SLOT_IDS.every((s) => a[s] === b[s]);
 
 /** Back to gear that follows the rider's level. */
 export const followLevel = ({ gear: _, ...c }: Cosmetics): Cosmetics => c;

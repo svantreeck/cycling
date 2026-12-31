@@ -31,7 +31,7 @@ export function Broken() {
     <div className="broken" role="alert">
       <h2>Something went wrong</h2>
       <p>Your progress is saved, and so is any ride you were on. Reload to continue.</p>
-      <button className="btn primary big" onClick={() => location.reload()}>
+      <button className="press yellow" onClick={() => location.reload()}>
         Reload
       </button>
     </div>

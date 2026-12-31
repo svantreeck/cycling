@@ -1,0 +1,136 @@
+{
+  "day": {
+    "town": {
+      "sky": "#cde6fb",
+      "ground": "#7c8a5a",
+      "around": 1.2,
+      "sun": "#ffebc0",
+      "strength": 0.65,
+      "from": [
+        0.356,
+        0.485,
+        0.799
+      ],
+      "rise": 0
+    },
+    "mountain": {
+      "sky": "#c6dbf6",
+      "ground": "#8a7560",
+      "around": 1.35,
+      "sun": "#ffd9a0",
+      "strength": 0.72,
+      "from": [
+        0.735,
+        0.485,
+        0.474
+      ],
+      "rise": -0.0019
+    },
+    "valley": {
+      "sky": "#d3e6f6",
+      "ground": "#7a8a58",
+      "around": 1.2,
+      "sun": "#ffe3b0",
+      "strength": 2.7,
+      "from": [
+        -0.618,
+        0.485,
+        -0.619
+      ],
+      "rise": -0.0045
+    },
+    "hills": {
+      "sky": "#c6e2ff",
+      "ground": "#8c8450",
+      "around": 1.12,
+      "sun": "#fff0cf",
+      "strength": 1.06,
+      "from": [
+        0.407,
+        0.485,
+        -0.774
+      ],
+      "rise": 0.0011
+    },
+    "jade": {
+      "sky": "#cfe8ea",
+      "ground": "#788656",
+      "around": 1.2,
+      "sun": "#ffe5b4",
+      "strength": 2.9,
+      "from": [
+        0.799,
+        0.485,
+        -0.356
+      ],
+      "rise": 0
+    }
+  },
+  "dusk": {
+    "town": {
+      "sky": "#b0abea",
+      "ground": "#6d6664",
+      "around": 1.45,
+      "sun": "#ffb37c",
+      "strength": 2.6,
+      "from": [
+        0.195,
+        0.342,
+        -0.919
+      ],
+      "rise": 0
+    },
+    "mountain": {
+      "sky": "#a591e0",
+      "ground": "#6e5048",
+      "around": 1.45,
+      "sun": "#ffa566",
+      "strength": 3,
+      "from": [
+        -0.34,
+        0.342,
+        -0.876
+      ],
+      "rise": -0.0019
+    },
+    "valley": {
+      "sky": "#b9aeea",
+      "ground": "#6d6664",
+      "around": 1.45,
+      "sun": "#ffb98a",
+      "strength": 2.12,
+      "from": [
+        0.147,
+        0.342,
+        0.928
+      ],
+      "rise": -0.0045
+    },
+    "hills": {
+      "sky": "#a9a2d8",
+      "ground": "#6e5a48",
+      "around": 1.25,
+      "sun": "#ffc170",
+      "strength": 2.7,
+      "from": [
+        -0.843,
+        0.342,
+        0.416
+      ],
+      "rise": 0.0011
+    },
+    "jade": {
+      "sky": "#b4a8e6",
+      "ground": "#6a6258",
+      "around": 1.4,
+      "sun": "#ffb176",
+      "strength": 0.61,
+      "from": [
+        -0.919,
+        0.342,
+        -0.195
+      ],
+      "rise": 0
+    }
+  }
+}

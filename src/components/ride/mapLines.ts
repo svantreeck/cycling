@@ -82,16 +82,3 @@ export function mapLines(gap: number) {
     lakes: [lake.shoreline.map(([x, z]) => ({ x, z })), ...[river.lakes[0], lake.tarn!, ...jade.pools.filter((p) => p.r > POOL_M).map(moved)].map((l) => shore(l, gap * LAKE_LEAST))],
   };
 }
-
-/** The smallest circle that has all of them in it, or near enough: it moves toward whichever is furthest, by less and less. */
-export function circleRound(pts: (readonly [number, number])[]) {
-  let [x, y] = pts[0];
-  const furthest = () => pts.reduce((a, b) => (Math.hypot(b[0] - x, b[1] - y) > Math.hypot(a[0] - x, a[1] - y) ? b : a));
-  for (let i = 1; i < 400; i++) {
-    const [fx, fy] = furthest();
-    x += (fx - x) / (i + 1);
-    y += (fy - y) / (i + 1);
-  }
-  const [fx, fy] = furthest();
-  return { x, y, r: Math.hypot(fx - x, fy - y) };
-}

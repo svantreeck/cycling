@@ -10,12 +10,12 @@ import { facingAt, LAND_DEFS, routeAt, type LandId, type Route } from '../game/r
 import { isTrip, roadAt } from '../game/world/trip';
 import { worldRoads } from '../game/world/roads';
 import { isIOS } from '../device';
-import type { CameraMode, SkyTheme } from '../settings';
+import type { SkyTheme } from '../settings';
 import { Beacons } from './beacons';
 import { chapter, type Book } from './book';
 import { drop } from './card';
-import { shotFor } from './chase';
-import { Effects, lively, small, tagSmall } from './effects';
+import { between, shotFor, startShot, type Shot } from './chase';
+import { Effects, small, tagSmall } from './effects';
 import { Birds } from './birds';
 import { Crowd, type Seer } from './crowd';
 import { flocksBy } from './flocks';
@@ -41,11 +41,13 @@ import { PacerModel } from './pacerModel';
 import type { PacerState } from './pacerView';
 import { RiderShadow } from './riderShadow';
 import { disposeTree, letGo } from './riderParts';
-import { RoadPaint } from './roadPaint';
 import { ROAD_UP_M } from './roadSurface';
+import type { Frame, Room } from './screen';
 import { PAINT_AHEAD_M } from './signs';
 import { ShadowTurns, Sun, SunShadow, tellSharp } from './sunShadow';
+import { Moments } from './moments';
 import { slim } from './slim';
+import { Swerve } from './swerve';
 import { Smoke } from './smoke';
 import { ChangingSky, Sky, skyDir } from './sky';
 import type { Handover } from './handover';
@@ -62,7 +64,8 @@ import { Pulse } from './pulse';
 import { Thicket } from './trees';
 import { WarmUp } from './warmUp';
 import { Wind } from './wind';
-import type { GradeSeg, GuideSeg } from './guide';
+import { NO_WAY, type Way } from './way';
+import { WayPaint } from './wayPaint';
 
 /**
  * Nothing closer to the camera than this is drawn. The smaller it is, the worse far-off heights can be told apart: at 0.1
@@ -79,12 +82,14 @@ const PAINT_FIRST = 8;
 const PAINT_EVERY = 10;
 /** each of the two shadow maps is this many pixels square */
 const SHADOW_MAP_PX = 2048;
-/** on ultra a third covers only this far from each camera, sharp enough for the shadows by your wheels: past the rider, and little more */
-const SHARP_M: Record<CameraMode, number> = { flow: 18, low: 15, heli: 46 };
+/** on ultra a third covers only this far from the camera, sharp enough for the shadows by your wheels: past the rider, and little more */
+const SHARP_M = 16;
+
+/** the camera is through an arch by the time the rider is this far past it (m) */
+const THROUGH_M = 10;
 
 export interface WorldOpts {
   theme: SkyTheme;
-  camera: CameraMode;
   look: Look;
   quality: Quality;
   /** what has been worked out beforehand, for this sky and quality */
@@ -98,13 +103,16 @@ export interface FrameState {
   /** m/s */
   v: number;
   cadence: number;
-  /** power as a fraction of FTP; null when there's no ride on */
-  powerFrac: number | null;
-  /** the power to ride at, likewise, if there is one */
-  target: number | null;
-  /** what's coming, painted on the road: its gradient, and a workout's steps */
-  grades: GradeSeg[];
-  guide: GuideSeg[];
+  /** what's painted on the road */
+  way?: Way;
+  /** where the picture of the start is on the screen, for a ride that begins as one sees it there, and whether it's still to begin */
+  start?: { at: Frame; waits: boolean } | null;
+  /** the rider has stopped in the middle of a ride */
+  standing?: boolean;
+  /** they'd rather have less motion: the camera stays where it is, and nothing unrolls */
+  still?: boolean;
+  /** what the numbers on the screen leave for the rider */
+  room?: Room;
   /** the rider setting the pace of your best time, when there is one */
   ghost?: GhostState | null;
   /** the pacer, while there is one */
@@ -113,6 +121,10 @@ export interface FrameState {
 
 /** the ghost rides this far to your right (m) */
 const GHOST_L = 1.1;
+/** a rider's helmet ends this far over the road (m) */
+const HEAD_M = 1.85;
+/** a pacer is still beside you up to this far behind (m) */
+const BESIDE_M = 0.8;
 /** terrain mesh spacing (m) */
 export const GRID_HIGH_M = 16;
 export const GRID_LOW_M = 24;
@@ -168,14 +180,17 @@ export class World {
   private crowd = new Crowd(this.camera, this.seer);
   private shadowTurns = new ShadowTurns();
   private riderShadow!: RiderShadow;
-  private paint!: RoadPaint;
+  private paint!: WayPaint;
+  private moments = new Moments();
   private camPos = new THREE.Vector3();
   private camLook = new THREE.Vector3();
+  private aside = new THREE.Vector2();
   private camInit = false;
   private lastRider = new THREE.Vector3();
+  /** over to a road chosen at the last moment: you and the pacer, and how far along the last frame had each */
+  private swerves = { rider: { by: new Swerve(), d: 0 }, pacer: { by: new Swerve(), d: 0 } };
   /** the way that's up for the rider, who may be leaning over */
   private up = new THREE.Vector3();
-  private marker!: THREE.Mesh;
   private sky!: Sky;
   plan!: Placed[];
   private ponds: { ball: THREE.Sphere; level: number }[] = [];
@@ -336,7 +351,7 @@ export class World {
     this.sun.shadow = this.shadow;
     this.shadow.mapSize.set(SHADOW_MAP_PX, SHADOW_MAP_PX);
     this.shadow.camera.far = SHADOW_FAR_M;
-    this.shadow.sharpM = SHARP_M[opts.camera];
+    this.shadow.sharpM = SHARP_M;
     this.shadow.sharp = this.detail.quality === 'ultra';
     this.scene.add(this.sun);
     if (looks && sky) {
@@ -413,13 +428,8 @@ export class World {
     this.smallRider();
     this.show(...[this.rider.group, this.ghost.group, this.pacer.group].map(moves));
 
-    this.paint = new RoadPaint(route, t.road);
-    this.show(moves(this.paint.mesh));
-    // "this is you", for the helicopter camera
-    const cone = new THREE.ConeGeometry(0.9, 1.6, 4);
-    cone.rotateX(Math.PI);
-    this.marker = new THREE.Mesh(cone, lively(new THREE.MeshBasicMaterial({ color: '#ffd54f', fog: false })));
-    this.show(moves(this.marker));
+    this.paint = new WayPaint(route);
+    this.show(...this.paint.meshes.map(moves));
     if (snowy) {
       this.flurries = new Flurries(ground, looks ? LOOK.emberwood[opts.theme] : t);
       if (low) this.flurries.calm();
@@ -428,7 +438,7 @@ export class World {
 
     yield* chapter(book, 'shade', this.forest.settle());
     this.reflections?.find(this.scene);
-    this.unreflected = [...this.places.flatMap(({ place }) => place.tiny), this.paint.mesh, this.marker, this.flurries?.mesh, this.birds.group, this.smoke.mesh];
+    this.unreflected = [...this.places.flatMap(({ place }) => place.tiny), ...this.paint.meshes, this.flurries?.mesh, this.birds.group, this.smoke.mesh];
     yield* chapter(book, 'far', this.scenery.take(this.scene, this.unreflected, { first: !low, mirrored: !!this.reflections?.mirrored }));
     for (const { place } of this.places) place.settle();
     // three.js asks this before it draws from any camera
@@ -495,9 +505,11 @@ export class World {
 
   // ---------------------------------------------------------------- per frame
 
+  /** How big it is on the page. While it's hidden there it has no size, and nothing can be drawn on nothing: it keeps the one it had. */
   resize(w: number, h: number) {
+    if (!w || !h) return;
     this.renderer.setSize(w, h, false);
-    this.camera.aspect = w / Math.max(1, h);
+    this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
   }
 
@@ -560,13 +572,6 @@ export class World {
     });
   }
 
-  setCamera(mode: CameraMode) {
-    this.opts.camera = mode;
-    this.shadow.sharpM = SHARP_M[mode];
-    this.shadowTurns.reset();
-    this.camInit = false;
-  }
-
   /** Drop to cheaper rendering (Auto graphics on a slow device). Only its size can go up again: what's left out is never built. */
   setDetail(detail: Detail) {
     const was = this.detail;
@@ -619,14 +624,13 @@ export class World {
     this.clock.value = this.time;
     this.later?.update();
     const p = routeAt(this.route, s.d);
-    this.rider.group.position.set(p.x, p.y + ROAD_UP_M, p.z);
-    this.face(this.rider, s.d, s.v);
+    const { d: at, l, veer } = this.swerved('rider', s.d);
+    this.rider.group.position.copy(this.side(at, l, ROAD_UP_M));
+    this.face(this.rider, s.d, s.v, veer);
     this.rider.update(dt, s.cadence, s.v);
 
-    this.paint.update(dt, { ...s, camera: this.opts.camera }, !!this.effects?.on);
-    this.marker.visible = this.opts.camera === 'heli';
-    this.marker.position.set(p.x, p.y + 4.2 + Math.sin(this.time * 3) * 0.3, p.z);
-    this.marker.rotation.y += dt * 2;
+    const { way = NO_WAY, start, standing = false, still = false } = s;
+    this.paint.update(dt, { d: s.d, way, pacer: s.pacer, still }, !!this.effects?.on);
     if (this.changing) this.lightAt(p.x, p.z, dt, Math.hypot(p.x - this.lastRider.x, p.z - this.lastRider.z) > ELSEWHERE_M);
     for (const { along, place } of this.places) {
       const { d, off, on } = whereOn(along, this.route, s.d, p.x, p.z);
@@ -637,9 +641,16 @@ export class World {
       if (!near) place.wake(false);
     }
 
-    const tgt = shotFor(this.opts.camera, this.route, (x, z) => this.terrain.heightAt(x, z), s.d);
     // somewhere else altogether, such as another start: straight there
-    if (this.rider.group.position.distanceTo(this.lastRider) > JUMP_M) this.camInit = false;
+    if (this.rider.group.position.distanceTo(this.lastRider) > JUMP_M) {
+      this.camInit = false;
+      this.moments.reset();
+    }
+    // at a junction it stays where the roads can be seen, but only rises to there once it's through the last arch before that
+    const { fork } = way;
+    this.moments.update(dt, { waits: start?.waits, junction: !!fork && s.d > fork.arch + THROUGH_M, standing: standing && !fork, still });
+    let tgt = shotFor(this.route, (x, z) => this.terrain.heightAt(x, z), s.d, this.camera.aspect, s.room, this.moments);
+    if (start && this.moments.start) tgt = between(tgt, startShot(p, start.at), this.moments.start);
     const k = this.camInit ? 1 - Math.exp(-dt * 5) : 1;
     // carry the camera along with the rider first, so smoothing never turns into lag at speed
     const riderPos = this.rider.group.position;
@@ -654,10 +665,7 @@ export class World {
     this.camInit = true;
     this.camera.position.copy(this.camPos);
     this.camera.lookAt(this.camLook);
-    if (this.camera.fov !== tgt.fov) {
-      this.camera.fov += (tgt.fov - this.camera.fov) * Math.min(1, k * 2);
-      this.camera.updateProjectionMatrix();
-    }
+    this.aim(tgt, k);
     this.camera.updateMatrixWorld();
     // the river falls along its course, so its mirror lies as high as the water by the rider
     const level = this.levelBy(s.d, p.x, p.z);
@@ -718,6 +726,19 @@ export class World {
     this.pulse.drew();
   }
 
+  /** Take in as much as `shot` does, and with what the camera looks at in the same place on the screen, or `k` of the way there. */
+  private aim({ fov, aside: [x, y] = [0, 0] }: Shot, k: number) {
+    const { camera, aside } = this;
+    if (camera.fov === fov && aside.x === x && aside.y === y) return;
+    camera.fov += (fov - camera.fov) * Math.min(1, k * 2);
+    aside.set(aside.x + (x - aside.x) * k, aside.y + (y - aside.y) * k);
+    // it never quite gets there
+    if (aside.length() < 1e-4) aside.set(0, 0);
+    if (aside.x || aside.y) camera.setViewOffset(camera.aspect, 1, aside.x * camera.aspect, aside.y, camera.aspect, 1);
+    else camera.clearViewOffset();
+    camera.updateProjectionMatrix();
+  }
+
   /** the height of the water by someone at d: there's one mirror, for the water that's nearest */
   private levelBy(d: number, x: number, z: number) {
     const { route, terrain } = this;
@@ -765,13 +786,23 @@ export class World {
 
   /** The road ahead has changed: you've chosen another way at a junction, or it's been laid out further. */
   setRoute(route: Route) {
+    for (const { by, d } of Object.values(this.swerves)) by.change(this.route, route, d);
     this.route = route;
     if (this.paint) this.paint.route = route;
   }
 
-  /** Turn someone riding at distance d the way the road goes, leaning into its bends as they do at that speed (m/s). */
-  private face(rider: Pick<RiderModel, 'face'>, d: number, v: number) {
-    rider.face(facingAt(this.route, d), leanAt(this.route, d, v));
+  /**
+   * Turn someone riding at distance d the way the road goes, leaning into its bends as they do at that speed (m/s), and
+   * `veer` meters to the right with each one ridden.
+   */
+  private face(rider: Pick<RiderModel, 'face'>, d: number, v: number, veer = 0) {
+    const { x, y, z } = facingAt(this.route, d);
+    rider.face({ x: x - z * veer, y, z: z + x * veer }, leanAt(this.route, d, v));
+  }
+
+  private swerved(who: 'rider' | 'pacer', d: number) {
+    this.swerves[who].d = d;
+    return this.swerves[who].by.at(d);
   }
 
   private ghostUpdate(dt: number, s: FrameState) {
@@ -791,13 +822,41 @@ export class World {
 
   /** Put the pacer where they are now. Returns how much they're there, 0…1. */
   private pacerUpdate(dt: number, { d, pacer: p }: FrameState) {
-    const at = this.side(p?.d ?? d, p?.l ?? 0, ROAD_UP_M);
+    const { d: on, l, veer } = this.swerved('pacer', p?.d ?? d);
+    const at = this.side(on, (p?.l ?? 0) + l, ROAD_UP_M);
     this.pacer.group.position.copy(at);
-    this.face(this.pacer, p?.d ?? d, p?.v ?? 0);
+    this.face(this.pacer, p?.d ?? d, p?.v ?? 0, veer);
     if (p) this.pacer.update(dt, ghostCadence(p.v), p.v);
     const there = p ? p.there * this.clearOf(at) : 0;
     this.pacer.setThere(there);
     return there;
+  }
+
+  private head = new THREE.Vector3();
+  private headAt = { x: 0, y: 0, seen: false };
+  /** Where the pacer's head was last drawn, so far across and down the screen (0…1). With them behind you, or out of view, it's yours (`seen`: false). */
+  get pacerAt(): Readonly<{ x: number; y: number; seen: boolean }> {
+    const { head, headAt, camera } = this;
+    /** that head, and how far in front of the camera it is (m) */
+    const look = ({ position }: THREE.Object3D) => -head.copy(position).setY(position.y + HEAD_M).applyMatrix4(camera.matrixWorldInverse).z;
+    const inView = () => {
+      head.applyMatrix4(camera.projectionMatrix);
+      return Math.abs(head.x) < 1 && Math.abs(head.y) < 1;
+    };
+    const yours = look(this.rider.group);
+    headAt.seen = look(this.pacer.group) > Math.max(NEAR_M, yours - BESIDE_M) && inView();
+    if (!headAt.seen) {
+      look(this.rider.group);
+      inView();
+    }
+    headAt.x = (head.x + 1) / 2;
+    headAt.y = (1 - head.y) / 2;
+    return headAt;
+  }
+
+  /** The camera has left its place behind the rider, who's resting. */
+  get goesRound() {
+    return this.moments.close > 0;
   }
 
   /** Give up its connection to the graphics card, and with it all that's there: the next one to draw gets another. */

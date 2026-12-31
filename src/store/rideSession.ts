@@ -4,7 +4,6 @@
  */
 import type { TrainerSample } from '../ble/trainer';
 import { tiersReached, type AvatarTier } from '../game/avatarTiers';
-import type { FitnessSystem } from '../game/challenges';
 import type { Feel } from '../game/coach';
 import { bikeSetupFor } from '../game/equipment';
 import { DRAFT_MIN, draftSaving, inDraft, joinPacer, stepPacer, wheelGap, type Pacer } from '../game/pacer';
@@ -13,11 +12,11 @@ import { advanceQuests, emptyQuests, pauseQuests, stoppedFor, type QuestEvent, t
 import { bestPower, rideMetrics } from '../game/rideMetrics';
 import { FTP_EFFORT_SEC } from '../game/insights';
 import { lapsDone, routeAt, type RouteId } from '../game/routes';
-import { addStats, statGains, statLevel, SYSTEMS } from '../game/stats';
+import { addStats, statGains } from '../game/stats';
 import type { AchievementId } from '../game/achievements';
 import { addRide } from '../game/totals';
 import { addXp, levelProgress, rideXp } from '../game/xp';
-import { routeOf, type StartId, type Trip } from '../game/world/trip';
+import { routeOf, RUN_UP_M, type StartId, type Trip } from '../game/world/trip';
 import { zoneFor } from '../game/zones';
 import type { TrackPoint } from '../strava/track';
 import type { Profile, RideSummary } from './persistence';
@@ -56,7 +55,7 @@ export interface LiveRide {
   routeId: RouteId;
   /** through the world: where it began, and which way it went at the junctions */
   trip?: Trip;
-  /** meters ridden along the route (keeps growing lap after lap) */
+  /** where along the route you are, from the place it starts at (m): it keeps growing lap after lap, and is a little less than 0 at first (RUN_UP_M) */
   routeD: number;
   quests: QuestState;
   /** the pacer riding with you, while one is */
@@ -67,9 +66,7 @@ export type Celebration =
   /** `cheaper`: they're not from riding, but from levels costing less XP than they did */
   | { kind: 'levelUp'; levels: number[]; tiers: AvatarTier[]; cheaper?: true }
   | { kind: 'star'; stars: number }
-  | { kind: 'earned'; ids: AchievementId[] }
-  | { kind: 'promotion'; rank: number; block: number; oldFtp: number; newFtp: number; xp: number }
-  | { kind: 'stat'; system: FitnessSystem; level: number };
+  | { kind: 'earned'; ids: AchievementId[] };
 
 /** The rider's speed along the road (m/s), and the trainer time it was worked out for. */
 export interface Rolling {
@@ -96,9 +93,12 @@ export const newRide = (routeId: RouteId, startedAt: number, start: StartId = 't
   challenges: [],
   routeId,
   ...(routeId === 'world' && { trip: { start, switched: [] } }),
-  routeD: 0,
+  routeD: routeId === 'world' ? -RUN_UP_M : 0,
   quests: emptyQuests(),
 });
+
+/** How far you've ridden (m). */
+export const riddenM = ({ routeId, routeD }: Pick<LiveRide, 'routeId' | 'routeD'>) => routeD + (routeId === 'world' ? RUN_UP_M : 0);
 
 /** Going up from one level to another, with the titles it brings. */
 export const levelUp = (from: number, to: number): Extract<Celebration, { kind: 'levelUp' }> => ({
@@ -106,6 +106,20 @@ export const levelUp = (from: number, to: number): Extract<Celebration, { kind: 
   levels: Array.from({ length: to - from }, (_, i) => from + 1 + i),
   tiers: tiersReached(from, to),
 });
+
+/** Everything there was to celebrate on a ride, as one of each kind: all of its levels at once, and only the last star. */
+export function together(all: Celebration[]): Celebration[] {
+  const out: Celebration[] = [];
+  for (const c of all) {
+    const i = out.findIndex((o) => o.kind === c.kind);
+    const o = out[i];
+    if (o?.kind === 'levelUp' && c.kind === 'levelUp') out[i] = { ...o, levels: [...o.levels, ...c.levels], tiers: [...o.tiers, ...c.tiers] };
+    else if (o?.kind === 'earned' && c.kind === 'earned') out[i] = { ...o, ids: [...o.ids, ...c.ids] };
+    else if (o) out[i] = c;
+    else out.push(c);
+  }
+  return out;
+}
 
 /** Give the rider XP. A new level, or a star past the top one, is something to celebrate. */
 export function gainXp(profile: Profile, xp: number): { profile: Profile; celebrations: Celebration[] } {
@@ -253,12 +267,7 @@ export function finishRide(ride: LiveRide, profile: Profile, track: { points: Tr
     ...(best20 ? { best20W: Math.round(best20) } : {}),
     ...(ride.simulated && { simulated: true }),
   };
-  if (ride.elapsedSec < MIN_RIDE_SEC) return { summary, profile, celebrations: [], kept: false };
-
+  if (ride.elapsedSec < MIN_RIDE_SEC) return { summary, profile, kept: false };
   const stats = addStats(profile.stats, statGains(summary.zoneSec));
-  const celebrations = SYSTEMS.flatMap((system): Celebration[] => {
-    const { level } = statLevel(stats[system]);
-    return level > statLevel(profile.stats[system]).level ? [{ kind: 'stat', system, level }] : [];
-  });
-  return { summary, profile: { ...profile, rides: [...profile.rides, summary], totals: addRide(profile.totals, summary), stats }, celebrations, kept: true };
+  return { summary, profile: { ...profile, rides: [...profile.rides, summary], totals: addRide(profile.totals, summary), stats }, kept: true };
 }

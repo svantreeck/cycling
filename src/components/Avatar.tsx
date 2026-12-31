@@ -22,7 +22,7 @@ export function Avatar(props: AvatarProps) {
   return flat ? <FlatAvatar {...props} /> : <RiderPortrait {...props} onFail={() => setFlat(true)} />;
 }
 
-function RiderPortrait({ look, idleSpin = false, turnable = false, inRoom = false, mood = 'neutral', width = 320, onFail }: AvatarProps & { onFail: () => void }) {
+function RiderPortrait({ look, idleSpin = false, turnable = false, turned = 0, inRoom = false, mood = 'neutral', width = 320, onFail }: AvatarProps & { onFail: () => void }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const [ready, setReady] = useState(false);
   const near = useNear(ref);
@@ -32,7 +32,7 @@ function RiderPortrait({ look, idleSpin = false, turnable = false, inRoom = fals
   const drawn = useRef('');
   const fail = useRef(onFail);
   /** how far they've been turned (radians), kept while they change clothes */
-  const turn = useRef(0);
+  const turn = useRef(turned);
   const shown = useRef<{ turn: number; draw(dt: number, cadence: number, kph: number): Promise<void> } | null>(null);
   // looks are often made fresh for each render
   const key = JSON.stringify([look, mood]);

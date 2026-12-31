@@ -1,0 +1,63 @@
+/*
+ * The first visit (Setup.tsx), in points of the design (`--u`, look.css), laid out like Settings: the steps down the left,
+ * what the open one asks beside them, and in what's left of the screen the start with the rider on it. The button that goes
+ * on is where Start will be.
+ */
+.setup { --panel-end: calc(774 * var(--u) + var(--left)); --row-right: calc(28 * var(--u)); position: relative; display: grid; grid-template: minmax(0, 1fr) auto / calc(210 * var(--u) + var(--left)) calc(564 * var(--u)) minmax(0, 1fr); height: 100dvh; overflow: hidden; }
+
+.setup .setup-steps { position: relative; grid-row: 1 / -1; padding-top: var(--top); }
+.setup .setup-steps > p { margin: 0; padding: calc(22 * var(--u)) calc(16 * var(--u)) calc(26 * var(--u)) var(--left); font-size: calc(44 * var(--u)); line-height: calc(42 * var(--u)); font-weight: 800; letter-spacing: -0.045em; }
+.setup .setup-steps ol { flex-direction: column; margin: 0; padding: 0; list-style: none; background: none; }
+.setup .setup-steps button { display: flex; align-items: center; gap: calc(12 * var(--u)); width: 100%; min-height: max(calc(66 * var(--u)), var(--tap)); padding: 0 calc(10 * var(--u)) 0 var(--left); font-size: calc(25 * var(--u)); font-weight: 800; letter-spacing: -0.025em; white-space: nowrap; }
+.setup .setup-steps .disc { --d: calc(32 * var(--u)); }
+.setup .setup-steps [aria-current] { --bg: var(--white); --ink: var(--block); background: var(--bg); color: var(--ink); }
+/* one that's still to come */
+.setup .setup-steps button:disabled { --ink: #7d8494; color: var(--ink); }
+
+.setup .setup-panel { position: relative; grid-row: 1 / -1; overflow: hidden auto; padding: var(--top) 0 var(--bottom); background: var(--page); scrollbar-width: thin; scrollbar-color: var(--track) transparent; }
+.setup .setup-panel > header { padding: calc(22 * var(--u)) var(--row-right) calc(18 * var(--u)) var(--row-left, calc(28 * var(--u))); box-shadow: inset 0 calc(-2 * var(--u)) 0 var(--rule); }
+.setup .setup-panel h1 { margin: 0; font-size: calc(42 * var(--u)); line-height: calc(46 * var(--u)); font-weight: 800; letter-spacing: -0.042em; outline: none; box-shadow: none; }
+.setup .setup-panel > header p { margin: calc(8 * var(--u)) 0 0; font-size: max(15px, calc(20 * var(--u))); line-height: 1.34; text-wrap: pretty; }
+.setup .setup-goal { display: flex; flex-direction: column; align-items: flex-start; gap: calc(12 * var(--u)); padding: calc(20 * var(--u)) var(--row-right) calc(20 * var(--u)) var(--row-left, calc(28 * var(--u))); }
+.setup .plan-goals { display: grid; grid-template-columns: 1fr 1fr; width: 100%; }
+.setup .plan-goals > button { min-height: max(calc(62 * var(--u)), var(--tap)); font-size: calc(23 * var(--u)); }
+.setup .plan-hours { --in-left: var(--row-left, calc(28 * var(--u))); }
+.setup .offer { height: auto; min-height: calc(220 * var(--u)); padding: calc(20 * var(--u)) var(--row-right) calc(22 * var(--u)) var(--row-left, calc(28 * var(--u))); }
+.setup .offer .bars { flex: none; height: calc(62 * var(--u)); }
+/* the name has a line of its own */
+.setup .offer-head { flex-wrap: wrap; }
+.setup .offer-head h1 { flex: 1 0 100%; }
+.setup .offer-why { -webkit-line-clamp: 4; }
+
+/* the rider in the middle of what's left, with their wheels (74.5% down the picture) a little above the button */
+.setup .setup-view { position: absolute; inset: 0; overflow: hidden; }
+.setup .setup-view > .start-picture { --free: calc(100vw - env(safe-area-inset-right) - var(--panel-end)); --tall: max(120dvh, calc(var(--free) / 1.098)); top: calc(100dvh - 212 * var(--u) - var(--bottom) - 0.745 * var(--tall)); left: calc(var(--panel-end) + 0.5 * var(--free) - 1.251 * var(--tall)); height: var(--tall); }
+.setup .setup-go { position: relative; grid-area: 2 / 3; }
+.setup .go { height: calc(176 * var(--u) + var(--bottom)); padding-bottom: var(--bottom); }
+
+/* a phone held sideways has little height for the button */
+@media (orientation: landscape) and (max-height: 589px) {
+  .setup .setup-steps > p { padding-block: calc(18 * var(--u)); }
+}
+
+/* ---- upright: the steps in a row, what they ask all the way across, and the picture below if there's room */
+@media (orientation: portrait) {
+  .setup { --row-left: var(--left); --row-right: var(--right); display: flex; flex-direction: column; height: auto; min-height: 100dvh; overflow: visible; }
+  .setup .setup-steps > p { padding-block: calc(16 * var(--u)) calc(14 * var(--u)); }
+  .setup .setup-steps > p br { display: none; }
+  .setup .setup-steps ol { display: grid; grid-template-columns: repeat(4, auto); background: var(--tray); }
+  .setup .setup-steps button { justify-content: center; min-height: var(--tabs); padding: 0 calc(8 * var(--u)); font-size: max(15px, calc(23 * var(--u))); }
+  .setup .setup-panel { overflow: visible; padding: 0; }
+  .setup .setup-view { position: relative; inset: auto; order: 1; flex: 1 0 0; container-type: size; }
+  .setup .setup-view > .start-picture { --tall: max(200cqh, calc(100cqw / 1.8)); top: calc(93cqh - 0.745 * var(--tall)); left: max(calc(50cqw - 1.251 * var(--tall)), calc(100cqw - 1.8 * var(--tall))); }
+  /* always in reach, however long the step is */
+  .setup .setup-go { position: sticky; bottom: 0; order: 2; }
+  .setup .go { height: calc(136 * var(--u) + var(--bottom)); }
+}
+@container (max-height: 170px) {
+  .setup .setup-view > .start-picture { display: none; }
+}
+@media (orientation: portrait) and (max-width: 500px) {
+  .setup .setup-steps button { font-stretch: 88%; }
+  .setup .setup-steps .disc { display: none; }
+}

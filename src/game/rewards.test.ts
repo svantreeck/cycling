@@ -1,5 +1,5 @@
-import { challengeById } from './challenges';
-import { challengeReward, promotionXp } from './rewards';
+import { challengeById, LIBRARY } from './challenges';
+import { challengeReward, promotionXp, worth } from './rewards';
 
 const ramp = challengeById('ramp-test')!; // 150 XP
 const pass = { passed: true, aborted: false, reason: '' };
@@ -23,6 +23,18 @@ describe('challengeReward: the ramp test', () => {
     expect(r.xp).toBe(Math.round(150 * 0.25) + 100);
     const big = challengeReward({ challenge: ramp, result: { ...pass, newFtp: 300 }, previousCompletions: 1, isBonus: false, oldFtp: 200 });
     expect(big.xp).toBe(Math.round(150 * 0.25) + 300);
+  });
+});
+
+describe("what a workout says it's worth", () => {
+  it("is what it pays once it's done", () => {
+    for (const challenge of LIBRARY) {
+      for (const previousCompletions of [0, 3]) {
+        for (const isBonus of [false, true]) {
+          expect(worth(challenge, { previousCompletions, isBonus }), challenge.name).toBe(challengeReward({ challenge, result: pass, previousCompletions, isBonus, oldFtp: 200 }).xp);
+        }
+      }
+    }
   });
 });
 

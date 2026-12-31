@@ -2,7 +2,12 @@ import { useGame } from './gameStore';
 import { defaultProfile, migrate } from './persistence';
 
 describe('updateProfile and the FTP history', () => {
-  beforeEach(() => useGame.setState({ profile: defaultProfile() }));
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.UTC(2026, 11, 1) });
+    useGame.setState({ profile: defaultProfile() });
+  });
+  afterEach(() => void vi.useRealTimers());
+  const later = (sec: number) => vi.setSystemTime(Date.now() + sec * 1000);
 
   it('records a first FTP entered by hand, even when it matches the default', () => {
     const before = useGame.getState().profile.ftp;
@@ -13,8 +18,28 @@ describe('updateProfile and the FTP history', () => {
   it('records each change once and ignores re-saving the same value', () => {
     useGame.getState().updateProfile({ ftp: 245 });
     useGame.getState().updateProfile({ ftp: 245 });
+    later(3600);
     useGame.getState().updateProfile({ ftp: 250 });
     expect(useGame.getState().profile.ftpHistory.map((h) => h.ftp)).toEqual([245, 250]);
+  });
+
+  it('takes a change right after another for a correction of it', () => {
+    const g = () => useGame.getState();
+    const history = () => g().profile.ftpHistory.map((h) => h.ftp);
+    g().updateProfile({ ftp: 240 });
+    later(5);
+    g().updateProfile({ ftp: 245 });
+    expect(history()).toEqual([245]);
+    later(3600);
+    g().updateProfile({ ftp: 300 });
+    later(3);
+    g().updateProfile({ ftp: 255 });
+    expect(history()).toEqual([245, 255]);
+    // and back to where it was, as if nothing had been
+    later(3);
+    g().updateProfile({ ftp: 245 });
+    expect(history()).toEqual([245]);
+    expect(g().profile.ftp).toBe(245);
   });
 
   it("guesses a first FTP from the rider's weight without calling it tested, and never over a real one", () => {

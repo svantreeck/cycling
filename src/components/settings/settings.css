@@ -1,0 +1,33 @@
+/*
+ * Settings (Settings.tsx), in points of the design (`--u`, look.css): the groups down the left, what's in the open one beside
+ * them, and in what's left of the screen the start as the rider has set it, with them on it.
+ */
+.settings { --panel-end: calc(810 * var(--u) + var(--left)); position: relative; display: grid; grid-template-columns: calc(210 * var(--u) + var(--left)) calc(600 * var(--u)) 1fr; height: 100dvh; overflow: hidden; }
+.settings > .page-tabs { position: relative; flex-direction: column; width: auto; justify-self: stretch; background: var(--block); }
+.settings > .page-tabs > button { flex: none; min-height: calc(72 * var(--u)); padding-left: var(--left); font-size: calc(27 * var(--u)); }
+.settings .set-panel { position: relative; overflow: hidden auto; padding-bottom: var(--bottom); background: var(--page); scrollbar-width: thin; scrollbar-color: var(--track) transparent; }
+
+/* the rider in the middle of what's left, with their wheels (74.5% down the picture) 85% down the screen */
+.settings .set-view { position: absolute; inset: 0; overflow: hidden; }
+.settings .set-view > .start-picture { --free: calc(100vw - env(safe-area-inset-right) - var(--panel-end)); --tall: max(120dvh, calc(var(--free) / 1.098)); top: calc(85dvh - 0.745 * var(--tall)); left: calc(var(--panel-end) + 0.5 * var(--free) - 1.251 * var(--tall)); height: var(--tall); }
+
+/* how much of a climb you feel, of all of it */
+.settings .feel-wedge { display: block; width: 100%; height: calc(64 * var(--u)); margin-top: calc(12 * var(--u)); }
+.settings .set-done { display: block; margin-top: calc(8 * var(--u)); font-weight: 800; }
+
+/* ---- upright: the groups in a row, what's in them all the way across, and the picture below if there's room */
+@media (orientation: portrait) {
+  .settings { display: flex; flex-direction: column; height: auto; min-height: 100dvh; overflow: visible; }
+  .settings > .page-tabs { flex-direction: row; align-self: stretch; max-width: none; background: var(--tray); }
+  .settings > .page-tabs > button { min-height: var(--tabs); font-size: max(15px, calc(23 * var(--u))); }
+  .settings .set-panel { --row-left: var(--left); --row-right: var(--right); overflow: visible; padding-bottom: 0; }
+  .settings .set-view { position: relative; inset: auto; order: 1; flex: 1 0 0; container-type: size; }
+  /* as large as shows all of the rider, in the middle or as far to the right as the picture goes */
+  .settings .set-view > .start-picture { --tall: max(200cqh, calc(100cqw / 1.8)); top: calc(93cqh - 0.745 * var(--tall)); left: max(calc(50cqw - 1.251 * var(--tall)), calc(100cqw - 1.8 * var(--tall))); }
+}
+@container (max-height: 170px) {
+  .settings .set-view > .start-picture { display: none; }
+}
+@media (orientation: portrait) and (max-width: 500px) {
+  .settings > .page-tabs > button { flex: 1 1 auto; padding-inline: calc(8 * var(--u)); font-stretch: 88%; text-align: center; }
+}

@@ -3,9 +3,9 @@ import type { TrainerSample } from '../ble/trainer';
 import { localDate } from '../dates';
 import { ChallengeRun, type RunSnapshot, type TrainerCommand } from '../game/challengeEngine';
 import { challengeById, isTest } from '../game/challenges';
-import type { Feel } from '../game/coach';
+import { suggestToday, type Feel } from '../game/coach';
 import type { QuestEvent } from '../game/quests';
-import { routeOf, switchTurn, turnToChoose, type StartId } from '../game/world/trip';
+import { routeOf, switchTurn, turnTaken, turnToChoose, type StartId, type Turn } from '../game/world/trip';
 import { todayBonusId, type TodayPick } from '../game/todayBonus';
 import { has3D } from '../has3d';
 import { saveTrack, TrackRecorder } from '../strava/track';
@@ -13,7 +13,7 @@ import { keepScreenAwake } from '../wakeLock';
 import { finishRun, type RunOutcome } from './finishRun';
 import type { Profile, RideSummary } from './persistence';
 import type { ChangeProfile } from './profileSlice';
-import { advanceRide, finishRide, newRide, roll, standstill, type Celebration, type LiveRide } from './rideSession';
+import { advanceRide, finishRide, newRide, roll, standstill, together, type Celebration, type LiveRide } from './rideSession';
 import type { GetState, SetState } from './slice';
 import type { TrainerLink } from './trainerLink';
 import { dropUnfinished, keepUnfinished, readUnfinished } from './unfinishedRide';
@@ -31,6 +31,9 @@ const HOLD_MAX_MS = 90_000;
 /** the pacer rides at this share of FTP until you say otherwise: in their draft that's an endurance pace for you */
 const PACE_SHARE = 0.7;
 
+/** between two readings the rider is taken to ride on for no longer than this (s), in case they stop coming */
+export const PREDICT_MAX_S = 1.5;
+
 /** quest events kept for the ride view */
 const QUEST_FEED_MAX = 6;
 
@@ -44,6 +47,8 @@ export interface FreeErg {
 export interface Pace {
   on: boolean;
   watts: number;
+  /** they come along from then on (ms) */
+  from?: number;
 }
 
 /** A quest event, numbered so the ride view can show each one once. */
@@ -62,12 +67,17 @@ export interface RideSlice {
   runSnap: RunSnapshot | null;
   /** what the workout just finished earned, while its card is up */
   outcome: RunOutcome | null;
+  /** new levels, stars and achievements still to be celebrated */
   celebrations: Celebration[];
+  /** those that this ride has only shown in passing: they come again after it */
+  cheered: Celebration[];
   freeErg: FreeErg;
   /** never on together with `freeErg`: a pacer is there to be followed */
   pace: Pace;
   /** road speed from power and the rider's size (game/physics.ts); null until the trainer sends data */
   virtualKph: number | null;
+  /** when the trainer's last reading came (ms) */
+  readAt: number;
   /** the trainer is in free-ride simulation, so the virtual gear sets the resistance */
   shifting: boolean;
   /** where in the world the next ride begins */
@@ -82,6 +92,8 @@ export interface RideSlice {
   takeTurn(): void;
   /** Start a ride, from the start that's picked. */
   startRide(): void;
+  /** Give up a ride that's still waiting for the world. */
+  cancelRide(): void;
   /** The world is in view, or there won't be one: a ride needn't wait for it. False once it's gone again. */
   setWorldShown(shown: boolean): void;
   endRide(): void;
@@ -105,11 +117,35 @@ export interface RideSlice {
 /** On the result card mid-ride, A ends the ride after a completed workout or ramp test, and keeps riding after one cut short. */
 export const endsRideOnA = (o: RunOutcome) => o.result.passed;
 
+type Riding = Pick<RideSlice, 'ride' | 'virtualKph' | 'readAt'>;
+
+/** How far the rider has got by now (m). Readings come a few times a second, and they ride on in between. */
+export function riddenBy({ ride, virtualKph, readAt }: Riding, now = Date.now()): number {
+  if (!ride) return 0;
+  const since = ride.paused ? 0 : Math.min(PREDICT_MAX_S, Math.max(0, now - readAt) / 1000);
+  return ride.routeD + ((virtualKph ?? 0) / 3.6) * since;
+}
+
+/** The junction coming up, while the rider can choose there (`open`), and then until they're past it. */
+export function turnNow(s: Riding, now = Date.now()): { turn: Turn; open: boolean } | null {
+  if (!s.ride) return null;
+  const [route, d, mps] = [routeOf(s.ride), riddenBy(s, now), (s.virtualKph ?? 0) / 3.6];
+  const asked = turnToChoose(route, d, mps);
+  const turn = asked ?? turnTaken(route, d, mps);
+  return turn && { turn, open: !!asked };
+}
+
 type Ridden = LiveRide['challenges'][number];
 /** The list with `feel` noted on the last entry that matches. */
 function rate(list: Ridden[], feel: Feel, matches: (c: Ridden) => boolean): Ridden[] {
   const at = list.map(matches).lastIndexOf(true);
   return at < 0 ? list : list.map((c, i) => (i === at ? { ...c, feel } : c));
+}
+
+/** Where the first ride begins: at the mountain, if that's what the coach has for today, or else where the last one did. */
+function startFor(profile: Profile): StartId {
+  const { free } = suggestToday(profile);
+  return free?.leads ? free.start : (profile.lastStart ?? 'town');
 }
 
 interface Hooks {
@@ -149,7 +185,7 @@ export function createRideSlice(set: SetState, get: GetState, profile: Profile, 
     change(done.profile, {
       run: null,
       runSnap,
-      workoutMap: null,
+      picker: null,
       outcome: done.outcome,
       celebrations: [...celebrations, ...done.celebrations],
       ride: ride && { ...ride, xp: ride.xp + xp, challenges: [...ride.challenges, { id: run.challenge.id, passed: result.passed, xp }] },
@@ -187,13 +223,13 @@ export function createRideSlice(set: SetState, get: GetState, profile: Profile, 
     if (waits()) {
       // it doesn't count yet, but shows that the trainer is there, which has its first watts or the road's grade already
       rolling = standstill();
-      set({ sample, virtualKph: 0 });
+      set({ sample, virtualKph: 0, readAt: Date.now() });
       return link.followRoad();
     }
     const { ride, profile, heartRate, questFeed, celebrations, trainer, pace } = get();
     if (ride) {
       const now = Date.now();
-      const a = advanceRide(ride, profile, rolling, { sample, heartRate, simulated: trainer?.kind === 'mock', pace: pace.on ? pace.watts : null, now, today: localDate() });
+      const a = advanceRide(ride, profile, rolling, { sample, heartRate, simulated: trainer?.kind === 'mock', pace: pace.on && now >= (pace.from ?? 0) ? pace.watts : null, now, today: localDate() });
       rolling = a.rolling;
       track.add({ ...sample, speedKph: a.kph }, a.dtMs, a.moving, heartRate);
       if (a.worthSaving) save(a.profile);
@@ -202,12 +238,13 @@ export function createRideSlice(set: SetState, get: GetState, profile: Profile, 
         ride: a.ride,
         profile: a.profile,
         virtualKph: a.kph,
+        readAt: now,
         ...(a.events.length && { questFeed: [...questFeed, ...a.events.map((e) => ({ ...e, id: ++noticeId, at: now }))].slice(-QUEST_FEED_MAX) }),
         ...(a.celebrations.length && { celebrations: [...celebrations, ...a.celebrations] }),
       });
     } else {
       rolling = roll(rolling, sample, profile, null);
-      set({ sample, virtualKph: rolling.mps * 3.6 });
+      set({ sample, virtualKph: rolling.mps * 3.6, readAt: Date.now() });
     }
     steer((run) => run.update(sample));
     link.followRoad();
@@ -224,11 +261,13 @@ export function createRideSlice(set: SetState, get: GetState, profile: Profile, 
     runSnap: null,
     outcome: null,
     celebrations: [],
+    cheered: [],
     freeErg: { on: false, watts: share(profile.ftp, 0.6) },
     pace: { on: false, watts: share(profile.ftp, PACE_SHARE) },
     virtualKph: null,
+    readAt: 0,
     shifting: false,
-    tripStart: profile.lastStart ?? 'town',
+    tripStart: startFor(profile),
     questFeed: [],
     todayPick: null,
 
@@ -237,9 +276,9 @@ export function createRideSlice(set: SetState, get: GetState, profile: Profile, 
     },
 
     takeTurn: () => {
-      const { ride, virtualKph } = get();
-      const turn = ride?.trip && turnToChoose(routeOf(ride), ride.routeD, (virtualKph ?? 0) / 3.6);
-      if (turn) set({ ride: { ...ride, trip: switchTurn(ride.trip!, turn.nth) } });
+      const { ride } = get();
+      const near = turnNow(get());
+      if (ride?.trip && near?.open) set({ ride: { ...ride, trip: switchTurn(ride.trip, near.turn.nth) } });
     },
 
     startRide: () => {
@@ -252,6 +291,14 @@ export function createRideSlice(set: SetState, get: GetState, profile: Profile, 
       change({ ...get().profile, lastStart: tripStart }, { questFeed: [], ride, held: has3D() && !worldShown, lastRide: null, recovered: false, screen: 'ride' });
     },
 
+    cancelRide: () => {
+      if (!get().held) return;
+      link.send([{ type: 'free' }]);
+      keepScreenAwake(false);
+      dropUnfinished();
+      set({ ride: null, held: false, run: null, runSnap: null, screen: 'home' });
+    },
+
     setWorldShown: (shown) => {
       worldShown = shown;
       // one that's built again in the middle of a ride doesn't stop it
@@ -260,7 +307,7 @@ export function createRideSlice(set: SetState, get: GetState, profile: Profile, 
 
     endRide: () => {
       steer((run) => run.end());
-      const { ride, profile, celebrations } = get();
+      const { ride, profile, celebrations, cheered } = get();
       if (!ride) return;
       link.send([{ type: 'free' }]);
       rideAlone();
@@ -268,7 +315,7 @@ export function createRideSlice(set: SetState, get: GetState, profile: Profile, 
       const done = finishRide(ride, profile, track);
       if (done.kept && track.points.length) saveTrack({ rideId: done.summary.id, startedAt: ride.startedAt, points: track.points });
       dropUnfinished();
-      const saved = change(done.profile, { ride: null, held: false, workoutMap: null, lastRide: done.summary, celebrations: [...celebrations, ...done.celebrations] });
+      const saved = change(done.profile, { ride: null, held: false, picker: null, menu: null, lastRide: done.summary, screen: 'ride', celebrations: together([...cheered, ...celebrations]), cheered: [] });
       // a ride that couldn't be saved is worth a warning even if an earlier one was dismissed
       set({ saveFailed: !saved });
       void get().protectStorage();
@@ -292,7 +339,7 @@ export function createRideSlice(set: SetState, get: GetState, profile: Profile, 
       const next = new ChallengeRun(challenge, profile.ftp);
       next.bonusId = todayBonusId(profile, todayPick);
       link.send(next.start());
-      set({ run: next, runSnap: next.snapshot(), outcome: null, workoutMap: null, screen: 'ride' });
+      set({ run: next, runSnap: next.snapshot(), outcome: null, picker: null, screen: 'ride' });
     },
 
     abortChallenge: () => void steer((run) => run.abort()),
@@ -313,7 +360,7 @@ export function createRideSlice(set: SetState, get: GetState, profile: Profile, 
     setPace: (patch) => {
       const { run, ride, pace } = get();
       if (run || !ride) return;
-      const next: Pace = { on: patch.on ?? pace.on, watts: clampErg(patch.watts ?? pace.watts) };
+      const next: Pace = { on: patch.on ?? pace.on, watts: clampErg(patch.watts ?? pace.watts), from: patch.on ? patch.from : pace.from };
       if (next.on) get().setFreeErg({ on: false });
       set({ pace: next });
     },
@@ -344,8 +391,9 @@ export function createRideSlice(set: SetState, get: GetState, profile: Profile, 
     },
 
     dismissOutcome: () => set({ outcome: null, runSnap: null }),
-    dismissCelebration: () => set((s) => ({ celebrations: s.celebrations.slice(1) })),
-    dismissSummary: () => set({ lastRide: null, recovered: false, outcome: null }),
+    // a ride shows them one by one, and all of them again after it, when they have a page together
+    dismissCelebration: () => set((s) => (s.ride ? { celebrations: s.celebrations.slice(1), cheered: [...s.cheered, ...s.celebrations.slice(0, 1)] } : { celebrations: [] })),
+    dismissSummary: () => set((s) => ({ lastRide: null, recovered: false, outcome: null, screen: s.screen === 'ride' ? 'home' : s.screen })),
   };
 
   return {

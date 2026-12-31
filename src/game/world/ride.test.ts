@@ -2,18 +2,19 @@ import { describe, expect, it } from 'vitest';
 import { advanceQuests, emptyQuests, type QuestEvent } from '../quests';
 import type { Segment, SegmentRecords } from '../segments';
 import { addRide, totalsOf, withWorld } from '../totals';
-import { getRoute, LAND_IDS, type Route } from '../routes';
+import { getRoute, LAND_IDS, routeAt, type Route } from '../routes';
 import { worldRoads } from './roads';
-import { aroundHere, roundFacts, routeOf, switchTurn, tripRoute, turnToChoose, type Trip } from './trip';
+import { aroundHere, roadAt, roundFacts, routeOf, RUN_UP_M, START_IDS, switchTurn, tripRoute, turnTaken, turnToChoose, type Trip } from './trip';
 
-/** Ride a trip at a steady 10 m/s, with something to do on the way. */
+/** Ride a trip at a steady 10 m/s, from where rides begin, with something to do on the way. */
 function ride(trip: Trip, toM: number, onTheWay?: (d: number, trip: Trip) => Trip) {
   let quests = emptyQuests();
   let records: SegmentRecords = {};
   const events: QuestEvent[] = [];
-  for (let d = 0; d < toM; d += 5) {
+  const sec = (d: number) => (d + RUN_UP_M) / 10;
+  for (let d = -RUN_UP_M; d < toM; d += 5) {
     trip = onTheWay?.(d, trip) ?? trip;
-    const step = advanceQuests(tripRoute(trip, d), quests, records, { prevD: d, nextD: d + 5, prevSec: d / 10, nextSec: (d + 5) / 10, power: 200 }, '2026-12-24', 0);
+    const step = advanceQuests(tripRoute(trip, d), quests, records, { prevD: d, nextD: d + 5, prevSec: sec(d), nextSec: sec(d + 5), power: 200 }, '2026-12-24', 0);
     ({ quests, records } = step);
     events.push(...step.events);
   }
@@ -24,6 +25,20 @@ const { roads } = worldRoads();
 const lap = (id: 'lake' | 'mountain' | 'valley' | 'hills') => roads[id].route.lap.id;
 
 describe('riding through the world', () => {
+  it('begins a little way before the line, which starts the first lap as you cross it', () => {
+    const trip: Trip = { start: 'town', switched: [] };
+    const route = tripRoute(trip);
+    // that's the end of the loop, though the trip has only just begun
+    expect(roadAt(route, -RUN_UP_M)).toEqual({ road: 'lake', d: roads.lake.route.lengthM - RUN_UP_M });
+    const from = routeAt(route, -RUN_UP_M);
+    const line = routeAt(route, 0);
+    expect(Math.hypot(line.x - from.x, line.z - from.z)).toBeCloseTo(RUN_UP_M, 0);
+    const early = advanceQuests(route, emptyQuests(), {}, { prevD: -RUN_UP_M, nextD: -7, prevSec: 0, nextSec: 2 }, '2026-12-24', 0);
+    expect(early.quests.lap).toBeNull();
+    const over = advanceQuests(route, early.quests, {}, { prevD: -7, nextD: 1, prevSec: 2, nextSec: 4 }, '2026-12-24', 0);
+    expect(over.quests.lap).toMatchObject({ startD: 0, startSec: 3.75 });
+  });
+
   it('times laps of the loop you stay on', () => {
     const L = roads.lake.route.lengthM;
     const { quests, records } = ride({ start: 'town', switched: [] }, L * 2 + 20);
@@ -98,14 +113,61 @@ describe('riding through the world', () => {
     expect(records[lap('hills')]).toBeDefined();
   });
 
-  it('offers the turn some twenty seconds before it, and no longer once it is reached', () => {
-    const trip: Trip = { start: 'town', switched: [] };
-    const r = tripRoute(trip);
-    const top = r.turns.find((t) => t.exit.to === 'lakeToMountain')!;
-    expect(turnToChoose(r, top.at - 300, 8)).toBeNull();
-    expect(turnToChoose(r, top.at - 155, 8)).toBe(top);
-    expect(turnToChoose(r, top.at - 5, 8)).toBeNull();
-    expect(turnToChoose(getRoute('lake'), top.at - 100, 8)).toBeNull();
+  describe('at a junction', () => {
+    /** each of them once, with the trip that leaves it alone and the one that goes the other way */
+    const trips = START_IDS.map((start): Trip => ({ start, switched: [] }));
+    const all = [...new Map(trips.flatMap((trip) => tripRoute(trip).turns.filter((t) => t.at < 30_000).map((turn) => [turn.exit.to, { trip, turn }]))).values()];
+    /** how far apart the two ways are at d (m) */
+    const apart = (trip: Trip, nth: number, d: number) => {
+      const [a, b] = [trip, switchTurn(trip, nth)].map((t) => routeAt(tripRoute(t), d));
+      return Math.hypot(a.x - b.x, a.z - b.z);
+    };
+
+    it.each(all.map((x) => [x.turn.exit.to, x] as const))('asks from twenty seconds before the roads part until they do: %s', (_, { trip, turn }) => {
+      const r = tripRoute(trip);
+      for (const mps of [3, 8, 17, 25]) {
+        const from = turn.parts - Math.max(130, mps * 20);
+        expect(turnToChoose(r, from - 1, mps)).not.toBe(turn);
+        expect(turnToChoose(r, from + 1, mps)).toBe(turn);
+        // well past where the other road begins, as there's nothing to be seen of it there yet
+        expect(turnToChoose(r, turn.at + 20, mps)).toBe(turn);
+        expect(turnToChoose(r, turn.parts - 1, mps)).toBe(turn);
+        expect(turnToChoose(r, turn.parts, mps)).toBeNull();
+      }
+    });
+
+    it.each(all.map((x) => [x.turn.exit.to, x] as const))('can be changed while the two are still one road: %s', (_, { trip, turn }) => {
+      for (let d = turn.at - 10; d < turn.parts; d += 5) expect(apart(trip, turn.nth, d)).toBeLessThan(2.1);
+      expect(apart(trip, turn.nth, turn.forks + 1)).toBeGreaterThan(8.5);
+    });
+
+    it('says which way you are going until you are past the fork, and for five seconds at least', () => {
+      for (const { trip, turn } of all) {
+        const r = tripRoute(trip);
+        for (const mps of [2, 8, 17]) {
+          expect(turnTaken(r, turn.parts - 1, mps)).toBeNull();
+          expect(turnTaken(r, turn.parts, mps)).toBe(turn);
+          expect(turnTaken(r, turn.forks - 1, mps)).toBe(turn);
+          expect(turnTaken(r, turn.parts + mps * 4.9, mps)).toBe(turn);
+          expect(turnTaken(r, Math.max(turn.forks, turn.parts + mps * 5) + 1, mps)).toBeNull();
+        }
+      }
+    });
+
+    it('asks about the next one as soon as it has to, however soon after the last', () => {
+      const r = tripRoute({ start: 'town', switched: [] });
+      r.turns.slice(1).forEach((t, i) => {
+        const d = t.parts - 25 * 20 + 1;
+        expect(turnToChoose(r, d, 25)).toBe(t);
+        expect(turnTaken(r, d, 25)).toBeNull();
+        expect(r.turns[i].forks).toBeLessThan(d);
+      });
+    });
+
+    it('has none on a route by itself', () => {
+      expect(turnToChoose(getRoute('lake'), 100, 8)).toBeNull();
+      expect(turnTaken(getRoute('lake'), 100, 8)).toBeNull();
+    });
   });
 
   it('shows the climbs and sprints ahead, each once, and the name of the road', () => {

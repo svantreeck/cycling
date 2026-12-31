@@ -19,6 +19,7 @@ import {
 } from '../ble/remembered';
 import type { Trainer, TrainerSample, Unsubscribe } from '../ble/trainer';
 import { ZwiftClickController } from '../ble/zwiftClick';
+import type { Say } from './controlSlice';
 import { errorMessage, type GetState, type SetState } from './slice';
 import type { TrainerLink } from './trainerLink';
 
@@ -71,7 +72,7 @@ export interface DeviceSlice {
 
 interface Hooks {
   link: TrainerLink;
-  toast: (text: string) => void;
+  say: Say;
   /** a reading arrived */
   onSample: (s: TrainerSample) => void;
   /** a trainer is about to connect: the bike is standing still */
@@ -95,7 +96,7 @@ function listeners() {
   return { hold, drop };
 }
 
-export function createDeviceSlice(set: SetState, get: GetState, { link, toast, onSample, onNewTrainer }: Hooks): DeviceSlice {
+export function createDeviceSlice(set: SetState, get: GetState, { link, say, onSample, onNewTrainer }: Hooks): DeviceSlice {
   const onTrainer = listeners();
   const onHeart = listeners();
   const onController = listeners();
@@ -201,7 +202,7 @@ export function createDeviceSlice(set: SetState, get: GetState, { link, toast, o
     try {
       await (c instanceof ZwiftClickController ? c.connect(source) : c.connect());
       set({ controllerConn: 'connected' });
-      toast(`${c.name} connected`);
+      say(c.name, 'connected');
       rememberPods(c);
     } catch (e) {
       onController.drop();
@@ -254,7 +255,7 @@ export function createDeviceSlice(set: SetState, get: GetState, { link, toast, o
       if (!click) return attachController(new ZwiftClickController(), source);
       try {
         await click.connect(source); // add the other side
-        toast('Zwift controller added');
+        say('The other side', 'connected');
         rememberPods(click);
       } catch (e) {
         set({ error: errorMessage(e) });

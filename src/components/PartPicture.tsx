@@ -5,7 +5,7 @@ import { openPortraits } from '../portraits';
 import { useNear } from './useNear';
 
 /** on screen (CSS pixels) */
-const [W, H] = [112, 78];
+const [W, H] = [144, 100];
 
 type Draw = (canvas: HTMLCanvasElement, look: Look, slot: Slot) => Promise<void>;
 const waiting: { run: (draw: Draw) => Promise<void> }[] = [];

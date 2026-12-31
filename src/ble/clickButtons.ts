@@ -38,7 +38,7 @@ export const buttonSide = (b: ZwiftButton): 'left' | 'right' => (LEFT_BUTTONS.ha
 /** The buttons that do each action (see BUTTON_ACTIONS), best first: the one we'd show when both sides are there. */
 const BUTTONS_FOR: Partial<Record<ControllerAction | 'undo', ZwiftButton[]>> = {
   shiftUp: ['shiftUpRight'],
-  shiftDown: ['shiftUpLeft', 'b'],
+  shiftDown: ['b', 'shiftUpLeft'], // B is there for the whole ride: the left side may lock
   harder: ['y', 'up'],
   easier: ['z', 'down'],
   skip: ['right'],

@@ -29,7 +29,7 @@ export const BIKE_M = 2.1;
  */
 const DRAFT_MAX = 0.14;
 /** the draft is full up to this far off the wheel (m), so there's room for legs that aren't quite even, and gone by here */
-const DRAFT_FULL_M = 2.5;
+export const DRAFT_FULL_M = 2.5;
 export const DRAFT_END_M = 12;
 /** once you've come this far past their back wheel (m), you're in the wind */
 const DRAFT_PAST_M = 1;

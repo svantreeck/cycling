@@ -1,0 +1,205 @@
+/*
+ * The look every screen shares: black blocks with square corners, flush to the screen's edges, and big heavy type.
+ *
+ * - Yellow starts something, or is a button. White is what's chosen, or news.
+ * - Sizes are in the design's own points, `--u`: it was drawn for an iPad held sideways, 1180 by 820 of them.
+ */
+
+/* cut down to the letters, weights and widths the app uses. Its license lies beside it */
+@font-face {
+  font-family: 'Archivo';
+  src: url('./archivo.woff2') format('woff2');
+  font-weight: 600 800;
+  font-stretch: 75% 100%;
+  font-display: swap;
+}
+
+:root {
+  --u: clamp(0.72px, min(100vw / 1180, 100dvh / 820), 1.6px);
+
+  --block: #0c0c0f;
+  --page: #17191f;
+  --tray: #22252d;
+  --rule: #2a2d36;
+  --track: #33363f;
+  --soft: #b9bec9;
+  --white: #ffffff;
+  --yellow: #ffd400;
+
+  --climb: #ff8a1f;
+  --sprint: #35d07f;
+  /* a workout's sprints, and their clock */
+  --allout: #b06be0;
+  --allout-ink: #dcb3ff;
+  --ahead: #4be08f;
+  --behind: #ffb27a;
+  --ghost: #a9c6ea;
+  --road: #4b505c;
+  --water: #1d4a6b;
+  --alarm: #ff6b5e;
+
+  /* how far what's on a block stays off the screen's edge, or off a phone's camera */
+  --left: max(calc(26 * var(--u)), env(safe-area-inset-left));
+  --right: max(calc(26 * var(--u)), env(safe-area-inset-right));
+  --top: env(safe-area-inset-top);
+  --bottom: env(safe-area-inset-bottom);
+  /* the smallest thing a finger should have to hit */
+  --tap: 44px;
+
+  color-scheme: dark;
+}
+
+/* held upright, there's height to spare and it's the width that counts */
+@media (orientation: portrait) {
+  :root { --u: clamp(0.62px, 100vw / 820, 1.4px); }
+}
+/* a phone held sideways: next to no height */
+@media (orientation: landscape) and (max-height: 589px) {
+  :root { --u: clamp(0.55px, 100dvh / 634, 0.72px); }
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html { background: var(--page); -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--page);
+  color: var(--white);
+  font-family: 'Archivo', 'Arial Black', 'Helvetica Neue', Arial, sans-serif;
+  font-size: max(15px, calc(19 * var(--u)));
+  font-weight: 600;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+  /* the font draws a space in close to a P or a T, until "XP to" reads as one word */
+  word-spacing: 0.06em;
+  -webkit-font-smoothing: antialiased;
+}
+button, input, select, textarea { font: inherit; color: inherit; letter-spacing: inherit; }
+button { margin: 0; padding: 0; border: 0; border-radius: 0; background: none; text-align: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+button:disabled { cursor: default; }
+[hidden] { display: none !important; }
+/* white outside and black inside, so it shows on any block */
+:focus-visible { outline: 3px solid var(--white); outline-offset: 2px; box-shadow: 0 0 0 2px var(--block); }
+
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* ---- a line of text in a block that stays as wide as it is (Fit.tsx). Cut off sideways only: its tails may hang out below */
+.fit { display: block; min-width: 0; margin: 0; overflow-x: clip; text-overflow: ellipsis; white-space: nowrap; }
+/* and a sign beside it keeps its size: only the text gives way */
+.icon { flex-shrink: 0; }
+
+/* ---- a block's two colors, which whatever is on it can turn round */
+.black { --bg: var(--block); --ink: var(--white); background: var(--bg); color: var(--ink); }
+.yellow { --bg: var(--yellow); --ink: var(--block); background: var(--bg); color: var(--ink); }
+.white { --bg: var(--white); --ink: var(--block); background: var(--bg); color: var(--ink); }
+
+/* ---- a disc: the button to press on the Click, or without one what a tap does */
+.disc {
+  --d: calc(54 * var(--u));
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  width: var(--d);
+  height: var(--d);
+  border-radius: 50%;
+  background: var(--ink, var(--white));
+  color: var(--bg, var(--block));
+  font-size: calc(var(--d) * 0.6);
+  line-height: 1;
+  font-weight: 800;
+  letter-spacing: 0;
+}
+.disc svg { display: block; width: 0.72em; height: 0.72em; }
+/* without a Click there's no button to picture: only the mark, bigger */
+.disc.bare { background: transparent; color: inherit; font-size: calc(var(--d) * 0.78); }
+
+/* ---- the column on the right: + on top and B below, as on the Click, for whatever you're in charge of */
+.column { display: flex; flex-direction: column; width: calc(112 * var(--u)); text-align: center; }
+.column button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(4 * var(--u)); height: max(calc(100 * var(--u)), var(--tap)); background: var(--bg); color: var(--ink); text-align: center; }
+.column small { font-size: max(11px, calc(18 * var(--u))); line-height: 1.22; font-weight: 700; white-space: nowrap; }
+.column-value { display: flex; flex-direction: column; align-items: center; justify-content: center; height: calc(96 * var(--u)); }
+/* a page with little height can give it a `max-height`: its parts share that, and a button still has a finger's size */
+.column button { min-height: var(--tap); }
+.column-value { min-height: 0; }
+.column-value b { font-size: calc(52 * var(--u)); line-height: 0.96; font-weight: 800; letter-spacing: -0.04em; }
+.column-value b.long { font-stretch: 75%; letter-spacing: -0.05em; }
+/* the one to press now, or under a finger */
+.column button.want, .column button:active:not(:disabled) { --bg: var(--yellow); --ink: var(--block); }
+.column button:disabled { --ink: #5d6370; }
+/* one that has just been pressed, on the Click as well: two of the same, so that the next press starts it again */
+[data-lit='1'] { animation: lit-1 260ms step-end; }
+[data-lit='2'] { animation: lit-2 260ms step-end; }
+@keyframes lit-1 { from { --bg: var(--yellow); --ink: var(--block); } }
+@keyframes lit-2 { from { --bg: var(--yellow); --ink: var(--block); } }
+
+/* ---- choices in a row or a stack: the chosen one is white */
+.choices { display: flex; background: var(--block); color: var(--white); }
+.choices > button { min-height: var(--tap); padding: 0 calc(26 * var(--u)); font-weight: 800; letter-spacing: -0.02em; white-space: nowrap; }
+.choices > :is([aria-pressed='true'], [aria-checked='true'], [aria-selected='true'], [aria-current='page']) { --bg: var(--white); --ink: var(--block); background: var(--bg); color: var(--ink); }
+
+/* ---- a button of its own */
+.press { --bg: var(--tray); --ink: var(--white); display: inline-flex; align-items: center; justify-content: center; gap: calc(12 * var(--u)); min-height: max(var(--tap), calc(56 * var(--u))); padding: 0 calc(26 * var(--u)); background: var(--bg); color: var(--ink); font-size: max(15px, calc(21 * var(--u))); font-weight: 800; letter-spacing: -0.01em; text-align: center; white-space: nowrap; }
+.press.yellow { --bg: var(--yellow); --ink: var(--block); }
+.press.white { --bg: var(--white); --ink: var(--block); }
+.press:disabled { --bg: #1d2027; --ink: #7d8494; }
+.press .disc { --d: calc(36 * var(--u)); }
+/* it can't be undone, so it asks first (Sure.tsx) */
+.press.danger { --ink: #ff8b86; }
+.sure { display: flex; flex-wrap: wrap; align-items: center; gap: calc(10 * var(--u)) calc(12 * var(--u)); }
+.sure p { flex: 1 1 calc(300 * var(--u)); margin: 0; }
+a, .link { color: inherit; font-weight: 700; text-decoration: underline; text-underline-offset: 0.18em; text-decoration-thickness: 0.09em; }
+.link { min-height: var(--tap); }
+
+/* ---- what a press has just done, at the bottom of a page */
+.said { position: fixed; left: 0; bottom: 0; z-index: 9; padding: calc(16 * var(--u)) calc(30 * var(--u)) max(calc(16 * var(--u)), var(--bottom)) var(--left); font-size: max(16px, calc(25 * var(--u))); font-weight: 600; }
+.said b { font-weight: 800; }
+
+/* ---- a workout as bars: width is time, height is how hard */
+.bars { display: flex; align-items: stretch; gap: calc(2 * var(--u)); height: calc(62 * var(--u)); }
+.bars > * { position: relative; flex: 1 1 0; min-width: 3px; }
+.bars.many { gap: 1px; }
+.bars.many > * { min-width: 0; }
+.bars > ::before { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: var(--h); background: var(--c); }
+.bars > [data-st='done']::before { background: color-mix(in srgb, var(--c) 40%, transparent); }
+.bars > [data-st='skipped']::before { background: none; border: 2px solid var(--c); }
+/* the one you're in: faded as far as you've come, with a line where you are */
+.bars > [data-st='now']::before { background: linear-gradient(90deg, color-mix(in srgb, var(--c) 40%, transparent) var(--p), var(--c) var(--p)); }
+.bars > [data-st='now']::after { content: ''; position: absolute; left: var(--p); top: calc(-5 * var(--u)); bottom: 0; width: max(3px, calc(4 * var(--u))); margin-left: calc(-2 * var(--u)); background: var(--white); }
+.bars > [aria-selected='true']::before { box-shadow: 0 0 0 calc(3 * var(--u)) var(--block), 0 0 0 calc(7 * var(--u)) var(--white); }
+/* how far along something is */
+.gauge { display: block; height: calc(10 * var(--u)); min-height: 6px; background: var(--track); overflow: hidden; }
+.gauge > i { display: block; height: 100%; background: var(--fill, var(--yellow)); transform-origin: left; }
+
+/* how long in each power zone (ZoneBar.tsx) */
+.zones { display: flex; height: calc(12 * var(--u)); min-height: 7px; margin-top: calc(9 * var(--u)); }
+
+/* ---- the rider and their parts in 3D, each on a canvas that's empty until it's been drawn (Avatar.tsx, PartPicture.tsx) */
+.avatar { display: block; max-width: 100%; height: auto; }
+canvas:is(.avatar, .part-picture) { opacity: 0; transition: opacity 0.3s; }
+canvas:is(.ready, .drawn) { opacity: 1; }
+.avatar.turnable { cursor: grab; touch-action: pan-y; }
+.avatar.turnable:active { cursor: grabbing; }
+.part-picture, .part-gap { display: block; }
+/* and what moves about them where they're drawn flat (FlatAvatar.tsx) */
+.av-aura { animation: av-aura 2.4s ease-in-out infinite; transform-origin: 160px 115px; }
+.av-flames { animation: av-flicker 0.18s infinite alternate; transform-origin: 45px 150px; }
+.av-speedlines line { stroke-dasharray: 20 14; animation: av-dash 0.4s linear infinite; }
+.av-wings { animation: av-flap 1.6s ease-in-out infinite; transform-origin: 170px 68px; }
+.av-sparkle path { animation: av-twinkle 1.8s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+.av-energy { animation: av-pulse 1.2s ease-in-out infinite; }
+.av-sweat { animation: av-sweat 1.8s ease-in infinite; }
+@keyframes av-aura { 50% { opacity: 0.55; transform: scale(1.05); } }
+@keyframes av-flicker { from { transform: scaleX(0.9) scaleY(1); } to { transform: scaleX(1.1) scaleY(0.92); } }
+@keyframes av-dash { to { stroke-dashoffset: 34; } }
+@keyframes av-flap { 50% { transform: rotate(-8deg); } }
+@keyframes av-twinkle { 0%, 100% { opacity: 0.2; transform: scale(0.6); } 50% { opacity: 1; transform: scale(1.2); } }
+@keyframes av-pulse { 50% { opacity: 0.5; } }
+@keyframes av-sweat { 0% { opacity: 0; transform: translateY(-2px); } 20% { opacity: 1; } 100% { opacity: 0; transform: translateY(9px); } }
+
+/* ---- how blocks come in from the edge they belong to */
+@keyframes from-left { from { transform: translateX(-100%); } }
+@keyframes from-right { from { transform: translateX(100%); } }
+@keyframes from-below { from { transform: translateY(100%); } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; }
+}

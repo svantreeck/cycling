@@ -40,7 +40,15 @@ export interface Exit {
   side: 1 | -1;
   /** from one street of a town into another, round a corner: they meet in a T (ride3d/tee.ts) */
   corner?: true;
+  /** this far on the two are still so close that a rider can swerve from one to the other (m) */
+  partsM: number;
+  /** and this far on there's grass between them, so that everyone sees which one they're on (m) */
+  forksM: number;
 }
+
+/** how far apart two roads are at both places, from the middle of one to that of the other (m) */
+const SWERVE_M = 2;
+const GRASS_M = 9;
 
 /** the road's points are this far apart (m) */
 const STEP_M = 2.5;
@@ -201,6 +209,15 @@ function openRoute(land: LandId, name: string, region: string, xs: Float32Array,
   return { def, id: 'world', land, open: true, name, region, lengthM, stepM: STEP_M, lap: { kind: 'lap', id: `world:${name}:lap`, name: 'Full lap', startM: 0, endM: lengthM }, laps: [], lines: [], segments: [], waystones, xs, zs, ys, grades, minY, maxY, ascentM };
 }
 
+/** How far on a road that leaves another at `d` has gone this far from it (m). */
+function goneBy(m: number, link: Route, from: Route, d: number): number {
+  let on = 0;
+  for (; ; on += 0.5) {
+    const [p, q] = [routeAt(link, on), routeAt(from, d + on)];
+    if (Math.hypot(p.x - q.x, p.z - q.z) >= m) return on;
+  }
+}
+
 /** while the middles of two roads are nearer than this they're one piece of pavement (m) */
 const ONE_M = 11;
 /** past there, one that leaves another comes to its own height over this distance (m) */
@@ -313,9 +330,10 @@ function build() {
   const jade = asWorld(buildRoute(LAND_DEFS.jade));
   loop('jade', jade);
   const exits: Exit[] = [];
-  const link = (id: LinkId, route: Route, at: Omit<Exit, 'to'>, into: { road: RoadId; d: number }) => {
+  const link = (id: LinkId, route: Route, at: Omit<Exit, 'to' | 'partsM' | 'forksM'>, into: { road: RoadId; d: number }) => {
     roads[id] = { id, route, into };
-    exits.push({ ...at, to: id });
+    const gone = (m: number) => goneBy(m, route, roads[at.from].route, at.d);
+    exits.push({ ...at, to: id, partsM: gone(SWERVE_M), forksM: gone(GRASS_M) });
   };
   const drawn = (corners: Corner[]) => drawLine(flip(corners), true);
 

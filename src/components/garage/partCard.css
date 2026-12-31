@@ -1,0 +1,9 @@
+/* A part of the bike or the kit to pick, with a picture of it on the rider (PartCard.tsx). */
+.pick { position: relative; flex: none; display: flex; flex-direction: column; justify-content: space-between; width: calc(152 * var(--u)); height: calc(156 * var(--u)); padding: calc(6 * var(--u)) calc(4 * var(--u)) calc(7 * var(--u)); background: var(--tray); font-size: max(12px, calc(18 * var(--u))); line-height: calc(24 * var(--u)); font-weight: 700; }
+.pick[aria-pressed='true'] { background: var(--white); color: var(--block); }
+.pick[aria-pressed='true'][data-locked] { background: var(--road); color: var(--white); }
+.pick .fit { width: 100%; padding: 0 calc(4 * var(--u)) 0 calc(7 * var(--u)); }
+.pick .part-picture { width: calc(144 * var(--u)); height: calc(100 * var(--u)); }
+.pick[data-locked]:not([aria-pressed='true']) .part-picture.drawn { opacity: 0.45; }
+.pick-lock { position: absolute; right: 0; top: 0; min-height: calc(30 * var(--u)); padding: calc(3 * var(--u)) calc(9 * var(--u)); font-size: max(11px, calc(17 * var(--u))); font-weight: 800; }
+.pick-lock .icon { display: block; width: calc(20 * var(--u)); height: calc(24 * var(--u)); }

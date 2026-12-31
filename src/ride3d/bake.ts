@@ -4,7 +4,7 @@
  */
 import '../fastArrays';
 import { defaultCosmetics, lookOf, SLOTS, type Look } from '../game/look';
-import { routeOf } from '../game/world/trip';
+import { routeOf, type TripRoute } from '../game/world/trip';
 import { HIGH_SHARE, type Settings } from '../settings';
 import { Reading, Writing, type Book } from './book';
 import { drop, openCard } from './card';
@@ -12,7 +12,9 @@ import type { Ways } from './known';
 import { Portrait } from './portrait';
 import { pretend, refresh } from './pretend';
 import type { Quality } from './quality';
+import { StartRider } from './startRider';
 import { breathe } from './steps';
+import { wayAhead } from './way';
 import { World } from './world';
 
 /** Riders who wear, and ride, everything there is between them. */
@@ -40,7 +42,7 @@ interface Chapter {
 /** Build a scene with that book, and do something with it, on a device that says it's a `userAgent`. Another one has another graphics card. */
 const withScene = <T>({ sky, quality }: Kind, look: Look, book: Book, then: (world: World) => Promise<T>, userAgent?: string) =>
   pretend(async (canvas) => {
-    const world = new World(canvas, routeOf({ routeId: 'world' }), { theme: sky, camera: 'flow', look, quality, book });
+    const world = new World(canvas, routeOf({ routeId: 'world' }), { theme: sky, look, quality, book });
     await world.start();
     for (const _ of world.build()) refresh();
     const out = await then(world);
@@ -78,10 +80,13 @@ export function waysOf(kind: Kind, chapters: Chapter[], userAgent: string): Prom
   const draw = async (world: World) => {
     world.resize(800, 500);
     const others = { d: 5, v: 8 };
+    // the way painted into a junction has all the paint there is, with the dashes on the other road
+    const route = world.route as TripRoute;
+    const way = wayAhead({ route, d: 0, v: 8, turn: route.turns[0], attempt: null, workout: null, gap: null });
     const ride = async () => {
       do {
         refresh();
-        world.frame(1 / 60, { d: 0, v: 8, cadence: 88, powerFrac: 0.8, target: 0.8, grades: [], guide: [], ghost: { ...others, opacity: 1 }, pacer: { ...others, l: 1, there: 1 } } as never);
+        world.frame(1 / 60, { d: 0, v: 8, cadence: 88, way, ghost: { ...others, opacity: 1 }, pacer: { ...others, l: 1, there: 1 } } as never);
         await breathe();
       } while (!world.ready);
     };
@@ -103,14 +108,19 @@ export function waysOf(kind: Kind, chapters: Chapter[], userAgent: string): Prom
   return withScene(kind, look, book, draw, userAgent);
 }
 
-/** The same for pictures of riders and their parts (portrait.ts), which are on most other pages: first what any of them asks for. */
+/** The same for pictures of riders and their parts (portrait.ts), which are on most other pages, and the one on Home (startRider.ts): first what any of them asks for. */
 export const waysOfPictures = () =>
   pretend(async (canvas) => {
     const looks = everyLook();
-    for (const how of [...looks.map((look) => ({ look })), { look: looks[0], inRoom: true }]) {
-      const one = new Portrait(canvas, { mood: 'neutral', ...how });
+    const mood = 'neutral';
+    const portraits = [...looks.map((look) => ({ look })), { look: looks[0], inRoom: true }].map((how) => () => {
+      const one = new Portrait(canvas, { mood, ...how });
+      return { draw: () => one.draw(0, 0, 0), dispose: () => one.dispose() };
+    });
+    for (const make of [() => new StartRider(canvas, { start: 'town', sky: 'day', look: looks[0], mood }), ...portraits]) {
+      const one = make();
       let there = false;
-      void one.draw(0, 0, 0).then(() => (there = true));
+      void one.draw().then(() => (there = true));
       for (; !there; await breathe()) refresh();
       one.dispose();
     }

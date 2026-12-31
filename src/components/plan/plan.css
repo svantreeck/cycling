@@ -1,0 +1,42 @@
+/*
+ * Making a plan (Goals.tsx, Hours.tsx), in Train and on the first visit, in points of the design (`--u`, look.css). A
+ * minute of riding is 0.9 points high.
+ */
+.plan-goals > button { flex: 1 1 auto; min-width: 0; padding-inline: calc(16 * var(--u)); font-size: calc(25 * var(--u)); text-align: center; }
+
+.plan-event { position: relative; flex: none; display: grid; align-content: center; min-height: max(calc(66 * var(--u)), var(--tap)); padding: calc(6 * var(--u)) calc(22 * var(--u)); font-size: max(13px, calc(18 * var(--u))); line-height: 1.25; white-space: nowrap; }
+.plan-event b { font-size: calc(24 * var(--u)); font-weight: 800; letter-spacing: -0.02em; }
+.plan-event:has(:focus-visible) { outline: 3px solid var(--white); outline-offset: 2px; }
+.plan-event input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+
+.plan-hours { --in-left: var(--row-left, var(--left)); --in-right: var(--row-right, calc(26 * var(--u))); display: flex; flex-direction: column; justify-content: space-between; min-width: 0; padding: calc(16 * var(--u)) var(--in-right) calc(18 * var(--u)) var(--in-left); }
+.plan-hours > header { display: flex; align-items: baseline; justify-content: space-between; gap: calc(20 * var(--u)); }
+.plan-hours h2 { margin: 0; font-size: calc(36 * var(--u)); line-height: calc(42 * var(--u)); font-weight: 800; letter-spacing: -0.03em; white-space: nowrap; }
+.plan-hours header p { margin: 0; font-size: max(13px, calc(19 * var(--u))); line-height: 1.26; text-align: right; }
+.plan-hours header b { display: block; font-weight: 800; }
+.plan-hours ul { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: calc(8 * var(--u)); margin: 0; padding: 0; list-style: none; text-align: center; }
+.plan-hours li { display: grid; align-content: end; font-weight: 700; }
+.plan-pick { display: grid; align-content: end; width: 100%; text-align: center; }
+.plan-pick b { font-size: calc(26 * var(--u)); line-height: calc(34 * var(--u)); font-weight: 800; }
+.plan-pick i { height: max(calc(4 * var(--u)), calc(var(--min) * 0.9 * var(--u))); background: #7d8494; }
+.plan-hours:not([data-by]) li[data-today] i, .plan-pick[aria-pressed='true'] i { background: var(--white); }
+.plan-change { display: flex; gap: calc(2 * var(--u)); margin-bottom: calc(10 * var(--u)); }
+.plan-change button { position: relative; flex: 1; height: max(calc(50 * var(--u)), var(--tap)); background: var(--tray); font-size: calc(32 * var(--u)); line-height: 1; font-weight: 800; text-align: center; }
+/* a finger may land in the gap beside it, too */
+.plan-change button::after { content: ''; position: absolute; inset: 0 0 0 calc(-4 * var(--u)); }
+.plan-change button + button::after { inset: 0 calc(-4 * var(--u)) 0 0; }
+
+/* one row of buttons for whichever day is picked */
+.plan-hours[data-by] { padding-bottom: 0; }
+.plan-hours[data-by] h2 { font-size: calc(33 * var(--u)); }
+.plan-hours[data-by] header p { font-stretch: 85%; white-space: nowrap; }
+.plan-hours[data-by] ul { gap: calc(6 * var(--u)); height: calc(210 * var(--u)); align-items: end; margin-top: calc(6 * var(--u)); }
+.plan-hours[data-by] .plan-pick { height: calc(210 * var(--u)); }
+.plan-hours[data-by] .plan-pick span { padding: calc(6 * var(--u)) 0; font-size: max(13px, calc(20 * var(--u))); font-weight: 700; }
+.plan-pick[aria-pressed='true'] span { background: var(--white); color: var(--block); }
+.plan-day { display: flex; align-items: center; height: max(56px, calc(64 * var(--u))); margin: 0 calc(-1 * var(--in-right)) 0 calc(-1 * var(--in-left)); background: var(--tray); font-size: max(17px, calc(23 * var(--u))); }
+.plan-day p { flex: 1; margin: 0; text-align: center; }
+.plan-day button { width: max(72px, calc(90 * var(--u))); height: 100%; background: #33363f; font-size: max(26px, calc(34 * var(--u))); font-weight: 800; text-align: center; }
+
+:is(.plan-change, .plan-day) button:active:not(:disabled) { background: var(--yellow); color: var(--block); }
+:is(.plan-change, .plan-day) button:disabled { color: #5d6370; }

@@ -296,7 +296,7 @@ export class Hidden {
     const m = wider.matrixWorld.elements;
     told.reach.value.set(camera.near, camera.far);
     // how much a step ahead goes up, for each bit across and up the picture
-    told.up.value.set(m[1] / e[0], m[5] / e[5], -m[9]);
+    told.up.value.set(m[1] / e[0], m[5] / e[5], (m[1] * e[8]) / e[0] + (m[5] * e[9]) / e[5] - m[9]);
     told.eye.value = m[13];
     told.level.value = level ?? -1e6;
     const view = new THREE.Matrix4().multiplyMatrices(wider.projectionMatrix, wider.matrixWorldInverse);

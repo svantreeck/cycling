@@ -75,6 +75,8 @@ function contactShadow() {
 }
 
 const halfFor = (look: Look) => HALF_VIEW_M * (look.wings === 'off' ? 1 : WINGSPAN);
+/** What a whole rider's picture is taken with, for what goes behind it to fit (workshopView.ts). */
+export const PORTRAIT_CAMERA = { at: LOOK_AT, from: FROM, distance: DISTANCE_M, half: HALF_VIEW_M, wings: WINGSPAN };
 
 /** How to show off each part: what to look at, how much of it (half the height, m), and how far the rider is turned. */
 interface Closeup {

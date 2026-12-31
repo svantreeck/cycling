@@ -146,7 +146,7 @@ export async function start(renderer: THREE.WebGPURenderer, ride = true) {
   };
   tellSent(renderer);
   sendTogether(renderer);
-  sameTexts(renderer);
+  sameTexts(renderer, ride);
   return card;
 }
 

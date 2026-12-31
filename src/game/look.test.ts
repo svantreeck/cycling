@@ -1,5 +1,5 @@
 import {
-  cleanCosmetics, defaultCosmetics, followLevel, gearReached, levelGear, lockedOption, lookOf, pick, renameOutfit, saveOutfit, SLOTS, wearOutfit, withNewGear, prizeOf, type Option, type Slot,
+  cleanCosmetics, defaultCosmetics, followLevel, gearReached, levelGear, lockedOption, lookOf, pick, renameOutfit, saveOutfit, SLOTS, wearOutfit, withNewGear, partName, prizeName, prizeOf, type Option, type Slot,
 } from './look';
 import { ACHIEVEMENTS } from './achievements';
 
@@ -51,6 +51,14 @@ describe('the catalog', () => {
   it('brings one thing for every achievement, and nothing without a way to earn it', () => {
     for (const a of ACHIEVEMENTS) expect(prizeOf(a.id).length).toBeGreaterThan(0);
     for (const o of options) expect([o.s, o.id, !!o.level !== !!o.earn]).toEqual([o.s, o.id, true]);
+  });
+
+  it('names a part so that it says what it is, wherever it stands', () => {
+    const name = (slot: Slot, id: string) => partName(slot, (SLOTS[slot].options as Option[]).find((o) => o.id === id)!);
+    expect([name('socks', 'hoops'), name('socks', 'century'), name('design', 'polka'), name('design', 'wool'), name('wheels', 'five'), name('wheels', 'deep'), name('trail', 'embers'), name('head', 'aero')]).toEqual([
+      'Striped socks', 'Century socks', 'Polka dot kit', 'Wool jersey', 'Five-spoke wheels', 'Deep rims', 'Ember trail', 'Aero helmet',
+    ]);
+    expect(['explorer', 'streak', 'thousand', 'stronger', 'summits'].map((id) => prizeName(id as Parameters<typeof prizeName>[0]))).toEqual(['Five lands paint', 'Hot streak bar tape', 'Gold chain', 'Lightning wheels', 'Summit jersey']);
   });
 
   it('unlocks a prize with its achievement, whatever the level', () => {

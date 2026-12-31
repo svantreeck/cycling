@@ -90,7 +90,7 @@ const say = (text: string) => (out.innerHTML = `<p>${text}</p>`);
 async function run() {
   const canvas = document.getElementById('c') as HTMLCanvasElement;
   const theme = TREES ? 'day' : 'dusk';
-  const world = new World(canvas, roadFrom('town'), { theme, camera: TREES ? 'low' : 'flow', look: lookOf(defaultCosmetics(), 14), quality: 'ultra', book: bookFor(theme, 'ultra'), shaders: shadersNow(theme, 'ultra') });
+  const world = new World(canvas, roadFrom('town'), { theme, look: lookOf(defaultCosmetics(), 14), quality: 'ultra', book: bookFor(theme, 'ultra'), shaders: shadersNow(theme, 'ultra') });
   /** rejects once there's no going on */
   let stop!: (why: Error) => void;
   const stopped = new Promise<never>((_, no) => (stop = no));
@@ -287,7 +287,7 @@ async function run() {
   const frame = async (d: number) => {
     const began = performance.now();
     if (LAND) w.renderer._animation?.nodes?.nodeFrame?.update();
-    world.frame(1 / 60, { d, v: 8, cadence: 88, powerFrac: 0.8, target: null, grades: [], guide: [] });
+    world.frame(1 / 60, { d, v: 8, cadence: 88 });
     own.push(performance.now() - began);
     let late = 0;
     const stalled = new Promise<never>((_, no) => (late = window.setTimeout(() => no(new Error('the graphics card stopped answering')), STALLED_MS)));

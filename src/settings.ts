@@ -12,9 +12,6 @@ export type GraphicsQuality = (typeof GRAPHICS)[number];
 export const HIGH_SHARE = 0.77;
 /** Sky for the 3D ride scene. */
 export type SkyTheme = 'dusk' | 'day';
-/** 3D ride camera, in the order the camera button cycles through them. */
-export const CAMERA_MODES = ['flow', 'low', 'heli'] as const;
-export type CameraMode = (typeof CAMERA_MODES)[number];
 
 export interface Settings {
   onboarded: boolean;
@@ -26,8 +23,6 @@ export interface Settings {
   /** on an iPad or iPhone, smooth the edges in the finished picture (High and Ultra); computers always smooth them, as they draw */
   smooth: boolean;
   sky: SkyTheme;
-  /** the last camera picked in the ride view */
-  camera: CameraMode;
   /** on climbs and sprints, a see-through rider sets the pace of your best time */
   ghost: boolean;
   /** show the 3D view's frame rate during a ride */
@@ -52,7 +47,6 @@ export const DEFAULT_SETTINGS: Settings = {
   graphics: 'auto',
   smooth: true,
   sky: 'dusk',
-  camera: 'flow',
   ghost: true,
   fps: false,
   hideLocked: false,
@@ -70,8 +64,11 @@ export function fromOldPicture<S extends { graphics?: unknown; picture?: unknown
   return { ...s, graphics, smooth: !picked?.startsWith('sharp') };
 }
 
-/** Saved settings with any gaps filled in. Hand-edited or imported files can hold any value: what's out of range becomes the default. */
-export function cleanSettings(saved: Partial<Settings> | undefined): Settings {
+/**
+ * Saved settings with any gaps filled in. Hand-edited or imported files can hold any value: what's out of range becomes the
+ * default. The camera someone picked while there was more than one is let go.
+ */
+export function cleanSettings({ camera: _, ...saved }: Partial<Settings> & { camera?: unknown } = {}): Settings {
   const d = DEFAULT_SETTINGS;
   const s = { ...d, ...saved };
   const feel = Number(s.climbFeel);
@@ -82,7 +79,6 @@ export function cleanSettings(saved: Partial<Settings> | undefined): Settings {
     graphics: GRAPHICS.includes(s.graphics) ? s.graphics : d.graphics,
     smooth: s.smooth !== false,
     sky: s.sky === 'day' ? 'day' : 'dusk',
-    camera: (CAMERA_MODES as readonly string[]).includes(s.camera) ? s.camera : d.camera,
     ghost: typeof s.ghost === 'boolean' ? s.ghost : d.ghost,
     fps: s.fps === true,
     hideLocked: s.hideLocked === true,

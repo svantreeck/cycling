@@ -52,6 +52,8 @@ interface Lot extends Block {
   /** the shape that all of them have, and the same for their shadows: -1 if they differ */
   level: number;
   shade: number;
+  /** so near that those of them out of view aren't drawn */
+  near: boolean;
   /** how far their shadow reaches (shadowReach): -1 until you've been near */
   reach: number;
   /** are they all behind something, by which look (hidden.ts), and from which on is it worth finding out again while they're drawn? */
@@ -353,7 +355,7 @@ export class Forest {
       const { habit, group } = sorts.get(kind)!;
       const square = squareOf(group, x, z);
       let lot = squares.get(square);
-      if (!lot) squares.set(square, (lot = { x: 0, y: 0, z: 0, hx: 0, hy: 0, hz: 0, r: 0, habit, from: 0, to: 0, least: 0, most: 0, seen: false, shades: false, level: -1, shade: -1, reach: -1, hidden: false, judged: -1, again: 0 }));
+      if (!lot) squares.set(square, (lot = { x: 0, y: 0, z: 0, hx: 0, hy: 0, hz: 0, r: 0, habit, from: 0, to: 0, least: 0, most: 0, seen: false, shades: false, level: -1, shade: -1, near: false, reach: -1, hidden: false, judged: -1, again: 0 }));
       lot.to++;
       return lot;
     });
@@ -462,11 +464,12 @@ export class Forest {
       if (seen && away < ends[1] * lot.most * sharp) {
         // some of those round you are out of view, and they have the most triangles
         for (let t = from; t < to; t++) this.dress(t, this.isInView(t) ? this.levelOf(t, ends, position, first) : -1);
-        lot.seen = true;
+        lot.seen = lot.near = true;
         lot.level = -1;
         continue;
       }
-      if (seen === lot.seen && !(seen && moved)) continue;
+      if (seen === lot.seen && !lot.near && !(seen && moved)) continue;
+      lot.near = false;
       const [least, most] = [levelAt(ends, Math.max(0, flat - r), lot.most * sharp, first), levelAt(ends, flat + r, lot.least * sharp, first)];
       const all = !seen ? -1 : least === most ? least : -1;
       if (seen && lot.seen && all >= 0 && all === lot.level) continue;

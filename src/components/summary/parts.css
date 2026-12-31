@@ -1,0 +1,31 @@
+/* The parts of a ride that's over (parts.tsx), after it and in Train's list. */
+:is(.rode-facts, .rode-times) { margin: 0; padding: 0; list-style: none; }
+
+.rode-facts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: calc(12 * var(--u)) calc(16 * var(--u)); font-size: max(12px, calc(18 * var(--u))); line-height: 1.3; }
+.rode-facts b { display: block; font-size: calc(44 * var(--u)); line-height: 1; font-weight: 800; letter-spacing: -0.04em; white-space: nowrap; }
+.rode-facts small { font-size: 0.5em; letter-spacing: -0.01em; }
+.rode-press { grid-column: -2 / -1; align-self: end; }
+.rode-press .press { width: 100%; }
+@media (orientation: portrait) and (max-width: 500px) {
+  .rode-facts { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: calc(18 * var(--u)); }
+  .rode-press { grid-column: -3 / -1; }
+}
+
+.rode-times li { position: relative; display: flex; align-items: center; gap: calc(16 * var(--u)); min-height: calc(66 * var(--u)); padding: calc(6 * var(--u)) var(--pad-r, 0) calc(6 * var(--u)) calc(var(--pad-l, 0px) + 28 * var(--u)); border-top: calc(2 * var(--u)) solid var(--rule); font-size: max(12px, calc(18 * var(--u))); line-height: 1.3; }
+.rode-times li:first-child { border-top: 0; }
+/* its color on the road */
+.rode-times li::before { content: ''; position: absolute; inset: 0 auto 0 0; width: calc(10 * var(--u)); background: var(--climb); }
+.rode-times [data-kind='sprint']::before { background: var(--sprint); }
+.rode-times [data-kind='lap']::before { background: var(--white); }
+.rode-times li > span { flex: 1; min-width: 0; }
+.rode-times b { display: flex; align-items: center; gap: calc(9 * var(--u)); font-size: max(14px, calc(23 * var(--u))); line-height: 1.2; font-weight: 800; letter-spacing: -0.02em; }
+:is(.rode-times, .rode-zones) em { padding: 0 calc(8 * var(--u)); background: var(--ink, var(--white)); color: var(--bg, var(--block)); font-size: max(12px, calc(17 * var(--u))); line-height: 1.35; font-style: normal; font-weight: 700; letter-spacing: 0; white-space: nowrap; }
+.rode-times strong { font-size: calc(40 * var(--u)); line-height: 1; font-weight: 800; letter-spacing: -0.045em; white-space: nowrap; }
+
+.rode-zones .zones { height: calc(16 * var(--u)); margin: 0 0 calc(8 * var(--u)); }
+.rode-zones table { width: 100%; border-collapse: collapse; font-size: max(13px, calc(19 * var(--u))); line-height: calc(29 * var(--u)); font-weight: 700; white-space: nowrap; }
+.rode-zones :is(th, td) { padding: 0; font-weight: 700; text-align: left; }
+.rode-zones th i { display: inline-block; width: calc(14 * var(--u)); height: calc(14 * var(--u)); margin-right: calc(10 * var(--u)); }
+.rode-zones td { width: 1%; padding-left: calc(20 * var(--u)); text-align: right; }
+
+.rode-file { margin: 0; font-size: max(13px, calc(18 * var(--u))); line-height: 1.35; }

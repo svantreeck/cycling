@@ -5,17 +5,18 @@
  * predicted between them at the current speed and eased onto each new one; nothing jumps.
  */
 import { useEffect, useRef, useState } from 'react';
-import { bikeSetupFor } from '../game/equipment';
 import { lookOf } from '../game/look';
 import { useLook } from '../store/useLook';
-import { wheelWatts } from '../game/pacer';
-import { routeOf, START_IDS, STARTS, type StartId, type Trip } from '../game/world/trip';
+import { wheelGap } from '../game/pacer';
+import type { Route } from '../game/routes';
+import { routeOf, RUN_UP_M, START_IDS, STARTS, type StartId, type Trip } from '../game/world/trip';
 import { useWorldShown } from '../components/ride/useWorldShown';
 import { WorldLoading } from '../components/ride/WorldLoading';
 import { saveCrash, startAgainWith } from '../crashes';
 import { isIOS } from '../device';
 import { type GraphicsQuality, type Settings } from '../settings';
-import { useGame } from '../store/gameStore';
+import { useGame, type GameState } from '../store/gameStore';
+import { PREDICT_MAX_S, turnNow } from '../store/rideSlice';
 import { shadersNow } from './ahead';
 import { Beat } from './beat';
 import { Astray } from './book';
@@ -23,18 +24,17 @@ import { frameLog, GpuClock } from './frameRate';
 import { Ghost } from './ghost';
 import { PacerView } from './pacerView';
 import { levelFor, levelName, Pace, picturedAs, type Detail, type Quality } from './quality';
+import { screen } from './screen';
 import { bookFor, doWithout } from './shelf';
 import { World } from './world';
-import { gradeAhead, GuideEaser, guideAhead } from './guide';
+import { NO_WAY, wayAhead, type Riding } from './way';
 
 /** where the rider was last drawn, so the finish panel shows the scene where the ride ended */
-let lastDrawn = 0;
+let lastDrawn = -RUN_UP_M;
 /** and the way they went to get there (game/world/trip.ts) */
 let lastTrip: Trip | undefined;
 /** with no ride on, the world is seen from where the next one starts */
 const FROM = Object.fromEntries(START_IDS.map((start) => [start, { start, switched: [] }])) as unknown as Record<StartId, Trip>;
-/** predict at most this far past the last sample (s), in case they stop coming */
-const PREDICT_MAX_S = 1.5;
 /** the scene is shown once everything in view is ready to be drawn, or after this long (ms) */
 const READY_MS = 15_000;
 /** Auto graphics: wait this long before judging the frames, while things settle */
@@ -79,6 +79,8 @@ const TIME_GPU_MS = 250;
 const IDLE_FRAME_MS = 30;
 /** smoothing of the speed used to lay out the workout ahead (s) */
 const LAYOUT_SPEED_SEC = 4;
+/** the rider moves to where the blocks leave room for them over about this long (s) */
+const ROOM_SEC = 0.25;
 
 /** One that breaks off mustn't take the rest of the loop with it: the next may be fine, and if none are, the world's pulse says so. */
 function draw(world: World, ...frame: Parameters<World['frame']>) {
@@ -89,6 +91,24 @@ function draw(world: World, ...frame: Parameters<World['frame']>) {
     console.error('A frame broke off', e);
   }
 }
+
+/** What the way ahead goes by. A workout is laid out from the last reading, as that's when its clock was read, not from the rider as drawn. */
+function ridingNow(s: GameState, route: Route, v: number): Riding {
+  const { ride, run, runSnap: snap } = s;
+  const { routeD, pacer, quests } = ride!;
+  return {
+    route,
+    d: routeD,
+    v,
+    turn: turnNow(s)?.turn ?? null,
+    attempt: quests.attempt?.id ?? null,
+    workout: run && snap && snap.status !== 'done' ? { steps: run.steps, stepIndex: snap.stepIndex, stepElapsedSec: snap.stepElapsedSec, ftp: run.ftp, offsetW: snap.offsetW } : null,
+    gap: pacer && s.pace.on ? wheelGap(pacer, routeD) : null,
+  };
+}
+
+/** slower than this someone is standing still: a wheel that's still turning over isn't a rest */
+const STANDS_KPH = 1;
 
 interface Props {
   /** false while another tab is showing: the scene stops drawing */
@@ -110,7 +130,6 @@ export default function RideScene({ active, onFail }: Props) {
   const smooth = useGame((s) => s.profile.settings.smooth);
   /** High is Ultra drawn smaller: from one to the other it needn't be built again */
   const build = graphics === 'high' ? 'ultra' : graphics;
-  const camera = useGame((s) => s.profile.settings.camera);
   const look = useLook();
   const failRef = useRef(onFail);
   failRef.current = onFail;
@@ -141,7 +160,6 @@ export default function RideScene({ active, onFail }: Props) {
     try {
       w = new World(canvas, routeOf({ routeId: 'world', trip: useGame.getState().ride?.trip ?? lastTrip ?? FROM[useGame.getState().tripStart] }), {
         theme: settings.sky,
-        camera: settings.camera,
         look: lookOf(cosmetics, levels.level),
         quality,
         book: bookFor(settings.sky, quality),
@@ -190,7 +208,6 @@ export default function RideScene({ active, onFail }: Props) {
     };
   }, [sky, build, again.times]);
 
-  useEffect(() => world?.setCamera(camera), [world, camera]);
   useEffect(() => {
     // it was built with less, as the graphics card was lost, and the rider picked again
     if (world && least && least.graphics !== graphics) return setAgain((a) => ({ note: '', times: a.times + 1 }));
@@ -215,9 +232,15 @@ export default function RideScene({ active, onFail }: Props) {
     const ghost = new Ghost();
     const pacer = new PacerView();
     let rideId = start?.startedAt ?? null;
-    const easer = new GuideEaser();
     // a steady speed for laying out the workout ahead: a second's wobble shouldn't move a step change 150 s away
     let layoutV = (useGame.getState().virtualKph ?? 0) / 3.6;
+    let round = false;
+    let way = NO_WAY;
+    /** what `way` was worked out from */
+    let wayOf: GameState | null = null;
+    let wayRoute: Route | null = null;
+    const lessMotion = matchMedia('(prefers-reduced-motion: reduce)');
+    const room = { ...screen.room };
     // Auto graphics: watch the frames once things have settled
     pace.reset();
     let settleFrom = 0;
@@ -246,7 +269,6 @@ export default function RideScene({ active, onFail }: Props) {
       if (riding && !idle) beat.add(now, gap);
       riding = !idle;
       paused = !!ride?.paused;
-      const ftp = s.run?.ftp ?? s.profile.ftp;
       const v = ride && !ride.paused ? (s.virtualKph ?? 0) / 3.6 : 0;
 
       if (ride) {
@@ -278,10 +300,9 @@ export default function RideScene({ active, onFail }: Props) {
         }
         lastDrawn = d;
         lastTrip = ride.trip;
-      } else if (!s.lastRide && (d !== 0 || lastTrip)) {
+      } else if (!s.lastRide && (d !== -RUN_UP_M || lastTrip)) {
         // the finish panel is closed: back to the start line for the next ride
-        d = 0;
-        lastDrawn = 0;
+        d = lastDrawn = -RUN_UP_M;
         lastTrip = undefined;
       }
       // the road ahead changes when you choose another way at a junction, and is laid out further as you go
@@ -294,29 +315,37 @@ export default function RideScene({ active, onFail }: Props) {
         if (a.road !== b.road || a.d !== b.d) canvas.classList.add('moving');
       } else if (world.ready) canvas.classList.remove('moving');
 
+      const move = first || lessMotion.matches ? 1 : 1 - Math.exp(-dt / ROOM_SEC);
+      room.numbers += (screen.room.numbers - room.numbers) * move;
+      room.between += (screen.room.between - room.between) * move;
+
       layoutV += (v - layoutV) * (1 - Math.exp(-dt / LAYOUT_SPEED_SEC));
-      const snap = s.runSnap;
-      const workout =
-        s.run && snap && snap.status !== 'done'
-          ? { steps: s.run.challenge.steps, stepIndex: snap.stepIndex, stepElapsedSec: snap.stepElapsedSec, offsetW: snap.offsetW }
-          : null;
-      // a workout is laid out from the last sample (where the step clock was read), not the drawn position, which
-      // runs ahead of it between samples; then each step change eases onto its new place
-      const raw = workout ? guideAhead({ d: ride ? ride.routeD : d, v: layoutV, ftp, workout }) : [];
-      const guide = easer.ease(raw, dt, d);
+      // it only changes with something else: a reading from the trainer, a press of a button
+      if (s !== wayOf || route !== wayRoute) {
+        [wayOf, wayRoute] = [s, route];
+        way = ride ? wayAhead(ridingNow(s, route, layoutV)) : NO_WAY;
+      }
 
       draw(world, dt, {
         d,
         v,
         // a trainer that can't tell the cadence: legs turn at an easy one while there's power
         cadence: !ride || !s.sample ? 0 : s.sample.noCadence ? (s.sample.power > 0 ? 80 : 0) : s.sample.cadence,
-        powerFrac: ride ? (s.sample?.power ?? 0) / ftp : null,
-        target: workout ? guide[0]?.frac ?? null : ride && s.freeErg.on ? s.freeErg.watts / ftp : ride?.pacer && s.pace.on ? wheelWatts(s.pace.watts, ride.pacer, s.profile, bikeSetupFor(s.profile.levels.level)) / ftp : null,
-        grades: gradeAhead(route, d),
-        guide,
+        way,
+        // not before it has begun, nor while it waits for the world
+        standing: !!ride && ride.elapsedSec > 0 && !s.held && (s.virtualKph ?? 0) < STANDS_KPH,
+        still: lessMotion.matches,
+        start: screen.start && { at: screen.start, waits: s.held || (!ride && !s.lastRide) },
+        room,
         ghost: ride ? ghost.step({ dt, route, d, v, sec, attempt: ride.quests.attempt, lap: ride.quests.lap, records: s.profile.segments, on: s.profile.settings.ghost && !s.pace.on }) : null,
         pacer: ride ? pacer.step({ dt, d, pacer: ride.pacer ?? null, routeD: ride.routeD, paused: ride.paused }) : null,
       });
+
+      if (screen.tag) {
+        const { x, y, seen } = world.pacerAt;
+        screen.tag(x, y, seen);
+      }
+      if (screen.round && round !== world.goesRound) screen.round((round = world.goesRound));
 
       const why = world.pulse.stopped(now);
       if (why) {

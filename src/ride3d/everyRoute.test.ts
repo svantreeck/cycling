@@ -4,9 +4,11 @@
  * Firefox will take the shaders.
  */
 import * as THREE from 'three/webgpu';
+import { WORKOUTS } from '../game/challenges';
 import { defaultCosmetics, lookOf } from '../game/look';
 import { routeAt, ROUTE_IDS, type Route, type RouteId } from '../game/routes';
-import { routeOf } from '../game/world/trip';
+import { listOf } from '../game/stepList';
+import { isTrip, routeOf } from '../game/world/trip';
 import { openCard } from './card';
 import type { Folk } from './folk';
 import { forks } from './forks';
@@ -19,6 +21,7 @@ import { detailFor } from './quality';
 import { PAINT_M, ROAD_HALF, ROAD_UP_M } from './roadSurface';
 import { breathe, finish } from './steps';
 import { onTee, tees } from './tee';
+import { wayAhead } from './way';
 import type { Weebles } from './weeble';
 import { World } from './world';
 import { roadsOnMap } from './worldTerrain';
@@ -34,8 +37,8 @@ const LOW_M = 0.4;
 function inTheWay(world: World) {
   const found = new Set<string>();
   // those who ride, and what's painted for them, are let off
-  const { rider, ghost, pacer, crowd, birds, sky, paint, marker } = world as unknown as Record<string, { group?: THREE.Object3D; mesh?: THREE.Object3D } & THREE.Object3D>;
-  const allowed = [rider.group, ghost.group, pacer.group, crowd.group, birds.group, sky.mesh, paint.mesh, marker];
+  const { rider, ghost, pacer, crowd, birds, sky, paint } = world as unknown as Record<string, { group?: THREE.Object3D; mesh?: THREE.Object3D; meshes?: THREE.Object3D[] }>;
+  const allowed = [rider.group, ghost.group, pacer.group, crowd.group, birds.group, sky.mesh, ...paint.meshes!];
   const standing = world.scene.children.filter((o) => !allowed.includes(o));
   overRoads(roadsOf(world), [world.scenery.kept, ...standing], [ROAD_UP_M + PAINT_M.sprint + 0.004, 2.2], ({ route, d, l }, { material }, up) => {
     if (up > LOW_M || l === MIDDLE_M) found.add(`${route.name} at ${Math.round(d / 20) * 20} m, ${up > LOW_M ? 'in the way' : `${(up * 100).toFixed(0)} cm up`}: ${(material as THREE.MeshLambertMaterial).color?.getHexString()}`);
@@ -142,7 +145,7 @@ it.each<RouteId>([...ROUTE_IDS, 'world'])('draws %s, with nothing recorded that 
   // three.js only says so when a shader goes wrong
   const said = [vi.spyOn(console, 'error'), vi.spyOn(console, 'warn')].map((s) => s.mockImplementation(() => {}));
   await pretend(async (canvas) => {
-    const world = new World(canvas, routeOf({ routeId: id }), { theme: 'dusk', camera: 'flow', look: lookOf(defaultCosmetics(), 14), quality: 'ultra' });
+    const world = new World(canvas, routeOf({ routeId: id }), { theme: 'dusk', look: lookOf(defaultCosmetics(), 14), quality: 'ultra' });
     await world.start();
     finish(world.build());
     // now, as shapes are gone from here once the graphics card has them (slim.ts)
@@ -155,7 +158,12 @@ it.each<RouteId>([...ROUTE_IDS, 'world'])('draws %s, with nothing recorded that 
       expect(mostLamps(world)).toBeLessThan(MOST_LAMPS);
     }
     world.resize(800, 500);
-    const ride = (i: number) => world.frame(0.7, { d: (i / FRAMES) * world.route.lengthM, v: 8, cadence: 88, powerFrac: 0.8, target: null, grades: [], guide: [] });
+    const steps = listOf(WORKOUTS[0].steps.map((s) => ({ ...s, durationSec: 12 })));
+    const ride = (i: number) => {
+      const d = (i / FRAMES) * world.route.lengthM;
+      const way = wayAhead({ route: world.route, d, v: 8, turn: isTrip(world.route) ? world.route.turns[0] : null, attempt: null, workout: { steps, stepIndex: 0, stepElapsedSec: 2, ftp: 200, offsetW: 0 }, gap: null });
+      world.frame(0.7, { d, v: 8, cadence: 88, way });
+    };
     for (let i = 0; i < FRAMES; i++) {
       ride(i);
       // what the graphics card hadn't seen yet is only drawn once it's ready, and all kinds are rehearsed before the first

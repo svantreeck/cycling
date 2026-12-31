@@ -1,5 +1,6 @@
 import { ChallengeRun, type Reading, type TrainerCommand } from './challengeEngine';
-import { isTest, LIBRARY, RAMP_TEST, WORKOUTS, challengeById, riddenName, mainSetStress, totalDurationSec, trainingStress, type Challenge } from './challenges';
+import { stateOf } from './stepList';
+import { isTest, LIBRARY, RAMP_TEST, WORKOUTS, challengeById, riddenName, mainSetStress, totalDurationSec, trainingStress, type Challenge, FIRST_SPIN } from './challenges';
 
 const FTP = 200;
 
@@ -148,12 +149,6 @@ describe('workouts', () => {
     expect(run.snapshot().result).toMatchObject({ passed: false, aborted: true, reason: 'Workout ended early.' });
   });
 
-  it('progress is time-based', () => {
-    const run = new ChallengeRun(wk, FTP);
-    ride(run, obedient, 25);
-    expect(run.snapshot().ruleProgress).toBeCloseTo(0.5, 1);
-  });
-
   it('catalog: unique ids, warm-up first, cool-down last, every step has a target, sensible TSS', () => {
     const ids = new Set(WORKOUTS.map((w) => w.id));
     expect(ids.size).toBe(WORKOUTS.length);
@@ -262,17 +257,17 @@ describe('rider controls', () => {
     const run = start(wk); // 1 s into w1
     run.skip(); // r1
     run.skip(); // w2
-    expect(run.snapshot().undo).toEqual({ label: 'w1' });
-    expect(run.undoJump()).toEqual([{ type: 'erg', watts: 240 }]);
+    expect(run.snapshot().undo).toEqual({ to: 'w1' });
+    expect(run.undo()).toEqual([{ type: 'erg', watts: 240 }]);
     expect(run.snapshot()).toMatchObject({ stepIndex: 1, stepElapsedSec: 1, undo: null });
-    expect(run.undoJump()).toEqual([]); // nothing left to undo
+    expect(run.undo()).toEqual([]); // nothing left to undo
   });
 
   it('undo re-opens a workout that a skip into the cool-down marked complete', () => {
     const run = start(wk);
-    run.jumpTo(4); // cd: passes over w1, r1, w2
+    run.goTo(4); // cd: passes over w1, r1, w2
     expect(run.snapshot().result?.passed).toBe(true);
-    run.undoJump();
+    run.undo();
     expect(run.snapshot()).toMatchObject({ stepIndex: 1, status: 'running', result: null });
   });
 
@@ -283,12 +278,6 @@ describe('rider controls', () => {
     expect(run.snapshot().undo).not.toBeNull();
     for (let sec = 41; sec <= 62; sec++) run.update({ t: sec * 1000, power: 100, cadence: 90 });
     expect(run.snapshot().undo).toBeNull();
-  });
-
-  it('jumpTo goes back to the start of an earlier step', () => {
-    const run = start(wk);
-    expect(run.jumpTo(0)).toEqual([{ type: 'erg', watts: 100 }]);
-    expect(run.snapshot()).toMatchObject({ stepIndex: 0, stepElapsedSec: 0, undo: { label: 'w1' } });
   });
 
   it('pause releases the trainer and stops the clock until resumed', () => {
@@ -308,10 +297,143 @@ describe('rider controls', () => {
     expect(run.adjustable).toBe(false);
     expect(run.nudgeWatts(5)).toEqual([]);
     expect(run.skip()).toEqual([]);
-    expect(run.jumpTo(3)).toEqual([]);
-    expect(run.undoJump()).toEqual([]);
+    expect(run.changeAt(3)).toBeNull();
+    expect(run.goTo(3)).toEqual([]);
+    expect(run.undo()).toEqual([]);
     expect(run.setPaused(true)).toEqual([]);
     expect(run.snapshot()).toMatchObject({ stepIndex: 0, targetWatts });
+  });
+});
+
+describe('going to another step', () => {
+  /** two intervals with an easy step between them, a minute each */
+  const plan: Challenge = { ...simple, steps: simple.steps.map((s) => ({ ...s, durationSec: 60 })) };
+  /** a run at `sec`, ridden as asked */
+  const at = (sec: number) => {
+    const run = new ChallengeRun(plan, FTP);
+    ride(run, obedient, sec);
+    return run;
+  };
+  let t = 0;
+  /** and `sec` more, as asked */
+  const on = (run: ChallengeRun, sec: number) => {
+    // the clock starts anew, so that the time in between doesn't count
+    run.resume();
+    for (let i = 0; i <= sec && !run.done; i++) run.update({ t: (t += 1000), power: run.snapshot().targetWatts ?? 0, cadence: 90 });
+  };
+  /** the list as the bars show it: the step you're in, then done, skipped (hollow) and still to do */
+  const list = (run: ChallengeRun) => run.steps.map((s, i) => `${s.label}${{ now: '*', done: '+', skipped: '-', todo: '' }[stateOf(run.steps, run.snapshot().stepIndex, i)]}`).join(' ');
+  const place = (run: ChallengeRun) => [run.snapshot().step.label, run.snapshot().stepElapsedSec];
+
+  it('ahead: what is passed over is hollow, but not one that was all but done', () => {
+    const run = at(80); // 20 s into w1
+    expect(run.changeAt(4)).toBe('skip');
+    run.goTo(4);
+    expect(list(run)).toBe('wu+ w1- r1- w2- cd*');
+    const late = at(116); // 4 s to go
+    late.goTo(3);
+    expect(list(late)).toBe('wu+ w1+ r1- w2* cd');
+    expect(late.snapshot().stepElapsedSec).toBe(0);
+  });
+
+  it('starts one over', () => {
+    const run = at(80);
+    expect(run.changeAt(1)).toBe('over');
+    expect(run.goTo(1)).toEqual([{ type: 'erg', watts: 240 }]);
+    expect(place(run)).toEqual(['w1', 0]);
+    expect(list(run)).toBe('wu+ w1* r1 w2 cd');
+  });
+
+  it('back to one that was skipped, and on from there', () => {
+    const run = at(80);
+    run.goTo(3);
+    on(run, 70); // w2, then into the cool-down
+    expect(list(run)).toBe('wu+ w1- r1- w2+ cd*');
+    expect(run.snapshot()).toMatchObject({ status: 'cooldown', result: { passed: true } });
+    expect(run.changeAt(1)).toBe('back');
+    run.goTo(1);
+    // w2 as well: it comes after the ones that were left out
+    expect(list(run)).toBe('wu+ w1* r1 w2 cd');
+    expect(run.snapshot()).toMatchObject({ status: 'running', result: null, stepElapsedSec: 0 });
+  });
+
+  it('once more, and then the easy step from its beginning', () => {
+    const run = at(130); // 10 s into r1
+    expect(run.changeAt(1)).toBe('again');
+    expect(run.goTo(1)).toEqual([{ type: 'erg', watts: 240 }]);
+    expect(list(run)).toBe('wu+ w1+ w1* r1 w2 cd');
+    expect(place(run)).toEqual(['w1', 0]);
+    on(run, 60);
+    expect(place(run)).toEqual(['r1', 0]);
+    expect(list(run)).toBe('wu+ w1+ w1+ r1* w2 cd');
+  });
+
+  it('once more out of the middle of a hard one: an easy step comes along, then that one goes on where it was', () => {
+    const run = at(200); // 20 s into w2
+    run.goTo(1);
+    expect(list(run)).toBe('wu+ w1+ r1+ w1* r1 w2 cd');
+    on(run, 60);
+    expect(place(run)).toEqual(['r1', 0]);
+    on(run, 60);
+    expect(place(run)).toEqual(['w2', 20]);
+    on(run, 40);
+    expect(run.snapshot()).toMatchObject({ status: 'cooldown', result: { passed: true } });
+    // the last seconds of one aren't worth coming back for
+    const late = at(236);
+    late.goTo(1);
+    expect(list(late)).toBe('wu+ w1+ r1+ w2+ w1* cd');
+    on(late, 60);
+    expect(late.snapshot().step.label).toBe('cd');
+  });
+
+  it('a workout that is complete stays so with one more, also when that one is cut short', () => {
+    const run = at(250); // into the cool-down
+    run.goTo(3);
+    expect(list(run)).toBe('wu+ w1+ r1+ w2+ w2* cd');
+    expect(run.snapshot()).toMatchObject({ result: { passed: true } });
+    on(run, 5);
+    run.abort();
+    expect(run.snapshot().result).toMatchObject({ passed: true, aborted: false });
+  });
+
+  it('going back leaves out what was put in after it', () => {
+    const run = at(80);
+    run.goTo(3); // over w1 and r1
+    on(run, 70);
+    run.goTo(3); // w2 once more, out of the cool-down
+    expect(list(run)).toBe('wu+ w1- r1- w2+ w2* cd');
+    run.goTo(1);
+    expect(list(run)).toBe('wu+ w1* r1 w2 cd');
+  });
+
+  it('can end in the cool-down, and only there', () => {
+    const run = at(130);
+    expect([run.lastPick, run.changeAt(5)]).toEqual([4, null]);
+    on(run, 120); // into the cool-down
+    expect([run.lastPick, run.changeAt(5)]).toEqual([5, 'finish']);
+    expect(run.goTo(5)).toEqual([{ type: 'free' }]);
+    expect(run.done).toBe(true);
+    expect(run.snapshot().result).toMatchObject({ passed: true });
+  });
+
+  it('can always be undone: the list, the place and the time are as they were', () => {
+    for (const to of [1, 2, 3, 4]) {
+      const run = at(200);
+      const [was, before] = [run.steps, run.snapshot()];
+      run.goTo(to);
+      expect(run.snapshot().undo).toEqual({ to: 'w2' });
+      on(run, 5);
+      run.undo();
+      expect(run.steps, `after going to ${to}`).toBe(was);
+      expect(run.snapshot()).toMatchObject({ stepIndex: before.stepIndex, stepElapsedSec: before.stepElapsedSec, status: 'running', result: null, undo: null });
+    }
+  });
+
+  it('is the way on for someone who has paused', () => {
+    const run = at(80);
+    run.setPaused(true);
+    expect(run.goTo(3)).toEqual([{ type: 'erg', watts: 240 }]);
+    expect(run.snapshot()).toMatchObject({ manualPause: false, paused: false, targetWatts: 240 });
   });
 });
 
@@ -350,4 +472,9 @@ describe("a trainer that doesn't measure cadence", () => {
     ride(run, (sec, r) => (sec < 600 ? blind(sec, r) : { power: 20, cadence: 0, noCadence: true }), 620);
     expect(run.snapshot()).toMatchObject({ status: 'cooldown', result: { passed: true } });
   });
+});
+
+it('the tips are short enough to be read while riding', () => {
+  for (const { tip } of [...FIRST_SPIN.steps, ...RAMP_TEST.steps]) if (tip) expect(tip.length, tip).toBeLessThanOrEqual(100);
+  expect(FIRST_SPIN.steps.every((s) => s.tip)).toBe(true);
 });

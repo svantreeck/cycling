@@ -199,8 +199,8 @@ export function advanceQuests(route: Route, quests: QuestState, records: Segment
   // on an open route a lap is one it has only if it's all ridden, from a start line round to the same one
   const lapFrom = (d: number) => (route.open ? route.laps?.find((l) => l.startM === d) : null) ?? route.lap;
   const lapTo = (d: number) => (route.open ? route.laps?.find((l) => l.endM === d && l.startM === q.lap?.startD) : route.lap);
-  // a ride starts on the line, so its first meter starts the first lap
-  if (prevD === 0 && nextD > 0 && !q.lap && (!route.open || route.lines?.[0] === 0)) q = { ...q, lap: begin(lapFrom(0), 0) };
+  // a ride starts on the line, or just before it: its first meter past that starts the first lap
+  if (prevD <= 0 && nextD > 0 && !q.lap && (!route.open || route.lines?.[0] === 0)) q = { ...q, lap: begin(lapFrom(0), 0) };
   (route.open ? route.laps ?? [] : [route.lap]).forEach((l) => splits(l, 'lap'));
   for (const d of route.open ? (route.lines ?? []).flatMap(passing) : passing(0)) {
     if (d <= 0) continue;

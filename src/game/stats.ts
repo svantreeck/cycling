@@ -1,4 +1,5 @@
 import type { FitnessSystem } from './challenges';
+import { ZONES } from './zones';
 
 /**
  * RPG-style fitness stats. Every ride adds points to the systems it trained, based on time in each power zone:
@@ -8,12 +9,13 @@ import type { FitnessSystem } from './challenges';
 
 export const SYSTEMS: FitnessSystem[] = ['endurance', 'tempo', 'threshold', 'vo2max', 'anaerobic'];
 
-export const SYSTEM_INFO: Record<FitnessSystem, { name: string; icon: string; color: string; blurb: string }> = {
-  endurance: { name: 'Endurance', icon: '🫁', color: '#3498db', blurb: 'Aerobic base from Zone 2 riding.' },
-  tempo: { name: 'Tempo', icon: '🛤️', color: '#2ecc71', blurb: 'Stamina for steady, moderately hard efforts.' },
-  threshold: { name: 'Threshold', icon: '⛰️', color: '#f1c40f', blurb: 'The power you can hold for about an hour.' },
-  vo2max: { name: 'VO₂max', icon: '❤️‍🔥', color: '#e67e22', blurb: 'Your aerobic ceiling, for 3–8 minute efforts.' },
-  anaerobic: { name: 'Anaerobic', icon: '⚡', color: '#e74c3c', blurb: 'Punch and sprint power.' },
+/** each has the color of the zone that trains it most */
+export const SYSTEM_INFO: Record<FitnessSystem, { name: string; color: string; blurb: string }> = {
+  endurance: { name: 'Endurance', color: ZONES[1].color, blurb: 'Aerobic base from Zone 2 riding.' },
+  tempo: { name: 'Tempo', color: ZONES[2].color, blurb: 'Stamina for steady, moderately hard efforts.' },
+  threshold: { name: 'Threshold', color: ZONES[3].color, blurb: 'The power you can hold for about an hour.' },
+  vo2max: { name: 'VO₂max', color: ZONES[4].color, blurb: 'Your aerobic ceiling, for 3–8 minute efforts.' },
+  anaerobic: { name: 'Anaerobic', color: ZONES[5].color, blurb: 'Punch and sprint power.' },
 };
 
 export type Stats = Record<FitnessSystem, number>;
@@ -38,12 +40,14 @@ export function statGains(zoneSec: number[]): Stats {
   return out;
 }
 
+/** How much of a ride trained a system (s). */
+export const secOf = (zoneSec: number[], s: FitnessSystem): number => zoneSec.reduce((sum, sec, i) => (ZONE_SYSTEM[i] === s ? sum + sec : sum), 0);
+
 export const addStats = (a: Stats, b: Stats): Stats => {
   const out = emptyStats();
   for (const s of SYSTEMS) out[s] = Math.round(((a[s] ?? 0) + (b[s] ?? 0)) * 10) / 10;
   return out;
 };
-
 
 /** Points to go from level L to L+1. Level 10 takes roughly six months of steady training. */
 export const pointsToNext = (level: number) => 50 * level;

@@ -1,5 +1,3 @@
-import { levelProgress, MAX_LEVEL, type LevelState } from './xp';
-
 export interface AvatarTier {
   minLevel: number;
   title: string;
@@ -26,12 +24,6 @@ export function tierFor(level: number): AvatarTier {
   let t = AVATAR_TIERS[0];
   for (const tier of AVATAR_TIERS) if (level >= tier.minLevel) t = tier;
   return t;
-}
-
-/** The rider's title, with a crown at the top level and the stars earned past it: "👑 Immortal ★3". */
-export function titleFor(levels: LevelState): string {
-  const { stars } = levelProgress(levels);
-  return (levels.level >= MAX_LEVEL ? '👑 ' : '') + tierFor(levels.level).title + (stars ? ` ★${stars > 1 ? stars : ''}` : '');
 }
 
 /** Tiers newly reached when going from `from` to `to`. */

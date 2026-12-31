@@ -9,6 +9,8 @@ export interface AvatarProps {
   idleSpin?: boolean;
   /** can be turned around by dragging (only in 3D) */
   turnable?: boolean;
+  /** how far they're turned from the usual view at first (radians, only in 3D) */
+  turned?: number;
   /** in the workshop (only in 3D) */
   inRoom?: boolean;
   /** how fresh the rider is, from their training form; changes posture and face */

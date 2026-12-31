@@ -1,6 +1,7 @@
 import { challengeById } from './challenges';
 import {
   blockInfo,
+  blockWeeks,
   dayIndex,
   forecastDays,
   hardPerWeek,
@@ -20,7 +21,7 @@ import {
 } from './coach';
 import { getRoute, segmentsOf } from './routes';
 import { worldId } from './world/roads';
-import { leadingFreeRide } from './todayBonus';
+import { ridesFree } from './todayBonus';
 
 const WED = new Date(2026, 10, 18, 12).getTime(); // Wednesday
 const SAT = new Date(2026, 10, 21, 12).getTime(); // Saturday
@@ -321,6 +322,19 @@ describe('training blocks', () => {
     expect(weekProgress([], plan, MON).target).toBe(Math.round((base * 0.65) / 10) * 10);
   });
 
+  it('shows how each week of a block went, against what it asked for', () => {
+    // three weeks into the block that starts 21 days before MON: the recovery week begins
+    const rides = [ride(MON, 20, { tss: 200 }), ride(MON, 18, { tss: 130 }), ride(MON, 10, { tss: 120 }), ride(MON, 0, { tss: 40 })];
+    const weeks = blockWeeks(rides, plan, MON);
+    expect(weeks.map((w) => w.is)).toEqual(['past', 'past', 'past', 'now']);
+    expect(weeks.map((w) => w.tss)).toEqual([330, 120, 0, 40]);
+    expect(weeks.map((w) => w.kept)).toEqual([true, false, false, false]);
+    expect(weeks.map((w) => w.recovery)).toEqual([false, false, false, true]);
+    expect(weeks[3].target).toBe(weekProgress(rides, plan, MON).target);
+    // a week later a new block has begun, and none of it is ridden yet
+    expect(blockWeeks(rides, plan, MON + 7 * DAY).map((w) => [w.is, w.tss])).toEqual([['now', 0], ['ahead', 0], ['ahead', 0], ['ahead', 0]]);
+  });
+
   it('suggests the FTP retest in the retest window until promoted', () => {
     const rides = [ride(MON + 4 * DAY, 2, { id: 'wk-z2-60' })];
     const s = suggestToday(profile(rides), MON + 4 * DAY);
@@ -490,7 +504,12 @@ describe('riding free', () => {
 
   it('gives way to a workout the rider picks instead', () => {
     const s = suggestToday(tested(easyWeek(WED)), WED);
-    expect(leadingFreeRide(s, null)).toBe(s.free);
-    expect(leadingFreeRide(s, { suggestionId: s.workout.id, workoutId: 'wk-z2-45' })).toBeUndefined();
+    expect(ridesFree(s, null)).toBe(true);
+    expect(ridesFree(s, { suggestionId: s.workout.id, workoutId: 'wk-z2-45' })).toBe(false);
+    // and back, or for the day's own workout after all
+    expect(ridesFree(s, { suggestionId: s.workout.id, workoutId: 'wk-z2-45', free: true })).toBe(true);
+    expect(ridesFree(s, { suggestionId: s.workout.id, workoutId: s.workout.id, free: false })).toBe(false);
+    // a pick for a day that's over says nothing about this one
+    expect(ridesFree(s, { suggestionId: 'wk-tempo-45', workoutId: 'wk-tempo-45', free: false })).toBe(true);
   });
 });
