@@ -48,6 +48,7 @@
 .shell:not([data-page]) .level .gauge { flex: 1; }
 /* in the garage it has the devices' place */
 .shell[data-page='garage'] .level { height: var(--under-bar); padding: var(--top) var(--right) 0 calc(26 * var(--u)); font-weight: 800; }
+.shell[data-page='garage'] .level::after { content: none; }
 .shell[data-page='garage'] .level-to { overflow: hidden; font-weight: 700; text-overflow: ellipsis; }
 /* with the way back to a ride beside it there's less room: how far it is gives way first */
 .shell[data-page='garage'] .gauge { flex: 0 1000 calc(150 * var(--u)); min-width: calc(40 * var(--u)); }
@@ -77,12 +78,12 @@
 .broken h2 { margin: 0; font-size: calc(48 * var(--u)); line-height: 1.05; font-weight: 800; letter-spacing: -0.04em; }
 .broken p { max-width: 34em; margin: 0; }
 
-@media (orientation: portrait), (max-height: 500px) {
+@media (orientation: portrait), (max-height: 589px) {
   .level .gauge { width: calc(96 * var(--u)); }
   .level-to { display: none; }
 }
 /* a phone held sideways has the garage's parts in a sheet at the right, and this on top of it, as wide */
-@media (orientation: landscape) and (max-height: 500px) {
+@media (orientation: landscape) and (max-height: 589px) {
   :root { --sheet: calc(640 * var(--u) + var(--right)); }
   .shell[data-page='garage'][data-over] .level { width: var(--sheet); }
   .shell[data-page='garage'][data-over] .gauge { flex: 1; }
@@ -90,23 +91,29 @@
 }
 /* upright there's room for the pages, and that's it */
 @media (orientation: portrait) {
+  .pages:has(.back) { flex: 1; }
+  .pages > button { padding-inline: calc(22 * var(--u)); }
+  /* your level is under the bar, and isn't to be kept to what the pages leave of that */
+  .shell-side { position: absolute; right: 0; top: 0; }
   .devices > button { display: none; }
   .devices > .devices-short { display: flex; }
 }
 /* on a phone the bar goes all the way across */
 @media (orientation: portrait) and (max-width: 500px) {
   .pages { flex: 1; }
-  /* no hair of the page between the two */
-  .shell-side { align-items: stretch; margin-left: -1px; }
-  .devices { justify-content: flex-end; }
-  .level { align-self: flex-end; }
+  /* the way back to a ride is there, and the ride says it if it loses one */
+  .shell:has(.back) .devices { visibility: hidden; }
   .pages > button { padding-inline: calc(20 * var(--u)); }
   .back > .back-to { display: none; }
   .back > .back-to + span { display: inline; }
   .notices[data-riding] { left: 0; top: var(--under-bar); width: 100%; }
-  .shell[data-page='garage'] .level { align-self: auto; justify-content: flex-end; padding-left: calc(6 * var(--u)); }
+  .shell[data-page='garage'] .level { padding-left: calc(6 * var(--u)); }
   .shell[data-page='garage'] :is(.gauge, .level-stars), .shell[data-page='garage']:has(.back) .level { display: none; }
 }
 @media (orientation: portrait) and (max-width: 389px) {
   .shell[data-page='garage'] .level { display: none; }
+}
+/* as narrow as an iPad puts an app beside another */
+@media (orientation: portrait) and (max-width: 359px) {
+  .pages > button { padding-inline: 8px; font-size: 15px; }
 }

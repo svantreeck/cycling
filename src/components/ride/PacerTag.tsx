@@ -10,8 +10,8 @@ const LEGS_MS = 3000;
 /** the gap is opening when the pacer goes this much faster than you (m/s) */
 const SLIPS_MPS = 0.03;
 
-/** the tag stays this far below the top of the screen and off its right side, clear of what's there, and this far off the corner (points) */
-const CLEAR = { top: 184, right: 120, corner: 8 };
+/** the tag stays this far off the corner, the pacer's watts and the column (points) */
+const CLEAR = 8;
 /** over a head, its lower end is this far off it (points) */
 const OVER = 8;
 /** the tag is so wide (points, as in ride.css) */
@@ -52,19 +52,32 @@ export function PacerTag() {
     const over = el?.offsetParent as HTMLElement | null;
     const corner = over?.querySelector<HTMLElement>('.corner');
     if (!there || !el || !over || !corner) return;
-    let size = { w: 0, h: 0, tagW: 0, tagH: 0, u: 1, cornerW: 0, cornerH: 0 };
+    let size = { w: 0, h: 0, tagW: 0, tagH: 0, u: 1, cornerW: 0, cornerH: 0, from: 0, to: 0 };
     const measure = () => {
       const u = el.offsetWidth / WIDE;
-      size = { w: over.clientWidth, h: over.clientHeight, tagW: el.offsetWidth, tagH: el.offsetHeight, u, cornerW: corner.offsetWidth + CLEAR.corner * u, cornerH: corner.offsetHeight + CLEAR.corner * u };
+      const watts = over.querySelector<HTMLElement>('.pacer-watts');
+      const column = over.querySelector<HTMLElement>('.dial');
+      const gap = CLEAR * u;
+      size = {
+        w: over.clientWidth,
+        h: over.clientHeight,
+        tagW: el.offsetWidth,
+        tagH: el.offsetHeight,
+        u,
+        cornerW: corner.offsetWidth + gap,
+        cornerH: corner.offsetHeight + gap,
+        from: watts ? watts.offsetTop + watts.offsetHeight + gap : 0,
+        to: (column?.offsetLeft ?? over.clientWidth) - gap,
+      };
     };
     const ro = new ResizeObserver(measure);
     for (const e of [over, el, corner]) ro.observe(e);
     measure();
     let seenWas: boolean | null = null;
     const place = (x: number, y: number, seen: boolean) => {
-      const { w, h, tagW, tagH, u, cornerW, cornerH } = size;
-      const top = Math.max(CLEAR.top * u, y * h - OVER * u - tagH);
-      const left = Math.max(top < cornerH ? cornerW : 0, Math.min(w - CLEAR.right * u - tagW, x * w - tagW / 2));
+      const { w, h, tagW, tagH, u, cornerW, cornerH, from, to } = size;
+      const top = Math.max(from, y * h - OVER * u - tagH);
+      const left = Math.max(top < cornerH ? cornerW : 0, Math.min(to - tagW, x * w - tagW / 2));
       el.style.transform = `translate(${left.toFixed(1)}px, ${top.toFixed(1)}px)`;
       // moved aside, it still has its stem over the head
       const off = Math.min(tagW / 2, Math.max(-tagW / 2, x * w - left - tagW / 2));

@@ -19,10 +19,13 @@ export function StepClock() {
   const what = watts != null ? `hold ${watts} W` : kind === 'effort' ? `all out${aim ? `, over ${aim} W` : ''}` : 'as you like';
   const inside = (
     <>
-      <b data-kind={kind}>{left}</b>
+      {/* from an hour on */}
+      <b data-kind={kind} data-long={left.length > 5 || undefined}>
+        {left}
+      </b>
       <span>
         {adjustable && <Icon name="pause" />}
-        {what}
+        <Fit>{what}</Fit>
       </span>
     </>
   );

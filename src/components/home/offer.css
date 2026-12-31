@@ -27,6 +27,10 @@
 .go:focus-visible { outline-color: var(--ink); outline-offset: calc(-12 * var(--u)); box-shadow: none; }
 /* on a phone the name has a line of its own */
 @media (orientation: portrait) and (max-width: 500px) {
+  .go:focus-visible { outline-offset: calc(-7 * var(--u)); }
+  /* two lines of small print fit too */
+  .go b { line-height: calc(80 * var(--u)); }
+  .go small { line-height: 1.18; }
   .offer-head { flex-wrap: wrap; }
   .offer-head h1 { flex: 1 0 100%; font-size: calc(54 * var(--u)); line-height: calc(58 * var(--u)); }
   .offer-why { -webkit-line-clamp: 5; margin-top: calc(8 * var(--u)); }

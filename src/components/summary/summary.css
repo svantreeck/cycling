@@ -71,8 +71,15 @@
   .summary :is(.came, .sum-coach, .sum-right)::after { display: none; }
   .summary .sum-right .rode-zones { order: 4; padding-left: var(--left); }
   .summary .sum-go { position: sticky; bottom: 0; order: 7; }
-  .summary .sum-go .go { height: calc(132 * var(--u) + var(--bottom)); padding-bottom: var(--bottom); }
+  .summary .sum-go .go { height: calc(148 * var(--u) + var(--bottom)); padding-bottom: var(--bottom); }
 }
 @media (orientation: portrait) and (max-width: 500px) {
   .summary .came { display: block; }
+}
+
+/* ---- on a phone held sideways the two sheets are narrower than their letters get small */
+@media (orientation: landscape) and (max-height: 589px) {
+  .summary .sum-coach .press { padding-inline: calc(12 * var(--u)); font-stretch: 88%; }
+  .summary .rode-zones table { font-stretch: 88%; }
+  .summary .rode-zones td { padding-left: calc(12 * var(--u)); }
 }

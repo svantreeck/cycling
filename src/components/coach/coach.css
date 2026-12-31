@@ -7,4 +7,4 @@
 /* room for the longest answer to the answer */
 .feel > p:last-child { min-height: 2.75em; }
 
-.raise-ftp { display: flex; gap: calc(8 * var(--u)); margin-top: calc(12 * var(--u)); }
+.raise-ftp { display: flex; flex-wrap: wrap; gap: calc(8 * var(--u)); margin-top: calc(12 * var(--u)); }

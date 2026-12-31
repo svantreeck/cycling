@@ -57,7 +57,7 @@
 
 /* ---- upright: what it is on top, the rider under it, and everything else in bands, with the button always in reach */
 @media (orientation: portrait) {
-  .big-news.big-news { --low: calc(132 * var(--u) + var(--bottom)); --aside: 0px; --k: 0.68; --below: 0px; display: flex; flex-direction: column; overflow-y: auto; }
+  .big-news.big-news { --low: calc(148 * var(--u) + var(--bottom)); --aside: 0px; --k: 0.68; --below: 0px; display: flex; flex-direction: column; overflow-y: auto; }
   .big-news > * { flex: none; }
   .big-news .news-what { order: 1; align-self: stretch; max-height: none; }
   .big-news .news-what > section { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: end; gap: calc(34 * var(--u)); padding: calc(16 * var(--u)) var(--right) calc(18 * var(--u)) var(--left); }
@@ -86,8 +86,8 @@
 }
 
 /* ---- a phone held sideways */
-@media (orientation: landscape) and (max-height: 500px) {
-  .big-news.big-news { --low: calc(120 * var(--u) + var(--bottom)); --side: calc(372 * var(--u) + var(--right)); --k: 0.72; --aside: calc(-10 * var(--u)); grid-template-columns: calc(320 * var(--u) + var(--left)) minmax(0, 1fr) var(--side); }
+@media (orientation: landscape) and (max-height: 589px) {
+  .big-news.big-news { --low: calc(max(120 * var(--u), 80px) + var(--bottom)); --side: calc(372 * var(--u) + var(--right)); --k: 0.72; --aside: calc(-10 * var(--u)); grid-template-columns: calc(320 * var(--u) + var(--left)) minmax(0, 1fr) var(--side); }
   .big-news .news-what > section { padding-bottom: calc(16 * var(--u)); }
   .big-news .news-nr { margin-bottom: calc(10 * var(--u)); font-size: calc(130 * var(--u)); line-height: calc(106 * var(--u)); }
   .big-news .news-what h1 { font-size: calc(46 * var(--u)); line-height: calc(50 * var(--u)); }

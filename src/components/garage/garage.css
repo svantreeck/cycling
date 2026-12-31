@@ -65,11 +65,11 @@
 .garage-page .lv-rider::before { content: ''; position: absolute; inset: calc(-50 * var(--u)); background: radial-gradient(closest-side, #3a3f4b, transparent); }
 /* on the dark the edge of their glow would show too */
 .garage-page .lv-rider .rider[data-glow] .avatar { --mask: linear-gradient(90deg, transparent, #000 14% 86%, transparent), linear-gradient(transparent, #000 9%); -webkit-mask: var(--mask); -webkit-mask-composite: source-in; mask: var(--mask); mask-composite: intersect; }
-.garage-page .lv-about { position: absolute; left: calc(var(--left) + 18 * var(--u)); top: calc(var(--under-bar) + var(--tabs) + 28 * var(--u)); width: calc(380 * var(--u)); font-size: max(14px, calc(21 * var(--u))); line-height: 1.333; text-wrap: pretty; }
+.garage-page .lv-about { position: absolute; left: calc(var(--left) + 18 * var(--u)); top: calc(var(--under-bar) + var(--tabs) + 20 * var(--u)); width: calc(380 * var(--u)); font-size: max(14px, calc(21 * var(--u))); line-height: 1.3; text-wrap: pretty; }
 .garage-page .lv-about > * { display: block; margin: 0; }
 .garage-page .lv-when { font-size: calc(26 * var(--u)); line-height: calc(32 * var(--u)); font-weight: 800; }
-.garage-page .lv-nr { margin: calc(4 * var(--u)) 0 calc(20 * var(--u)); font-size: calc(170 * var(--u)); line-height: calc(140 * var(--u)); font-weight: 800; letter-spacing: -0.053em; }
-.garage-page .lv-about h1 { margin-bottom: calc(12 * var(--u)); font-size: calc(60 * var(--u)); line-height: 1; font-weight: 800; letter-spacing: -0.04em; }
+.garage-page .lv-nr { margin: calc(4 * var(--u)) 0 calc(10 * var(--u)); font-size: calc(170 * var(--u)); line-height: calc(140 * var(--u)); font-weight: 800; letter-spacing: -0.053em; }
+.garage-page .lv-about h1 { margin-bottom: calc(8 * var(--u)); font-size: calc(60 * var(--u)); line-height: 1; font-weight: 800; letter-spacing: -0.04em; }
 .garage-page .lv-about h1[data-long] { font-size: calc(42 * var(--u)); }
 .garage-page .lv-about h1[data-long='very'] { font-size: calc(36 * var(--u)); }
 .garage-page .lv-speed { position: absolute; left: 0; bottom: var(--way-h); display: grid; grid-template-columns: auto auto; align-content: center; column-gap: calc(16 * var(--u)); height: calc(72 * var(--u)); margin: 0; padding: 0 calc(26 * var(--u)) 0 calc(var(--left) + 18 * var(--u)); font-size: max(13px, calc(19 * var(--u))); line-height: 1.21; font-weight: 700; white-space: nowrap; }
@@ -95,7 +95,7 @@
 
 /* ---- achievements */
 .garage-page .earn-about { position: absolute; right: var(--right); top: var(--under-bar); display: flex; align-items: center; height: var(--tabs); margin: 0; font-size: max(13px, calc(19 * var(--u))); }
-.garage-page .earns { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: calc(232 * var(--u)); gap: calc(4 * var(--u)); margin: calc(16 * var(--u)) 0 0; padding: 0 0 var(--bottom); list-style: none; }
+.garage-page .earns { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: minmax(calc(232 * var(--u)), auto); gap: calc(4 * var(--u)); margin: calc(16 * var(--u)) 0 0; padding: 0 0 var(--bottom); list-style: none; }
 .garage-page .earns > li { position: relative; display: flex; flex-direction: column; padding: calc(18 * var(--u)) calc(26 * var(--u)) calc(14 * var(--u)); font-size: max(13px, calc(18 * var(--u))); line-height: 1.278; }
 .garage-page .earns > li:nth-child(3n + 1) { padding-left: var(--left); }
 .garage-page .earns h2 { margin: 0; font-size: calc(27 * var(--u)); line-height: calc(33 * var(--u)); font-weight: 800; letter-spacing: -0.03em; }
@@ -110,7 +110,7 @@
 .garage-page .earns .earn-prize { font-weight: 700; }
 
 /* ---- held upright, or a phone held sideways: what's to be picked wraps, and scrolls up and down */
-@media (orientation: portrait), (max-height: 500px) {
+@media (orientation: portrait), (max-height: 589px) {
   /* a strip along the bottom of the workshop: elsewhere it would be before the rider's face */
   .garage-page .trying { inset: auto 0 0; display: flex; align-items: center; gap: calc(16 * var(--u)); width: auto; padding: calc(6 * var(--u)) var(--right) calc(8 * var(--u) + var(--under, 0px)) var(--left); }
   .garage-page .trying > div { flex: 1; min-width: 0; }
@@ -168,12 +168,12 @@
   .garage-page .lv-rider:has([data-wings]) { --words: 480; }
   .garage-page .lv-about > :last-child { width: calc(330 * var(--u)); }
   .garage-page .lv-way header { flex-wrap: wrap; gap: 0 calc(20 * var(--u)); }
-  .garage-page .earns { grid-template-columns: minmax(0, 1fr); grid-auto-rows: calc(200 * var(--u)); }
+  .garage-page .earns { grid-template-columns: minmax(0, 1fr); grid-auto-rows: minmax(calc(200 * var(--u)), auto); }
   .garage-page .earns > li:nth-child(n) { padding-left: var(--left); }
 }
 
 /* a phone held sideways: the workshop at the left, and beside it all there is to pick */
-@media (orientation: landscape) and (max-height: 500px) {
+@media (orientation: landscape) and (max-height: 589px) {
   .garage-page > .page-tabs > button { padding: 0 calc(18 * var(--u)); }
   .garage-page > .page-tabs > button:first-child { padding-left: var(--left); }
   .garage-page[data-tab='looks'] { --tray-h: 0px; --k: 0.8; --below: 0px; --aside: calc(env(safe-area-inset-left) / 2); --under: var(--bottom); }
@@ -199,12 +199,19 @@
   .garage-page .lv-stops button { height: calc(132 * var(--u)); padding-top: calc(12 * var(--u)); }
   .garage-page .lv-stops b { margin-bottom: calc(8 * var(--u)); }
   .garage-page .lv-rider { left: calc(50% + 40 * var(--u)); top: var(--under-bar); height: calc(100dvh - var(--under-bar) - var(--way-h)); }
-  .garage-page .lv-about { top: calc(var(--under-bar) + var(--tabs) + 14 * var(--u)); left: var(--left); width: calc(450 * var(--u)); }
-  .garage-page .lv-nr { margin-bottom: calc(14 * var(--u)); font-size: calc(120 * var(--u)); line-height: calc(96 * var(--u)); }
-  .garage-page .lv-about h1 { margin-bottom: calc(8 * var(--u)); font-size: calc(48 * var(--u)); }
+  .garage-page .lv-about { top: calc(var(--under-bar) + var(--tabs) + 14 * var(--u)); left: var(--left); width: calc(500 * var(--u)); }
+  .garage-page .lv-nr { margin-bottom: calc(8 * var(--u)); font-size: calc(102 * var(--u)); line-height: calc(84 * var(--u)); }
+  .garage-page .lv-about h1 { margin-bottom: calc(6 * var(--u)); font-size: calc(44 * var(--u)); }
   .garage-page .lv-about h1[data-long] { font-size: calc(36 * var(--u)); }
   .garage-page .lv-column { top: calc(var(--under-bar) + 14 * var(--u)); }
+  .garage-page .lv-column .column { max-height: calc(100dvh - var(--under-bar) - 86 * var(--u) - var(--way-h)); }
   .garage-page .lv-speed { left: auto; right: 0; padding: 0 var(--right) 0 calc(26 * var(--u)); }
 
-  .garage-page .earns { grid-auto-rows: calc(206 * var(--u)); }
+  .garage-page .earns { grid-auto-rows: minmax(calc(206 * var(--u)), auto); }
+}
+/* the smallest of those */
+@media (orientation: landscape) and (max-height: 589px) and (max-width: 719px) {
+  .garage-page > .page-tabs > button { padding-inline: calc(14 * var(--u)); font-stretch: 80%; }
+  .garage-page .tray-parts > button { padding: 0 calc(8 * var(--u)); }
+  .garage-page .earn-about { font-stretch: 85%; }
 }

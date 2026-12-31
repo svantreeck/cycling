@@ -84,7 +84,7 @@
 }
 
 /* ---- a phone held sideways: what's picked, with Start, stays at the right while the ladder goes by */
-@media (orientation: landscape) and (max-height: 500px) {
+@media (orientation: landscape) and (max-height: 589px) {
   .train[data-tab='workouts'] { grid-template: 'tabs tabs do' auto 'kinds about do' auto 'kinds long do' auto 'kinds ladder do' 1fr / calc(196 * var(--u) + var(--left)) minmax(0, 1fr) calc(420 * var(--u) + env(safe-area-inset-right)); height: auto; }
   .train .wk-kinds { align-self: start; }
   .train .wk-kinds > button { flex: none; height: var(--tap); }
@@ -212,7 +212,7 @@
 }
 
 /* ---- a phone held sideways: the days across the screen, and what comes of them side by side below */
-@media (orientation: landscape) and (max-height: 500px) {
+@media (orientation: landscape) and (max-height: 589px) {
   .train[data-tab='plan'] { grid-template: 'tabs tabs' auto 'goals goals' var(--tap) 'about about' auto 'hours hours' calc(330 * var(--u)) 'block fit' auto / minmax(0, 1fr) minmax(0, 1fr); height: auto; }
   .train .plan-about { min-height: calc(76 * var(--u)); padding: calc(12 * var(--u)) var(--right) calc(12 * var(--u)) var(--left); }
   .train .plan-hours { padding-right: var(--right); }
@@ -270,7 +270,7 @@
 .train .ridden li .press { min-height: var(--tap); padding: 0; font-size: max(13px, calc(19 * var(--u))); }
 /* there's more to a row: it opens */
 .train .opens { display: flex; align-items: center; gap: calc(10 * var(--u)); }
-.train .opens .icon { flex: none; width: calc(13 * var(--u)); height: calc(13 * var(--u)); color: #7d8494; }
+.train .opens .icon { width: calc(13 * var(--u)); height: calc(13 * var(--u)); color: #7d8494; }
 .train [aria-expanded='true'] .opens .icon { transform: rotate(90deg); }
 /* one that's opened */
 .train .ridden-more { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); gap: calc(20 * var(--u)) calc(30 * var(--u)); padding: calc(14 * var(--u)) 0 calc(20 * var(--u)); }
@@ -284,7 +284,7 @@
 .train .ridden > .rode-file { margin-top: calc(16 * var(--u)); }
 
 /* upright: one under the other, and the page goes on */
-@media (orientation: portrait), (max-height: 500px) {
+@media (orientation: portrait), (max-height: 589px) {
   .train[data-tab='rides'] { height: auto; }
   .train[data-tab='rides'] :is(.best ul, .ridden) { overflow: visible; }
 }
@@ -296,6 +296,6 @@
   .train .ridden-more { grid-template-columns: minmax(0, 1fr); }
 }
 /* a phone held sideways: side by side, however long each is */
-@media (orientation: landscape) and (max-height: 500px) {
+@media (orientation: landscape) and (max-height: 589px) {
   .train[data-tab='rides'] { grid-template-columns: calc(560 * var(--u) + var(--left)) minmax(0, 1fr); align-items: start; min-height: 100dvh; }
 }

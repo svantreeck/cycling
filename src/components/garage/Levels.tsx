@@ -36,7 +36,7 @@ export function Levels() {
           {stop.you && profile.name ? `${when}, ${profile.name}` : when}
         </Fit>
         <b className="lv-nr">{stop.level}</b>
-        <h1 data-long={name.length > 24 ? 'very' : name.length > 13 || undefined}>{name}</h1>
+        <h1 data-long={name.length > 24 ? 'very' : name.length > 12 || undefined}>{name}</h1>
         <p>{about}</p>
       </section>
       <p className="lv-speed black">

@@ -7,7 +7,7 @@ export function Watts() {
   const watts = useGame((s) => s.sample?.power ?? 0);
   return (
     <div className="watts">
-      <b>{watts}</b> W
+      <b data-long={watts > 999 || undefined}>{watts}</b> W
     </div>
   );
 }

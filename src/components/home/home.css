@@ -14,9 +14,9 @@
 
 /*
  * ---- the picture, on every screen with the rider's wheels, which are 74.5% down it, where the blocks below begin. It
- * reaches the top and both sides from there
+ * reaches the top and both sides from there, with the sign over the start line, 16.5% down it, under the bar
  */
-.home > .start-picture { --right-by: -50%; grid-area: 1 / 1 / 4 / -1; left: 50%; bottom: 0; z-index: 0; height: max(calc(820 * var(--u)), calc(100vw / 1.8), calc(100% / 0.745)); transform: translate(var(--right-by), 25.5%); }
+.home > .start-picture { --right-by: -50%; grid-area: 1 / 1 / 4 / -1; left: 50%; bottom: 0; z-index: 0; height: max(min(calc(820 * var(--u)), calc((100% - var(--under-bar) - 4 * var(--u)) / 0.58)), calc(100vw / 1.8), calc(100% / 0.745)); transform: translate(var(--right-by), 25.5%); }
 
 /* ---- where to start */
 .home .home-side { grid-area: 2 / 1; place-self: start; }
@@ -40,7 +40,7 @@
 .home .remark { position: absolute; left: 100%; bottom: 0; width: calc(460 * var(--u)); padding: calc(14 * var(--u)) calc(26 * var(--u)) calc(16 * var(--u)); font-size: max(14px, calc(19 * var(--u))); line-height: 1.37; }
 .home .remark p { margin: 0; }
 .home .remark.brief { display: flex; align-items: center; justify-content: space-between; gap: calc(16 * var(--u)); width: max-content; max-width: calc(460 * var(--u)); min-height: 100%; padding-block: calc(8 * var(--u)); background: var(--tray); }
-.home .remark .icon { flex: none; width: calc(15 * var(--u)); height: calc(15 * var(--u)); }
+.home .remark .icon { width: calc(15 * var(--u)); height: calc(15 * var(--u)); }
 /* news is taller: clear of the map */
 .home .remark.white { left: calc(330 * var(--u) + var(--left)); width: calc(430 * var(--u)); }
 
@@ -86,7 +86,7 @@
  * out at the bottom, as there's more below. The picture is only as tall as leaves the sign over the start line and the
  * rider's head free of the bar, and stands with the rider next to the column
  */
-@media (orientation: landscape) and (max-height: 500px) {
+@media (orientation: landscape) and (max-height: 589px) {
   .home { --low: calc(176 * var(--u)); --peek: calc(38 * var(--u) + 0.5 * var(--bottom)); --kinds: max(calc(60 * var(--u)), var(--tap)); --side: calc(330 * var(--u) + var(--left)); --view: calc(100dvh - var(--low) - var(--peek)); grid-template-rows: var(--under-bar) calc(var(--view) - var(--under-bar) - var(--kinds)) auto var(--low) auto; }
   .home > .start-picture {
     --right-by: 0%;
@@ -98,11 +98,16 @@
   .home .starts { display: flex; flex-direction: column; justify-content: space-between; height: 100%; }
   .home .starts-map { flex: 0 1 calc(238 * var(--u)); width: auto; min-height: 0; aspect-ratio: 256 / 238; align-self: flex-start; }
   .home .home-kinds { margin-left: var(--side); }
-  .home .remark, .home .remark.white { left: 0; bottom: 100%; }
-  .home .remark.white { width: calc(520 * var(--u)); }
-  .home > .home-ladder { top: calc(122 * var(--u) + var(--top)); }
-  .home .home-ladder .column button { height: calc(92 * var(--u)); }
-  .home .home-ladder .column-value { height: calc(92 * var(--u)); }
+  /* as far as the level and the column, and from under the bar at the highest */
+  .home .remark.remark { --most: calc(100vw - var(--side) - 246 * var(--u) - env(safe-area-inset-right)); left: 0; bottom: 100%; width: var(--most); max-height: calc(var(--view) - var(--under-bar) - var(--kinds)); overflow: hidden auto; }
+  .home .remark.white { padding-block: calc(8 * var(--u)); line-height: 1.25; }
+  .home .remark.brief { width: max-content; max-width: var(--most); }
+  /* from under the level, whose button is higher than it looks, to the big block */
+  .home > .home-ladder { --from: calc(var(--under-bar) + var(--tap)); top: var(--from); }
+  .home .home-ladder .column { max-height: calc(var(--view) - var(--from)); }
+  .home .home-ladder :is(.column button, .column-value) { height: calc(92 * var(--u)); }
+  .home .home-ladder .column-value b { font-size: calc(44 * var(--u)); }
+  .home .home-ladder .column .disc { --d: calc(46 * var(--u)); }
   .home > .offer, .home :is(.go, .loading) { height: 100%; }
   /* the picture doesn't go on under the map, so that stays until the ride begins */
   .home[data-phase='held'] > .home-side { visibility: inherit; transform: none; }
@@ -147,7 +152,7 @@
 }
 @media (orientation: portrait) and (max-width: 500px) {
   /* the bar covers all of what's above the view */
-  .home > .start-picture { grid-row: 2 / 3; height: calc(100% / 0.72); }
+  .home > .start-picture { grid-row: 2 / 3; height: max(62vw, calc(100% / 0.72)); }
   .home .week { display: block; }
   .home .week-goal { display: grid; grid-template-columns: auto 1fr; align-items: baseline; column-gap: calc(10 * var(--u)); width: 100%; padding-right: var(--right); }
   .home .week-goal .gauge { grid-area: 2 / 1 / 3 / -1; }
@@ -155,4 +160,10 @@
   .home .week li { min-height: calc(100 * var(--u)); padding-inline: calc(7 * var(--u)) 0; }
   .home .week-what { font-size: 11.5px; letter-spacing: -0.02em; }
   .home .week li b { gap: calc(4 * var(--u)); }
+}
+/* and on the smallest, with the browser's bars, what there is to ride still shows above Start */
+@media (orientation: portrait) and (max-width: 500px) and (max-height: 610px) {
+  .home { grid-template-rows: var(--under-bar) minmax(44.6vw, 1fr) repeat(6, auto); }
+  .home .starts { padding-block: 0; }
+  .home .starts-map { width: calc(194 * var(--u)); height: calc(180 * var(--u)); }
 }

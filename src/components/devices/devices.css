@@ -30,7 +30,7 @@
 .devices-window .go .disc { --d: calc(62 * var(--u)); }
 
 /* a phone held sideways has little height for them: the button is on one line */
-@media (orientation: landscape) and (max-height: 500px) {
+@media (orientation: landscape) and (max-height: 589px) {
   .devices-window .go { flex-direction: row; align-items: center; justify-content: flex-start; gap: calc(26 * var(--u)); height: calc(92 * var(--u) + var(--bottom)); }
 }
 /* upright it comes from below, all the way across */

@@ -16,8 +16,9 @@ export function Modes() {
   const setFreeErg = useGame((s) => s.setFreeErg);
   const setPace = useGame((s) => s.setPace);
   const letter = useLetter('select');
+  const turning = useNow((s, now) => !!turnNow(s, now));
   // held, A does something else once you've stopped, and at a junction (whose block needs the room, too)
-  const holds = useNow((s, now) => !s.ride?.paused && !turnNow(s, now));
+  const holds = useGame((s) => !s.ride?.paused) && !turning;
   const pick = (to: Way) => {
     if (to === 'pacer') return setPace({ on: true });
     setPace({ on: false });
@@ -25,7 +26,7 @@ export function Modes() {
   };
   return (
     <>
-      <div className="modes">
+      <div className="modes" data-way={way} data-turn={turning || undefined}>
         {letter && holds && <span className="modes-hold">Hold {letter} to switch</span>}
         <Choices
           label="How to ride"
@@ -75,8 +76,10 @@ function Change({ by, action, mark }: { by: 1 | -1; action: ControllerAction; ma
   return (
     <button className={lit ? 'yellow' : 'black'} onClick={() => act(action)} aria-label={`${ERG_STEP_W} W ${by > 0 ? 'more' : 'less'} for the pacer`}>
       <Disc action={action} mark={mark} />
-      {by > 0 ? '+' : '−'}
-      {ERG_STEP_W} W
+      <span>
+        {by > 0 ? '+' : '−'}
+        {ERG_STEP_W} W
+      </span>
     </button>
   );
 }
