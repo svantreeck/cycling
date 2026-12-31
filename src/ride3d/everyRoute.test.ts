@@ -7,6 +7,7 @@ import * as THREE from 'three/webgpu';
 import { WORKOUTS } from '../game/challenges';
 import { defaultCosmetics, lookOf } from '../game/look';
 import { routeAt, ROUTE_IDS, type Route, type RouteId } from '../game/routes';
+import { listOf } from '../game/stepList';
 import { isTrip, routeOf } from '../game/world/trip';
 import { openCard } from './card';
 import type { Folk } from './folk';
@@ -157,7 +158,7 @@ it.each<RouteId>([...ROUTE_IDS, 'world'])('draws %s, with nothing recorded that 
       expect(mostLamps(world)).toBeLessThan(MOST_LAMPS);
     }
     world.resize(800, 500);
-    const steps = WORKOUTS[0].steps.map((s) => ({ ...s, durationSec: 12 }));
+    const steps = listOf(WORKOUTS[0].steps.map((s) => ({ ...s, durationSec: 12 })));
     const ride = (i: number) => {
       const d = (i / FRAMES) * world.route.lengthM;
       const way = wayAhead({ route: world.route, d, v: 8, turn: isTrip(world.route) ? world.route.turns[0] : null, attempt: null, workout: { steps, stepIndex: 0, stepElapsedSec: 2, ftp: 200, offsetW: 0 }, gap: null });

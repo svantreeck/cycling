@@ -1,8 +1,6 @@
 import type { CSSProperties } from 'react';
 import { barHeight, chartColor, type Step } from '../game/challenges';
-
-/** what has become of a step so far */
-export type StepState = 'todo' | 'now' | 'done' | 'skipped';
+import type { StepState } from '../game/stepList';
 
 const styleOf = (s: Step, frac?: number) => ({ flexGrow: s.durationSec, '--c': chartColor(s), '--h': `${(barHeight(s) * 100).toFixed(0)}%`, ...(frac != null && { '--p': `${(frac * 100).toFixed(1)}%` }) }) as CSSProperties;
 
@@ -13,10 +11,14 @@ interface Props {
   frac?: number;
 }
 
+/** with more steps than this there's next to no room between them */
+const MANY = 40;
+const classFor = (steps: readonly Step[]) => (steps.length > MANY ? 'bars many' : 'bars');
+
 /** A workout as bars: width is time, height is how hard, color is the power zone. What's done is faded, and what was skipped hollow. */
 export function Bars({ steps, states, frac }: Props) {
   return (
-    <span className="bars" aria-hidden="true">
+    <span className={classFor(steps)} aria-hidden="true">
       {steps.map((s, i) => (
         <i key={i} data-st={states?.[i]} style={styleOf(s, states?.[i] === 'now' ? frac : undefined)} />
       ))}
@@ -27,7 +29,7 @@ export function Bars({ steps, states, frac }: Props) {
 /** The same with bars to press, to pick a step by. */
 export function BarPicker({ steps, states, frac, picked, nameOf, onPick }: Required<Props> & { picked: number | null; nameOf(i: number): string; onPick(i: number): void }) {
   return (
-    <div className="bars" role="listbox" aria-label="Steps">
+    <div className={classFor(steps)} role="listbox" aria-label="Steps">
       {steps.map((s, i) => (
         <button key={i} role="option" aria-selected={i === picked} aria-label={nameOf(i)} data-st={states[i]} style={styleOf(s, states[i] === 'now' ? frac : undefined)} onClick={() => onPick(i)} />
       ))}

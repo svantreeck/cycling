@@ -29,8 +29,8 @@ describe('the quests in the menu', () => {
     expect(all(10_000)).toContain('Sprint: Harbor Street');
   });
 
-  it('say how far it is to a climb, what it is like and what it pays', () => {
-    expect(rows(2500)[climb.id]).toEqual({ id: climb.id, name: 'Conquer Cascade Climb', say: expect.stringMatching(/^in 1\.5 mi, \d+ ft at \d\.\d%, no time yet$/), xp: '100 XP', state: 'open' });
+  it('say how far it is to a climb, how high that goes and what it pays', () => {
+    expect(rows(2500)[climb.id]).toEqual({ id: climb.id, name: 'Conquer Cascade Climb', say: expect.stringMatching(/^in 1\.5 mi, \d+ ft up, no time yet$/), xp: '100 XP', state: 'open' });
     const records = { [climb.id]: { count: 3, bestSec: 252, lastDoneOn: TODAY } };
     expect(rows(2500, { records })[climb.id]).toMatchObject({ say: expect.stringContaining('beat 4:12'), xp: '50 XP' });
     records[climb.id].lastDoneOn = '2026-12-29';
@@ -50,10 +50,10 @@ describe('the quests in the menu', () => {
   });
 
   it('have the workout first, and keep it once it is done', () => {
-    const step = { label: 'Interval 2', kind: 'work' };
-    const run = { adjustable: true, challenge: { name: 'Threshold', xpReward: 90, steps: [{ kind: 'warmup' }, { kind: 'work' }, step, { kind: 'cooldown' }] } };
+    const step = { label: 'Interval 2/2', kind: 'work', durationSec: 240 };
+    const run = { adjustable: true, challenge: { name: 'Threshold', xpReward: 90 }, steps: [{ kind: 'warmup', durationSec: 300 }, { kind: 'work', durationSec: 240 }, step, { kind: 'cooldown', durationSec: 300 }] };
     const runSnap = { status: 'running', stepIndex: 2, step, stepRemainingSec: 75.2 };
-    expect(Object.values(rows(2500, { run, runSnap }))[0]).toEqual({ id: 'workout', name: 'Threshold', say: 'Interval 2, 1:16 left, 1 of 2 blocks done', xp: '90 XP', state: 'on' });
+    expect(Object.values(rows(2500, { run, runSnap }))[0]).toEqual({ id: 'workout', name: 'Threshold', say: 'step 3 of 4, 6:16 to go', xp: '90 XP', state: 'on' });
     expect(rows(2500, { challenges: [{ id: 'ramp-test', passed: true, xp: 150 }] }).workout).toMatchObject({ name: 'Ramp Test', say: 'done', xp: '150 XP', state: 'done' });
     expect(rows(2500, { challenges: [{ id: 'ramp-test', passed: false, xp: 0 }] }).workout).toMatchObject({ say: 'ended early', state: 'open' });
   });

@@ -12,6 +12,7 @@ import { stepColor, type Step } from '../game/challenges';
 import { DRAFT_FULL_M } from '../game/pacer';
 import { linesOf, type Route } from '../game/routes';
 import type { SegmentKind } from '../game/segments';
+import { restOf, type RunStep } from '../game/stepList';
 import { leftAside, type Turn } from '../game/world/trip';
 
 /** it can be seen this far ahead (m), and there are never more lanes than this in that */
@@ -85,7 +86,7 @@ export interface Riding {
 }
 
 export interface WorkoutPos {
-  steps: Step[];
+  steps: readonly RunStep[];
   stepIndex: number;
   stepElapsedSec: number;
   ftp: number;
@@ -124,8 +125,8 @@ function stepsAhead({ d, v }: Riding, { steps, stepIndex, stepElapsedSec, ftp, o
   let from = d;
   for (let i = stepIndex; i < steps.length && lanes.length < LANES && from < d + FAR_M; i++) {
     const s = steps[i];
-    const left = Math.max(0, s.durationSec - (i === stepIndex ? stepElapsedSec : 0));
-    lanes.push({ id: i, fromM: from, toM: from + left * speed, wide: wideFor(stepShare(s, ftp, offsetW)), color: stepColorAt(s, ftp, offsetW), starts: stepSays(s, ftp, offsetW) });
+    const left = i === stepIndex ? Math.max(0, s.durationSec - stepElapsedSec) : restOf(s);
+    lanes.push({ id: s.id, fromM: from, toM: from + left * speed, wide: wideFor(stepShare(s, ftp, offsetW)), color: stepColorAt(s, ftp, offsetW), starts: stepSays(s, ftp, offsetW) });
     from += left * speed;
   }
   return lanes;

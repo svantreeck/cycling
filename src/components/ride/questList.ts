@@ -5,8 +5,9 @@ import { climbLeft, lapAt, lapsDone, nextSegment, segmentsOf, type Route } from 
 import { gapToBest, SEGMENT_KINDS, type Segment, type SegmentKind, type SegmentRecord } from '../../game/segments';
 import { aroundHere, routeOf } from '../../game/world/trip';
 import type { GameState } from '../../store/gameStore';
-import { clock, type SpeedUnit } from '../../units';
-import { gradeLabel, height, segClock, segGap, segTime, toGo } from './words';
+import type { SpeedUnit } from '../../units';
+import { runWords } from './stepWords';
+import { height, segClock, segGap, segTime, toGo } from './words';
 
 export interface Quest {
   id: string;
@@ -35,12 +36,7 @@ export function questList(s: State, today: string): Quest[] {
 
 /** The workout or ramp test you're riding, or the last one you've finished on this ride. */
 function workout({ ride, run, runSnap: snap }: State): Quest | null {
-  if (run && snap && snap.status !== 'done') {
-    const { name, xpReward, steps } = run.challenge;
-    const blocks = steps.filter((x) => x.kind === 'work').length;
-    const done = steps.slice(0, snap.stepIndex).filter((x) => x.kind === 'work').length;
-    return { id: 'workout', name, say: `${snap.step.label}, ${clock(Math.ceil(snap.stepRemainingSec))} left${blocks && run.adjustable ? `, ${done} of ${blocks} blocks done` : ''}`, xp: `${xpReward} XP`, state: 'on' };
-  }
+  if (run && snap && snap.status !== 'done') return { id: 'workout', name: run.challenge.name, say: runWords({ run, runSnap: snap }), xp: `${run.challenge.xpReward} XP`, state: 'on' };
   const last = ride!.challenges.at(-1);
   const was = last && challengeById(last.id);
   return was ? { id: 'workout', name: was.name, say: last.passed ? 'done' : 'ended early', xp: `${last.xp} XP`, state: last.passed ? 'done' : 'open' } : null;
@@ -68,8 +64,7 @@ function segment({ ride, profile }: State, route: Route, seg: Segment, today: st
   const done = segments.filter((x) => x.id === seg.id).at(-1);
   if (done) return row(`done in ${segTime(done.sec, kind)}${done.best ? ', your best' : done.drafted ? ' in the draft' : ''}`, 'done');
   const best = rec?.bestSec != null ? `${beat ? 'beat' : 'best'} ${segTime(rec.bestSec, kind)}` : 'no time yet';
-  const { gainM, avgGrade } = climbLeft(route, seg, seg.startM);
-  return row(`in ${toGo(seg.startM - d, unit)}, ${uphill ? `${height(gainM, unit)} at ${gradeLabel(avgGrade)}, ` : ''}${best}`, 'open');
+  return row(`in ${toGo(seg.startM - d, unit)}, ${uphill ? `${height(climbLeft(route, seg, seg.startM).gainM, unit)} up, ` : ''}${best}`, 'open');
 }
 
 /** One row for all the hills, or the sprints: the one you're in, or the next. */

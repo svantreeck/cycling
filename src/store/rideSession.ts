@@ -68,7 +68,6 @@ export type Celebration =
   | { kind: 'levelUp'; levels: number[]; tiers: AvatarTier[]; cheaper?: true }
   | { kind: 'star'; stars: number }
   | { kind: 'earned'; ids: AchievementId[] }
-  | { kind: 'promotion'; rank: number; block: number; oldFtp: number; newFtp: number; xp: number }
   | { kind: 'stat'; system: FitnessSystem; level: number };
 
 /** The rider's speed along the road (m/s), and the trainer time it was worked out for. */
@@ -106,6 +105,20 @@ export const levelUp = (from: number, to: number): Extract<Celebration, { kind: 
   levels: Array.from({ length: to - from }, (_, i) => from + 1 + i),
   tiers: tiersReached(from, to),
 });
+
+/** Everything there was to celebrate on a ride, as one of each kind: all of its levels at once, and only the last star. */
+export function together(all: Celebration[]): Celebration[] {
+  const out: Celebration[] = [];
+  for (const c of all) {
+    const i = out.findIndex((o) => o.kind === c.kind && c.kind !== 'stat');
+    const o = out[i];
+    if (o?.kind === 'levelUp' && c.kind === 'levelUp') out[i] = { ...o, levels: [...o.levels, ...c.levels], tiers: [...o.tiers, ...c.tiers] };
+    else if (o?.kind === 'earned' && c.kind === 'earned') out[i] = { ...o, ids: [...o.ids, ...c.ids] };
+    else if (o) out[i] = c;
+    else out.push(c);
+  }
+  return out;
+}
 
 /** Give the rider XP. A new level, or a star past the top one, is something to celebrate. */
 export function gainXp(profile: Profile, xp: number): { profile: Profile; celebrations: Celebration[] } {

@@ -99,7 +99,7 @@ function ridingNow(s: GameState, route: Route, v: number): Riding {
     v,
     turn: turnNow(s)?.turn ?? null,
     attempt: quests.attempt?.id ?? null,
-    workout: run && snap && snap.status !== 'done' ? { steps: run.challenge.steps, stepIndex: snap.stepIndex, stepElapsedSec: snap.stepElapsedSec, ftp: run.ftp, offsetW: snap.offsetW } : null,
+    workout: run && snap && snap.status !== 'done' ? { steps: run.steps, stepIndex: snap.stepIndex, stepElapsedSec: snap.stepElapsedSec, ftp: run.ftp, offsetW: snap.offsetW } : null,
     gap: pacer && s.pace.on ? wheelGap(pacer, routeD) : null,
   };
 }

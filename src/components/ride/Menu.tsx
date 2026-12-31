@@ -4,6 +4,7 @@ import { isTest } from '../../game/challenges';
 import { levelProgress } from '../../game/xp';
 import { Icon } from '../../look/Icon';
 import { useGame, type Screen } from '../../store/gameStore';
+import { Numbers } from './Numbers';
 import { questList } from './questList';
 import { useNow } from './useNow';
 
@@ -32,6 +33,7 @@ export function Menu() {
 function Panel() {
   const levels = useGame((s) => s.profile.levels);
   const earned = useGame((s) => Math.floor(s.ride!.xp));
+  const run = useGame((s) => !!s.run);
   const setMenu = useGame((s) => s.setMenu);
   const setScreen = useGame((s) => s.setScreen);
   const quests = useNow((s) => questList(s, localDate()));
@@ -55,6 +57,8 @@ function Panel() {
           {Math.max(1, Math.ceil(need - xp)).toLocaleString('en-US')} XP to {next}
           {earned > 0 && <span>+{earned.toLocaleString('en-US')} on this ride</span>}
         </p>
+        {/* the step's clock has their place on the screen */}
+        {run && <Numbers />}
         <h3>Quests on this ride</h3>
         <ul className="quests">
           {quests.map((q) => (
@@ -85,7 +89,8 @@ function Panel() {
 /** Ends the workout or the test, if there's one, and the ride. */
 function Ends() {
   const run = useGame((s) => s.run);
-  const coolDown = useGame((s) => s.runSnap?.status === 'cooldown');
+  // all that's asked for is done, and what's left is up to them
+  const complete = useGame((s) => s.runSnap?.status === 'cooldown');
   const abortChallenge = useGame((s) => s.abortChallenge);
   const endRide = useGame((s) => s.endRide);
   const setMenu = useGame((s) => s.setMenu);
@@ -97,7 +102,7 @@ function Ends() {
     <div className="menu-end">
       {run && (
         <button className="press white" onClick={end(abortChallenge)}>
-          {coolDown ? 'Finish the cool-down' : isTest(run.challenge) ? "I'm done, end the test" : 'End workout'}
+          {isTest(run.challenge) ? (complete ? 'Finish the test' : "I'm done, end the test") : complete ? 'Finish the workout' : 'End workout'}
         </button>
       )}
       <button className={run ? 'press' : 'press white'} onClick={end(endRide)}>

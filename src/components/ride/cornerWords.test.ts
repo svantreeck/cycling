@@ -1,5 +1,7 @@
+import { RAMP_TEST } from '../../game/challenges';
 import { tripRoute, type Trip } from '../../game/world/trip';
 import type { QuestNotice } from '../../store/rideSlice';
+import type { RunOutcome } from '../../store/finishRun';
 import { defaultProfile } from '../../store/persistence';
 import { newRide } from '../../store/rideSession';
 import { cornerOf, countWords, goingWords, mapWords, newsWords, spokenAbout, spokenWords, timedWords, turnWords as turnWordsBy } from './cornerWords';
@@ -23,11 +25,16 @@ function at(d: number, { trip = town, mps = 10, news, attempt = null, best = {},
     questFeed: news ? [{ id: 1, at: NOW - 1000, ...news } as QuestNotice] : [],
     run: (run ?? null) as never,
     runSnap: (run ? { undo: null } : null) as never,
+    picker: null,
+    outcome: null,
+    celebrations: [],
     profile: { ...defaultProfile(), segments: best as never },
   };
 }
 const finish = { kind: 'segmentFinish', segId: sprint.id, segKind: 'sprint', name: sprint.name, sec: 21, xp: 75, best: true, prevBestSec: 21.6, firstToday: true, peakW: 612, kph: 50 };
 const timed = (seg = climb) => ({ id: seg.id, startSec: 500, startD: seg.startM, splits: [0], peakW: 0, joules: 0 });
+
+const tested: RunOutcome = { challenge: RAMP_TEST, result: { passed: true, aborted: false, reason: 'You cracked. Nice work.', newFtp: 226 }, xp: 210, lines: [], oldFtp: 220 };
 
 /** as they're for someone who has only just come near it */
 const turnWords = (s: State, now: number, unit: 'mph' | 'kmh') => turnWordsBy(s, now, unit, new Nearing());
@@ -80,8 +87,30 @@ describe("what's in the corner", () => {
     expect(cornerOf(at(climb.startM - 5, { run }), NOW)).toBe('steps');
     expect(cornerOf(at(2500, { run, news: finish }), NOW)).toBe('news');
     expect(cornerOf(at(up.parts - 100, { run }), NOW)).toBe('turn');
-    const undo = { ...at(2500, { run, news: finish }), runSnap: { undo: { label: 'Easy' } } as never };
+    const undo = { ...at(2500, { run, news: finish }), runSnap: { undo: { to: 'the easy step' } } as never };
     expect(cornerOf(undo, NOW)).toBe('undo');
+    // opened up they come before all that, but not before a junction
+    const picker = { step: 2 };
+    expect(cornerOf({ ...undo, picker }, NOW)).toBe('pick');
+    expect(cornerOf({ ...at(up.parts - 100, { run }), picker }, NOW)).toBe('turn');
+  });
+
+  it('has the outcome of a workout until it has been answered, but a junction can wait for no one', () => {
+    const outcome = tested;
+    expect(cornerOf({ ...at(2500, { news: finish }), outcome }, NOW)).toBe('outcome');
+    expect(cornerOf({ ...at(up.parts - 100), outcome }, NOW)).toBe('turn');
+  });
+
+  it('has a new level once nothing else goes on', () => {
+    const celebrations: State['celebrations'] = [{ kind: 'levelUp', levels: [15], tiers: [] }];
+    const cheer = (s: State) => cornerOf({ ...s, celebrations }, NOW);
+    expect(cheer(at(2500))).toBe('cheer');
+    expect(cheer(at(2500, { run: {} }))).toBe('cheer');
+    expect(cheer(at(2500, { news: finish }))).toBe('news');
+    expect(cheer(at(climb.startM + 50, { attempt: timed() }))).toBe('timed');
+    expect(cheer(at(climb.startM - 5))).toBe('count');
+    expect(cheer(at(up.parts - 100))).toBe('turn');
+    expect(cornerOf({ ...at(2500), celebrations, outcome: tested }, NOW)).toBe('outcome');
   });
 });
 
@@ -130,6 +159,8 @@ describe('for a screen reader', () => {
   it('says what was finished, and what begins', () => {
     expect(spokenWords(at(2500, { news: finish }), NOW, 'mph')).toMatch(new RegExp(`^${sprint.name}: 0:21\\.0, New best by 0\\.6 s, \\+75 XP$`));
     expect(spokenWords(at(climb.startM - 29), NOW, 'mph')).toMatch(new RegExp(`^${climb.name} in 3 seconds\\. `));
+    expect(spokenWords({ ...at(2500, { news: finish }), outcome: tested }, NOW, 'mph')).toBe('Test complete, Ramp Test, your FTP is 226 watts, +210 XP');
+    expect(spokenWords({ ...at(2500), celebrations: [{ kind: 'star', stars: 2 }] }, NOW, 'mph')).toBe('New star: 2. For all you ride past level 100');
     expect(spokenAbout(at(2500), NOW)).toBe('');
     expect(spokenWords(at(2500), NOW, 'mph')).toBe('');
   });

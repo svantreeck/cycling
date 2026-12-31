@@ -7,7 +7,7 @@ import { Hints, type Hint, type Riding } from './hints';
 
 /** Something else has the rider's attention, or there's nothing to press for. */
 const busy = (s: GameState, now: number) =>
-  !s.ride || !s.sample || s.held || s.ride.paused || s.runSnap?.manualPause || (!!s.popup && !s.popup.seen) || !!s.menu || !!s.workoutMap || !!s.outcome || s.devicesOpen || s.celebrations.length > 0 || !!turnNow(s, now);
+  !s.ride || !s.sample || s.held || s.ride.paused || s.runSnap?.manualPause || (!!s.popup && !s.popup.seen) || !!s.menu || !!s.picker || !!s.outcome || s.devicesOpen || !!turnNow(s, now);
 
 /** What the trainer holds, if it does and the rider may change it. */
 const heldWatts = ({ run, runSnap, freeErg }: GameState) => (run ? (run.adjustable && run.ergActive ? (runSnap?.targetWatts ?? null) : null) : freeErg.on ? freeErg.watts : null);

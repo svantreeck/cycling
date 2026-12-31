@@ -270,7 +270,6 @@ input[type='range'] { padding: 0; }
 .levelup-burst + .avatar { margin-top: 10px; }
 .levelup .upgrades { text-wrap: wrap; }
 .levelup .modal-foot { justify-content: center; }
-.levelup .auto-dismiss { flex-basis: 100%; margin-top: 0; }
 /* with more than one thing to show, and room for it: the rider on the left, what's new on the right */
 @media (min-width: 700px) {
   .modal.levelup:has(.tier-unlock ~ .tier-unlock) { max-width: 800px; }
@@ -497,8 +496,6 @@ input[type='range'] { padding: 0; }
 .sim-watts { margin: 0; font-size: 0.85rem; }
 .sim-watts input { width: 100%; min-width: 0; margin: 0; accent-color: var(--gold); }
 .slot-links { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.auto-dismiss { height: 3px; border-radius: 2px; background: var(--gold); margin-top: 10px; transform-origin: left; animation: auto-dismiss linear forwards; }
-@keyframes auto-dismiss { from { transform: scaleX(1); } to { transform: scaleX(0); } }
 
 /* Zwift Click button pictures beside on-screen controls (only for buttons a connected side has). */
 .click-hint { display: inline-flex; align-items: center; justify-content: center; flex: none; min-width: 20px; height: 20px; padding: 0 4px; border-radius: 10px; background: var(--text); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.5); color: var(--ink); font-size: 0.7rem; font-weight: 800; line-height: 1; vertical-align: middle; }
@@ -574,35 +571,6 @@ input[type='range'] { padding: 0; }
 }
 .rv-flat { position: absolute; inset: 0; display: grid; place-items: center; padding-top: 10vh; }
 @media (max-width: 380px) { .riding .rv-loading :is(.kicker, .rv-loading-name) { display: none; } }
-.rv-square { position: relative; width: 52px; height: 52px; border-radius: 12px; border: 1px solid rgba(255, 213, 79, 0.35); background: rgba(20, 16, 10, 0.72); color: var(--gold-soft); display: grid; place-items: center; cursor: pointer; font-weight: 800; font-size: 1.15rem; }
-.rv-square:hover { border-color: var(--edge-strong); filter: brightness(1.15); }
-.rv-square .click-hint { position: absolute; right: -7px; bottom: -7px; }
-/* a wider badge, so it hangs lower to keep clear of the caption */
-.rv-square .click-hint.hold { bottom: -14px; height: 18px; }
-.rv-square.label { cursor: default; background: rgba(20, 16, 10, 0.62); border-style: dashed; display: flex; flex-direction: column; justify-content: center; line-height: 1; gap: 2px; }
-.rv-square.label small { font-size: 0.6rem; opacity: 0.7; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; }
-.rv-overlay { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(10, 6, 20, 0.45); padding: 16px; overflow: auto; z-index: 3; }
-.rv-overlay .card { max-width: 480px; width: 100%; }
-.rv-backdrop { position: absolute; inset: 0; background: rgba(10, 6, 20, 0.35); display: flex; align-items: flex-end; justify-content: center; padding: 0 16px 16px; z-index: 4; }
-.rv-sheet { width: min(1000px, 100%); background: rgba(22, 16, 34, 0.95); border: 1px solid var(--edge-strong); border-radius: 16px; padding: 16px 18px 18px; animation: rv-up 0.25s ease-out; box-shadow: 0 -10px 40px rgba(0, 0, 0, 0.4); }
-@keyframes rv-up { from { transform: translateY(30px); opacity: 0; } }
-.rv-sheet-head { display: flex; align-items: center; gap: 16px; margin-bottom: 12px; }
-.rv-sheet-name { font-size: 1.4rem; font-weight: 800; }
-.rv-sheet-meta { margin-left: auto; opacity: 0.85; }
-.rv-sheet-profile .timeline { height: 170px; padding: 6px; margin: 0; }
-.rv-sheet-profile .tl-step { min-width: 3px; }
-.rv-axis { position: relative; height: 18px; margin: 4px 6px 0; font-size: 0.75rem; opacity: 0.7; }
-.rv-axis span { position: absolute; transform: translateX(-50%); }
-.rv-axis span:first-child { transform: none; }
-.rv-pick { display: flex; align-items: center; gap: 14px; margin-top: 12px; flex-wrap: wrap; }
-.rv-pick-swatch { width: 14px; height: 44px; border-radius: 4px; flex: none; }
-.rv-pick-text { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 180px; }
-.rv-pick-text b { font-size: 1.15rem; }
-.rv-pick-text span { opacity: 0.8; font-size: 0.9rem; }
-.rv-pick .btn { min-height: 52px; display: inline-flex; align-items: center; gap: 8px; }
-.rv-sheet-hint { margin-top: 12px; opacity: 0.75; font-size: 0.9rem; }
-.rv-keys { display: flex; gap: 18px; justify-content: center; margin-top: 14px; padding-top: 10px; border-top: 1px solid rgba(255, 213, 79, 0.15); font-size: 0.82rem; opacity: 0.85; flex-wrap: wrap; }
-.rv-keys span { display: inline-flex; align-items: center; gap: 4px; }
 
 /* start line and finish: a column over the scene, under the top bar */
 .rv-side { position: absolute; top: 76px; left: 16px; bottom: 16px; width: min(460px, calc(100% - 32px)); overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding-bottom: 8px; scrollbar-width: thin; }
@@ -662,20 +630,8 @@ input[type='range'] { padding: 0; }
   .riding .rv-loading-road, .riding .rv-loading-road svg { height: 40px; }
   .riding .rv-loading-doing, .riding .rv-loading-note { margin-top: 6px; }
 }
-/*
- * Phones held sideways: hardly any height, so only what you ride by. The quest log is down to where you are (it lights up
- * when a quest is done, and the banners say which), your sheet to its numbers, and the map gives way to the buttons,
- * which go in two columns.
- */
-@media (max-height: 480px) {
-  .rv-sheet { padding: 10px 14px; }
-  .rv-sheet-head { margin-bottom: 6px; }
-  .rv-sheet-profile .timeline { height: 90px; }
-  .rv-keys, .rv-sheet-hint { display: none; }
-}
 @media (prefers-reduced-motion: reduce) {
   .rv-loading.done { transition: none; }
-  .rv-sheet { animation: none; }
 }
 .rv-finish > .btn.big { position: sticky; bottom: 0; box-shadow: 0 -8px 24px rgba(10, 6, 20, 0.6), 0 2px 0 #b27d12; }
 

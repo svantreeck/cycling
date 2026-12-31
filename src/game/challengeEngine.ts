@@ -1,5 +1,6 @@
 import { pedalingAt } from '../ble/trainer';
-import { fmtDur, isTest, type Challenge, type Step } from './challenges';
+import { isTest, type Challenge, type Step } from './challenges';
+import { backTo, leaveAt, listOf, nearlyDone, onceMore, skipTo, stepName, type Change, type RunStep } from './stepList';
 
 /** One reading from the trainer. */
 export interface Reading {
@@ -28,25 +29,24 @@ export interface RunResult {
 export interface RunSnapshot {
   challengeId: string;
   status: RunStatus;
+  /** where it is in the run's own list of steps */
   stepIndex: number;
-  step: Step;
+  step: RunStep;
   stepElapsedSec: number;
   stepRemainingSec: number;
   totalElapsedSec: number;
   targetWatts: number | null;
-  /** how far through it is (0..1) */
-  ruleProgress: number;
-  ruleLabel: string;
-  /** ramp test only: seconds cadence has been below the crack threshold */
+  /** ramp test only: seconds cadence has been below the crack threshold, and the best minute so far (W; 0 until there's been one) */
   crackSec: number;
+  bestMinute: number;
   /** workouts only: the clock is stopped (rider stopped pedaling, or paused it) */
   paused: boolean;
   /** workouts only: the rider paused it from a controller or the screen */
   manualPause: boolean;
   /** workouts only: the rider's watt adjustment to every ERG target (shifting, harder/easier) */
   offsetW: number;
-  /** workouts only: set for a short while after a skip or jump, naming the step undo would return to */
-  undo: { label: string } | null;
+  /** workouts only: set for a short while after going to another step, with the name of the one that undoing it goes back to */
+  undo: { to: string } | null;
   result: RunResult | null;
 }
 
@@ -56,20 +56,22 @@ export const CRACK_SEC = 5;
 /** The ramp test sets your FTP to this share of your best average over this long. */
 const FTP_SHARE = 0.75;
 const FTP_WINDOW_SEC = 60;
+export const ftpFrom = (bestMinute: number) => Math.round(bestMinute * FTP_SHARE);
 /** Workouts pause their clock below this cadence (rider stopped for a drink, etc.). */
 export const PAUSE_CADENCE = 20;
 /** Ignore gaps longer than this (e.g. Bluetooth hiccup) when integrating time. */
 const MAX_DT_MS = 5000;
-/** A skip or jump can be undone for this many seconds of riding (paused time doesn't count). */
+/** Going to another step can be undone for this many seconds of riding (paused time doesn't count). */
 export const UNDO_WINDOW_SEC = 20;
 
-/** Where the rider was before a skip or jump, so undo can put them back exactly. */
+/** Where the rider was before that, so undo can put them back exactly. */
 interface UndoPoint {
+  steps: RunStep[];
   stepIndex: number;
   stepElapsedMs: number;
   status: RunStatus;
   result: RunResult | null;
-  /** totalElapsedMs when the jump happened */
+  /** totalElapsedMs when they went */
   atMs: number;
 }
 
@@ -95,6 +97,8 @@ export class ChallengeRun {
   readonly challenge: Challenge;
   readonly ftp: number;
 
+  /** the workout's steps, with what the rider has changed about them. Another list after each change (stepList.ts) */
+  steps: RunStep[];
   private stepIndex = 0;
   private stepElapsedMs = 0;
   private totalElapsedMs = 0;
@@ -115,14 +119,15 @@ export class ChallengeRun {
   constructor(challenge: Challenge, ftp: number) {
     this.challenge = challenge;
     this.ftp = ftp;
+    this.steps = listOf(challenge.steps);
   }
 
   get done() {
     return this.status === 'done';
   }
 
-  get currentStep(): Step {
-    return this.challenge.steps[Math.min(this.stepIndex, this.challenge.steps.length - 1)];
+  get currentStep(): RunStep {
+    return this.steps[Math.min(this.stepIndex, this.steps.length - 1)];
   }
 
   /** Commands to apply right now (e.g. at start or after reconnect). */
@@ -147,45 +152,68 @@ export class ChallengeRun {
     return this.ergRefresh();
   }
 
-  /** Jump to the next step. Can be undone for a while (see undoJump). */
-  skip(): TrainerCommand[] {
-    if (!this.adjustable) return [];
-    this.saveUndo();
-    return this.advance();
+  /** The last stop there is to pick: the last step or, once all that's asked for is done, the end of the workout after it. */
+  get lastPick() {
+    return this.steps.length - (this.status === 'cooldown' ? 0 : 1);
   }
 
-  /**
-   * Jump to the start of any step. Forward jumps count the steps passed over as finished (as repeated skips
-   * would); backward jumps re-open the workout if it had already been marked complete. Can be undone.
-   */
-  jumpTo(index: number): TrainerCommand[] {
-    if (!this.adjustable || index < 0 || index >= this.challenge.steps.length) return [];
+  /** What picking the step at `index` would do, or null where there's nothing to pick. */
+  changeAt(index: number): Change | null {
+    if (!this.adjustable || !(index >= 0 && index <= this.lastPick)) return null;
+    if (index === this.steps.length) return 'finish';
+    if (index >= this.stepIndex) return index === this.stepIndex ? 'over' : 'skip';
+    return this.steps[index].skipped ? 'back' : 'again';
+  }
+
+  /** Do that: skip ahead, start over, go back, ride one once more, or finish. All but the last can be undone for a while. */
+  goTo(index: number): TrainerCommand[] {
+    const change = this.changeAt(index);
+    if (!change) return [];
     this.saveUndo();
-    if (index > this.stepIndex) {
-      let cmds: TrainerCommand[] = [];
-      while (this.stepIndex < index && !this.done) cmds = this.advance();
-      return cmds;
+    // someone who has paused picks a step to carry on with it
+    this.manualPause = this.paused = false;
+    const at = this.stepIndex;
+    // one that's all but over has been ridden: it isn't hollow, and there's no coming back to it
+    const next = nearlyDone(this.currentStep, this.stepLeftSec) ? at + 1 : at;
+    switch (change) {
+      case 'finish':
+        return this.passTo(index);
+      case 'skip':
+        this.steps = skipTo(this.steps, next, index);
+        return this.passTo(index);
+      case 'again':
+        this.steps = onceMore(next > at ? this.steps : leaveAt(this.steps, at, this.stepElapsedMs), index, next);
+        return this.passTo(next);
+      case 'back':
+        this.steps = backTo(this.steps, index);
     }
-    this.stepIndex = index;
-    this.stepElapsedMs = 0;
-    this.lowCadenceMs = 0;
-    if (this.challenge.steps.slice(index).some(isScored)) {
+    if (this.steps.slice(index).some(isScored)) {
       this.result = null;
       this.status = 'running';
     }
+    // from the top, also when it was left half way before
+    this.stepIndex = index;
+    this.stepElapsedMs = this.lowCadenceMs = 0;
     return [this.currentCommand()];
   }
 
-  /** True while the last skip or jump can still be undone. */
+  /** On to the next step, or after the last one out of the workout. */
+  skip(): TrainerCommand[] {
+    if (!this.adjustable) return [];
+    return this.stepIndex + 1 < this.steps.length ? this.goTo(this.stepIndex + 1) : this.passTo(this.steps.length);
+  }
+
+  /** True while the last change can still be undone. */
   get canUndo() {
     return this.undoPoint != null && this.status !== 'done' && this.totalElapsedMs - this.undoPoint.atMs < UNDO_WINDOW_SEC * 1000;
   }
 
-  /** Put the rider back exactly where they were before the last skip or jump. */
-  undoJump(): TrainerCommand[] {
+  /** Put the rider back exactly where they were before the last change. */
+  undo(): TrainerCommand[] {
     if (!this.adjustable || !this.canUndo) return [];
     const u = this.undoPoint!;
     this.undoPoint = null;
+    this.steps = u.steps;
     this.stepIndex = u.stepIndex;
     this.stepElapsedMs = u.stepElapsedMs;
     this.status = u.status;
@@ -200,21 +228,28 @@ export class ChallengeRun {
       this.undoPoint!.atMs = this.totalElapsedMs;
       return;
     }
-    this.undoPoint = { stepIndex: this.stepIndex, stepElapsedMs: this.stepElapsedMs, status: this.status, result: this.result, atMs: this.totalElapsedMs };
+    this.undoPoint = { steps: this.steps, stepIndex: this.stepIndex, stepElapsedMs: this.stepElapsedMs, status: this.status, result: this.result, atMs: this.totalElapsedMs };
   }
 
-  private advance(): TrainerCommand[] {
-    const finished = this.currentStep;
-    this.stepElapsedMs = 0;
+  private get stepLeftSec() {
+    return Math.max(0, this.currentStep.durationSec - this.stepElapsedMs / 1000);
+  }
+
+  /** Into the step at `index`, `carryMs` after it began. One that was left for another goes on from there. */
+  private enter(index: number, carryMs = 0): TrainerCommand[] {
+    this.stepIndex = index;
+    this.stepElapsedMs = carryMs + (this.steps[index].hadMs ?? 0);
     this.lowCadenceMs = 0;
-    this.onStepFinished(finished);
-    this.stepIndex += 1;
-    if (this.stepIndex >= this.challenge.steps.length) {
-      this.stepIndex = this.challenge.steps.length - 1;
-      this.finishNaturally();
-      return [{ type: 'free' }];
-    }
     return [this.currentCommand()];
+  }
+
+  /** Past every step up to the one at `index`, all of them over with, and into that one. After the last, the workout is done. */
+  private passTo(index: number): TrainerCommand[] {
+    for (; this.stepIndex < Math.min(index, this.steps.length); this.stepIndex++) this.onStepFinished(this.currentStep);
+    if (index < this.steps.length) return this.enter(index);
+    this.stepIndex = this.steps.length - 1;
+    this.finishNaturally();
+    return [{ type: 'free' }];
   }
 
   /** Pause/resume the workout clock. While paused the trainer is released so the rider can soft-pedal. */
@@ -283,16 +318,14 @@ export class ChallengeRun {
     // Advance through steps (possibly several if dt was large).
     while (!this.done && this.stepElapsedMs >= this.currentStep.durationSec * 1000) {
       const finished = this.currentStep;
-      this.stepElapsedMs -= finished.durationSec * 1000;
+      const carryMs = this.stepElapsedMs - finished.durationSec * 1000;
       this.onStepFinished(finished);
       if (this.isDone()) return [...cmds, { type: 'free' }];
-      this.stepIndex += 1;
-      if (this.stepIndex >= this.challenge.steps.length) {
+      if (this.stepIndex + 1 >= this.steps.length) {
         this.finishNaturally();
         return [...cmds, { type: 'free' }];
       }
-      this.lowCadenceMs = 0;
-      cmds.push(this.currentCommand());
+      cmds.push(...this.enter(this.stepIndex + 1, carryMs));
     }
     return cmds;
   }
@@ -323,23 +356,21 @@ export class ChallengeRun {
   snapshot(): RunSnapshot {
     const step = this.currentStep;
     const target = step.mode === 'erg' && !this.manualPause ? stepWatts(step, this.ftp, this.offsetW) : null;
-    const { progress, label } = this.ruleProgress();
     return {
       challengeId: this.challenge.id,
       status: this.status,
       stepIndex: this.stepIndex,
       step,
       stepElapsedSec: this.stepElapsedMs / 1000,
-      stepRemainingSec: Math.max(0, step.durationSec - this.stepElapsedMs / 1000),
+      stepRemainingSec: this.stepLeftSec,
       totalElapsedSec: this.totalElapsedMs / 1000,
       targetWatts: target,
-      ruleProgress: progress,
-      ruleLabel: label,
       crackSec: this.lowCadenceMs / 1000,
+      bestMinute: Math.round(this.bestMinute),
       paused: this.paused,
       manualPause: this.manualPause,
       offsetW: this.offsetW,
-      undo: this.canUndo ? { label: this.challenge.steps[this.undoPoint!.stepIndex].label } : null,
+      undo: this.canUndo ? { to: stepName(this.undoPoint!.steps[this.undoPoint!.stepIndex]) } : null,
       result: this.result,
     };
   }
@@ -361,10 +392,10 @@ export class ChallengeRun {
     if (avg != null && avg > this.bestMinute) this.bestMinute = avg;
   }
 
-  private onStepFinished(step: Step) {
+  private onStepFinished(step: RunStep) {
     if (isTest(this.challenge) && step.kind === 'work') this.rampStepsCompleted += 1;
 
-    const remainingScored = this.challenge.steps.slice(this.stepIndex + 1).some(isScored);
+    const remainingScored = this.steps.slice(this.stepIndex + 1).some(isScored);
     if (this.result || remainingScored) return;
 
     // That was the last scored step.
@@ -376,7 +407,7 @@ export class ChallengeRun {
   /** @param skip jump straight to the cooldown (mid-step crack/stop) vs. letting the step loop advance naturally */
   private endRamp(reason: string, skip: boolean) {
     const best = this.bestMinute;
-    const newFtp = best > 0 ? Math.round(best * FTP_SHARE) : undefined;
+    const newFtp = best > 0 ? ftpFrom(best) : undefined;
     const passed = this.rampStepsCompleted >= RAMP_MIN_STEPS && newFtp != null;
     this.result = {
       passed,
@@ -394,7 +425,7 @@ export class ChallengeRun {
   }
 
   private skipToCooldown() {
-    const idx = this.challenge.steps.findIndex((s, i) => i > this.stepIndex && s.kind === 'cooldown');
+    const idx = this.steps.findIndex((s, i) => i > this.stepIndex && s.kind === 'cooldown');
     if (idx === -1) {
       this.status = 'done';
       return;
@@ -424,20 +455,7 @@ export class ChallengeRun {
     if (covered < windowMs - 1) return null;
     return sum / covered;
   }
-
-  private ruleProgress(): { progress: number; label: string } {
-    if (isTest(this.challenge))
-      return {
-        progress: Math.min(1, this.rampStepsCompleted / 20),
-        label: `Best minute: ${Math.round(this.bestMinute)} W · est. FTP ${Math.round(this.bestMinute * FTP_SHARE)} W`,
-      };
-    const steps = this.challenge.steps;
-    const total = steps.reduce((a, s) => a + s.durationSec, 0);
-    const done = Math.min(total, steps.slice(0, this.stepIndex).reduce((a, s) => a + s.durationSec, 0) + this.stepElapsedMs / 1000);
-    const p = this.status === 'done' && this.result?.passed ? 1 : done / Math.max(1, total);
-    return { progress: p, label: `${Math.floor(p * 100)}% done · ${fmtDur(total - done)} left` };
-  }
 }
 
-/** Steps that count toward the result (warm-ups and cool-downs don't). */
-const isScored = (s: Step) => s.kind === 'work' || s.kind === 'rest' || s.kind === 'effort';
+/** Steps that count toward the result (warm-ups and cool-downs don't, nor does what the rider has put in). */
+const isScored = (s: RunStep) => !s.extra && (s.kind === 'work' || s.kind === 'rest' || s.kind === 'effort');

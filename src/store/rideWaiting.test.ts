@@ -57,11 +57,11 @@ describe('a ride picked before the trainer is connected', () => {
   it('in a workout, A closes the window and leaves the workout alone', async () => {
     await g().connectMock();
     g().startChallenge(WORKOUTS[0].id);
-    g().openWorkoutMap(1);
+    g().openPicker(1);
     g().setDevicesOpen(true);
     g().controllerAction('hold');
     expect(g().devicesOpen).toBe(false);
-    expect(g().workoutMap).toEqual({ pick: 1 });
+    expect(g().picker).toEqual({ step: 1 });
     expect(g().run!.snapshot().manualPause).toBe(false);
   });
 

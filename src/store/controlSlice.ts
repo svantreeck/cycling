@@ -1,7 +1,9 @@
-/** The part of the store that answers the handlebar controller and the keyboard, and the workout map they steer. */
+/** The part of the store that answers the handlebar controller and the keyboard, and the workout's steps they pick from. */
 import type { ControllerAction } from '../ble/controller';
 import { suggestToday } from '../game/coach';
+import { isTest } from '../game/challenges';
 import { clampGear, DEFAULT_GEAR } from '../game/gears';
+import { stepTitle, type Change } from '../game/stepList';
 import { leadingFreeRide, todayWorkoutId } from '../game/todayBonus';
 import { endsRideOnA, turnNow, type Steer } from './rideSlice';
 import type { GetState, SetState } from './slice';
@@ -28,25 +30,24 @@ export interface ControlSlice {
   popup: Popup | null;
   /** the last button pressed on the controller or the keyboard, and how many that makes: the one on the screen lights up */
   pressed: { action: ControllerAction; nth: number } | null;
-  /**
-   * The workout map (the workout profile opened up across the ride view, to jump to a step), or null when closed.
-   * `pick` is the step offered for the jump. While it's open it takes every controller press.
-   */
-  workoutMap: { pick: number | null } | null;
+  /** The workout's steps opened up, with the one that A would go to now. While they are, every press is for them. */
+  picker: { step: number } | null;
   /** what's open over the ride: the menu, or the map of the world */
   menu: 'menu' | 'map' | null;
 
   /** Handle a controller button (or keyboard shortcut). */
   controllerAction(a: ControllerAction): void;
-  /** Open the workout map (workouts only), optionally with a step already offered. */
-  openWorkoutMap(pick?: number | null): void;
-  /** Offer a step on the workout map for the jump (null: none). */
-  pickStep(index: number | null): void;
-  closeWorkoutMap(): void;
+  /** Open up a workout's steps, at the next one unless you say which. Not where the junction ahead asks something first. */
+  openPicker(step?: number): void;
+  pickStep(step: number): void;
+  closePicker(): void;
+  /** Go to a step: skip ahead to it, start it over, go back to it or ride it once more (game/stepList.ts). It can be undone. */
+  goToStep(step: number): void;
   setMenu(menu: ControlSlice['menu']): void;
-  /** Workouts: jump to the start of a step (tapped on the profile). Undoable like a skip. */
-  jumpToStep(index: number): void;
 }
+
+/** what's said of each change, under the step it leads to */
+const DID: Record<Change, string> = { skip: 'skipped ahead', over: 'from the top', back: 'back to it', again: 'once more', finish: 'done' };
 
 const onEvery = (w: number) => (w ? `${w > 0 ? '+' : '−'}${Math.abs(w)} W on every step` : 'as planned');
 
@@ -103,15 +104,15 @@ export function createControlSlice(set: SetState, get: GetState, { link, steer, 
     if (!run) return;
     if (!run.adjustable) return say("The test's steps can't be skipped");
     const s = steer((r) => r.skip());
-    if (s) say(s.step.label, 'skipped ahead');
+    if (s) say(stepTitle(s.step), DID.skip);
   };
 
   const undo = () => {
     const { run } = get();
     if (!run) return;
     if (!run.canUndo) return say('Nothing to undo');
-    const s = steer((r) => r.undoJump());
-    if (s) say(s.step.label, 'where you were');
+    const s = steer((r) => r.undo());
+    if (s) say(stepTitle(s.step), 'where you were');
   };
 
   const pause = (on: boolean) => {
@@ -138,43 +139,61 @@ export function createControlSlice(set: SetState, get: GetState, { link, steer, 
     say('Pacer', `at ${get().pace.watts} W`, true);
   };
 
-  /**
-   * A, in order: close a card, press the Devices window's button, take the other way at a junction, close the menu, undo a
-   * skip, open the workout map. With no ride on it starts today's.
-   */
-  const select = () => {
-    const { run, conn, profile, celebrations, devicesOpen, outcome, todayPick, ride, lastRide, menu } = get();
+  /** A with no ride on: close what's up, or press the Devices window's button, or start today's ride. */
+  const selectOnPage = () => {
+    const { conn, profile, celebrations, devicesOpen, todayPick, lastRide } = get();
     if (celebrations.length) return get().dismissCelebration();
     if (devicesOpen) return get().finishDevices();
-    // after the ride the result sits inside the summary, so A closes both at once
-    if (!ride && lastRide) return get().dismissSummary();
-    if (outcome) {
-      get().dismissOutcome();
-      // a completed workout or ramp test: training's done, so A ends the ride (anything else: keep riding)
-      if (ride && endsRideOnA(outcome)) get().endRide();
-      return;
-    }
-    if (menu === 'map') return set({ menu: null });
-    // a press that comes a moment too late for the turn does nothing else instead
-    const near = turnNow(get());
-    if (near) return near.open ? get().takeTurn() : undefined;
-    if (menu) return set({ menu: null });
-    if (run?.canUndo) return undo();
-    if (run?.adjustable) return get().openWorkoutMap(Math.min(run.challenge.steps.length - 1, run.snapshot().stepIndex + 1));
-    if (ride || conn !== 'connected') return;
+    // with the workout's outcome, which is part of it
+    if (lastRide) return get().dismissSummary();
+    if (conn !== 'connected') return;
     const suggestion = suggestToday(profile);
     if (leadingFreeRide(suggestion, todayPick)) return get().startRide();
     get().startChallenge(todayWorkoutId(suggestion.workout.id, todayPick));
   };
 
   /**
-   * A held down: in a workout it pauses, or carries on. Riding free it goes on to the next way to ride or, once you've
-   * stopped, ends the ride. With a card open it's a slow press, and at a junction too, unless the ride waits there.
+   * A, in order: take the other way at a junction, close the menu, end the ride after a workout or a test that's been
+   * completed (or ride on after one that wasn't), undo the last change of step, open up the steps.
+   */
+  const select = () => {
+    const { run, devicesOpen, outcome, ride, menu, screen } = get();
+    if (!ride) return selectOnPage();
+    if (devicesOpen) return get().finishDevices();
+    // back to the ride before anything there is changed unseen
+    if (screen !== 'ride') return get().setScreen('ride');
+    if (menu === 'map') return set({ menu: null });
+    // a press that comes a moment too late for the turn does nothing else instead
+    const near = turnNow(get());
+    if (near) return near.open ? get().takeTurn() : undefined;
+    if (menu) return set({ menu: null });
+    if (outcome) {
+      get().dismissOutcome();
+      if (endsRideOnA(outcome)) get().endRide();
+      return;
+    }
+    if (run?.canUndo) return undo();
+    if (run?.adjustable) get().openPicker();
+  };
+
+  /** Z closes what's open, and is for easier otherwise. */
+  const close = () => {
+    const { menu, outcome } = get();
+    if (menu) return set({ menu: null });
+    if (outcome && !turnNow(get())) return get().dismissOutcome();
+    harder(-1);
+  };
+
+  /**
+   * A held down: in a workout it pauses, or carries on, and in a test it says you're done. Riding free it goes on to the next
+   * way to ride or, once you've stopped, ends the ride. With a card open it's a slow press, and at a junction too, unless
+   * the ride waits there.
    */
   const hold = () => {
-    const { run, ride, celebrations, devicesOpen, outcome, menu } = get();
+    const { run, ride, devicesOpen, outcome, menu, screen } = get();
     const waits = run ? run.snapshot().manualPause : ride?.paused;
-    if (celebrations.length || devicesOpen || outcome || !ride || menu || (turnNow(get())?.open && !waits)) return select();
+    if (!ride || devicesOpen || screen !== 'ride' || outcome || menu || (turnNow(get())?.open && !waits)) return select();
+    if (run && isTest(run.challenge)) return run.currentStep.kind === 'warmup' ? say("The test can't be paused") : get().abortChallenge();
     if (run) return pause(!waits);
     if (waits) return get().endRide();
     nextWay();
@@ -184,7 +203,7 @@ export function createControlSlice(set: SetState, get: GetState, { link, steer, 
     shiftUp: () => shift(1),
     shiftDown: () => shift(-1),
     harder: () => harder(1),
-    easier: () => (get().menu ? set({ menu: null }) : harder(-1)),
+    easier: close,
     skip,
     undo,
     // One "pause" button toggles; an explicit "resume" always resumes.
@@ -195,28 +214,22 @@ export function createControlSlice(set: SetState, get: GetState, { link, steer, 
   };
 
   /**
-   * The workout map takes every press while it's open, so nothing changes the ride by accident:
-   * ◀ / − previous step, ▶ / + next step, A jump, ▼ / Z close.
+   * The steps take every press while they're open, so nothing changes the ride by accident: B or ◀ for the one before, + or ▶
+   * for the next, A to go there, Z to close them.
    */
-  const steerMap = (a: ControllerAction, pick: number | null) => {
-    const { run } = get();
-    if (!run?.adjustable) return get().closeWorkoutMap();
-    const last = run.challenge.steps.length - 1;
-    const at = run.snapshot().stepIndex;
+  const pickWith = (a: ControllerAction, step: number) => {
     switch (a) {
       case 'shiftDown':
       case 'pause':
-        return get().pickStep(Math.max(0, (pick ?? at) - 1));
+        return get().pickStep(step - 1);
       case 'shiftUp':
       case 'skip':
-        return get().pickStep(Math.min(last, (pick ?? at) + 1));
+        return get().pickStep(step + 1);
       case 'select':
       case 'hold':
-        if (pick == null) return get().pickStep(Math.min(last, at + 1));
-        get().closeWorkoutMap();
-        return get().jumpToStep(pick);
+        return get().goToStep(step);
       case 'easier':
-        return get().closeWorkoutMap();
+        return get().closePicker();
     }
   };
 
@@ -224,28 +237,31 @@ export function createControlSlice(set: SetState, get: GetState, { link, steer, 
     gear: DEFAULT_GEAR,
     popup: null,
     pressed: null,
-    workoutMap: null,
+    picker: null,
     menu: null,
 
     controllerAction: (a) => {
       set({ pressed: { action: a, nth: (get().pressed?.nth ?? 0) + 1 } });
-      const { workoutMap, devicesOpen } = get();
-      // the Devices window opens over the map
-      if (workoutMap && !devicesOpen) steerMap(a, workoutMap.pick);
+      const { picker, devicesOpen } = get();
+      // the Devices window opens over the steps, and a junction comes before them
+      if (picker && !devicesOpen && !turnNow(get())) pickWith(a, picker.step);
       else actions[a]();
     },
-    openWorkoutMap: (pick = null) => {
-      if (get().run?.adjustable) set({ workoutMap: { pick }, menu: null });
+    openPicker: (step) => {
+      const { run } = get();
+      if (run?.adjustable && !turnNow(get())) set({ picker: { step: Math.min(run.lastPick, step ?? run.snapshot().stepIndex + 1) }, menu: null });
     },
-    pickStep: (pick) => {
-      if (get().workoutMap) set({ workoutMap: { pick } });
+    pickStep: (step) => {
+      const { picker, run } = get();
+      if (picker && run) set({ picker: { step: Math.max(0, Math.min(run.lastPick, step)) } });
     },
-    closeWorkoutMap: () => set({ workoutMap: null }),
-    setMenu: (menu) => set({ menu, workoutMap: null }),
-    jumpToStep: (index) => {
-      if (!get().run?.adjustable) return;
-      const s = steer((r) => r.jumpTo(index));
-      if (s) say(s.step.label, 'jumped there');
+    closePicker: () => set({ picker: null }),
+    goToStep: (step) => {
+      set({ picker: null });
+      const change = get().run?.changeAt(step);
+      const s = change && steer((r) => r.goTo(step));
+      if (s) say(stepTitle(s.step), DID[change]);
     },
+    setMenu: (menu) => set({ menu, picker: null }),
   };
 }

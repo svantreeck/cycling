@@ -3,7 +3,7 @@ import { getRoute, routeAt } from '../game/routes';
 import { SEGMENT_KINDS } from '../game/segments';
 import { finishRun } from './finishRun';
 import { defaultProfile, type Profile } from './persistence';
-import { advanceRide, finishRide, gainXp, newRide, standstill, type Advance } from './rideSession';
+import { advanceRide, finishRide, gainXp, newRide, standstill, type Advance, levelUp, together } from './rideSession';
 
 const START = new Date(2026, 11, 17, 18, 0).getTime();
 const DAY = 86_400_000;
@@ -113,6 +113,13 @@ describe('XP', () => {
   });
 });
 
+describe('what there was to celebrate on a ride', () => {
+  it('comes again after it as one of each kind', () => {
+    const all = together([levelUp(3, 4), { kind: 'earned', ids: ['century'] }, levelUp(4, 6), { kind: 'star', stars: 1 }, { kind: 'earned', ids: ['sprinter'] }, { kind: 'star', stars: 2 }]);
+    expect(all).toEqual([{ kind: 'levelUp', levels: [4, 5, 6], tiers: [expect.objectContaining({ title: 'Domestique' })] }, { kind: 'earned', ids: ['century', 'sprinter'] }, { kind: 'star', stars: 2 }]);
+  });
+});
+
 describe('finishing a ride', () => {
   it('sums it up and adds it to the history', () => {
     const a = ride(121, 210, { hr: 140 });
@@ -171,7 +178,7 @@ describe('finishing a workout or the ramp test', () => {
     const first = finishRun(p, RAMP_TEST, { ...passed, newFtp: 220 }, false, day26);
     expect(first.profile).toMatchObject({ ftp: 220, ftpHistory: [{ at: day26, ftp: 220 }], promotions: [{ block: 1, oldFtp: 200, newFtp: 220 }] });
     expect(first.outcome.promotion).toEqual({ rank: 1, block: 1 });
-    expect(first.celebrations[0]).toMatchObject({ kind: 'promotion', rank: 1 });
+    expect(first.outcome.lines).toContain('Training block 1 complete: 300 XP');
     const second = finishRun(first.profile, RAMP_TEST, { ...passed, newFtp: 225 }, false, day26 + DAY);
     expect(second.profile.promotions).toHaveLength(1);
     expect(second.outcome.promotion).toBeUndefined();

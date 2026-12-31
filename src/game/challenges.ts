@@ -10,7 +10,7 @@ export interface Step {
   mode: StepMode;
   /** ERG target as % of FTP (erg steps), or a guide target for free steps */
   targetPctFtp?: number;
-  /** a short how-to shown on the ride screen during this step (the first ride and the ramp test) */
+  /** how to ride it, shown below its bars (the first ride and the ramp test): 100 letters at most, as it's read while riding */
   tip?: string;
 }
 
@@ -86,7 +86,7 @@ const RAMP_STEPS: Step[] = [
     durationSec: 180,
     mode: 'erg',
     targetPctFtp: 45,
-    tip: "How the ramp works: after this easy spin the target rises every minute. Keep pedaling until you can't hold it, then tap I'm done (it appears once the ramp starts). Your FTP is 75% of your best minute.",
+    tip: "After this the watts go up every minute. Ride till you can't, then tap I'm done, or just stop.",
   },
   ...Array.from({ length: RAMP_MAX_STEPS }, (_, i): Step => ({
     label: `Ramp step ${i + 1}`,
@@ -400,16 +400,16 @@ export const FIRST_SPIN: Challenge = workout(
   'endurance',
   'Getting started',
   [],
-  'Twenty easy minutes to learn the ride screen: the colors on the road, the quest log, adjusting the targets and the workout map. The Ramp Test comes next.',
+  'Twenty easy minutes to learn the ride screen: the line on the road, changing the watts, going to another step. The Ramp Test comes next.',
   [
-    tipStep('Warm up', 'warmup', 3, 50, 'Welcome! Just pedal: the trainer sets the resistance, so your watts stay on target in any gear. The blocks behind your wheel light up as you push harder: aim for the outlined one. The stripes along the road show the steps to come.'),
-    tipStep('Warm up', 'warmup', 2, 60, 'The quest log (top left) tracks this workout, the loop, and the climbs and sprints on the way. The distance you ride earns XP too.'),
-    tipStep('Try a block', 'work', 2, 75, 'Too hard or too easy? Tap +5 W or −5 W on the right: it moves every target in the workout.'),
-    tipStep('Easy', 'rest', 2, 55, 'Tap the workout strip (bottom left) to see the whole workout and jump to any step. Skip moves on to the next one.'),
-    tipStep('Try a block', 'work', 2, 80, 'With a Zwift Click, its buttons do all of this from the handlebars.'),
-    tipStep('Easy', 'rest', 2, 55, 'Stop pedaling and the workout waits for you. Pause does the same while you keep your legs turning.'),
-    tipStep('Steady', 'work', 4, 65, "Nearly there. Next time the coach suggests the Ramp Test: it finds your FTP, so every workout's targets fit you."),
-    tipStep('Cool down', 'cooldown', 3, 50, "At the end you choose: end the ride or keep riding. Then your summary, with export to Strava."),
+    tipStep('Warm up', 'warmup', 3, 50, "Just pedal: the trainer holds the watts, in any gear. The line on the road shows what's coming."),
+    tipStep('Warm up', 'warmup', 2, 60, 'The big number is your watts. Lower right is what to hold, and how long this step still takes.'),
+    tipStep('Try a block', 'work', 2, 75, 'Too hard or too easy? The buttons on the right change the watts of every step by 5.'),
+    tipStep('Easy', 'rest', 2, 55, 'Tap the bars above to see every step. You can skip ahead, or ride one once more.'),
+    tipStep('Try a block', 'work', 2, 80, 'With a Zwift Click, press the letters you see on the buttons.'),
+    tipStep('Easy', 'rest', 2, 55, 'Stop pedaling and the workout waits for you. Tap the time, lower right, to pause it.'),
+    tipStep('Steady', 'work', 4, 65, 'Quests, the world map and the end of the ride are in the menu, upper right.'),
+    tipStep('Cool down', 'cooldown', 3, 50, 'Nearly done. Next comes the Ramp Test: it finds your FTP, so that every workout fits you.'),
   ],
 );
 

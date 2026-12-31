@@ -8,7 +8,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { ROOM, screen } from '../../ride3d/screen';
 import { useGame } from '../../store/gameStore';
-import { OutcomeCard } from '../OutcomeCard';
 import { Corner } from './Corner';
 import { Dial } from './Dial';
 import { FrameRate } from './FrameRate';
@@ -17,8 +16,7 @@ import { Modes } from './Modes';
 import { NoTrainer, Numbers, Stopped, Watts } from './Numbers';
 import { PacerTag } from './PacerTag';
 import './ride.css';
-import { Cracking, StepClock, StepPaused } from './StepClock';
-import { WorkoutMap } from './WorkoutMap';
+import { Cracking, NextStep, StepClock, StepPaused } from './StepClock';
 import { WorldMap } from './WorldMap';
 
 export function RideScreen() {
@@ -30,7 +28,6 @@ export function RideScreen() {
   const pacing = useGame((s) => s.pace.on && !s.run);
   const trainer = useGame((s) => s.conn === 'connected');
   const menu = useGame((s) => s.menu);
-  const picking = useGame((s) => !!s.workoutMap);
   const outcome = useGame((s) => !!s.outcome);
   const rests = useResting();
   useRoom(root, low);
@@ -42,17 +39,12 @@ export function RideScreen() {
         {trainer ? <Watts /> : <NoTrainer />}
       </div>
       {run ? paused ? <StepPaused /> : <StepClock /> : paused ? <Stopped /> : <Numbers />}
-      {run ? <Cracking /> : <Modes />}
-      <Dial />
+      {run ? <NextStep /> : !outcome && <Modes />}
+      {run && <Cracking />}
       <Corner />
+      <Dial />
       <FrameRate ride={startedAt} />
       <Menu />
-      {picking && <WorkoutMap />}
-      {outcome && (
-        <div className="rv-overlay">
-          <OutcomeCard />
-        </div>
-      )}
     </div>
   );
 }

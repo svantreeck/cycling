@@ -13,7 +13,7 @@ import { keepScreenAwake } from '../wakeLock';
 import { finishRun, type RunOutcome } from './finishRun';
 import type { Profile, RideSummary } from './persistence';
 import type { ChangeProfile } from './profileSlice';
-import { advanceRide, finishRide, newRide, roll, standstill, type Celebration, type LiveRide } from './rideSession';
+import { advanceRide, finishRide, newRide, roll, standstill, together, type Celebration, type LiveRide } from './rideSession';
 import type { GetState, SetState } from './slice';
 import type { TrainerLink } from './trainerLink';
 import { dropUnfinished, keepUnfinished, readUnfinished } from './unfinishedRide';
@@ -67,7 +67,10 @@ export interface RideSlice {
   runSnap: RunSnapshot | null;
   /** what the workout just finished earned, while its card is up */
   outcome: RunOutcome | null;
+  /** new levels, stars and achievements still to be celebrated */
   celebrations: Celebration[];
+  /** those that this ride has only shown in passing: they come again after it */
+  cheered: Celebration[];
   freeErg: FreeErg;
   /** never on together with `freeErg`: a pacer is there to be followed */
   pace: Pace;
@@ -174,7 +177,7 @@ export function createRideSlice(set: SetState, get: GetState, profile: Profile, 
     change(done.profile, {
       run: null,
       runSnap,
-      workoutMap: null,
+      picker: null,
       outcome: done.outcome,
       celebrations: [...celebrations, ...done.celebrations],
       ride: ride && { ...ride, xp: ride.xp + xp, challenges: [...ride.challenges, { id: run.challenge.id, passed: result.passed, xp }] },
@@ -250,6 +253,7 @@ export function createRideSlice(set: SetState, get: GetState, profile: Profile, 
     runSnap: null,
     outcome: null,
     celebrations: [],
+    cheered: [],
     freeErg: { on: false, watts: share(profile.ftp, 0.6) },
     pace: { on: false, watts: share(profile.ftp, PACE_SHARE) },
     virtualKph: null,
@@ -287,7 +291,7 @@ export function createRideSlice(set: SetState, get: GetState, profile: Profile, 
 
     endRide: () => {
       steer((run) => run.end());
-      const { ride, profile, celebrations } = get();
+      const { ride, profile, celebrations, cheered } = get();
       if (!ride) return;
       link.send([{ type: 'free' }]);
       rideAlone();
@@ -295,7 +299,7 @@ export function createRideSlice(set: SetState, get: GetState, profile: Profile, 
       const done = finishRide(ride, profile, track);
       if (done.kept && track.points.length) saveTrack({ rideId: done.summary.id, startedAt: ride.startedAt, points: track.points });
       dropUnfinished();
-      const saved = change(done.profile, { ride: null, held: false, workoutMap: null, menu: null, lastRide: done.summary, celebrations: [...celebrations, ...done.celebrations] });
+      const saved = change(done.profile, { ride: null, held: false, picker: null, menu: null, lastRide: done.summary, celebrations: [...together([...cheered, ...celebrations]), ...done.celebrations], cheered: [] });
       // a ride that couldn't be saved is worth a warning even if an earlier one was dismissed
       set({ saveFailed: !saved });
       void get().protectStorage();
@@ -319,7 +323,7 @@ export function createRideSlice(set: SetState, get: GetState, profile: Profile, 
       const next = new ChallengeRun(challenge, profile.ftp);
       next.bonusId = todayBonusId(profile, todayPick);
       link.send(next.start());
-      set({ run: next, runSnap: next.snapshot(), outcome: null, workoutMap: null, screen: 'ride' });
+      set({ run: next, runSnap: next.snapshot(), outcome: null, picker: null, screen: 'ride' });
     },
 
     abortChallenge: () => void steer((run) => run.abort()),
@@ -371,7 +375,7 @@ export function createRideSlice(set: SetState, get: GetState, profile: Profile, 
     },
 
     dismissOutcome: () => set({ outcome: null, runSnap: null }),
-    dismissCelebration: () => set((s) => ({ celebrations: s.celebrations.slice(1) })),
+    dismissCelebration: () => set((s) => ({ celebrations: s.celebrations.slice(1), ...(s.ride && { cheered: [...s.cheered, ...s.celebrations.slice(0, 1)] }) })),
     dismissSummary: () => set({ lastRide: null, recovered: false, outcome: null }),
   };
 

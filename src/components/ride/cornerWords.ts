@@ -1,7 +1,8 @@
 /**
  * What the corner of the ride's screen is about. It's one thing at a time, the one that matters most now: a junction, then
  * what you've just finished, then the climb or sprint you're in or about to begin, and with nothing going on a small map. In
- * a workout its steps take the place of the map and the clocks.
+ * a workout its steps take the place of the map and the clocks. Only a junction comes before them when they're opened up to
+ * pick one, and before the outcome of a workout, which waits for an answer. A new level can wait until there's time for it.
  */
 import { climbLeft, nextSegment, segmentOf } from '../../game/routes';
 import { bestFracAt, gapToBest, SEGMENT_KINDS, type Segment, type SegmentKind } from '../../game/segments';
@@ -11,6 +12,8 @@ import type { GameState } from '../../store/gameStore';
 import { riddenBy, turnNow, type QuestNotice } from '../../store/rideSlice';
 import type { SpeedUnit } from '../../units';
 import { Nearing, readOut } from './nearing';
+import { cheerWords, outcomeWords } from './outcomeWords';
+import { nextWords } from './stepWords';
 import { height, segClock, segGap, segTime, toGo, wayFacts } from './words';
 
 /** how long it says what you've just finished, and that a time has been called off (ms) */
@@ -21,18 +24,21 @@ const COUNT_SEC = 3;
 /** slower than this, seconds to a place say nothing (m/s) */
 const CRAWL_MPS = 2;
 
-export type Corner = 'turn' | 'going' | 'undo' | 'news' | 'steps' | 'timed' | 'count' | 'map';
-type State = Pick<GameState, 'ride' | 'virtualKph' | 'readAt' | 'questFeed' | 'run' | 'runSnap' | 'profile'>;
+export type Corner = 'turn' | 'going' | 'outcome' | 'pick' | 'undo' | 'news' | 'cheer' | 'steps' | 'timed' | 'count' | 'map';
+type State = Pick<GameState, 'ride' | 'virtualKph' | 'readAt' | 'questFeed' | 'run' | 'runSnap' | 'picker' | 'outcome' | 'celebrations' | 'profile'>;
 type News = Exclude<QuestNotice, { kind: 'segmentStart' }>;
 
 export function cornerOf(s: State, now: number): Corner {
   const near = turnNow(s, now);
   if (near) return near.open ? 'turn' : 'going';
+  if (s.outcome) return 'outcome';
+  if (s.run && s.picker) return 'pick';
   if (s.run && s.runSnap?.undo) return 'undo';
   if (newsNow(s, now)) return 'news';
-  if (s.run) return 'steps';
-  if (attemptOf(s)) return 'timed';
-  return startingNow(s, now) ? 'count' : 'map';
+  if (!s.run && attemptOf(s)) return 'timed';
+  if (!s.run && startingNow(s, now)) return 'count';
+  if (s.celebrations.length) return 'cheer';
+  return s.run ? 'steps' : 'map';
 }
 
 /** What you've just finished, for a moment. */
@@ -170,17 +176,43 @@ export function spokenAbout(s: State, now: number): string {
   const turn = turnNow(s, now)?.turn;
   if (about === 'turn' || about === 'going') return `${about} ${turn?.nth} ${turn?.takes}`;
   if (about === 'news') return `news ${newsNow(s, now)?.id}`;
-  return about === 'count' ? `count ${startingNow(s, now)?.seg.id}` : '';
+  if (about === 'count') return `count ${startingNow(s, now)?.seg.id}`;
+  if (about === 'outcome') return `outcome ${s.outcome?.challenge.id}`;
+  if (about === 'cheer') return `cheer ${JSON.stringify(s.celebrations[0])}`;
+  const next = about === 'steps' ? nextWords(s) : null;
+  return next?.soon ? `next ${next.id}` : '';
 }
 
 /** And what's said of it, once, as it comes up. */
 export function spokenWords(s: State, now: number, unit: SpeedUnit): string {
-  const turn = turnWords(s, now, unit, new Nearing());
-  if (turn) return turn.label;
-  const going = goingWords(s, now);
-  if (going) return going.how === 'Staying on' ? `Staying on ${going.name}` : `Going ${going.how.toLowerCase()} ${going.name}`;
-  const news = newsWords(s, now);
-  if (news) return news.off ? `${news.title}. ${news.say}` : [`${news.title}: ${news.big}`, news.say, news.xp].filter(Boolean).join(', ');
-  const count = !s.run && countWords(s, now);
-  return count ? `${count.name} in ${readOut({ n: String(count.sec), unit: 'sec' })}. ${count.say}` : '';
+  switch (cornerOf(s, now)) {
+    case 'turn':
+      return turnWords(s, now, unit, new Nearing())!.label;
+    case 'going': {
+      const { how, name } = goingWords(s, now)!;
+      return how === 'Staying on' ? `Staying on ${name}` : `Going ${how.toLowerCase()} ${name}`;
+    }
+    case 'outcome': {
+      const { title, name, ftp, xp } = outcomeWords(s.outcome!);
+      return [title, name, ftp && `your FTP is ${ftp.watts} watts`, xp].filter(Boolean).join(', ');
+    }
+    case 'news': {
+      const news = newsWords(s, now)!;
+      return news.off ? `${news.title}. ${news.say}` : [`${news.title}: ${news.big}`, news.say, news.xp].filter(Boolean).join(', ');
+    }
+    case 'cheer': {
+      const cheer = cheerWords(s.celebrations[0]);
+      return cheer ? `${cheer.title}: ${cheer.big}. ${cheer.say}` : '';
+    }
+    case 'count': {
+      const { name, sec, say } = countWords(s, now)!;
+      return `${name} in ${readOut({ n: String(sec), unit: 'sec' })}. ${say}`;
+    }
+    case 'steps': {
+      const next = nextWords(s);
+      return next?.soon ? next.spoken : '';
+    }
+    default:
+      return '';
+  }
 }

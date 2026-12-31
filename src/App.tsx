@@ -111,10 +111,12 @@ export default function App() {
         </main>
 
         <DevicesModal />
-        {/* one that breaks is over, and mustn't take the ride with it */}
-        <Guard key={celebrations.length} fallback={null} onError={dismissCelebration}>
-          <CelebrationModal />
-        </Guard>
+        {/* a ride shows them in passing. One that breaks is over */}
+        {!ride && (
+          <Guard key={celebrations.length} fallback={null} onError={dismissCelebration}>
+            <CelebrationModal />
+          </Guard>
+        )}
         {!riding && <Said />}
         {!profile.settings.onboarded && (
           <Suspense>

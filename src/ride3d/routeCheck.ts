@@ -13,6 +13,7 @@ import { defaultCosmetics, lookOf, type Look } from '../game/look';
 import { isRouteId, routeAt } from '../game/routes';
 import { isStartId, routeOf } from '../game/world/trip';
 import { WORKOUTS } from '../game/challenges';
+import { listOf } from '../game/stepList';
 import { wayAhead, type Way } from './way';
 import { finish } from './steps';
 import { World } from './world';
@@ -47,7 +48,7 @@ const isCamera = (x: unknown): x is Camera => typeof x === 'string' && x in CAME
 
 /** What a ride paints on the road: a workout's steps every 12 s, from there on. */
 const painted = (d: number): Way =>
-  wayAhead({ route, d, v: 8, turn: null, attempt: null, workout: { steps: WORKOUTS[0].steps.map((s) => ({ ...s, durationSec: 12 })), stepIndex: 0, stepElapsedSec: 2, ftp: 220, offsetW: 0 }, gap: null });
+  wayAhead({ route, d, v: 8, turn: null, attempt: null, workout: { steps: listOf(WORKOUTS[0].steps.map((s) => ({ ...s, durationSec: 12 }))), stepIndex: 0, stepElapsedSec: 2, ftp: 220, offsetW: 0 }, gap: null });
 
 /** `ghostM` puts the ghost that many meters ahead (+) or behind (−), and `pacerM` the pacer; `way` is what's painted on the road */
 function show(d: number, cam: Camera = 'flow', ghostM?: number, way?: Way, pacerM?: number) {

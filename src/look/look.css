@@ -146,8 +146,10 @@ a, .link { color: inherit; font-weight: 700; text-decoration: underline; text-un
 /* ---- a workout as bars: width is time, height is how hard */
 .bars { display: flex; align-items: stretch; gap: calc(2 * var(--u)); height: calc(62 * var(--u)); }
 .bars > * { position: relative; flex: 1 1 0; min-width: 3px; }
+.bars.many { gap: 1px; }
+.bars.many > * { min-width: 0; }
 .bars > ::before { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: var(--h); background: var(--c); }
-.bars > [data-st='done']::before { opacity: 0.4; }
+.bars > [data-st='done']::before { background: color-mix(in srgb, var(--c) 40%, transparent); }
 .bars > [data-st='skipped']::before { background: none; border: 2px solid var(--c); }
 /* the one you're in: faded as far as you've come, with a line where you are */
 .bars > [data-st='now']::before { background: linear-gradient(90deg, color-mix(in srgb, var(--c) 40%, transparent) var(--p), var(--c) var(--p)); }

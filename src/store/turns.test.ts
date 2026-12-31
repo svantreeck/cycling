@@ -57,7 +57,7 @@ describe('A at a junction', () => {
       fake.state.emit({ t: (t += 1000), power: 300, cadence: 90, speedKph: 40 });
     }
   });
-  beforeEach(() => useGame.setState({ workoutMap: null }));
+  beforeEach(() => useGame.setState({ picker: null }));
 
   it('turns, and turns back, right up to where the roads part, which is after the other one begins', () => {
     before(150);
@@ -87,12 +87,12 @@ describe('A at a junction', () => {
 
   it('a press just too late does nothing else instead, but a hold still pauses the workout', () => {
     g().startChallenge(WORKOUTS.find((w) => w.steps.length >= 5)!.id);
-    g().jumpToStep(2);
+    g().goToStep(2);
     before(0);
     expect(turnNow(g())!.open).toBe(false);
     A();
     expect(g().runSnap!.stepIndex).toBe(2);
-    expect(g().workoutMap).toBeNull();
+    expect(g().picker).toBeNull();
     A('hold');
     expect(g().runSnap!.manualPause).toBe(true);
     A('hold');

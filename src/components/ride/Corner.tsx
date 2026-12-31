@@ -9,7 +9,9 @@ import { useGame } from '../../store/gameStore';
 import { attemptOf, cornerOf, countWords, goingWords, newsWords, spokenAbout, spokenWords, timedWords, turnWords } from './cornerWords';
 import { CornerMap } from './CornerMap';
 import { Nearing } from './nearing';
-import { Steps, Undo } from './Steps';
+import { Outcome } from './Outcome';
+import { cheerWords } from './outcomeWords';
+import { Picker, Steps, Undo } from './Steps';
 import { StepTip } from './StepTip';
 import { Strip } from './Strip';
 import { useNow } from './useNow';
@@ -23,13 +25,21 @@ import { WorldWords } from './WorldMap';
 export function Corner() {
   const about = useNow(cornerOf);
   const world = useGame((s) => s.menu === 'map');
+  const closePicker = useGame((s) => s.closePicker);
+  // a junction asks first, and by the time it's behind you it's another step you're in
+  useEffect(() => {
+    if (about === 'turn' || about === 'going') closePicker();
+  }, [about, closePicker]);
   return (
     <div className="corner" data-about={about}>
       <Strip />
       {about === 'turn' && <Turn />}
       {about === 'going' && <Going />}
+      {about === 'outcome' && <Outcome />}
+      {about === 'pick' && <Picker />}
       {about === 'undo' && <Undo />}
       {about === 'news' && <News />}
+      {about === 'cheer' && <Cheer />}
       {about === 'steps' && <Steps />}
       {about === 'timed' && <Timed />}
       {about === 'count' && <Count />}
@@ -131,6 +141,38 @@ function News() {
         <span>{news.xp}</span>
       </div>
     </div>
+  );
+}
+
+/** it's up for as long as other news (ms) */
+const CHEER_MS = 6000;
+
+/** A new level, a star or an achievement. What to do with what it brings can wait until after the ride. */
+function Cheer() {
+  const of = useGame((s) => s.celebrations[0]);
+  const done = useGame((s) => s.dismissCelebration);
+  useEffect(() => {
+    const t = setTimeout(done, CHEER_MS);
+    return () => clearTimeout(t);
+  }, [of, done]);
+  const words = of && cheerWords(of);
+  if (!words) return null;
+  return (
+    <button className="news cheer white" onClick={done}>
+      <span className="news-of">
+        <span className="disc tick">
+          <Icon name="star" />
+        </span>
+        <Fit>{words.title}</Fit>
+      </span>
+      <span className={words.name ? 'news-big name' : 'news-big'}>
+        <Fit as="b">{words.big}</Fit>
+        {words.aside && <span>{words.aside}</span>}
+      </span>
+      <span className="news-row">
+        <Fit>{words.say}</Fit>
+      </span>
+    </button>
   );
 }
 

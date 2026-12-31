@@ -1,5 +1,5 @@
 import { ACHIEVEMENTS, type Achievement } from '../game/achievements';
-import { prizeOf } from '../game/look';
+import { prizeName } from '../game/look';
 import { useGame } from '../store/gameStore';
 import { convertDistance, convertHeight, distanceLabel, heightLabel, type SpeedUnit } from '../units';
 
@@ -9,13 +9,6 @@ export function progressText(a: Achievement, have: number, unit: SpeedUnit): str
     a.unit === 'distance' ? [(x: number) => convertDistance(x, unit), distanceLabel(unit)] : a.unit === 'height' ? [(x: number) => convertHeight(x, unit), heightLabel(unit)] : [(x: number) => x, a.unit];
   const shown = (x: number) => Math.floor(n(x) + 1e-6).toLocaleString();
   return `${shown(Math.min(have, a.need))} of ${Math.round(n(a.need)).toLocaleString()}${label === '%' ? '' : ' '}${label}`;
-}
-
-/** What an achievement brings, by name: "Gold" alone wouldn't say it's a chain. */
-export function prizeName(a: Achievement): string {
-  const [{ slot, option }] = prizeOf(a.id);
-  const what = { paint: 'frame paint', tape: 'bar tape', chain: 'chain' }[slot as string];
-  return what ? `${option.name} ${what}` : option.name;
 }
 
 /** The feats that earn something to wear, and how far along each one is. */
@@ -38,7 +31,7 @@ export function Achievements() {
                 <div className="muted small">{a.how}</div>
                 <div className="small feat-prize">
                   {at ? '✓ ' : ''}
-                  {prizeName(a)}
+                  {prizeName(a.id)}
                 </div>
                 {at ? (
                   <div className="muted small">Earned {new Date(at).toLocaleDateString()}</div>

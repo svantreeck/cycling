@@ -2,6 +2,8 @@ import { vi } from 'vitest';
 import type { TrainerSample } from '../ble/trainer';
 import { WORKOUTS } from '../game/challenges';
 import { suggestToday } from '../game/coach';
+import { tripRoute } from '../game/world/trip';
+import { levelUp } from './rideSession';
 
 /** A trainer the test drives by hand. */
 const fake = vi.hoisted(() => {
@@ -40,7 +42,7 @@ const step = () => useGame.getState().runSnap!.stepIndex;
 /** a workout with enough steps to move around in */
 const workout = WORKOUTS.find((w) => w.steps.length >= 5)!;
 
-describe('the A button and the workout map', () => {
+describe("the A button and the workout's steps", () => {
   beforeAll(async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date(2026, 11, 17, 18, 0));
@@ -50,55 +52,55 @@ describe('the A button and the workout map', () => {
     pedal(5);
   });
 
-  it('opens the workout map with the next step offered', () => {
+  it('opens them up with the next one offered', () => {
     A();
-    expect(useGame.getState().workoutMap).toEqual({ pick: step() + 1 });
+    expect(useGame.getState().picker).toEqual({ step: step() + 1 });
   });
 
   it('takes the Click buttons while open: move the pick, and the ride is untouched', () => {
     const before = useGame.getState().runSnap!.offsetW;
     useGame.getState().controllerAction('shiftUp');
     useGame.getState().controllerAction('skip');
-    expect(useGame.getState().workoutMap!.pick).toBe(step() + 3);
+    expect(useGame.getState().picker!.step).toBe(step() + 3);
     useGame.getState().controllerAction('pause');
-    expect(useGame.getState().workoutMap!.pick).toBe(step() + 2);
+    expect(useGame.getState().picker!.step).toBe(step() + 2);
     useGame.getState().controllerAction('harder');
     expect(useGame.getState().runSnap!.offsetW).toBe(before);
     expect(useGame.getState().runSnap!.manualPause).toBe(false);
     expect(step()).toBe(0);
   });
 
-  it('A jumps to the picked step and closes the map', () => {
+  it('A goes to the picked step and closes them', () => {
     A();
-    expect(useGame.getState().workoutMap).toBeNull();
+    expect(useGame.getState().picker).toBeNull();
     expect(step()).toBe(2);
   });
 
-  it('A right after a jump undoes it (before opening the map again)', () => {
+  it('A right after that undoes it, before it opens them again', () => {
     pedal(3);
     A();
     expect(step()).toBe(0);
-    expect(useGame.getState().workoutMap).toBeNull();
-    // with nothing left to undo, A opens the map again; Z closes it
+    expect(useGame.getState().picker).toBeNull();
+    // with nothing left to undo, A opens them again, and Z closes them
     A();
-    expect(useGame.getState().workoutMap).not.toBeNull();
+    expect(useGame.getState().picker).not.toBeNull();
     useGame.getState().controllerAction('easier');
-    expect(useGame.getState().workoutMap).toBeNull();
+    expect(useGame.getState().picker).toBeNull();
   });
 
-  it('A held down pauses and resumes, and with the map open is just a slow press', () => {
+  it('A held down pauses and carries on, and with the steps open is just a slow press', () => {
     const g = useGame.getState;
     g().controllerAction('hold');
     expect(g().runSnap!.manualPause).toBe(true);
     g().controllerAction('hold');
     expect(g().runSnap!.manualPause).toBe(false);
-    expect(g().workoutMap).toBeNull();
+    expect(g().picker).toBeNull();
     A();
     g().controllerAction('hold');
-    expect(g().workoutMap).toBeNull();
+    expect(g().picker).toBeNull();
     expect(g().runSnap!.manualPause).toBe(false);
     pedal(1);
-    A(); // undo that jump
+    A(); // undo that
     expect(step()).toBe(0);
   });
 
@@ -129,7 +131,7 @@ describe('the A button on a finished workout', () => {
     while (useGame.getState().celebrations.length) useGame.getState().dismissCelebration();
     useGame.getState().startChallenge(workout.id);
     pedal(5);
-    useGame.getState().jumpToStep(workout.steps.length - 1);
+    useGame.getState().goToStep(workout.steps.length - 1);
     pedal(workout.steps.at(-1)!.durationSec + 5);
     const o = useGame.getState().outcome;
     expect(o?.result.passed).toBe(true);
@@ -137,6 +139,96 @@ describe('the A button on a finished workout', () => {
     A();
     expect(useGame.getState().ride).toBeNull();
     expect(useGame.getState().lastRide).not.toBeNull();
+  });
+});
+
+describe('the outcome of a workout, while the ride goes on', () => {
+  const g = useGame.getState;
+  const over = (passed: boolean) => {
+    clear();
+    g().startChallenge(workout.id);
+    pedal(5);
+    if (passed) {
+      g().goToStep(workout.steps.length - 1);
+      pedal(workout.steps.at(-1)!.durationSec + 5);
+    } else g().abortChallenge();
+    expect(g().outcome?.result.passed).toBe(passed);
+    // nowhere near a junction
+    useGame.setState((s) => ({ ride: { ...s.ride!, routeD: 2000 } }));
+  };
+
+  it('closes with Z, whichever it was, and the ride goes on', () => {
+    for (const passed of [true, false]) {
+      over(passed);
+      const { gear } = g();
+      g().controllerAction('easier');
+      expect(g()).toMatchObject({ outcome: null, gear });
+      expect(g().ride).not.toBeNull();
+    }
+  });
+
+  it('leaves + and B to the gears', () => {
+    over(true);
+    const { gear } = g();
+    g().controllerAction('shiftUp');
+    expect(g().gear).toBe(gear + 1);
+    g().controllerAction('shiftDown');
+    expect(g().outcome).not.toBeNull();
+  });
+
+  it('waits at a junction: there, A is for the turn', () => {
+    over(true);
+    const junction = tripRoute(g().ride!.trip!).turns[0];
+    useGame.setState((s) => ({ ride: { ...s.ride!, routeD: junction.parts - 60 } }));
+    A();
+    expect(g().ride!.trip!.switched).toEqual([junction.nth]);
+    expect(g().outcome).not.toBeNull();
+    g().controllerAction('easier');
+    expect(g().outcome).not.toBeNull();
+    useGame.setState((s) => ({ ride: { ...s.ride!, routeD: 2000 } }));
+    A();
+    expect(g().ride).toBeNull();
+  });
+});
+
+describe('with another page open during a ride', () => {
+  const g = useGame.getState;
+  it('A only comes back to it: nothing there is changed unseen', () => {
+    clear();
+    g().startChallenge(workout.id);
+    pedal(5);
+    for (const press of ['select', 'hold'] as const) {
+      g().setScreen('garage');
+      g().controllerAction(press);
+      expect(g()).toMatchObject({ screen: 'ride', picker: null });
+      expect(g().runSnap!.manualPause).toBe(false);
+    }
+    A();
+    expect(g().picker).not.toBeNull();
+    clear();
+  });
+});
+
+describe('something to celebrate', () => {
+  const g = useGame.getState;
+  it('is shown in passing during a ride, takes no press from it, and comes again after it', () => {
+    clear();
+    g().startRide();
+    pedal(70, 200);
+    useGame.setState((s) => ({ ride: { ...s.ride!, routeD: 2000 }, celebrations: [levelUp(3, 4)], cheered: [] }));
+    A();
+    expect(g().celebrations).toHaveLength(1);
+    // its time is up
+    g().dismissCelebration();
+    expect(g()).toMatchObject({ celebrations: [], cheered: [{ kind: 'levelUp', levels: [4] }] });
+    useGame.setState({ celebrations: [levelUp(4, 5)] });
+    g().endRide();
+    expect(g().celebrations[0]).toMatchObject({ kind: 'levelUp', levels: [4, 5] });
+    expect(g().cheered).toEqual([]);
+    A();
+    expect(g().celebrations.some((c) => c.kind === 'levelUp')).toBe(false);
+    expect(g().cheered).toEqual([]);
+    clear();
   });
 });
 
@@ -160,7 +252,7 @@ describe("today's ride bonus", () => {
     const { challenge } = useGame.getState().run!;
     expect(challenge.id).toBe(workout.id);
     const finish = () => {
-      useGame.getState().jumpToStep(challenge.steps.length - 1);
+      useGame.getState().goToStep(challenge.steps.length - 1);
       pedal(challenge.steps.at(-1)!.durationSec + 5);
       return useGame.getState().outcome!.xp;
     };
@@ -231,7 +323,7 @@ describe('A in a free ride', () => {
   it('pressed, does nothing where nothing asks for it: not even start a workout', () => {
     const { ride } = g();
     A();
-    expect(g()).toMatchObject({ run: null, menu: null, workoutMap: null });
+    expect(g()).toMatchObject({ run: null, menu: null, picker: null });
     expect(g().ride).toBe(ride);
     expect(way()).toBe('shift');
   });

@@ -1,16 +1,16 @@
 import * as THREE from 'three/webgpu';
-import type { Step } from '../game/challenges';
 import { getRoute, ROUTE_IDS, routeAt } from '../game/routes';
+import { listOf } from '../game/stepList';
 import { switchTurn, tripRoute, type Trip } from '../game/world/trip';
 import { pretend } from './pretend';
 import { FAR_M, NO_WAY, wayAhead, type Riding, type Way } from './way';
 import { WayPaint } from './wayPaint';
 
-const steps: Step[] = [
+const steps = listOf([
   { label: 'Warm up', kind: 'warmup', durationSec: 120, mode: 'erg', targetPctFtp: 55 },
   { label: 'Interval', kind: 'work', durationSec: 60, mode: 'erg', targetPctFtp: 100 },
   { label: 'Cool down', kind: 'cooldown', durationSec: 600, mode: 'erg', targetPctFtp: 50 },
-];
+]);
 /** what's inside: its strips, and the numbers their shaders go by */
 interface Inside {
   mine: Strip;

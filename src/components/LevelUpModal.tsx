@@ -1,51 +1,20 @@
-import { useEffect, type ReactNode } from 'react';
-import { roman } from '../game/challenges';
+import type { ReactNode } from 'react';
 import { nextUpgrade, upgradesReached } from '../game/equipment';
 import { achievement, type AchievementId } from '../game/achievements';
-import { gearOf, gearReached, lookOf, prizeOf, putOn, withNewGear, type Cosmetics } from '../game/look';
+import { gearOf, gearReached, lookOf, partName, prizeName, prizeOf, putOn, withNewGear, type Cosmetics } from '../game/look';
 import { SYSTEM_INFO } from '../game/stats';
 import { MAX_LEVEL } from '../game/xp';
 import { useGame } from '../store/gameStore';
 import type { Celebration } from '../store/rideSession';
-import { prizeName } from './Achievements';
+
 import { Avatar } from './Avatar';
 import { speedGainText, UpgradeList } from './BikeUpgrades';
 
-/** Mid-ride celebrations close themselves after this long, so they don't cover the ride. */
-export const RIDE_AUTO_DISMISS_MS = 5000;
-
 export function CelebrationModal() {
-  const { celebrations, dismissCelebration, ride } = useGame();
-  const c = celebrations[0];
-  const auto = !!c && !!ride;
-
-  useEffect(() => {
-    if (!auto) return;
-    const t = setTimeout(dismissCelebration, RIDE_AUTO_DISMISS_MS);
-    return () => clearTimeout(t);
-  }, [c, auto, dismissCelebration]);
-
+  const c = useGame((s) => s.celebrations[0]);
   switch (c?.kind) {
     case undefined:
       return null;
-    case 'promotion':
-      return (
-        <Celebrated kind="promotion" button="Let's go!">
-          <div className="big-emoji">🎖️</div>
-          <div className="levelup-burst">PROMOTED!</div>
-          <div className="levelup-num">Rank {roman(c.rank)}</div>
-          <p>
-            You completed training block {c.block} and passed your FTP retest.
-            {c.newFtp !== c.oldFtp && (
-              <>
-                {' '}
-                FTP {c.oldFtp} W → <strong>{c.newFtp} W</strong>.
-              </>
-            )}
-          </p>
-          <p className="muted">Your next block starts now, with targets set from your new FTP. +{c.xp} XP</p>
-        </Celebrated>
-      );
     case 'stat': {
       const info = SYSTEM_INFO[c.system];
       return (
@@ -79,7 +48,7 @@ export function CelebrationModal() {
 
 /** The frame of every celebration, with a button that stays in view however much there is to scroll through. */
 function Celebrated({ kind = '', button, children }: { kind?: string; button: string; children: ReactNode }) {
-  const { celebrations, dismissCelebration, ride } = useGame();
+  const dismissCelebration = useGame((s) => s.dismissCelebration);
   return (
     <div className="modal-backdrop">
       <div className={`modal levelup ${kind}`}>
@@ -88,8 +57,6 @@ function Celebrated({ kind = '', button, children }: { kind?: string; button: st
           <button className="btn primary" onClick={dismissCelebration}>
             {button}
           </button>
-          {/* shrinks while a mid-ride celebration counts down (re-keyed per celebration) */}
-          {ride && <div key={celebrations.length} className="auto-dismiss" style={{ animationDuration: `${RIDE_AUTO_DISMISS_MS}ms` }} />}
         </div>
       </div>
     </div>
@@ -151,7 +118,7 @@ function NewGear({ from, to }: { from: number; to: number }) {
   return (
     <div className="tier-unlock">
       <div className="tier-title">New in your garage</div>
-      <div className="muted">{[...new Set(items.map(({ option }) => option.name))].join(' · ')}</div>
+      <div className="muted">{[...new Set(items.map(({ slot, option }) => partName(slot, option)))].join(' · ')}</div>
       <PutOn dressed={withNewGear(cosmetics, from, to)} />
     </div>
   );
@@ -192,7 +159,7 @@ function Earned({ ids }: { ids: AchievementId[] }) {
                 </div>
                 <div className="muted">{a.how}</div>
                 <div>
-                  New in your garage: <strong>{prizeName(a)}</strong>
+                  New in your garage: <strong>{prizeName(a.id)}</strong>
                 </div>
                 <PutOn dressed={putOn(cosmetics, level, prizeOf(id))} />
               </div>

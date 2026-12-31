@@ -1,5 +1,6 @@
 import type { Step } from '../game/challenges';
 import { getRoute } from '../game/routes';
+import { listOf } from '../game/stepList';
 import { switchTurn, tripRoute, type Trip } from '../game/world/trip';
 import { FAR_M, LANES, NO_WAY, stepColorAt, stepSays, stepShare, wayAhead, wideFor, type Riding } from './way';
 
@@ -11,7 +12,7 @@ const steps: Step[] = [
 ];
 const lake = getRoute('lake');
 const on = (r: Partial<Riding>): Riding => ({ route: lake, d: 1000, v: 10, turn: null, attempt: null, workout: null, gap: null, ...r });
-const workout = { steps, stepIndex: 0, stepElapsedSec: 110, ftp: 200, offsetW: 0 };
+const workout = { steps: listOf(steps), stepIndex: 0, stepElapsedSec: 110, ftp: 200, offsetW: 0 };
 
 describe("a workout's steps", () => {
   it('lie one after the other from the rider on, at the speed they are going, as far as can be seen', () => {
@@ -20,7 +21,7 @@ describe("a workout's steps", () => {
     expect(lanes.map((l) => l.starts)).toEqual(['110 W', '200 W', 'SPRINT', '100 W']);
     // the last one in sight is the last one laid
     expect(wayAhead(on({ v: 20, workout })).lanes.length).toBe(2);
-    expect(wayAhead(on({ d: 0, workout: { ...workout, steps: Array.from({ length: 40 }, () => ({ ...steps[2], durationSec: 1 })) } })).lanes.length).toBe(LANES);
+    expect(wayAhead(on({ d: 0, workout: { ...workout, steps: listOf(Array.from({ length: 40 }, () => ({ ...steps[2], durationSec: 1 }))) } })).lanes.length).toBe(LANES);
   });
 
   it('are wider the harder they are', () => {
