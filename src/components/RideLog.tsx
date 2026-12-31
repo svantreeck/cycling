@@ -4,7 +4,7 @@ import { placeOf } from '../game/world/trip';
 import { SEGMENT_KINDS, segmentTimes, type Segment } from '../game/segments';
 import { useGame } from '../store/gameStore';
 import { clock } from '../units';
-import { dist, segClock } from './ride/parts';
+import { dist, segClock } from './ride/words';
 import { RideExport } from './RideExport';
 import { ZoneDistribution } from './RideSummary';
 

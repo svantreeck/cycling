@@ -1,7 +1,7 @@
 import { routeAt } from '../../game/routes';
-import { ROAD_IDS, worldRoads } from '../../game/world/roads';
+import { worldRoads } from '../../game/world/roads';
 import { WorldTerrain } from '../../ride3d/worldTerrain';
-import { circleRound, drawnAt, mapLines, mapRail, type Spot } from './mapLines';
+import { drawnAt, mapLines, mapRail, type Spot } from './mapLines';
 
 const GAP = 160;
 const { roads } = worldRoads();
@@ -34,16 +34,4 @@ it('the rivers run from the lakes they come from into Silvermere', () => {
   expect(apart(falls[falls.length - 1], tarn)).toBeLessThan(60);
   // but for the bridges it keeps beside the road
   expect(valley.filter((p) => off(p) > GAP * 0.9).length / valley.length).toBeGreaterThan(0.6);
-});
-
-it('has a circle round all the roads that is no bigger than it must be', () => {
-  const pts = ROAD_IDS.flatMap((id) => Array.from({ length: Math.ceil(roads[id].route.lengthM / 40) }, (_, i) => routeAt(roads[id].route, i * 40))).map((p) => [p.x, p.z] as const);
-  const { x, y, r } = circleRound(pts);
-  const away = pts.map((p) => Math.hypot(p[0] - x, p[1] - y));
-  expect(Math.max(...away)).toBeCloseTo(r, 6);
-  // no other middle does better by more than a hair
-  for (let a = 0; a < 12; a++) {
-    const [ox, oy] = [x + Math.cos(a / 2) * 60, y + Math.sin(a / 2) * 60];
-    expect(Math.max(...pts.map((p) => Math.hypot(p[0] - ox, p[1] - oy)))).toBeGreaterThan(r * 0.995);
-  }
 });

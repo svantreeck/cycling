@@ -23,6 +23,7 @@ import { frameLog, GpuClock } from './frameRate';
 import { Ghost } from './ghost';
 import { PacerView } from './pacerView';
 import { levelFor, levelName, Pace, picturedAs, type Detail, type Quality } from './quality';
+import { screen } from './screen';
 import { bookFor, doWithout } from './shelf';
 import { World } from './world';
 import { NO_WAY, wayAhead, type Riding } from './way';
@@ -229,6 +230,7 @@ export default function RideScene({ active, onFail }: Props) {
     let rideId = start?.startedAt ?? null;
     // a steady speed for laying out the workout ahead: a second's wobble shouldn't move a step change 150 s away
     let layoutV = (useGame.getState().virtualKph ?? 0) / 3.6;
+    let round = false;
     let way = NO_WAY;
     /** what `way` was worked out from */
     let wayOf: GameState | null = null;
@@ -325,9 +327,16 @@ export default function RideScene({ active, onFail }: Props) {
         // not before it has begun, nor while it waits for the world
         standing: !!ride && ride.elapsedSec > 0 && !s.held && (s.virtualKph ?? 0) < STANDS_KPH,
         still: lessMotion.matches,
+        room: screen.room,
         ghost: ride ? ghost.step({ dt, route, d, v, sec, attempt: ride.quests.attempt, lap: ride.quests.lap, records: s.profile.segments, on: s.profile.settings.ghost && !s.pace.on }) : null,
         pacer: ride ? pacer.step({ dt, d, pacer: ride.pacer ?? null, routeD: ride.routeD, paused: ride.paused }) : null,
       });
+
+      if (screen.tag) {
+        const { x, y, seen } = world.pacerAt;
+        screen.tag(x, y, seen);
+      }
+      if (screen.round && round !== world.goesRound) screen.round((round = world.goesRound));
 
       const why = world.pulse.stopped(now);
       if (why) {

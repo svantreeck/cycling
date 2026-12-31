@@ -32,7 +32,7 @@ let t = 0;
 function pedal(sec: number, power = 150) {
   for (let i = 0; i < sec; i++) {
     vi.setSystemTime(Date.now() + 1000);
-    fake.state.emit({ t: (t += 1000), power, cadence: 85, speedKph: 30 });
+    fake.state.emit({ t: (t += 1000), power, cadence: power ? 85 : 0, speedKph: 30 });
   }
 }
 const A = () => useGame.getState().controllerAction('select');
@@ -204,6 +204,120 @@ describe('ending the ride during a ramp test', () => {
     useGame.getState().abortChallenge();
     expect(useGame.getState().runSnap!.status).toBe('cooldown');
     expect(useGame.getState().ride).not.toBeNull();
+    clear();
+  });
+});
+
+describe('A in a free ride', () => {
+  const g = useGame.getState;
+  const hold = () => g().controllerAction('hold');
+  const way = () => (g().pace.on ? 'pacer' : g().freeErg.on ? 'erg' : 'shift');
+  /** where nothing asks for A */
+  const quiet = () => useGame.setState((s) => ({ ride: { ...s.ride!, routeD: 2000 } }));
+
+  beforeAll(() => {
+    clear();
+    g().startRide();
+    pedal(30, 200);
+  });
+  beforeEach(() => {
+    if (!g().ride) g().startRide();
+    g().setPace({ on: false });
+    g().setFreeErg({ on: false });
+    quiet();
+    pedal(12, 200);
+  });
+
+  it('pressed, does nothing where nothing asks for it: not even start a workout', () => {
+    const { ride } = g();
+    A();
+    expect(g()).toMatchObject({ run: null, menu: null, workoutMap: null });
+    expect(g().ride).toBe(ride);
+    expect(way()).toBe('shift');
+  });
+
+  it('held, goes from one way to ride to the next, and round again', () => {
+    for (const next of ['erg', 'pacer', 'shift', 'erg']) {
+      hold();
+      expect(way()).toBe(next);
+    }
+    // the ride screen shows that by itself: nothing pops up over the road
+    expect(g().popup?.seen).toBe(true);
+  });
+
+  it("brings the pacer along only once you've stayed with them for a moment", () => {
+    hold();
+    hold();
+    expect(way()).toBe('pacer');
+    pedal(1, 200);
+    expect(g().ride!.pacer).toBeFalsy();
+    pedal(2, 200);
+    expect(g().ride!.pacer).toBeTruthy();
+    // sent on their way in time, they never came: no draft on a climb that's being timed
+    hold();
+    pedal(2, 200);
+    hold();
+    hold();
+    pedal(1, 200);
+    hold();
+    pedal(3, 200);
+    expect(way()).toBe('shift');
+    expect(g().ride!.pacer).toBeFalsy();
+  });
+
+  it('chosen by a tap on the screen, they come at once', () => {
+    g().setPace({ on: true });
+    pedal(1, 200);
+    expect(g().ride!.pacer).toBeTruthy();
+  });
+
+  it('skips ERG with a trainer that has none', () => {
+    const { trainer } = g();
+    useGame.setState({ trainer: { ...trainer!, capabilities: { erg: false, simulation: true } } as typeof trainer });
+    hold();
+    expect(way()).toBe('pacer');
+    useGame.setState({ trainer });
+  });
+
+  it('closes the menu and the map of the world, and so does Z', () => {
+    for (const [open, press] of [['menu', 'select'], ['map', 'select'], ['menu', 'hold'], ['menu', 'easier'], ['map', 'easier']] as const) {
+      g().setMenu(open);
+      const was = g().pace.watts;
+      g().controllerAction(press);
+      expect(g().menu, `${press} with the ${open} open`).toBeNull();
+      expect(way()).toBe('shift');
+      expect(g().pace.watts).toBe(was);
+    }
+    // the gears go on working behind it
+    g().setMenu('menu');
+    const { gear } = g();
+    g().controllerAction('shiftUp');
+    expect(g()).toMatchObject({ menu: 'menu', gear: gear + 1 });
+    g().controllerAction('shiftDown');
+    g().setMenu(null);
+  });
+
+  it("held once you've stopped, ends the ride; a tap still does nothing", () => {
+    // it rolls on for a while
+    for (let i = 0; i < 300 && !g().ride!.paused; i++) pedal(1, 0);
+    expect(g().ride!.paused).toBe(true);
+    A();
+    expect(g().ride).not.toBeNull();
+    hold();
+    expect(g().ride).toBeNull();
+    expect(g().lastRide).not.toBeNull();
+  });
+
+  it('with Y and Z for the pacer, whose watts show where they are', () => {
+    g().dismissSummary();
+    while (g().celebrations.length) g().dismissCelebration();
+    g().setPace({ on: true, watts: 200 });
+    g().controllerAction('harder');
+    expect(g().pace.watts).toBe(205);
+    g().controllerAction('easier');
+    g().controllerAction('easier');
+    expect(g().pace.watts).toBe(195);
+    expect(g().popup).toMatchObject({ big: '195 W', seen: true });
     clear();
   });
 });

@@ -17,7 +17,7 @@ import { FlatAvatar } from '../FlatAvatar';
 import { TodayCard } from '../TodayCard';
 import { OutcomeCard } from '../OutcomeCard';
 import { RideSummaryCard } from '../RideSummary';
-import { RideHud } from './RideHud';
+import { RideScreen } from './RideScreen';
 import { useWorldShown } from './useWorldShown';
 import { WorldLoading } from './WorldLoading';
 
@@ -41,7 +41,7 @@ export function RideView({ hidden }: { hidden: boolean }) {
       ) : (
         <FlatStage />
       )}
-      {ride ? <RideHud /> : lastRide ? <FinishPanel /> : <StartPanel />}
+      {ride ? !hidden && <RideScreen /> : lastRide ? <FinishPanel /> : <StartPanel />}
     </div>
   );
 }

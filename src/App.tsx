@@ -1,10 +1,10 @@
 import { Suspense, useEffect } from 'react';
-import type { ControllerAction } from './ble/controller';
 import { ConnectionChip, DevicesModal } from './components/ConnectPanel';
 import { Broken, Guard } from './components/Guard';
 import { CelebrationModal } from './components/LevelUpModal';
 import { StorageNotices } from './components/StorageNotices';
 import { fmtDur } from './game/challenges';
+import { useKeys } from './keys';
 import { PAGES, Setup, useGraphicsSoon, usePagesSoon } from './pages';
 import { useGame, type Screen } from './store/gameStore';
 
@@ -15,36 +15,6 @@ const TABS: { id: Screen; label: string }[] = [
   { id: 'garage', label: 'Garage' },
   { id: 'settings', label: 'Settings' },
 ];
-
-/** Keyboard shortcuts mirror the controller buttons. */
-const KEY_ACTIONS: Record<string, ControllerAction> = {
-  '=': 'shiftUp',
-  '+': 'shiftUp',
-  '-': 'shiftDown',
-  _: 'shiftDown',
-  ']': 'harder',
-  '[': 'easier',
-  n: 'skip',
-  p: 'pause',
-  u: 'undo',
-  a: 'select',
-};
-
-function useControllerKeys() {
-  const controllerAction = useGame((s) => s.controllerAction);
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const tag = (e.target as HTMLElement)?.tagName;
-      if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || e.metaKey || e.ctrlKey || e.altKey) return;
-      const action = KEY_ACTIONS[e.key];
-      if (!action) return;
-      e.preventDefault();
-      controllerAction(action);
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [controllerAction]);
-}
 
 /** The last ride was cut short when the browser closed, but it's been kept. */
 function RecoveredNotice() {
@@ -67,18 +37,19 @@ function RecoveredNotice() {
   );
 }
 
-function ActionToast() {
-  const toast = useGame((s) => s.toast);
-  if (!toast) return null;
+/** What a press on the Click has just done, on a page that doesn't show the ride. */
+function Said() {
+  const popup = useGame((s) => s.popup);
+  if (!popup) return null;
   return (
-    <div key={toast.id} className="action-toast">
-      {toast.text}
+    <div key={popup.id} className="said white" role="status">
+      <b>{popup.big}</b> {popup.small}
     </div>
   );
 }
 
 export default function App() {
-  useControllerKeys();
+  useKeys();
   usePagesSoon();
   useGraphicsSoon();
   // Reconnect the trainer and shifters from last time, where the browser allows it without a prompt.
@@ -144,7 +115,7 @@ export default function App() {
         <Guard key={celebrations.length} fallback={null} onError={dismissCelebration}>
           <CelebrationModal />
         </Guard>
-        <ActionToast />
+        {!riding && <Said />}
         {!profile.settings.onboarded && (
           <Suspense>
             <Setup />

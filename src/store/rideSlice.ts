@@ -47,6 +47,8 @@ export interface FreeErg {
 export interface Pace {
   on: boolean;
   watts: number;
+  /** they come along from then on (ms) */
+  from?: number;
 }
 
 /** A quest event, numbered so the ride view can show each one once. */
@@ -216,7 +218,7 @@ export function createRideSlice(set: SetState, get: GetState, profile: Profile, 
     const { ride, profile, heartRate, questFeed, celebrations, trainer, pace } = get();
     if (ride) {
       const now = Date.now();
-      const a = advanceRide(ride, profile, rolling, { sample, heartRate, simulated: trainer?.kind === 'mock', pace: pace.on ? pace.watts : null, now, today: localDate() });
+      const a = advanceRide(ride, profile, rolling, { sample, heartRate, simulated: trainer?.kind === 'mock', pace: pace.on && now >= (pace.from ?? 0) ? pace.watts : null, now, today: localDate() });
       rolling = a.rolling;
       track.add({ ...sample, speedKph: a.kph }, a.dtMs, a.moving, heartRate);
       if (a.worthSaving) save(a.profile);
@@ -293,7 +295,7 @@ export function createRideSlice(set: SetState, get: GetState, profile: Profile, 
       const done = finishRide(ride, profile, track);
       if (done.kept && track.points.length) saveTrack({ rideId: done.summary.id, startedAt: ride.startedAt, points: track.points });
       dropUnfinished();
-      const saved = change(done.profile, { ride: null, held: false, workoutMap: null, lastRide: done.summary, celebrations: [...celebrations, ...done.celebrations] });
+      const saved = change(done.profile, { ride: null, held: false, workoutMap: null, menu: null, lastRide: done.summary, celebrations: [...celebrations, ...done.celebrations] });
       // a ride that couldn't be saved is worth a warning even if an earlier one was dismissed
       set({ saveFailed: !saved });
       void get().protectStorage();
@@ -338,7 +340,7 @@ export function createRideSlice(set: SetState, get: GetState, profile: Profile, 
     setPace: (patch) => {
       const { run, ride, pace } = get();
       if (run || !ride) return;
-      const next: Pace = { on: patch.on ?? pace.on, watts: clampErg(patch.watts ?? pace.watts) };
+      const next: Pace = { on: patch.on ?? pace.on, watts: clampErg(patch.watts ?? pace.watts), from: patch.on ? patch.from : pace.from };
       if (next.on) get().setFreeErg({ on: false });
       set({ pace: next });
     },

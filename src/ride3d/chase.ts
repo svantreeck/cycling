@@ -7,6 +7,7 @@
  */
 import * as THREE from 'three/webgpu';
 import { routeAt, type Route } from '../game/routes';
+import { ROOM, type Room } from './screen';
 
 /**
  * So far behind the rider and over the road (m), taking in so much from top to bottom (degrees): as near as it can be and
@@ -37,16 +38,6 @@ const TIPS = { share: 0.6, down: 0.06, up: 0.012 };
 /** never closer to the ground than this, or than that beside the rider (m) */
 const CLEAR_M = 1.5;
 const CLEAR_BY_M = 0.6;
-
-/** What a screen leaves for the rider: places on it go from its top (0) to its bottom (1). */
-export interface Room {
-  /** where the numbers at its bottom begin */
-  numbers: number;
-  /** how low the rider may come between those over a junction: no lower than that where they fill the width */
-  between: number;
-}
-/** an iPad's, held sideways */
-export const ROOM: Room = { numbers: 0.78, between: 0.85 };
 
 export interface Shot {
   pos: THREE.Vector3;

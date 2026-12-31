@@ -8,7 +8,7 @@ import { useGame } from '../store/gameStore';
 import type { RideSummary } from '../store/persistence';
 import { clock, convertDistance, distanceLabel } from '../units';
 import { CoachNotesCard, RideCheckIn } from './CoachNotes';
-import { segClock } from './ride/parts';
+import { segClock } from './ride/words';
 import { RideExport } from './RideExport';
 
 export function RideSummaryCard() {

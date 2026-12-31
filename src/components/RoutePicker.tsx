@@ -2,7 +2,7 @@ import { WORLD_NAME } from '../game/routes';
 import { roundFacts, START_IDS, STARTS, type StartId } from '../game/world/trip';
 import { useGame } from '../store/gameStore';
 import { fmtClimb } from '../units';
-import { dist } from './ride/parts';
+import { dist } from './ride/words';
 import { StartMap } from './ride/WorldMap';
 
 /**

@@ -106,4 +106,25 @@ describe('A at a junction', () => {
     A();
     expect(g().runSnap!.stepIndex).toBe(0);
   });
+
+  it("riding free, a hold is a slow press there too; once you've stopped it ends the ride, as the screen says", () => {
+    g().endRide();
+    g().dismissSummary();
+    while (g().celebrations.length) g().dismissCelebration();
+    g().startRide();
+    before(100);
+    A('hold');
+    expect(goesUp()).toBe(true);
+    expect(g()).toMatchObject({ freeErg: { on: false }, pace: { on: false } });
+    for (let i = 0; i < 400 && !g().ride!.paused; i++) {
+      vi.setSystemTime(Date.now() + 1000);
+      fake.state.emit({ t: (t += 1000), power: 0, cadence: 0, speedKph: 0 });
+    }
+    useGame.setState((s) => ({ ride: { ...s.ride!, routeD: top.parts - 60 } }));
+    expect(turnNow(g())).toMatchObject({ open: true });
+    A();
+    expect(goesUp()).toBe(false);
+    A('hold');
+    expect(g().ride).toBeNull();
+  });
 });

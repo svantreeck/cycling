@@ -80,6 +80,9 @@ button:disabled { cursor: default; }
 
 .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
+/* ---- a line of text in a block that stays as wide as it is (Fit.tsx). Cut off sideways only: its tails may hang out below */
+.fit { display: block; min-width: 0; margin: 0; overflow-x: clip; text-overflow: ellipsis; white-space: nowrap; }
+
 /* ---- a block's two colors, which whatever is on it can turn round */
 .black { --bg: var(--block); --ink: var(--white); background: var(--bg); color: var(--ink); }
 .yellow { --bg: var(--yellow); --ink: var(--block); background: var(--bg); color: var(--ink); }
@@ -135,6 +138,10 @@ button:disabled { cursor: default; }
 .press .disc { --d: calc(36 * var(--u)); }
 a, .link { color: inherit; font-weight: 700; text-decoration: underline; text-underline-offset: 0.18em; text-decoration-thickness: 0.09em; }
 .link { min-height: var(--tap); }
+
+/* ---- what a press has just done, at the bottom of a page */
+.said { position: fixed; left: 0; bottom: 0; z-index: 9; padding: calc(16 * var(--u)) calc(30 * var(--u)) max(calc(16 * var(--u)), var(--bottom)) var(--left); font-size: max(16px, calc(25 * var(--u))); font-weight: 600; }
+.said b { font-weight: 800; }
 
 /* ---- a workout as bars: width is time, height is how hard */
 .bars { display: flex; align-items: stretch; gap: calc(2 * var(--u)); height: calc(62 * var(--u)); }

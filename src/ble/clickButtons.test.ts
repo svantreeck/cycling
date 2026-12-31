@@ -42,7 +42,7 @@ describe('clickButtonFor', () => {
   const left = { left: true, right: false };
 
   it('both sides: the natural button for each action', () => {
-    expect(clickButtonFor('shiftDown', both)).toBe('shiftUpLeft'); // −
+    expect(clickButtonFor('shiftDown', both)).toBe('b'); // as on the right side alone, so it's always the same one
     expect(clickButtonFor('harder', both)).toBe('y');
     expect(clickButtonFor('skip', both)).toBe('right');
   });
@@ -56,6 +56,7 @@ describe('clickButtonFor', () => {
     expect(clickButtonFor('undo', right)).toBe('a');
   });
   it('left side only: the D-pad, and nothing shifts up', () => {
+    expect(clickButtonFor('shiftDown', left)).toBe('shiftUpLeft'); // −
     expect(clickButtonFor('harder', left)).toBe('up');
     expect(clickButtonFor('easier', left)).toBe('down');
     expect(clickButtonFor('shiftUp', left)).toBeNull();

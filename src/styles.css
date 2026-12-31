@@ -85,7 +85,6 @@ main { display: block; }
 
 input, select { background: var(--well); border: 1px solid rgba(255, 213, 79, 0.22); color: var(--text); padding: 8px 10px; border-radius: 8px; font-size: 1rem; }
 label { display: flex; flex-direction: column; gap: 6px; margin: 10px 0; }
-label.inline { flex-direction: row; align-items: center; margin: 0; }
 input[type='range'] { padding: 0; }
 
 .banner { background: rgba(255, 170, 60, 0.14); border: 1px solid rgba(255, 170, 60, 0.35); color: #ffd59a; padding: 10px 12px; border-radius: 10px; margin-bottom: 10px; width: 100%; }
@@ -241,7 +240,6 @@ input[type='range'] { padding: 0; }
 .outfit-empty { flex: none; width: 120px; height: 82px; display: grid; place-items: center; border: 1px dashed rgba(255, 213, 79, 0.25); border-radius: 10px; color: var(--muted); font-size: 0.85rem; }
 .outfit-body { display: flex; flex-direction: column; gap: 8px; min-width: 0; flex: 1; }
 .tier-title { font-weight: 800; font-size: 1.05rem; }
-.swatches { display: flex; gap: 8px; align-items: center; margin-top: 6px; flex-wrap: wrap; }
 .swatch { width: 28px; height: 28px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.2); display: inline-block; cursor: pointer; padding: 0; }
 .swatch.selected { border-color: var(--gold); box-shadow: 0 0 0 2px var(--gold); }
 .history { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
@@ -255,7 +253,6 @@ input[type='range'] { padding: 0; }
 .segmented button:hover:not(.active) { color: var(--text); }
 .segmented button.active { background: var(--gold); color: var(--ink); }
 .train > .segmented { display: flex; width: fit-content; margin: 16px 0 12px; }
-
 
 /* sim */
 .sim { border: 1px dashed var(--edge-strong); }
@@ -296,7 +293,6 @@ input[type='range'] { padding: 0; }
 
 @keyframes pulse { 50% { opacity: 0.5; } }
 @keyframes pop { 0% { transform: scale(0.4); opacity: 0; } 70% { transform: scale(1.15); } 100% { transform: scale(1); opacity: 1; } }
-@keyframes stripes { to { background-position: -32px 0; } }
 @keyframes aura { 50% { opacity: 0.55; transform: scale(1.05); } }
 @keyframes flicker { from { transform: scaleX(0.9) scaleY(1); } to { transform: scaleX(1.1) scaleY(0.92); } }
 @keyframes dash { to { stroke-dashoffset: 34; } }
@@ -399,8 +395,6 @@ input[type='range'] { padding: 0; }
 
 /* controller */
 .controller-help { flex-basis: 100%; margin: 4px 0 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; }
-.action-toast { position: fixed; left: 50%; bottom: 32px; transform: translateX(-50%); background: rgba(22, 16, 34, 0.92); border: 1px solid var(--edge-strong); color: var(--gold-soft); padding: 10px 18px; border-radius: 999px; font-weight: 700; z-index: 200; animation: toast-in 0.2s ease-out; pointer-events: none; }
-@keyframes toast-in { from { opacity: 0; transform: translate(-50%, 10px); } to { opacity: 1; transform: translate(-50%, 0); } }
 
 /* zwift controller */
 .controller-help ol { margin: 4px 0 8px; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; }
@@ -522,7 +516,6 @@ input[type='range'] { padding: 0; }
 .timeline.pickable { cursor: pointer; }
 .tl-step.picked { opacity: 1; outline: 2px solid var(--gold); outline-offset: 1px; }
 
-
 /* Settings: height & weight */
 .setting.body { display: flex; flex-direction: column; gap: 8px; }
 .body-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
@@ -546,7 +539,7 @@ input[type='range'] { padding: 0; }
 .ride-settings .setting + .setting { border-top: 1px solid rgba(255, 213, 79, 0.1); padding-top: 10px; }
 
 @media (prefers-reduced-motion: reduce) {
-  .modal, .action-toast, .chip.undo { animation: none; }
+  .modal, .chip.undo { animation: none; }
 }
 
 /* ===================================================================== Ride view (3D) */
@@ -580,148 +573,14 @@ input[type='range'] { padding: 0; }
   .rideview:not(.riding) .rv-loading-doing { margin-top: 6px; }
 }
 .rv-flat { position: absolute; inset: 0; display: grid; place-items: center; padding-top: 10vh; }
-.rv-hud { position: absolute; inset: 0; pointer-events: none; font-variant-numeric: tabular-nums; }
-.rv-hud > * { pointer-events: auto; }
-.rv-hud > .rv-top, .rv-hud > .rv-progress { pointer-events: none; }
-/* the quest log and the readout each have a corner of their own, but for phones, where one sits under the other */
-.rv-top { display: contents; }
-.rv-top > .rv-quests { pointer-events: auto; }
-.rv-panel { background: rgba(22, 16, 34, 0.8); border: 1px solid var(--edge); border-radius: var(--radius); box-shadow: 0 10px 30px rgba(6, 3, 14, 0.35); }
-
-/* center readout: no backing, just a dark edge round the letters to hold them against a bright sky */
-.rv-progress { position: absolute; left: 0; right: 0; top: 0; height: 4px; background: rgba(255, 255, 255, 0.1); }
-.rv-progress div { height: 100%; background: linear-gradient(90deg, #ffb36b, #ff7aa8); }
-/* words straight on the scene: a tight dark edge and a soft shadow, rather than anything behind them */
-.rv-hud {
-  --rv-edge: 0 0 2px rgba(14, 9, 26, 0.8), 0 1px 4px rgba(14, 9, 26, 0.55), 0 2px 16px rgba(14, 9, 26, 0.45);
-  --rv-edge-big: 0 0 3px rgba(14, 9, 26, 0.75), 0 2px 8px rgba(14, 9, 26, 0.5), 0 2px 26px rgba(14, 9, 26, 0.4);
-}
-.rv-center { position: absolute; top: 3%; left: 50%; transform: translateX(-50%); text-align: center; text-shadow: var(--rv-edge); display: flex; flex-direction: column; align-items: center; width: min(460px, 46vw); }
-.rv-lock { position: relative; width: 120px; height: 120px; display: grid; place-items: center; border-radius: 50%; transition: box-shadow 0.4s; }
-.rv-lock.on { box-shadow: 0 0 40px rgba(255, 255, 255, 0.35); }
-.rv-ring { position: absolute; inset: 0; }
-.rv-time { font-size: 1.6rem; font-weight: 800; }
-.rv-watts { font-size: 6rem; font-weight: 900; line-height: 1; letter-spacing: -3px; margin-top: 6px; text-shadow: var(--rv-edge-big); }
-.rv-watts span { font-size: 1.4rem; letter-spacing: 0; margin-left: 4px; color: var(--text); }
-/* beside the watts, which stay in the middle */
-.rv-now { position: relative; }
-.rv-heart { position: absolute; left: calc(100% + 26px); top: 50%; transform: translateY(-50%); display: flex; align-items: center; gap: 10px; font-size: 3.2rem; font-weight: 900; line-height: 1; letter-spacing: -1px; text-shadow: var(--rv-edge-big); }
-.rv-heart svg { width: 0.8em; fill: #ff3d6e; filter: drop-shadow(0 0 2px rgba(14, 9, 26, 0.75)) drop-shadow(0 2px 6px rgba(14, 9, 26, 0.5)); }
-.rv-heart svg:not(.beating) { opacity: 0.5; }
-.rv-heart .beating { animation: rv-beat 1s linear infinite; }
-@keyframes rv-beat { 0%, 100% { transform: scale(1); } 12% { transform: scale(1.22); } 45% { transform: scale(1); } }
-.rv-target { font-size: 1.05rem; font-weight: 600; letter-spacing: 1px; }
-.rv-step { margin-top: 6px; font-size: 0.85rem; text-transform: uppercase; letter-spacing: 3px; font-weight: 600; }
-/* the pacer's watts between their two buttons, and how you're doing on the wheel */
-.rv-pacer { display: flex; align-items: center; gap: 12px; margin-top: 6px; }
-.rv-pacer-watts { font-size: 1.05rem; font-weight: 600; letter-spacing: 1px; min-width: 118px; }
-.rv-pacer-watts strong { font-size: 1.2rem; font-weight: 800; }
-.rv-pacer-step { pointer-events: auto; position: relative; width: 44px; height: 44px; border-radius: 12px; border: 1px solid rgba(255, 213, 79, 0.35); background: rgba(20, 16, 10, 0.72); color: var(--gold-soft); display: grid; place-items: center; cursor: pointer; }
-.rv-pacer-step:hover { border-color: var(--edge-strong); filter: brightness(1.15); }
-.rv-pacer-step .click-hint { position: absolute; right: -7px; bottom: -7px; }
-.rv-pacer-say { margin-top: 6px; font-size: 0.95rem; font-weight: 700; }
-.rv-rule { width: 100%; margin-top: 10px; }
-.rv-rule-label { font-size: 0.85rem; margin-bottom: 4px; }
-.rv-rule-track { height: 8px; background: rgba(255, 255, 255, 0.15); border-radius: 999px; overflow: hidden; }
-.rv-rule-track div { height: 100%; background: linear-gradient(90deg, #66bb6a, #b2ff59); transition: width 0.3s; }
-.rv-crack { margin-top: 10px; background: var(--danger); color: #fff; font-weight: 800; padding: 8px 14px; border-radius: 10px; animation: pulse 0.5s infinite; text-shadow: none; }
-.rv-paused { margin-top: 10px; background: rgba(22, 16, 34, 0.85); border: 1px solid var(--edge-strong); padding: 6px 14px; border-radius: 999px; font-weight: 700; text-shadow: none; }
-
-/* quest log (top left) */
-.rv-quests { position: absolute; top: 16px; left: 16px; width: 300px; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
-.rv-region { display: flex; flex-direction: column; gap: 2px; text-align: left; background: none; border: 0; padding: 0 0 8px; border-bottom: 1px solid rgba(255, 213, 79, 0.2); color: inherit; cursor: pointer; font: inherit; }
-.rv-quests.closed .rv-region { border-bottom: 0; padding-bottom: 0; }
-.rv-region-name { font-size: 1.3rem; font-weight: 800; }
-.rv-region-pos { font-size: 0.8rem; color: var(--muted); }
-.rv-quests-title { display: flex; align-items: center; gap: 6px; font-weight: 800; text-transform: uppercase; letter-spacing: 2px; font-size: 0.72rem; color: var(--gold); }
-.rv-quest, .rv-region { position: relative; }
-/* you've just done something for this quest: it lights up and fades */
-.rv-quest-flash { position: absolute; inset: -5px -8px; border-radius: 8px; background: rgba(255, 193, 60, 0.46); box-shadow: 0 0 0 1px rgba(255, 213, 79, 0.75), 0 0 18px rgba(255, 213, 79, 0.45); opacity: 0; pointer-events: none; animation: rv-flash 2.6s ease-out; }
-.rv-region .rv-quest-flash { display: none; }
-.closed .rv-region .rv-quest-flash { display: block; }
-.rv-quest.just.done .rv-quest-title { opacity: 1; }
-/* the words stay clear of the glow */
-.rv-quest > :not(.rv-quest-flash), .rv-region > :not(.rv-quest-flash) { position: relative; z-index: 1; }
-@keyframes rv-flash { 0% { opacity: 0; } 8% { opacity: 1; } 22% { opacity: 0.5; } 36% { opacity: 1; } 60% { opacity: 0.8; } 100% { opacity: 0; } }
-.rv-quest-head { display: flex; align-items: center; gap: 8px; }
-.rv-check { width: 18px; height: 18px; border-radius: 4px; border: 2px solid var(--gold); display: grid; place-items: center; font-size: 12px; color: var(--ink); flex: none; }
-.rv-quest.done .rv-check { background: var(--gold); }
-/* a repeating quest you've done at least once: half-filled, with a dash */
-.rv-quest.repeat .rv-check { background: linear-gradient(180deg, transparent 50%, rgba(255, 213, 79, 0.55) 50%); color: var(--gold-soft); font-weight: 900; }
-.rv-quest.done .rv-quest-title { opacity: 0.75; }
-.rv-quest-title { font-weight: 800; flex: 1; font-size: 0.95rem; }
-.rv-quest-xp { font-size: 0.72rem; color: var(--gold); font-weight: 800; white-space: nowrap; }
-.rv-quest-detail { font-size: 0.8rem; opacity: 0.85; margin: 3px 0 5px 26px; }
-.rv-quest-detail b { color: var(--gold-soft); }
-.rv-quest-bar { height: 5px; background: rgba(255, 255, 255, 0.12); border-radius: 3px; margin-left: 26px; overflow: hidden; }
-.rv-quest-bar div { height: 100%; background: linear-gradient(90deg, #ffb300, #ffe082); transition: width 0.3s; }
-
-/* character sheet (bottom left) */
-.rv-char { position: absolute; left: 16px; bottom: 16px; width: 420px; padding: 10px 14px; display: flex; flex-direction: column; gap: 8px; }
-.rv-char-head { display: flex; align-items: baseline; gap: 10px; }
-.rv-level { font-weight: 900; color: var(--gold); font-size: 1.2rem; }
-.rv-title { text-transform: uppercase; letter-spacing: 2px; font-size: 0.78rem; font-weight: 700; }
-.rv-xp { margin-left: auto; color: var(--gold); font-weight: 800; }
-.rv-xpbar { height: 6px; background: rgba(255, 255, 255, 0.12); border-radius: 3px; overflow: hidden; }
-.rv-xpbar div { height: 100%; background: linear-gradient(90deg, #ffb300, #ffe082); transition: width 0.4s; }
-.rv-stats { display: flex; justify-content: space-between; gap: 8px; font-size: 0.78rem; color: var(--muted); white-space: nowrap; }
-.rv-stats b { font-size: 1.2rem; color: var(--text); }
-@media (max-width: 380px) { .rv-stats { gap: 6px; } .rv-stats b { font-size: 1.1rem; } .riding .rv-loading :is(.kicker, .rv-loading-name) { display: none; } }
-.rv-mini-profile { position: relative; display: block; width: 100%; padding: 0; border: 0; background: none; cursor: pointer; border-radius: 8px; }
-.rv-mini-profile .timeline { margin: 0; }
-.rv-mini-profile:hover .timeline, .rv-mini-profile:focus-visible .timeline { outline: 2px solid rgba(255, 213, 79, 0.6); }
-.rv-expand { position: absolute; right: 6px; top: 4px; display: inline-flex; align-items: center; gap: 4px; font-size: 0.66rem; font-weight: 800; letter-spacing: 1px; text-transform: uppercase; color: var(--gold); background: rgba(22, 16, 34, 0.85); padding: 2px 6px; border-radius: 4px; }
-.rv-expand .click-hint { min-width: 15px; height: 15px; font-size: 0.6rem; }
-.rv-elev svg { width: 100%; display: block; border-radius: 6px; background: rgba(0, 0, 0, 0.2); }
-.rv-elev-head { display: flex; justify-content: space-between; font-size: 0.7rem; font-weight: 800; letter-spacing: 1.5px; text-transform: uppercase; color: var(--muted); margin-bottom: 4px; }
-.rv-elev-gain { color: var(--gold-soft); }
-
-/* minimap (bottom right) */
-.rv-map { position: absolute; right: 16px; bottom: 16px; border-radius: 50%; padding: 8px; }
-.rv-minimap { display: block; overflow: visible; }
-
-/* control rail (right) and corner menu (top right) */
-.rv-rail { position: absolute; right: 16px; top: 50%; transform: translateY(-60%); display: flex; flex-direction: column; align-items: center; gap: 10px; }
+@media (max-width: 380px) { .riding .rv-loading :is(.kicker, .rv-loading-name) { display: none; } }
 .rv-square { position: relative; width: 52px; height: 52px; border-radius: 12px; border: 1px solid rgba(255, 213, 79, 0.35); background: rgba(20, 16, 10, 0.72); color: var(--gold-soft); display: grid; place-items: center; cursor: pointer; font-weight: 800; font-size: 1.15rem; }
 .rv-square:hover { border-color: var(--edge-strong); filter: brightness(1.15); }
 .rv-square .click-hint { position: absolute; right: -7px; bottom: -7px; }
 /* a wider badge, so it hangs lower to keep clear of the caption */
 .rv-square .click-hint.hold { bottom: -14px; height: 18px; }
 .rv-square.label { cursor: default; background: rgba(20, 16, 10, 0.62); border-style: dashed; display: flex; flex-direction: column; justify-content: center; line-height: 1; gap: 2px; }
-.rv-square.captioned { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; line-height: 1; }
-.rv-square.captioned small { font-size: 0.6rem; font-weight: 700; letter-spacing: 0.5px; opacity: 0.8; white-space: nowrap; }
 .rv-square.label small { font-size: 0.6rem; opacity: 0.7; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; }
-.rv-mode { display: flex; flex-direction: column; border: 1px solid rgba(255, 213, 79, 0.35); border-radius: 12px; overflow: hidden; width: 52px; }
-.rv-mode button { background: rgba(20, 16, 10, 0.72); color: rgba(255, 231, 166, 0.65); border: 0; height: 30px; font-weight: 800; font-size: 0.72rem; letter-spacing: 1px; cursor: pointer; }
-.rv-mode button.on { background: var(--gold); color: var(--ink); }
-.rv-done { width: 52px; min-height: 52px; border-radius: 12px; border: 0; background: linear-gradient(180deg, #ffe38a, #ffc93c); color: var(--ink); font-weight: 800; font-size: 0.75rem; cursor: pointer; line-height: 1.1; }
-.rv-done.end { background: #3a1822; color: #ffd0d0; border: 1px solid #a0475a; animation: rv-in 0.3s ease-out; }
-@keyframes rv-in { from { opacity: 0; transform: scale(0.85); } }
-.rv-corner { position: absolute; top: 16px; right: 16px; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
-.rv-fps { position: absolute; top: 16px; right: 80px; display: flex; gap: 12px; font-size: 0.8rem; font-weight: 600; text-shadow: var(--rv-edge); }
-.rv-fps b { font-weight: 800; }
-.rv-menu { background: rgba(22, 16, 34, 0.95); border: 1px solid var(--edge-strong); border-radius: 12px; padding: 8px; display: flex; flex-direction: column; min-width: 210px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45); }
-.rv-menu .muted { padding: 4px 10px 6px; }
-.rv-menu button { background: none; border: 0; color: var(--text); text-align: left; padding: 11px 10px; border-radius: 8px; font: inherit; font-weight: 700; cursor: pointer; }
-.rv-menu button:hover { background: rgba(255, 213, 79, 0.1); color: var(--gold); }
-.rv-menu button.danger { color: #ffb3b3; }
-.rv-menu hr { border: 0; border-top: 1px solid var(--edge); margin: 6px 4px; width: auto; }
-
-/* toasts, banners, overlays */
-.rv-toast { margin-top: 10px; color: #fff; padding: 8px 16px; text-align: center; animation: rv-pop 0.35s ease-out; white-space: nowrap; text-shadow: var(--rv-edge); }
-.rv-toast.big { padding: 8px 22px; }
-/* step tips (First Spin, ramp test warm-up): bottom center, between the character sheet and the minimap */
-.rv-tip { position: absolute; bottom: 16px; left: 452px; right: 212px; max-width: 520px; margin: 0 auto; display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; animation: rv-in 0.3s ease-out; }
-.rv-tip p { margin: 0; font-size: 0.92rem; line-height: 1.4; }
-.rv-tip-icon { font-size: 1.2rem; line-height: 1.2; }
-.rv-tip-close { margin-left: auto; flex: none; background: none; border: 0; color: var(--muted); cursor: pointer; width: 36px; height: 36px; margin: -8px -8px -8px 0; display: grid; place-items: center; }
-@media (orientation: portrait), (max-width: 1000px) { .rv-tip { bottom: 170px; left: 16px; right: 16px; } }
-.rv-toast-title { font-weight: 800; letter-spacing: 0.5px; }
-.rv-toast.big .rv-toast-title { font-size: 1.7rem; color: var(--gold); text-shadow: var(--rv-edge-big); }
-/* small words over the horizon, sometimes snow: the edge twice over */
-.rv-toast-sub { font-size: 0.95rem; font-weight: 700; margin-top: 2px; text-shadow: 0 0 2px rgba(14, 9, 26, 0.8), var(--rv-edge); }
-@keyframes rv-pop { from { transform: scale(0.85); opacity: 0; } }
-.rv-banner { position: absolute; top: 16px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; background: #3a1822; border: 1px solid #7a2e3e; color: #ffd0d0; padding: 8px 8px 8px 16px; border-radius: 12px; font-weight: 700; z-index: 2; }
 .rv-overlay { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(10, 6, 20, 0.45); padding: 16px; overflow: auto; z-index: 3; }
 .rv-overlay .card { max-width: 480px; width: 100%; }
 .rv-backdrop { position: absolute; inset: 0; background: rgba(10, 6, 20, 0.35); display: flex; align-items: flex-end; justify-content: center; padding: 0 16px 16px; z-index: 4; }
@@ -778,40 +637,6 @@ input[type='range'] { padding: 0; }
 .route-results-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
 .route-results-head .kicker { flex-basis: 100%; }
 .route-seg { display: flex; align-items: center; gap: 8px; }
-
-/* climbs and sprints: heads-up, countdown, then the clock and the gap to your best (last in the power readout's column) */
-.rv-seg { --seg: var(--gold); position: relative; margin-top: 14px; text-align: center; white-space: nowrap; padding: 6px 18px 8px; text-shadow: 0 1px 3px rgba(14, 9, 26, 0.85), 0 2px 14px rgba(14, 9, 26, 0.6); }
-.rv-seg.sprint { --seg: #43d17a; }
-.rv-seg-name { font-size: 0.85rem; font-weight: 700; letter-spacing: 0.3px; color: color-mix(in srgb, var(--seg) 45%, #fff); }
-.rv-seg-name strong { font-size: 1rem; color: #fff; }
-.rv-seg-sub { font-size: 0.85rem; font-weight: 600; color: #fff; }
-.rv-seg-time { font-size: 2.4rem; font-weight: 800; line-height: 1.05; color: #fff; font-variant-numeric: tabular-nums; }
-.rv-seg-gap { font-size: 0.95rem; font-weight: 700; color: #fff; }
-.rv-lap-gap { font-weight: 700; white-space: nowrap; }
-.rv-seg-gap.ahead, .rv-lap-gap.ahead { color: #43d17a; }
-.rv-seg-gap.behind, .rv-lap-gap.behind { color: #ff6b6b; }
-.rv-seg.count { text-shadow: 0 2px 12px rgba(0, 0, 0, 0.7); }
-/* in a workout: one quiet line */
-.rv-seg.compact { margin-top: 10px; padding: 3px 12px; font-size: 0.9rem; font-weight: 600; color: color-mix(in srgb, var(--seg) 45%, #fff); }
-.rv-seg.compact strong { color: #fff; font-variant-numeric: tabular-nums; margin-left: 4px; }
-.rv-seg.compact .rv-seg-gap { font-size: 0.9rem; }
-.rv-seg-count { font-size: 4.2rem; font-weight: 900; line-height: 1; color: var(--seg); animation: rv-count 0.9s ease-out both; }
-@keyframes rv-count { from { transform: scale(1.6); opacity: 0; } 25% { opacity: 1; } to { transform: scale(1); opacity: 0.85; } }
-/* a junction ahead: the two ways, the one you'll take lit */
-.rv-junction { margin-top: 18px; text-align: center; text-shadow: 0 1px 3px rgba(14, 9, 26, 0.9), 0 2px 16px rgba(14, 9, 26, 0.75); }
-.rv-junction-in { font-size: 1.35rem; font-weight: 800; color: #fff; font-variant-numeric: tabular-nums; }
-.rv-ways { display: flex; justify-content: center; gap: clamp(16px, 5vw, 64px); margin-top: 8px; }
-.rv-way { pointer-events: auto; display: flex; flex-direction: column; align-items: center; min-width: 170px; padding: 6px 10px 10px; background: none; border: 0; font: inherit; color: #fff; cursor: pointer; text-shadow: inherit; }
-.rv-way.on { color: var(--gold); cursor: default; }
-.rv-way-arrow { width: 64px; height: 64px; filter: drop-shadow(0 1px 3px rgba(14, 9, 26, 0.8)); }
-.rv-way-name { font-size: 2.1rem; line-height: 1.15; font-weight: 900; white-space: nowrap; }
-.rv-way-facts { margin-top: 2px; font-size: 1.2rem; font-weight: 700; white-space: nowrap; color: #fff; }
-.rv-turn { pointer-events: auto; display: flex; align-items: center; gap: 8px; min-height: 44px; margin-top: 8px; padding: 4px 12px; background: none; border: 0; font: inherit; font-size: 1.05rem; font-weight: 600; white-space: nowrap; color: #fff; cursor: pointer; font-variant-numeric: tabular-nums; text-shadow: 0 1px 3px rgba(14, 9, 26, 0.9), 0 2px 14px rgba(14, 9, 26, 0.7); }
-.rv-turn.on { color: var(--gold); }
-.rv-turn strong { font-weight: 800; }
-.rv-turn .rv-way-arrow { width: 26px; height: 26px; }
-.rv-turn-do { display: flex; align-items: center; gap: 5px; margin-left: 4px; font-size: 0.9rem; font-weight: 700; opacity: 0.85; }
-.rv-way-do { display: flex; align-items: center; gap: 6px; margin-top: 4px; font-size: 1rem; font-weight: 700; }
 .best-times { display: flex; flex-direction: column; gap: 10px; }
 .best-route-name { margin-bottom: 2px; }
 /* the same columns for every route, so the times line up down the card */
@@ -829,56 +654,13 @@ input[type='range'] { padding: 0; }
   .best-route .history td:nth-child(4) { width: 25%; }
   .best-route .history td:last-child { width: 24%; }
 }
-
-/* tablets in portrait and small laptops */
-@media (max-width: 1000px) {
-  .rv-quests { width: 250px; }
-  .rv-char { width: 360px; }
-  .rv-watts { font-size: 4.6rem; }
-  .rv-heart { font-size: 2.2rem; left: calc(100% + 14px); gap: 7px; }
-  .rv-map svg { width: 120px; height: 120px; }
-  .rv-ways { gap: 8px; }
-  .rv-way { min-width: 0; padding: 4px; }
-  .rv-way-name { font-size: 1.5rem; }
-  .rv-way-facts { font-size: 1rem; }
-  .rv-way-arrow { width: 54px; height: 54px; }
-}
-/* clear of the quest log beside it */
-@media (min-width: 721px) and (max-width: 820px) { .rv-junction { position: relative; left: 38px; } }
 @media (max-width: 720px) and (min-height: 481px) {
-  .rv-top { position: absolute; top: 16px; left: 16px; right: 16px; display: flex; flex-direction: column; gap: 10px; }
-  .rv-quests { position: static; width: calc(100% - 68px); }
-  .rv-quests:not(.closed) .rv-quest:not(:first-of-type) { display: none; }
-  .rv-region .rv-quest-flash { display: block; }
-  /* up in the sky, clear of the rider, and of the buttons on the right */
-  .rv-center { position: static; transform: none; width: auto; margin: 0 56px; }
-  .rv-ways { gap: 2px; }
-  .rv-way-name { font-size: 1.15rem; }
-  .rv-way-facts { font-size: 0.82rem; }
-  .rv-way-do { font-size: 0.85rem; }
-  .rv-lock { width: 92px; height: 92px; }
-  .rv-lock svg { width: 100%; height: 100%; }
-  .rv-time { font-size: 1.3rem; }
-  /* side by side in the middle, clear of the buttons */
-  .rv-now { display: flex; align-items: center; gap: 14px; }
-  .rv-heart { position: static; transform: none; }
-  .rv-char { right: 16px; width: auto; }
-  .rv-map { display: none; }
   /* between the readout and your sheet, and clear of the buttons */
   .riding .rv-loading { place-items: end center; padding-bottom: 156px; }
-  .riding:has(.rv-elev) .rv-loading { padding-bottom: 188px; }
   .riding .rv-loading-card { width: 256px; }
   .riding .rv-loading-name { font-size: 1.1rem; margin: 0 0 6px; }
   .riding .rv-loading-road, .riding .rv-loading-road svg { height: 40px; }
   .riding .rv-loading-doing, .riding .rv-loading-note { margin-top: 6px; }
-  /* in the column of buttons */
-  .rv-fps { top: 74px; right: 16px; flex-direction: column; align-items: flex-end; gap: 0; font-size: 0.7rem; }
-}
-/* held sideways there's no room underneath, so they go side by side */
-@media (max-width: 720px) and (min-height: 481px) and (orientation: landscape) {
-  .rv-top { flex-direction: row; align-items: flex-start; }
-  .rv-quests { width: 250px; }
-  .rv-center { flex: 1; margin: 0 60px 0 0; }
 }
 /*
  * Phones held sideways: hardly any height, so only what you ride by. The quest log is down to where you are (it lights up
@@ -886,65 +668,14 @@ input[type='range'] { padding: 0; }
  * which go in two columns.
  */
 @media (max-height: 480px) {
-  .rv-quests { top: 10px; left: 10px; width: 176px; padding: 8px 12px; }
-  .rv-quests > :not(.rv-region) { display: none; }
-  .rv-region { border-bottom: 0; padding-bottom: 0; }
-  .rv-region .rv-quest-flash { display: block; }
-  .rv-region .kicker { display: none; }
-  .rv-region-name { font-size: 1rem; }
-  .rv-map { display: none; }
-  .rv-center { top: 6px; }
-  .rv-watts { font-size: 3.4rem; letter-spacing: -2px; margin-top: 0; }
-  .rv-watts span { font-size: 1.1rem; }
-  .rv-heart { font-size: 1.7rem; }
-  .rv-target, .rv-pacer-watts { font-size: 0.95rem; }
-  .rv-step { font-size: 0.7rem; margin-top: 2px; letter-spacing: 2px; }
-  .rv-pacer { margin-top: 0; }
-  .rv-pacer-say { margin-top: 2px; font-size: 0.85rem; }
-  /* the step's clock goes beside the watts */
-  .rv-lock { position: absolute; top: 0; right: calc(50% + 74px); width: 60px; height: 60px; }
-  .rv-lock svg { width: 100%; height: 100%; }
-  .rv-time { font-size: 1rem; }
-  .rv-rule, .rv-paused, .rv-crack { margin-top: 4px; }
-  .rv-seg { margin-top: 2px; padding: 2px 12px; }
-  .rv-seg.compact { margin-top: 2px; }
-  .rv-seg-time, .rv-seg-count { font-size: 1.7rem; }
-  .rv-junction { margin-top: 4px; }
-  .rv-junction-in { font-size: 1rem; }
-  .rv-ways { margin-top: 0; gap: 14px; }
-  .rv-way { min-width: 0; padding: 2px 8px; }
-  .rv-way-arrow { width: 32px; height: 32px; }
-  .rv-way-name { font-size: 1.3rem; }
-  .rv-way-facts { font-size: 0.95rem; }
-  .rv-way-do { margin-top: 0; font-size: 0.8rem; }
-  .rv-char { left: 10px; bottom: 10px; width: 290px; padding: 6px 12px; }
-  .rv-char-head, .rv-xpbar, .rv-char .rv-elev { display: none; }
-  /* room for a ride of over an hour, on one line */
-  .rv-stats { gap: 4px; }
-  .rv-stats b { font-size: 1rem; }
-  .rv-char .timeline { height: 34px; }
-  .rv-corner { top: 10px; right: 10px; }
-  .rv-menu { max-height: calc(100vh - 82px); overflow-y: auto; }
-  .rv-rail { top: 72px; right: 10px; transform: none; display: grid; grid-auto-flow: column; grid-template-rows: repeat(4, 52px); gap: 8px; direction: rtl; }
-  .rv-rail > * { direction: ltr; }
-  .rv-mode { grid-column: 2; grid-row: 1 / 3; }
-  .rv-mode button { height: 36px; }
-  .rv-fps { top: 10px; right: 72px; }
-  .rv-toast { margin-top: 4px; width: min(420px, 56vw); white-space: normal; }
-  .rv-toast.big { padding: 4px; }
-  .rv-toast.big .rv-toast-title { font-size: 1.2rem; }
-  .rv-toast-sub { font-size: 0.8rem; }
-  .rv-tip { left: 10px; right: 140px; bottom: 102px; padding: 8px 12px; }
-  .rv-tip p { font-size: 0.82rem; }
   .rv-sheet { padding: 10px 14px; }
   .rv-sheet-head { margin-bottom: 6px; }
   .rv-sheet-profile .timeline { height: 90px; }
   .rv-keys, .rv-sheet-hint { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .rv-quest-flash { animation: none; opacity: 0.6; }
   .rv-loading.done { transition: none; }
-  .rv-toast, .rv-sheet, .rv-crack, .rv-done.end, .rv-tip, .rv-seg-count, .rv-heart .beating { animation: none; }
+  .rv-sheet { animation: none; }
 }
 .rv-finish > .btn.big { position: sticky; bottom: 0; box-shadow: 0 -8px 24px rgba(10, 6, 20, 0.6), 0 2px 0 #b27d12; }
 
@@ -956,7 +687,6 @@ input[type='range'] { padding: 0; }
   .btn, .tab { min-height: 44px; }
   input, select { min-height: 44px; }
   .swatch { width: 40px; height: 40px; }
-  .swatches { gap: 10px; }
   /* text links keep their look but get a bigger hit area */
   .link { padding: 12px 6px; margin: -12px -6px; }
   a:not(.btn) { padding-block: 10px; margin-block: -10px; }

@@ -9,7 +9,7 @@ import { WorkoutProfile } from '../WorkoutProfile';
 import { ClickHint, useClickSides } from '../ClickHint';
 import { useGame } from '../../store/gameStore';
 import { clock } from '../../units';
-import { Icon } from './parts';
+import { Icon } from '../../look/Icon';
 
 /** Close after this long without a press, so a Click rider never gets stuck in it. */
 const IDLE_MS = 15_000;

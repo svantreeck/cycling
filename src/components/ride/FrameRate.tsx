@@ -22,7 +22,7 @@ export function FrameRate({ ride }: { ride: number }) {
   if (!on || !rates) return null;
   const { detail, mb } = frameLog;
   return (
-    <div className="rv-fps" title="Frames drawn a second: now, and the average and the slowest 1% of the whole ride. Then what a frame takes the app and the graphics card, and the graphics memory in use. Then the graphics, and how big the scene is drawn if that's less than full size">
+    <div className="frames black" title="Frames drawn a second: now, and the average and the slowest 1% of the whole ride. Then what a frame takes the app and the graphics card, and the graphics memory in use. Then the graphics, and how big the scene is drawn if that's less than full size">
       <span>
         fps <b>{Math.round(rates.now)}</b>
         {paused && ' paused'}

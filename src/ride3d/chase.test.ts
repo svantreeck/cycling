@@ -1,7 +1,8 @@
 import * as THREE from 'three/webgpu';
 import { getRoute, routeAt, ROUTE_IDS, type Route } from '../game/routes';
 import { START_IDS, tripRoute } from '../game/world/trip';
-import { follow, ROOM, shotFor, STAYS, type Away, type Room } from './chase';
+import { follow, shotFor, STAYS, type Away } from './chase';
+import { ROOM, type Room } from './screen';
 
 const flat = () => -1000;
 const DEG = 180 / Math.PI;

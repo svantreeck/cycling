@@ -14,7 +14,7 @@ import type { SkyTheme } from '../settings';
 import { Beacons } from './beacons';
 import { chapter, type Book } from './book';
 import { drop } from './card';
-import { shotFor, type Room } from './chase';
+import { shotFor } from './chase';
 import { Effects, small, tagSmall } from './effects';
 import { Birds } from './birds';
 import { Crowd, type Seer } from './crowd';
@@ -42,6 +42,7 @@ import type { PacerState } from './pacerView';
 import { RiderShadow } from './riderShadow';
 import { disposeTree, letGo } from './riderParts';
 import { ROAD_UP_M } from './roadSurface';
+import type { Room } from './screen';
 import { ShadowTurns, Sun, SunShadow, tellSharp } from './sunShadow';
 import { Moments } from './moments';
 import { slim } from './slim';
@@ -113,6 +114,10 @@ export interface FrameState {
 
 /** the ghost rides this far to your right (m) */
 const GHOST_L = 1.1;
+/** a rider's helmet ends this far over the road (m) */
+const HEAD_M = 1.85;
+/** a pacer is still beside you up to this far behind (m) */
+const BESIDE_M = 0.8;
 /** terrain mesh spacing (m) */
 export const GRID_HIGH_M = 16;
 export const GRID_LOW_M = 24;
@@ -796,6 +801,33 @@ export class World {
     const there = p ? p.there * this.clearOf(at) : 0;
     this.pacer.setThere(there);
     return there;
+  }
+
+  private head = new THREE.Vector3();
+  private headAt = { x: 0, y: 0, seen: false };
+  /** Where the pacer's head was last drawn, so far across and down the screen (0…1). With them behind you, or out of view, it's yours (`seen`: false). */
+  get pacerAt(): Readonly<{ x: number; y: number; seen: boolean }> {
+    const { head, headAt, camera } = this;
+    /** that head, and how far in front of the camera it is (m) */
+    const look = ({ position }: THREE.Object3D) => -head.copy(position).setY(position.y + HEAD_M).applyMatrix4(camera.matrixWorldInverse).z;
+    const inView = () => {
+      head.applyMatrix4(camera.projectionMatrix);
+      return Math.abs(head.x) < 1 && Math.abs(head.y) < 1;
+    };
+    const yours = look(this.rider.group);
+    headAt.seen = look(this.pacer.group) > Math.max(NEAR_M, yours - BESIDE_M) && inView();
+    if (!headAt.seen) {
+      look(this.rider.group);
+      inView();
+    }
+    headAt.x = (head.x + 1) / 2;
+    headAt.y = (1 - head.y) / 2;
+    return headAt;
+  }
+
+  /** The camera has left its place behind the rider, who's resting. */
+  get goesRound() {
+    return this.moments.close > 0;
   }
 
   /** Give up its connection to the graphics card, and with it all that's there: the next one to draw gets another. */

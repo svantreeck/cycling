@@ -7,7 +7,7 @@
  * - controlSlice: what the controller's buttons and the keyboard do
  */
 import { create } from 'zustand';
-import { createControlSlice, createToaster, type ControlSlice } from './controlSlice';
+import { createControlSlice, createSay, type ControlSlice } from './controlSlice';
 import { createDeviceSlice, type DeviceSlice } from './deviceSlice';
 import { createProfileSlice, type ProfileSlice } from './profileSlice';
 import { createRideSlice, type RideSlice } from './rideSlice';
@@ -43,7 +43,7 @@ export type GameState = ScreenSlice & ProfileSlice & DeviceSlice & RideSlice & C
 
 export const useGame = create<GameState>((set, get) => {
   const link = createTrainerLink(set, get);
-  const toast = createToaster(set);
+  const say = createSay(set);
   // a tablet may close a page it has hidden without another word
   if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     window.addEventListener('pagehide', () => keepNow());
@@ -54,8 +54,8 @@ export const useGame = create<GameState>((set, get) => {
   return {
     ...profile,
     ...ride,
-    ...createDeviceSlice(set, get, { link, toast, onSample, onNewTrainer: stand }),
-    ...createControlSlice(set, get, { link, toast, steer }),
+    ...createDeviceSlice(set, get, { link, say, onSample, onNewTrainer: stand }),
+    ...createControlSlice(set, get, { link, steer, say }),
 
     recoverRide: recover,
 
