@@ -1,10 +1,10 @@
 import * as THREE from 'three/webgpu';
 import { defaultCosmetics, lookOf, SLOTS, type Option, type Slot } from '../game/look';
+import { pen } from './pretend';
 import { RiderModel } from './rider';
 import { MIDDLE_M, REACH_M } from './riderShadow';
 
 // pictures are painted on a canvas: one that takes any call will do here
-const pen: unknown = new Proxy(() => pen, { get: (_, k) => (k === Symbol.toPrimitive ? () => 0 : pen), set: () => true });
 vi.stubGlobal('document', { createElement: () => ({ getContext: () => pen }) });
 
 const choices = (Object.keys(SLOTS) as Slot[]).flatMap((slot) => (SLOTS[slot].options as Option[]).map((o): [Slot, string] => [slot, o.id]));

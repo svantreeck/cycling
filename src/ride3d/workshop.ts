@@ -1,19 +1,10 @@
 /** The workshop behind the rider in the garage: a bench with tools, wheels on the wall and a window on the hills. */
 import * as THREE from 'three/webgpu';
+import { painted } from './painted';
 import { Batch, v } from './riderParts';
 
 /** how far behind the rider the wall is (m): a trail has to fit when they're turned round */
 const WALL_Z = -2.75;
-
-function painted(w: number, h: number, draw: (g: CanvasRenderingContext2D, w: number, h: number) => void) {
-  const c = document.createElement('canvas');
-  c.width = w;
-  c.height = h;
-  draw(c.getContext('2d')!, w, h);
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  return t;
-}
 
 /** dusk over the hills, like the app's own background */
 const view = () =>

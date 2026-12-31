@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { has3D } from '../has3d';
+import { openPortraits } from '../portraits';
 import { FlatAvatar, type AvatarProps } from './FlatAvatar';
+import { useNear } from './useNear';
 
 /** height over width, as the flat avatar's */
 const ASPECT = 220 / 320;
@@ -13,7 +15,7 @@ const FRAME_MS = 30;
 
 /**
  * The rider in the menus and popups: a picture of the same 3D model you ride with. It brings three.js with it, so it's
- * loaded after the page and fades in. The flat drawing stands in where there's no 3D.
+ * loaded after the page and fades in, once it's in view. The flat drawing stands in where there's no 3D.
  */
 export function Avatar(props: AvatarProps) {
   const [flat, setFlat] = useState(() => !has3D());
@@ -23,29 +25,41 @@ export function Avatar(props: AvatarProps) {
 function RiderPortrait({ look, idleSpin = false, turnable = false, inRoom = false, mood = 'neutral', width = 320, onFail }: AvatarProps & { onFail: () => void }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const [ready, setReady] = useState(false);
+  const near = useNear(ref);
+  const [calm] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const moves = idleSpin && !calm;
+  /** who's on it, if they keep still */
+  const drawn = useRef('');
   const fail = useRef(onFail);
   /** how far they've been turned (radians), kept while they change clothes */
   const turn = useRef(0);
   const shown = useRef<{ turn: number; draw(dt: number, cadence: number, kph: number): Promise<void> } | null>(null);
   // looks are often made fresh for each render
-  const key = JSON.stringify(look);
+  const key = JSON.stringify([look, mood]);
   fail.current = onFail;
 
+  // it takes a while to come, so there's no waiting for the page to be laid out
+  useEffect(() => void openPortraits().catch(() => {}), []);
   useEffect(() => {
+    if (!near || drawn.current === key) return;
     let raf = 0;
     let stop = () => {};
     let gone = false;
-    import('../ride3d/portrait')
+    openPortraits()
       .then(async ({ Portrait }) => {
         if (gone || !ref.current) return;
-        const portrait = new Portrait(ref.current, { look, mood, inRoom });
+        const portrait = new Portrait(ref.current, { look, mood, inRoom, moves });
         shown.current = portrait;
         portrait.turn = turn.current;
         stop = () => portrait.dispose();
         await portrait.draw(0, 0, 0);
         if (gone) return;
         setReady(true);
-        if (!idleSpin || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+        if (!moves) {
+          // a turn of theirs would have to be drawn again
+          if (!turnable) drawn.current = key;
+          return;
+        }
         let last = performance.now();
         const loop = (now: number) => {
           raf = requestAnimationFrame(loop);
@@ -62,7 +76,7 @@ function RiderPortrait({ look, idleSpin = false, turnable = false, inRoom = fals
       shown.current = null;
       stop();
     };
-  }, [key, mood, idleSpin, inRoom]);
+  }, [near, key, inRoom, moves, turnable]);
 
   const turnBy = (angle: number) => {
     turn.current += angle;

@@ -1,11 +1,11 @@
 import * as THREE from 'three/webgpu';
 import { AVATAR_TIERS } from '../game/avatarTiers';
 import { defaultCosmetics, lookOf } from '../game/look';
+import { pen } from './pretend';
 import { RiderModel } from './rider';
 import { MIDDLE_M, REACH_M, RiderShadow } from './riderShadow';
 
 // pictures are painted on a canvas: one that takes any call will do here
-const pen: unknown = new Proxy(() => pen, { get: (_, k) => (k === Symbol.toPrimitive ? () => 0 : pen), set: () => true });
 vi.stubGlobal('document', { createElement: () => ({ getContext: () => pen }) });
 
 const sun = new THREE.Vector3(0.8, 0.3, 0.5).normalize();

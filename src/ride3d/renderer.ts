@@ -8,6 +8,7 @@ import { Tape, type Batch, type Still } from './batches';
 import { Blocks, type Backend as BlocksBackend } from './blocks';
 import { openCard } from './card';
 import { Handover, type Backend, type Picture } from './handover';
+import type { Known } from './known';
 import { KINDS } from './shaders';
 import { sameTexts } from './texts';
 
@@ -93,7 +94,39 @@ export class Later {
   }
 }
 
-/** Get hold of the graphics card. Whatever goes wrong there is for the `ride` to hear, so that isn't told to the portraits. */
+/**
+ * The same for a picture that can wait, though the page can't (portrait.ts). `renderer` has been started. Draws what's
+ * ready, and says what isn't: each of those resolves once it is. Safari would have the page stand still for as long as the
+ * graphics card works on one that's asked for at once, as soon as there's anything else to ask of it.
+ */
+export function unhurried(renderer: THREE.WebGPURenderer, known: Known) {
+  const inside = renderer as unknown as Inside;
+  const { _pipelines: pipelines, backend } = inside;
+  const making = new Map<object, Promise<unknown>>();
+  const missing = new Set<Promise<unknown>>();
+  pipelines.updateForRender = (o) => {
+    const made: Promise<void>[] = [];
+    const way = pipelines.getForRender(o, made);
+    if (made.length) {
+      if (known.there) (backend.get(way) as { pipeline?: GPURenderPipeline }).pipeline = known.there;
+      else making.set(way, Promise.all(made).then(() => making.delete(way)));
+    }
+    const still = making.get(way);
+    if (still) missing.add(still);
+  };
+  // the last step puts it on the canvas: what's there is better than one with something missing
+  const { _renderOutput: put } = inside;
+  inside._renderOutput = function (drawn) {
+    if (!missing.size) put.call(this, drawn);
+  };
+  return (scene: THREE.Scene, camera: THREE.Camera) => {
+    missing.clear();
+    renderer.render(scene, camera);
+    return [...missing];
+  };
+}
+
+/** Get hold of the graphics card, and say which. Whatever goes wrong there is for the `ride` to hear, so that isn't told to the portraits. */
 export async function start(renderer: THREE.WebGPURenderer, ride = true) {
   const card = await openCard();
   const { device, hear } = card;
@@ -114,6 +147,7 @@ export async function start(renderer: THREE.WebGPURenderer, ride = true) {
   tellSent(renderer);
   sendTogether(renderer);
   sameTexts(renderer);
+  return card;
 }
 
 /** Have whole frames handed over at once, and the still scenery drawn our way. */
@@ -191,6 +225,8 @@ interface Inside {
   _getFallback: (() => object) | null;
   /** what the scene is drawn into on its way to the page, if it has to be */
   _getFrameBufferTarget(): THREE.RenderTarget | null;
+  /** and puts it there */
+  _renderOutput(drawn: THREE.RenderTarget): void;
   _renderBundles(bundles: { bundleGroup: THREE.BundleGroup; camera: THREE.Camera }[], scene: THREE.Scene, lights: object): void;
   _renderObjects(all: object[], camera: THREE.Camera, scene: THREE.Scene, lights: object): void;
   /** ours: something of the scenery was just recorded, at this version of it */
@@ -198,7 +234,7 @@ interface Inside {
   _currentRenderContext: { clippingContext: object };
   /** what's being recorded, if anything is */
   _currentRenderBundle: object | null;
-  _pipelines: { updateForRender(o: { object: THREE.Object3D }): void; getForRender(o: { object: THREE.Object3D }, making?: Promise<void>[]): void };
+  _pipelines: { updateForRender(o: { object: THREE.Object3D }): void; getForRender(o: { object: THREE.Object3D }, making?: Promise<void>[]): object };
   _nodes: {
     needsRefresh(o: Drawn): number;
     getNodeFrame(renderer: object, scene: THREE.Scene, object: THREE.Object3D, camera: THREE.Camera, material: THREE.Material): Frame;

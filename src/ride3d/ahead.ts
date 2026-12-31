@@ -12,7 +12,7 @@ import type { Ways } from './known';
 import { levelFor, type Quality } from './quality';
 
 /** where the lists for the graphics card are, by what they're called */
-const LISTS: Record<string, string> = import.meta.env.PROD ? import.meta.glob<string>('/baked/ways-*.bin', { query: '?url', import: 'default', eager: true }) : {};
+const LISTS: Record<string, string | undefined> = import.meta.env.PROD ? import.meta.glob<string>('/baked/ways-*.bin', { query: '?url&no-inline', import: 'default', eager: true }) : {};
 /** and the chapters, which are named after what's in them: books share those that are alike */
 const CHAPTERS: Record<string, string> = import.meta.env.PROD ? import.meta.glob<string>('/baked/chapter-*.bin', { query: '?url&no-inline', import: 'default', eager: true }) : {};
 /** what each book has, in the order it's read in: a name, the file, how large that is (bytes), and how long it took to work out (ms) */
@@ -76,18 +76,25 @@ export const fetchSoon = (all: Chapter[], stopped: () => boolean) => fetchAll([.
 /** Does the rider want as little fetched as can be? Then the device works it all out. */
 export const isSparing = () => !!(navigator as { connection?: { saveData?: boolean } }).connection?.saveData;
 
-/** Have the graphics card work out all that a ride will need. */
-async function workOut(list: string, stopped: () => boolean) {
+/** Have the graphics card work out all that's in one of those lists. */
+async function workOut(what: string, stopped?: () => boolean, atOnce?: number) {
+  const list = LISTS[`/baked/ways-${what}.bin`];
+  if (!list) return;
   const text = await unzipped(await fetchFile(list)).text();
-  if (stopped()) return;
+  if (stopped?.()) return;
   // all it says is the same everywhere, but for how a canvas likes its colors
   const ways = JSON.parse(text.replaceAll('bgra8unorm', navigator.gpu.getPreferredCanvasFormat())) as Ways;
-  await (await openCard()).known.ahead(ways, stopped);
+  await (await openCard()).known.ahead(ways, stopped, atOnce);
 }
+
+let pictures: Promise<void> | undefined;
+/** Get ready for the pictures of riders (portrait.ts). There's one on the first page already, so this is the first thing to do. */
+export const readyForPictures = () => (pictures ??= workOut('pictures', undefined, Infinity).catch(() => {}));
 
 /** Get ready for a ride with that sky and those graphics, until it's `stopped`. */
 export async function getReady({ sky, graphics }: Pick<Settings, 'sky' | 'graphics'>, stopped: () => boolean) {
   const quality = levelFor(graphics);
-  const list = LISTS[`/baked/ways-${isIOS() ? 'ios' : 'other'}-${sky}-${quality}.bin`];
-  await Promise.all([list && workOut(list, stopped), !isSparing() && fetchSoon(chaptersOf(sky, quality), stopped)]);
+  // one after the other: there are twenty times as many for a ride
+  const shaders = readyForPictures().then(() => (stopped() ? undefined : workOut(`${isIOS() ? 'ios' : 'other'}-${sky}-${quality}`, stopped)));
+  await Promise.all([shaders, !isSparing() && fetchSoon(chaptersOf(sky, quality), stopped)]);
 }

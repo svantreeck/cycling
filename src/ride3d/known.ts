@@ -35,6 +35,8 @@ export class Known {
   private asked = new Set<string>();
   private making = new Map<string, Promise<GPURenderPipeline>>();
   private made = new Map<string, GPURenderPipeline>();
+  /** the one that was last asked for ahead of time, if it was there already: whoever asked is told a while later */
+  there?: GPURenderPipeline;
 
   /** From here on `device` remembers. */
   constructor(private device: GPUDevice) {
@@ -60,6 +62,7 @@ export class Known {
       createRenderPipeline: (d) => this.made.get(this.keyOf(d)) ?? createRenderPipeline.call(device, d),
       createRenderPipelineAsync: (d) => {
         const key = this.keyOf(d);
+        this.there = this.made.get(key);
         let making = this.making.get(key);
         if (!making) {
           this.making.set(key, (making = createRenderPipelineAsync.call(device, d)));
@@ -83,8 +86,8 @@ export class Known {
     return { texts: [...this.modules.keys()], groups: [...this.groups.keys()].map((g) => JSON.parse(g) as GPUBindGroupLayoutEntry[]), ways: [...this.asked].map((w) => JSON.parse(w) as Way) };
   }
 
-  /** Work these out before anyone asks. What the card can't do is left for whoever needs it, to say so. */
-  async ahead({ texts, groups, ways }: Ways, stopped = () => false) {
+  /** Work these out before anyone asks, so many at a time. What the card can't do is left for whoever needs it, to say so. */
+  async ahead({ texts, groups, ways }: Ways, stopped = () => false, atOnce = AT_ONCE) {
     const { device } = this;
     const module = (i: number) => device.createShaderModule({ code: texts[i] });
     const layout = (told: Way['told']) => (told === 'auto' ? told : device.createPipelineLayout({ bindGroupLayouts: told.map((i) => device.createBindGroupLayout({ entries: groups[i] })) }));
@@ -97,6 +100,6 @@ export class Known {
         await Promise.allSettled([made, device.popErrorScope()]);
       }
     };
-    await Promise.all(Array.from({ length: AT_ONCE }, some));
+    await Promise.all(Array.from({ length: Math.min(atOnce, ways.length) }, some));
   }
 }

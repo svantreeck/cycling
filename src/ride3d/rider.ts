@@ -15,6 +15,7 @@ import { headShape } from './head';
 import { Joints } from './joints';
 import { asLight } from './lights';
 import { steps, through } from './limbs';
+import { painted } from './painted';
 import { aim, Batch, loft, plain, v, type Ring } from './riderParts';
 import { MIDDLE_M, REACH_M } from './riderShadow';
 import { Trail } from './trail';
@@ -35,20 +36,15 @@ const GLOW_M = 2.2;
 const LEVEL = 0.55;
 
 /** A radial glow: bright in the middle, gone at the edge, so the aura has no visible rim. */
-function haloTexture() {
-  const c = document.createElement('canvas');
-  c.width = c.height = 128;
-  const g = c.getContext('2d')!;
-  const grad = g.createRadialGradient(64, 64, 0, 64, 64, 64);
-  grad.addColorStop(0, 'rgba(255,255,255,0.55)');
-  grad.addColorStop(0.45, 'rgba(255,255,255,0.22)');
-  grad.addColorStop(1, 'rgba(255,255,255,0)');
-  g.fillStyle = grad;
-  g.fillRect(0, 0, 128, 128);
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  return t;
-}
+const haloTexture = () =>
+  painted(128, 128, (g) => {
+    const grad = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+    grad.addColorStop(0, 'rgba(255,255,255,0.55)');
+    grad.addColorStop(0.45, 'rgba(255,255,255,0.22)');
+    grad.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = grad;
+    g.fillRect(0, 0, 128, 128);
+  });
 
 /** One wing, spreading toward +x from its root: a curved leading edge and a scalloped, feathered trailing edge. */
 function wingGeometry(root: string, tip?: string) {

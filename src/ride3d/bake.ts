@@ -9,6 +9,7 @@ import { HIGH_SHARE, type Settings } from '../settings';
 import { Reading, Writing, type Book } from './book';
 import { drop, openCard } from './card';
 import type { Ways } from './known';
+import { Portrait } from './portrait';
 import { pretend, refresh } from './pretend';
 import type { Quality } from './quality';
 import { breathe } from './steps';
@@ -101,3 +102,19 @@ export function waysOf(kind: Kind, chapters: Chapter[], userAgent: string): Prom
   };
   return withScene(kind, look, book, draw, userAgent);
 }
+
+/** The same for pictures of riders and their parts (portrait.ts), which are on most other pages: first what any of them asks for. */
+export const waysOfPictures = () =>
+  pretend(async (canvas) => {
+    const looks = everyLook();
+    for (const how of [...looks.map((look) => ({ look })), { look: looks[0], inRoom: true }]) {
+      const one = new Portrait(canvas, { mood: 'neutral', ...how });
+      let there = false;
+      void one.draw(0, 0, 0).then(() => (there = true));
+      for (; !there; await breathe()) refresh();
+      one.dispose();
+    }
+    const { device, known } = await openCard();
+    drop(device);
+    return known.all;
+  });

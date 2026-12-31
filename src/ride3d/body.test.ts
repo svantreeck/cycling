@@ -2,11 +2,11 @@ import * as THREE from 'three/webgpu';
 import { defaultCosmetics, lookOf, type Gear, type Look } from '../game/look';
 import { bikeGeometry } from './bikeGeometry';
 import { Spine } from './body';
+import { pen } from './pretend';
 import { RiderModel } from './rider';
 import { disposeTree } from './riderParts';
 
 // the cloth's pattern is drawn on a canvas, which there is none of here
-const pen: unknown = new Proxy(() => pen, { get: (_, k) => (k === Symbol.toPrimitive ? () => 0 : pen), set: () => true });
 vi.stubGlobal('document', { createElement: () => ({ getContext: () => pen }) });
 
 const FRAMES: Gear['frame'][] = ['road', 'climb', 'aero', 'tt', 'steel', 'cobbles', 'track'];
