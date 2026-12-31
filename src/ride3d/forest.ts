@@ -247,6 +247,9 @@ interface Now {
   mirrored: boolean;
 }
 
+type Kind = TreeSpec['kind'];
+const KINDS = [...Object.keys(LOOKS), ...Object.keys(PLANTED)] as Kind[];
+
 /** one sort of what grows */
 interface Sort {
   habit: Habit;
@@ -302,7 +305,7 @@ export class Forest {
   private fresh: TreeSpec[] = [];
   private lots: Lot[] = [];
   private patches: Patch[] = [];
-  private sorts = new Map<TreeSpec['kind'], Sort>();
+  private sorts = new Map<Kind, Sort>();
   private shapes: Shape[] = [];
   private stands: Stand[] = [];
   private view = new View();
@@ -315,12 +318,16 @@ export class Forest {
   private around = nowhere();
 
   /** `light`: the way to the sun, 1 long, and the land shadows fall on */
-  constructor(specs: TreeSpec[], private low: boolean, wind: Wind, light: { sun: THREE.Vector3; ground: (x: number, z: number) => number }) {
+  constructor(private low: boolean, wind: Wind, light: { sun: THREE.Vector3; ground: (x: number, z: number) => number }) {
     this.greens = new Greens(wind, light.sun);
     this.sun = light.sun;
     if (!low) this.ground = light.ground;
-    this.plant(specs);
     this.group.add(this.crowns, ...this.shades);
+  }
+
+  /** Get the shapes of these kinds, one at a time: a world has some of each. Without it, they're made once there's one of a kind. */
+  *prepare(kinds = KINDS): Steps {
+    for (const kind of kinds) if (!this.sorts.has(kind)) this.sorts.set(kind, yield* this.sortOf(kind));
   }
 
   /** Draw what grows in `o` too (kit.ts `grow`), if anything does. */
@@ -344,23 +351,25 @@ export class Forest {
     return found.length > 0;
   }
 
-  private plant(specs: TreeSpec[]) {
+  /** These are to grow here from now on (`settle`). */
+  plant(specs: TreeSpec[]) {
     for (const s of specs) {
-      if (!this.sorts.has(s.kind)) this.sorts.set(s.kind, this.sortOf(s.kind));
+      if (!this.sorts.has(s.kind)) finish(this.prepare([s.kind]));
       this.fresh.push(s);
     }
   }
 
-  private sortOf(kind: TreeSpec['kind']): Sort {
+  private *sortOf(kind: Kind): Steps<Sort> {
     const wild = kind in LOOKS;
     const { as: habit, looks } = wild ? { as: WILD, looks: LOOKS[kind as TreeKind] } : PLANTED[kind as Planted];
+    const mine = yield* this.shapesFor(habit, looks);
     const first = this.shapes.length;
-    this.shapes.push(...this.shapesFor(habit, looks));
+    this.shapes.push(...mine);
     return { habit, first, looks: looks.length, met: 0, group: wild ? 0 : this.sorts.size + 1 };
   }
 
   /** What the different looks of a kind are drawn in: from far off they're all alike. */
-  private shapesFor(habit: Habit, looks: Look[]): Shape[] {
+  private *shapesFor(habit: Habit, looks: Look[]): Steps<Shape[]> {
     const { steps, ends, shaded } = habit;
     const { greens, trees, stands } = this;
     const alike: Level = 5;
@@ -370,17 +379,21 @@ export class Forest {
       to.add(s.mesh);
       return s;
     };
-    const crowns: Stand[][] = [];
-    return looks.map((look, i) => {
-      crowns[i] = [];
+    const all: Shape[] = [];
+    for (const look of looks) {
+      const [crowns, shades]: Stand[][] = [[], []];
       for (let k = this.firstOf(habit); k < steps.length; k++) {
         const level = steps[k];
         const near = !!this.ground && level <= shaded;
         const mat = level <= shaded ? greens.near : level < PICTURED ? greens.mid : greens.far;
-        crowns[i][k] = i && level >= alike ? crowns[0][k] : stand(look(level, steps[k + 1] ?? level).shape(), mat, ends[k], this.crowns, near);
+        crowns[k] = all.length && level >= alike ? all[0].crowns[k] : stand(look(level, steps[k + 1] ?? level).shape(), mat, ends[k], this.crowns, near);
+        yield;
       }
-      return { crowns: crowns[i], shades: this.ground ? (['shade', 'far shade'] as const).map((s, k) => stand(look(s).shape(), greens.far, NEVER_M, this.shades[k])) : [] };
-    });
+      if (this.ground) for (const [k, s] of (['shade', 'far shade'] as const).entries()) shades.push(stand(look(s).shape(), greens.far, NEVER_M, this.shades[k]));
+      yield;
+      all.push({ crowns, shades });
+    }
+    return all;
   }
 
   /** the first of the steps it's drawn in */

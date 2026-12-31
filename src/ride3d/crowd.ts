@@ -12,6 +12,7 @@ import { NECK, reach, slice } from './egg';
 import { endFor, type Ends } from './farParts';
 import { Kit, ROCK } from './kit';
 import { outfit, type Outfit } from './outfits';
+import type { Steps } from './steps';
 import { extend } from './shaders';
 import { welded } from './slim';
 import { attribute, positionLocal, select, vec3 } from './tsl';
@@ -233,7 +234,7 @@ export class Crowd {
   }
 
   /** Get ready to draw them, once they're all here. */
-  build(shadows: boolean) {
+  *build(shadows: boolean): Steps {
     const { total, groups } = this;
     if (!total) return;
     this.all = { at: new Float32Array(total * 16), colors: new Float32Array(total * COLORS * 3) };
@@ -250,10 +251,11 @@ export class Crowd {
       });
     }
     const mat = lively(dressed(new THREE.MeshLambertMaterial({ vertexColors: true })));
-    this.near = new Draw(shapeOf('near'), mat, total, true, this.all);
-    this.far = new Draw(shapeOf('far'), mat, total, true, this.all);
-    this.tiny = new Draw(shapeOf('tiny'), mat, total, true, this.all);
-    const { near, far, tiny } = this;
+    const near = (this.near = new Draw(shapeOf('near'), mat, total, true, this.all));
+    yield;
+    const far = (this.far = new Draw(shapeOf('far'), mat, total, true, this.all));
+    const tiny = (this.tiny = new Draw(shapeOf('tiny'), mat, total, true, this.all));
+    yield;
     // three.js asks this last before it draws them, as the sun's pictures are drawn in the middle of yours
     const counted = ({ mesh }: Draw, n: (by: Seer) => number) => {
       this.counts.push({ mesh, n });
@@ -276,7 +278,8 @@ export class Crowd {
     }
     const plain = lively(new THREE.MeshLambertMaterial({ vertexColors: true }));
     const inTheirs = lively(tailored(new THREE.MeshLambertMaterial({ vertexColors: true })));
-    this.outfits = kinds.map((o, k) => {
+    for (const [k, o] of kinds.entries()) {
+      yield;
       const wearers = this.worn.filter((w) => w === k).length;
       const [fine, rough] = [false, true].map((simply): Clothes => {
         const { geometry, ends, own } = outfit(o, simply);
@@ -286,8 +289,8 @@ export class Crowd {
       counted(fine.draw, (by) => (by === 'view' ? fine.inView : 0));
       counted(rough.draw, (by) => (by === 'view' ? rough.inView : by === 'mirror' || casts(by) ? rough.draw.n : 0));
       if (shadows) fineShadow(rough.draw.mesh);
-      return { fine, rough };
-    });
+      this.outfits.push({ fine, rough });
+    }
     this.group.add(...[near, far, tiny, ...casting, ...this.outfits.flatMap((o) => [o.fine.draw, o.rough.draw])].map((d) => d.mesh));
   }
 

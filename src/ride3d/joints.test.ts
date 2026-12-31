@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu';
 import { defaultCosmetics, lookOf, type Look } from '../game/look';
 import { openCard } from './card';
 import { Jointed } from './joints';
-import { pretend, refresh } from './pretend';
+import { pretend } from './pretend';
 import { makeRenderer, start } from './renderer';
 import { RiderModel } from './rider';
 import { RiderPictures } from './riderShadow';
@@ -116,7 +116,7 @@ it('pedals in every picture and shadow, also of a rider who stays where they are
     const scene = new THREE.Scene().add(rider.group, sun, Object.assign(new THREE.Mesh(new THREE.PlaneGeometry(9, 9), new THREE.MeshLambertMaterial()), { receiveShadow: true }));
     const own = new RiderPictures(1, 64);
     const draw = () => {
-      refresh();
+      renderer.updateFrame();
       own.take(renderer, rider.group, camera, 0);
       renderer.render(scene.add(rider.group), camera);
       return sent.splice(0);

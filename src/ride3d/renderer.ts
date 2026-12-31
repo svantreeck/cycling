@@ -135,6 +135,10 @@ export async function start(renderer: THREE.WebGPURenderer, ride = true) {
   // or three.js would get one of its own
   (renderer.backend as unknown as { parameters: { device: GPUDevice } }).parameters.device = device;
   await renderer.init();
+  // three.js would ask for every refresh of the page from its first picture on, to know when another frame begins. Whoever draws says so instead (updateFrame), and a page where nothing moves can rest
+  renderer.frameAutoUpdate = false;
+  (renderer as unknown as Inside)._animation.start = () => {};
+  renderer.updateFrame();
   const errors = device.onuncapturederror;
   if (ride) card.errors = errors;
   device.onuncapturederror = card.errors;
@@ -150,6 +154,11 @@ export async function start(renderer: THREE.WebGPURenderer, ride = true) {
   sendTogether(renderer);
   sameTexts(renderer, ride);
   return card;
+}
+
+/** Give back what pictures are drawn on before they're put on their canvas: that takes ten times as much as the canvas does. For the next picture it's made again. */
+export function giveBack(renderer: THREE.WebGPURenderer) {
+  for (const t of (renderer as unknown as Inside)._frameBufferTargets.values()) t.dispose();
 }
 
 /** what three.js asks a material for its color with, or for whatever else shaders want of it. Each keeps the last one it asked, and through that all of a world */
@@ -242,10 +251,14 @@ interface Recorded {
 }
 /** the parts of three.js's renderer that it keeps to itself */
 interface Inside {
+  /** asks for one refresh of the page after the other, once it's started */
+  _animation: { start(): void };
   /** makes what draws instead when WebGPU won't start */
   _getFallback: (() => object) | null;
   /** what the scene is drawn into on its way to the page, if it has to be */
   _getFrameBufferTarget(): THREE.RenderTarget | null;
+  /** one for each canvas */
+  _frameBufferTargets: Map<object, THREE.RenderTarget>;
   /** and puts it there */
   _renderOutput(drawn: THREE.RenderTarget): void;
   _renderBundles(bundles: { bundleGroup: THREE.BundleGroup; camera: THREE.Camera }[], scene: THREE.Scene, lights: object): void;

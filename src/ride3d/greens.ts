@@ -4,7 +4,7 @@
  * tree is drawn in one go.
  */
 import * as THREE from 'three/webgpu';
-import { foliagePicture, LIFT } from './coverings';
+import { foliage, LIFT } from './coverings';
 import { MOST, SOFT } from './inShade';
 import { DEEP, Goes, Of, PICTURES, REACH, ROLLS, SINK, STIFF } from './leafage';
 import { extend, type Change } from './shaders';
@@ -170,7 +170,7 @@ export class Greens {
   private color(pictured: boolean) {
     const light: Val = float(1).toVar();
     if (pictured) {
-      const all = texture(foliagePicture(), on.xy).toVar();
+      const all = texture(foliage.now, on.xy).toVar();
       const pic = select(on.z.lessThan(0.5), all.r.mul(LIFT.leaves), select(on.z.lessThan(1.5), all.g.mul(LIFT.needles), select(on.z.lessThan(2.5), all.b.mul(LIFT.bark), 1))).toVar();
       const far = length(positionView).div(this.sharp).toVar();
       const bold = mix(1, BOLDER, smoothstep(...BOLDER_M, far)).mul(smoothstep(...SEEN_M, far).oneMinus());

@@ -29,7 +29,7 @@ export const RIDER_IN_PICTURE: Frame = { x: 0.49, y: 0.17, w: 0.4, h: 0.64 };
 export const screen = {
   /** measured by the blocks */
   room: ROOM,
-  /** where Home has the picture of the start (startPictures.ts): a ride that begins there is seen just like it at first. Set by Home as you press Start. */
+  /** where Home has the picture of the start (startPictures.ts): a ride that begins there is seen just like it at first. Set by Home. */
   start: null as Frame | null,
   /** Puts the pacer's tag over a spot so far across and down the screen (0…1): their head, or yours if they aren't in view (`seen`). Set by the tag, while there is one. */
   tag: null as ((x: number, y: number, seen: boolean) => void) | null,

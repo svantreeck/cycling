@@ -16,6 +16,7 @@ import { offOblong, type Oblong } from './lot';
 import { PARK } from './lake/land';
 import { edgeOf, longPond, type Round } from './pondShape';
 import { inStation } from './rail';
+import { finish, type Steps } from './steps';
 import { HOLLOW_ENDS_M, HOLLOW_OFF_M, type Terrain } from './terrain';
 
 export type LandmarkKind =
@@ -472,8 +473,8 @@ export type Grounds = Pick<Placed, 'x' | 'z' | 'r' | 'water' | 'outline'>;
 export const offFrom = (o: Grounds, x: number, z: number) =>
   o.water ? edgeOf(o.water.rounds, x, z) - o.water.bank : o.outline ? offOblong(o.outline, x, z) : Math.hypot(o.x - x, o.z - z) - o.r;
 
-/** Place one route's landmarks on its terrain, clear of any `others` already there. Those that cannot fit are left out. */
-export function planLandmarks(route: Route, terrain: Terrain, specs = sceneryOf(route).points, others: Placed[] = []): Placed[] {
+/** Place one route's landmarks on its terrain, one after the other, clear of any `others` already there. Those that cannot fit are left out. */
+export function* planInSteps(route: Route, terrain: Terrain, specs = sceneryOf(route).points, others: Placed[] = []): Steps<Placed[]> {
   const out: Placed[] = [];
   const at = (d: number, l: number) => {
     const p = routeAt(route, d);
@@ -490,12 +491,13 @@ export function planLandmarks(route: Route, terrain: Terrain, specs = sceneryOf(
     if (terrain.lots.some((o) => offOblong(o.outline, x, z) < r + 6)) return false;
     return [...out, ...others].every((o) => offFrom(o, x, z) >= r + 6);
   };
-  specs.forEach((s, i) => {
+  for (const [i, s] of specs.entries()) {
+    yield;
     const seed = 1000 + i * 7919;
     if (s.kind === 'airfield' || s.kind === 'faire' || s.kind === 'castle' || s.kind === 'henge' || s.kind === 'fiesta') {
       const place = s.kind === 'castle' ? terrain.faire?.castle() : terrain[s.kind]?.place();
       if (place) out.push({ kind: s.kind, ...place, seed });
-      return;
+      continue;
     }
     const pond = s.kind === 'pond' ? (terrain.moraine ? KETTLE : POND) : null;
     const offs = [0, 15, 30, 45, 65, 90];
@@ -528,7 +530,7 @@ export function planLandmarks(route: Route, terrain: Terrain, specs = sceneryOf(
         if (!best || cost < best.cost) best = { x, z, r, d, y, rise: ring[ring.length - 1] - ring[0], cost, rounds };
         if (!pond) break search;
       }
-    if (!best) return;
+    if (!best) continue;
     const { x, z, r, d, rounds } = best;
     const road = routeAt(route, d);
     const terrace = !pond && Math.hypot(x - road.x, z - road.z) < NEAR_ROAD_M && (road.y - best.y > TOO_LOW_M || (BUILT.includes(s.kind) && best.rise > TOO_STEEP_M));
@@ -548,9 +550,10 @@ export function planLandmarks(route: Route, terrain: Terrain, specs = sceneryOf(
       ...(pond ? { water: { rounds, level: y, bank: pond.bank, shore: pond.shore } } : {}),
       ...(terrace ? { terrace } : {}),
     });
-  });
+  }
   return out;
 }
+export const planLandmarks = (...how: Parameters<typeof planInSteps>) => finish(planInSteps(...how));
 
 /** Shape the ground for the landmarks: hollows for the ponds, and terraces on the hillsides. */
 export function makeRoom(terrain: Terrain, plan: Placed[]) {

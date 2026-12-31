@@ -111,7 +111,9 @@
   .home > .offer, .home :is(.go, .loading) { height: 100%; }
   /* the picture doesn't go on under the map, so that stays until the ride begins */
   .home[data-phase='held'] > .home-side { visibility: inherit; transform: none; }
+  /* behind the block below it, and on with that once it goes */
   .home[data-phase] > .home-kinds { transform: translateY(105%); }
+  .home[data-phase='leaving'] > .home-kinds { transform: translateY(calc(420 * var(--u))); }
 }
 
 /* ---- upright: the picture on top, with nothing on it, and everything else in bands below */

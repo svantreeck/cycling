@@ -6,6 +6,7 @@ import { downhill } from '../downhill';
 import { BOX, CYL8, Kit, pick, rng, skip } from '../kit';
 import { posy } from '../openings';
 import { boulder } from '../rocks';
+import type { Steps } from '../steps';
 import { course } from '../walls';
 import type { EmberStage } from './stage';
 
@@ -23,7 +24,7 @@ const POST_L = 4.7;
 /** is there one of the walls beside the road here? */
 export const byWall = (d: number) => BENDS.some((b) => Math.abs(d - b) < WALL_HALF_M + 1);
 
-export function buildSwitchbacks(stage: EmberStage) {
+export function* buildSwitchbacks(stage: EmberStage): Steps {
   const { route, terrain, ground, low, snowy } = stage.o;
   const rand = rng(523);
   const k = new Kit();
@@ -47,15 +48,18 @@ export function buildSwitchbacks(stage: EmberStage) {
       for (let i = 0; i < 4; i++) posy(k, p.x + Math.cos(i * 1.57 + 0.8) * 0.3, y + 0.55, p.z + Math.sin(i * 1.57 + 0.8) * 0.3, 0.72, pick(rand, ['#e8483f', '#ffb52e', '#f6f1e4']), '#4f8a3f');
       skip(rand, 14);
     }
+    yield;
   }
   // rocks on the banks between the legs
-  for (const s of [LOWER, UPPER])
+  for (const s of [LOWER, UPPER]) {
     for (let i = 0; i < (low ? 120 : 340); i++) {
       const [x, z] = stage.o.ember.place(...fromSwitchbacks(s, -20 + rand() * (s.legM + 40), 10 + rand() * (switchbacksUp(s) - 10)));
       if (terrain.nearest(x, z).dist < 8.5) continue;
       const size = 0.5 + rand() ** 2 * 2.2;
       boulder(k, pick(rand, ROCKS), { x, y: ground(x, z) - size * 0.1, z, rx: rand() * 3, ry: rand() * 3, sx: size * 1.5, sy: size, sz: size });
     }
+    yield;
+  }
   stage.put(k.build(stage.closed));
 
   const posts: THREE.Matrix4[] = [];

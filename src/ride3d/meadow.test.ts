@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { describe, expect, it } from 'vitest';
 import { Meadow } from './meadow';
+import { finish } from './steps';
 
 describe('meadow', () => {
   type Kind = 0 | 1 | 2 | 3;
@@ -15,7 +16,7 @@ describe('meadow', () => {
   it('grows nothing on the road, or where the ground says not to', () => {
     const asked: number[] = [];
     const m = new Meadow({ id: 'valley', lengthM: 1000, at, ground: (d, l) => (asked.push(Math.abs(l)), d < 500 ? new THREE.Vector3(l, 0, d) : null) });
-    m.update(0, 500);
+    finish(m.update(0, 500));
     expect(Math.min(...asked)).toBeGreaterThan(4);
     const tufts = standing(m, 0);
     expect(tufts.length).toBeGreaterThan(1000);
@@ -26,11 +27,11 @@ describe('meadow', () => {
 
   it('has grass wherever you can see it, however far you ride, and little anywhere else', () => {
     const m = long();
-    m.update(0, 300);
+    finish(m.update(0, 300));
     // 10 m/s, 60 times a second
-    for (let z = 300; z < 1500; z += 10 / 60) m.update(0, z);
+    for (let z = 300; z < 1500; z += 10 / 60) finish(m.update(0, z));
     // what's still to be planted then is a frame or two's work
-    for (let i = 0; i < 400; i++) m.update(0, 1500);
+    for (let i = 0; i < 400; i++) finish(m.update(0, 1500));
     const zs = standing(m, 0).map((t) => t.z);
     for (let z = 1200; z < 1800; z += 25) expect(zs.filter((t) => Math.abs(t - z) < 25).length).toBeGreaterThan(100);
     expect(Math.min(...zs)).toBeGreaterThan(1500 - 600);
@@ -48,7 +49,7 @@ describe('meadow', () => {
     const m = new Meadow({ id: 'emberwood', lengthM: 6000, at: zigzag, ground: (d, l) => new THREE.Vector3(zigzag(d).x, 0, zigzag(d).z + l) });
     for (let d = 0; d < 6000; d += 2) {
       const { x, z } = zigzag(d);
-      m.update(x, z);
+      finish(m.update(x, z));
       if (d % 100) continue;
       const near = standing(m, 0).filter((t) => Math.hypot(t.x - x, t.z - z) < 40);
       expect(near.length, `${d} m`).toBeGreaterThan(100);
@@ -57,18 +58,24 @@ describe('meadow', () => {
 
   it('is all there at once when you start, or are put somewhere else, and always the same', () => {
     const [m, other] = [long(), long()];
-    m.update(0, 0);
-    m.update(0, 9000);
-    other.update(0, 9000);
+    finish(m.update(0, 0));
+    finish(m.update(0, 9000));
+    finish(other.update(0, 9000));
     const sorted = (x: Meadow) => standing(x, 0).map((t) => t.z).sort((a, b) => a - b);
     expect(sorted(m).length).toBeGreaterThan(3000);
     expect(sorted(m)).toEqual(sorted(other));
+    // also if it had only just begun when the next picture was drawn
+    const broken = long();
+    broken.update(0, 9000).next();
+    expect(sorted(broken).length).toBeLessThan(sorted(m).length / 2);
+    finish(broken.update(0, 9000));
+    expect(sorted(broken)).toEqual(sorted(m));
   });
 
   it('thins out up an alpine climb, flowers first, with none on the top', () => {
     const m = new Meadow({ id: 'emberwood', lengthM: 1000, at, ground: (d, l) => new THREE.Vector3(l, d / 1000, d), climbed: (y) => y });
     const count = (kind: Kind, i: number) => standing(m, kind).filter((t) => Math.floor(t.z / 100) === i).length;
-    m.update(0, 500);
+    finish(m.update(0, 500));
     expect(count(0, 7)).toBeLessThan(count(0, 2) * 0.7);
     expect(count(0, 7)).toBeGreaterThan(20);
     expect(count(0, 9)).toBeLessThan(25);

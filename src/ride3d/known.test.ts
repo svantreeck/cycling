@@ -78,6 +78,58 @@ it('stops when it is told to', async () => {
   expect(made.length).toBeLessThan(6);
 });
 
+/** a card that's only done with something once it's told to be: `waiting` is what it has been asked for so far */
+function heldCard() {
+  const { device, known } = card();
+  const waiting: (() => void)[] = [];
+  const make = device.createRenderPipelineAsync.bind(device);
+  device.createRenderPipelineAsync = async (d) => {
+    await new Promise<void>((done) => waiting.push(done));
+    return make(d);
+  };
+  /** it's done with the first so many */
+  const done = async (n: number) => {
+    for (const one of waiting.slice(0, n)) one();
+    for (let i = 0; i < 20; i++) await Promise.resolve();
+  };
+  return { known, waiting, done };
+}
+
+it('does more of it at a time once there is a hurry', async () => {
+  const { known, waiting, done } = heldCard();
+  let atOnce: number | undefined;
+  const all = known.ahead(await listOf('a', 'b', 'c', 'd', 'e', 'f', 'g'), undefined, () => atOnce);
+  await done(0);
+  expect(waiting).toHaveLength(1);
+  await done(1);
+  expect(waiting).toHaveLength(2);
+  atOnce = 4;
+  await done(2);
+  expect(waiting).toHaveLength(6);
+  await done(6);
+  await done(7);
+  await all;
+  expect(waiting).toHaveLength(7);
+});
+
+it('makes nobody wait for what only some need: that comes after the rest, one by one', async () => {
+  const { known, waiting, done } = heldCard();
+  let needed = false;
+  const ahead = known.ahead({ ...(await listOf('a', 'b', 'c', 'd', 'e')), always: 2 }, undefined, () => 8);
+  void ahead.then(() => (needed = true));
+  await done(1);
+  expect(waiting).toHaveLength(2);
+  expect(needed).toBe(false);
+  await done(2);
+  expect(needed).toBe(true);
+  for (let n = 3; n <= 5; n++) {
+    expect(waiting).toHaveLength(n);
+    await done(n);
+  }
+  await (await ahead).others;
+  expect(waiting).toHaveLength(5);
+});
+
 /** a card that takes so long (ms) for each: on the side, or with whatever else it's asked waiting until that's done */
 function slowCard(aside: boolean, each = 60) {
   vi.useFakeTimers();
@@ -97,7 +149,7 @@ function slowCard(aside: boolean, each = 60) {
   const quiet = vi.fn(async () => {});
   /** how many were asked for at the same time, and how often it waited for some quiet */
   const go = async (ways: Ways, atOnce?: number) => {
-    const all = known.ahead(ways, undefined, atOnce, quiet);
+    const all = known.ahead(ways, undefined, () => atOnce, quiet);
     await vi.runAllTimersAsync();
     await all;
     return { made: made.length, most, quiet: quiet.mock.calls.length };

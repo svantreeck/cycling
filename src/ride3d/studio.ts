@@ -8,13 +8,15 @@
  */
 import * as THREE from 'three/webgpu';
 import { goesFirst } from './quiet';
-import { makeRenderer, start, unhurried } from './renderer';
+import { giveBack, makeRenderer, start, unhurried } from './renderer';
 import { disposeTree, letGo } from './riderParts';
 
 /** the largest still picture there is (pixels). It can grow, but resizing is slow */
 const STILL = { width: 300, height: 206 };
 /** nobody has wanted a picture for this long (ms): on to the next page takes less */
 const CLOSE_AFTER_MS = 2000;
+/** and there are some, but none has been taken for this long (ms) */
+const REST_AFTER_MS = 1000;
 
 export interface Shot {
   scene: THREE.Scene;
@@ -38,6 +40,7 @@ class Studio {
   private still = this.renderer.getCanvasTarget();
   private wanted = new Map<Picture, Wanted>();
   private busy = false;
+  private resting = 0;
   /** all that's been in a picture */
   private seen = new Set<THREE.Scene>();
 
@@ -82,6 +85,7 @@ class Studio {
   async close() {
     // not while it's still getting hold of that
     await this.opened?.catch(() => {});
+    clearTimeout(this.resting);
     for (const scene of this.seen) disposeTree(scene);
     letGo(this.renderer);
   }
@@ -90,14 +94,17 @@ class Studio {
   private async work() {
     if (this.busy) return;
     this.busy = true;
+    clearTimeout(this.resting);
     for (;;) {
       await new Promise(requestAnimationFrame);
       const next = [...this.wanted].filter(([, w]) => !w.held);
       if (!next.length) break;
+      this.renderer.updateFrame();
       const still = next.find(([p]) => !p.own);
       for (const one of next) if (one[0].own || one === still) this.takeNow(...one);
     }
     this.busy = false;
+    this.resting = setTimeout(() => giveBack(this.renderer), REST_AFTER_MS);
   }
 
   private takeNow(picture: Picture, wanted: Wanted) {

@@ -48,7 +48,7 @@ export const pen = new Proxy({}, { get: (_, k) => (k === 'getImageData' ? (_x: n
 const canvas = () => ({ style: {}, width: 8, height: 8, addEventListener() {}, removeEventListener() {}, setAttribute() {}, getContext: (kind: string) => (kind === '2d' ? pen : anything) });
 
 const refreshed: FrameRequestCallback[] = [];
-/** The screen is refreshed. three.js goes by that: it draws the sun's shadows once for each. */
+/** The screen is refreshed. */
 export function refresh() {
   for (const then of refreshed.splice(0)) then(performance.now());
 }

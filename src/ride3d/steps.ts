@@ -12,6 +12,28 @@ export function finish<T>(steps: Steps<T>): T {
   }
 }
 
+/** A part of something is made in one go, or in steps: do it, whichever it is. */
+export function* partOf<T>(part: T | Steps<T>): Steps<T> {
+  return part && typeof (part as Steps<T>).next === 'function' ? yield* part as Steps<T> : (part as T);
+}
+
+/** Something that's made once, when it's first asked for (`now`), or before that, a little at a time (`inSteps`). */
+export class Once<T> {
+  private made?: T;
+
+  constructor(private make: () => Steps<T>) {}
+
+  get now() {
+    return (this.made ??= finish(this.make()));
+  }
+  *inSteps(): Steps {
+    if (this.made) return;
+    const own = yield* this.make();
+    // somebody may not have waited for it
+    this.made ??= own;
+  }
+}
+
 /** work this long at a time (ms): a frame's worth, less what the page needs of it */
 const SLICE_MS = 12;
 
@@ -28,9 +50,27 @@ export const breathe = (ms = 0) =>
     port2.postMessage(0);
   });
 
+/** is somebody in a hurry by now? It's asked this often (ms) */
+const ASK_MS = 100;
+/** Wait for it: for as long as it takes while nobody is in a hurry (`gently`), and for `ms` at most from then on. */
+export async function waitFor<T>(what: Promise<T>, ms: () => number, gently = () => false): Promise<T | undefined> {
+  let over = false;
+  const late = async () => {
+    while (gently() && !over) await breathe(ASK_MS);
+    if (!over) await breathe(ms());
+    return undefined;
+  };
+  try {
+    return await Promise.race([what, late()]);
+  } finally {
+    over = true;
+  }
+}
+
 /** Do it in slices, resting between them. It's left unfinished, and undefined, once `stopped` says so. */
-export async function inSlices<T>(steps: Steps<T>, stopped: () => boolean = () => false): Promise<T | undefined> {
+export async function inSlices<T>(steps: Steps<T>, stopped: () => boolean = () => false, rest: () => Promise<void> = breathe): Promise<T | undefined> {
   for (;;) {
+    if (stopped()) return undefined;
     const until = performance.now() + SLICE_MS;
     do {
       const r = steps.next();
@@ -40,7 +80,6 @@ export async function inSlices<T>(steps: Steps<T>, stopped: () => boolean = () =
         break;
       }
     } while (performance.now() < until);
-    await breathe();
-    if (stopped()) return undefined;
+    await rest();
   }
 }

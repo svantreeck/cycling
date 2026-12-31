@@ -77,7 +77,6 @@ interface Inside {
   crowd: { group: { visible: boolean } };
   places: { place: { meadow?: { group: { visible: boolean } } } }[];
   scenery: { cells: { things: Thing[]; again(): void }[]; from: Vector3; squares: { far: boolean; both: number }[]; changeSquares?(): void };
-  renderer: { _animation?: { nodes?: { nodeFrame?: { update(): void } } } };
 }
 
 const out = document.getElementById('out')!;
@@ -281,7 +280,6 @@ async function run() {
 
   const frame = async (d: number) => {
     const began = performance.now();
-    if (LAND) w.renderer._animation?.nodes?.nodeFrame?.update();
     world.frame(1 / 60, { d, v: 8, cadence: 88 });
     own.push(performance.now() - began);
     let late = 0;

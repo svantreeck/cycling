@@ -5,6 +5,7 @@ import { isNear, type Near } from './far';
 import { junctionSigns } from './junctions';
 import { pen } from './pretend';
 import { gatesFor, Signs, stonesOn } from './signs';
+import { finish } from './steps';
 
 describe.each(ROUTE_IDS)('%s', (id) => {
   const route = getRoute(id);
@@ -63,6 +64,7 @@ it('has a small signpost on the verge before each of the world\'s junctions, wit
 it('has what a gate says painted when it is asked for, forgotten once you are far off, and then painted again', () => {
   vi.stubGlobal('document', { createElement: () => ({ getContext: () => pen }) });
   const signs = new Signs({ route: getRoute('valley'), terrain: {} as never, dusk: false, low: false, snowy: () => false });
+  finish(signs.build());
   const [{ map, x, z }] = signs['far'];
   let near!: Near;
   signs.group.traverse((o) => {

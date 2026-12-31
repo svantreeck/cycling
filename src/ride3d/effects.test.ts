@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { Effects } from './effects';
+import { finish } from './steps';
 
 /** the last steps of a frame: how wide what's drawn into is, and whether that comes out opaque */
 function steps(how: { share: number; smooth: boolean }) {
@@ -14,7 +15,7 @@ function steps(how: { share: number; smooth: boolean }) {
   } as unknown as THREE.WebGPURenderer;
   const effects = Object.assign(new Effects(renderer, { exposure: 1, glow: 1, shade: 1 }, 0), how);
   const { opaque } = effects as unknown as { opaque: { value: number } };
-  effects.draw(new THREE.Scene(), new THREE.PerspectiveCamera(), 1 / 60, new THREE.Vector3());
+  finish(effects.draw(new THREE.Scene(), new THREE.PerspectiveCamera(), 1 / 60, new THREE.Vector3()));
   // those of the glow are smaller
   return drawn.slice(-3).filter(([wide]) => wide === 'page' || wide > 700);
 }

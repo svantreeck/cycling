@@ -4,7 +4,7 @@
  */
 import '../fastArrays';
 import { defaultCosmetics, lookOf, SLOTS, type Look } from '../game/look';
-import { routeOf, type TripRoute } from '../game/world/trip';
+import { routeOf, START_IDS, type TripRoute } from '../game/world/trip';
 import { HIGH_SHARE, type Settings } from '../settings';
 import { Reading, Writing, type Book } from './book';
 import { drop, openCard } from './card';
@@ -13,7 +13,7 @@ import { Portrait } from './portrait';
 import { pretend, refresh } from './pretend';
 import type { Quality } from './quality';
 import { StartRider } from './startRider';
-import { breathe } from './steps';
+import { breathe, finish } from './steps';
 import { wayAhead } from './way';
 import { World } from './world';
 
@@ -44,7 +44,7 @@ const withScene = <T>({ sky, quality }: Kind, look: Look, book: Book, then: (wor
   pretend(async (canvas) => {
     const world = new World(canvas, routeOf({ routeId: 'world' }), { theme: sky, look, quality, book });
     await world.start();
-    for (const _ of world.build()) refresh();
+    finish(world.build());
     const out = await then(world);
     world.dispose();
     drop((await openCard()).device);
@@ -85,14 +85,13 @@ export function waysOf(kind: Kind, chapters: Chapter[], userAgent: string): Prom
     const way = wayAhead({ route, d: 0, v: 8, turn: route.turns[0], attempt: null, workout: null, gap: null });
     const ride = async () => {
       do {
-        refresh();
         world.frame(1 / 60, { d: 0, v: 8, cadence: 88, way, ghost: { ...others, opacity: 1 }, pacer: { ...others, l: 1, there: 1 } } as never);
         await breathe();
       } while (!world.ready);
     };
     await ride();
-    for (const l of looks) {
-      world.setRider(l);
+    for (const start of START_IDS) {
+      world.setRoute(routeOf({ routeId: 'world', trip: { start, switched: [] } }));
       await ride();
     }
     if (kind.quality === 'ultra') {
@@ -103,12 +102,19 @@ export function waysOf(kind: Kind, chapters: Chapter[], userAgent: string): Prom
         }
       }
     }
-    return (await openCard()).known.all;
+    const { known } = await openCard();
+    // the rest is for what only some riders wear
+    const always = known.all.ways.length;
+    for (const l of looks) {
+      world.setRider(l);
+      await ride();
+    }
+    return { ...known.all, always };
   };
   return withScene(kind, look, book, draw, userAgent);
 }
 
-/** The same for pictures of riders and their parts (portrait.ts), which are on most other pages, and the one on Home (startRider.ts): first what any of them asks for. */
+/** The same for pictures of riders and their parts, which are on most other pages: first what any of them asks for, beginning with the one on Home. */
 export const waysOfPictures = () =>
   pretend(async (canvas) => {
     const looks = everyLook();

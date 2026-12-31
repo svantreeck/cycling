@@ -79,8 +79,8 @@ export const isSparing = () => !!(navigator as { connection?: { saveData?: boole
 
 /** the lists that a card has been through */
 const through = new WeakMap<object, Set<string>>();
-/** Have the graphics card work out all that's in one of those lists. */
-async function workOut(what: string, stopped?: () => boolean, atOnce?: number) {
+/** Have the graphics card work out what's in one of those lists: that's done once it has all that's always needed. */
+async function workOut(what: string, stopped?: () => boolean, atOnce?: () => number | undefined) {
   const list = LISTS[`/baked/ways-${what}.bin`];
   if (!list) return;
   const { known } = await openCard();
@@ -90,19 +90,19 @@ async function workOut(what: string, stopped?: () => boolean, atOnce?: number) {
   if (stopped?.()) return;
   // all it says is the same everywhere, but for how a canvas likes its colors
   const ways = JSON.parse(text.replaceAll('bgra8unorm', navigator.gpu.getPreferredCanvasFormat())) as Ways;
-  await known.ahead(ways, stopped, atOnce, quiet);
-  if (!stopped?.()) through.set(known, had.add(what));
+  const { others } = await known.ahead(ways, stopped, atOnce, () => quiet(() => !!atOnce?.()));
+  void others.then(() => !stopped?.() && through.set(known, had.add(what)));
 }
 
 let pictures: Promise<void> | undefined;
 /** Get ready for the pictures of riders (portrait.ts). There's one on the first page already, so this is the first thing to do. */
-export const readyForPictures = () => (pictures ??= workOut('pictures', undefined, Infinity).catch(() => {}));
+export const readyForPictures = () => (pictures ??= workOut('pictures', undefined, () => Infinity).catch(() => {}));
 
 const forRide = (sky: Settings['sky'], quality: Quality) => `${isIOS() ? 'ios' : 'other'}-${sky}-${quality}`;
 /** so many at a time for a scene that's being built meanwhile: with more, the building itself takes longer */
 const MEANWHILE = 8;
-/** Have the graphics card get on with what a scene will ask of it that isn't there yet. */
-export const shadersNow = (sky: Settings['sky'], quality: Quality) => workOut(forRide(sky, quality), undefined, MEANWHILE).catch(() => {});
+/** Have the graphics card get on with what a scene will ask of it that isn't there yet. `gently`: is nobody waiting for it? */
+export const shadersNow = (sky: Settings['sky'], quality: Quality, gently = () => false) => workOut(forRide(sky, quality), undefined, () => (gently() ? undefined : MEANWHILE)).catch(() => {});
 
 /** Get ready for a ride with that sky and those graphics, until it's `stopped`. */
 export async function getReady({ sky, graphics }: Pick<Settings, 'sky' | 'graphics'>, stopped: () => boolean) {

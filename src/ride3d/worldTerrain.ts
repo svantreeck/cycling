@@ -5,6 +5,7 @@
  */
 import type { Route } from '../game/routes';
 import { ROAD_IDS, worldRoads, type RoadId } from '../game/world/roads';
+import type { Coarse } from './coarse';
 import { inStation } from './rail';
 import { Terrain } from './terrain';
 
@@ -13,8 +14,8 @@ export const roadsOnMap = (): Route[] => ROAD_IDS.map((id) => worldRoads().roads
 
 /** All of it. */
 export class WorldTerrain extends Terrain {
-  constructor() {
-    super(worldRoads().roads.lake.route, roadsOnMap());
+  constructor(coarse?: Coarse) {
+    super(worldRoads().roads.lake.route, roadsOnMap(), coarse);
   }
   /** how far the nearest of some of its roads is, and how high it is there */
   nearestOf(ids: RoadId[]) {

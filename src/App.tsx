@@ -4,8 +4,9 @@ import { Notices } from './components/shell/Notices';
 import { Said, Shell } from './components/shell/Shell';
 import { usePhase } from './components/shell/usePhase';
 import { useKeys } from './keys';
-import { BigNews, DevicesWindow, PAGES, Setup, Summary, useGraphicsSoon, usePagesSoon } from './pages';
+import { BigNews, DevicesWindow, PAGES, Setup, Summary, usePagesSoon } from './pages';
 import { useGame } from './store/gameStore';
+import { useWorldAhead } from './worldAhead';
 
 /** it couldn't be fetched, most likely, as there's a newer version of the app by now */
 const NO_WINDOW = "Your devices couldn't be opened. Reload the page to try again. Everything is saved, also a ride you're on.";
@@ -13,7 +14,7 @@ const NO_WINDOW = "Your devices couldn't be opened. Reload the page to try again
 export default function App() {
   useKeys();
   usePagesSoon();
-  useGraphicsSoon();
+  const ahead = useWorldAhead();
   // Reconnect the trainer and shifters from last time, where the browser allows it without a prompt.
   useEffect(() => {
     useGame.getState().recoverRide();
@@ -31,10 +32,12 @@ export default function App() {
   const phase = usePhase();
   // a new rider tells about themselves first, where Home will be
   const fresh = !onboarded && !ride;
-  // the world is there for a ride, and stays while you look at how it went; it isn't built just for that
+  // the world shows for a ride, and stays while you look at how it went; it isn't brought back just for that
   const [world, setWorld] = useState(false);
   const inWorld = ride || (world && over);
   if (inWorld !== world) setWorld(inWorld);
+  // it may be there before, out of sight
+  const hidden = !inWorld || screen !== 'ride' || !!news;
   // a ride that hasn't quite begun still has Home before it
   const page = screen !== 'ride' ? screen : phase ? 'home' : null;
   const riding = ride && !page;
@@ -42,10 +45,10 @@ export default function App() {
   const Page = page && page !== 'home' ? others[page] : null;
   return (
     <>
-      {inWorld && (
-        <Guard fallback={screen === 'ride' ? <Broken /> : null}>
+      {(inWorld || ahead) && (
+        <Guard fallback={hidden ? null : <Broken />}>
           <Suspense>
-            <RideView hidden={screen !== 'ride' || !!news} />
+            <RideView hidden={hidden} />
           </Suspense>
         </Guard>
       )}

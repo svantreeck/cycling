@@ -239,13 +239,14 @@ export interface Turf {
   dress: (g: THREE.BufferGeometry) => void;
 }
 
-export function buildPaths(stage: Stage<StageBase>, paths: DoorPath[], turf?: Turf) {
+export function* buildPaths(stage: Stage<StageBase>, paths: DoorPath[], turf?: Turf): Steps {
   const { route, terrain, ground, dusk } = stage.o;
   const jade = route.land === 'jade';
   let [k, glow] = [new Kit(), new Kit()];
   /** the one that's drawn so far, when the next path is joined to it */
   let begun: Sweep | null = null;
-  paths.forEach((path, i) => {
+  for (const [i, path] of paths.entries()) {
+    yield;
     const rand = rng(601 + i * 31);
     const { line, stepM, paving, snow } = path;
     /** the drawn ground, or the verge that lies over it beside the road */
@@ -257,7 +258,7 @@ export function buildPaths(stage: Stage<StageBase>, paths: DoorPath[], turf?: Tu
     const long = (line.length - 1) * stepM;
     const along = layOn(path, over);
     const at = along(path.half ?? 1);
-    const sweep = begun ?? new Sweep({ at });
+    const sweep: Sweep = begun ?? new Sweep({ at });
     sweep.follow({ at });
     // boards take it over the rails (railway.ts)
     const rails = path.over ? [path.over.at - BOARDS_M, path.over.at + BOARDS_M] : [long, long];
@@ -354,12 +355,12 @@ export function buildPaths(stage: Stage<StageBase>, paths: DoorPath[], turf?: Tu
         k.add(CONE4, '#2b2e36', { x, y: y + 2.56, z, ry: Math.PI / 4, sx: 0.56, sy: 0.26, sz: 0.56 });
       }
     begun = paths[i + 1]?.joined ? sweep : null;
-    if (begun) return;
+    if (begun) continue;
     stage.put(sweep.build(stage.solid), { casts: false });
     stage.put(k.build(stage.closed));
     stage.putLights(glow.build(stage.glow));
     [k, glow] = [new Kit(), new Kit()];
-  });
+  }
 }
 
 /** A paved round with a curb, in rings that follow the ground. */

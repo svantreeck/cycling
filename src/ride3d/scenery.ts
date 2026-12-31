@@ -42,9 +42,10 @@ const AHEAD = 1 << 18;
 const AHEAD_M = 500;
 /** so many kinds are rehearsed together before you set off */
 const TOGETHER = 24;
-/** then the rest is shown to three.js a few at a time, once in so many frames */
+/** then the rest is shown to three.js a few at a time, once in so many frames, or more of it in each while nobody sees them */
 const FEW = 8;
 const EVERY = 8;
+const MANY = 40;
 /** what stands in the way of others: only what looks big, up to this far off (m), and the land, this many times as coarse as you see it */
 const BLOCKS_M = 1500;
 const COARSER = 4;
@@ -66,6 +67,8 @@ interface Sizes {
   hazeM?: number;
 }
 
+/** so many things are given their places before there's a rest */
+const SETTLE = 400;
 /** what stands in a square is drawn both ways for this many frames when it goes from one to the other, as the new way takes some to get ready */
 const BOTH = 90;
 
@@ -366,13 +369,15 @@ export class Scenery {
     const timesOf = ({ own, some }: Item) => ((own as THREE.InstancedMesh).isInstancedMesh ? (some ?? (own as THREE.InstancedMesh)).count : 1);
     const taking: Taking = { first, forms: new Forms(), rows: new Float32Array(all.reduce((n, x) => n + timesOf(x), 0) * ROWS * 4), cells: new Map(), as: new Map() };
     let from = 0;
-    all.forEach((item, n) => {
+    for (const [n, item] of all.entries()) {
+      if (n % SETTLE === SETTLE - 1) yield;
       const times = timesOf(item);
       this.settle(item, { n, from, times, mirrored: mirrored && ![item.own, ...item.above].some((o) => unmirrored.includes(o)) }, taking);
       from += times;
-    });
+    }
     for (const x of this.looks) x.much = new Uint32Array(all.length);
     for (const x of [this.behind.view, this.behind.mirror]) [x.things, x.cells, x.by] = [new Uint8Array(all.length), new Uint8Array(this.cells.length), new Int32Array(this.cells.length).fill(-1)];
+    yield;
     this.heap?.stand(taking.rows);
     for (const { own } of found) {
       // it may hold others that move
@@ -697,13 +702,20 @@ export class Scenery {
   get rehearsing() {
     return this.strange.length + this.guests.length + this.expected > 0;
   }
+  /** And of all the rest? */
+  get introducing() {
+    return WHO.some((who) => this.rest[who].length > 0);
+  }
+  /** how many of those have their turn in this frame */
+  private some = 0;
 
   /**
    * Before each frame: on to the next, or to the next way of seeing the same. One a frame while riding, so that what they
-   * take doesn't pile up; `together`, several and in every way at once, while nobody is looking yet.
+   * take doesn't pile up; `together`, several and in every way at once, while nobody is looking yet. `unseen`: nobody is now.
    */
-  rehearse(scene: THREE.Scene, together = false) {
+  rehearse(scene: THREE.Scene, together = false, unseen = together) {
     const n = together ? TOGETHER : 1;
+    this.some = unseen ? MANY : this.frame % EVERY ? 0 : FEW;
     this.introduceNext(n);
     for (const g of this.guests) {
       if (this.together) g.as = [];
@@ -851,7 +863,7 @@ export class Scenery {
     if (as !== 'sharp' && as !== 'wide') {
       const now = this.now[as].splice(0);
       const rest = this.rest[as];
-      runs.coming.push(...(now.length ? now : rest.splice(Math.max(0, rest.length - (this.frame % EVERY ? 0 : FEW)))));
+      runs.coming.push(...(now.length ? now : rest.splice(Math.max(0, rest.length - this.some))));
     }
   }
 

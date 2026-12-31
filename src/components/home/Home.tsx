@@ -1,10 +1,10 @@
 /**
  * Home is the start line: where you've picked to start, with you on it, and what the coach has for today. A starts it.
  *
- * It stays up while the world is loading, and then goes, as the ride begins with the very view that's in the picture
- * (usePhase.ts).
+ * It stays up while the world is loading, if it isn't there yet (worldAhead.ts), and then goes, as the ride begins with the
+ * very view that's in the picture (usePhase.ts).
  */
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { Challenge } from '../../game/challenges';
 import { forecastDays, trainingLoad, type TrainingLoad } from '../../game/coach';
 import { START_IDS, STARTS } from '../../game/world/trip';
@@ -15,6 +15,7 @@ import { useGame } from '../../store/gameStore';
 import { useLook } from '../../store/useLook';
 import type { Mood } from '../FlatAvatar';
 import { LoadingBar, LoadingNote } from '../ride/LoadingBar';
+import { useLoading } from '../ride/loading';
 import type { Phase } from '../shell/usePhase';
 import { CoachNote, No3D } from './CoachNote';
 import './home.css';
@@ -37,6 +38,7 @@ export function Home({ phase = null }: { phase?: Phase }) {
   const run = useGame((s) => s.run);
   const riding = useGame((s) => !!s.ride) && !phase;
   const look = useLook();
+  const loads = useLoads(phase);
   const { setTodayPick, setTripStart, setScreen, cancelRide } = useGame.getState();
 
   const day = useMemo(() => dayFor(profile, pick), [profile, pick]);
@@ -47,7 +49,7 @@ export function Home({ phase = null }: { phase?: Phase }) {
   // the ride that's being loaded may have been picked in Train
   const other = phase && run && (free || run.challenge.id !== workout.id) ? run.challenge : null;
   const offer = other ? workoutOffer(other, other.description, profile) : phase && !run ? freeOffer(day, start, profile.settings.speedUnit) : offerFor(day, profile, { start, ahead });
-  const { go, press, byClick } = useGo({ workout: free ? null : day.off ? suggestion.workout : workout, start, anyway: !!day.off });
+  const { go, press, byClick } = useGo({ workout: free ? null : day.off ? suggestion.workout : workout, start, anyway: !!day.off }, !!phase);
   const kinds = kindsOf(day);
   const ladder = ladderOf(workout);
 
@@ -111,7 +113,7 @@ export function Home({ phase = null }: { phase?: Phase }) {
       )}
       <OfferBlock offer={offer} more={!phase && more} />
       <div className="home-go">
-        {phase ? (
+        {loads ? (
           <>
             <LoadingBar what={STARTS[start].name} />
             {phase === 'held' && (
@@ -122,10 +124,27 @@ export function Home({ phase = null }: { phase?: Phase }) {
             <LoadingNote />
           </>
         ) : (
-          <GoButton go={go} letter={byClick && !riding} onPress={press} />
+          <GoButton go={go} letter={byClick && !riding} onPress={phase ? () => {} : press} />
         )}
       </div>
       <Week ahead={ahead} offer={day.off ? null : free ? { what: STARTS[start].name, much: '' } : { what: workout.name, much: offer.facts[0] }} />
     </main>
   );
+}
+
+/** a world that only takes this long yet isn't worth a word (ms) */
+const HARDLY_MS = 250;
+/** Is there anything to wait for, once Start is pressed? If the world is there, Home goes right away. */
+function useLoads(phase: Phase) {
+  const { done } = useLoading();
+  const [loads, setLoads] = useState(false);
+  const held = phase === 'held';
+  if (held && !done && !loads) setLoads(true);
+  if (!phase && loads) setLoads(false);
+  useEffect(() => {
+    if (!held) return;
+    const t = setTimeout(() => setLoads(true), HARDLY_MS);
+    return () => clearTimeout(t);
+  }, [held]);
+  return loads;
 }

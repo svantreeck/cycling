@@ -13,7 +13,7 @@ import { buildFootbridge } from './footbridge';
 import { buildHarbor } from './harbor';
 import { buildSquare } from './square';
 import { buildStreetLife } from './streetLife';
-import type { Steps } from '../steps';
+import { partOf, type Steps } from '../steps';
 import { Stage, type StageOpts } from '../stage';
 import { buildTown } from './town';
 import { buildZigzag } from './zigzag';
@@ -30,11 +30,11 @@ export class LakeScene {
 
   /** Everything on the stage, a part at a time. */
   *build(): Steps {
-    buildWater(this.stage, this.bridges);
+    yield* buildWater(this.stage, this.bridges);
     this.fall = buildFalls(this.stage);
     for (const part of [buildCliffs, buildZigzag, buildTown, buildSquare, buildStreetLife, buildBeach, buildCrossings, buildFootbridge, buildHarbor, buildBoats, (s: Stage) => buildBoathouses(s, s.o.boathouses), (s: Stage) => s.o.waterPark && buildWaterPark(s, s.o.waterPark)]) {
       yield;
-      part(this.stage);
+      yield* partOf(part(this.stage));
     }
   }
 

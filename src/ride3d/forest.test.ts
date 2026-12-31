@@ -17,7 +17,11 @@ const N = 400;
 const row = (n = N): TreeSpec[] =>
   Array.from({ length: n }, (_, i) => ({ kind: TREE_KINDS[i % 5], x: i * 5, y: 0, z: 0, h: 10, girth: 1, rot: 0, color: new THREE.Color(i / n, 0, 0) }));
 const light = { sun: new THREE.Vector3(0.5, 0.7, 0.5).normalize(), ground: () => 0 };
-const forest = (low = false, specs = row()) => new Forest(specs, low, new Wind(), light);
+function forest(low = false, specs = row(), by = light) {
+  const f = new Forest(low, new Wind(), by);
+  f.plant(specs);
+  return f;
+}
 /** on a screen as sharp as an iPad's, or so many times as sharp */
 const pixel = (sharp = 1) => 1 / (1312 * sharp);
 
@@ -237,8 +241,7 @@ const forestAt = (x: number) => {
 
 it('tells the graphics card how far up each of them is in the shade of the others', () => {
   // the sun is low, and right behind the row from where it begins
-  const low = { sun: new THREE.Vector3(-0.95, 0.3, 0).normalize(), ground: () => 0 };
-  const f = new Forest(row(20), false, new Wind(), low);
+  const f = forest(false, row(20), { ...light, sun: new THREE.Vector3(-0.95, 0.3, 0).normalize() });
   f.update(camera(-30), null);
   const lies = meshes(f.group.children[0]).flatMap((mesh) => {
     const { array } = numbers(mesh);

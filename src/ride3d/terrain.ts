@@ -5,8 +5,9 @@
  * mountains a kilometer away. Far from the road, the base height blends the heights of the nearby road (so the
  * middle of a loop doesn't jump between a summit on one side and a valley on the other).
  */
-import { LAND_DEFS, routeAt, type LandId, type Route } from '../game/routes';
+import { LAND_DEFS, routeAt, type Route } from '../game/routes';
 import { airfieldFor, type Airfield } from './airfield/land';
+import { Coarse, LANDS, SLACK_M } from './coarse';
 import { faireFor, type Faire } from './faire/land';
 import { emberFor, type EmberLand } from './ember/land';
 import { fiestaFor, type Fiesta } from './fiesta/land';
@@ -23,16 +24,6 @@ import { ROUND_M, RoadPoints } from './roadPoints';
 import { ROAD_HALF } from './roadSurface';
 import { finish, type Steps } from './steps';
 
-/** coarse field spacing for far-away distances and blended heights (m) */
-const COARSE = 40;
-/** the coarse field looks at the road this often for distances, and this often for the blend of its heights (m) */
-const COARSE_ROAD_M = 10;
-const COARSE_BLEND_M = 50;
-/** so many of those points in a row count as one from this many times as far as they reach */
-const STRETCH = 6;
-const STRETCH_FAR = 8;
-/** the coarse distance is right to within a cell's diagonal and the gap between the points it looks at (m) */
-const SLACK_M = COARSE * Math.SQRT2 + COARSE_ROAD_M;
 /** beyond this distance from the road (m), the nearest-road distance blends into the coarse field */
 const FAR_FROM = 80;
 /** so many spots' heights are remembered: for a wall or a verge, the same few are asked about over and over */
@@ -58,9 +49,6 @@ const APART_M = 0.02;
 const BETWEEN_DEEP_M = VERGE_UP_M + ROAD_DIP_M + VERGE_TUCK_M;
 const BETWEEN_TO = 0.85;
 const DIP_END_M = 34;
-/** how far past the loop the ground is modeled, before it flattens into the plain */
-export const MARGIN_M = 1300;
-
 /** the ground lies this far under a railway's rails (its bed stands on it), level out to RAIL_FLAT_M, easing back by RAIL_EASE_M */
 const RAIL_BED_M = 1.4;
 const RAIL_FLAT_M = 18;
@@ -150,11 +138,6 @@ export interface VergeEnd {
   between?: boolean;
 }
 
-/** the lands in the order their shares of the ground are kept in */
-export const LANDS: LandId[] = ['lake', 'emberwood', 'valley', 'rolling', 'jade'];
-/** a picture has room for this many of their shares: the last land has what's left */
-const IN_PICTURE = 4;
-
 export class Terrain {
   readonly minX: number;
   readonly maxX: number;
@@ -167,17 +150,11 @@ export class Terrain {
   private last = { x: NaN, z: NaN, near: { dist: 0, roadY: 0 } as Nearest };
   /** where some spots are, and how high the ground is there */
   private heights = new Float64Array(SPOTS * 3).fill(NaN);
-  private cw: number;
-  private ch: number;
-  private coarseDist: Float32Array;
-  private coarseBase: Float32Array;
-  /** how much of the ground is each of the LANDS', where there are several */
-  private coarseShares: Float32Array | null = null;
   /** the points of all its roads, one road after another, and where each road's begin */
   private xs: Float32Array;
   private ys: Float32Array;
   private zs: Float32Array;
-  private starts: number[] = [];
+  private starts: number[];
   /** the ponds a glacier left, whose shores are drawn finer */
   readonly hollows: Basin[] = [];
   private basins = new Near<Basin>((b) => b.r + Math.max(b.bank, VIEW_M));
@@ -217,70 +194,11 @@ export class Terrain {
   constructor(
     readonly route: Route,
     readonly roads: Route[] = [route],
+    private coarse = finish(Coarse.of(roads)),
   ) {
-    const joined = (of: 'xs' | 'ys' | 'zs') => {
-      if (roads.length === 1) return route[of];
-      const all = new Float32Array(roads.reduce((n, r) => n + r[of].length, 0));
-      let at = 0;
-      for (const r of roads) {
-        all.set(r[of], at);
-        at += r[of].length;
-      }
-      return all;
-    };
-    const [xs, ys, zs] = [joined('xs'), joined('ys'), joined('zs')];
-    [this.xs, this.ys, this.zs] = [xs, ys, zs];
-    let from = 0;
-    for (const r of roads) {
-      this.starts.push(from);
-      from += r.xs.length;
-    }
-    this.starts.push(from);
-    let minX = Infinity;
-    let maxX = -Infinity;
-    let minZ = Infinity;
-    let maxZ = -Infinity;
-    for (let i = 0; i < xs.length; i++) {
-      minX = Math.min(minX, xs[i]);
-      maxX = Math.max(maxX, xs[i]);
-      minZ = Math.min(minZ, zs[i]);
-      maxZ = Math.max(maxZ, zs[i]);
-    }
-    this.points = new RoadPoints(xs, zs, this.starts, Math.max(...roads.map((r) => r.stepM)) * 1.02);
-    this.minX = minX - MARGIN_M;
-    this.maxX = maxX + MARGIN_M;
-    this.minZ = minZ - MARGIN_M;
-    this.maxZ = maxZ + MARGIN_M;
+    ({ xs: this.xs, ys: this.ys, zs: this.zs, starts: this.starts, minX: this.minX, maxX: this.maxX, minZ: this.minZ, maxZ: this.maxZ } = coarse);
+    this.points = new RoadPoints(this.xs, this.zs, this.starts, Math.max(...roads.map((r) => r.stepM)) * 1.02);
     this.plainY = Math.min(...roads.map((o) => o.minY)) - 12;
-
-    // coarse field: distance to the road and an inverse-distance blend of its heights
-    this.cw = Math.ceil((this.maxX - this.minX) / COARSE) + 1;
-    this.ch = Math.ceil((this.maxZ - this.minZ) / COARSE) + 1;
-    this.coarseDist = new Float32Array(this.cw * this.ch);
-    this.coarseBase = new Float32Array(this.cw * this.ch);
-    if (roads.length > 1) this.coarseShares = new Float32Array(this.cw * this.ch * LANDS.length);
-    const every = Math.round(COARSE_ROAD_M / route.stepM);
-    const blendEvery = Math.round(COARSE_BLEND_M / route.stepM);
-    // where each road is every so often, x, z and height, side by side: every spot of the field asks about all of them
-    const blend = roads.map((_, r) => {
-      const at: number[] = [];
-      for (let k = this.starts[r]; k < this.starts[r + 1]; k += blendEvery) at.push(xs[k], zs[k], ys[k]);
-      return Float64Array.from(at);
-    });
-    // and in stretches, each with its middle, from how far off it may as well be all in one place (squared), and how many points it has
-    const stretches = blend.map((at) => {
-      const all: number[] = [];
-      for (let k = 0; k < at.length; k += STRETCH * 3) {
-        const n = Math.min(STRETCH, (at.length - k) / 3);
-        const mid = [0, 1, 2].map((c) => Array.from({ length: n }, (_, i) => at[k + i * 3 + c]).reduce((a, b) => a + b, 0) / n);
-        const reach = Math.max(...Array.from({ length: n }, (_, i) => Math.hypot(at[k + i * 3] - mid[0], at[k + i * 3 + 1] - mid[1])));
-        all.push(...mid, (reach * STRETCH_FAR) ** 2, n);
-      }
-      return Float64Array.from(all);
-    });
-    const lands = roads.map((r) => LANDS.indexOf(r.land));
-    const boxes = roads.map((r) => [Math.min(...r.xs), Math.max(...r.xs), Math.min(...r.zs), Math.max(...r.zs)]);
-    for (let j = 0; j < this.ch; j++) this.coarseRow(j, { every, blend, stretches, lands, boxes });
 
     /** the first of its roads that has one, and what it is */
     const one = <T>(of: (r: Route) => T | null) => {
@@ -335,61 +253,6 @@ export class Terrain {
     this.bridges = this.spans.map((o) => o.span);
   }
 
-  /**
-   * One row of the coarse field. It's apart from the constructor as Safari's JavaScript engine compiles a loop well only once the
-   * function it's in has run a few times, and a constructor runs once: in there, this took ten times as long, a quarter of all loading.
-   */
-  private coarseRow(j: number, { every, blend, stretches, lands, boxes }: { every: number; blend: Float64Array[]; stretches: Float64Array[]; lands: number[]; boxes: number[][] }) {
-    const { xs, zs, roads, route } = this;
-    for (let i = 0; i < this.cw; i++) {
-      const x = this.minX + i * COARSE;
-      const z = this.minZ + j * COARSE;
-      // a step along the grid can't change it by more than the step's length
-      let best = i ? this.coarseDist[j * this.cw + i - 1] + COARSE + 0.01 : Infinity;
-      let wSum = 0;
-      let ySum = 0;
-      for (let r = 0; r < roads.length; r++) {
-        const k1 = this.starts[r + 1];
-        const [x0, x1, z0, z1] = boxes[r];
-        const [ox, oz] = [Math.max(x0 - x, 0, x - x1), Math.max(z0 - z, 0, z - z1)];
-        // none of it may be any nearer
-        for (let k = ox * ox + oz * oz < best * best ? this.starts[r] : k1; k < k1; ) {
-          const d = Math.sqrt((xs[k] - x) ** 2 + (zs[k] - z) ** 2);
-          if (d < best) best = d;
-          // the road can't come nearer than `best` before it has covered the difference: skip that far along it
-          k += every * Math.max(1, Math.floor((d - best) / (every * route.stepM * 1.02)));
-        }
-        const before = wSum;
-        const at = blend[r];
-        const parts = stretches[r];
-        for (let p = 0; p < parts.length; p += 5) {
-          const ex = parts[p] - x;
-          const ez = parts[p + 1] - z;
-          const e2 = ex * ex + ez * ez;
-          if (e2 > parts[p + 3]) {
-            const w = parts[p + 4] / ((e2 + 2500) * Math.sqrt(e2 + 2500));
-            wSum += w;
-            ySum += w * parts[p + 2];
-            continue;
-          }
-          const from = (p / 5) * STRETCH * 3;
-          for (let k = from; k < Math.min(at.length, from + STRETCH * 3); k += 3) {
-            const dx = at[k] - x;
-            const dz = at[k + 1] - z;
-            const d2 = dx * dx + dz * dz + 2500;
-            const w = 1 / (d2 * Math.sqrt(d2));
-            wSum += w;
-            ySum += w * at[k + 2];
-          }
-        }
-        if (this.coarseShares) this.coarseShares[(j * this.cw + i) * LANDS.length + lands[r]] += wSum - before;
-      }
-      if (this.coarseShares) for (let l = 0; l < LANDS.length; l++) this.coarseShares[(j * this.cw + i) * LANDS.length + l] /= wSum;
-      this.coarseDist[j * this.cw + i] = best;
-      this.coarseBase[j * this.cw + i] = ySum / wSum;
-    }
-  }
-
   /** The points before and after one along its road. */
   private beside(i: number): [number, number] {
     let r = 0;
@@ -397,20 +260,6 @@ export class Terrain {
     const [from, to] = [this.starts[r], this.starts[r + 1]];
     if (this.roads[r].open) return [Math.max(from, i - 1), Math.min(to - 1, i + 1)];
     return [i === from ? to - 1 : i - 1, i === to - 1 ? from : i + 1];
-  }
-
-  private coarse(field: Float32Array, x: number, z: number) {
-    const fx = Math.min(this.cw - 1.001, Math.max(0, (x - this.minX) / COARSE));
-    const fz = Math.min(this.ch - 1.001, Math.max(0, (z - this.minZ) / COARSE));
-    const i = Math.floor(fx);
-    const j = Math.floor(fz);
-    const tx = fx - i;
-    const tz = fz - j;
-    const a = field[j * this.cw + i];
-    const b = field[j * this.cw + i + 1];
-    const c = field[(j + 1) * this.cw + i];
-    const d = field[(j + 1) * this.cw + i + 1];
-    return a + (b - a) * tx + (c - a) * tz + (a - b - c + d) * tx * tz;
   }
 
   /** The nearest point of the road, exact within ~120 m, from the coarse field further out. */
@@ -426,7 +275,7 @@ export class Terrain {
 
   private findNearest(x: number, z: number): Nearest {
     const { xs, zs, ys } = this;
-    const far = { dist: this.coarse(this.coarseDist, x, z), roadY: this.coarse(this.coarseBase, x, z) };
+    const far = { dist: this.coarse.dist(x, z), roadY: this.coarse.height(x, z) };
     // the coarse distance is out by less than this: too far off to find any road
     if (far.dist > ROUND_M + SLACK_M && x > this.minX && x < this.maxX && z > this.minZ && z < this.maxZ) return far;
     const bi = this.points.nearest(x, z);
@@ -639,32 +488,17 @@ export class Terrain {
     return !!w && (w.edge < FINE_EDGE_M + margin || this.river.bridgeDist(x, z) < FINE_BRIDGE_M + margin);
   }
 
-  /** How much of the ground here is each of the LANDS': 1 in all. */
+  /** How much of the ground here is each of the LANDS' (coarse.ts): 1 in all. */
   sharesAt(x: number, z: number): number[] {
-    const f = this.coarseShares;
-    if (!f) return LANDS.map((l) => (l === this.route.land ? 1 : 0));
-    const n = LANDS.length;
-    const fx = Math.min(this.cw - 1.001, Math.max(0, (x - this.minX) / COARSE));
-    const fz = Math.min(this.ch - 1.001, Math.max(0, (z - this.minZ) / COARSE));
-    const [i, j] = [Math.floor(fx), Math.floor(fz)];
-    const [tx, tz] = [fx - i, fz - j];
-    const k = (j * this.cw + i) * n;
-    const below = k + this.cw * n;
-    return LANDS.map((_, l) => (f[k + l] * (1 - tx) + f[k + n + l] * tx) * (1 - tz) + (f[below + l] * (1 - tx) + f[below + n + l] * tx) * tz);
+    return this.coarse.sharesAt(x, z) ?? LANDS.map((l) => (l === this.route.land ? 1 : 0));
   }
-
-  /** The same everywhere, as a picture with a byte for each land's share, but for the last one's, and the ground it lies over: where it begins, and how far it goes (m). */
   sharesPicture() {
-    const f = this.coarseShares!;
-    const spots = this.cw * this.ch;
-    const data = new Uint8Array(spots * IN_PICTURE);
-    for (let k = 0; k < spots; k++) for (let l = 0; l < IN_PICTURE; l++) data[k * IN_PICTURE + l] = Math.round(f[k * LANDS.length + l] * 255);
-    return { data, wide: this.cw, tall: this.ch, from: [this.minX - COARSE / 2, this.minZ - COARSE / 2] as [number, number], size: [this.cw * COARSE, this.ch * COARSE] as [number, number] };
+    return this.coarse.sharesPicture();
   }
 
   /** What its hills are like: how high right here, and how high in this whole land, and how much a glacier's drumlins count. */
   private characterAt(x: number, z: number) {
-    if (!this.coarseShares) return { hills: (this.ember ?? this.jade)?.hills(x, z) ?? this.moraine?.hills ?? 1, size: this.route.def.scenery.hills, glacial: this.moraine ? 1 : 0 };
+    if (this.roads.length === 1) return { hills: (this.ember ?? this.jade)?.hills(x, z) ?? this.moraine?.hills ?? 1, size: this.route.def.scenery.hills, glacial: this.moraine ? 1 : 0 };
     const shares = this.sharesAt(x, z);
     const [lake, ember, valley, rolling, jade] = shares;
     return {
@@ -678,7 +512,7 @@ export class Terrain {
     // near the road, follow it exactly; further out, drift toward the blend of the road's heights nearby, all the way
     // before the exact nearest-road search ends (BASE_TO < 120 m)
     const blend = smooth((dist - BASE_FROM) / (BASE_TO - BASE_FROM));
-    const base = blend > 0 ? roadY + (this.coarse(this.coarseBase, x, z) - roadY) * blend : roadY;
+    const base = blend > 0 ? roadY + (this.coarse.height(x, z) - roadY) * blend : roadY;
     // The ground mesh's triangles are wider than the road, so one can join the verges on both sides across it: the
     // ground dips under and beside the road (the verge strips in world.ts slope down to meet it) so none can poke up.
     const dip = -ROAD_DIP_M * (1 - smooth((dist - DIP_FULL_M) / (DIP_END_M - DIP_FULL_M)));

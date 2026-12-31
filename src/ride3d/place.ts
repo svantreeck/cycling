@@ -244,7 +244,7 @@ export class Place {
   /** What stands along the road, once there's the road itself and its trees. */
   *buildSights(): Steps {
     const { route, terrain, plan, grid, land, cover, dusk, low, reflections, show } = this.o;
-    this.buildMarkers();
+    yield* this.buildMarkers();
     yield;
     this.landmarks = new Landmarks({ route, terrain, grid, plan, paths: this.paths, dusk, low, reflections, snowy: this.snowy });
     yield* this.landmarks.build();
@@ -261,13 +261,16 @@ export class Place {
     this.pathStage = new Stage({ route, terrain, dusk, low, ground: (x, z) => gridHeightAt(grid, x, z) });
     const { rail } = terrain;
     const turf = rail ? { mat: cover.laid(), dress: (g: THREE.BufferGeometry) => cover.dress(g, grid) } : undefined;
-    buildPaths(this.pathStage, this.paths, turf);
+    yield* buildPaths(this.pathStage, this.paths, turf);
+    yield;
     const rows = new Map(this.fields.map((f) => [f.seed, f.far - ROWS.lap]));
     if (this.plots.length) yield* buildCropland(this.pathStage, { plots: this.plots, grid, land, from: (p) => rows.get(p.seed) ?? p.near });
+    yield;
     show(this.pathStage.group);
     yield;
     if (rail && turf) {
       this.railway = new Railway({ route, terrain, rail, turf, boards: this.paths.flatMap((p) => (p.over ? [p.over.s] : [])), dusk, low, smoke: this.o.smoke });
+      yield* this.railway.build();
       show(this.railway.group);
       yield;
     }
@@ -276,6 +279,7 @@ export class Place {
     const ground = (x: number, z: number) => gridHeightAt(grid, x, z);
     if (river) {
       this.riverScene = new RiverScene({ route, terrain, river, plan, riverside: this.riverside, dusk, low, reflections, ground });
+      yield* this.riverScene.build();
       show(this.riverScene.group);
       yield;
     }
@@ -365,9 +369,9 @@ export class Place {
   }
 
   /** What depends on where the camera is. */
-  see(camera: THREE.PerspectiveCamera) {
+  *see(camera: THREE.PerspectiveCamera): Steps {
     const { x, z } = camera.position;
-    this.meadow?.update(x, z);
+    if (this.meadow) yield* this.meadow.update(x, z);
     this.farmland.see(x, z);
     this.signs.see(x, z);
   }
@@ -1252,11 +1256,13 @@ export class Place {
     this.beacons.push({ at: p, color, h });
   }
 
-  private buildMarkers() {
+  private *buildMarkers(): Steps {
     const r = this.o.route;
     for (const s of r.segments) if (SEGMENT_KINDS[s.kind].uphill) this.beacon(s.endM, SEGMENT_KINDS[s.kind].color, 60);
     this.buildSprintPaint();
+    yield;
     this.signs = new Signs({ route: r, terrain: this.o.terrain, dusk: this.o.dusk, low: this.o.low, snowy: this.snowy });
+    yield* this.signs.build();
     this.o.show(this.signs.group);
   }
 }

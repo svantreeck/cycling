@@ -1,6 +1,6 @@
 /**
- * While the rider is on another page, the app gets ready for a ride, which nobody is waiting for yet. Everything else goes
- * first then: whatever the rider does, and the pictures of them that are still to come.
+ * While the rider is on Home or another page, the app gets ready for the next ride, which nobody is waiting for yet
+ * (worldAhead.ts). Everything else goes first then: whatever the rider does, and the pictures of them that are still to come.
  */
 import { breathe } from './steps';
 
@@ -16,10 +16,11 @@ export const goesFirst = (busy: () => boolean) => others.add(busy);
 
 /**
  * Resolves once there's time: right after a refresh of the screen, so that what has changed on the page is always seen
- * first. With a message alone (steps.ts) Safari may not get round to that for a few tenths of a second.
+ * first. With a message alone (steps.ts) Safari may not get round to that for a few tenths of a second. If someone is
+ * waiting by now, there's a `hurry`.
  */
-export async function quiet() {
+export async function quiet(hurry = () => false) {
   do await new Promise(requestAnimationFrame);
-  while (performance.now() - touched < QUIET_MS || [...others].some((busy) => busy()));
+  while (!hurry() && (performance.now() - touched < QUIET_MS || [...others].some((busy) => busy())));
   await breathe();
 }

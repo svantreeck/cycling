@@ -22,6 +22,7 @@ import { HARBOR, PROMENADE } from './land';
 import { LAMP_EVERY_M, LAMP_OUT_M, STREET_LAMPS } from './streetLamps';
 import { streetLamp } from '../camp';
 import type { Stage } from '../stage';
+import type { Steps } from '../steps';
 
 const PAVING = '#b3a998';
 const QUAY = '#b3ab9c';
@@ -98,7 +99,7 @@ export function streetTree(k: Kit, rand: () => number, x: number, y: number, z: 
   k.grow('round', x, y + high, z, size * 1.38, { color: pick(rand, LEAVES), girth: 0.86, ry: x });
 }
 
-export function buildTown(stage: Stage) {
+export function* buildTown(stage: Stage): Steps {
   const { lake, dusk, route } = stage.o;
   const tee = teeOn(route);
   const rand = rng(331);
@@ -118,21 +119,23 @@ export function buildTown(stage: Stage) {
   curb(paving, y, [HARBOR.x0 - CURB_OUT_M, PROMENADE.x0 + 0.4], [HARBOR.z1 - 0.8, HARBOR.z1 + CURB_OUT_M], QUAY_CURB_UP_M);
   curb(paving, y, [PROMENADE.x0 - CURB_OUT_M, PROMENADE.x0 + 0.8], [HARBOR.z1 - 0.8, PROMENADE.z1 + CURB_OUT_M], QUAY_CURB_UP_M);
   stage.put(paving.build(stage.closed), { casts: false });
+  yield;
   curbs(stage, tee);
+  yield;
 
   // facing the harbor street, round the outside of the square, and facing the promenade
   const row = (from: [number, number], to: [number, number], tall?: number) => buildRow(stage, rand, from, to, { tall });
-  row([1560, -570], [2188, -570]);
-  row([2188, -621], [2262, -621], 0.6);
-  row([2288, -621], [2311, -621], 0.6);
-  row([2311, -615], [2311, -505], 0.6);
-  row([2300, -499], [2214, -499], 0.6);
+  yield* row([1560, -570], [2188, -570]);
+  yield* row([2188, -621], [2262, -621], 0.6);
+  yield* row([2288, -621], [2311, -621], 0.6);
+  yield* row([2311, -615], [2311, -505], 0.6);
+  yield* row([2300, -499], [2214, -499], 0.6);
   if (tee) {
-    row([2211, -484], [2211, STREET_Z - STREET.house]);
-    row([2211, STREET_Z + STREET.house], [2211, -95]);
-  } else row([2211, -484], [2211, -95]);
+    yield* row([2211, -484], [2211, STREET_Z - STREET.house]);
+    yield* row([2211, STREET_Z + STREET.house], [2211, -95]);
+  } else yield* row([2211, -484], [2211, -95]);
   // and a few on the water's side, where you come into town
-  buildRow(stage, rand, [1700, -549.8], [1560, -549.8], { tall: 0.1, uphill: false });
+  yield* buildRow(stage, rand, [1700, -549.8], [1560, -549.8], { tall: 0.1, uphill: false });
 
   const [solid, lit] = [new Kit(), new Kit()];
   const lamp = (x: number, z: number) => streetLamp(solid, dusk ? lit : solid, x, y - PAVING_M, z, dusk);
@@ -140,7 +143,7 @@ export function buildTown(stage: Stage) {
   // and trees by the water, halfway between them: fewer by the harbor, so as not to hide its boats
   for (let x = 1749; x < 2200; x += LAMP_EVERY_M * 2) streetTree(solid, rand, x, y - PAVING_M, TOWN.from[1] + TREES_OUT_M);
   for (let z = -467; z < -90; z += LAMP_EVERY_M) streetTree(solid, rand, SQUARE.x0 - TREES_OUT_M, y - PAVING_M, z);
-  if (tee) hillStreet(stage, tee, lamp, (x, z) => streetTree(solid, rand, x, y - PAVING_M, z));
+  if (tee) yield* hillStreet(stage, tee, lamp, (x, z) => streetTree(solid, rand, x, y - PAVING_M, z));
   const hall = new Houses();
   church(hall, y, dusk);
   stage.putHouses(hall, 2275, -634);
@@ -171,7 +174,7 @@ function curbEnd(sweep: Sweep, g: number, at: number, y: number) {
 }
 
 /** The street the world's road to the hills leaves the town by, between two rows of houses. */
-function hillStreet(stage: Stage, { side, corners, own, street }: Tee, lamp: (x: number, z: number) => void, tree: (x: number, z: number) => void) {
+function* hillStreet(stage: Stage, { side, corners, own, street }: Tee, lamp: (x: number, z: number) => void, tree: (x: number, z: number) => void): Steps {
   const y = stage.o.lake.townY;
   const rand = rng(977);
   const { x0, x1, house: out } = STREET;
@@ -181,8 +184,8 @@ function hillStreet(stage: Stage, { side, corners, own, street }: Tee, lamp: (x:
   pave(paving, 'setts', PAVING, y - PAVING_M, [x0, x1], [z0 - 1, z1 + 1]);
   stage.put(paving.build(stage.closed), { casts: false });
   // clear of the backs of those on the promenade; their own are seen across the lawn from the square, and from over the promenade
-  buildRow(stage, rand, [x0 + 1, z0], [x1 - 2, z0], { uphill: false, backs: true });
-  buildRow(stage, rand, [x1 - 2, z1], [x0 + 1, z1], { uphill: false, backs: true });
+  yield* buildRow(stage, rand, [x0 + 1, z0], [x1 - 2, z0], { uphill: false, backs: true });
+  yield* buildRow(stage, rand, [x1 - 2, z1], [x0 + 1, z1], { uphill: false, backs: true });
   // round its two corners, level with the road at the crosswalk, and on to the end of the paving
   const sweep = new Sweep(corners[0]);
   for (const { at, g, long, sAt } of corners) {
@@ -223,7 +226,7 @@ function curbs(stage: Stage, tee?: Tee) {
 }
 
 /** A row of houses from one corner to another, facing right as you go: `tall` is the share with four floors. There are others up the hill behind it, or their `backs` can be seen. */
-function buildRow(stage: Stage, rand: () => number, [ax, az]: [number, number], [bx, bz]: [number, number], { tall = 0.35, uphill = true, backs = false }) {
+function* buildRow(stage: Stage, rand: () => number, [ax, az]: [number, number], [bx, bz]: [number, number], { tall = 0.35, uphill = true, backs = false }): Steps {
   const { lake, dusk, ground } = stage.o;
   const len = Math.hypot(bx - ax, bz - az);
   const [ux, uz] = [(bx - ax) / len, (bz - az) / len];
@@ -238,6 +241,7 @@ function buildRow(stage: Stage, rand: () => number, [ax, az]: [number, number], 
     from = d;
   };
   for (let d = 0; d < len - 5; ) {
+    yield;
     const into = d - from > ROW_M ? new Houses() : houses;
     const wide = Math.min(6.5 + rand() * 3.5, len - d);
     const [x, z] = [ax + ux * (d + wide / 2), az + uz * (d + wide / 2)];

@@ -19,6 +19,8 @@ export interface Ways {
   /** what can be told a shader together */
   groups: GPUBindGroupLayoutEntry[][];
   ways: Way[];
+  /** the first so many of them are always needed, and the others only for some: without it, they all are */
+  always?: number;
 }
 
 /** so many are worked out at a time, ahead, by a card that does them on the side: there's to be room for what's asked for meanwhile */
@@ -94,33 +96,41 @@ export class Known {
   }
 
   /**
-   * Work these out before anyone asks: `atOnce` of them at a time, or as many as won't be noticed. If all else has to wait
-   * for the card meanwhile, it's one by one, when it's `quiet`. What the card can't do is left for whoever needs it, to say so.
+   * Work these out before anyone asks: `atOnce` of them at a time, or as many as won't be noticed while that says nothing. If
+   * all else has to wait for the card meanwhile, it's one by one, when it's `quiet`. That's done once all that's always needed
+   * is there: then come the others, one by one. What the card can't do is left for whoever needs it, to say so.
    */
-  async ahead({ texts, groups, ways }: Ways, stopped = () => false, atOnce?: number, quiet = async () => {}) {
+  async ahead({ texts, groups, ways, always = ways.length }: Ways, stopped = () => false, atOnce: () => number | undefined = () => undefined, quiet = async () => {}) {
     const { device } = this;
     const module = (i: number) => device.createShaderModule({ code: texts[i] });
     const layout = (told: Way['told']) => (told === 'auto' ? told : device.createPipelineLayout({ bindGroupLayouts: told.map((i) => device.createBindGroupLayout({ entries: groups[i] })) }));
-    const going = new Set<Promise<unknown>>();
     let until = -Infinity;
-    for (const { vertex, fragment, told, rest: { corners, pixels, ...rest } } of ways) {
-      while (going.size >= (atOnce ?? (this.aside ? AT_ONCE : 1))) await Promise.race(going);
-      if (!atOnce && !this.aside && performance.now() > until) {
-        await quiet();
-        until = performance.now() + TURN_MS;
+    const workOut = async (some: Way[], atOnce: () => number | undefined, most: number) => {
+      const going = new Set<Promise<unknown>>();
+      for (const { vertex, fragment, told, rest: { corners, pixels, ...rest } } of some) {
+        // there may be a hurry by now, or none any more
+        while (going.size >= (atOnce() ?? (this.aside ? most : 1))) await Promise.race(going);
+        if (!atOnce() && !this.aside && performance.now() > until) {
+          await quiet();
+          until = performance.now() + TURN_MS;
+        }
+        if (stopped()) break;
+        const alone = !going.size;
+        const asked = performance.now();
+        const since = () => performance.now() - asked;
+        device.pushErrorScope('validation');
+        const made = device.createRenderPipelineAsync({ ...rest, layout: layout(told), vertex: { ...corners, module: module(vertex) }, ...(pixels && { fragment: { ...pixels, module: module(fragment!) } }) });
+        const one: Promise<unknown> = Promise.allSettled([device.popErrorScope().then(since), made]).then(([answered]) => {
+          going.delete(one);
+          // it had an answer to the next question long before it was done with this one, which it was doing alone
+          if (alone && since() > 30 && answered.status === 'fulfilled' && answered.value < since() / 5) this.aside = true;
+        });
+        going.add(one);
       }
-      if (stopped()) break;
-      const asked = performance.now();
-      const since = () => performance.now() - asked;
-      device.pushErrorScope('validation');
-      const made = device.createRenderPipelineAsync({ ...rest, layout: layout(told), vertex: { ...corners, module: module(vertex) }, ...(pixels && { fragment: { ...pixels, module: module(fragment!) } }) });
-      const one = Promise.allSettled([device.popErrorScope().then(since), made]).then(([answered]) => {
-        going.delete(one);
-        // it had an answer to the next question long before it was done with this one, which it was doing alone
-        if (!atOnce && since() > 30 && answered.status === 'fulfilled' && answered.value < since() / 5) this.aside = true;
-      });
-      going.add(one);
-    }
-    await Promise.all(going);
+      await Promise.all(going);
+    };
+    await workOut(ways.slice(0, always), atOnce, AT_ONCE);
+    // nobody waits for these, nor are they to get in the way
+    return { others: workOut(ways.slice(always), () => undefined, 1) };
   }
 }

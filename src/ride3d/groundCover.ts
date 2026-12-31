@@ -7,6 +7,7 @@ import * as THREE from 'three/webgpu';
 import { noRock, rockAt } from './cliffs';
 import type { SceneLook } from './looks';
 import { extend } from './shaders';
+import { Once, type Steps } from './steps';
 import { abs, attribute, cameraPosition, clamp, cross, dFdx, dFdy, diffuseColor, distance, dot, float, fromCorners, max, mix, normalize, positionWorld, property, smoothstep, texture, turned, varying, vec2, vec3, vec4, paint, type Val } from './tsl';
 
 /** the picture's side in pixels */
@@ -27,55 +28,60 @@ const WIDE_SEEN_M = [90, 420];
 
 type Pen = CanvasRenderingContext2D;
 type Rand = () => number;
+/** it rests after drawing so many of them */
+const THINGS = 200;
 
 const gray = (k: number, a = 1) => `rgba(${k},${k},${k},${a})`;
 
-/** Draw one of its patterns, in grays. `all` draws a thing again across whichever edges it crosses, so that it repeats. */
-function pattern(back: number, draw: (g: Pen, all: (at: (x: number, y: number) => void) => void) => void) {
+/** Draw one of its patterns, in grays: `n` things of up to `reach` pixels, each somewhere. One is drawn again across whichever edges it crosses, so that it repeats. */
+function* pattern(rand: Rand, back: number, n: number, reach: number, thing: (g: Pen) => (x: number, y: number) => void): Steps<Float32Array> {
   const c = document.createElement('canvas');
   c.width = c.height = PX;
   const g = c.getContext('2d', { willReadFrequently: true })!;
   g.fillStyle = gray(back);
   g.fillRect(0, 0, PX, PX);
-  draw(g, (at) => [0, -PX].forEach((x) => [0, -PX].forEach((y) => at(x, y))));
+  for (let i = 0; i < n; i++) {
+    const [x, y] = [rand() * PX, rand() * PX];
+    const at = thing(g);
+    for (const u of x + reach > PX ? [x, x - PX] : [x]) for (const v of y + reach > PX ? [y, y - PX] : [y]) at(u, v);
+    if (i % THINGS === THINGS - 1) yield;
+  }
   const { data } = g.getImageData(0, 0, PX, PX);
-  return Float32Array.from({ length: PX * PX }, (_, i) => data[i * 4] / 255);
+  const out = new Float32Array(PX * PX);
+  for (let i = 0; i < out.length; i++) out[i] = data[i * 4] / 255;
+  return out;
 }
 
 /** little tussocks, a few blades fanning up from each */
 const blades = (rand: Rand) =>
-  pattern(112, (g, all) => {
-    g.lineWidth = 1.7;
-    for (let i = 0; i < 1500; i++) {
-      const [x, y, lean, tone] = [rand() * PX, rand() * PX, (rand() - 0.5) * 0.9, 70 + rand() * 120];
-      const tuft = Array.from({ length: 3 + Math.floor(rand() * 4) }, () => ({ foot: (rand() - 0.5) * 9, out: lean + (rand() - 0.5) * 1.1, long: 9 + rand() * 15, tone: tone + rand() * 40 }));
-      all((ox, oy) => {
-        for (const b of tuft) {
-          const [u, v] = [x + ox + b.foot, y + oy];
-          g.strokeStyle = gray(b.tone, 0.8);
-          g.beginPath();
-          g.moveTo(u, v);
-          g.quadraticCurveTo(u + b.out * b.long * 0.3, v - b.long * 0.6, u + b.out * b.long, v - b.long);
-          g.stroke();
-        }
-      });
-    }
+  pattern(rand, 112, 1500, 32, (g) => {
+    const [lean, tone] = [(rand() - 0.5) * 0.9, 70 + rand() * 120];
+    const tuft = Array.from({ length: 3 + Math.floor(rand() * 4) }, () => ({ foot: (rand() - 0.5) * 9, out: lean + (rand() - 0.5) * 1.1, long: 9 + rand() * 15, tone: tone + rand() * 40 }));
+    return (x, y) => {
+      g.lineWidth = 1.7;
+      for (const b of tuft) {
+        const u = x + b.foot;
+        g.strokeStyle = gray(b.tone, 0.8);
+        g.beginPath();
+        g.moveTo(u, y);
+        g.quadraticCurveTo(u + b.out * b.long * 0.3, y - b.long * 0.6, u + b.out * b.long, y - b.long);
+        g.stroke();
+      }
+    };
   });
 
 /** `n` stones of up to `big` pixels across, each with its shadow */
 const stones = (rand: Rand, n: number, big: number, back: number) =>
-  pattern(back, (g, all) => {
-    for (let i = 0; i < n; i++) {
-      const [x, y, r, flat, turn, tone] = [rand() * PX, rand() * PX, big * (0.35 + rand() ** 2 * 0.65), 0.6 + rand() * 0.4, rand() * 3, 110 + rand() * 120];
-      all((ox, oy) => {
-        for (const [off, size, fill] of [[1.4, 1, gray(30, 0.55)], [0, 0.9, gray(tone)]] as const) {
-          g.fillStyle = fill;
-          g.beginPath();
-          g.ellipse(x + ox + off * 0.7, y + oy + off, r * size, r * flat * size, turn, 0, Math.PI * 2);
-          g.fill();
-        }
-      });
-    }
+  pattern(rand, back, n, big + 2, (g) => {
+    const [r, flat, turn, tone] = [big * (0.35 + rand() ** 2 * 0.65), 0.6 + rand() * 0.4, rand() * 3, 110 + rand() * 120];
+    return (x, y) => {
+      for (const [off, size, fill] of [[1.4, 1, gray(30, 0.55)], [0, 0.9, gray(tone)]] as const) {
+        g.fillStyle = fill;
+        g.beginPath();
+        g.ellipse(x + off * 0.7, y + off, r * size, r * flat * size, turn, 0, Math.PI * 2);
+        g.fill();
+      }
+    };
   });
 
 /** Smooth noise that repeats, in several sizes at once: `[how many across, how much]`. */
@@ -101,20 +107,30 @@ export function clouds(rand: Rand, px: number, sizes: [number, number][]) {
 
 /** Bytes that average out at the middle gray, so that a pattern neither lightens nor darkens what it's on. */
 export function level(k: Float32Array, contrast = 1) {
-  const mean = k.reduce((a, b) => a + b, 0) / k.length;
-  return Uint8Array.from(k, (x) => Math.max(0, Math.min(255, Math.round(((x - mean) * contrast + 0.5) * 255))));
+  let sum = 0;
+  for (let i = 0; i < k.length; i++) sum += k[i];
+  const mean = sum / k.length;
+  const out = new Uint8Array(k.length);
+  for (let i = 0; i < k.length; i++) out[i] = Math.max(0, Math.min(255, Math.round(((k[i] - mean) * contrast + 0.5) * 255)));
+  return out;
 }
 
-let made: THREE.DataTexture | undefined;
-/** red: grass, green: gravel, blue: earth, alpha: soft clouds that say what lies where. Drawn when first needed, and kept: every route has the same one. */
-function picture() {
-  if (made) return made;
+/** red: grass, green: gravel, blue: earth, alpha: soft clouds that say what lies where. Every route has the same one. */
+export const coverPicture = new Once(function* () {
   let s = 9177;
   const rand = () => (s = (s * 16807) % 2147483647) / 2147483647;
-  const parts = [level(blades(rand)), level(stones(rand, 4200, 6.5, 96)), level(stones(rand, 330, 6, 128)), level(clouds(rand, PX, [[4, 0.5], [9, 0.28], [23, 0.14], [61, 0.08]]), 1.7)];
   const data = new Uint8Array(PX * PX * 4);
-  parts.forEach((p, k) => p.forEach((x, i) => (data[i * 4 + k] = x)));
-  made = new THREE.DataTexture(data, PX, PX);
+  const put = (k: number, part: Uint8Array) => {
+    for (let i = 0; i < part.length; i++) data[i * 4 + k] = part[i];
+  };
+  put(0, level(yield* blades(rand)));
+  yield;
+  put(1, level(yield* stones(rand, 4200, 6.5, 96)));
+  yield;
+  put(2, level(yield* stones(rand, 330, 6, 128)));
+  yield;
+  put(3, level(clouds(rand, PX, [[4, 0.5], [9, 0.28], [23, 0.14], [61, 0.08]]), 1.7));
+  const made = new THREE.DataTexture(data, PX, PX);
   made.wrapS = made.wrapT = THREE.RepeatWrapping;
   made.magFilter = THREE.LinearFilter;
   made.minFilter = THREE.LinearMipmapLinearFilter;
@@ -123,10 +139,10 @@ function picture() {
   made.anisotropy = 4;
   made.needsUpdate = true;
   return made;
-}
+});
 
 /** Reads the picture, at a place in it: for the ground here, and what lies on it (snowline.ts). */
-export const cover = (at: Val): Val => texture(picture(), at);
+export const cover = (at: Val): Val => texture(coverPicture.now, at);
 
 /** which way snow leans at a place, packed into ripples by the wind: up to the light, or away from it */
 export function driftAt(p: Val): Val {

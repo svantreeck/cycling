@@ -4,6 +4,8 @@
  */
 
 .rideview { position: fixed; inset: 0; overflow: hidden; }
+/* the 3D view gets ready there, and needs its size for that */
+.rideview[data-hidden] { visibility: hidden; }
 .rv-canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; transition: opacity 350ms ease-out; }
 /* elsewhere all of a sudden: it fades in there */
 .rv-canvas.moving { opacity: 0; transition: none; }

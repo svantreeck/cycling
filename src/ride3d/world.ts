@@ -15,10 +15,13 @@ import { Beacons } from './beacons';
 import { chapter, type Book } from './book';
 import { drop } from './card';
 import { between, shotFor, startShot, type Shot } from './chase';
+import { billows } from './clouds';
+import { LANDS } from './coarse';
+import { foliage } from './coverings';
 import { Effects, small, tagSmall } from './effects';
 import { Birds } from './birds';
 import { Crowd, type Seer } from './crowd';
-import { flocksBy } from './flocks';
+import { flocksBy, type Flock } from './flocks';
 import { Flames } from './fire';
 import { Flurries, snowClouds } from './flurries';
 import { Forest } from './forest';
@@ -34,6 +37,7 @@ import { leanAt } from './lean';
 import { setLights } from './lights';
 import { detailFor, type Detail, type Quality } from './quality';
 import { Reflections } from './reflections';
+import { ripplePicture } from './ripples';
 import { forgetDrawn, gather, Later, makeRenderer, start } from './renderer';
 import type { Look } from '../game/look';
 import { RiderModel } from './rider';
@@ -56,11 +60,13 @@ import { Hidden } from './hidden';
 import { Heap } from './heap';
 import { moves, Scenery } from './scenery';
 import { standAside } from './shaders';
-import { breathe, inSlices, type Steps } from './steps';
-import { gridHeightAt, LANDS, type Terrain, type TerrainGrid } from './terrain';
+import { breathe, finish, inSlices, waitFor, type Steps } from './steps';
+import { gridHeightAt, type Terrain, type TerrainGrid } from './terrain';
 import { buildLand, Cover } from './ground';
+import { coverPicture } from './groundCover';
 import { Place } from './place';
 import { Pulse } from './pulse';
+import { quiet } from './quiet';
 import { Thicket } from './trees';
 import { WarmUp } from './warmUp';
 import { Wind } from './wind';
@@ -93,6 +99,8 @@ export interface WorldOpts {
   theme: SkyTheme;
   look: Look;
   quality: Quality;
+  /** is nobody waiting for it yet? Then all else that the page has to do goes first (quiet.ts) */
+  gently?: () => boolean;
   /** what has been worked out beforehand, for this sky and quality */
   book?: Book;
   /** the graphics card is getting on with all it will be asked: this is once it's done */
@@ -147,6 +155,11 @@ const MOUNTAIN = LANDS.indexOf('emberwood');
 
 /** the shaders of this many kinds of things are asked for at once, while the world is being built */
 const TOGETHER = 16;
+/** and while nobody is waiting for it, when none of it may take long */
+const GENTLY = 1;
+
+/** pictures that shaders can't do without, painted once: every world has the same ones */
+const PAINTED = [coverPicture, billows, ripplePicture, foliage];
 
 /** One after the other. */
 function* eachOf(all: Steps[]): Steps {
@@ -269,6 +282,10 @@ export class World {
     }
   }
 
+  private get gently() {
+    return !!this.opts.gently?.();
+  }
+
   /** Whose sun and mountains there are: the world has the lake's, and the looks of all its lands (lands.ts). */
   private get home(): LandId {
     return isTrip(this.route) ? 'lake' : this.route.land;
@@ -283,9 +300,9 @@ export class World {
     if (stopped()) return false;
     await this.start();
     if (stopped()) return false;
-    await inSlices(this.build(progress), stopped);
+    await inSlices(this.build(progress), stopped, () => (this.gently ? quiet(() => !this.gently) : breathe()));
     // the first picture asks for some of it on the spot, and the page would stand still until each is there
-    if (this.opts.shaders) await Promise.race([this.opts.shaders, breathe(SHADERS_MS)]);
+    if (this.opts.shaders) await waitFor(this.opts.shaders, () => SHADERS_MS, () => this.gently);
     return !stopped();
   }
 
@@ -326,6 +343,7 @@ export class World {
     const low = opts.quality === 'low';
     const t = this.look;
     progress(0, 'Shaping the land');
+    for (const p of PAINTED) yield* p.inSteps();
     const { terrain, along, grid } = yield* landsOf(route, low ? GRID_LOW_M : GRID_HIGH_M, book);
     this.terrain = terrain;
     this.plan = along.flatMap((a) => a.plan);
@@ -386,6 +404,7 @@ export class World {
       // the world's mountain road belongs to the mountain, whose snow is by its own height
       const heights = CHARACTER[a.route.land].alpine ? ground : a.route;
       this.places.push({ along: a, place: new Place({ ...a, others, grid, land, cover, look, roadColor, heights, dusk: opts.theme === 'dusk', low, lamplit: !!this.effects, wind: this.wind, smoke: this.smoke, reflections, show }) });
+      yield;
     }
     const each = (build: (place: Place) => Steps) => eachOf(this.places.map(({ place }) => build(place)));
     yield* chapter(book, 'roads', each((place) => place.buildRoad()));
@@ -403,7 +422,9 @@ export class World {
     }
     // all the woods together: a few kinds of tree, drawn once each however many roads they stand by
     this.wind.live.on = !low;
-    this.forest = new Forest(this.places.flatMap(({ place }) => place.trees), low, this.wind, { sun: sunDir, ground: heightsOn(grid) });
+    this.forest = new Forest(low, this.wind, { sun: sunDir, ground: heightsOn(grid) });
+    yield* this.forest.prepare();
+    this.forest.plant(this.places.flatMap(({ place }) => place.trees));
     this.show(moves(this.forest.group));
     for (const { place } of this.places) place.trees = [];
     yield;
@@ -418,21 +439,29 @@ export class World {
     yield* this.getReady(true);
     this.beacons = new Beacons(this.places.flatMap(({ place }) => place.beacons));
     this.show(moves(this.beacons.group));
-    this.crowd.build(!low);
+    yield* this.crowd.build(!low);
     this.show(moves(this.crowd.group));
-    this.birds = new Birds(
-      along.flatMap((a) => flocksBy({ route: a.route, terrain: a.terrain, plan: [...a.plan, ...along.filter((o) => o !== a).flatMap((o) => o.plan)], ground: heightsOn(grid), low }, a.plan)),
-    );
+    yield;
+    const flocks: Flock[] = [];
+    for (const a of along) {
+      const plan = [...a.plan, ...along.filter((o) => o !== a).flatMap((o) => o.plan)];
+      flocks.push(...flocksBy({ route: a.route, terrain: a.terrain, plan, ground: heightsOn(grid), low }, a.plan));
+      yield;
+    }
+    this.birds = new Birds(flocks);
     this.show(...[this.birds.group, this.smoke.mesh, this.flames.mesh].map(moves));
     yield;
     progress(0.9, 'Getting the light right');
 
     this.rider = new RiderModel(opts.look);
+    yield;
     this.ghost = new GhostModel(opts.look);
+    yield;
     this.pacer = new PacerModel(opts.look);
     this.riderShadow.cast(this.rider.group, this.pacer.group);
     this.smallRider();
     this.show(...[this.rider.group, this.ghost.group, this.pacer.group].map(moves));
+    yield;
 
     this.paint = new WayPaint(route);
     this.show(...this.paint.meshes.map(moves));
@@ -441,9 +470,11 @@ export class World {
       if (low) this.flurries.calm();
       this.show(moves(this.flurries.mesh));
     }
+    yield* this.getReady(true);
 
     yield* chapter(book, 'shade', this.forest.settle());
     this.reflections?.find(this.scene);
+    yield;
     const tiny = [...this.places.flatMap(({ place }) => place.tiny), ...this.paint.meshes, this.flurries?.mesh, this.birds.group, this.smoke.mesh];
     yield* chapter(book, 'far', this.scenery.take(this.scene, tiny, { first: !low, mirrored: !!this.reflections?.mirrored }));
     this.unreflected = tiny.filter((o) => o?.parent);
@@ -467,23 +498,34 @@ export class World {
    * (warmUp.ts).
    */
   private *getReady(last = false): Steps {
-    const { scene, renderer, camera, sky, sun, scenery } = this;
+    const { scene, renderer, camera, sun, scenery } = this;
     if (!this.later?.on || !this.card) return;
-    for (let some = this.warmUp.next(TOGETHER, last); some; some = this.warmUp.next(TOGETHER, last)) {
+    const next = () => this.warmUp.next(this.gently ? GENTLY : TOGETHER, last);
+    const { reflections, effects } = this;
+    for (let some = next(); some; some = next()) {
+      // the sun's shadows are drawn once a frame, and they're to be there for each of these
+      renderer.updateFrame();
       const all = scene.children;
-      scene.children = [...all.filter((o) => (o as THREE.Light).isLight), ...some, scenery.group];
-      scene.onBeforeRender = (_r, _s, c) => scenery.seenBy(c, this.seer(c));
-      try {
-        // water can't show itself
-        const wet = some.filter((o) => (o.material as THREE.Material).userData.water);
-        this.reflections?.draw(renderer, scene, camera, { sky, sun, time: 0, level: camera.position.y - 2, hide: wet, anyway: true });
-        if (this.effects) this.effects.drawScene(scene, camera);
-        else renderer.render(scene, camera);
-      } finally {
-        scene.children = all;
+      const these = [...all.filter((o) => (o as THREE.Light).isLight), ...some, scenery.group];
+      // water can't show itself
+      const wet = some.filter((o) => (o.material as THREE.Material).userData.water);
+      const pictures = [
+        // its clouds would hold up the page until their own shaders are there
+        () => reflections?.draw(renderer, scene, camera, { sun, time: 0, level: camera.position.y - 2, hide: wet, anyway: true }),
+        () => (effects ? effects.drawScene(scene, camera) : renderer.render(scene, camera)),
+      ];
+      for (const draw of pictures) {
+        yield;
+        scene.children = these;
+        scene.onBeforeRender = (_r, _s, c) => scenery.seenBy(c, this.seer(c));
+        try {
+          draw();
+        } finally {
+          scene.children = all;
+        }
       }
-      yield;
     }
+    yield;
   }
 
   /** Put things in the scene, with all their materials need, and start on their shaders. */
@@ -625,9 +667,30 @@ export class World {
     this.rehearsed = false;
   }
 
+  /** Draw a frame. */
   frame(dt: number, s: FrameState) {
     // whoever draws may only hear of it after one more: that would have three.js make its pictures again, and nobody to put them away
     if (this.gone) return;
+    this.unseen = false;
+    finish(this.drawing(dt, s));
+  }
+
+  /** nobody sees the picture that's being drawn */
+  private unseen = false;
+  /** The same for one that nobody sees yet, with rests: the first ones have a lot to get ready. */
+  *frameInSteps(dt: number, s: FrameState): Steps {
+    this.unseen = true;
+    const steps = this.drawing(dt, s);
+    while (!this.gone && !steps.next().done) {
+      // what the page does meanwhile may do away with something it's drawn with
+      this.handover?.end();
+      yield;
+      this.handover?.begin();
+    }
+  }
+
+  private *drawing(dt: number, s: FrameState): Steps {
+    this.renderer.updateFrame();
     this.handover?.begin();
     // the last one may have broken off halfway through some other picture
     this.renderer.setRenderTarget(null);
@@ -682,7 +745,8 @@ export class World {
     // the river falls along its course, so its mirror lies as high as the water by the rider
     const level = this.levelBy(s.d, p.x, p.z);
     const hazeM = this.haze.far;
-    for (const { place } of this.places) place.see(this.camera);
+    for (const { place } of this.places) yield* place.see(this.camera);
+    yield;
     this.beacons.update(dt, this.camera.position);
     const glance = this.hidden.glance(this.camera);
     const seen = glance && { glance, version: this.hidden.version };
@@ -690,6 +754,7 @@ export class World {
     const pixelOf = (tall: number) => (2 * Math.tan((this.camera.fov * Math.PI) / 360)) / tall;
     const pixel = pixelOf(this.renderer.domElement.height * this.detail.share);
     this.forest.update(this.camera, this.reflections?.mirrored ? level : null, hazeM, seen, pixel);
+    yield;
     const shades = this.shadow.measure();
     this.crowd.update(pixel, { sharp: shades.sharp?.reach, mid: shades.mid?.reach, wide: shades.wide?.reach });
     this.ghostUpdate(dt, s);
@@ -704,17 +769,18 @@ export class World {
     // what three.js was shown of the scenery holds on to the picture the water had
     if (this.reflections?.fit(this.renderer)) this.scenery.again();
     this.scenery.update(this.camera.position, { view: smallest(pixel), mirror: this.reflections?.mirrored ? smallest(pixelOf(this.reflections.tall(this.renderer))) : undefined, mid: (shades.mid?.pixel ?? 0) * SHADE_PX, wide: (shades.wide?.pixel ?? 0) * SHADE_PX, hazeM });
+    yield;
+    // the first picture would do it for all that are in it
+    if (!this.begun) yield* this.paintFirst();
     if (!this.rehearsed && this.begun && this.drawnAll) {
       this.rehearsed = true;
       this.scenery.startRehearsing(this.camera.position, this.scene.children.filter((c) => c !== this.scenery.group), this.unreflected);
+      yield;
     }
-    this.scenery.rehearse(this.scene, !this.prepared);
+    this.scenery.rehearse(this.scene, !this.prepared, this.unseen);
     if (this.rehearsed) {
-      if (!this.prepared) {
-        let painted = 0;
-        while (painted < PAINT_FIRST && this.scenery.paintAhead(this.renderer, PAINT_FIRST_M)) painted++;
-        this.prepared = painted < PAINT_FIRST && !this.scenery.rehearsing;
-      } else if (this.paints++ % PAINT_EVERY === 0) this.scenery.paintAhead(this.renderer, PAINT_AHEAD_M, Infinity);
+      if (!this.prepared) this.prepared = (yield* this.paintFirst()) && !this.scenery.rehearsing;
+      else if (this.paints++ % PAINT_EVERY === 0) this.paintNext();
     }
     // everything is in its place now
     placeShown(this.scene);
@@ -722,20 +788,47 @@ export class World {
     this.camera.updateMatrixWorld();
     this.scenery.glance = seen;
     this.scenery.standing(this.camera, this.hidden.camera);
+    yield;
     this.hidden.look(this.renderer, this.camera, level);
     this.riderShadow.draw(this.renderer, [1, pacing]);
     if (this.effects?.on) this.lamps?.draw(this.renderer, this.rider.group);
-    const mirror = this.reflections?.draw(this.renderer, this.scene, this.camera, { sky: this.sky, sun: this.sun, time: this.time, level: level ?? (this.prepared ? null : this.camera.position.y - 2), hide: this.unreflected, anyway: !this.prepared, shows: glance?.waterIn(new THREE.Matrix4().multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse)) });
+    yield;
+    // it has to be shown what would be in it
+    const anyway = !this.prepared || (this.unseen && this.introducing);
+    const mirror = this.reflections?.draw(this.renderer, this.scene, this.camera, { sky: this.sky, sun: this.sun, time: this.time, level: level ?? (anyway ? this.camera.position.y - 2 : null), hide: this.unreflected, anyway, shows: glance?.waterIn(new THREE.Matrix4().multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse)) });
+    yield;
     // while things are still getting ready, those that weren't yet would be missing from the pictures
     if (!this.prepared) for (const x of [this.sky, this.shadowTurns]) x.reset();
     this.sky.draw(this.renderer, this.camera, this.time);
     this.shadow.autoUpdate = this.shadowTurns.next(this.camera, mirror ?? null);
-    if (this.effects) this.effects.draw(this.scene, this.camera, dt, riderPos);
+    if (this.effects) yield* this.effects.draw(this.scene, this.camera, dt, riderPos);
     else this.renderer.render(this.scene, this.camera);
     if (this.later) this.later.on = true;
     this.begun = true;
     this.handover?.end();
     this.pulse.drew();
+  }
+
+  /** Have the next picture painted that will be wanted: a sign you're coming to, or anything that's there for good. Was there one? */
+  private paintNext() {
+    return this.scenery.paintAhead(this.renderer, PAINT_AHEAD_M, Infinity);
+  }
+  /** Have them all painted, while nobody is waiting for anything. */
+  *paintAll(): Steps {
+    while (this.paintNext()) yield;
+  }
+  /** Is there still scenery that three.js hasn't been shown? Each frame shows it some. */
+  get introducing() {
+    return this.scenery.introducing;
+  }
+
+  /** Have a few of the signs nearby painted. Have they all been? */
+  private *paintFirst(): Steps<boolean> {
+    for (let i = 0; i < PAINT_FIRST; i++) {
+      if (!this.scenery.paintAhead(this.renderer, PAINT_FIRST_M)) return true;
+      yield;
+    }
+    return false;
   }
 
   /** Take in as much as `shot` does, and with what the camera looks at in the same place on the screen, or `k` of the way there. */

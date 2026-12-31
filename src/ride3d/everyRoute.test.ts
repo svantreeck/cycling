@@ -199,11 +199,17 @@ it.each<RouteId>([...ROUTE_IDS, 'world'])('draws %s, with nothing recorded that 
     world.resize(800, 500);
     const lost = misplaced(world);
     const steps = listOf(WORKOUTS[0].steps.map((s) => ({ ...s, durationSec: 12 })));
-    const ride = (i: number) => {
+    const riding = (i: number) => {
       const d = (i / FRAMES) * world.route.lengthM;
       const way = wayAhead({ route: world.route, d, v: 8, turn: isTrip(world.route) ? world.route.turns[0] : null, attempt: null, workout: { steps, stepIndex: 0, stepElapsedSec: 2, ftp: 200, offsetW: 0 }, gap: null });
-      world.frame(0.7, { d, v: 8, cadence: 88, way });
+      return { d, v: 8, cadence: 88, way };
     };
+    const ride = (i: number) => world.frame(0.7, riding(i));
+    // the first as one that nobody sees: at each rest, what's been drawn has been handed over
+    const { handover } = world as unknown as { handover: { open: boolean } };
+    let rests = 0;
+    for (const _ of world.frameInSteps(0.7, riding(0))) if (!handover.open) rests++;
+    expect(rests).toBeGreaterThan(8);
     for (let i = 0; i < FRAMES; i++) {
       ride(i);
       // what the graphics card hadn't seen yet is only drawn once it's ready, and all kinds are rehearsed before the first

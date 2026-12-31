@@ -2,7 +2,8 @@
  * A ride, in 3D: the scene over the whole screen with the ride's blocks on it (RideScreen.tsx). While the world is loading
  * Home is still up in front of it (usePhase.ts), and once the ride is over there's how it went (summary/Summary.tsx).
  *
- * The scene, and three.js with it, is only fetched when it's needed. Without 3D the ride runs over a flat backdrop instead.
+ * It's also there before a ride, `hidden`, so that the world can be built (worldAhead.ts). Without 3D the ride runs over a flat
+ * backdrop instead.
  */
 import { Suspense, useState } from 'react';
 import { useLook } from '../../store/useLook';
@@ -22,7 +23,7 @@ export function RideView({ hidden }: { hidden: boolean }) {
   const [failed, setFailed] = useState(false);
 
   return (
-    <div className="rideview" hidden={hidden}>
+    <div className="rideview" data-hidden={hidden || undefined}>
       {able && !failed ? (
         // a scene that breaks, or can't be fetched, mustn't end the ride
         <Guard fallback={<FlatStage />} onError={() => setFailed(true)}>

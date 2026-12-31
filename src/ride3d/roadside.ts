@@ -62,14 +62,13 @@ export class Roadside {
   constructor(private o: RoadsideOpts) {}
 
   *build(): Steps {
-    let n = 0;
     for (const run of this.o.plan.runs) {
       this.run(run);
-      if (++n % 8 === 0) yield;
+      yield;
     }
     for (const find of this.o.plan.finds) {
       this.find(find);
-      if (++n % 8 === 0) yield;
+      yield;
     }
   }
 

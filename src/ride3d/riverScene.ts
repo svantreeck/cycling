@@ -15,6 +15,7 @@ import { onRiverside, RiversideScene, type Riverside } from './riverside';
 import { piersOf, RoadBridges, type Crossing } from './roadBridges';
 import { boulder } from './rocks';
 import { moves } from './scenery';
+import type { Steps } from './steps';
 import type { Terrain } from './terrain';
 import { asNumber, type TreeSpec } from './trees';
 import { face, fitted } from './walls';
@@ -57,24 +58,30 @@ export class RiverScene {
   /** what grows along it: the forest draws that (forest.ts) */
   private plants: TreeSpec[] = (this.group.userData.plants = []);
   private clock = { value: 0 };
-  private foam: FoamMap;
+  private foam!: FoamMap;
   private solid = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
-  private bridges: RoadBridges;
-  private life: RiversideScene;
+  private bridges!: RoadBridges;
+  private life!: RiversideScene;
   private ducks?: { mesh: THREE.InstancedMesh; at: { lake: Lake; r: number; a: number; turn: number; bob: number }[] };
 
-  constructor(private o: RiverSceneOpts) {
+  constructor(private o: RiverSceneOpts) {}
+
+  *build(): Steps {
+    const { o } = this;
     this.foam = new FoamMap(o.river.lengthM, WIDEST_M);
     this.buildWater();
     this.bridges = new RoadBridges(o);
-    o.river.crossings.forEach((c, i) => {
+    for (const [i, c] of o.river.crossings.entries()) {
+      yield;
       const bridge: Crossing = { span: o.terrain.overRiver[i], over: c.d, kind: c.kind, archM: c.archM, flow: c.flow, waterY: o.river.at(c.s).y };
       this.group.add((c.on ? new RoadBridges({ ...o, route: c.on }) : this.bridges).build(bridge));
       this.wash(bridge, c.on ?? o.route);
-    });
+    }
+    yield;
     this.buildWillows();
     this.buildReeds();
     this.buildStones();
+    yield;
     this.buildLakesides();
     this.life = new RiversideScene(o, o.riverside);
     this.group.add(this.life.group);

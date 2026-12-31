@@ -191,6 +191,16 @@ For that to go well:
   of a sine, so round a number before anything is decided by it.
 - **If it doesn't,** the ride throws away what it has built (`Astray`), and builds the world without the book.
 
+The world is there before there's a ride, too: once Home shows, with the rider on it, it's built behind it, out of sight, and
+drawn there until nothing is missing (`src/worldAhead.ts`, `RideScene.tsx`). So Start takes you right into it. It's put away
+when the app has been in the background for a while, and only built once you press Start on a device that saves data, that
+has its JavaScript compiler turned off, or where the page once broke down over it (`crashes.ts`). The rider is using the page
+meanwhile, so:
+
+- **Building goes in steps:** whatever takes longer than about 10 ms is a generator with a `yield` here and there
+  (`steps.ts`). What isn't in a hurry waits until the rider has stopped tapping (`quiet.ts`).
+- **What's made once for all worlds,** such as a painted picture, is a `Once`, so that it can be made in steps as well.
+
 `everyRoute.test.ts` builds and draws every route on a pretend graphics card, and fails if a shader can't be written,
 something moves that isn't marked, or anything stands on a road. `written(...)` gives a test the shaders of a single
 material. To look around a route with `npm run dev` running, open `/route-check.html?route=lake&quality=ultra&d=450`.

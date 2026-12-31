@@ -8,13 +8,19 @@ import { isTrip, roadAt } from '../game/world/trip';
 import { ROAD_IDS, worldRoads, type RoadId } from '../game/world/roads';
 import type { SkyTheme } from '../settings';
 import { chapter, readyInSteps, type Book } from './book';
+import { Coarse, LANDS } from './coarse';
+import { emberFor } from './ember/land';
 import type { Blend } from './groundCover';
-import { makeRoom, planLandmarks, type Placed } from './landmarkPlan';
+import { jadeFor } from './jade/land';
+import { lakeFor } from './lake/land';
+import { makeRoom, planInSteps, type Placed } from './landmarkPlan';
 import { LOOK, type SceneLook } from './looks';
 import { Sheet } from './packed';
+import { railFor } from './rail';
+import { riverFor } from './river';
 import type { Steps } from './steps';
-import { FINE, gridInSteps, LANDS, Terrain, type TerrainGrid } from './terrain';
-import { alongRoad, WorldTerrain } from './worldTerrain';
+import { FINE, gridInSteps, Terrain, type TerrainGrid } from './terrain';
+import { alongRoad, roadsOnMap, WorldTerrain } from './worldTerrain';
 
 /** a road, the ground as it knows it, and its landmarks */
 export interface Along {
@@ -68,21 +74,28 @@ function opened({ heights, cells, fine, ...rest }: ReturnType<typeof folded>): T
 
 // landmarks are placed before the ground is drawn: ponds dig into it, and trees keep off them all
 function* one(route: Route): Steps<Omit<Lands, 'grid'>> {
-  const terrain = new Terrain(route);
+  const terrain = new Terrain(route, [route], yield* Coarse.of([route]));
   yield;
-  const plan = planLandmarks(route, terrain);
+  const plan = yield* planInSteps(route, terrain);
   makeRoom(terrain, plan);
   return { terrain, along: [{ route, terrain, plan }] };
 }
 
 function* world(): Steps<Omit<Lands, 'grid'>> {
-  const terrain = new WorldTerrain();
+  const coarse = yield* Coarse.of(roadsOnMap());
+  // each of these is worked out once, and takes a while
+  for (const its of [lakeFor, emberFor, jadeFor, railFor, riverFor]) {
+    yield;
+    roadsOnMap().some((r) => its(r));
+  }
+  yield;
+  const terrain = new WorldTerrain(coarse);
   const along: Along[] = [];
   for (const id of ROAD_IDS) {
     yield;
     const { route } = worldRoads().roads[id];
     const own = alongRoad(terrain, id);
-    const plan = planLandmarks(route, own, undefined, along.flatMap((a) => a.plan));
+    const plan = yield* planInSteps(route, own, undefined, along.flatMap((a) => a.plan));
     makeRoom(own, plan);
     along.push({ id, route, terrain: own, plan });
   }

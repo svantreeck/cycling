@@ -166,6 +166,30 @@ it('keeps what is on a canvas for whoever is next on it, and lets go of it after
     vi.runAllTimers();
   }));
 
+it('gives back what it draws on when it has nothing to do, and has it again for the next', () =>
+  fresh(async () => {
+    const { device } = await openCard();
+    const { createTexture } = device;
+    let there = 0;
+    device.createTexture = (how) => {
+      there++;
+      return Object.assign(createTexture.call(device, how), { destroy: () => there-- });
+    };
+    const canvas = sheet();
+    const one = new Picture(canvas, () => shot());
+    const take = async () => {
+      void one.draw();
+      for (let i = 0; i < 4; i++) await next();
+      return there;
+    };
+    const drawing = await take();
+    vi.advanceTimersByTime(1000);
+    expect(there).toBeLessThan(drawing);
+    expect(await take()).toBe(drawing);
+    expect(canvas.copied).toHaveBeenCalledTimes(2);
+    leave(one);
+  }));
+
 it('gives back what it has on the graphics card once nobody has wanted a picture for a while', () =>
   pretend(async () => {
     const set = shot();

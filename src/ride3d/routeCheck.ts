@@ -68,7 +68,10 @@ function show(d: number, cam: Camera = 'flow', ghostM?: number, way?: Way, pacer
 }
 
 /** The page takes a new picture once per refresh of the screen, and copying it gives the last one that was finished. */
-const refresh = () => new Promise(requestAnimationFrame);
+async function refresh() {
+  await new Promise(requestAnimationFrame);
+  world.renderer.updateFrame();
+}
 
 /**
  * Render many views into one contact sheet (a 2D canvas over the page), `cols` wide, each tile `w`×`h`, labeled.

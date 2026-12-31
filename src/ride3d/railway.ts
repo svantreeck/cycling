@@ -15,6 +15,7 @@ import { BLOOMS, posy } from './openings';
 import { across } from './sidePath';
 import { picture, write } from './signs';
 import { Lineside, Station } from './station';
+import type { Steps } from './steps';
 import { thick } from './sunShadow';
 import { Sweep, type Line } from './sweep';
 import type { Terrain } from './terrain';
@@ -82,8 +83,8 @@ export class Railway {
   /** its faces are seen from both sides, so their shadows are cast from a little further back, or they'd speckle themselves */
   private run: TrainRun;
   private train: Train;
-  private stations: Station[];
-  private lineside: Lineside;
+  private stations!: Station[];
+  private lineside!: Lineside;
   private time = 0;
   /** the two words on its signs, one on each of the crossed boards */
   private words = [0, 1].map((i) => {
@@ -104,12 +105,21 @@ export class Railway {
   constructor(private o: RailwayOpts) {
     this.run = new TrainRun(o.route, o.rail);
     this.train = new Train(o.rail, o.dusk, o.low, o.smoke);
-    this.buildTrack();
-    for (const [i, c] of o.rail.crossings.entries()) this.buildViaduct(o.terrain.viaducts[i], c.s);
+  }
+
+  *build(): Steps {
+    const { o } = this;
+    yield* this.buildTrack();
+    for (const [i, c] of o.rail.crossings.entries()) {
+      this.buildViaduct(o.terrain.viaducts[i], c.s);
+      yield;
+    }
     this.buildBuffers(0, -1);
     this.buildBuffers(o.rail.lengthM, 1);
     for (const s of o.boards) this.buildBoards(s);
+    yield;
     this.stations = o.rail.stations.map((at) => new Station({ ...o, at }));
+    yield;
     this.lineside = new Lineside(o);
     this.group.add(moves(this.train.group), ...this.stations.map((x) => x.group), this.lineside.group);
   }
@@ -127,7 +137,7 @@ export class Railway {
     this.group.add(m);
   }
 
-  private buildTrack() {
+  private *buildTrack(): Steps {
     const { rail, terrain } = this.o;
     const line: Line = { at: (s) => rail.onward(s) };
     const n = Math.round(rail.lengthM / PIECE_M);
@@ -154,6 +164,7 @@ export class Railway {
       for (const l of [-0.78, 0.78]) t.carry(from, to, [[l - 0.07, -0.18], [l - 0.07, 0], [l + 0.07, 0], [l + 0.07, -0.18]], [STEEL]);
       this.add(t, false, this.mat, TRACK_M);
       this.add(turf, false, this.o.turf.mat);
+      yield;
     }
   }
 

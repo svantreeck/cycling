@@ -17,15 +17,19 @@ import { isIOS } from '../device';
 import { type GraphicsQuality, type Settings } from '../settings';
 import { useGame, type GameState } from '../store/gameStore';
 import { PREDICT_MAX_S, turnNow } from '../store/rideSlice';
+import { buildingAhead, builtAhead, giveUpAhead } from '../worldAhead';
 import { shadersNow } from './ahead';
 import { Beat } from './beat';
 import { Astray } from './book';
+import { cardBack } from './card';
 import { frameLog, GpuClock } from './frameRate';
 import { Ghost } from './ghost';
 import { PacerView } from './pacerView';
 import { levelFor, levelName, Pace, picturedAs, type Detail, type Quality } from './quality';
+import { quiet } from './quiet';
 import { screen } from './screen';
 import { bookFor, doWithout } from './shelf';
+import { breathe, inSlices } from './steps';
 import { World } from './world';
 import { NO_WAY, wayAhead, type Riding } from './way';
 
@@ -37,6 +41,13 @@ let lastTrip: Trip | undefined;
 const FROM = Object.fromEntries(START_IDS.map((start) => [start, { start, switched: [] }])) as unknown as Record<StartId, Trip>;
 /** the scene is shown once everything in view is ready to be drawn, or after this long (ms) */
 const READY_MS = 15_000;
+/** so many pictures at least until a scene has settled: they lean on the ones before them */
+const SETTLES = 4;
+/** out of sight, one that lacks something is looked at again after this long, for this long at most (ms) */
+const LOOK_AGAIN_MS = 100;
+const STAND_BY_MS = 60_000;
+/** the rider may still be going through the starts, or looks: that takes them this long at most from one to the next (ms) */
+const PICKS_MS = 500;
 /** Auto graphics: wait this long before judging the frames, while things settle */
 const SETTLE_MS = 4000;
 /** the lighting effects were too slow on this device: scenes built later, for another sky, go without */
@@ -48,31 +59,12 @@ const pace = new Pace();
 let least: { graphics: GraphicsQuality; quality: Quality } | null = null;
 const pictured = (detail: Detail, settings: Settings) => picturedAs(detail, share, settings);
 const startAt = (g: GraphicsQuality): Quality => (least?.graphics === g ? least.quality : g === 'auto' && effectsTooSlow ? 'medium' : levelFor(g));
-/** The browser takes a moment to get the graphics card back, and longer if it's lost again soon: ask this often (ms), so many times. */
-const RESTART_MS = 1500;
-const RESTART_TRIES = 7;
-async function cardBack() {
-  for (let i = 0; i < RESTART_TRIES; i++) {
-    await new Promise((done) => setTimeout(done, RESTART_MS));
-    if (await navigator.gpu.requestAdapter().catch(() => null)) return;
-  }
-}
 /** a card taken away in the background is only missed once the page shows again: this soon after (ms) */
 const BACK_MS = 3000;
 let shownAt = 0;
 /** when the picture last stopped by itself (pulse.ts) */
 let stoppedAt: number | undefined;
 if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => (shownAt = performance.now()));
-/** once the page is being looked at */
-const whenShown = (then: () => void) => {
-  if (!document.hidden) return then();
-  const look = () => {
-    if (document.hidden) return;
-    document.removeEventListener('visibilitychange', look);
-    then();
-  };
-  document.addEventListener('visibilitychange', look);
-};
 /** while the frame rate shows, time the graphics card this often (ms) */
 const TIME_GPU_MS = 250;
 /** with no ride on, or paused, draw about 30 times a second: less heat and battery (just under 1/30 s, as frames never land exactly) */
@@ -87,9 +79,42 @@ function draw(world: World, ...frame: Parameters<World['frame']>) {
   try {
     world.frame(...frame);
   } catch (e) {
-    world.pulse.broke(e);
-    console.error('A frame broke off', e);
+    broke(world, e);
   }
+}
+function broke(world: World, e: unknown) {
+  world.pulse.broke(e);
+  console.error('A frame broke off', e);
+}
+
+/** With no ride on, the world stands by for the next one: it's drawn out of sight as that will begin, until it's all there. False if it was `stopped`. */
+async function standBy(world: World, start: StartId, stopped: () => boolean) {
+  await breathe(PICKS_MS);
+  if (stopped()) return false;
+  const route = routeOf({ routeId: 'world', trip: FROM[start] });
+  if (route !== world.route) world.setRoute(route);
+  const until = performance.now() + STAND_BY_MS;
+  for (let i = 0; i < SETTLES || (!world.ready && performance.now() < until); i++) {
+    if (i >= SETTLES) await breathe(LOOK_AGAIN_MS);
+    await drawUnseen(world, stopped);
+    if (stopped()) return false;
+  }
+  return true;
+}
+/** And as nobody is waiting: what the first seconds of the ride would have to do besides, or some of it. */
+async function goOn(world: World, stopped: () => boolean) {
+  await quiet();
+  await inSlices(world.paintAll(), stopped, quiet).catch((e) => broke(world, e));
+  if (!world.introducing) return;
+  while (world.introducing && !stopped()) await drawUnseen(world, stopped);
+  // and one as it will be, with nothing in it that's only there to be introduced
+  if (!stopped()) await drawUnseen(world, stopped);
+}
+/** The first picture of the next ride. */
+async function drawUnseen(world: World, stopped: () => boolean) {
+  await quiet();
+  const now = { d: -RUN_UP_M, v: 0, cadence: 0, start: screen.start && { at: screen.start, waits: true }, room: screen.room };
+  await inSlices(world.frameInSteps(1 / 60, now), stopped, quiet).catch((e) => broke(world, e));
 }
 
 /** What the way ahead goes by. A workout is laid out from the last reading, as that's when its clock was read, not from the rider as drawn. */
@@ -122,6 +147,7 @@ interface Again {
 }
 /** what a scene has to know of the component it's for, and to tell it */
 interface Owner {
+  activeRef: RefObject<boolean>;
   failRef: RefObject<() => void>;
   stopRef: RefObject<(why: string) => void>;
   setWorld(w: World | null): void;
@@ -133,23 +159,27 @@ interface Owner {
  * Build the scene, and see to it that there's another if this one loses the graphics card. Returns how to let go of it. What's
  * written inside the component remembers the scene that was there at the time: each would hold on to the one before it.
  */
-function raise(canvas: HTMLCanvasElement, { failRef, stopRef, setWorld, setLoading, setAgain }: Owner) {
+function raise(canvas: HTMLCanvasElement, { activeRef, failRef, stopRef, setWorld, setLoading, setAgain }: Owner) {
   const { settings, cosmetics, levels } = useGame.getState().profile;
   let gone = false;
   let lost = false;
   const began = performance.now();
+  /** it's only there for a ride that's yet to begin (worldAhead.ts) */
+  const ahead = () => !useGame.getState().ride && !activeRef.current;
   if (least && least.graphics !== settings.graphics) least = null;
   const fail = (e: unknown) => {
     // a lost card can break things a moment before it's said to be lost, and then it starts again
     setTimeout(() => {
       if (gone || lost) return;
       console.warn('3D view unavailable', e);
-      if (!(e instanceof Astray)) return failRef.current();
+      if (!(e instanceof Astray)) return ahead() ? giveUpAhead() : failRef.current();
       doWithout();
       setAgain((a) => ({ note: '', times: a.times + 1 }));
     }, 500);
   };
+  setWorld(null);
   setLoading({ share: 0, doing: '', done: false });
+  if (ahead()) buildingAhead();
   let w: World;
   const quality = startAt(settings.graphics);
   try {
@@ -157,8 +187,9 @@ function raise(canvas: HTMLCanvasElement, { failRef, stopRef, setWorld, setLoadi
       theme: settings.sky,
       look: lookOf(cosmetics, levels.level),
       quality,
-      book: bookFor(settings.sky, quality),
-      shaders: shadersNow(settings.sky, quality),
+      gently: ahead,
+      book: bookFor(settings.sky, quality, ahead),
+      shaders: shadersNow(settings.sky, quality, ahead),
     });
     w.setDetail(pictured(w.detail, settings));
   } catch (e) {
@@ -178,6 +209,7 @@ function raise(canvas: HTMLCanvasElement, { failRef, stopRef, setWorld, setLoadi
     const { quality } = w.detail;
     saveCrash({ at: Date.now(), why: why.slice(0, 200), quality, share: w.detail.share, mb: w.graphicsMB, shownSec: Math.round((now - began) / 1000), away });
     console.warn(stopped ? 'The picture stopped' : 'The graphics card was lost', why);
+    if (ahead() && !away) return giveUpAhead();
     const next = startAgainWith(quality, away, stopped ? { now, before: stoppedAt } : undefined);
     if (stopped) stoppedAt = now;
     if (!next) return failRef.current();
@@ -189,7 +221,7 @@ function raise(canvas: HTMLCanvasElement, { failRef, stopRef, setWorld, setLoadi
     setWorld(null);
     setLoading({ share: 0, doing: '', done: false });
     setAgain((a) => ({ ...a, note }));
-    whenShown(() => void cardBack().then(() => !gone && setAgain((a) => ({ ...a, times: a.times + 1 }))));
+    void cardBack().then(() => !gone && setAgain((a) => ({ ...a, times: a.times + 1 })));
   };
   // the graphics card can be taken away, by the phone or by a driver that restarts, or by Safari for reasons of its own (renderer.ts)
   w.renderer.onDeviceLost = ({ message, reason }) => startAgain([reason, message].filter(Boolean).join(': '), reason === 'destroyed');
@@ -198,13 +230,12 @@ function raise(canvas: HTMLCanvasElement, { failRef, stopRef, setWorld, setLoadi
   return () => {
     gone = true;
     ro.disconnect();
-    setWorld(null);
     w.dispose();
   };
 }
 
 interface Props {
-  /** false while another tab is showing: the scene stops drawing */
+  /** false while a page is showing: the scene stops drawing, once it's ready for the next ride if there's none on */
   active: boolean;
   /** It failed: show the flat backdrop instead */
   onFail: () => void;
@@ -215,8 +246,13 @@ export default function RideScene({ active, onFail }: Props) {
   const [world, setWorld] = useState<World | null>(null);
   const [loading, setLoading] = useState<Loading>({ share: 0, doing: '', done: false });
   const [again, setAgain] = useState<Again>({ times: 0, note: '' });
+  /** it has been drawn since it came into view */
+  const [shown, setShown] = useState(false);
+  const riding = useGame((s) => !!s.ride);
+  const lookingBack = useGame((s) => !!s.lastRide);
+  const nextStart = useGame((s) => s.tripStart);
   // while the rider is on another page nothing is drawn: then it's enough that it's ready
-  useWorldShown(loading.done || (!!world && !active));
+  useWorldShown(active ? shown : riding && !!world);
   const sky = useGame((s) => s.profile.settings.sky);
   const graphics = useGame((s) => s.profile.settings.graphics);
   const smooth = useGame((s) => s.profile.settings.smooth);
@@ -225,11 +261,13 @@ export default function RideScene({ active, onFail }: Props) {
   const look = useLook();
   const failRef = useRef(onFail);
   failRef.current = onFail;
+  const activeRef = useRef(active);
+  activeRef.current = active;
   /** the picture has stopped, and why */
   const stopRef = useRef<(why: string) => void>(() => {});
 
   // the world is rebuilt only for a new sky or level of detail, or once the graphics card was lost; everything else changes on the live one
-  useEffect(() => raise(canvasRef.current!, { failRef, stopRef, setWorld, setLoading, setAgain }), [sky, build, again.times]);
+  useEffect(() => raise(canvasRef.current!, { activeRef, failRef, stopRef, setWorld, setLoading, setAgain }), [sky, build, again.times]);
 
   useEffect(() => {
     // it was built with less, as the graphics card was lost, and the rider picked again
@@ -238,7 +276,25 @@ export default function RideScene({ active, onFail }: Props) {
   }, [world, graphics, smooth]);
   useEffect(() => world?.setRider(look), [world, look]);
 
-  // the frame loop, only while the ride tab is showing
+  // nothing is drawn while there's another page, but the world stands by for the next ride
+  useEffect(() => {
+    if (!world || active || riding || (lookingBack && lastTrip)) return;
+    lastDrawn = -RUN_UP_M;
+    lastTrip = undefined;
+    let over = false;
+    const stopped = () => over;
+    void standBy(world, nextStart, stopped).then((there) => {
+      if (!there) return;
+      setLoading((l) => ({ ...l, share: 1, done: true }));
+      builtAhead();
+      void goOn(world, stopped);
+    });
+    return () => {
+      over = true;
+    };
+  }, [world, active, riding, lookingBack, nextStart, look, graphics, smooth]);
+
+  // the frame loop, only while the ride is showing
   useEffect(() => {
     if (!world || !active) return;
     const canvas = canvasRef.current!;
@@ -391,6 +447,8 @@ export default function RideScene({ active, onFail }: Props) {
         // from once it's drawn, which can take a while itself
         settleFrom = performance.now();
         setLoading((l) => ({ ...l, share: 1, done: true }));
+        setShown(true);
+        builtAhead();
       }
 
       // skipping the first few seconds, and idle frames, slow on purpose
@@ -408,6 +466,7 @@ export default function RideScene({ active, onFail }: Props) {
     return () => {
       cancelAnimationFrame(raf);
       document.removeEventListener('visibilitychange', hid);
+      setShown(false);
     };
   }, [world, active]);
 

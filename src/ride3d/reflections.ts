@@ -128,7 +128,7 @@ export class Reflections {
    * whatever is in `hide`: things too small to matter; and all that would show in no water. Did it take a new picture? Null
    * if no water shows one.
    */
-  draw(renderer: THREE.WebGPURenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera, { sky, sun, time, level, hide, shows, anyway }: { sky: Sky; sun: Sun; time: number; level: number | null; hide: (THREE.Object3D | undefined)[]; /** where water shows, if that's known (hidden.ts) */ shows?: THREE.Box2 | null; /** even if no water is in view */ anyway?: boolean }): boolean | null {
+  draw(renderer: THREE.WebGPURenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera, { sky, sun, time, level, hide, shows, anyway }: { /** or it's as it was */ sky?: Sky; sun: Sun; time: number; level: number | null; hide: (THREE.Object3D | undefined)[]; /** where water shows, if that's known (hidden.ts) */ shows?: THREE.Box2 | null; /** even if no water is in view */ anyway?: boolean }): boolean | null {
     const { mirror, uniforms, camera: under } = this;
     camera.updateMatrixWorld();
     const { last } = this;
@@ -151,7 +151,7 @@ export class Reflections {
     if (!anyway) this.last = { ...shot, part: part.clone() };
     mirrorCamera(camera, level, under);
     uniforms.mirrorAt.value.copy(BIAS).multiply(under.projectionMatrix).multiply(under.matrixWorldInverse);
-    sky.draw(renderer, under, time, true);
+    sky?.draw(renderer, under, time, true);
     // the picture is the other way round
     [part.min.x, part.max.x] = [-part.max.x, -part.min.x];
     const drawn = pixelsOf(part, mirror.width, mirror.height);

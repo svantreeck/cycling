@@ -8,6 +8,7 @@ import { cover, onBeach } from './groundCover';
 import { rng } from './kit';
 import { bareness, flowerShare, grassHeight, grassShare, snowiness } from './looks';
 import { eitherSide, extend } from './shaders';
+import type { Steps } from './steps';
 import { abs, attribute, cameraPosition, diffuseColor, distance, fwidth, max, mix, paint, positionWorld, select, sin, smoothstep, varying, type Val } from './tsl';
 import { bedAt, clockNode, type Clock } from './water';
 import type { Wind } from './wind';
@@ -230,7 +231,9 @@ export class Meadow {
   readonly group = new THREE.Group();
   private growth: Record<Kind, Growth>;
   private mids: { x: number; z: number }[];
-  private planting?: Generator<void, void>;
+  private planting?: Steps;
+  /** has it yet to plant all there is round where you turned up? */
+  private behind = false;
   private from?: { x: number; z: number };
   /** where you were when it was last seen to, if that's done */
   private tended?: { x: number; z: number };
@@ -264,19 +267,25 @@ export class Meadow {
     return Math.max(...from.map(({ x, z }) => this.mids.filter((_, i) => this.near(i, x, z, low, KEPT_M)).length));
   }
 
-  /** Plant what's coming near, and dig up what's far behind. */
-  update(x: number, z: number) {
+  /** Plant what's coming near, and dig up what's far behind: a little of it, or all in steps if you've turned up somewhere else. */
+  *update(x: number, z: number): Steps {
     const { from, tended } = this;
     if (tended && Math.hypot(x - tended.x, z - tended.z) < TEND_M) return;
-    const jumped = !from || Math.hypot(x - from.x, z - from.z) > ELSEWHERE_M;
+    if (!from || Math.hypot(x - from.x, z - from.z) > ELSEWHERE_M) {
+      this.planting = undefined;
+      this.behind = true;
+    }
     this.from = { x, z };
     this.tended = undefined;
-    if (jumped) this.planting = undefined;
-    const until = performance.now() + (jumped ? Infinity : PLANT_MS);
+    const until = performance.now() + PLANT_MS;
     this.planting ??= this.next(x, z);
     while (this.planting) {
-      if (this.planting.next().done) this.planting = undefined;
-      if (performance.now() > until) return;
+      if (this.planting.next().done) {
+        this.planting = undefined;
+        this.behind = false;
+      }
+      if (this.behind) yield;
+      else if (performance.now() > until) return;
     }
   }
 

@@ -5,6 +5,7 @@
  * still scenery has stand-ins of its own (batches.ts).
  */
 import * as THREE from 'three/webgpu';
+import { Jointed } from './joints';
 import { kindOf as numbersOf } from './pulled';
 import { drawable, kindOf, type Scenery } from './scenery';
 
@@ -28,7 +29,9 @@ function nothingLike(g: THREE.BufferGeometry) {
 function standIn(own: THREE.Mesh) {
   const g = nothingLike(own.geometry);
   const { isInstancedMesh, instanceColor } = own as THREE.InstancedMesh;
-  const o = isInstancedMesh ? Object.assign(new THREE.InstancedMesh(g, own.material, 1), { instanceColor: instanceColor && new THREE.InstancedBufferAttribute(new Float32Array(3), 3) }) : new THREE.Mesh(g, own.material);
+  const many = () => Object.assign(new THREE.InstancedMesh(g, own.material, 1), { instanceColor: instanceColor && new THREE.InstancedBufferAttribute(new Float32Array(3), 3) });
+  const one = () => (own instanceof Jointed ? new Jointed(g, own.material as THREE.Material, own.joints) : new THREE.Mesh(g, own.material));
+  const o = isInstancedMesh ? many() : one();
   o.matrixAutoUpdate = o.matrixWorldAutoUpdate = false;
   return Object.assign(o, { castShadow: own.castShadow, receiveShadow: own.receiveShadow, renderOrder: own.renderOrder, frustumCulled: false });
 }

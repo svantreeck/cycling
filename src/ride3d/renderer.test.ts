@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { Heap } from './heap';
-import { pretend, refresh } from './pretend';
+import { pretend } from './pretend';
 import { forgetDrawn, gather, makeRenderer, start } from './renderer';
 import { Scenery } from './scenery';
 import { finish } from './steps';
@@ -46,8 +46,7 @@ async function sunny(canvas: HTMLCanvasElement) {
     camera.position.set(x, 0, 9);
     camera.updateMatrixWorld();
     scenery.update(camera.position, { view: { least: 0.001, lit: 0.001 }, mid: 0.01, wide: 0.01 });
-    // or it would be the same frame to three.js, whose shadows are only drawn once in each
-    (renderer as unknown as { _nodes: { nodeFrame: THREE.NodeFrame } })._nodes.nodeFrame.update();
+    renderer.updateFrame();
     handover.begin();
     renderer.render(scene, camera);
     handover.end();
@@ -55,6 +54,15 @@ async function sunny(canvas: HTMLCanvasElement) {
   const kinds = () => [...(scenery.group as unknown as { kinds: Map<object, Kept> }).kinds.values()];
   return { scenery, camera, map, draw, kinds, taped: () => kinds().flatMap((k) => k.tapes.flatMap((t) => (t ? [t.settings[0]] : []))) };
 }
+
+it('leaves the page alone between pictures', () =>
+  pretend(async (canvas) => {
+    const asks = vi.spyOn(globalThis, 'requestAnimationFrame');
+    const { draw } = await sunny(canvas);
+    draw(0);
+    expect(asks).not.toHaveBeenCalled();
+    asks.mockRestore();
+  }));
 
 it('can forget the last thing it drew, which three.js would keep, and all of its world', () =>
   pretend(async (canvas) => {
@@ -68,7 +76,7 @@ it('can forget the last thing it drew, which three.js would keep, and all of its
     const last = () => getCache('shininess', 'float').reference;
     for (const shininess of [10, 20]) {
       mat.shininess = shininess;
-      refresh();
+      renderer.updateFrame();
       renderer.render(scene, camera);
       expect(last()).toBe(mat);
       forgetDrawn();

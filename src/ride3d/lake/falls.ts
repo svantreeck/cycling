@@ -5,6 +5,7 @@ import { BLOB, Kit, pick, rng } from '../kit';
 import { boulder } from '../rocks';
 import type { RoadBridges } from '../roadBridges';
 import { sliding } from '../shaders';
+import type { Steps } from '../steps';
 import { Sweep } from '../sweep';
 import { shared } from '../tsl';
 import { deepBy, lakeSurface, waterMaterial, waterSurface } from '../water';
@@ -31,7 +32,7 @@ const SHEER_M = 2.5;
 const FALLING = 0.42;
 const ROCKS = ['#8b8377', '#7b746a', '#9a9184', '#6d675f'];
 
-export function buildWater(stage: Stage, bridges: RoadBridges) {
+export function* buildWater(stage: Stage, bridges: RoadBridges): Steps {
   const { lake, route, terrain, ground, dusk, low, reflections } = stage.o;
   const { clock } = stage;
   const still = waterMaterial({ dusk, clock, color: dusk ? undefined : '#2c93b4', reflections });
@@ -66,6 +67,7 @@ export function buildWater(stage: Stage, bridges: RoadBridges) {
   });
   const outline = THREE.ShapeUtils.triangulateShape(flat(rings[0]), []).flat();
   stage.group.add(waterSurface({ pos, idx: up, outline, deep: (x, z) => lake.level - ground(x, z) + (lake.isCliff(x, z) ? SHEER_M : 0) }, still, !low));
+  yield;
 
   // the river, from under the bridge upstream
   const p = routeAt(route, lake.fallsD);
@@ -174,12 +176,13 @@ export function buildFalls(stage: Stage): (time: number) => void {
 }
 
 /** Boulders at the foot of the cliffs and along their rim. */
-export function buildCliffs(stage: Stage) {
+export function* buildCliffs(stage: Stage): Steps {
   const { lake, terrain, ground } = stage.o;
   const rand = rng(313);
   const k = new Kit();
   const shore = lake.shoreline.filter(([x, z]) => lake.isCliff(x, z));
   for (let i = 0, n = 0; i < 4000 && n < 420; i++) {
+    if (i % 200 === 199) yield;
     const [sx, sz] = pick(rand, shore);
     const [x, z] = [sx + (rand() - 0.5) * 46, sz + (rand() - 0.5) * 46];
     const { up, along } = lake.atFalls(x, z);

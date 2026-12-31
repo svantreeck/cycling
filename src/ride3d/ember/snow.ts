@@ -1,5 +1,6 @@
 /** By the road over the top: banks of plowed snow, what the wind blows from them on to the road, and tall poles to find the edge by. */
 import * as THREE from 'three/webgpu';
+import { ready } from '../book';
 import { crowdZones } from '../landmarkPlan';
 import { snowiness } from '../looks';
 import { smooth, type Terrain } from '../terrain';
@@ -160,7 +161,8 @@ const lumpy = (d: number, side: number) => 0.55 * Math.sin(d * 0.43 + side * 2.1
 
 /** The snow the plows have pushed aside, with a way through it to every path. */
 export function snowbanks(route: Route, terrain: Terrain, share: (d: number) => number, paths: DoorPath[]) {
-  const gaps = (side: number) => paths.filter((p) => p.side === side).map((p) => p.d);
+  const [left, right] = [-1, 1].map((side) => paths.filter((p) => p.side === side).map((p) => p.d));
+  const gaps = (side: number) => (side < 0 ? left : right);
   const n = Math.floor(route.lengthM / STEP_M);
   const spots = (side: number) => {
     // closer together by a gap, for its sides
@@ -265,16 +267,16 @@ export function trodden(long: number, at: Line['at'], over: (x: number, z: numbe
 export function buildSnowbanks(stage: EmberStage) {
   const { route, ember, terrain, paths } = stage.o;
   const share = bankShare(route, ember);
-  const put = (strip: THREE.BufferGeometry, mat: THREE.Material, order = 0) => {
-    for (const part of stretches(strip, route.lengthM)) {
+  const put = (name: string, strip: () => THREE.BufferGeometry, mat: THREE.Material, order = 0) => {
+    for (const part of ready(name, () => stretches(strip(), route.lengthM))) {
       const mesh = new THREE.Mesh(part, mat);
       mesh.renderOrder = order;
       stage.put(mesh, { casts: !order });
     }
   };
-  put(snowbanks(route, terrain, share, paths), plowed());
+  put('snowbanks', () => snowbanks(route, terrain, share, paths), plowed());
   // under what's painted on the road for the ride
-  put(blownSnow(route, terrain), blown(), -2);
+  put('blown snow', () => blownSnow(route, terrain), blown(), -2);
 
   const poles: THREE.Matrix4[] = [];
   for (let d = 0; d < route.lengthM; d += POLE_M) {

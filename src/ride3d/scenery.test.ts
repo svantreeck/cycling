@@ -353,17 +353,20 @@ describe('what comes into view', () => {
   /** the next frame, seen from the same place */
   const onward = (scenery: Scenery) => scenery.update(at(0), { view: { least: PIXEL, lit: PIXEL }, mirror: { least: PIXEL, lit: PIXEL } });
 
-  it('is shown to it a few at a time, now and then', () => {
+  it('is shown to it a few at a time, now and then, or many while nobody sees them', () => {
     const { scene, scenery } = taken(...Array.from({ length: 100 }, (_, i) => house(100 + i, [1], new THREE.MeshLambertMaterial({ color: i }))));
     look(0, -1);
     scenery.startRehearsing(at(0));
     while (scenery.rehearsing) (scenery.rehearse(scene, true), coming(scenery, 'view'), coming(scenery, 'mirror'));
-    const next = () => {
+    const next = (unseen: boolean) => {
       onward(scenery);
-      scenery.rehearse(scene);
+      scenery.rehearse(scene, false, unseen);
       return [coming(scenery, 'view'), coming(scenery, 'mirror')].map((all) => all.length);
     };
-    expect(Array.from({ length: 16 }, next).filter(([n]) => n)).toEqual([[8, 8], [8, 8]]);
+    const [seen, unseen] = [false, true].map((x) => Array.from({ length: 16 }, () => next(x)));
+    expect(seen.filter(([n]) => n)).toEqual([[8, 8], [8, 8]]);
+    expect(unseen.slice(0, 3)).toEqual([[40, 40], [40, 40], [3, 3]]);
+    expect(scenery.introducing).toBe(false);
   });
 
   /** a sign with a picture that goes by where it is */
@@ -380,9 +383,10 @@ describe('what comes into view', () => {
     scenery.startRehearsing(at(0));
     const seen: THREE.Material[] = [];
     const frames = (n: number) => {
-      for (let i = 0; i < n; i++) (onward(scenery), scenery.rehearse(scene), seen.push(...coming(scenery, 'view').map((b) => b.mesh.material as THREE.Material)));
+      for (let i = 0; i < n; i++) (scenery.rehearse(scene, false, true), seen.push(...coming(scenery, 'view').map((b) => b.mesh.material as THREE.Material)));
     };
     frames(20);
+    expect(scenery.introducing).toBe(false);
     expect(seen).toContain(near.sign.material);
     expect(seen).not.toContain(far.sign.material);
     const renderer = { initTexture() {} };
@@ -390,7 +394,7 @@ describe('what comes into view', () => {
     frames(20);
     expect(seen).not.toContain(far.sign.material);
     while (scenery.paintAhead(renderer, 500, Infinity));
-    frames(8);
+    frames(1);
     expect(seen).toContain(far.sign.material);
   });
 

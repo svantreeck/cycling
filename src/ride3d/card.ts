@@ -41,6 +41,28 @@ export function openCard(): Promise<Card> {
   return own;
 }
 
+/** The browser takes a moment to get it back, and longer if it's lost again soon: ask this often (ms), so many times. */
+const ASK_MS = 1500;
+const TRIES = 7;
+const whenShown = () =>
+  new Promise<void>((shown) => {
+    const look = () => {
+      if (document.hidden) return;
+      document.removeEventListener('visibilitychange', look);
+      shown();
+    };
+    document.addEventListener('visibilitychange', look);
+    look();
+  });
+/** Once it was lost: resolves when there should be one again, and somebody is looking. */
+export async function cardBack() {
+  await whenShown();
+  for (let i = 0; i < TRIES; i++) {
+    await new Promise((done) => setTimeout(done, ASK_MS));
+    if (await navigator.gpu.requestAdapter().catch(() => null)) return;
+  }
+}
+
 /** Nobody is to draw with this one any more. */
 export function drop(device: GPUDevice | undefined) {
   if (!device || card?.device !== device) return;

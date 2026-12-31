@@ -1,7 +1,8 @@
 import { heights } from './ripples';
+import { finish } from './steps';
 
 it('repeats without a seam, and lies level', () => {
-  const high = heights();
+  const high = finish(heights());
   const px = Math.sqrt(high.length);
   const step = (of: (i: number) => [number, number]) => Array.from({ length: px }, (_, i) => of(i)).reduce((sum, [a, b]) => sum + Math.abs(high[a] - high[b]), 0) / px;
   // from the last pixel to the first is no further than between any two others

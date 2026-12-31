@@ -28,9 +28,9 @@ function serve(files: [string, Answer][], ms = 1000): Chapter[] {
   return files.map(([name]) => ({ name, url: `/${book}/${name}`, bytes: 1, ms }));
 }
 
-/** Read all of it, as a scene does: what the chapters say, and how long each was waited for at most (ms). */
-async function read(all: Chapter[]) {
-  const [book, said, waits] = [bookOf(all), {} as Record<string, unknown>, [] as number[]];
+/** Read all of it, as a scene does: what the chapters say, and how long they were waited for at most (ms), if at all. */
+async function read(all: Chapter[], gently?: () => boolean) {
+  const [book, said, waits] = [bookOf(all, gently), {} as Record<string, unknown>, [] as number[]];
   const timer = vi.spyOn(globalThis, 'setTimeout').mockImplementation(((done: () => void, ms: number) => {
     waits.push(ms);
     // whatever is on its way at all is here by then
@@ -68,7 +68,14 @@ describe('the book a scene is read from', () => {
   it("isn't waited for longer than the scene would take to work it out, and only once", async () => {
     const { said, waits } = await read(serve([['land', never], ['roads', never], await there('trees')]));
     expect(said).toEqual({ land: undefined, roads: undefined, trees: 'trees' });
-    expect(waits).toEqual([1000, 0, 0]);
+    expect(waits).toEqual([1000]);
+  });
+
+  it('has all the time it takes while nobody waits for the scene', async () => {
+    let asked = 0;
+    const { said, waits } = await read(serve([['land', never]]), () => ++asked < 5);
+    expect(said).toEqual({ land: undefined });
+    expect(waits).toEqual([100, 100, 100, 100, 1000]);
   });
 
   it('is given a moment, also where there is little to work out', async () => {

@@ -10,6 +10,7 @@ import * as THREE from 'three/webgpu';
 import { rng } from './kit';
 import { drawPass, passMaterial, pictureUV } from './passes';
 import type { Quality } from './quality';
+import { Once, type Steps } from './steps';
 import { Break, clamp, distance, exp, float, Fn, If, int, ivec2, Loop, mat3, max, min, normalize, screenCoordinate, select, smoothstep, texture, texture3D, uniform, vec2, vec3, vec4, type Val } from './tsl';
 
 /** how high over the lowest point of the road the clouds' undersides are, and from there to the highest tops (m) */
@@ -90,14 +91,11 @@ function cloudShader(base: number): CloudSource['cloudAt'] {
 }
 
 const N = 64;
-let known: Uint8Array<ArrayBuffer> | undefined;
-
 /**
  * A block of billows, N³ from 0 to 255, that repeats every way without a seam: round lumps with creases between them,
- * and smaller lumps on those. The same for every sky, so it's only worked out once.
+ * and smaller lumps on those.
  */
-export function cloudNoise() {
-  if (known) return known;
+export function* cloudNoise(): Steps<Uint8Array<ArrayBuffer>> {
   const rand = rng(41);
   const sum = new Float32Array(N ** 3);
   for (const [cells, share] of [[4, 0.6], [8, 0.28], [16, 0.12]]) {
@@ -106,6 +104,7 @@ export function cloudNoise() {
     const size = N / cells;
     const near = new Float32Array(27 * 3);
     for (let cell = 0; cell < cells ** 3; cell++) {
+      if (cell % cells === 0) yield;
       const cx = cell % cells;
       const cy = Math.floor(cell / cells) % cells;
       const cz = Math.floor(cell / cells / cells);
@@ -139,23 +138,23 @@ export function cloudNoise() {
     lo = Math.min(lo, sum[i]);
     hi = Math.max(hi, sum[i]);
   }
-  return (known = Uint8Array.from(sum, (v) => ((v - lo) / (hi - lo)) * 255));
+  const out = new Uint8Array(sum.length);
+  for (let i = 0; i < sum.length; i++) out[i] = ((sum[i] - lo) / (hi - lo)) * 255;
+  return out;
 }
 
-let block: THREE.Data3DTexture | undefined;
-/** The same as a picture, made when first needed, and kept. */
-function noise() {
-  if (block) return block;
-  block = new THREE.Data3DTexture(cloudNoise(), N, N, N);
+/** The same as a picture. Every sky has the same one. */
+export const billows = new Once(function* () {
+  const block = new THREE.Data3DTexture(yield* cloudNoise(), N, N, N);
   block.format = THREE.RedFormat;
   block.minFilter = block.magFilter = THREE.LinearFilter;
   block.wrapS = block.wrapT = block.wrapR = THREE.RepeatWrapping;
   block.unpackAlignment = 1;
   block.needsUpdate = true;
   return block;
-}
+});
 /** How far out of the creases between them a spot is, 0…1, for whatever else has billows: they repeat every 1. */
-export const billowsAt = (at: Val): Val => texture3D(noise(), at, 0).r;
+export const billowsAt = (at: Val): Val => texture3D(billows.now, at, 0).r;
 
 /** the picture the water reflects is this simple */
 const MIRRORED = { px: 180, steps: 16 };

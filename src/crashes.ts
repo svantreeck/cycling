@@ -54,6 +54,53 @@ export function startAgainWith(was: Quality, away: boolean, stopped?: { now: num
   return was === 'ultra' ? 'medium' : was === 'medium' ? 'low' : null;
 }
 
+/**
+ * The world is also built behind Home, before there's a ride (worldAhead.ts). A device that can't take that would lose the
+ * page every time the app is opened. So it's written down while it's going on: if that's still there the next time, it went
+ * wrong, and it's left to the rides for a day, and for longer each time it happens again.
+ */
+interface Ahead {
+  building?: boolean;
+  /** how often it went wrong, and when it last did (ms) */
+  failed: number;
+  at: number;
+}
+export const AHEAD_KEY = 'cyclingquest.ahead';
+const DAY_MS = 24 * 60 * 60_000;
+
+function ahead(storage: Storage | undefined): Ahead {
+  try {
+    const a = JSON.parse(storage?.getItem(AHEAD_KEY) ?? 'null');
+    if (typeof a?.failed === 'number' && typeof a.at === 'number') return a;
+  } catch {
+    // whatever it is, it isn't ours
+  }
+  return { failed: 0, at: 0 };
+}
+function keepAhead(a: Ahead, storage: Storage | undefined) {
+  try {
+    storage?.setItem(AHEAD_KEY, JSON.stringify(a));
+  } catch {
+    // storage full or blocked
+  }
+}
+
+/** It's going on, or no longer. */
+export function noteAhead(building: boolean, storage: Storage | undefined = globalThis.localStorage) {
+  const { failed, at, building: was = false } = ahead(storage);
+  if (building !== was) keepAhead({ failed, at, ...(building && { building }) }, storage);
+}
+/** It went wrong. */
+export function aheadFailed(now = Date.now(), storage: Storage | undefined = globalThis.localStorage) {
+  keepAhead({ failed: ahead(storage).failed + 1, at: now }, storage);
+}
+/** May it be tried? To be asked once, as the app is opened. */
+export function mayBuildAhead(now = Date.now(), storage: Storage | undefined = globalThis.localStorage) {
+  if (ahead(storage).building) aheadFailed(now, storage);
+  const { failed, at } = ahead(storage);
+  return now - at >= failed * DAY_MS;
+}
+
 /** All there is to know about one, in a line. */
 export function crashText({ at, why, quality, share, mb, shownSec, away }: Crash) {
   const when = new Date(at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });

@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { Crowd, shapeOf, type Seer } from './crowd';
+import { finish } from './steps';
 import type { Shade } from './sunShadow';
 import { TALL_M, Weebles } from './weeble';
 import { written } from './written';
@@ -58,7 +59,7 @@ describe('drawing them all', () => {
   const crowdOf = (people: THREE.Object3D) => {
     const crowd = new Crowd(camera, seer);
     crowd.take(people);
-    crowd.build(true);
+    finish(crowd.build(true));
     crowd.update(0.0002, reach);
     return { crowd, meshes: crowd.group.children as THREE.InstancedMesh[] };
   };

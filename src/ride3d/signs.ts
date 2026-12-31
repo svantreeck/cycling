@@ -13,6 +13,7 @@ import { BOARD, BOARD_Z, buildGate, covered, INK, MIDDLE, outline, slab, STONE_D
 import { gradeColor } from './guide';
 import { junctionSigns, type JunctionSign } from './junctions';
 import { BLOB, CYL8, Kit, rng } from './kit';
+import type { Steps } from './steps';
 import type { Terrain } from './terrain';
 
 export interface Gate {
@@ -280,9 +281,18 @@ export class Signs {
   private textures: THREE.Texture[] = [];
   private solid = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
 
-  constructor(private o: SignsOpts) {
-    for (const g of gatesFor(o.route)) this.gate(g);
-    for (const j of junctionSigns(o.route)) this.signpost(j);
+  constructor(private o: SignsOpts) {}
+
+  *build(): Steps {
+    const { route } = this.o;
+    for (const g of gatesFor(route)) {
+      this.gate(g);
+      yield;
+    }
+    for (const j of junctionSigns(route)) {
+      this.signpost(j);
+      yield;
+    }
     this.milestones();
   }
 

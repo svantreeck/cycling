@@ -11,6 +11,7 @@ import { drawPass, passMaterial, pictureUV } from './passes';
 import { MIDDLE_M } from './riderShadow';
 import { Shade } from './shade';
 import { extend, MOST_LIGHT } from './shaders';
+import type { Steps } from './steps';
 import { clamp, float, Fn, max, mix, pow, select, smoothstep, speckle, sRGBTransferOETF, texture, uniform, vec3, vec4, type Val } from './tsl';
 import { lightness, Upscale } from './upscale';
 
@@ -224,12 +225,15 @@ export class Effects {
     return !!this.shade;
   }
 
-  /** Draw a frame, `dt` seconds after the last one. Where's the rider? */
-  draw(scene: THREE.Scene, camera: THREE.PerspectiveCamera, dt: number, { x, y, z }: THREE.Vector3) {
+  /** Draw a frame, `dt` seconds after the last one, in steps. Where's the rider? */
+  *draw(scene: THREE.Scene, camera: THREE.PerspectiveCamera, dt: number, { x, y, z }: THREE.Vector3): Steps {
     const { renderer } = this;
     this.drawScene(scene, camera);
+    yield;
     this.shade?.draw(renderer, camera, dt, new THREE.Vector3(x, y + MIDDLE_M, z));
+    yield;
     this.glow?.draw(renderer);
+    yield;
     this.lampLight?.draw(renderer, camera);
     const small = this.share < 1;
     const to = small ? this.upscale.small : null;

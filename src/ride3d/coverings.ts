@@ -5,6 +5,7 @@
  */
 import * as THREE from 'three/webgpu';
 import { extend } from './shaders';
+import { Once } from './steps';
 import { length, materialReference, mix, positionView, smoothstep, texture, uv, vec3, vec4, type Val } from './tsl';
 
 export type Covering = 'clay' | 'slate' | 'asphalt' | 'shake' | 'thatch' | 'metal' | 'stone' | 'brick' | 'plaster' | 'planks' | 'setts' | 'flags' | 'snow' | 'needles' | 'leaves' | 'bark' | 'timber' | 'rock';
@@ -505,7 +506,6 @@ function page(side: number) {
   return { c, g: c.getContext('2d')! };
 }
 
-let foliage: THREE.Texture | undefined;
 /** how many times as large the leaves are in each of its sizes, from the largest down: beyond these it's a blur */
 const LARGE = [1, 1, 1.4, 2.8, 5.6];
 /**
@@ -514,8 +514,7 @@ const LARGE = [1, 1, 1.4, 2.8, 5.6];
  * further off. Leaves would soon be a blur there. So in the smaller ones they're drawn larger and larger: from afar you see
  * clumps of leaves, always about as large on your screen.
  */
-export function foliagePicture() {
-  if (foliage) return foliage;
+export const foliage = new Once(function* () {
   const sizes: HTMLCanvasElement[] = [];
   for (let side = PX * 2; side >= 1; side /= 2) {
     const { c, g } = page(side);
@@ -531,14 +530,13 @@ export function foliagePicture() {
         one.g.fillStyle = only;
         one.g.fillRect(0, 0, PX, PX);
         g.drawImage(one.c, 0, 0);
+        yield;
       }
     }
     sizes.push(c);
   }
-  foliage = repeating(sizes[0]);
-  foliage.mipmaps = sizes;
-  return foliage;
-}
+  return Object.assign(repeating(sizes[0]), { mipmaps: sizes });
+});
 
 /** how far off leaves begin to blend into the plain color of the tree, and where they're gone (m): small and thick as they are, they'd turn to speckles */
 const LEAVES_FADE_M = [10, 100];

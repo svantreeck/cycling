@@ -1,8 +1,9 @@
 import * as THREE from 'three/webgpu';
 import { CloudView, cloudNoise } from './clouds';
+import { finish } from './steps';
 
 it('has billows of every height, that repeat without a seam', () => {
-  const a = cloudNoise();
+  const a = finish(cloudNoise());
   const n = Math.round(Math.cbrt(a.length));
   expect(a.length).toBe(n ** 3);
   expect([Math.min(...a.subarray(0, 60000)), Math.max(...a.subarray(0, 60000))].map((v) => v > 20 && v < 235)).toEqual([false, false]);
