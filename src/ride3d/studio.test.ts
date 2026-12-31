@@ -185,3 +185,30 @@ it('gives back what it has on the graphics card once nobody has wanted a picture
     await breathe();
     expect(gone).toHaveBeenCalledOnce();
   }));
+
+it('goes on when the page gives a canvas that is drawn on another size', () =>
+  fresh(async () => {
+    const { device } = await openCard();
+    const { createTexture } = device;
+    const depths: string[] = [];
+    device.createTexture = (d) => {
+      const { width, height } = d.size as GPUExtent3DDict;
+      if (d.label === 'Depth') depths.push(`${width} x ${height}`);
+      return createTexture.call(device, d);
+    };
+    const canvas = sheet();
+    const picture = new Picture(canvas, () => shot(), true);
+    const draw = async () => {
+      const done = picture.draw();
+      for (let i = 0; i < 4; i++) await next();
+      await done;
+    };
+    await draw();
+    await draw();
+    expect(depths).toEqual(['224 x 156']);
+    Object.assign(canvas, { width: 180, height: 126 });
+    await draw();
+    await draw();
+    expect(depths).toEqual(['224 x 156', '180 x 126']);
+    leave(picture);
+  }));

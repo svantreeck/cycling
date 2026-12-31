@@ -125,10 +125,13 @@ class Studio {
     const { renderer } = this;
     const { width, height } = canvas;
     renderer.setCanvasTarget(own ?? this.still);
+    const { x, y } = renderer.getSize(new THREE.Vector2());
     if (copy) {
-      const { x, y } = renderer.getSize(new THREE.Vector2());
       if (width > x || height > y) renderer.setSize(Math.max(width, x), Math.max(height, y), false);
       renderer.setViewport(0, 0, width, height);
+    } else if (width !== x || height !== y) {
+      // the page has made it another size, say because the device was turned. three.js doesn't notice by itself, and the graphics card would refuse every picture
+      renderer.setSize(width, height, false);
     }
     const { scene, camera } = pose();
     camera.aspect = width / height;
