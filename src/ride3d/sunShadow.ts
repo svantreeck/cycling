@@ -8,9 +8,10 @@ import { SunLight } from 'three/addons/lights/SunLight.js';
 import { SunLightNode } from 'three/addons/lights/SunLightNode.js';
 import { SunLightShadow } from 'three/addons/lights/SunLightShadow.js';
 import { SunShadowNode } from 'three/addons/lights/SunShadowNode.js';
+import { pulledView, pulls } from './pulled';
 import { hardlyMoved } from './reflections';
 import { unwatched } from './shaders';
-import { float, max, positionWorld, property, type Val } from './tsl';
+import { float, If, max, mix, positionView, positionWorld, property, renderGroup, shadowPositionWorld, smoothstep, uniform, vec3, vec4, type Val } from './tsl';
 
 /** how far round each place to blur the nearest, in pixels */
 const BLUR = 2;
@@ -52,22 +53,28 @@ export function thick(o: THREE.Object3D) {
  * card reads and writes again for each of them. Here each is a layer of its own, which it only has to write.
  */
 class SunPictures extends SunShadowNode {
-  private at = 0;
+  /** what three.js keeps to itself */
+  private inside = this as unknown as { shadow: SunShadow; shadowMap: THREE.RenderTarget; light: THREE.Light; _atlasSize: THREE.Vector2; _filterShadow: object; setupShadowFilter(b: THREE.NodeBuilder, how: object): Val };
   // the nearest is seen so close up that its pixels show, so blur it over a few more of them: it's still the sharpest
   private blurred;
 
   constructor(light: THREE.Light) {
     super(light as never);
-    const { _atlasSize: mapSize } = this as unknown as { _atlasSize: THREE.Vector2 };
+    const { _atlasSize: mapSize } = this.inside;
     const { shadow } = light as SunLight;
     this.blurred = { mapSize, get radius() { return shadow.radius * BLUR; } };
   }
 
   /** what everything is drawn with in them */
   getShadowMaterial() {
-    const mat = (SunShadowNode.prototype as unknown as { getShadowMaterial(): THREE.NodeMaterial & { setupObserver(b: THREE.NodeBuilder): object } }).getShadowMaterial.call(this);
-    const { setupObserver } = Object.getPrototypeOf(mat) as typeof mat;
+    const mat = (SunShadowNode.prototype as unknown as { getShadowMaterial(): THREE.NodeMaterial & { setupObserver(b: THREE.NodeBuilder): object; setupPositionView(b: THREE.NodeBuilder): Val } }).getShadowMaterial.call(this);
+    const { setup, setupObserver, setupPositionView } = Object.getPrototypeOf(mat) as typeof mat;
     mat.setupObserver = (b: THREE.NodeBuilder) => unwatched(setupObserver.call(mat, b)) as never;
+    mat.setup = (b: THREE.NodeBuilder) => {
+      pulls(b);
+      return setup.call(mat, b);
+    };
+    mat.setupPositionView = (b: THREE.NodeBuilder) => pulledView(b) ?? setupPositionView.call(mat, b);
     // three.js sets which sides are drawn for each thing in turn: see `thick`
     Object.defineProperty(mat, 'polygonOffset', { get: () => mat.side === THREE.DoubleSide });
     mat.polygonOffsetFactor = 4;
@@ -75,21 +82,31 @@ class SunPictures extends SunShadowNode {
     return mat;
   }
 
-  _setupCascades(b: THREE.NodeBuilder, filter: unknown) {
-    this.at = (this.shadow as SunShadow).getViewportCount();
-    // three.js would go through everything that takes a shadow each frame, in case the pictures changed size: they don't
-    const { observer } = b as unknown as { observer: { hasNode: boolean } };
-    const { hasNode } = observer;
-    const all = (SunShadowNode.prototype as unknown as { _setupCascades: (...a: unknown[]) => Val })._setupCascades.call(this, b, filter);
-    observer.hasNode = hasNode;
-    return all;
-  }
+  /** which places each picture shows, and how far from the camera it begins, ends and starts to fade: the same numbers for all shaders, where three.js would have each keep, update and send its own */
+  private layers = SHADES.map((_, i) => {
+    const { inside } = this;
+    const of = (type: string, get: () => unknown): Val => (uniform(type).setGroup(renderGroup) as Val).onRenderUpdate(get);
+    return { matrix: of('mat4', () => inside.shadow.getMatrix(i)), depths: of('vec4', () => (inside.shadow as unknown as Inside)._cascadeData[i]) };
+  });
 
-  // @ts-expect-error: three.js's types leave out that it has one
-  override setupShadowFilter(b: THREE.NodeBuilder, how: object) {
-    const nearest = --this.at === 0 && (this.shadow as SunShadow).sharp;
-    // @ts-expect-error: the same
-    return super.setupShadowFilter(b, { ...how, depthLayer: this.at, ...(nearest && { shadow: this.blurred }) }) as Val;
+  /** How much of the sun gets to a pixel. Put together anew for each shader, as three.js would have it: some of it is only worked out within a branch. */
+  _setupCascades(b: THREE.NodeBuilder, filterFn: unknown) {
+    const { inside, layers, blurred } = this;
+    const { shadow, shadowMap, _filterShadow } = inside;
+    const { depthTexture } = shadowMap;
+    const at: Val = vec4(shadowPositionWorld, 1).toVar();
+    const deep: Val = positionView.z.negate().toVar();
+    const letsBy: Val = float(1).toVar('shadowValue');
+    // from the widest on, so that each can fade into the one behind it
+    for (let i = shadow.getViewportCount() - 1; i >= 0; i--) {
+      const { matrix, depths } = layers[i];
+      If(deep.greaterThanEqual(depths.x).and(deep.lessThan(depths.y)), () => {
+        const p: Val = matrix.mul(at).xyz.toVar();
+        const how = { filterFn, depthTexture, shadowCoord: vec3(p.x, p.y.oneMinus(), p.z), shadow: i === 0 && shadow.sharp ? blurred : _filterShadow, depthLayer: i };
+        letsBy.assign(mix(inside.setupShadowFilter(b, how), letsBy, smoothstep(depths.z, depths.y, deep)));
+      });
+    }
+    return letsBy;
   }
 
   setupRenderTarget(shadow: SunShadow, b: THREE.NodeBuilder) {
@@ -105,7 +122,7 @@ class SunPictures extends SunShadowNode {
 
   // @ts-expect-error: it's given the frame, which three.js's types leave out
   renderShadow({ renderer, scene, camera }: { renderer: THREE.WebGPURenderer; scene: THREE.Scene; camera: THREE.Camera }) {
-    const { shadow, shadowMap, light, _atlasSize: size } = this as unknown as { shadow: SunShadow; shadowMap: THREE.RenderTarget; light: THREE.Light; _atlasSize: THREE.Vector2 };
+    const { shadow, shadowMap, light, _atlasSize: size } = this.inside;
     shadow.updateMatrices(light, camera);
     const { x: w, y: h } = size.copy(shadow.mapSize);
     const count = shadow.getViewportCount();

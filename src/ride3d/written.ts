@@ -12,6 +12,30 @@ export const shaders = new Set<string>();
 const device = () => new Proxy({ createShaderModule: ({ code }: { code: string }) => (shaders.add(code), anything), features: new Set(['core-features-and-limits']), limits: { maxUniformBufferBindingSize: 65536 }, lost: new Promise(() => {}), popErrorScope: async () => null } as Record<string | symbol, unknown>, { get: (o, k) => (k in o ? o[k] : (anything as Record<string | symbol, unknown>)[k]) });
 const flags = new Proxy({}, { get: () => 1 });
 
+/** A graphics card for the lists of the still scenery (heap.ts), that only keeps what it's given: what's in a buffer is in its `bytes`. */
+export function listCard() {
+  Object.assign(globalThis, { GPUBufferUsage: flags });
+  const made: { label: string; size: number; bytes: Uint8Array; gone: boolean }[] = [];
+  const card = {
+    device: {
+      createBuffer: ({ label = '', size }: GPUBufferDescriptor) => {
+        const b = { label, size, bytes: new Uint8Array(size), gone: false, destroy: () => void (b.gone = true) };
+        made.push(b);
+        return b as unknown as GPUBuffer;
+      },
+      createBindGroup: (how: GPUBindGroupDescriptor) => ({ ...how }) as unknown as GPUBindGroup,
+    },
+    write(to: GPUBuffer, at: number, data: ArrayBufferView, from = 0, size?: number) {
+      const each = (data as Uint32Array).BYTES_PER_ELEMENT;
+      const n = (size ?? data.byteLength / each - from) * each;
+      // as strict as the real one
+      if (at % 4 || n % 4) throw new Error('it only takes whole words');
+      (to as unknown as { bytes: Uint8Array }).bytes.set(new Uint8Array(data.buffer, data.byteOffset + from * each, n), at);
+    },
+  };
+  return { card, made };
+}
+
 /** pictures are painted on a canvas: one that takes any call will do here */
 const pen = new Proxy({}, { get: (_, k) => (k === 'getImageData' ? (_x: number, _y: number, w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) }) : () => anything), set: () => true });
 

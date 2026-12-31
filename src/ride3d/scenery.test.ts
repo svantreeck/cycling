@@ -1,9 +1,13 @@
 import * as THREE from 'three/webgpu';
+import type { Draw } from './batches';
 import { lies } from './effects';
 import { sizeOf } from './farParts';
+import { Heap } from './heap';
 import type { Glance } from './hidden';
 import { Kit } from './kit';
+import { ROWS } from './pulled';
 import { moves, Scenery } from './scenery';
+import { listCard } from './written';
 
 const VERTICES = 36;
 const at = (x: number) => new THREE.Vector3(x, 0, 0);
@@ -19,72 +23,98 @@ function house(x = 0, sides = [0.1, 1, 10], mat: THREE.Material = new THREE.Mesh
   return mesh;
 }
 
-function recorded(...things: THREE.Object3D[]) {
+const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 50_000);
+/** Have the camera at `x`, looking at `to`. */
+function look(x: number, to: number) {
+  camera.position.set(x, 0, 0.01);
+  camera.lookAt(to, 0, 0);
+  camera.updateMatrixWorld();
+}
+
+function taken(...things: THREE.Object3D[]) {
   const scene = new THREE.Scene().add(...things);
   const scenery = new Scenery();
-  scenery.take(scene, [], [], { first: true, mirrored: true });
-  const groups = () => scenery.group.children as THREE.BundleGroup[];
+  scenery.heap = new Heap(listCard().card);
+  scenery.take(scene, [], { first: true, mirrored: true });
+  const parts = (as: 'view' | 'mirror' | 'sharp' | 'mid' | 'wide') => {
+    scenery.seenBy(camera, as);
+    return scenery.group.for(camera).parts;
+  };
+  /** how many parts of a house that is */
+  const count = (all: readonly Draw[]) => all.reduce((n, d) => n + d.count * d.times, 0) / VERTICES;
+  /** where each of all that stands, and its color if it has one */
+  const places = (all: readonly Draw[]) => all.flatMap((d) => Array.from({ length: d.times }, (_, i) => scenery['rows'].subarray((d.from + i) * ROWS * 4)).map((r) => ({ x: r[3], red: r[12] })));
   return {
     scene,
     scenery,
+    parts,
+    count,
+    places,
     /** how many parts are drawn from there: before anything else, in color, and in the water */
     from(x: number, least = PIXEL, lit = least) {
       scenery.update(at(x), { view: { least, lit }, mirror: { least: 4 * least, lit } });
-      return groups().map((g) => (g.children as THREE.Mesh[]).reduce((n, m) => n + (m.visible ? Math.min(m.geometry.drawRange.count, 3 * VERTICES) / VERTICES : 0), 0));
+      const [first, color] = parts('view').map(count);
+      return [first, color, count(parts('mirror')[1])];
     },
-    groups,
   };
 }
 const color = (all: number[]) => all[1];
 
 it('draws all of a building up close, and less of it farther off, and all of it again on the way back', () => {
-  const { from } = recorded(house());
-  expect([0, 50, 500, 5000, 0].map((x) => color(from(x)))).toEqual([3, 3, 2, 1, 3]);
+  const { from } = taken(house());
+  expect([0, 50, 500, 5000, 0].map((x) => (look(x, x ? 0 : 1), color(from(x))))).toEqual([3, 3, 2, 1, 3]);
 });
 
 it('draws less of it in the water, and only the largest parts before anything else, if near', () => {
-  const { from, groups } = recorded(house());
+  const { from, parts } = taken(house());
+  look(50, 0);
   expect(from(50)).toEqual([1, 3, 2]);
+  const [first] = parts('view')[0];
+  expect(first.slot.batch.mesh.material).toMatchObject({ colorWrite: false, polygonOffset: true });
+  look(3000, 0);
   expect(from(3000)[0]).toBe(0);
-  const [first] = groups()[0].children as THREE.Mesh<THREE.BufferGeometry, THREE.Material>[];
-  expect(first.material).toMatchObject({ colorWrite: false, polygonOffset: true });
-  expect(first.material.polygonOffsetFactor).toBeGreaterThan(0);
 });
 
 it('never leaves out a part bigger than asked', () => {
-  const { from } = recorded(house());
+  const { from } = taken(house());
   const small = sizeOf(new THREE.BoxGeometry(0.1, 0.1, 0.1).toNonIndexed().getAttribute('position').array);
   for (let x = 20; x < 3000; x *= 1.1) {
+    look(x, 0);
     const n = color(from(x));
     if (small > x * PIXEL) expect(n).toBe(3);
   }
 });
 
 it('goes by where the building stands', () => {
-  const { from } = recorded(house(5000));
+  const { from } = taken(house(5000));
+  look(5000, 5001);
   expect(color(from(5000))).toBe(3);
+  look(0, 5000);
   expect(color(from(0))).toBe(1);
 });
 
 it('has a limit of its own for lights', () => {
   // these are: nothing lights them. Nor are they drawn first
-  const { from } = recorded(house(0, undefined, new THREE.MeshBasicMaterial()));
-  expect(from(500, 0.01, 0.0001)[0]).toBe(3);
+  const { from } = taken(house(0, undefined, new THREE.MeshBasicMaterial()));
+  look(500, 0);
+  expect(from(500, 0.01, 0.0001)).toEqual([0, 3, 3]);
 });
 
-it('records a cell again only when what is drawn in it changes', () => {
-  const { from, groups } = recorded(house());
+it('has what is drawn of a thing stay the same until there is to be more or less of it', () => {
+  const { from, parts } = taken(house());
+  look(0, 1);
   from(0);
-  const was = groups().map((g) => g.version);
+  const [was] = parts('view')[1];
   from(1.5);
-  expect(groups().map((g) => g.version)).toEqual(was);
+  expect(parts('view')[1][0]).toBe(was);
+  look(5000, 0);
   from(5000);
-  expect(groups()[1].version).toBeGreaterThan(was[1]);
+  expect(parts('view')[1][0].count).toBeLessThan(was.count);
 });
 
 it('leaves what moves in the scene, and what is see-through, and says what moves after all', () => {
   const [stays, turns, glass, forgotten] = [house(), house(), house(0, [1], new THREE.MeshLambertMaterial({ transparent: true })), house()];
-  const { scene, scenery } = recorded(stays, moves(turns), glass, forgotten);
+  const { scene, scenery } = taken(stays, moves(turns), glass, forgotten);
   expect([stays, turns, glass, forgotten].map((o) => o.parent === scene)).toEqual([false, true, true, false]);
   expect(scenery.astray()).toEqual([]);
   turns.rotation.z = forgotten.rotation.z = 1;
@@ -98,34 +128,25 @@ function posts(size: number, n = 3) {
   return mesh;
 }
 
-it('records what lies on the land as well, and draws it once the land is, but nothing else that shows what is behind it', () => {
+it('draws what lies on the land once the land is, but leaves anything else that shows what is behind it', () => {
   const [snow, smoke] = [lies(new THREE.MeshLambertMaterial({ transparent: true })), new THREE.MeshLambertMaterial({ transparent: true })].map((mat) => house(0, [1], mat));
-  const { scenery, scene, from } = recorded(snow, smoke, house());
+  const { scene, from, parts } = taken(snow, smoke, house());
+  look(20, 0);
   from(20);
   expect([snow, smoke].map((o) => o.parent === scene)).toEqual([false, true]);
-  const camera = new THREE.PerspectiveCamera(60, 1, 1, 1000);
-  camera.position.x = 20;
-  camera.lookAt(0, 0, 0);
-  camera.updateMatrixWorld();
+  const clear = (all: readonly Draw[]) => all.map((d) => (d.slot.batch.mesh.material as THREE.Material).transparent);
   for (const as of ['view', 'mirror'] as const) {
-    scenery.seenBy(camera, as);
-    const order = (scenery.group.children as THREE.BundleGroup[]).flatMap((g) => (g.children as THREE.Mesh[]).map((m) => (m.material as THREE.Material).transparent));
-    expect(order.length).toBeGreaterThan(1);
-    expect(order.indexOf(true)).toBe(order.length - 1);
+    const [, most, last] = parts(as);
+    expect([clear(most), clear(last)]).toEqual([[false], [true]]);
   }
 });
 
 it('leaves out many of the same at once, when one of them would be too small to see', () => {
-  const { from, scenery } = recorded(posts(1));
-  expect(from(100)[0]).toBeGreaterThan(0);
-  expect(from(5000)[0]).toBe(0);
-  // nor is there then anything to look through
-  const camera = new THREE.PerspectiveCamera(60, 1, 1, 10_000);
-  camera.position.x = 5000;
-  camera.lookAt(0, 0, 0);
-  camera.updateMatrixWorld();
-  scenery.seenBy(camera, 'view');
-  expect(scenery.group.children.some((g) => g.visible)).toBe(false);
+  const { from } = taken(posts(1));
+  look(100, 0);
+  expect(color(from(100))).toBe(3);
+  look(5000, 0);
+  expect(color(from(5000))).toBe(0);
 });
 
 it('splits many of the same that are spread out, and draws those in view', () => {
@@ -135,163 +156,163 @@ it('splits many of the same that are spread out, and draws those in view', () =>
     far.setMatrixAt(i, new THREE.Matrix4().setPosition(i * 25 - 2500, 0, 0));
     far.setColorAt(i, tint.setScalar(i / 256));
   }
-  const { scenery, from } = recorded(far, near);
+  const { scenery, from, parts, places } = taken(far, near);
+  // from high above, everything's in view
+  camera.position.set(0, 5000, 0);
+  camera.lookAt(0, 0, 0);
+  camera.updateMatrixWorld();
   from(0);
-  const drawn = () => (scenery.group.children as THREE.BundleGroup[]).flatMap((g) => g.children as THREE.InstancedMesh[]);
-  // the water has copies that share theirs
-  const all = [...new Map(drawn().filter((m) => m.instanceColor).map((m) => [m.instanceMatrix, m])).values()];
-  // everyone is there once, with their own color, and room for as many in each, so that they share a shader
-  const where = all.flatMap((m) => Array.from({ length: m.count }, (_, i) => [m.instanceMatrix.array[i * 16 + 12], m.instanceColor!.array[i * 3] * 256]));
-  expect(where.sort(([a], [b]) => a - b)).toEqual(Array.from({ length: 200 }, (_, i) => [i * 25 - 2500, i]));
-  expect(new Set(all.map((m) => m.instanceMatrix.count)).size).toBe(1);
+  const tinted = () => parts('view')[1].filter((d) => (d.slot.batch.mesh.userData.pull as { tinted: boolean }).tinted);
+  // everyone is there once, with their own color
+  expect(tinted().length).toBeGreaterThan(5);
+  expect(places(tinted()).map(({ x, red }) => [x, red * 256]).sort(([a], [b]) => a - b)).toEqual(Array.from({ length: 200 }, (_, i) => [i * 25 - 2500, i]));
   expect(scenery.astray()).toEqual([]);
 
-  const camera = new THREE.PerspectiveCamera(60, 1, 1, 10_000);
-  camera.lookAt(1, 0, 0);
-  camera.updateMatrixWorld();
-  scenery.seenBy(camera, 'view');
-  expect(drawn().some((m) => m.count === 200)).toBe(true);
-  expect(drawn().filter((m) => m.instanceColor).reduce((n, m) => n + m.count, 0)).toBeLessThan(115);
+  look(0, 1);
+  expect(parts('view')[1].some((d) => d.times === 200)).toBe(true);
+  expect(tinted().reduce((n, d) => n + d.times, 0)).toBeLessThan(115);
 });
 
 it('has parts cast a shadow only where they are big enough to show in it', () => {
   const [casts, not] = [house(), house()];
   casts.castShadow = true;
-  const { scenery } = recorded(casts, not);
-  const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 1000);
-  camera.position.z = 50;
-  camera.updateMatrixWorld();
-  const drawn = (as: 'sharp' | 'mid' | 'wide') => {
-    scenery.seenBy(camera, as);
-    return (scenery.group.children as THREE.BundleGroup[]).flatMap((g) => g.children as THREE.Mesh[]).filter((m) => m.visible && m.castShadow).map((m) => Math.min(m.geometry.drawRange.count, 3 * VERTICES) / VERTICES);
-  };
-  scenery.update(camera.position, { view: { least: PIXEL, lit: PIXEL }, mid: 0.3, wide: 2 });
-  expect([drawn('sharp'), drawn('mid'), drawn('wide')]).toEqual([[3], [2], [1]]);
+  const { scenery, parts, count } = taken(casts, not);
+  look(50, 0);
+  const drawn = () => (['sharp', 'mid', 'wide'] as const).map((as) => count(parts(as)[1]));
+  scenery.update(at(50), { view: { least: PIXEL, lit: PIXEL }, mid: 0.3, wide: 2 });
+  expect(drawn()).toEqual([3, 2, 1]);
   // once it's known how big that is, also without moving
-  scenery.update(camera.position, { view: { least: PIXEL, lit: PIXEL }, mid: 0.03, wide: 0.3 });
-  expect([drawn('mid'), drawn('wide')]).toEqual([[3], [2]]);
+  scenery.update(at(50), { view: { least: PIXEL, lit: PIXEL }, mid: 0.03, wide: 0.3 });
+  expect(drawn()).toEqual([3, 3, 2]);
 });
 
 it('draws only what is large in the thick of the haze', () => {
-  const { scenery } = recorded(posts(4));
+  const { scenery, parts, count } = taken(posts(4));
+  look(3000, 0);
   const seen = (hazeM: number) => {
     scenery.update(at(0), { view: { least: PIXEL, lit: PIXEL }, hazeM });
     scenery.update(at(3000), { view: { least: PIXEL, lit: PIXEL }, hazeM });
-    return scenery.group.children[0].children[0].visible;
+    return count(parts('view')[1]) > 0;
   };
   expect([seen(4000), seen(1000)]).toEqual([true, false]);
 });
 
 describe('what comes into view', () => {
-  /** a camera there, looking along x to where everything stands, or away from it */
-  const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 50_000);
-  const look = (x: number) => {
-    camera.lookAt(x, 0, 0);
-    camera.updateMatrixWorld();
-  };
-  // each in a cell of its own, with many things in it
-  const crowded = (x: number) => Array.from({ length: 40 }, () => house(x, [50]));
+  it('is what the camera looks at, also of things that stand together', () => {
+    const { from, places, parts } = taken(house(-20, [5]), house(20, [5]), house(2000, [5]));
+    const seen = (x: number, to: number) => (look(x, to), from(x), places(parts('view')[1]).map((p) => p.x).sort((a, b) => a - b));
+    expect([seen(0, 1), seen(0, -1), seen(-60, 0)]).toEqual([[20, 2000], [-20], [-20, 20, 2000]]);
+  });
 
-  it('is drawn over a few frames when there is a lot of it, but at once if it is near', () => {
-    const { scenery, from } = recorded(...[70, 1000, 2000, 3000, 4000].flatMap(crowded));
-    const shown = () => {
-      scenery.seenBy(camera, 'view');
-      return scenery.group.children.filter((g) => g.visible && g.children.some((m) => (m as THREE.Mesh).material !== undefined && ((m as THREE.Mesh).material as THREE.Material).colorWrite)).length;
-    };
-    look(-1);
+  it('is handed over in a few frames when there is a lot of it, but at once if it is near', () => {
+    // each is some 1.5 MB
+    const things = [70, 1000, 2000, 3000, 4000].map((x) => {
+      const o = new THREE.Mesh(new THREE.SphereGeometry(5, 160, 160), new THREE.MeshLambertMaterial());
+      o.position.x = x;
+      return o;
+    });
+    const { scenery, from, parts } = taken(...things);
+    const shown = () => parts('view')[1].length;
+    look(0, -1);
     from(0);
     expect(shown()).toBe(0);
-    look(1);
-    const seen = Array.from({ length: 4 }, () => (from(0), shown()));
+    look(0, 1);
+    const seen = Array.from({ length: 5 }, () => (from(0), shown()));
+    expect(seen[0]).toBeGreaterThan(0);
     expect(seen[0]).toBeLessThan(5);
     expect(seen.at(-1)).toBe(5);
     expect(seen).toEqual([...seen].sort());
-    // and it stays, when more of it is to be drawn
-    from(10);
-    expect(shown()).toBe(5);
+    expect(things.every((o) => scenery.heap!.has(o.geometry))).toBe(true);
   });
 
-  it('is left out while it is hidden, once it has been recorded for when it shows, and what is round the corner is recorded too', () => {
-    const { scenery, from } = recorded(house(100, [5]), house(600, [5]), house(-300, [5]));
-    const behind = (x: number) => scenery.group.children.some((g) => g.children.some((m) => Math.abs((m as THREE.Mesh).matrixWorld.elements[12] - x) < 1));
-    const see = (x: number, hidden: number) => {
+  it('is left out while it is hidden, but handed over for when it shows, and what is round the corner is too', () => {
+    const things = [house(100, [5]), house(600, [5]), house(-300, [5])];
+    const { scenery, from, parts, places } = taken(...things);
+    const see = (to: number, hidden: number) => {
       scenery.glance = { version: hidden, glance: { hides: (b: THREE.Box3) => b.min.x > hidden } as Glance };
-      look(x);
+      look(0, to);
       from(0);
-      scenery.seenBy(camera, 'view');
-      return [100, 600, -300].map(behind);
+      return places(parts('view')[1]).map((p) => p.x);
     };
-    const seen = Array.from({ length: 4 }, () => see(1, 300));
-    // each was recorded once
-    expect([1, 2].map((i) => seen.filter((s) => s[i]).length)).toEqual([1, 1]);
-    expect(seen.at(-1)).toEqual([true, false, false]);
-    expect(see(1, 1000)).toEqual([true, true, false]);
-    expect(see(-1, 1000)).toEqual([false, false, true]);
+    expect(things.map((o) => scenery.heap!.has(o.geometry))).toEqual([false, false, false]);
+    for (let i = 0; i < 4; i++) expect(see(1, 300)).toEqual([100]);
+    expect(things.map((o) => scenery.heap!.has(o.geometry))).toEqual([true, true, true]);
+    expect(see(1, 1000)).toEqual([100, 600]);
+    expect(see(-1, 1000)).toEqual([-300]);
   });
 
-  it('is let go once nobody has seen it for long and it is far off, and recorded anew when it is back', () => {
-    const { scenery, from } = recorded(house(100, [5]));
-    const see = (x: number) => {
-      from(x);
-      camera.position.set(x, 0, 0);
-      look(x < 100 ? 200 : x + 1);
-      scenery.seenBy(camera, 'view');
-      return scenery.group.children.find((g) => g.children.some((m) => ((m as THREE.Mesh).material as THREE.Material).colorWrite));
-    };
-    const first = see(0)!;
-    const mesh = first.children[0];
-    let gone = 0;
-    (mesh as THREE.Object3D<THREE.Object3DEventMap & { dispose: object }>).addEventListener('dispose', () => gone++);
-    // out of view, but near
-    for (let i = 0; i < 2000; i++) see(300);
-    expect(gone).toBe(0);
-    for (let i = 0; i < 2000; i++) see(3000);
-    expect(gone).toBe(1);
-    const again = see(0)!;
-    expect(again).not.toBe(first);
-    expect(again.children).toContain(mesh);
-    camera.position.set(0, 0, 0);
+  it('is left out thing by thing when only some of what stands together is hidden', () => {
+    const { scenery, from, parts, places } = taken(house(20, [5]), house(60, [5]));
+    scenery.glance = { version: 1, glance: { hides: (b: THREE.Box3) => b.min.x > 40 } as Glance };
+    look(0, 1);
+    from(0);
+    expect(places(parts('view')[1]).map((p) => p.x)).toEqual([20]);
+    // nobody has looked at what the sun sees
+    expect(places(parts('sharp')[1])).toEqual([]);
   });
 
-  it('is rehearsed: one of each kind that shares a shader, as each camera sees it in turn', () => {
-    const [a, b, like] = [new THREE.MeshLambertMaterial(), new THREE.MeshLambertMaterial({ transparent: false, alphaTest: 0.5 }), new THREE.MeshLambertMaterial({ color: 'red' })];
-    const { scene, scenery } = recorded(house(100, [1], a), house(200, [1], like), house(5000, [1], b));
+  /** what three.js is to be shown with the next picture, though there may be nothing of it to draw */
+  const coming = (scenery: Scenery, as: 'view' | 'mirror' | 'mid') => (scenery.seenBy(camera, as), scenery.group.for(camera).coming.splice(0));
+
+  it('is shown to three.js beforehand: one of each kind that shares a shader first, the nearest before others, and then all', () => {
+    const [a, b, like] = [new THREE.MeshLambertMaterial(), new THREE.MeshLambertMaterial({ alphaTest: 0.5 }), new THREE.MeshLambertMaterial({ color: 'red' })];
+    const { scene, scenery } = taken(house(100, [1], a), house(200, [1], like), house(5000, [1], b));
+    look(0, -1);
     scenery.startRehearsing(at(0));
-    const seen: [number, string[]][] = [];
-    for (let i = 0; i < 8; i++) {
+    const seen = { view: [] as THREE.Material[], mirror: [] as THREE.Material[] };
+    const next = (as: 'view' | 'mirror') => {
+      const some = coming(scenery, as);
+      expect(some.length).toBeLessThanOrEqual(1);
+      seen[as].push(...some.map((x) => x.mesh.material as THREE.Material));
+    };
+    while (scenery.rehearsing) {
       scenery.rehearse(scene);
-      const guest = scene.children.at(-1) as THREE.Mesh;
-      if (guest as THREE.Object3D === scenery.group) break;
-      // for how far off things are alone
-      if (!(guest.material as THREE.Material).colorWrite) continue;
-      seen.push([guest.matrixWorld.elements[12], (['view', 'mid', 'mirror'] as const).filter((as) => (scenery.seenBy(camera, as), guest.visible))]);
+      next('view');
+      next('mirror');
     }
-    expect(seen).toEqual([[100, ['view']], [100, ['mirror']], [5000, ['view']], [5000, ['mirror']]]);
-    expect(scenery.rehearsing).toBe(false);
+    // one more kind is what's drawn before anything else
+    expect(seen.view).toHaveLength(3);
+    for (let i = 0; i < 5; i++) (next('view'), next('mirror'));
+    expect(seen.view.filter((m) => m.colorWrite)).toEqual([a, b, like]);
+    expect(seen.mirror).toEqual([a, b, like]);
   });
 
-  it('is rehearsed all together before you set off, with what else there is', () => {
-    const { scene, scenery } = recorded(house(100, [1], new THREE.MeshLambertMaterial()), house(5000, [1], new THREE.MeshBasicMaterial()));
+  it('is shown to it all together before you set off, with what else there is', () => {
+    const { scene, scenery } = taken(house(100, [1], new THREE.MeshLambertMaterial()), house(5000, [1], new THREE.MeshBasicMaterial()));
     const flock = new THREE.InstancedMesh(new THREE.BoxGeometry(), new THREE.MeshLambertMaterial({ transparent: true }), 5000);
+    look(0, -1);
     scenery.startRehearsing(at(0), [new THREE.Group().add(flock)]);
     const before = scene.children.length;
     scenery.rehearse(scene, true);
-    const guests = (scene.children.slice(before) as THREE.InstancedMesh[]).filter((g) => (g.material as THREE.Material).colorWrite);
-    expect(guests).toHaveLength(3);
+    const guests = scene.children.slice(before) as THREE.InstancedMesh[];
+    expect(guests).toHaveLength(1);
     for (const as of ['view', 'mirror'] as const) {
-      scenery.seenBy(camera, as);
-      expect(guests.every((g) => g.visible)).toBe(true);
+      expect(coming(scenery, as).length).toBeGreaterThan(1);
+      expect(guests[0].visible).toBe(true);
     }
     // a whole flock's places would take a lot of memory
-    expect(guests.find((g) => g.isInstancedMesh)!.instanceMatrix.count).toBe(1);
+    expect(guests[0].instanceMatrix.count).toBe(1);
     scenery.rehearse(scene, true);
     expect(scene.children).toHaveLength(before);
     expect(scenery.rehearsing).toBe(false);
   });
 
+  it('has three.js shown what is still being built as soon as there is one of a kind', () => {
+    const { scenery } = taken();
+    const own = house();
+    own.castShadow = true;
+    scenery.expect(own);
+    const n = scenery.expected;
+    scenery.expect(house(0, [3], new THREE.MeshLambertMaterial({ color: 'red' })));
+    expect(scenery.expected).toBe(n);
+    scenery.introduceNext(8);
+    expect(scenery.expected).toBe(0);
+    expect((['view', 'mirror', 'mid'] as const).map((as) => coming(scenery, as).length > 0)).toEqual([true, true, true]);
+  });
+
   it('has its pictures painted as you come near, the nearest first, each once', () => {
     const signs = [300, 100, 900].map((x) => house(x, [1], new THREE.MeshLambertMaterial({ map: Object.assign(new THREE.Texture(), { name: `${x}` }) })));
-    const { scenery, from } = recorded(...signs);
+    const { scenery, from } = taken(...signs);
     from(0);
     const sent: string[] = [];
     const renderer = { initTexture: (t: THREE.Texture) => void sent.push(t.name) };

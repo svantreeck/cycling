@@ -1,10 +1,11 @@
 /**
  * The graphics card works out how to draw each kind of thing on the side, which can take it seconds in all, while the page
  * goes on. So it's asked as soon as there's one of a kind, while the rest of the world is still being built, by drawing a
- * stand-in: made of the same material, with a shape that has the same kinds of numbers in it, but only nothing at all.
+ * stand-in: made of the same material, with a shape that has the same kinds of numbers in it, but only nothing at all. The
+ * still scenery has stand-ins of its own (batches.ts).
  */
 import * as THREE from 'three/webgpu';
-import { kindOf } from './scenery';
+import { drawable, kindOf, type Scenery } from './scenery';
 
 /** more of the same than this are told to the graphics card in another way (three.js's Instance.js) */
 const FEW = 1024;
@@ -47,24 +48,34 @@ export class WarmUp {
   private alike = new Set<string>();
   private waiting: THREE.Mesh[] = [];
 
+  constructor(private scenery: Pick<Scenery, 'expect' | 'expected' | 'introduceNext'>) {}
+
   /** Is there any kind of thing in here that there wasn't before? */
-  add(top: THREE.Object3D) {
-    top.traverse((o) => {
-      const own = o as THREE.Mesh;
-      if (!own.isMesh || Array.isArray(own.material)) return;
-      const n = (own as THREE.InstancedMesh).isInstancedMesh ? Math.min((own as THREE.InstancedMesh).instanceMatrix.count, FEW + 1) : 0;
-      const like = [own.material.id, own.castShadow, own.receiveShadow, n, !!(own as THREE.InstancedMesh).instanceColor, ...Object.entries(own.geometry.attributes).map(([name, a]) => `${name}${a.itemSize}`)].join();
-      if (this.alike.has(like)) return;
-      this.alike.add(like);
-      const kind = `${kindOf(own, true)} ${n}`;
-      if (this.had.has(kind)) return;
-      this.had.add(kind);
-      this.waiting.push(own);
-    });
+  add(top: THREE.Object3D, moving = false) {
+    const moves = moving || !!top.userData.moves;
+    const own = top as THREE.Mesh;
+    if (own.isMesh && !Array.isArray(own.material)) this.see(own as THREE.InstancedMesh, !moves && drawable(own));
+    for (const c of top.children) this.add(c, moves);
   }
 
-  /** Stand-ins for the next few that are waiting, once there are enough to be worth a picture, or for the `last`. */
-  next(some: number, last: boolean) {
-    return this.waiting.length < some && !last ? [] : this.waiting.splice(0, some).map(standIn);
+  private see(own: THREE.InstancedMesh, still: boolean) {
+    const n = own.isInstancedMesh && !still ? Math.min(own.instanceMatrix.count, FEW + 1) : 0;
+    const like = [(own.material as THREE.Material).id, own.castShadow, own.receiveShadow, n, !!own.instanceColor, still, !!own.userData.levels, !!own.userData.ends, ...Object.entries(own.geometry.attributes).map(([name, a]) => `${name}${a.itemSize}`)].join();
+    if (this.alike.has(like)) return;
+    this.alike.add(like);
+    if (still) return this.scenery.expect(own);
+    const kind = `${kindOf(own, true)} ${n}`;
+    if (this.had.has(kind)) return;
+    this.had.add(kind);
+    this.waiting.push(own);
+  }
+
+  /** Stand-ins for the next few that are waiting, once there are enough to be worth a picture, or for the `last`. The scenery has its own in the next one too. */
+  next(some: number, last: boolean): THREE.Mesh[] | undefined {
+    const { scenery, waiting } = this;
+    const n = waiting.length + scenery.expected;
+    if (!n || (n < some && !last)) return;
+    scenery.introduceNext(some);
+    return waiting.splice(0, some).map(standIn);
   }
 }

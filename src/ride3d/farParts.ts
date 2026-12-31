@@ -2,7 +2,7 @@
  * Buildings and other landmarks, simpler the farther off they are. Each is one mesh, merged from parts (kit.ts) with the
  * largest first, so to leave out what's too small to see, only the first so many need drawing. Nothing is modeled twice, and
  * the parts go one size at a time, when they're about a pixel big, so there's no moment when a whole house changes. How
- * many it is gets worked out where they're recorded (scenery.ts).
+ * many it is gets worked out in scenery.ts.
  *
  * A town has houses behind houses, and lighting a wall only to paint over it takes as long as lighting one you see. So
  * before anything else the largest parts, walls and roofs, are drawn without color, only for how far off they are: then

@@ -4,6 +4,7 @@
  */
 import * as THREE from 'three/webgpu';
 import { landHaze, type LandKind } from './haze';
+import { pulledTint, pulledView, pulls } from './pulled';
 import { attribute, clamp, diffuseColor, fromCorners, normalViewGeometry, uv, vec3, vec4, type Val } from './tsl';
 
 type Builder = THREE.NodeBuilder;
@@ -97,10 +98,15 @@ function changing<K extends Kind>(Base: K) {
     }
 
     setup(b: Builder) {
+      pulls(b);
       const { slides } = this.userData as { slides?: Val };
       // whatever is read without saying where
       if (slides) (b as unknown as { context: Record<string, unknown> }).context.getUV = () => uv().add(slides);
       return super.setup(b);
+    }
+
+    setupPositionView(b: Builder) {
+      return pulledView(b) ?? super.setupPositionView(b);
     }
 
     setupDiffuseColor(b: Builder) {
@@ -113,6 +119,8 @@ function changing<K extends Kind>(Base: K) {
         this.vertexColors = true;
         diffuseColor.rgb.mulAssign(ownColor(geometry));
       }
+      const tint = pulledTint(b);
+      if (tint) diffuseColor.rgb.mulAssign(tint);
       this.each('colored', (f) => f());
     }
 

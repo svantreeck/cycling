@@ -15,6 +15,7 @@ import { defaultCosmetics, lookOf } from '../game/look';
 import { routeOf, type StartId } from '../game/world/trip';
 import { compilerOff } from '../compiler';
 import { autoLevel } from '../settings';
+import type { Draw } from './batches';
 import type { Seer } from './crowd';
 import { FAR_M } from './far';
 import type { Forest } from './forest';
@@ -57,16 +58,14 @@ interface Found {
 }
 
 type Drawn = { draw(...a: never[]): unknown };
-interface Part {
-  mesh: Mesh;
-  drawn: number;
+interface Thing {
+  own: Mesh;
+  levels?: unknown;
+  box: Box3;
 }
-type View = 'color' | 'first' | 'mirrored' | 'mid' | 'wide';
 interface Cell {
   at?: unknown;
-  things: ({ own: Mesh; levels?: unknown } & Partial<Record<View, Part>>)[];
-  box: Box3;
-  groups: Record<View, { visible: boolean; needsUpdate: boolean; isBundleGroup: boolean }>;
+  things: Thing[];
 }
 /** what the world keeps to itself */
 interface Inside {
@@ -144,26 +143,25 @@ async function run() {
       refit();
     };
   };
-  /** Leave buildings and land out of what some cameras see. */
-  const unseen = (...by: Seer[]) => {
+  /** Change what's drawn of the buildings and land for some cameras, or leave it out. `part`: 0 for what's drawn before anything else, only for how far off it is. */
+  const change = (by: readonly Seer[], how: (d: Draw & { of: Thing }, part: number) => Draw | undefined) => {
     const { seenBy } = scenery;
     scenery.seenBy = (camera, as) => {
       seenBy.call(scenery, camera, as);
-      if (by.includes(as)) scenery.group.children = [];
+      if (!by.includes(as)) return;
+      const runs = scenery.group.for(camera);
+      runs.parts.forEach((all, part) => {
+        const left = all.flatMap((d) => how(d as Draw & { of: Thing }, part) ?? []);
+        all.length = 0;
+        for (const d of left) all.push(d);
+      });
+      runs.lay();
     };
     return () => void delete (scenery as Partial<typeof scenery>).seenBy;
   };
+  const unseen = (...by: Seer[]) => change(by, () => undefined);
   /** Leave out the buildings and land that are further off than FAR_M, or those that aren't, in the view and in the water. */
-  const onSide = (far: boolean) => {
-    const { seenBy } = scenery;
-    const off = new Map<unknown, boolean>();
-    for (const c of cells()) for (const g of Object.values(c.groups)) off.set(g, c.box.distanceToPoint(w.scenery.from) > FAR_M === far);
-    scenery.seenBy = (camera, as) => {
-      seenBy.call(scenery, camera, as);
-      if (as === 'view' || as === 'mirror') scenery.group.children = scenery.group.children.filter((g) => !off.get(g));
-    };
-    return () => void delete (scenery as Partial<typeof scenery>).seenBy;
-  };
+  const onSide = (far: boolean) => change(['view', 'mirror'], (d) => (d.of.box.distanceToPoint(w.scenery.from) > FAR_M === far ? undefined : d));
   /** Draw far-off squares of the land piece by piece, not as one (far.ts). */
   const inPieces = () => {
     w.scenery.changeSquares = () => {};
@@ -194,27 +192,8 @@ async function run() {
   };
   /** As many things to draw as ever, but a single triangle of each. */
   const slivers = () => {
-    scenery.update = () => {};
-    for (const c of cells()) {
-      for (const t of c.things) for (const v of ['color', 'first', 'mirrored', 'mid', 'wide'] as const) if (t[v]) {
-        t[v].mesh.geometry.setDrawRange(0, 3);
-        t[v].drawn = -1;
-      }
-    }
-    scenery.again();
-    return () => {
-      delete (scenery as Partial<typeof scenery>).update;
-      refit();
-    };
-  };
-  /** Tell the graphics card each step every time, instead of having them recorded. */
-  const unrecorded = () => {
-    const groups = cells().flatMap((c) => Object.values(c.groups));
-    for (const g of groups) g.isBundleGroup = false;
-    return () => {
-      for (const g of groups) g.isBundleGroup = true;
-      scenery.again();
-    };
+    const thin = new WeakMap<Draw, Draw>();
+    return change(['view', 'mirror', 'sharp', 'mid', 'wide'], (d) => thin.get(d) ?? thin.set(d, { ...d, count: 3 }).get(d));
   };
   /** Hand over every picture by itself, as three.js does. */
   const oneByOne = () => {
@@ -256,8 +235,7 @@ async function run() {
     // less than nothing if it's worth it
     ['leaving out what is hidden', showHidden],
     ['details under 3 pixels', () => coarse(3)],
-    ['recording the steps', unrecorded],
-    ['the pass for depth first', () => hide(cells().map((c) => c.groups.first))],
+    ['drawing what is near for its depth first', () => change(['view'], (d, part) => (part ? d : undefined))],
     ['shadows', noShadows],
     ['soft shade', () => skip(w.effects?.shade)],
     ['clouds', () => skip(w.sky)],

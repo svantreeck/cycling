@@ -1,13 +1,14 @@
 /**
- * Each thing there is to say about the corners of a shape has a buffer of its own on the graphics card, and so has where a
- * thing stands: more than ten thousand of them, on a ride. For every frame Safari goes through all that it's drawn with, and
- * the system does again. What's recorded (scenery.ts) stays as it is, so here that lies together in a few big buffers.
+ * three.js keeps the numbers that say how something looks in a buffer of its own on the graphics card: more than a thousand of
+ * them, on a ride. For every frame Safari goes through all that it's drawn with, and the system does again. For the still
+ * scenery they stay as they are, so here those lie together in a few big buffers.
  */
+import type { Told } from './heap';
+import { corners, LISTS, places } from './pulled';
 
-/** the big buffers are this big for shapes, and for where things are and how they look (bytes) */
-const SHAPES = 1 << 22;
+/** the big buffers are this big (bytes) */
 const NUMBERS = 1 << 20;
-/** what's given to shaders has to start at a multiple of this, and there's no harm in it for shapes (bytes) */
+/** what's given to shaders has to start at a multiple of this (bytes) */
 const STEP = 256;
 
 /** A piece of a big buffer. three.js takes it for a buffer. */
@@ -78,35 +79,22 @@ export class Pool {
 /** the part of three.js's renderer that talks to the graphics card */
 export interface Backend {
   device: GPUDevice;
+  get(o: object): { buffer?: unknown };
   createUniformBuffer(b: { groupNode?: { shared: boolean } }): void;
 }
 
-type Encoder = Pick<GPURenderBundleEncoder, 'setVertexBuffer' | 'setIndexBuffer'>;
-/** Draw with a shape's buffers, which may be pieces. */
-export function setVertices(on: Encoder, i: number, b: GPUBuffer | Piece) {
-  if (b instanceof Piece) on.setVertexBuffer(i, b.block.buffer, b.from, b.size);
-  else on.setVertexBuffer(i, b);
-}
-export function setIndex(on: Encoder, b: GPUBuffer | Piece, format: GPUIndexFormat) {
-  if (b instanceof Piece) on.setIndexBuffer(b.block.buffer, format, b.from, b.size);
-  else on.setIndexBuffer(b, format);
-}
-
 export class Blocks {
-  private pools: { use: number; pool: Pool }[];
+  private pool: Pool;
   /** is a buffer being made that many things share? Those change with every picture */
   private shared = false;
+  /** what three.js has made for the lists of the still scenery (heap.ts) */
+  private lists = new WeakMap<GPUBindGroup, Told>();
 
-  /** `recording` says whether what's being drawn just now is recorded. */
+  /** `recording` says whether what's being drawn just now is one of the still scenery's stand-ins (batches.ts). */
   constructor(backend: Backend, private recording: () => boolean) {
     const { device } = backend;
     const make = device.createBuffer.bind(device);
-    const { VERTEX, INDEX, UNIFORM, COPY_DST } = GPUBufferUsage;
-    this.pools = [
-      { use: VERTEX, pool: new Pool(make, 'shapes', SHAPES, VERTEX | COPY_DST) },
-      { use: INDEX, pool: new Pool(make, 'triangles', SHAPES, INDEX | COPY_DST) },
-      { use: UNIFORM, pool: new Pool(make, 'things', NUMBERS, UNIFORM | COPY_DST) },
-    ];
+    this.pool = new Pool(make, 'things', NUMBERS, GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST);
     const { createUniformBuffer } = backend;
     backend.createUniformBuffer = (b) => {
       this.shared = b.groupNode?.shared !== false;
@@ -115,30 +103,31 @@ export class Blocks {
     };
     const bind = device.createBindGroup.bind(device);
     device.createBindGroup = (how) => {
-      for (const e of how.entries as GPUBindGroupEntry[]) {
-        const b = (e.resource as { buffer?: unknown }).buffer;
+      const all = how.entries as GPUBindGroupEntry[];
+      const buffers = all.map((e) => (e.resource as { buffer?: unknown }).buffer);
+      all.forEach((e, i) => {
+        const b = buffers[i];
         if (b instanceof Piece) e.resource = { buffer: b.block.buffer, offset: b.from, size: b.size };
+      });
+      const group = bind(how);
+      if (how.label === `bindGroup_${LISTS}`) {
+        const known = new Map([[backend.get(corners).buffer, 'corners'], [backend.get(places).buffer, 'places']] as const);
+        this.lists.set(group, { layout: how.layout as GPUBindGroupLayout, order: buffers.map((b) => known.get(b)!) });
       }
-      return bind(how);
-    };
-    const record = device.createRenderBundleEncoder.bind(device);
-    device.createRenderBundleEncoder = (how) => {
-      const e = record(how);
-      const real: Encoder = { setVertexBuffer: e.setVertexBuffer.bind(e), setIndexBuffer: e.setIndexBuffer.bind(e) };
-      e.setVertexBuffer = (i: number, b: GPUBuffer | Piece | null | undefined) => setVertices(real, i, b as GPUBuffer);
-      e.setIndexBuffer = (b: GPUBuffer | Piece, format: GPUIndexFormat) => setIndex(real, b, format);
-      return e;
+      return group;
     };
   }
 
+  /** What's known of a bind group, if it's one for the lists. */
+  told = (g: GPUBindGroup) => this.lists.get(g);
+
   /** A piece to use in place of a new buffer, if that's for something that stays as it is. */
   piece({ size, usage }: GPUBufferDescriptor) {
-    if (this.shared || usage & GPUBufferUsage.STORAGE || !this.recording()) return;
-    return this.pools.find(({ use }) => usage & use)?.pool.piece(size);
+    if (!this.shared && usage & GPUBufferUsage.UNIFORM && this.recording()) return this.pool.piece(size);
   }
 
   /** A frame has been handed over. */
   tidy() {
-    for (const { pool } of this.pools) pool.tidy();
+    this.pool.tidy();
   }
 }

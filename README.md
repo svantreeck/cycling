@@ -126,8 +126,10 @@ Main areas of the code:
 ### Adding to the 3D rides
 
 They're drawn with three.js's WebGPU renderer; a browser without WebGPU shows a flat rider instead (`src/has3d.ts`).
-What stands still is recorded once and played back every frame, so it costs next to nothing. A few things follow from
-that:
+What stands still, thousands of things, doesn't go through three.js one by one. All their shapes, and where each stands,
+lie in a few long lists on the graphics card (`heap.ts`), where shaders look them up (`pulled.ts`). three.js is shown one
+of each material, and what it does to draw that is played for all the others (`batches.ts`, `scenery.ts`), so each costs
+next to nothing. A few things follow from that:
 
 - **Import** three.js from `three/webgpu`, and its shader language from `src/ride3d/tsl.ts`.
 - **Something that moves** has to be marked with `moves(...)` (`scenery.ts`), or it stands still.
@@ -146,8 +148,8 @@ that:
 - **Changes to three.js itself** belong in `renderer.ts`, so there's one place to look when it's updated.
 
 `everyRoute.test.ts` builds and draws every route on a pretend graphics card, and fails if a shader can't be written,
-something recorded moves after all, or anything stands on a road. `written(...)` gives a test the shaders of a single material. To look around a route
-with `npm run dev` running, open `/route-check.html?route=lake&quality=ultra&d=450`.
+something moves that isn't marked, or anything stands on a road. `written(...)` gives a test the shaders of a single
+material. To look around a route with `npm run dev` running, open `/route-check.html?route=lake&quality=ultra&d=450`.
 
 Everyone rides in the world, the Grand Tour (`src/game/world/`): four routes joined up with junctions, and a fifth land
 that's only there, Jadewater Gardens (`src/ride3d/jade/`). The four are still routes of their own (`src/game/routes.ts`):

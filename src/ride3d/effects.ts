@@ -55,7 +55,7 @@ export function lively<M extends THREE.Material>(mat: M) {
   return mat;
 }
 
-/** Mark a material as one for what lies on the land and lets it show through here and there, such as snow on a road. It's recorded too (scenery.ts), but drawn once the land is. */
+/** Mark a material as one for what lies on the land and lets it show through here and there, such as snow on a road. It's still scenery like any other (scenery.ts), but drawn once the land is. */
 export function lies<M extends THREE.Material>(mat: M) {
   mat.userData.lies = true;
   return mat;

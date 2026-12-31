@@ -5,7 +5,9 @@
  * same order.
  */
 
-import { Piece, setIndex, setVertices, type Blocks } from './blocks';
+import { play, type Runs, type Tape } from './batches';
+import { Piece, type Blocks } from './blocks';
+import type { Card, Heap } from './heap';
 
 /** what three.js asks of a picture while it draws it */
 const enum Call {
@@ -15,7 +17,7 @@ const enum Call {
   Index,
   Draw,
   DrawIndexed,
-  Bundles,
+  Still,
   Viewport,
   Scissor,
   Stencil,
@@ -26,7 +28,7 @@ const enum Call {
  * One picture, as the calls that draw it, kept until it's done: up to then what it's drawn with may still change, and
  * others may be drawn that show in it, and all of that has to come first.
  */
-class Picture {
+export class Picture {
   private into!: GPURenderPassDescriptor;
   /** the calls, and what they're made with. Used again for picture after picture, so there's nothing to clear away */
   private calls: Call[] = [];
@@ -76,9 +78,12 @@ class Picture {
     this.four(count, times, first, base);
     this.numbers[this.n++] = from;
   }
-  executeBundles(all: GPURenderBundle[]) {
-    this.calls[this.c++] = Call.Bundles;
-    this.things[this.t++] = all;
+  /** The still scenery that's in it: see `play`. */
+  still(runs: Runs, tapes: readonly (Tape | undefined)[], heap: Heap) {
+    this.calls[this.c++] = Call.Still;
+    this.things[this.t++] = runs;
+    this.things[this.t++] = tapes;
+    this.things[this.t++] = heap;
   }
   setViewport(x: number, y: number, w: number, h: number, near: number, far: number) {
     this.calls[this.c++] = Call.Viewport;
@@ -121,10 +126,10 @@ class Picture {
           on.setBindGroup(n[i++], things[t++] as GPUBindGroup);
           break;
         case Call.Vertices:
-          setVertices(on, n[i++], things[t++] as GPUBuffer | Piece);
+          on.setVertexBuffer(n[i++], things[t++] as GPUBuffer);
           break;
         case Call.Index:
-          setIndex(on, things[t++] as GPUBuffer | Piece, things[t++] as GPUIndexFormat);
+          on.setIndexBuffer(things[t++] as GPUBuffer, things[t++] as GPUIndexFormat);
           break;
         case Call.Draw:
           on.draw(n[i], n[i + 1], n[i + 2], n[i + 3]);
@@ -134,8 +139,8 @@ class Picture {
           on.drawIndexed(n[i], n[i + 1], n[i + 2], n[i + 3], n[i + 4]);
           i += 5;
           break;
-        case Call.Bundles:
-          on.executeBundles(things[t++] as GPURenderBundle[]);
+        case Call.Still:
+          play(on, things[t++] as Runs, things[t++] as Tape[], things[t++] as Heap);
           break;
         case Call.Viewport:
           on.setViewport(n[i], n[i + 1], n[i + 2], n[i + 3], n[i + 4], n[i + 5]);
@@ -176,6 +181,7 @@ export class Handover {
   private open = false;
   private commands?: GPUCommandEncoder;
   private spare: Picture[] = [];
+  private device: GPUDevice;
   private real: { encoder: GPUDevice['createCommandEncoder']; buffer: GPUDevice['createBuffer']; submit: GPUQueue['submit']; write: GPUQueue['writeBuffer'] };
 
   /**
@@ -196,6 +202,7 @@ export class Handover {
   /** `blocks`: big buffers for what stays as it is, instead of one for each thing */
   constructor(backend: Backend, private blocks?: Blocks) {
     const { device } = backend;
+    this.device = device;
     const { queue } = device;
     const { beginRender } = backend;
     const real = (this.real = { encoder: device.createCommandEncoder.bind(device), buffer: device.createBuffer.bind(device), submit: queue.submit.bind(queue), write: queue.writeBuffer.bind(queue) });
@@ -248,6 +255,12 @@ export class Handover {
     this.open = false;
     this.fresh.clear();
     this.blocks?.tidy();
+  }
+
+  /** For what's put where nothing that waits to be drawn looks (heap.ts): that needn't wait for its turn. */
+  get card(): Card {
+    const { write, buffer: createBuffer } = this.real;
+    return { device: { createBuffer, createBindGroup: (how) => this.device.createBindGroup(how) }, write: (to, at, data, from, size) => write(to, at, data as Uint8Array<ArrayBuffer>, from, size) };
   }
 
   private add(p: Picture) {

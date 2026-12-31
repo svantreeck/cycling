@@ -11,20 +11,20 @@ export type Val = any;
 
 export const {
   abs, acos, array, asin, attribute, Break, bool, cameraPosition, ceil, cameraProjectionMatrix, cameraViewMatrix, cameraWorldMatrix, clamp, cos, cross, degrees, dFdx, dFdy, diffuseColor, Discard, distance, dot, exp, float, floor, Fn, fog, fract, frontFacing, getViewPosition,
-  fwidth, If, int, inverseSqrt, ivec2, length, log2, Loop, mat3, materialReference, max, min, mix, mod, normalize, normalViewGeometry, normalWorld, outputStruct, perspectiveDepthToViewZ, positionGeometry, positionLocal, positionView, positionWorld, pow, property, reflect,
-  referenceAttribute, renderGroup, screenCoordinate, screenSize, screenUV, select, sign, sin, smoothstep, sRGBTransferEOTF, sRGBTransferOETF, sqrt, step, texture, texture3D, textureSize, uniform, uniformArray, uv, varying, varyingProperty, vec2, vec3, vec4,
+  fwidth, If, instanceIndex, int, inverseSqrt, ivec2, length, log2, Loop, mat3, mat4, materialReference, max, min, mix, mod, modelNormalMatrix, normalize, normalViewGeometry, normalWorld, outputStruct, perspectiveDepthToViewZ, positionGeometry, positionLocal, positionView, positionWorld, pow, property, reflect,
+  referenceAttribute, renderGroup, screenCoordinate, screenSize, screenUV, select, shadowPositionWorld, sharedUniformGroup, sign, sin, smoothstep, sRGBTransferEOTF, sRGBTransferOETF, sqrt, step, storage, texture, texture3D, textureSize, uint, uintBitsToFloat, uniform, uniformArray, unpackSnorm4x8, unpackUnorm4x8, uv, varying, varyingProperty, vec2, vec3, vec4, vertexIndex,
 } = TSL as unknown as Record<string, Val>;
 
 // three.js's sprites look these up by number, which fastArrays.ts takes away
-const { modelWorldMatrix } = TSL as unknown as Record<string, Val>;
+export const { modelWorldMatrix } = TSL as unknown as Record<string, Val>;
 for (const i of [0, 1]) modelWorldMatrix[i] = modelWorldMatrix.element(i);
 
 /** the highlights in the light that leaves something, as three.js calls them in its lights */
 export const totalSpecular: Val = TSL.property('vec3', 'totalSpecular');
 
 /**
- * A number (or a few) that changes while riding, and is the same for everything in a picture. three.js looks at those once,
- * where it would go through every single thing for others, which recorded scenery (scenery.ts) doesn't put up with.
+ * A number (or a few) that changes while riding, and is the same for everything in a picture. Those are looked at once for
+ * each picture. Any others are taken not to change in what keeps still (scenery.ts).
  */
 export const shared = (value: unknown, type?: string): Val => uniform(value, type).setGroup(renderGroup);
 

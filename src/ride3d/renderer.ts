@@ -4,18 +4,18 @@
  * something, which everyRoute.test.ts would tell.
  */
 import * as THREE from 'three/webgpu';
+import { Tape, type Batch, type Still } from './batches';
 import { Blocks, type Backend as BlocksBackend } from './blocks';
-import { Handover, type Backend } from './handover';
+import { Handover, type Backend, type Picture } from './handover';
 import { KINDS } from './shaders';
 
-/** Make one that draws materials with our changes (shaders.ts), and recorded scenery (scenery.ts) well. `start` it before use. */
+/** Make one that draws materials with our changes (shaders.ts). `start` it before use. */
 export function makeRenderer(how: ConstructorParameters<typeof THREE.WebGPURenderer>[0]) {
   const renderer = new THREE.WebGPURenderer(how);
   const { library } = renderer as unknown as { library: { materialNodes: Map<string, unknown> } };
   for (const [type, kind] of Object.entries(KINDS)) library.materialNodes.set(type, kind);
   // or it would go over to WebGL 2 where there's no WebGPU, which can't do most of this
   (renderer as unknown as Inside)._getFallback = null;
-  playBundles(renderer);
   dropSamples(renderer);
   return renderer;
 }
@@ -48,7 +48,7 @@ export class Later {
   private making = 0;
   private done = false;
   private at = 0;
-  /** the recorded scenery with something left out */
+  /** what's been recorded of the scenery while it wasn't ready, so it's left out */
   private lacking = new Set<Recorded>();
 
   /** `renderer` has been started. */
@@ -101,11 +101,13 @@ export async function start(renderer: THREE.WebGPURenderer, shared?: GPUDevice) 
   sendTogether(renderer);
 }
 
-/** Have whole frames handed over at once, and what's recorded lie together on the graphics card. */
+/** Have whole frames handed over at once, and the still scenery drawn our way. */
 export function gather(renderer: THREE.WebGPURenderer) {
   const inside = renderer as unknown as Inside;
   const { backend } = inside;
-  return new Handover(backend, new Blocks(backend, () => inside._currentRenderBundle !== null));
+  const blocks = new Blocks(backend, () => inside._currentRenderBundle !== null);
+  playBatches(renderer, blocks.told);
+  return new Handover(backend, blocks);
 }
 
 /**
@@ -147,21 +149,37 @@ function sendTogether(renderer: THREE.WebGPURenderer) {
 }
 
 interface Pass {
-  renderBundles: GPURenderBundle[];
-  currentPass: GPURenderPassEncoder;
+  currentPass: Picture;
   currentSets: object;
 }
+/** something in a shader that's to be worked out again now and then */
+interface Changing {
+  getUpdateType(): string;
+}
+/** numbers that go to the graphics card together */
+interface Numbers extends Uniforms {
+  isNodeUniformsGroup?: boolean;
+  isNodeUniformBuffer?: boolean;
+  groupNode: { shared: boolean };
+  /** take over what has changed: has anything? */
+  update(): boolean;
+  clearUpdateRanges(): void;
+}
+/** what three.js keeps for a thing in a kind of picture */
 interface Drawn {
-  camera: THREE.Camera;
-  getNodeBuilderState(): object;
+  object: THREE.Mesh;
+  /** what's the same for all that share its shader */
+  getNodeBuilderState(): { updateNodes: Changing[]; updateBeforeNodes: Changing[]; updateAfterNodes: Changing[] };
+  getBindings(): { bindings: Numbers[] }[];
+}
+/** three.js has its nodes find out here who they're worked out for */
+interface Frame {
+  updateNode(n: Changing): void;
+  updateBeforeNode(n: Changing): void;
+  updateAfterNode(n: Changing): void;
 }
 interface Recorded {
   version: number;
-  renderObjects: Drawn[];
-}
-interface Bundle {
-  bundleGroup: THREE.BundleGroup;
-  camera: THREE.Camera;
 }
 /** the parts of three.js's renderer that it keeps to itself */
 interface Inside {
@@ -169,63 +187,126 @@ interface Inside {
   _getFallback: (() => object) | null;
   /** what the scene is drawn into on its way to the page, if it has to be */
   _getFrameBufferTarget(): THREE.RenderTarget | null;
-  _renderBundles(...a: unknown[]): void;
-  _renderBundle(b: Bundle, ...a: unknown[]): void;
-  /** ours: some scenery was just recorded, at this version of it */
+  _renderBundles(bundles: { bundleGroup: THREE.BundleGroup; camera: THREE.Camera }[], scene: THREE.Scene, lights: object): void;
+  _renderObjects(all: object[], camera: THREE.Camera, scene: THREE.Scene, lights: object): void;
+  /** ours: something of the scenery was just recorded, at this version of it */
   recorded?(data: Recorded, version: number): void;
-  _bundleNeedsUpdate(g: THREE.BundleGroup, data: object): boolean;
-  _bundles: { get(g: THREE.BundleGroup, camera: THREE.Camera, context: object): object };
-  _currentRenderContext: object;
+  _currentRenderContext: { clippingContext: object };
   /** what's being recorded, if anything is */
   _currentRenderBundle: object | null;
   _pipelines: { updateForRender(o: { object: THREE.Object3D }): void; getForRender(o: { object: THREE.Object3D }, making?: Promise<void>[]): void };
-  backend: Backend & BlocksBackend & { get(o: object): object; addBundle(context: object, bundle: object): void };
+  _nodes: {
+    needsRefresh(o: Drawn): number;
+    getNodeFrame(renderer: object, scene: THREE.Scene, object: THREE.Object3D, camera: THREE.Camera, material: THREE.Material): Frame;
+    /** is it to be looked at whether they've changed? */
+    updateGroup(n: Numbers): boolean;
+  };
+  backend: Backend & BlocksBackend & { get(o: object): object; beginBundle(context: object): void; finishBundle(context: object, bundle: object): void; updateBinding(n: Uniforms): void };
 }
 
-/** Three things about how three.js plays back recorded scenery (scenery.ts), as of 0.188. */
-function playBundles(renderer: THREE.WebGPURenderer) {
+/**
+ * What the shaders of all batches need to know of a picture, such as where the camera is, or how thick the haze. three.js
+ * goes through it for every single thing, but it's the same few numbers for all of them: here each is only looked at once.
+ */
+class Common {
+  private shaders = new Set<object>();
+  private known = new Set<object>();
+  /** by the first thing that wanted them */
+  private wanted: { by: Drawn; before: Changing[]; each: Changing[]; after: Changing[] }[] = [];
+  private numbers = new Set<Numbers>();
+
+  /** Another shader is used from now on: that of `by`. */
+  add(by: Drawn) {
+    const shader = by.getNodeBuilderState();
+    if (this.shaders.has(shader)) return;
+    this.shaders.add(shader);
+    const more = (all: Changing[]) => all.filter((n) => !this.known.has(n) && this.known.add(n));
+    // what's different for each thing never changes in what keeps still
+    const each = more(shader.updateNodes.filter((n) => n.getUpdateType() !== 'object'));
+    const [before, after] = [more(shader.updateBeforeNodes), more(shader.updateAfterNodes)];
+    if (before.length + each.length + after.length) this.wanted.push({ by, before, each, after });
+    for (const { bindings } of by.getBindings()) for (const b of bindings) if ((b.isNodeUniformsGroup || b.isNodeUniformBuffer) && b.groupNode.shared) this.numbers.add(b);
+  }
+
+  /** Before a picture is drawn from `camera`. */
+  update({ _nodes: nodes, backend }: Inside, renderer: object, scene: THREE.Scene, camera: THREE.Camera) {
+    const about = ({ object }: Drawn) => nodes.getNodeFrame(renderer, scene, object, camera, object.material as THREE.Material);
+    // these may draw pictures of their own, such as the sun's shadows, and then all numbers are about those: so they come first
+    for (const { by, before } of this.wanted) for (const n of before) about(by).updateBeforeNode(n);
+    for (const { by, each } of this.wanted) {
+      if (!each.length) continue;
+      const frame = about(by);
+      for (const n of each) frame.updateNode(n);
+    }
+    for (const b of this.numbers) {
+      if (!nodes.updateGroup(b)) continue;
+      if (b.update()) backend.updateBinding(b);
+      if (b.updateRanges.length) b.clearUpdateRanges();
+    }
+    for (const { by, after } of this.wanted) for (const n of after) about(by).updateAfterNode(n);
+  }
+}
+
+/**
+ * Draw the still scenery (scenery.ts) our way. three.js is only shown a stand-in for each batch of it, once for each kind of
+ * picture: what it does to draw that is kept, and played for all that's in the batch (batches.ts).
+ */
+function playBatches(renderer: THREE.WebGPURenderer, told: Blocks['told']) {
   const inside = renderer as unknown as Inside;
-  const { _renderBundle: play, _renderBundles: playAll } = inside;
-  /** the shaders asked about so far for this picture */
-  let asked = new Set<object>();
-  inside._renderBundle = function (bundle, ...a) {
-    const { bundleGroup, camera } = bundle;
-    const recording = this._bundles.get(bundleGroup, camera, this._currentRenderContext);
-    const data = this.backend.get(recording) as Recorded;
-    if (this._bundleNeedsUpdate(bundleGroup, data)) {
-      play.call(this, bundle, ...a);
-      const seen = new Set<object>();
-      data.renderObjects = data.renderObjects.filter((o) => !seen.has(o.getNodeBuilderState()) && seen.add(o.getNodeBuilderState()));
-      return this.recorded?.(data, bundleGroup.version);
+  const { backend, _nodes: nodes } = inside;
+  const { device } = backend;
+  const { createRenderBundleEncoder: encoder } = device;
+
+  /** Have three.js draw a batch's stand-in on a tape. */
+  const record = (tape: Tape, { mesh }: Batch, still: Still, camera: THREE.Camera, scene: THREE.Scene, lights: object, common: Common) => {
+    const context = inside._currentRenderContext;
+    const holder = { bundleGroup: still };
+    const data = Object.assign(backend.get(holder), { renderObjects: [] as Drawn[], version: 0 });
+    tape.clear();
+    device.createRenderBundleEncoder = () => {
+      device.createRenderBundleEncoder = encoder;
+      return tape as unknown as GPURenderBundleEncoder;
+    };
+    backend.beginBundle(context);
+    const others = inside._currentRenderBundle;
+    inside._currentRenderBundle = holder;
+    // whatever has changed about it since it was last shown, such as a picture in it that has another size now
+    const { needsRefresh } = nodes;
+    nodes.needsRefresh = (o) => (o.object === mesh ? THREE.RenderObjectRefreshType.FULL : needsRefresh.call(nodes, o));
+    inside._renderObjects([{ object: mesh, geometry: mesh.geometry, material: mesh.material, group: null, clippingContext: context.clippingContext }], camera, scene, lights);
+    nodes.needsRefresh = needsRefresh;
+    inside._currentRenderBundle = others;
+    backend.finishBundle(context, holder);
+    tape.version = data.version;
+    data.renderObjects.forEach((o) => common.add(o));
+    // the graphics card is still working on how to draw it
+    if (data.version < 0) {
+      tape.settings.length = 0;
+      inside.recorded?.(tape, 0);
     }
-    // it asks everything in there whether it has changed. Nothing has, but for what's the same for all that share a
-    // shader (see `shared` in tsl.ts), so one of each will do, for all the scenery in the picture
-    const all = data.renderObjects;
-    let some: Drawn[] | undefined;
-    for (const o of all) {
-      const shader = o.getNodeBuilderState();
-      if (asked.has(shader)) continue;
-      asked.add(shader);
-      // the pictures of the sun's shadows share what it keeps about each thing, which says it was last drawn from the other's camera
-      o.camera = camera;
-      (some ??= []).push(o);
-    }
-    if (!some) return this.backend.addBundle(this._currentRenderContext, recording);
-    data.renderObjects = some;
-    play.call(this, bundle, ...a);
-    data.renderObjects = all;
   };
-  // It puts them at the end of a picture, so what's see-through would be painted over: play them straight away
-  inside._renderBundles = function (...a) {
-    // drawing one picture may take another, such as of the shadows
-    const others = asked;
-    asked = new Set();
-    playAll.apply(this, a);
-    asked = others;
-    const pass = this.backend.get(this._currentRenderContext) as Pass;
-    pass.currentPass.executeBundles(pass.renderBundles);
-    pass.renderBundles = [];
-    // that leaves nothing set
-    pass.currentSets = { attributes: {}, bindingGroups: [], pipeline: null, index: null };
+
+  inside._renderBundles = function (bundles, scene, lights) {
+    const context = this._currentRenderContext;
+    for (const { bundleGroup, camera } of bundles) {
+      const still = bundleGroup as Still;
+      const runs = still.runs.get(camera);
+      const heap = still.heap();
+      if (!runs || !heap) continue;
+      const kind = still.kindOf<Common>(context);
+      const { tapes } = kind;
+      const common = (kind.common ??= new Common());
+      const look = (b: Batch) => {
+        const tape = (tapes[b.id] ??= new Tape(told));
+        if (tape.version < 0) record(tape, b, still, camera, scene, lights, common);
+      };
+      runs.batches.forEach(look);
+      runs.coming.splice(0).forEach(look);
+      common.update(inside, renderer, scene, camera);
+      const pass = backend.get(context) as Pass;
+      pass.currentPass.still(runs, tapes, heap);
+      // that leaves other things set
+      pass.currentSets = { attributes: {}, bindingGroups: [], pipeline: null, index: null };
+    }
   };
 }

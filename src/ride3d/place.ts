@@ -37,6 +37,7 @@ import { FIND_R, planByPaths, planRoadside, RUN_L, type RoadsidePlan, type Zone 
 import { asphalt, wornPaint } from './asphalt';
 import { lushAt, type Cover, type LandPieces } from './ground';
 import { Meadow } from './meadow';
+import { moves } from './scenery';
 import { Near } from './near';
 import { inStation, RAIL_OFF_M } from './rail';
 import { Railway } from './railway';
@@ -285,10 +286,6 @@ export class Place {
     }
   }
 
-  /** what moves by itself, too often to be recorded with the rest */
-  get living(): (THREE.Object3D | undefined)[] {
-    return [this.meadow?.group];
-  }
   /** too small to matter in the water's reflection */
   get tiny(): (THREE.Object3D | undefined)[] {
     return [this.meadow?.group, ...this.lotScenes.flatMap((s) => s.tiny ?? [])];
@@ -790,7 +787,7 @@ export class Place {
       return p;
     };
     this.meadow = new Meadow({ id: this.o.route.land, lengthM: this.o.route.lengthM, at: (d) => routeAt(this.o.route, d), ground, climbed: this.alpine ? (y) => this.climbed(y) : undefined, wind: this.o.wind });
-    this.o.show(this.meadow.group);
+    this.o.show(moves(this.meadow.group));
   }
 
   /** Fallen leaves along both edges of the road, as far up as the autumn trees go. */

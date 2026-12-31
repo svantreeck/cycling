@@ -1,8 +1,10 @@
 import * as THREE from 'three/webgpu';
 import { FAR_M, farMesh, mergeable, NEAR_AGAIN_M, piecesOf } from './far';
+import { Heap } from './heap';
 import { Kit } from './kit';
 import { moves, Scenery } from './scenery';
 import { slim } from './slim';
+import { listCard } from './written';
 
 const middle = new THREE.Vector3(100, 0, 50);
 const flat = (more: THREE.MeshLambertMaterialParameters = {}) => new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, ...more });
@@ -94,7 +96,8 @@ describe('scenery with far-off squares', () => {
   function riding(...things: THREE.Object3D[]) {
     const scene = new THREE.Scene().add(...things);
     const scenery = new Scenery();
-    scenery.take(scene, [], [], { first: false, mirrored: false });
+    scenery.heap = new Heap(listCard().card);
+    scenery.take(scene, [], { first: false, mirrored: false });
     /** what's drawn after that many frames there, looking along x */
     const drawn = (x: number, frames = 1) => {
       camera.position.set(x, 0, 50);
@@ -104,7 +107,7 @@ describe('scenery with far-off squares', () => {
         scenery.update(camera.position, { view: { least: 0.001, lit: 0.001 } });
         scenery.seenBy(camera, 'view');
       }
-      return scenery.group.children.flatMap((g) => g.children as THREE.Mesh[]).filter((m) => m.visible);
+      return scenery.group.for(camera).parts[1];
     };
     return { scenery, drawn };
   }
@@ -133,17 +136,15 @@ describe('scenery with far-off squares', () => {
 
   it('leave out what moves', () => {
     const { drawn } = riding(house(0, [6]), house(30, [6]), moves(house(60, [6])));
-    expect(drawn(-FAR_M - 200)[0].geometry.index!.count).toBe(72);
+    expect(drawn(-FAR_M - 200)[0].count).toBe(72);
   });
 
   it('has roads of one material joined, whole, each where it was', () => {
     const mat = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide });
     const road = (x: number, own = mat) => new THREE.Mesh(new THREE.PlaneGeometry(40, 8).rotateX(-Math.PI / 2).translate(x, 0, 50), own);
-    const { drawn } = riding(road(100), road(140), road(180), road(220, new THREE.MeshLambertMaterial()));
-    const all = drawn(0);
-    expect(all.map((m) => m.geometry.index!.count / 6).sort()).toEqual([1, 3]);
-    const joined = all.find((m) => m.geometry.index!.count > 6)!;
-    joined.geometry.computeBoundingBox();
+    const { drawn, scenery } = riding(road(100), road(140), road(180), road(220, new THREE.MeshLambertMaterial()));
+    expect(drawn(0).map((d) => d.count / 6).sort()).toEqual([1, 3]);
+    const joined = (scenery.kept.children as THREE.Mesh[]).find((m) => m.geometry.index!.count > 6)!;
     expect([joined.geometry.boundingBox!.min.x, joined.geometry.boundingBox!.max.x]).toEqual([80, 200]);
   });
 });

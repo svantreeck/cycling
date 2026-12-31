@@ -192,7 +192,8 @@ function alike(a: Uint16Array, b: Uint16Array) {
 
 export class Hidden {
   private scene = new THREE.Scene();
-  private camera = new THREE.PerspectiveCamera();
+  /** what the picture is drawn from */
+  readonly camera = new THREE.PerspectiveCamera();
   private picture = new THREE.RenderTarget(1, 1, { format: THREE.RedFormat, samples: 0 });
   private small = new THREE.RenderTarget(1, 1, { depthBuffer: false });
   private mat = passMaterial();

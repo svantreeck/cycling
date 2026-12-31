@@ -1,5 +1,8 @@
+import * as THREE from 'three/webgpu';
+import { Runs, Slots, Tape } from './batches';
 import { Blocks, type Backend as BlocksBackend } from './blocks';
 import { Handover, type Backend } from './handover';
+import type { Heap, Shape } from './heap';
 
 interface Fake {
   size: number;
@@ -23,14 +26,12 @@ function card() {
     if (b.gone) throw new Error('it was gone');
     return b.bytes.subarray(from, from + size).join();
   };
-  /** what makes the calls of a picture, or of something recorded. Whatever is called on it is noted, and what's drawn with too */
+  /** what makes the calls of a picture. Whatever is called on it is noted, and what's drawn with too */
   const calls = (label: string, ops: Op[]) => {
     const set: Record<string, Part[]> = {};
     const part = (b: Fake, from = 0, size = b.size - from): Part => ({ b, from, size });
     return new Proxy({}, {
       get: (_, call: string) => (...a: any[]) => {
-        if (call === 'finish') return ops;
-        if (call === 'executeBundles') return void ops.push(() => a[0].forEach((b: string | Op[]) => (typeof b === 'string' ? seen.push(`${label} ${b}`) : b.forEach((op) => op()))));
         ops.push(() => {
           // where a piece lies in a big buffer makes no difference
           let said = a;
@@ -54,10 +55,6 @@ function card() {
     createBuffer: ({ size }: { size: number; usage?: number }): Fake => { count.made++; const b: Fake & { destroy(): void } = { size, bytes: new Uint8Array(size), destroy: () => (b.gone = true) }; return b; },
     createCommandEncoder: encoder,
     createBindGroup: (how: { entries: object[] }) => how,
-    createRenderBundleEncoder: ({ label }: { label: string }): any => {
-      const all: any = calls(label, []);
-      return Object.fromEntries(['setVertexBuffer', 'setIndexBuffer', 'setBindGroup', 'draw', 'finish'].map((call) => [call, all[call]]));
-    },
     queue: {
       submit: (all: Op[][]) => { count.handed++; for (const ops of all) for (const op of ops) op(); },
       writeBuffer: (...a: Parameters<typeof put>) => { count.sent++; put(...a); },
@@ -66,7 +63,7 @@ function card() {
   return { device, seen, count };
 }
 
-/** how a frame is handed over: every picture by itself, all in one, or that and what's recorded in big buffers */
+/** how a frame is handed over: every picture by itself, all in one, or that and what stays as it is in big buffers */
 type Way = 'singly' | 'gathered' | 'in blocks';
 
 /** three.js, as far as it's of interest here */
@@ -97,12 +94,12 @@ function three(way: Way) {
   const buffer = (size: number, usage = VERTEX) => device.createBuffer({ size, usage });
   const write = (b: Fake, at: number, data: ArrayBufferView | ArrayBuffer, from?: number, size?: number) => device.queue.writeBuffer(b as never, at, data, from, size);
   const numbers = (size: number, shared: boolean) => { const b = { size, groupNode: { shared } } as { size: number; made?: Fake }; backend.createUniformBuffer(b); return b.made!; };
-  const record = (name: string, draw: (on: any) => void) => {
+  /** have something be one of the still scenery's stand-ins */
+  const record = <T>(make: () => T) => {
     recording = true;
-    const on = device.createRenderBundleEncoder({ label: name });
-    draw(on);
+    const made = make();
     recording = false;
-    return on.finish();
+    return made;
   };
   return { handover, blocks, picture, record, buffer, numbers, write, seen, count, device };
 }
@@ -133,6 +130,14 @@ function both(frames: (t: ReturnType<typeof three>) => (() => void)[]) {
 const show = (b: Fake) => (pass: any) => {
   pass.setVertexBuffer(0, b);
   pass.draw(3, 1, 0, 0);
+};
+/** the same for numbers */
+const showNumbers = ({ device }: ReturnType<typeof three>, ...all: Fake[]) => {
+  const group = device.createBindGroup({ entries: all.map((b) => ({ resource: { buffer: b } })) });
+  return (pass: any) => {
+    pass.setBindGroup(0, group);
+    pass.draw(3, 1, 0, 0);
+  };
 };
 
 it('hands over a frame once, with every picture drawn with what it would be by itself', () => {
@@ -223,7 +228,6 @@ it('makes every call three.js makes', () => {
       pass.setStencilReference(3);
       pass.setBlendConstant({ r: 1, g: 2, b: 3, a: 4 });
       pass.drawIndexed(6, 2, 3, 0, 1);
-      pass.executeBundles(['trees', 'town']);
       pass.setPipeline('two');
       pass.draw(3, 1, 0, 0);
     });
@@ -248,71 +252,77 @@ it('hands over what there was of a frame that broke off, and pictures drawn outs
   expect(count.handed).toBe(2);
 });
 
-/** something recorded: a shape of so many bytes with its triangles, and where it stands */
-const thing = ({ record, buffer, write, numbers, device }: ReturnType<typeof three>, n: number, size = 12) =>
-  record(`thing ${n}`, (on) => {
-    const [corners, triangles, place, camera] = [buffer(size), buffer(8, INDEX), numbers(16, false), numbers(16, true)];
-    write(corners, 0, new Uint8Array(size).fill(n));
-    // three.js sends what's over by itself
-    write(triangles, 0, new Uint8Array([1, 2, 3, n]));
-    write(triangles, 4, new Uint8Array([n, 0, 0, 0]));
-    write(place, 0, new Float32Array([n, n, n, 1]));
-    write(camera, 0, new Float32Array([5, 6, 7, 8]));
-    on.setBindGroup(0, device.createBindGroup({ entries: [camera, place].map((b) => ({ resource: { buffer: b } })) }));
-    on.setVertexBuffer(0, corners);
-    on.setIndexBuffer(triangles, 'uint16');
-    on.draw(3, 1, 0, 0);
+it('draws the still scenery in its place among all else, and nothing of it that was there before', () => {
+  const { handover, picture, buffer, seen } = three('gathered');
+  const tape = new Tape((g) => ((g as unknown) === 'lists' ? {} : undefined) as never);
+  tape.setPipeline('lit' as never);
+  tape.setBindGroup(0, 'lists' as never);
+  tape.drawIndexed();
+  const shape = { corners: { n: 0 }, triangles: { n: 0, buffer: buffer(4, INDEX) }, wide: false } as unknown as Shape;
+  const slot = new Slots().of({ id: 0, kind: 0, mesh: new THREE.Mesh() }, shape);
+  const runs = new Runs();
+  const heap = { group: () => 'its lists' } as unknown as Heap;
+  const all = [3, 6].map((count) => ({ slot, count, times: 1, first: 0, base: 0, from: 0 }));
+  handover.begin();
+  for (const some of [all, all.slice(1)]) {
+    picture('scene', (pass) => {
+      pass.draw(1, 1, 0, 0);
+      runs.parts[1].splice(0, Infinity, ...some);
+      runs.lay();
+      pass.still(runs, [tape], heap);
+      pass.draw(2, 1, 0, 0);
+    });
+  }
+  handover.end();
+  const drawn = seen.filter((s) => s.includes('draw')).map((s) => s.split(' ').slice(1, 3).join(' '));
+  expect(drawn).toEqual(['draw 1', 'drawIndexed 3', 'drawIndexed 6', 'draw 2', 'draw 1', 'drawIndexed 6', 'draw 2']);
+});
+
+/** a stand-in's numbers: those all things share, and its own */
+const standIn = (t: ReturnType<typeof three>, n: number, size = 16) =>
+  t.record(() => {
+    const [camera, own] = [t.numbers(16, true), t.numbers(size, false)];
+    t.write(own, 0, new Float32Array(size / 4).fill(n));
+    t.write(camera, 0, new Float32Array([5, 6, 7, 8]));
+    return { camera, own, show: showNumbers(t, camera, own) };
   });
 
-it('draws what lies in the big buffers just the same', () => {
+it('draws with numbers in the big buffer just the same', () => {
   both((t) => {
-    const things: unknown[] = [];
+    const all: ReturnType<typeof standIn>[] = [];
     return [1, 2, 3].map((n) => () => {
-      // two more are recorded in the middle of a picture
+      // two more come in the middle of a picture, and another changes
       t.picture('scene', (pass) => {
-        things.push(thing(t, 2 * n), thing(t, 2 * n + 1, 3000));
-        pass.executeBundles([...things]);
+        all.push(standIn(t, 2 * n), standIn(t, 2 * n + 1, 3008));
+        t.write(all[0].own, 4, new Float32Array([n, n]));
+        for (const x of all) x.show(pass);
       });
-      t.picture('mirror', (pass) => pass.executeBundles(things.slice(1)));
+      t.picture('mirror', (pass) => all.slice(1).forEach((x) => x.show(pass)));
     });
   });
 });
 
-it('makes a few big buffers of many small ones, but for what all things share', () => {
+it('makes a big buffer of many small ones, but for what all things share', () => {
   const [apart, together] = (['gathered', 'in blocks'] as const).map((way) => {
     const t = three(way);
     t.handover.begin();
-    for (let n = 0; n < 50; n++) thing(t, n);
+    for (let n = 0; n < 50; n++) standIn(t, n);
     t.handover.end();
     return t.count.made;
   });
-  // … and one for what changes
-  expect([apart, together]).toEqual([50 * 4 + 1, 50 + 3 + 1]);
-});
-
-it('draws a picture of its own with a piece, as when a shape is recorded here and drawn by itself there', () => {
-  both((t) => {
-    let [corners, triangles] = [] as Fake[];
-    t.record('both', () => { [corners, triangles] = [t.buffer(4), t.buffer(4, INDEX)]; });
-    return [1, 2].map((n) => () => {
-      t.write(corners, 0, new Uint8Array([n, 1, 1, 1]));
-      t.write(triangles, 0, new Uint8Array([2, n, 2, 2]));
-      t.picture('scene', (pass) => { pass.setIndexBuffer(triangles, 'uint16'); show(corners)(pass); });
-    });
-  });
+  expect([apart, together]).toEqual([50 * 2, 50 + 1]);
 });
 
 it('uses a piece again that nobody needs any more, but only once the frame is handed over', () => {
   const t = three('in blocks');
   const piece = (n: number) => {
-    let b!: Fake;
-    t.record('it', () => { b = t.buffer(4); });
+    const b = t.record(() => t.numbers(4, false)) as Fake & { destroy(): void; from: number };
     t.write(b, 0, new Uint8Array([n, 0, 0, 0]));
-    return b as Fake & { destroy(): void; from: number };
+    return b;
   };
   t.handover.begin();
   const a = piece(1);
-  t.picture('one', show(a));
+  t.picture('one', showNumbers(t, a));
   a.destroy();
   // written right away, while the picture is still to be drawn
   const b = piece(2);

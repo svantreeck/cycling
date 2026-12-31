@@ -1,9 +1,83 @@
-import type * as THREE from 'three/webgpu';
-import { makeRenderer } from './renderer';
+import * as THREE from 'three/webgpu';
+import { Heap } from './heap';
+import { gather, makeRenderer, start } from './renderer';
+import { Scenery } from './scenery';
+import { Sun, SunShadow } from './sunShadow';
 import { pretend } from './written';
 
 it('has the graphics card let go of the samples of each pixel once they are mixed', () =>
   pretend(async (canvas) => {
     const renderer = makeRenderer({ canvas, antialias: true }) as unknown as { _getFrameBufferTarget(): THREE.RenderTarget };
     expect(renderer._getFrameBufferTarget()).toMatchObject({ samples: 4, storeMultisampledColorBuffer: false, storeMultisampledDepthBuffer: false });
+  }));
+
+/** what's kept for each kind of picture the still scenery is in: see `Common` */
+interface Kept {
+  common?: { numbers: Set<{ buffer: Float32Array; uniforms: { nodeUniform: { name: string }; offset: number }[] }> };
+  tapes: ({ version: number; settings: object[] } | undefined)[];
+}
+
+/** a few things that keep still, in the sun, and what draws them */
+async function sunny(canvas: HTMLCanvasElement) {
+  const renderer = makeRenderer({ canvas });
+  renderer.shadowMap.enabled = true;
+  await start(renderer);
+  const handover = gather(renderer);
+  const sun = new Sun('#fff', 2);
+  sun.position.set(3, 5, 2);
+  sun.castShadow = true;
+  sun.shadow = new SunShadow();
+  const things = ['red', 'blue', 'green'].map((color, i) => {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshLambertMaterial({ color, flatShading: i === 1 }));
+    mesh.position.x = i;
+    // the flat one is drawn first, with a shader that knows nothing of shadows
+    return Object.assign(mesh, { castShadow: true, receiveShadow: i !== 1 });
+  });
+  const scene = new THREE.Scene().add(sun, ...things);
+  const scenery = new Scenery();
+  scenery.heap = new Heap(handover.card);
+  scenery.take(scene, [], { first: false, mirrored: false });
+  const camera = new THREE.PerspectiveCamera();
+  scene.onBeforeRender = (_r, _s, c) => scenery.seenBy(c, c === camera ? 'view' : 'mid');
+  const draw = (x: number) => {
+    camera.position.set(x, 0, 9);
+    camera.updateMatrixWorld();
+    scenery.update(camera.position, { view: { least: 0.001, lit: 0.001 }, mid: 0.01, wide: 0.01 });
+    // or it would be the same frame to three.js, whose shadows are only drawn once in each
+    (renderer as unknown as { _nodes: { nodeFrame: THREE.NodeFrame } })._nodes.nodeFrame.update();
+    handover.begin();
+    renderer.render(scene, camera);
+    handover.end();
+  };
+  return { scenery, camera, draw, kinds: () => [...(scenery.group as unknown as { kinds: Map<object, Kept> }).kinds.values()] };
+}
+
+it('tells the still scenery where the camera is, though the shadows are drawn once its picture has begun', () =>
+  pretend(async (canvas) => {
+    const { draw, camera, kinds } = await sunny(canvas);
+    for (const x of [0, 1, 2]) draw(x);
+    // for each kind of picture, all that shaders are told of where it's seen from
+    const views = kinds().map(({ common }) => [...common!.numbers].map(({ buffer, uniforms }) => {
+      const { offset } = uniforms.find((u) => u.nodeUniform.name === 'cameraViewMatrix')!;
+      return [...buffer.subarray(offset, offset + 16)];
+    }));
+    expect(views).toHaveLength(2);
+    const own = [...new Float32Array(camera.matrixWorldInverse.elements)];
+    expect(views.filter((all) => all.length && all.every((v) => v.join() === own.join()))).toHaveLength(1);
+    expect(views.filter((all) => all.some((v) => v.join() === own.join()))).toHaveLength(1);
+  }));
+
+it('is shown one of each kind of thing in the scenery once, and all of them anew when that has changed', () =>
+  pretend(async (canvas) => {
+    const { draw, scenery, kinds } = await sunny(canvas);
+    const taped = () => kinds().flatMap((k) => k.tapes.flatMap((t) => (t ? [t.settings[0]] : [])));
+    draw(0);
+    const was = taped();
+    // three colors as you see them, and what all of them are for the sun
+    expect(was).toHaveLength(4);
+    draw(1);
+    expect(taped().map((x, i) => x === was[i])).toEqual([true, true, true, true]);
+    scenery.again();
+    draw(2);
+    expect(taped().map((x, i) => x === was[i])).toEqual([false, false, false, false]);
   }));

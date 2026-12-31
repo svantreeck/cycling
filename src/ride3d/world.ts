@@ -49,7 +49,8 @@ import { ChangingSky, Sky, skyDir } from './sky';
 import type { Handover } from './handover';
 import { Haze } from './haze';
 import { Hidden } from './hidden';
-import { Scenery } from './scenery';
+import { Heap } from './heap';
+import { moves, Scenery } from './scenery';
 import { standAside } from './shaders';
 import { breathe, inSlices, type Steps } from './steps';
 import { gridHeightAt, LANDS, type Terrain } from './terrain';
@@ -195,7 +196,7 @@ export class World {
   readonly hidden = new Hidden(this.scenery.blocks, (same, movedM) => this.pulse.answered(same, movedM));
   private later?: Later;
   private handover?: Handover;
-  private warmUp = new WarmUp();
+  private warmUp = new WarmUp(this.scenery);
   /** has one of each kind of thing still to come been put up to be drawn ahead of time (scenery.ts)? */
   private paints = 0;
   private rehearsed = false;
@@ -261,8 +262,9 @@ export class World {
     }
     this.later = new Later(renderer);
     this.handover = gather(renderer);
+    this.scenery.heap = new Heap(this.handover.card);
     // If a browser can't do one of the shaders, only what it's on should be missing. three.js leaves that out once it
-    // knows, but by then it's been recorded, and one bad thing in there leaves the whole picture black
+    // knows, but by then it's part of the picture, and one bad thing in there leaves all of it black
     let tries = 20;
     const say = renderer.onError;
     renderer.onError = (e) => {
@@ -329,7 +331,7 @@ export class World {
     }
     this.riderShadow = new RiderShadow(sunDir);
     this.sun.dimmers = [...(this.sky.shadow ? [{ by: this.sky.shadow }] : []), { by: this.riderShadow, aside: true }];
-    this.show(this.sky.mesh);
+    this.show(moves(this.sky.mesh));
     yield;
 
     this.smoke = new Smoke(this.wind.time, sunDir, low);
@@ -365,7 +367,7 @@ export class World {
     // all the woods together: a few kinds of tree, drawn once each however many roads they stand by
     this.wind.live.on = !low;
     this.forest = new Forest(this.places.flatMap(({ place }) => place.trees), low, this.wind, { sun: sunDir, ground: (x, z) => gridHeightAt(grid, x, z) });
-    this.show(this.forest.group);
+    this.show(moves(this.forest.group));
     for (const { place } of this.places) place.trees = [];
     yield;
     yield* this.getReady();
@@ -380,13 +382,13 @@ export class World {
     }
     yield* this.getReady(true);
     this.beacons = new Beacons(this.places.flatMap(({ place }) => place.beacons));
-    this.show(this.beacons.group);
+    this.show(moves(this.beacons.group));
     this.crowd.build(!low);
-    this.show(this.crowd.group);
+    this.show(moves(this.crowd.group));
     this.birds = new Birds(
       along.flatMap((a) => flocksBy({ route: a.route, terrain: a.terrain, plan: [...a.plan, ...along.filter((o) => o !== a).flatMap((o) => o.plan)], ground: (x, z) => gridHeightAt(grid, x, z), low }, a.plan)),
     );
-    this.show(this.birds.group, this.smoke.mesh, this.flames.mesh);
+    this.show(...[this.birds.group, this.smoke.mesh, this.flames.mesh].map(moves));
     yield;
     progress(0.9, 'Getting the light right');
 
@@ -395,24 +397,24 @@ export class World {
     this.pacer = new PacerModel(opts.look);
     this.riderShadow.cast(this.rider.group, this.pacer.group);
     this.smallRider();
-    this.show(this.rider.group, this.ghost.group, this.pacer.group);
+    this.show(...[this.rider.group, this.ghost.group, this.pacer.group].map(moves));
 
     this.paint = new RoadPaint(route, t.road);
-    this.show(this.paint.mesh);
+    this.show(moves(this.paint.mesh));
     // "this is you", for the helicopter camera
     const cone = new THREE.ConeGeometry(0.9, 1.6, 4);
     cone.rotateX(Math.PI);
     this.marker = new THREE.Mesh(cone, lively(new THREE.MeshBasicMaterial({ color: '#ffd54f', fog: false })));
-    this.show(this.marker);
+    this.show(moves(this.marker));
     if (snowy) {
       this.flurries = new Flurries(ground, looks ? LOOK.emberwood[opts.theme] : t);
       if (low) this.flurries.calm();
-      this.show(this.flurries.mesh);
+      this.show(moves(this.flurries.mesh));
     }
 
     this.reflections?.find(this.scene);
     this.unreflected = [...this.places.flatMap(({ place }) => place.tiny), this.paint.mesh, this.marker, this.flurries?.mesh, this.birds.group, this.smoke.mesh];
-    this.scenery.take(this.scene, [this.rider.group, this.ghost.group, this.pacer.group, this.crowd.group, this.birds.group, this.smoke.mesh, this.flames.mesh, this.sky.mesh, this.paint.mesh, this.marker, this.flurries?.mesh, this.forest.group, this.beacons.group, ...this.places.flatMap(({ place }) => place.living)], this.unreflected, { first: !low, mirrored: !!this.reflections?.mirrored });
+    this.scenery.take(this.scene, this.unreflected, { first: !low, mirrored: !!this.reflections?.mirrored });
     for (const { place } of this.places) place.settle();
     // three.js asks this before it draws from any camera
     this.scene.onBeforeRender = (_r, _s, camera) => {
@@ -428,11 +430,12 @@ export class World {
    * (warmUp.ts).
    */
   private *getReady(last = false): Steps {
-    const { scene, renderer, camera, sky, sun } = this;
+    const { scene, renderer, camera, sky, sun, scenery } = this;
     if (!this.later?.on || !this.card) return;
-    for (let some = this.warmUp.next(TOGETHER, last); some.length; some = this.warmUp.next(TOGETHER, last)) {
+    for (let some = this.warmUp.next(TOGETHER, last); some; some = this.warmUp.next(TOGETHER, last)) {
       const all = scene.children;
-      scene.children = [...all.filter((o) => (o as THREE.Light).isLight), ...some];
+      scene.children = [...all.filter((o) => (o as THREE.Light).isLight), ...some, scenery.group];
+      scene.onBeforeRender = (_r, _s, c) => scenery.seenBy(c, this.seer(c));
       try {
         // water can't show itself
         const wet = some.filter((o) => (o.material as THREE.Material).userData.water);
@@ -491,7 +494,7 @@ export class World {
     const needNot = !!this.card && 'TRANSIENT_ATTACHMENT' in GPUTextureUsage;
     const sample = (needNot ? 0 : 4 * 8) + (needNot && !this.effects?.on ? 0 : 3 * 4);
     const smoothed = this.smooth ? width * height * this.detail.share ** 2 * sample : 0;
-    return Math.round((this.renderer.info.memory.total + smoothed) / 1e6);
+    return Math.round((this.renderer.info.memory.total + (this.scenery.heap?.bytes ?? 0) + smoothed) / 1e6);
   }
 
   /** Resolves once the graphics card is done with all it has been given. */
@@ -531,7 +534,7 @@ export class World {
     }
     this.riderShadow.cast(this.rider.group, this.pacer.group);
     this.smallRider();
-    this.show(this.rider.group, this.ghost.group, this.pacer.group);
+    this.show(...[this.rider.group, this.ghost.group, this.pacer.group].map(moves));
   }
 
   private smallRider() {
@@ -663,7 +666,7 @@ export class World {
     this.flames.update(this.camera.position);
     this.flurries?.update(dt, this.time, this.camera, this.changing?.shares[MOUNTAIN] ?? 1, pixel);
     const smallest = (px: number) => ({ least: px * LEAVE_OUT_PX[this.detail.quality], lit: pixel * LEAVE_OUT_PX[this.detail.quality] });
-    // what's recorded holds on to the picture the water had
+    // what three.js was shown of the scenery holds on to the picture the water had
     if (this.reflections?.fit(this.renderer)) this.scenery.again();
     this.scenery.update(this.camera.position, { view: smallest(pixel), mirror: this.reflections?.mirrored ? smallest(pixelOf(this.reflections.tall(this.renderer))) : undefined, mid: (shades.mid?.pixel ?? 0) * SHADE_PX, wide: (shades.wide?.pixel ?? 0) * SHADE_PX, hazeM });
     if (!this.rehearsed && this.drawnAll && this.frames++ > 5) {
@@ -682,7 +685,7 @@ export class World {
     this.sky.shadow?.draw(this.renderer, this.camera, this.time);
     this.camera.updateMatrixWorld();
     this.scenery.glance = seen;
-    this.scenery.standing(this.camera);
+    this.scenery.standing(this.camera, this.hidden.camera);
     this.hidden.look(this.renderer, this.camera, level);
     this.riderShadow.draw(this.renderer, [1, pacing]);
     if (this.effects?.on) this.lamps?.draw(this.renderer, this.rider.group);
