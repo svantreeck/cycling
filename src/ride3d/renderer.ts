@@ -13,6 +13,8 @@ export function makeRenderer(how: ConstructorParameters<typeof THREE.WebGPURende
   const renderer = new THREE.WebGPURenderer(how);
   const { library } = renderer as unknown as { library: { materialNodes: Map<string, unknown> } };
   for (const [type, kind] of Object.entries(KINDS)) library.materialNodes.set(type, kind);
+  // or it would go over to WebGL 2 where there's no WebGPU, which can't do most of this
+  (renderer as unknown as Inside)._getFallback = null;
   playBundles(renderer);
   dropSamples(renderer);
   return renderer;
@@ -52,7 +54,6 @@ export class Later {
   /** `renderer` has been started. */
   constructor(renderer: THREE.WebGPURenderer) {
     const inside = renderer as unknown as Inside;
-    if (!inside.backend.isWebGPUBackend) return;
     const { _pipelines: pipelines } = inside;
     pipelines.updateForRender = (o) => {
       // a picture worked out from others covers all of it (passes.ts)
@@ -90,7 +91,7 @@ export class Later {
   }
 }
 
-/** Get hold of the graphics card, by way of WebGL 2 where there's no WebGPU. `shared`: with a connection that's another renderer's (card.ts), which goes on hearing about its errors. */
+/** Get hold of the graphics card. `shared`: with a connection that's another renderer's (card.ts), which goes on hearing about its errors. */
 export async function start(renderer: THREE.WebGPURenderer, shared?: GPUDevice) {
   const hears = shared?.onuncapturederror;
   await renderer.init();
@@ -100,11 +101,10 @@ export async function start(renderer: THREE.WebGPURenderer, shared?: GPUDevice) 
   sendTogether(renderer);
 }
 
-/** Have whole frames handed over at once, and what's recorded lie together on the graphics card. Only WebGPU can. */
+/** Have whole frames handed over at once, and what's recorded lie together on the graphics card. */
 export function gather(renderer: THREE.WebGPURenderer) {
   const inside = renderer as unknown as Inside;
   const { backend } = inside;
-  if (!backend.isWebGPUBackend) return;
   return new Handover(backend, new Blocks(backend, () => inside._currentRenderBundle !== null));
 }
 
@@ -113,8 +113,8 @@ export function gather(renderer: THREE.WebGPURenderer) {
  * that. But Safari gives that reason too when it takes one away, and after that it tells of no more errors.
  */
 function tellLost(renderer: THREE.WebGPURenderer) {
-  const { device } = renderer.backend as unknown as { device?: GPUDevice };
-  void device?.lost.then((info) => {
+  const { device } = renderer.backend as unknown as { device: GPUDevice };
+  void device.lost.then((info) => {
     if (info.reason === 'destroyed') renderer.onDeviceLost({ api: 'WebGPU', message: info.message || 'Unknown reason', reason: info.reason, originalEvent: info });
   });
 }
@@ -135,8 +135,7 @@ interface Uniforms {
 }
 /** Send what has changed of a shader's numbers at once: three.js sends each by itself, up to twenty times for a single shader. */
 function sendTogether(renderer: THREE.WebGPURenderer) {
-  const backend = renderer.backend as unknown as { isWebGPUBackend?: boolean; device: GPUDevice; get(o: object): { buffer: GPUBuffer }; updateBinding(b: Uniforms): void };
-  if (!backend.isWebGPUBackend) return;
+  const backend = renderer.backend as unknown as { device: GPUDevice; get(o: object): { buffer: GPUBuffer }; updateBinding(b: Uniforms): void };
   const { updateBinding } = backend;
   backend.updateBinding = function (b) {
     const { buffer, updateRanges: changed } = b;
@@ -166,6 +165,8 @@ interface Bundle {
 }
 /** the parts of three.js's renderer that it keeps to itself */
 interface Inside {
+  /** makes what draws instead when WebGPU won't start */
+  _getFallback: (() => object) | null;
   /** what the scene is drawn into on its way to the page, if it has to be */
   _getFrameBufferTarget(): THREE.RenderTarget | null;
   _renderBundles(...a: unknown[]): void;
@@ -178,7 +179,7 @@ interface Inside {
   /** what's being recorded, if anything is */
   _currentRenderBundle: object | null;
   _pipelines: { updateForRender(o: { object: THREE.Object3D }): void; getForRender(o: { object: THREE.Object3D }, making?: Promise<void>[]): void };
-  backend: Backend & BlocksBackend & { get(o: object): object; addBundle(context: object, bundle: object): void; isWebGPUBackend?: boolean };
+  backend: Backend & BlocksBackend & { get(o: object): object; addBundle(context: object, bundle: object): void };
 }
 
 /** Three things about how three.js plays back recorded scenery (scenery.ts), as of 0.188. */
@@ -221,7 +222,6 @@ function playBundles(renderer: THREE.WebGPURenderer) {
     asked = new Set();
     playAll.apply(this, a);
     asked = others;
-    if (!this.backend.isWebGPUBackend) return;
     const pass = this.backend.get(this._currentRenderContext) as Pass;
     pass.currentPass.executeBundles(pass.renderBundles);
     pass.renderBundles = [];

@@ -7,7 +7,6 @@ import { levelName, type Quality } from './ride3d/quality';
 export interface Crash {
   /** when (ms) */
   at: number;
-  by: 'WebGPU' | 'WebGL';
   /** what the browser said */
   why: string;
   quality: Quality;
@@ -56,8 +55,8 @@ export function startAgainWith(was: Quality, away: boolean, stopped?: { now: num
 }
 
 /** All there is to know about one, in a line. */
-export function crashText({ at, by, why, quality, share, mb, shownSec, away }: Crash) {
+export function crashText({ at, why, quality, share, mb, shownSec, away }: Crash) {
   const when = new Date(at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
   const size = share < 1 ? ` ${Math.round(share * 100)}%` : '';
-  return `${when}: ${levelName({ quality, share })}${size}, ${by}, about ${mb} MB, after ${shownSec} s${away ? ', in the background' : ''}. “${why}”`;
+  return `${when}: ${levelName({ quality, share })}${size}, about ${mb} MB, after ${shownSec} s${away ? ', in the background' : ''}. “${why}”`;
 }

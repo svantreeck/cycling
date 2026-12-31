@@ -1,18 +1,12 @@
-let known: boolean | undefined;
-
 /**
- * Can this device draw in 3D? Whatever has WebGPU has WebGL 2 too, which is what's drawn with where there's none. Asked
- * once: every try takes one of the few WebGL canvases a page can have.
+ * Can this device draw in 3D? That takes WebGPU, which iPhones and iPads have since iOS 26. A browser can have it and
+ * still find no graphics card to draw with: it only says so when asked, which this does as the app starts.
  */
-export function has3D() {
-  if (known !== undefined) return known;
-  try {
-    const c = document.createElement('canvas');
-    const gl = c.getContext('webgl2');
-    gl?.getExtension('WEBGL_lose_context')?.loseContext();
-    known = !!gl;
-  } catch {
-    known = false;
-  }
-  return known;
-}
+const gpu = typeof navigator === 'undefined' ? undefined : (navigator.gpu as GPU | undefined);
+let able = !!gpu;
+gpu?.requestAdapter().then(
+  (card) => (able = !!card),
+  () => (able = false),
+);
+
+export const has3D = () => able;

@@ -73,8 +73,6 @@ class Tally {
 export class FrameLog {
   /** what it's being drawn with */
   detail?: Detail;
-  /** what draws it: the older one is for browsers without the newer */
-  by?: 'WebGPU' | 'WebGL';
   /** about how much of the graphics card's memory it takes */
   mb?: number;
   private ride: number | null = null;

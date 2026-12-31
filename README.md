@@ -65,7 +65,7 @@ Cadence Quest needs **Web Bluetooth**:
 
 - **Mac, Windows, Linux, Android:** Chrome or Edge.
 - **iPad or iPhone:** Safari doesn't support Web Bluetooth, so use the free [Bluefy](https://apps.apple.com/app/id1492822055)
-  browser.
+  browser. The 3D world takes iOS or iPadOS 26 or later.
 - **Firefox:** not supported.
 
 ### Connecting
@@ -125,8 +125,9 @@ Main areas of the code:
 
 ### Adding to the 3D rides
 
-They're drawn with three.js's WebGPU renderer, which draws with WebGL 2 where there's no WebGPU. What stands still is
-recorded once and played back every frame, so it costs next to nothing. A few things follow from that:
+They're drawn with three.js's WebGPU renderer; a browser without WebGPU shows a flat rider instead (`src/has3d.ts`).
+What stands still is recorded once and played back every frame, so it costs next to nothing. A few things follow from
+that:
 
 - **Import** three.js from `three/webgpu`, and its shader language from `src/ride3d/tsl.ts`.
 - **Something that moves** has to be marked with `moves(...)` (`scenery.ts`), or it stands still.
@@ -146,7 +147,7 @@ recorded once and played back every frame, so it costs next to nothing. A few th
 
 `everyRoute.test.ts` builds and draws every route on a pretend graphics card, and fails if a shader can't be written,
 something recorded moves after all, or anything stands on a road. `written(...)` gives a test the shaders of a single material. To look around a route
-with `npm run dev` running, open `/route-check.html?route=lake&quality=ultra&d=450`; add `&gl` to draw it with WebGL 2.
+with `npm run dev` running, open `/route-check.html?route=lake&quality=ultra&d=450`.
 
 Everyone rides in the world, the Grand Tour (`src/game/world/`): four routes joined up with junctions, and a fifth land
 that's only there, Jadewater Gardens (`src/ride3d/jade/`). The four are still routes of their own (`src/game/routes.ts`):

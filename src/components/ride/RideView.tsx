@@ -5,7 +5,7 @@
  * - During a ride: the scene full screen with the HUD over it (the top bar hides; the corner menu leads back).
  * - After a ride: the finish panel over the scene, frozen where the ride ended.
  *
- * The 3D scene (and three.js) loads lazily. Without 3D the ride runs over the flat dusk backdrop instead.
+ * The 3D scene (and three.js) loads lazily. Without 3D the ride runs over the flat dusk backdrop instead, and before one it says what would bring it.
  */
 import { lazy, Suspense, useState } from 'react';
 import { useLook } from '../../store/useLook';
@@ -65,6 +65,7 @@ function StartPanel() {
   return (
     <div className="rv-side rv-startside">
       <div className="kicker rv-startline">Start line</div>
+      {!has3D() && <div className="muted small">This browser can't draw the 3D world, as that takes WebGPU: iOS 26 or later on an iPhone or iPad, or an up-to-date Chrome or Edge. The rest works as usual.</div>}
       <TodayCard />
     </div>
   );

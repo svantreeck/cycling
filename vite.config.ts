@@ -1,9 +1,23 @@
 /// <reference types="vitest/config" />
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 
+/** three.js can draw with WebGL 2 as well, which we never have it do (src/ride3d/renderer.ts). Without this, everyone would download that. */
+const withoutWebGL: Plugin = {
+  name: 'without-webgl',
+  apply: 'build',
+  transform: {
+    filter: { id: /three\.webgpu\.js$/ },
+    handler(code) {
+      const out = code.replace('BackendClass = WebGLBackend;', '').replace('return new WebGLBackend( parameters );', '');
+      if (/(new|=) WebGLBackend\b/.test(out)) this.error('three.js has changed: see vite.config.ts');
+      return { code: out, map: null };
+    },
+  },
+};
+
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), withoutWebGL],
   // Relative asset paths so the build works under GitHub Pages' /cycling/ subpath (or any host).
   base: './',
   // three.js and the 3D world (~1.5 MB, 465 kB zipped) are their own chunks, loaded after the page: the rider with the first avatar, the world once the page is idle or the Ride tab opens

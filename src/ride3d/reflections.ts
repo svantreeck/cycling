@@ -244,8 +244,6 @@ function clipBelow(camera: THREE.PerspectiveCamera, y: number) {
   const c = new THREE.Vector4(plane.normal.x, plane.normal.y, plane.normal.z, plane.constant);
   const e = camera.projectionMatrix.elements;
   const q = new THREE.Vector4((Math.sign(c.x) + e[8]) / e[0], (Math.sign(c.y) + e[9]) / e[5], -1, (1 + e[10]) / e[14]);
-  // near things are at 0 for WebGPU, and at -1 for WebGL
-  const from0 = camera.coordinateSystem === THREE.WebGPUCoordinateSystem;
-  c.multiplyScalar((from0 ? 1 : 2) / c.dot(q));
-  [e[2], e[6], e[10], e[14]] = [c.x, c.y, c.z + (from0 ? 0 : 1), c.w];
+  c.multiplyScalar(1 / c.dot(q));
+  [e[2], e[6], e[10], e[14]] = [c.x, c.y, c.z, c.w];
 }

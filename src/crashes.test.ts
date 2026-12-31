@@ -1,6 +1,6 @@
 import { CRASH_KEY, crashText, lastCrash, saveCrash, startAgainWith, type Crash } from './crashes';
 
-const crash: Crash = { at: new Date(2026, 11, 26, 14, 10).getTime(), by: 'WebGPU', why: 'GPU process gone', quality: 'ultra', share: 0.67, mb: 650, shownSec: 15, away: false };
+const crash: Crash = { at: new Date(2026, 11, 26, 14, 10).getTime(), why: 'GPU process gone', quality: 'ultra', share: 0.67, mb: 650, shownSec: 15, away: false };
 function fakeStorage(full = false) {
   const kept = new Map<string, string>();
   return { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => { if (full) throw new Error('full'); kept.set(k, v); } } as unknown as Storage;
@@ -36,7 +36,7 @@ it('does without when storage is full, or holds something else', () => {
 });
 
 it('says it in a line', () => {
-  expect(crashText(crash).replace(/\s/g, ' ')).toBe('Dec 26, 2:10 PM: High 67%, WebGPU, about 650 MB, after 15 s. “GPU process gone”');
+  expect(crashText(crash).replace(/\s/g, ' ')).toBe('Dec 26, 2:10 PM: High 67%, about 650 MB, after 15 s. “GPU process gone”');
 });
 
 it('starts again as it was when only the picture stopped, and with less if that comes again soon', () => {

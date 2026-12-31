@@ -20,7 +20,7 @@ export function FrameRate({ ride }: { ride: number }) {
     return () => clearInterval(t);
   }, [on, ride]);
   if (!on || !rates) return null;
-  const { detail, by, mb } = frameLog;
+  const { detail, mb } = frameLog;
   return (
     <div className="rv-fps" title="Frames drawn a second: now, and the average and the slowest 1% of the whole ride. Then what a frame takes the app and the graphics card, and the graphics memory in use. Then the graphics, and how big the scene is drawn if that's less than full size">
       <span>
@@ -47,7 +47,7 @@ export function FrameRate({ ride }: { ride: number }) {
       {detail && (
         <span>
           {levelName(detail)}
-          {detail.share < 1 && ` ${Math.round(detail.share * 100)}%`} {by}
+          {detail.share < 1 && ` ${Math.round(detail.share * 100)}%`}
         </span>
       )}
     </div>

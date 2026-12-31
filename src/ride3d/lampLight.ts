@@ -152,7 +152,6 @@ export class Lamps {
   /** Draw the rider as each of those sees them, for the shadows. */
   draw(renderer: THREE.WebGPURenderer, rider: THREE.Object3D) {
     const { camera, pictures } = this;
-    const half = renderer.coordinateSystem === THREE.WebGLCoordinateSystem ? 0.5 : 1;
     this.spots.forEach(({ x, y, z }, i) => {
       const off = this.colors[i].w;
       // once there's one anyway, while everything is still getting ready
@@ -165,8 +164,7 @@ export class Lamps {
       camera.coordinateSystem = renderer.coordinateSystem;
       camera.updateProjectionMatrix();
       camera.updateMatrixWorld();
-      // one kind of graphics counts depth from -1, the other from 0
-      this.into[i].set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, half, 1 - half, 0, 0, 0, 1).multiply(camera.projectionMatrix).multiply(camera.matrixWorldInverse);
+      this.into[i].set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 1, 0, 0, 0, 0, 1).multiply(camera.projectionMatrix).multiply(camera.matrixWorldInverse);
       pictures.take(renderer, rider, camera, i);
     });
     this.drawn = true;

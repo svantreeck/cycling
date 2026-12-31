@@ -78,8 +78,6 @@ const SHADOW_MAP_PX = 2048;
 const SHARP_M: Record<CameraMode, number> = { flow: 18, low: 15, heli: 46 };
 
 export interface WorldOpts {
-  /** draw with WebGL 2 even where there is WebGPU, to see that it still works */
-  oldGraphics?: boolean;
   theme: SkyTheme;
   camera: CameraMode;
   look: Look;
@@ -221,7 +219,7 @@ export class World {
     // the pixels of an iPad or iPhone are too small to need it, and on an iPad it takes about 150 MB
     this.smooth = !low && !isIOS();
     // effects smooth the edges themselves; the page doing it as well would take several times its memory
-    this.renderer = makeRenderer({ canvas, antialias: this.smooth && !effects, depth: !effects, powerPreference: 'high-performance', forceWebGL: opts.oldGraphics });
+    this.renderer = makeRenderer({ canvas, antialias: this.smooth && !effects, depth: !effects, powerPreference: 'high-performance' });
     const withEffects = effects;
     this.detail = detailFor(opts.quality === 'ultra' && !withEffects ? 'medium' : opts.quality);
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, this.detail.maxRatio));
@@ -427,7 +425,7 @@ export class World {
 
   /**
    * Have the graphics card start on the shaders of what's in the scene so far, for the view, the shadows and the water
-   * (warmUp.ts). With WebGL the page would have to wait for them.
+   * (warmUp.ts).
    */
   private *getReady(last = false): Steps {
     const { scene, renderer, camera, sky, sun } = this;
@@ -496,7 +494,7 @@ export class World {
     return Math.round((this.renderer.info.memory.total + smoothed) / 1e6);
   }
 
-  /** Resolves once the graphics card is done with all it has been given, if it says so: only WebGPU does. */
+  /** Resolves once the graphics card is done with all it has been given. */
   drawn(): Promise<unknown> | undefined {
     return this.card?.queue.onSubmittedWorkDone();
   }

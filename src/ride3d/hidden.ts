@@ -184,11 +184,6 @@ export class Foresight {
   }
 }
 
-function upsideDown(seen: Uint16Array, wide: number) {
-  const was = seen.slice();
-  for (let at = 0; at < was.length; at += wide) seen.set(was.subarray(at, at + wide), was.length - wide - at);
-}
-
 function alike(a: Uint16Array, b: Uint16Array) {
   if (a.length !== b.length) return false;
   for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
@@ -303,13 +298,10 @@ export class Hidden {
     renderer.setRenderTarget(was);
     drawPass(renderer, this.mat, small);
     this.waiting = true;
-    // WebGL counts rows from the bottom
-    const flipped = camera.coordinateSystem !== THREE.WebGPUCoordinateSystem;
     this.read(renderer, w, h)
       .then((seen) => {
         if (this.gone) return;
         this.took = this.since;
-        if (flipped) upsideDown(seen, w * 2);
         this.answered(!!this.seen && alike(seen, this.seen), from.distanceTo(this.from));
         [this.spare, this.seen] = [this.seen, seen];
         this.last = new Glance(seen, w, h, view);
@@ -324,11 +316,7 @@ export class Hidden {
 
   /** The small picture, two numbers for each of its pixels. three.js would make a buffer for it every time. */
   private async read(renderer: THREE.WebGPURenderer, w: number, h: number): Promise<Uint16Array> {
-    const backend = renderer.backend as unknown as { device?: GPUDevice; get(o: object): { texture: GPUTexture } };
-    if (!backend.device) {
-      const { buffer, byteOffset, length } = (await renderer.readRenderTargetPixelsAsync(this.small, 0, 0, w, h)) as Uint8Array;
-      return new Uint16Array(buffer, byteOffset, length / 2);
-    }
+    const backend = renderer.backend as unknown as { device: GPUDevice; get(o: object): { texture: GPUTexture } };
     const { device } = backend;
     // rows start at multiples of this
     const row = Math.ceil((w * 4) / 256) * 256;
