@@ -15,6 +15,7 @@ import { defaultCosmetics, lookOf } from '../game/look';
 import { routeOf, type StartId } from '../game/world/trip';
 import { compilerOff } from '../compiler';
 import { autoLevel } from '../settings';
+import { shadersNow } from './ahead';
 import type { Draw } from './batches';
 import type { Seer } from './crowd';
 import { FAR_M } from './far';
@@ -89,7 +90,7 @@ const say = (text: string) => (out.innerHTML = `<p>${text}</p>`);
 async function run() {
   const canvas = document.getElementById('c') as HTMLCanvasElement;
   const theme = TREES ? 'day' : 'dusk';
-  const world = new World(canvas, roadFrom('town'), { theme, camera: TREES ? 'low' : 'flow', look: lookOf(defaultCosmetics(), 14), quality: 'ultra', book: bookFor(theme, 'ultra') });
+  const world = new World(canvas, roadFrom('town'), { theme, camera: TREES ? 'low' : 'flow', look: lookOf(defaultCosmetics(), 14), quality: 'ultra', book: bookFor(theme, 'ultra'), shaders: shadersNow(theme, 'ultra') });
   /** rejects once there's no going on */
   let stop!: (why: Error) => void;
   const stopped = new Promise<never>((_, no) => (stop = no));

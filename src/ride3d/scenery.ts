@@ -38,7 +38,7 @@ const NEAR_M = 80;
 const AHEAD = 1 << 18;
 const AHEAD_M = 500;
 /** so many kinds are rehearsed together before you set off */
-const TOGETHER = 6;
+const TOGETHER = 24;
 /** what stands in the way of others: only what looks big, up to this far off (m), and the land, this many times as coarse as you see it */
 const BLOCKS_M = 1500;
 const COARSER = 4;

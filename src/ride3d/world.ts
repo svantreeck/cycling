@@ -70,8 +70,11 @@ import type { GradeSeg, GuideSeg } from './guide';
 const NEAR_M = 0.6;
 /** how far from the camera shadows reach; they fade in over the last few meters, too far off to notice */
 const SHADOW_FAR_M = 200;
-/** signs this near are painted before you set off, and those you come within this of on the way, one in so many frames (m) */
+/** the first picture waits no longer than this for the graphics card to be ready for it (ms) */
+const SHADERS_MS = 15_000;
+/** signs this near are painted before you set off, so many a frame, and those you come within this of on the way, one in so many frames (m) */
 const PAINT_FIRST_M = 250;
+const PAINT_FIRST = 4;
 const PAINT_AHEAD_M = 600;
 const PAINT_EVERY = 10;
 /** each of the two shadow maps is this many pixels square */
@@ -86,6 +89,8 @@ export interface WorldOpts {
   quality: Quality;
   /** what has been worked out beforehand, for this sky and quality */
   book?: Book;
+  /** the graphics card is getting on with all it will be asked: this is once it's done */
+  shaders?: Promise<unknown>;
 }
 
 export interface FrameState {
@@ -212,7 +217,8 @@ export class World {
   private rehearsed = false;
   /** has it been, once: until then nobody is looking */
   private prepared = false;
-  private frames = 0;
+  /** has there been a frame yet? */
+  private begun = false;
   detail: Detail;
   /** are edges smoothed? */
   private smooth: boolean;
@@ -258,6 +264,8 @@ export class World {
     await this.start();
     if (stopped()) return false;
     await inSlices(this.build(progress), stopped);
+    // the first picture asks for some of it on the spot, and the page would stand still until each is there
+    if (this.opts.shaders) await Promise.race([this.opts.shaders, breathe(SHADERS_MS)]);
     return !stopped();
   }
 
@@ -673,15 +681,16 @@ export class World {
     // what three.js was shown of the scenery holds on to the picture the water had
     if (this.reflections?.fit(this.renderer)) this.scenery.again();
     this.scenery.update(this.camera.position, { view: smallest(pixel), mirror: this.reflections?.mirrored ? smallest(pixelOf(this.reflections.tall(this.renderer))) : undefined, mid: (shades.mid?.pixel ?? 0) * SHADE_PX, wide: (shades.wide?.pixel ?? 0) * SHADE_PX, hazeM });
-    if (!this.rehearsed && this.drawnAll && this.frames++ > 5) {
+    if (!this.rehearsed && this.begun && this.drawnAll) {
       this.rehearsed = true;
       this.scenery.startRehearsing(this.camera.position, this.scene.children.filter((c) => c !== this.scenery.group), this.unreflected);
     }
     this.scenery.rehearse(this.scene, !this.prepared);
     if (this.rehearsed) {
       if (!this.prepared) {
-        const painted = this.scenery.paintAhead(this.renderer, PAINT_FIRST_M);
-        this.prepared = !painted && !this.scenery.rehearsing;
+        let painted = 0;
+        while (painted < PAINT_FIRST && this.scenery.paintAhead(this.renderer, PAINT_FIRST_M)) painted++;
+        this.prepared = painted < PAINT_FIRST && !this.scenery.rehearsing;
       } else if (this.paints++ % PAINT_EVERY === 0) this.scenery.paintAhead(this.renderer, PAINT_AHEAD_M);
     }
     // everything is in its place now
@@ -701,6 +710,7 @@ export class World {
     if (this.effects) this.effects.draw(this.scene, this.camera, dt, riderPos);
     else this.renderer.render(this.scene, this.camera);
     if (this.later) this.later.on = true;
+    this.begun = true;
     this.handover?.end();
     this.pulse.drew();
   }

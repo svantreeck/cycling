@@ -76,25 +76,37 @@ export const fetchSoon = (all: Chapter[], stopped: () => boolean) => fetchAll([.
 /** Does the rider want as little fetched as can be? Then the device works it all out. */
 export const isSparing = () => !!(navigator as { connection?: { saveData?: boolean } }).connection?.saveData;
 
+/** the lists that a card has been through */
+const through = new WeakMap<object, Set<string>>();
 /** Have the graphics card work out all that's in one of those lists. */
 async function workOut(what: string, stopped?: () => boolean, atOnce?: number) {
   const list = LISTS[`/baked/ways-${what}.bin`];
   if (!list) return;
+  const { known } = await openCard();
+  const had = through.get(known) ?? new Set();
+  if (had.has(what)) return;
   const text = await unzipped(await fetchFile(list)).text();
   if (stopped?.()) return;
   // all it says is the same everywhere, but for how a canvas likes its colors
   const ways = JSON.parse(text.replaceAll('bgra8unorm', navigator.gpu.getPreferredCanvasFormat())) as Ways;
-  await (await openCard()).known.ahead(ways, stopped, atOnce);
+  await known.ahead(ways, stopped, atOnce);
+  if (!stopped?.()) through.set(known, had.add(what));
 }
 
 let pictures: Promise<void> | undefined;
 /** Get ready for the pictures of riders (portrait.ts). There's one on the first page already, so this is the first thing to do. */
 export const readyForPictures = () => (pictures ??= workOut('pictures', undefined, Infinity).catch(() => {}));
 
+const forRide = (sky: Settings['sky'], quality: Quality) => `${isIOS() ? 'ios' : 'other'}-${sky}-${quality}`;
+/** so many at a time for a scene that's being built meanwhile: with more, the building itself takes longer */
+const MEANWHILE = 8;
+/** Have the graphics card get on with what a scene will ask of it that isn't there yet. */
+export const shadersNow = (sky: Settings['sky'], quality: Quality) => workOut(forRide(sky, quality), undefined, MEANWHILE).catch(() => {});
+
 /** Get ready for a ride with that sky and those graphics, until it's `stopped`. */
 export async function getReady({ sky, graphics }: Pick<Settings, 'sky' | 'graphics'>, stopped: () => boolean) {
   const quality = levelFor(graphics);
   // one after the other: there are twenty times as many for a ride
-  const shaders = readyForPictures().then(() => (stopped() ? undefined : workOut(`${isIOS() ? 'ios' : 'other'}-${sky}-${quality}`, stopped)));
+  const shaders = readyForPictures().then(() => (stopped() ? undefined : workOut(forRide(sky, quality), stopped)));
   await Promise.all([shaders, !isSparing() && fetchSoon(chaptersOf(sky, quality), stopped)]);
 }
