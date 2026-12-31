@@ -27,6 +27,20 @@ export const hutDoors = (route: Route): (Door & { d: number })[] =>
     return { d, x: p.x - p.dz * l + x * c + z * s, z: p.z + p.dx * l - x * s + z * c, dx: s, dz: c, paving: 'flags' };
   });
 
+/** A trough of planks on two stones, and the post its water comes out of. */
+function trough(k: Kit) {
+  const [WOOD, DARK] = ['#7d5a3e', '#5d4331'];
+  for (const x of [-0.75, 0.75]) k.add(BOX, STONES[2], { x, y: -0.5, sx: 0.36, sy: 0.76, sz: 0.66 });
+  k.add(BOX, DARK, { y: 0.24, sx: 2.3, sy: 0.12, sz: 0.7 });
+  k.add(BOX, '#6fb0c8', { y: 0.36, sx: 2.2, sy: 0.26, sz: 0.6 });
+  for (const s of [-1, 1]) {
+    k.add(BOX, WOOD, { y: 0.24, z: s * 0.35, sx: 2.5, sy: 0.5, sz: 0.1 });
+    k.add(BOX, WOOD, { x: s * 1.12, y: 0.24, sx: 0.1, sy: 0.5, sz: 0.6 });
+  }
+  k.add(BOX, DARK, { x: -1.4, y: -0.5, sx: 0.2, sy: 1.8, sz: 0.2 });
+  k.add(BOX, '#8f98a1', { x: -1.08, y: 1, sx: 0.5, sy: 0.07, sz: 0.07 });
+}
+
 export function buildHeights(stage: EmberStage) {
   const { ground, dusk, terrain, low, snowy } = stage.o;
   const rand = rng(593);
@@ -45,14 +59,22 @@ export function buildHeights(stage: EmberStage) {
     chalet(h, rand, dusk, hut(i));
     h.pop();
     stage.putHouses(h, p.x, p.z);
-    // a bench by the door, a trough, and a flag
-    k.push(p.x, p.y, p.z, p.ry + TURN);
-    k.add(BOX, '#7a5236', { x: 2, y: 0.42, z: 0.6, sx: 2, sy: 0.1, sz: 0.5 });
-    for (const x of [1.2, 2.8]) k.add(BOX, '#7a5236', { x, y: -0.4, z: 0.6, sx: 0.12, sy: 0.85, sz: 0.4 });
-    k.add(BOX, '#6b4a33', { x: -6.6, y: -0.3, z: 2, sx: 2.4, sy: 0.9, sz: 0.8 });
-    k.add(BOX, '#6fb0c8', { x: -6.6, y: 0.55, z: 2, sx: 2.1, sy: 0.08, sz: 0.55 });
-    k.add(CYL8, '#e9e2d2', { x: 6.2, y: -0.5, z: 2.5, sx: 0.11, sy: 6, sz: 0.11 });
-    k.add(BOX, '#c8452e', { x: 6.9, y: 4.5, z: 2.5, sx: 1.3, sy: 0.8, sz: 0.04 });
+    // a bench by the door, a trough, and a flag: the huts are on slopes, so each stands on its own bit of ground
+    const [c, sin] = [Math.cos(p.ry + TURN), Math.sin(p.ry + TURN)];
+    const stand = (x: number, z: number) => {
+      const [gx, gz] = [p.x + x * c + z * sin, p.z - x * sin + z * c];
+      k.push(gx, ground(gx, gz), gz, p.ry + TURN);
+    };
+    stand(2, 0.6);
+    k.add(BOX, '#7a5236', { y: 0.42, sx: 2, sy: 0.1, sz: 0.5 });
+    for (const x of [-0.8, 0.8]) k.add(BOX, '#7a5236', { x, y: -0.4, sx: 0.12, sy: 0.85, sz: 0.4 });
+    k.pop();
+    stand(-6.6, 2);
+    trough(k);
+    k.pop();
+    stand(6.2, 2.5);
+    k.add(CYL8, '#e9e2d2', { y: -0.5, sx: 0.11, sy: 6, sz: 0.11 });
+    k.add(BOX, '#c8452e', { x: 0.7, y: 4.5, sx: 1.3, sy: 0.8, sz: 0.04 });
     k.pop();
   });
 
