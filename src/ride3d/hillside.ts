@@ -3,7 +3,7 @@
  * woods on its lower slopes. Both are worked out for each pixel from its place in the world. Close by there's neither, as
  * the ground is flatter there and has trees of its own.
  */
-import { abs, cameraPosition, cos, dot, float, floor, Fn, fract, fwidth, If, int, length, Loop, max, min, mix, normalize, paint, sin, smoothstep, sqrt, step, vec2, vec3, vec4, type Val } from './tsl';
+import { abs, cameraPosition, cos, dot, float, floor, Fn, fract, fwidth, If, int, length, Loop, max, min, mix, normalize, paint, sin, smoothstep, sqrt, vec2, vec3, vec4, type Val } from './tsl';
 
 /** is it drawn? Not on low graphics */
 export const hillsLive = { on: true };
@@ -31,10 +31,13 @@ const furrowsAt = Fn(([p, down]: Val[]) => {
     const at = square.add(vec2(i.mod(int(2)), i.div(int(2)))).toVar();
     const off = p.sub(at).sub(scattered(at).sub(0.5).mul(0.4)).toVar();
     // nothing is left of it by the time it's another four corners
-    const much = max(dot(off, off).mul(-1.56).add(1), 0).pow(2).toVar();
-    const turn = dot(off, across).mul(2 * Math.PI).toVar();
-    sum.addAssign(vec3(cos(turn), across.mul(sin(turn).negate())).mul(much));
-    all.addAssign(much);
+    const much = max(dot(off, off).mul(-1.56).add(1), 0).toVar();
+    If(much.greaterThan(0), () => {
+      much.mulAssign(much);
+      const turn = dot(off, across).mul(2 * Math.PI).toVar();
+      sum.addAssign(vec3(cos(turn), across.mul(sin(turn).negate())).mul(much));
+      all.addAssign(much);
+    });
   });
   return sum.div(all);
 });
@@ -66,6 +69,8 @@ export function gulliesAt(at: Val, way: Val, away: Val): Val {
 
 /** a tree in those woods has this much room, is this tall, and this wide each way at its foot (m) */
 const TREE = { room: 12.5, tall: 17, wide: 3.4 };
+/** none reaches further out from its middle than so many times that */
+const WIDEST = 1.38;
 const SPRUCE = ['#1d4636', '#356b48'];
 const AUTUMN = ['#c8702a', '#d99a35', '#a8412a'];
 const FLOOR = '#2c3a2a';
@@ -89,28 +94,33 @@ export function woodsAt(at: Val, way: Val, pixelOn: Val, thick: Val, turning: Va
   const color = paint(FLOOR).toVar();
   const hides = thick.mul(0.75).toVar();
   const way2 = vec2(near.x.greaterThan(0).select(1, -1), near.y.greaterThan(0).select(1, -1)).toVar();
-  Loop({ start: int(0), end: int(9), type: 'int', condition: '<' }, ({ i }: Val) => {
+  const soft = pixel.div(TREE.wide).toVar();
+  const tree = ({ i }: Val) => {
     // from the back to the front
-    const tree = middle.add(around(i).mul(way2)).toVar();
-    const luck = scattered(tree).toVar();
-    const kind = fract(luck.x.add(luck.y).mul(13.7)).toVar();
-    const off = tree.add(luck.mul(0.8).add(0.1)).mul(TREE.room).sub(at.xz).toVar();
+    const at2 = middle.add(around(i).mul(way2)).toVar();
+    const luck = scattered(at2).toVar();
+    const off = at2.add(luck.mul(0.8).add(0.1)).mul(TREE.room).sub(at.xz).toVar();
     const size = fract(luck.y.mul(31.3)).mul(0.45).add(0.75).toVar();
     const up = dot(off, near).mul(rises).div(tall.mul(size)).toVar();
     const side = dot(off, right).div(size.mul(TREE.wide)).toVar();
-    const leafy = smoothstep(-0.02, 0.02, turning.sub(fract(luck.x.mul(7.9))));
-    // a spruce is ragged, as its branches hang in rows, and the others are round, lower and lumpy
-    const round = up.mul(3.2).sub(1.1).toVar();
-    const lumps = abs(sin(up.mul(17).add(kind.mul(9)).add(side.mul(2)))).mul(0.3).add(0.8);
-    const width = mix(up.oneMinus().mul(fract(up.mul(-4.5)).mul(0.5).add(0.68)), sqrt(max(round.mul(round).oneMinus(), 0)).mul(1.25).mul(lumps), leafy);
-    const soft = pixel.div(TREE.wide).toVar();
-    const there = smoothstep(soft.negate(), soft, width.sub(abs(side))).mul(step(0, up)).mul(step(up, 1)).mul(step(fract(luck.x.mul(3.1).add(luck.y.mul(5.7))), thick)).toVar();
-    const spruce = mix(paint(SPRUCE[0]), paint(SPRUCE[1]), kind);
-    const leaves = mix(mix(paint(AUTUMN[0]), paint(AUTUMN[1]), smoothstep(0.3, 0.6, kind)), paint(AUTUMN[2]), smoothstep(0.7, 0.9, kind));
-    color.assign(mix(color, mix(spruce.mul(up.mul(0.5).add(0.65)), leaves.mul(up.mul(1.1).add(0.3)), leafy), there));
-    lean.assign(mix(lean, near.mul(0.5).sub(right.mul(side.mul(0.8))), there));
-    hides.assign(max(hides, there));
-  });
+    // most of the nine don't reach this spot, and what's left to work out is most of the work
+    If(abs(side).lessThan(soft.add(WIDEST)).and(up.greaterThanEqual(0)).and(up.lessThanEqual(1)).and(fract(luck.x.mul(3.1).add(luck.y.mul(5.7))).lessThanEqual(thick)), () => {
+      const kind = fract(luck.x.add(luck.y).mul(13.7)).toVar();
+      const leafy = smoothstep(-0.02, 0.02, turning.sub(fract(luck.x.mul(7.9))));
+      // a spruce is ragged, as its branches hang in rows, and the others are round, lower and lumpy
+      const round = up.mul(3.2).sub(1.1).toVar();
+      const lumps = abs(sin(up.mul(17).add(kind.mul(9)).add(side.mul(2)))).mul(0.3).add(0.8);
+      const width = mix(up.oneMinus().mul(fract(up.mul(-4.5)).mul(0.5).add(0.68)), sqrt(max(round.mul(round).oneMinus(), 0)).mul(1.25).mul(lumps), leafy);
+      const there = smoothstep(soft.negate(), soft, width.sub(abs(side))).toVar();
+      const spruce = mix(paint(SPRUCE[0]), paint(SPRUCE[1]), kind);
+      const leaves = mix(mix(paint(AUTUMN[0]), paint(AUTUMN[1]), smoothstep(0.3, 0.6, kind)), paint(AUTUMN[2]), smoothstep(0.7, 0.9, kind));
+      color.assign(mix(color, mix(spruce.mul(up.mul(0.5).add(0.65)), leaves.mul(up.mul(1.1).add(0.3)), leafy), there));
+      lean.assign(mix(lean, near.mul(0.5).sub(right.mul(side.mul(0.8))), there));
+      hides.assign(max(hides, there));
+    });
+  };
+  // too far off to tell one from another, there's nothing to look for
+  If(clear.greaterThan(0), () => Loop({ start: int(0), end: int(9), type: 'int', condition: '<' }, tree));
   // where a pixel has several trees in it, they run together
   const mean = mix(mix(paint(SPRUCE[0]), paint(SPRUCE[1]), 0.4), paint(AUTUMN[0]), turning).mul(0.8);
   lean.mulAssign(clear);
