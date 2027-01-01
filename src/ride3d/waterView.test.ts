@@ -37,6 +37,20 @@ it('passes over water behind the camera, or at another height than the mirror', 
   expect(waterView([sheet(-50, 50, 100, 200, 7)], view, 0, 5)).toBeNull();
 });
 
+it('takes of a river that runs down a slope only what is about as high as the mirror', () => {
+  const { view } = looking();
+  /** so many pieces of it, each 4 m higher than the one before */
+  const river = (pieces: number) => {
+    const g = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(Array.from({ length: pieces + 1 }, (_, i) => [-5, i * 4, 60 + i * 20, 5, i * 4, 60 + i * 20]).flat(), 3));
+    g.setIndex(Array.from({ length: pieces }, (_, i) => [2 * i, 2 * i + 1, 2 * i + 3, 2 * i, 2 * i + 3, 2 * i + 2]).flat());
+    return surfaceOf(new THREE.Mesh(g));
+  };
+  const part = waterView([river(6)], view, 0, 5)!;
+  // the second piece is 4 m up where it begins, and the third 8
+  expect(part).toEqual(waterView([river(2)], view, 0, 5));
+  expect(part.max.y).toBeCloseTo(new THREE.Vector3(0, 8, 100).applyMatrix4(view).y);
+});
+
 it("goes by a lake's outline, which has far fewer points and shows in the same place", () => {
   const { view } = looking();
   // ahead, beside the view and reaching into it, and all round

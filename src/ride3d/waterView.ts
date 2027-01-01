@@ -81,6 +81,7 @@ export function waterView(waters: Surface[], view: THREE.Matrix4, level: number,
     if (y < bottom) bottom = y;
     if (y > top) top = y;
   };
+  const corner = (n: number) => show(seenAt[n * 3] / seenAt[n * 3 + 2], seenAt[n * 3 + 1] / seenAt[n * 3 + 2]);
   for (const stretches of waters)
     for (const { at, idx, box } of stretches) {
       if (box.min.y > level + off || box.max.y < level - off || !sees.intersectsBox(box)) continue;
@@ -109,8 +110,17 @@ export function waterView(waters: Surface[], view: THREE.Matrix4, level: number,
         // all of it beyond one edge, or all in view and counted already
         if (beyond[a] & beyond[b] & beyond[c] || (!crossed && !uneven)) continue;
         if (uneven) {
-          const [ya, yb, yc] = [at[a * 3 + 1], at[b * 3 + 1], at[c * 3 + 1]];
+          // no lists here: a river that comes down a mountain has hundreds of these in view
+          const ya = at[a * 3 + 1];
+          const yb = at[b * 3 + 1];
+          const yc = at[c * 3 + 1];
           if (Math.min(ya, yb, yc) > level + off || Math.max(ya, yb, yc) < level - off) continue;
+        }
+        if (!crossed) {
+          corner(a);
+          corner(b);
+          corner(c);
+          continue;
         }
         let shape = [a, b, c].map((n): Seen => [seenAt[n * 3], seenAt[n * 3 + 1], seenAt[n * 3 + 2]]);
         for (let k = 0; k < EDGES.length && shape.length; k++) if (crossed & (1 << k)) shape = cut(shape, EDGES[k]);

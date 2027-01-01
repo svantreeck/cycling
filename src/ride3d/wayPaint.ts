@@ -258,7 +258,8 @@ export class WayPaint {
     const light = inLight ? AS_LIGHT : 1;
     // the front is never a hard edge: it thins out over all that has unrolled so far, until that's enough
     const front = Math.min(THIN_M, Math.max(1, this.reach - this.unrolled));
-    for (const strip of [this.mine, this.aside]) (strip.thins.value as THREE.Vector2).x = front;
+    (this.mine.thins.value as THREE.Vector2).x = front;
+    (this.aside.thins.value as THREE.Vector2).x = front;
     if (this.mine.mesh.visible) this.drawMine(dt, s, light);
     const { other } = this.way;
     if (other) (this.aside.rider.value as THREE.Vector4).set(d - other.on + other.at - this.aside.from, this.reach, this.much, light);
