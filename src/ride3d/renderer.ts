@@ -154,6 +154,7 @@ export async function start(renderer: THREE.WebGPURenderer, ride = true) {
   };
   tellSent(renderer);
   sendTogether(renderer);
+  keepNoSteps(renderer);
   sameTexts(renderer, ride);
   return card;
 }
@@ -223,6 +224,23 @@ function tellSent(renderer: THREE.WebGPURenderer) {
   backend.createAttribute = function (a) {
     createAttribute.call(this, a);
     a.onUploadCallback?.();
+  };
+}
+
+interface Shrinking {
+  generateMipmaps(t: GPUTexture, ...more: unknown[]): void;
+  get(t: GPUTexture): { layers?: object };
+}
+/**
+ * What three.js makes the smaller sizes of a picture with isn't kept: that takes the graphics card 40 KB for each of them, and
+ * has it keep the picture long after that was let go of. Hardly any is ever made anew.
+ */
+function keepNoSteps(renderer: THREE.WebGPURenderer) {
+  const shrinking = (renderer.backend as unknown as { textureUtils: { _getPassUtils(): Shrinking } }).textureUtils._getPassUtils();
+  const { generateMipmaps } = shrinking;
+  shrinking.generateMipmaps = function (t, ...more) {
+    generateMipmaps.call(this, t, ...more);
+    delete this.get(t).layers;
   };
 }
 

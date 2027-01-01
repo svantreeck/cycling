@@ -147,6 +147,28 @@ it('mentions a picture that was let go of nowhere any more, or the graphics card
     expect(kept()).toEqual([]);
   }));
 
+it('keeps nothing of what it made the smaller sizes of a picture with', () =>
+  pretend(async (canvas) => {
+    const { device } = await openCard();
+    const made = vi.spyOn(device, 'createRenderBundleEncoder');
+    const renderer = makeRenderer({ canvas });
+    await start(renderer);
+    const map = Object.assign(new THREE.DataTexture(new Uint8Array(4 * 8 * 8), 8, 8), { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
+    const scene = new THREE.Scene().add(new THREE.Mesh(new THREE.PlaneGeometry(), new THREE.MeshBasicMaterial({ map })));
+    const camera = new THREE.PerspectiveCamera();
+    camera.position.z = 5;
+    const { backend } = renderer as unknown as { backend: { get(t: object): { texture: object }; textureUtils: { _getPassUtils(): { get(t: object): object } } } };
+    // 4, 2 and 1: also when there's another picture on it
+    for (const times of [3, 6]) {
+      map.needsUpdate = true;
+      renderer.updateFrame();
+      renderer.render(scene, camera);
+      expect(made).toHaveBeenCalledTimes(times);
+      expect(backend.textureUtils._getPassUtils().get(backend.get(map).texture)).toEqual({});
+    }
+    made.mockRestore();
+  }));
+
 it('draws only the parts of a thing that has some, one after another, and what comes next as a whole', () =>
   pretend(async (canvas) => {
     const { device } = await openCard();
