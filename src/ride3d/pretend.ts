@@ -21,12 +21,42 @@ const PIXEL: Partial<Record<GPUTextureFormat, number>> = { r8unorm: 1, depth16un
 
 /** what's on a card: how many bytes, and what it was made as */
 type There = Map<object, { bytes: number; how: GPUBufferDescriptor | GPUTextureDescriptor }>;
-const cards = new WeakMap<object, There>();
+/** A picture that a card was told to draw: how often it was told to draw something in it, and how many triangles that was in all. */
+export interface Drawn {
+  /** what its colors are drawn on, if it has any: a shadow hasn't */
+  on?: GPUTexture | 'page';
+  /** does it know how far off things are? One that's worked out from others doesn't */
+  depth: boolean;
+  draws: number;
+  triangles: number;
+}
+const cards = new WeakMap<object, { there: There; drawn: Drawn[] }>();
 /** All that has been made on a card, and not been let go of since. Real ones may also notice by themselves that nobody has something any more, but late. */
-export const thereOn = (device: GPUDevice) => cards.get(device)!;
+export const thereOn = (device: GPUDevice) => cards.get(device)!.there;
+/** The pictures it was told to draw since this was last asked. */
+export const drawnOn = (device: GPUDevice) => cards.get(device)!.drawn.splice(0);
+
+/** which picture something is a view of */
+const pictureOf = new WeakMap<object, GPUTexture>();
+
+/** Writes down what's drawn. */
+const notes = (drawn: Drawn[]) =>
+  like({
+    beginRenderPass: ({ colorAttachments: [color], depthStencilAttachment: depth }: { colorAttachments: (GPURenderPassColorAttachment | null)[]; depthStencilAttachment?: object }) => {
+      const one: Drawn = { on: color ? (pictureOf.get(color.view) ?? 'page') : undefined, depth: !!depth, draws: 0, triangles: 0 };
+      drawn.push(one);
+      const draw = (corners: number, times = 1) => {
+        one.draws++;
+        one.triangles += (corners / 3) * times;
+      };
+      // one takes corners as they come, and the other goes by a list of them
+      return like({ draw, drawIndexed: draw });
+    },
+  });
 
 function device() {
   const there: There = new Map();
+  const drawn: Drawn[] = [];
   const made = (o: Any, how: GPUBufferDescriptor | GPUTextureDescriptor, bytes: number) => {
     there.set(o, { bytes, how });
     o.destroy = () => void there.delete(o);
@@ -42,6 +72,7 @@ function device() {
     createPipelineLayout: () => like(),
     createRenderPipeline: () => like(),
     createRenderPipelineAsync: async () => like(),
+    createCommandEncoder: () => notes(drawn),
     createBuffer: (how: GPUBufferDescriptor) => made(like({ ...how }), how, how.size),
     createTexture: (all: GPUTextureDescriptor) => {
       const { size, ...how } = all;
@@ -49,11 +80,17 @@ function device() {
       const picture = { dimension: '2d', mipLevelCount: 1, sampleCount: 1, ...how, width, height, depthOrArrayLayers };
       let pixels = 0;
       for (let m = 0; m < picture.mipLevelCount; m++) pixels += Math.max(1, width >> m) * Math.max(1, height >> m) * Math.max(1, how.dimension === '3d' ? depthOrArrayLayers >> m : depthOrArrayLayers);
-      return made(like(picture), all, pixels * picture.sampleCount * (PIXEL[how.format] ?? 4));
+      const own = like(picture);
+      own.createView = () => {
+        const view = like();
+        pictureOf.set(view, own as object as GPUTexture);
+        return view;
+      };
+      return made(own, all, pixels * picture.sampleCount * (PIXEL[how.format] ?? 4));
     },
     popErrorScope: async () => null,
   });
-  cards.set(it, there);
+  cards.set(it, { there, drawn });
   return it;
 }
 

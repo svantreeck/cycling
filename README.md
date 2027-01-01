@@ -194,10 +194,15 @@ For that to go well:
 An iPad has no memory of its own for graphics: what's on the card is taken from all there is, and when that's short, Safari
 loses its graphics in the middle of a ride. The world is then built again, which takes a few seconds (`card.ts`). So that
 it doesn't come to that, `npm run build` also rides every road on a pretend iPad that counts what's on its card, and fails if
-it's ever more than a level of graphics may take (`ROOM_MB` in `bake.ts`). Whatever there's much of has to be let go of again
+it's ever more than a level of graphics may take. Whatever there's much of has to be let go of again
 once you're far away, and come back when you do: the shapes of all that stands still (`heap.ts`), the pictures of signs
 (`signs.ts`) and the plants in the fields (`farmland.ts`) are. Safari also takes more and more by itself for every view of
 a picture that stays in use, so there's a new one now and then (`views.ts`).
+
+**What a ride may cost** is in `budget.ts`: that memory, the triangles and draws of a frame, how much there is to the shaders,
+and what's downloaded. Each build prints what it has counted next to that, with where there's most of it, such as `lake@5583`
+(5583 m along the lake's road), and fails if anything is over. `budget.ts` says what to do then. The last column says how long
+a scene takes to build from the book, as a share of without it: that's by the clock, so it's only there to look at.
 
 The world is there before there's a ride, too: once Home shows, with the rider on it, it's built behind it, out of sight, and
 drawn there until nothing is missing (`src/worldAhead.ts`, `RideScene.tsx`). So Start takes you right into it. It's put away

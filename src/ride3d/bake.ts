@@ -8,10 +8,11 @@ import { ROAD_IDS } from '../game/world/roads';
 import { routeOf, START_IDS, tripRoute, type TripRoute } from '../game/world/trip';
 import { HIGH_SHARE, type Settings } from '../settings';
 import { Reading, Writing, type Book } from './book';
+import type { Cost, Costs } from './budget';
 import { drop, openCard } from './card';
 import type { Ways } from './known';
 import { Portrait } from './portrait';
-import { pretend, refresh, thereOn } from './pretend';
+import { drawnOn, pretend, refresh, thereOn, type Drawn } from './pretend';
 import { picturedAs, type Quality } from './quality';
 import { StartRider } from './startRider';
 import { breathe, finish } from './steps';
@@ -40,20 +41,28 @@ interface Chapter {
   ms: number;
 }
 
-/** Build a scene with that book, and do something with it, on a device like that (pretend.ts). Another one has another graphics card. */
-const withScene = <T>({ sky, quality }: Kind, look: Look, book: Book, then: (world: World) => Promise<T>, ...device: [userAgent?: string, ratio?: number]) =>
+declare const process: { threadCpuUsage(): { user: number; system: number } };
+/** For how long this thread has had a processor to itself: that hardly depends on what else the machine is doing. */
+function busyMs() {
+  const { user, system } = process.threadCpuUsage();
+  return (user + system) / 1000;
+}
+
+/** Build a scene with that book, and do something with it, on a device like that (pretend.ts). Another one has another graphics card. `ms`: how long it took to build. */
+const withScene = <T>({ sky, quality }: Kind, look: Look, book: Book, then: (world: World, ms: number) => Promise<T>, ...device: [userAgent?: string, ratio?: number]) =>
   pretend(async (canvas) => {
     const world = new World(canvas, routeOf({ routeId: 'world' }), { theme: sky, look, quality, book });
     await world.start();
+    const from = busyMs();
     finish(world.build());
-    const out = await then(world);
+    const out = await then(world, busyMs() - from);
     world.dispose();
     drop((await openCard()).device);
     return out;
   }, ...device);
 
-/** Everything that takes long to work out of a scene, as it's written down (book.ts). */
-export async function bookOf(kind: Kind): Promise<Chapter[]> {
+/** Everything that takes long to work out of a scene, as it's written down (book.ts), and how long it took to build all of it. */
+export async function bookOf(kind: Kind): Promise<{ chapters: Chapter[]; ms: number }> {
   const all: { name: string; page: Writing }[] = [];
   const book: Book = {
     *open(name) {
@@ -62,14 +71,21 @@ export async function bookOf(kind: Kind): Promise<Chapter[]> {
       return page;
     },
   };
-  await withScene(kind, everyLook()[0], book, async () => {});
-  return all.map(({ name, page: { bytes, ms } }) => ({ name, bytes, ms }));
+  const ms = await withScene(kind, everyLook()[0], book, async (_, ms) => ms);
+  return { chapters: all.map(({ name, page: { bytes, ms } }) => ({ name, bytes, ms })), ms };
 }
 
-/** A book that was written before. */
-const read = (chapters: Chapter[]): Book => ({
+/** A book that was written before. `took` is told how long each of its chapters takes to build all the same. */
+const read = (chapters: Chapter[], took: (name: string, ms: number) => void = () => {}): Book => ({
   *open(name) {
-    return new Reading(name, chapters.find((c) => c.name === name)!.bytes);
+    const from = busyMs();
+    const page = new Reading(name, chapters.find((c) => c.name === name)!.bytes);
+    const { close } = page;
+    page.close = () => {
+      close.call(page);
+      took(name, busyMs() - from);
+    };
+    return page;
   },
 });
 
@@ -117,52 +133,126 @@ export function waysOf(kind: Kind, chapters: Chapter[], userAgent: string): Prom
   return withScene(kind, look, read(chapters), draw, userAgent);
 }
 
-/** All of the world: every road there is, as the longest stretch of it that's ridden on any trip. */
+/** How often something is in any of these texts: each match, by what it begins with. */
+function countIn(texts: string[], what: RegExp, at: string): Cost {
+  const of: Cost['of'] = {};
+  let n = 0;
+  for (const text of texts) for (const [, name] of text.matchAll(what)) {
+    of[name] = (of[name] ?? 0) + 1;
+    n++;
+  }
+  return { n, at, of };
+}
+/** How much there is to work through for the graphics card in all those ways to draw, on the device and under the sky that `at` says. */
+export function shadersOf({ texts, ways, always }: Ways, at: string): Pick<Costs, 'shaders' | 'looks' | 'loops'> {
+  const pixels = (some: Ways['ways']) => [...new Set(some.flatMap(({ fragment }) => fragment ?? []))];
+  const all = pixels(ways);
+  const needed = pixels(ways.slice(0, always)).length;
+  const own = all.map((i) => texts[i]);
+  return {
+    shaders: { n: all.length, at, of: { 'for everyone': needed, 'for what only some riders wear': all.length - needed } },
+    looks: countIn(own, /\b(texture(?:Sample|Load|Gather)\w*)\s*\(/g, at),
+    loops: countIn(own, /\b(for|while|loop)\b\s*[({]/g, at),
+  };
+}
+
+/** All of the world: every road there is, as the longest stretch of it that's ridden on any trip, and how far along itself a place on that is. */
 function everyRoad() {
   const turns = [[], [0], [1], [2], [0, 1], [0, 2], [1, 2]];
   const routes = START_IDS.flatMap((start) => turns.map((switched) => tripRoute({ start, switched })));
   return ROAD_IDS.map((id) => {
-    const all = routes.flatMap((route) => route.legs.filter((l) => l.road === id).map((l) => ({ route, from: l.at, to: l.at + l.to - l.from })));
+    const all = routes.flatMap((route) => route.legs.filter((l) => l.road === id).map((l) => ({ id, route, from: l.at, to: l.at + l.to - l.from, own: (d: number) => l.from + d - l.at })));
     return all.sort((a, b) => b.to - b.from - (a.to - a.from))[0];
   });
 }
 
-/**
- * So much may be on the graphics card of an iPad at the most (MB), for each level. The card has no memory of its own there:
- * it's the page's as well, and what Safari and the card's driver need for themselves comes on top, which is as much again or
- * more. Past some limit that it won't tell, an iPad takes the card away. Something new that's over this had better be smaller.
- */
-const ROOM_MB: Record<Quality, number> = { ultra: 445, medium: 365, low: 225 };
-/** the largest there is, in CSS's pixels: each is two by two of its own */
+/** the largest iPad there is, in CSS's pixels: each is two by two of its own */
 const LARGEST = [1376, 1032] as const;
-/** all of the world is ridden with a picture every so often (m) */
+const SPEED = 8;
+/** the world is ridden with a frame every so often (m): twice as many would hardly find more */
 const STEP_M = 50;
 
-/** Ride all of the world on an iPad, with the book of it: how much is on its graphics card at the most (MB)? It fails if that's too much. */
-export function roomFor(kind: Kind, chapters: Chapter[]): Promise<number> {
-  const ride = async (world: World) => {
-    const there = thereOn((await openCard()).device);
-    world.setDetail(picturedAs(world.detail, 1, { graphics: kind.quality, smooth: true }));
-    world.resize(...LARGEST);
-    let most = { mb: 0, of: '' };
-    for (const { route, from, to } of everyRoad()) {
-      world.setRoute(route);
-      for (let d = from; d < to; d += STEP_M) {
-        world.frame(1 / 60, { d, v: 8, cadence: 88 } as never);
-        const all: Record<string, number> = {};
-        for (const { bytes, how } of there.values()) {
-          const what = 'format' in how ? 'pictures' : how.label || 'other numbers';
-          all[what] = (all[what] ?? 0) + bytes / 1e6;
-        }
-        const mb = Object.values(all).reduce((a, b) => a + b);
-        if (mb > most.mb) most = { mb, of: Object.entries(all).map(([what, n]) => `${what} ${n.toFixed()}`).join(', ') };
-      }
+/**
+ * Ride every road. Each frame comes as long after the last one as it takes to get there: so the camera has come round the
+ * bend, and all pictures are drawn again, where two in a row would take turns. `then` is told where that is, such as
+ * `lake@5583`: 5583 m along the lake's own road.
+ */
+async function everywhere(world: World, then: (at: string) => void) {
+  for (const { id, route, from, to, own } of everyRoad()) {
+    world.setRoute(route);
+    for (let d = from; d < to; d += STEP_M) {
+      world.frame(STEP_M / SPEED, { d, v: SPEED, cadence: 88 } as never);
+      then(`${id}@${Math.round(own(d))}`);
+      // the card answers what hides what, which is then asked again
       await breathe();
     }
-    if (most.mb > ROOM_MB[kind.quality]) throw new Error(`${kind.quality} at ${kind.sky} takes ${most.mb.toFixed()} MB on the graphics card of an iPad, and there's only to be ${ROOM_MB[kind.quality]}: ${most.of}`);
-    return most.mb;
+  }
+}
+
+/** Do something while the clock stands still. What a frame has only so long for, such as planting grass (meadow.ts), is then all done, on a slow machine too. */
+async function timeless<T>(run: () => Promise<T>): Promise<T> {
+  const { now } = performance;
+  performance.now = () => 0;
+  try {
+    return await run();
+  } finally {
+    performance.now = now;
+  }
+}
+
+/** Which of a frame's pictures is that? */
+function nameOf({ on, depth }: Drawn) {
+  if (!on) return 'shadows';
+  // these cover all of the screen, with next to nothing to draw
+  if (!depth) return 'steps';
+  if (on === 'page') return 'view';
+  // it only says how far off everything is (hidden.ts)
+  if (on.format === 'r8unorm') return 'hiding';
+  return on.width < LARGEST[0] ? 'water' : 'view';
+}
+
+/** The place with the most of something, out of all it's shown. */
+class Most implements Cost {
+  n = 0;
+  at = '';
+  of: Cost['of'] = {};
+
+  see(at: string, parts: [what: string, n: number][]) {
+    const n = parts.reduce((sum, [, k]) => sum + k, 0);
+    if (n <= this.n) return;
+    Object.assign(this, { n, at, of: {} });
+    for (const [what, k] of parts) this.of[what] = (this.of[what] ?? 0) + k;
+  }
+}
+
+interface Ridden {
+  costs: Pick<Costs, 'memory' | 'triangles' | 'draws'>;
+  /** how long it took to build, though there's a book: in all, and for each chapter */
+  ms: number;
+  parts: [name: string, ms: number][];
+}
+/** Ride all of the world on an iPad, with the book of it: how much is on its graphics card at the most, and how much is drawn in one frame? */
+export function rideAll(kind: Kind, chapters: Chapter[]): Promise<Ridden> {
+  const parts: Ridden['parts'] = [];
+  const ride = async (world: World, ms: number) => {
+    const { device } = await openCard();
+    const there = thereOn(device);
+    world.setDetail(picturedAs(world.detail, 1, { graphics: kind.quality, smooth: true }));
+    world.resize(...LARGEST);
+    drawnOn(device);
+    const [memory, triangles, draws] = [new Most(), new Most(), new Most()];
+    await everywhere(world, (at) => {
+      memory.see(at, [...there.values()].map(({ bytes, how }) => ['format' in how ? 'pictures' : how.label || 'other numbers', bytes / 1e6]));
+      const drawn = drawnOn(device).map((p) => ({ name: nameOf(p), ...p }));
+      triangles.see(at, drawn.map((p) => [p.name, p.triangles / 1e6]));
+      draws.see(at, drawn.map((p) => [p.name, p.draws]));
+    });
+    const costs = { memory: { ...memory }, triangles: { ...triangles }, draws: { ...draws } };
+    parts.push(['between chapters', parts.reduce((left, [, part]) => left - part, ms)]);
+    return { costs, ms, parts };
   };
-  return withScene(kind, everyLook()[0], read(chapters), ride, 'iPad', 2);
+  const book = read(chapters, (name, ms) => parts.push([name, ms]));
+  return withScene(kind, everyLook()[0], book, (world, ms) => timeless(() => ride(world, ms)), 'iPad', 2);
 }
 
 /** The same for pictures of riders and their parts, which are on most other pages: first what any of them asks for, beginning with the one on Home. */
