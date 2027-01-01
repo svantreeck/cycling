@@ -84,6 +84,8 @@ export class Shade {
   private told = {
     /** how the camera widens what it sees, across and up */
     lens: uniform(new THREE.Vector2()),
+    /** how far off the middle it looks, right and up, as a share of half the screen: a ride begins with the picture on Home (chase.ts), which isn't in the middle */
+    aside: uniform(new THREE.Vector2()),
     projection: uniform(new THREE.Matrix4()),
     inverse: uniform(new THREE.Matrix4()),
     was: uniform(new THREE.Matrix4()),
@@ -164,12 +166,12 @@ export class Shade {
 
   /** where a spot of the screen would be if it were 1 m from the camera */
   private towards(at: Val): Val {
-    return vec3(at.mul(2).sub(1).mul(vec2(1, -1)).div(this.told.lens), -1);
+    return vec3(at.mul(2).sub(1).mul(vec2(1, -1)).add(this.told.aside).div(this.told.lens), -1);
   }
 
   /** How much light is left at each spot, from how high what's around it stands. */
   private shades() {
-    const { lens, rider, turn: allTurn, out } = this.told;
+    const { lens, aside, rider, turn: allTurn, out } = this.told;
     const [facings, fars] = this.facing.textures.map((t) => texture(t));
     return Fn(() => {
       const size = vec2(textureSize(facings, 0)).toVar();
@@ -185,8 +187,8 @@ export class Shade {
         /** the horizon as seen so far one way, raised by whatever stands `off` from here; the further out, the less */
         const horizon = (high: Val, off: Val, share: Val) => {
           const at = here.add(off).toVar();
-          // without a matrix: the camera looks straight ahead
-          const uv = at.xy.mul(lens).mul(vec2(1, -1)).div(at.z.negate()).mul(0.5).add(0.5).toVar();
+          // `towards` the other way round
+          const uv = at.xy.mul(lens).div(at.z.negate()).sub(aside).mul(vec2(1, -1)).mul(0.5).add(0.5).toVar();
           const other = fars.sample(uv).level(0).r.toVar();
           // by the middle of the pixel that was looked at
           const found = this.towards(floor(uv.mul(size)).add(0.5).div(size)).mul(abs(other)).toVar();
@@ -309,6 +311,7 @@ export class Shade {
     const { told, was, riderWas, steady, past } = this;
     const { elements: e } = projectionMatrix;
     told.lens.value.set(e[0], e[5]);
+    told.aside.value.set(e[8], e[9]);
     told.projection.value.copy(projectionMatrix);
     told.inverse.value.copy(projectionMatrixInverse);
     told.rider.value.copy(riderAt).applyMatrix4(matrixWorldInverse);
