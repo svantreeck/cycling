@@ -202,6 +202,40 @@ describe('at a junction', () => {
       expect(turn(other).at - d).toBeCloseTo(turn(trip).exit.d - (aside.from + aside.rider.value.x), 3);
     }));
 
+  it('thins out to its end and to the front of what has unrolled, and the dashes too', () =>
+    painted(tripRoute(trip), (_, paint, { mine, aside, letters }, frame) => {
+      const go = way(trip);
+      /** how much of a strip there is in its middle, so far along it (m) */
+      const much = (strip: Strip, along: number) => {
+        pixel.says.lay = { v: [0, along], more: [0.05, 0.1] };
+        strip.paint(letters as never);
+        return diffuseColor.v[3];
+      };
+      /** the biggest step in it from one meter to the next, from 15 m ahead of the rider on */
+      const steepest = (strip: Strip) => {
+        const all = Array.from({ length: FAR_M }, (_, i) => much(strip, strip.rider.value.x + 15 + i));
+        return Math.max(...all.slice(1).map((m, i) => Math.abs(m - all[i])));
+      };
+      for (let i = 0; i < 200; i++) {
+        frame(d, go);
+        if (i > 30 && i % 20 === 0) expect(steepest(mine)).toBeLessThan(0.06);
+      }
+      // at the junction its end is near enough to be seen
+      const near = turn(trip).parts - 20;
+      frame(near, wayAhead({ route: tripRoute(trip), d: near, v: 10, turn: turn(trip), attempt: null, workout: null, gap: null }));
+      const end = mine.lanes[0].y;
+      expect(much(mine, end - 92)).toBeGreaterThan(0.9);
+      expect(much(mine, end - 2)).toBeLessThan(0.06);
+      const last = aside.lanes[0].y;
+      expect(much(aside, last - 1)).toBeLessThan(0.06);
+      // choosing the other way leaves the road up to the junction as it was
+      for (let i = 0; i < 5; i++) frame(d, go);
+      const before = much(mine, mine.rider.value.x + 60);
+      paint.route = tripRoute(other);
+      frame(d, way(other));
+      expect(much(mine, mine.rider.value.x + 60)).toBeCloseTo(before, 2);
+    }));
+
   it('is just there for someone who wants less motion', () =>
     painted(tripRoute(trip), (_, _paint, { mine }, frame) => {
       frame(d, way(trip), true);

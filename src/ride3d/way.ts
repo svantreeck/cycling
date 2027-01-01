@@ -20,6 +20,8 @@ import { leftAside, type Turn } from '../game/world/trip';
 /** it can be seen this far ahead (m), and there are never more lanes than this in that */
 export const FAR_M = 260;
 export const LANES = 6;
+/** the id of the lane that leads through a junction */
+export const TURN_LANE = -1;
 
 const TURN = '#ffd400';
 const CLIMB = '#ff8a1f';
@@ -196,7 +198,7 @@ export function wayAhead(r: Riding): Way {
     const parts = at + turn.parts - turn.at;
     other = { route, at, on: turn.at, fromM: parts + DASHES_M[0], toM: parts + DASHES_M[1] };
   }
-  const lanes = r.workout ? stepsAhead(r, r.workout) : turn ? [{ id: -1, fromM: r.d - PAST_M, toM: turn.parts + PAST_M, wide: WAY_WIDE, color: TURN }] : segmentsAhead(r);
+  const lanes = r.workout ? stepsAhead(r, r.workout) : turn ? [{ id: TURN_LANE, fromM: r.d - PAST_M, toM: turn.parts + PAST_M, wide: WAY_WIDE, color: TURN }] : segmentsAhead(r);
   // at a junction the line has something else to say
   const slip = r.gap == null || turn || r.workout ? 0 : ramp(r.gap - DRAFT_FULL_M, SLIP_M);
   return lanes.length || other || slip ? { lanes, fork, other, slip } : NO_WAY;

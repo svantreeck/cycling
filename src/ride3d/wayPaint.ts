@@ -10,7 +10,7 @@ import { routeAt, type Route } from '../game/routes';
 import { onTop, PAINT_M, ROAD_UP_M } from './roadSurface';
 import { extend } from './shaders';
 import { abs, attribute, clamp, diffuseColor, float, fract, fwidth, int, Loop, max, min, mix, paint, pow, shared, sharedList, texture, varying, vec2, vec3, vec4, type Val } from './tsl';
-import { FAR_M, LANES, NO_WAY, slipColor, type Way } from './way';
+import { FAR_M, LANES, NO_WAY, slipColor, TURN_LANE, type Way } from './way';
 
 /** the strip reaches this far to each side, just inside the road's edge lines, and lies this high over its route (m) */
 const HALF_M = 3.05;
@@ -19,8 +19,10 @@ const LIFT_M = ROAD_UP_M + PAINT_M.ride;
 const BEHIND_M = 18;
 const AGAIN_M = 120;
 const LONGEST_M = BEHIND_M + AGAIN_M + FAR_M + 10;
-/** the paint thins out over the last of what can be seen (m) */
+/** the paint thins out over the last of what can be seen, and of what has unrolled (m) */
 const THIN_M = 60;
+/** and over the last of each way through a junction: that's far off, where less would be a few pixels (m) */
+const TAIL_M = 90;
 /** a line comes in from here to here in front of the rider, or between them and a pacer; the dashes too (m) */
 const NEAR_M = [3, 12] as const;
 const CLOSE_M = [0.9, 2.2] as const;
@@ -72,6 +74,8 @@ class Strip {
   readonly how = shared(new THREE.Vector4(...NEAR_M, EDGE_COVERS, 0));
   /** where the letters begin along the strip, and how much there is of them */
   readonly text = shared(new THREE.Vector2());
+  /** over how much of what has unrolled it thins out (m); 1 if its first lane thins out to its end too, instead of stopping there */
+  readonly thins = shared(new THREE.Vector2(THIN_M, 0));
 
   constructor(key: string, letters: THREE.Texture) {
     const g = new THREE.BufferGeometry();
@@ -140,8 +144,9 @@ class Strip {
     // dashes run together into a thinner line where a pixel covers more than one
     const dash = clamp(float(DASH.long / 2).sub(abs(fract(along.div(DASH.every)).mul(DASH.every).sub(DASH.long / 2))).div(long).add(0.5), 0, 1);
     const evenly = mix(dash, DASH.long / DASH.every, clamp(long.div(DASH.every), 0, 1));
-    const far = clamp(float(FAR_M).sub(ahead).div(THIN_M), 0, 1).mul(clamp(this.rider.y.sub(ahead).div(6), 0, 1)).toVar();
-    const shown = pow(clamp(ahead.sub(near).div(full.sub(near)), 0, 1).mul(far), this.rider.w).mul(mix(1, evenly, dashed)).toVar();
+    const far = min(clamp(float(FAR_M).sub(ahead).div(THIN_M), 0, 1), clamp(this.rider.y.sub(ahead).div(this.thins.x), 0, 1)).toVar();
+    const tail = clamp(along.sub(lanes.element(int(0)).y).div(TAIL_M).add(1), 0, 1).mul(this.thins.y).oneMinus();
+    const shown = pow(clamp(ahead.sub(near).div(full.sub(near)), 0, 1).mul(far).mul(tail), this.rider.w).mul(mix(1, evenly, dashed)).toVar();
     color.mulAssign(shown);
     much.mulAssign(shown);
 
@@ -221,6 +226,8 @@ export class WayPaint {
   private began = -Infinity;
   private much = 0;
   private reach = FAR_M;
+  /** how far ahead it began to unroll (m): up to there it's all there */
+  private unrolled = 0;
   private rolling = { speed: 0 };
   private laid = false;
 
@@ -229,6 +236,7 @@ export class WayPaint {
     const white = new THREE.Color('#ffffff');
     this.aside.colors[0].set(white.r, white.g, white.b, DASH.covers);
     (this.aside.how.value as THREE.Vector4).set(3, 10, 0, 1);
+    (this.aside.thins.value as THREE.Vector2).y = 1;
   }
 
   set route(route: Route) {
@@ -248,6 +256,9 @@ export class WayPaint {
     this.aside.mesh.visible = (!!this.way.other && this.much > 0) || !this.warm;
     this.warm = true;
     const light = inLight ? AS_LIGHT : 1;
+    // the front is never a hard edge: it thins out over all that has unrolled so far, until that's enough
+    const front = Math.min(THIN_M, Math.max(1, this.reach - this.unrolled));
+    for (const strip of [this.mine, this.aside]) (strip.thins.value as THREE.Vector2).x = front;
     if (this.mine.mesh.visible) this.drawMine(dt, s, light);
     const { other } = this.way;
     if (other) (this.aside.rider.value as THREE.Vector4).set(d - other.on + other.at - this.aside.from, this.reach, this.much, light);
@@ -266,11 +277,12 @@ export class WayPaint {
     }
     const unrolls = (from: number, sec: number) => {
       this.reach = still ? FAR_M : from;
+      this.unrolled = still ? 0 : from;
       this.rolling.speed = (FAR_M - from) / sec;
     };
     if (fork && !this.much) unrolls(0, UNROLL_SEC);
     else if (fork && was.fork?.nth === fork.nth && was.fork.takes !== fork.takes) unrolls(Math.max(0, fork.at - d), SWITCH_SEC);
-    else if (fork && !was.fork && lanes[0]?.id === -1) unrolls(0, UNROLL_SEC);
+    else if (fork && !was.fork && lanes[0]?.id === TURN_LANE) unrolls(0, UNROLL_SEC);
 
     const first = lanes[0];
     if (!first) return;
@@ -323,6 +335,7 @@ export class WayPaint {
       lane.y = Math.max(this.ends[i] - mine.from, lane.x);
       lane.w = lanes[i].starts && this.starts[i] > d - BEHIND_M ? 1 : 0;
     }
+    (mine.thins.value as THREE.Vector2).y = lanes[0]?.id === TURN_LANE ? 1 : 0;
     (mine.text.value as THREE.Vector2).set(says < 0 ? 0 : this.starts[says] - TEXT.off - TEXT.long - mine.from, says < 0 ? 0 : 1);
     const how = mine.how.value as THREE.Vector4;
     if (slip && pacer && lanes.length < LANES) {
