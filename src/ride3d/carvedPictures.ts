@@ -162,6 +162,38 @@ const PAINT: Partial<Record<Covering, { how: Carving; soft: number; paint: Both 
       blotches(g, rand, 200, [0.8, 4], 'rgba(255,255,255,0.05)', 'rgba(20,20,30,0.06)');
     },
   },
+  // boards: decks, walls and gates. Poles and beams have a picture of their own, and grain enough in it
+  planks: {
+    how: { depth: 0.024, shine: 0.07, gloss: 14 },
+    soft: 1,
+    paint(g, up, rand) {
+      const h = PX / 14;
+      fill(g, 0.36, 0.02);
+      fill(up, 0.1);
+      for (let j = 0; j < 14; j++) {
+        const s = { x: rand() * PX, y: j * h, w: PX, h };
+        flat(g, s, grey(0.68 + rand() * 0.3, (rand() - 0.5) * 0.06), 0.6, 0.5);
+        raise(up, { x: s.x + 0.5, y: s.y + 0.5, w: s.w - 1, h: h - 1 }, rand, { low: 0.35, high: 0.8, round: 1.5, lean: 0.12, corner: 1 });
+        // the grain runs along it
+        for (let i = 0; i < 26; i++) {
+          const [x, y, long, k] = [rand() * PX, s.y + 1.5 + rand() * (h - 3.5), 24 + rand() * 110, rand()];
+          for (const off of [0, -PX]) {
+            g.fillStyle = k < 0.25 ? 'rgba(255,245,230,0.1)' : `rgba(30,14,2,${0.06 + k * 0.14})`;
+            g.fillRect(x + off, y, long, 0.6);
+            up.fillStyle = `rgba(0,0,0,${0.05 + k * 0.13})`;
+            up.fillRect(x + off, y, long, 0.7);
+          }
+        }
+        // and there are two nails at each end
+        for (const end of [-3, 3])
+          for (const at of [0.28, 0.72]) {
+            const x = (s.x + end + PX) % PX;
+            g.fillStyle = 'rgba(25,18,14,0.6)';
+            g.fillRect(x - 0.6, s.y + h * at - 0.6, 1.2, 1.2);
+          }
+      }
+    },
+  },
   gravel: {
     how: { depth: 0.045, shine: 0.03, gloss: 8 },
     soft: 1,
