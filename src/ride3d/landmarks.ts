@@ -16,7 +16,7 @@ import { onPath, type Door, type DoorPath, type Paving } from './pathPlan';
 import { lapPos, routeAt, segmentsOf, type Route, type LandId } from '../game/routes';
 import { cow, deer, horse, sheep, type Beast, type SheepPose } from './animals';
 import { cafeTable, camperVan, chalkboard, domeTent, lampLine, picnicTable, ridgeTent, woodpile } from './camp';
-import { cladRound, lit, type Covering } from './coverings';
+import { cladRound, lit, SPAN_M, type Covering } from './coverings';
 import { CABIN, dogCamp } from './country/dogs';
 import { farmStand, STAND_WORN } from './country/farmStand';
 import { harvest, HARVEST_WORN } from './country/harvest';
@@ -478,7 +478,11 @@ export class Landmarks {
     // a silo with a domed cap, hoops round it and a ladder up its side
     const sy = this.ground(p, -18, -8) - 1;
     k.push(-18, sy, -8);
-    k.add(cyl(16), (_x, y) => (y > 0 ? '#b8c2c8' : '#a9b4ba'), { sx: 4.2, sy: 12, sz: 4.2 });
+    // as many whole sheets round it as there's room for
+    const sheets = new THREE.CylinderGeometry(2.1, 2.1, 12, 16, 1, true).translate(0, 6, 0);
+    const uv = sheets.getAttribute('uv');
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * (20 / 6), (uv.getY(i) * 12) / SPAN_M);
+    k.cover('metal', sheets, lit({ of: 'metal', color: '#b0bac0' }));
     for (let y = 1.5; y < 12; y += 1.5) k.add(cyl(16), '#8e9aa2', { y, sx: 4.32, sy: 0.12, sz: 4.32 });
     k.add(DOME, '#8e9aa2', { y: 12, sx: 4.4, sy: 3.4, sz: 4.4 });
     k.push(0, 0, 0, 0.7);
@@ -770,7 +774,7 @@ export class Landmarks {
     const rock = (x: number, z: number, size: number) => {
       const y = this.ground(p, x, z);
       const ry = rand() * 6;
-      boulder(k, pick(rand, granite), { x, y: y + size * 0.3, z, rx: rand() * 0.5, ry, sx: size * (1.15 + rand() * 0.45), sy: size * 0.95, sz: size * 1.05 }, size > 1.2 ? 0.2 : 0);
+      boulder(k, pick(rand, granite), { x, y: y + size * 0.3, z, rx: rand() * 0.5, ry, sx: size * (1.15 + rand() * 0.45), sy: size * 0.95, sz: size * 1.05 }, size > 1.2 ? 0.2 : 0, size > 1.2);
     };
     rock(0, 0, 3.4 + rand() * 1.4);
     for (let i = 0, n = 3 + Math.floor(rand() * 3); i < n; i++) {

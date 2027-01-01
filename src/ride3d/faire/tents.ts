@@ -4,7 +4,9 @@
  */
 import * as THREE from 'three/webgpu';
 import { LINE } from '../camp';
+import { SPAN_M } from '../coverings';
 import { BLOB, BOX, cyl, shade, type Col, type Kit } from '../kit';
+import { fitted } from '../walls';
 
 export interface Tenting {
   c: Kit;
@@ -25,8 +27,7 @@ export function sheets(...pieces: [number, number, number][][]): THREE.BufferGeo
   const pos = pieces.flatMap((p) => p.slice(2).flatMap((q, i) => [...p[0], ...p[i + 1], ...q]));
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.computeVertexNormals();
-  return g;
+  return fitted(g);
 }
 
 /** a spot on a tent's outline, seen from above: which way is out there, and where on its ridge it hangs from, along x */
@@ -52,6 +53,13 @@ function skin(c: Kit, spots: Spot[], side: [out: number, y: number][], stripes: 
   const n = spots.length;
   const all = new THREE.BufferGeometry();
   all.setAttribute('position', new THREE.Float32BufferAttribute(spots.flatMap(({ nx, nz, over }) => side.flatMap(([out, y]) => [over + nx * out, y, nz * out])), 3));
+  // its folds run down it, and out from the middle of its front by both sides, so that they meet again at the back
+  const [out] = side[0];
+  let round = 0;
+  const along = spots.map((s, i) => (i ? (round += Math.hypot(s.over + s.nx * out - spots[i - 1].over - spots[i - 1].nx * out, (s.nz - spots[i - 1].nz) * out)) : 0));
+  let [down, last] = [0, side[0]];
+  const depths = side.map((s) => ((down += Math.hypot(s[0] - last[0], s[1] - last[1])), (last = s), down));
+  all.setAttribute('uv', new THREE.Float32BufferAttribute(along.flatMap((a) => depths.flatMap((d) => [Math.min(a, round - a) / SPAN_M, d / SPAN_M])), 2));
   const of = (i: number) =>
     side.slice(1).flatMap((_, j) => {
       const [a, b] = [i, (i + 1) % n].map((s) => s * side.length + j);
@@ -61,7 +69,7 @@ function skin(c: Kit, spots: Spot[], side: [out: number, y: number][], stripes: 
   all.computeVertexNormals();
   stripes.forEach((color, s) => {
     const g = new THREE.BufferGeometry();
-    for (const name of ['position', 'normal']) g.setAttribute(name, all.getAttribute(name));
+    for (const name of ['position', 'normal', 'uv']) g.setAttribute(name, all.getAttribute(name));
     g.setIndex(spots.flatMap((_, i) => (Math.floor(i / WIDE) % 2 === s && !open(i) ? of(i) : [])));
     if (g.index!.count) c.add(g, color);
   });

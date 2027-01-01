@@ -11,7 +11,7 @@ import { extend } from './shaders';
 import { Once } from './steps';
 import { length, materialReference, mix, positionView, smoothstep, texture, uv, vec3, vec4, type Val } from './tsl';
 
-export type Covering = 'clay' | 'kawara' | 'slate' | 'asphalt' | 'shake' | 'thatch' | 'metal' | 'stone' | 'brick' | 'plaster' | 'planks' | 'setts' | 'flags' | 'snow' | 'needles' | 'leaves' | 'bark' | 'timber' | 'rock' | 'pier' | 'gravel';
+export type Covering = 'clay' | 'kawara' | 'slate' | 'asphalt' | 'shake' | 'thatch' | 'metal' | 'stone' | 'brick' | 'plaster' | 'planks' | 'setts' | 'flags' | 'snow' | 'needles' | 'leaves' | 'bark' | 'timber' | 'rock' | 'pier' | 'gravel' | 'canvas';
 /** a covering in a color */
 export interface Facing {
   of: Covering;
@@ -130,6 +130,35 @@ export function outlined(g: Pen, corners: [number, number][], x: number, y: numb
   g.fill();
 }
 
+/** The straws of a thatched roof, which run down it: where each begins, how long it is, how far it strays, and how light it is (0…1). */
+export function straws(rand: () => number, draw: (x: number, y: number, long: number, lean: number, light: number) => void) {
+  for (let i = 0; i < 6500; i++) {
+    const [x, y, long, lean, light] = [rand() * PX, rand() * PX, 9 + rand() * 22, (rand() - 0.5) * 3, rand()];
+    for (const up of y + long > PX ? [0, -PX] : [0]) draw(x, y + up, long, lean, light);
+  }
+}
+/** The layers it's laid in, a strip of each at a time: how far down its lower edge is there, which wanders, and how high it is. */
+export function courses(draw: (x: number, low: number, high: number, wide: number) => void) {
+  const [n, wide] = [5, 2];
+  const high = PX / n;
+  for (let j = 0; j <= n; j++)
+    for (let x = 0; x < PX; x += wide) {
+      const a = (x / PX) * Math.PI * 2;
+      draw(x, j * high + (Math.sin(a * 2 + j * 2.1 * +(j % n > 0)) + Math.sin(a * 5 + (j % n) * 1.3)) * 3, high, wide);
+    }
+}
+
+/** Cracks in rock, each a line of corners. What crosses an edge is drawn at the other side too. */
+export function cracks(rand: () => number, draw: (line: [number, number][]) => void) {
+  for (let i = 0; i < 17; i++) {
+    const way = rand() * Math.PI * 2;
+    let [x, y] = [rand() * PX, rand() * PX];
+    const line: [number, number][] = [[x, y]];
+    for (let j = 0, n = 4 + Math.floor(rand() * 6); j < n; j++) line.push([(x += Math.cos(way + (rand() - 0.5) * 1.5) * 13), (y += Math.sin(way + (rand() - 0.5) * 1.5) * 13)]);
+    around((ox, oy) => draw(line.map(([a, b]) => [a + ox, b + oy])));
+  }
+}
+
 /**
  * The stones of a wall, no two alike, in rows. Every other joint in every other row is always at the same place, and in the rows
  * between there's the middle of a stone: that's where a wall can turn a corner (walls.ts) with no slivers of stone beside it.
@@ -232,29 +261,23 @@ const DRAW: Record<Covering, (g: Pen, rand: () => number, large?: number) => voi
   },
   // straw combed down the slope, in thick coats
   thatch(g, rand) {
-    g.fillStyle = grey(0.8, 0.02);
+    g.fillStyle = grey(0.66, 0.03);
     g.fillRect(0, 0, PX, PX);
-    for (let i = 0; i < 2400; i++) {
-      const [x, y, long] = [rand() * PX, rand() * PX, 16 + rand() * 34];
-      g.strokeStyle = grey(0.55 + rand() * 0.45, 0.03);
-      g.globalAlpha = 0.55;
-      g.lineWidth = 1.2 + rand() * 1.4;
-      for (const up of [0, -PX]) {
-        g.beginPath();
-        g.moveTo(x, y + up);
-        g.lineTo(x + (rand() - 0.5) * 5, y + up + long);
-        g.stroke();
-      }
-    }
-    g.globalAlpha = 1;
-    for (let j = 0; j < 2; j++) {
-      const low = ((j + 1) * PX) / 2;
-      const dark = g.createLinearGradient(0, low - 26, 0, low);
+    straws(rand, (x, y, long, lean, k) => {
+      g.strokeStyle = grey(0.52 + k * 0.46, 0.04 - k * 0.02);
+      g.lineWidth = 0.7 + (1 - k) * 0.5;
+      g.beginPath();
+      g.moveTo(x, y);
+      g.lineTo(x + lean, y + long);
+      g.stroke();
+    });
+    courses((x, low, high, wide) => {
+      const dark = g.createLinearGradient(0, low - high * 0.2, 0, low);
       dark.addColorStop(0, 'rgba(50,30,5,0)');
-      dark.addColorStop(1, 'rgba(50,30,5,0.5)');
+      dark.addColorStop(1, 'rgba(50,30,5,0.3)');
       g.fillStyle = dark;
-      g.fillRect(0, low - 26, PX, 26);
-    }
+      g.fillRect(x, low - high * 0.2, wide, high * 0.2);
+    });
   },
   // long sheets with a raised seam between them
   metal(g, rand) {
@@ -354,6 +377,29 @@ const DRAW: Record<Covering, (g: Pen, rand: () => number, large?: number) => voi
       g.fillRect(0, (j + 1) * h - 2.4, PX, 2.4);
       g.fillStyle = 'rgba(255,255,255,0.16)';
       g.fillRect(0, j * h, PX, 1.6);
+    }
+  },
+  // cloth that hangs in soft folds, from top to bottom, with a seam between its lengths
+  canvas(g, rand) {
+    g.fillStyle = grey(0.9, 0.01);
+    g.fillRect(0, 0, PX, PX);
+    for (let i = 0; i < 34; i++) {
+      const [x, wide, bend, phase, k] = [rand() * PX, 7 + rand() * 17, 2 + rand() * 6, rand() * 6.3, 0.05 + rand() * 0.09];
+      // dark on one side of a fold, and light on the other
+      for (let y = 0; y < PX; y += 2) {
+        const at = x + Math.sin((y / PX) * Math.PI * 2 + phase) * bend;
+        for (const off of [0, -PX, PX]) {
+          const across = g.createLinearGradient(at + off - wide, 0, at + off + wide, 0);
+          for (const [t, ink] of [[0, 'rgba(20,14,30,0)'], [0.35, `rgba(20,14,30,${k})`], [0.55, `rgba(255,255,255,${k})`], [1, 'rgba(255,255,255,0)']] as const) across.addColorStop(t, ink);
+          g.fillStyle = across;
+          g.fillRect(at + off - wide, y, wide * 2, 2);
+        }
+      }
+    }
+    for (let i = 0; i < 256; i += 2) {
+      g.fillStyle = `rgba(20,14,10,${rand() * 0.03})`;
+      g.fillRect(0, i, PX, 1);
+      g.fillRect(i, 0, 1, PX);
     }
   },
   // crushed stone, as under a railway
@@ -520,21 +566,15 @@ const DRAW: Record<Covering, (g: Pen, rand: () => number, large?: number) => voi
         }
       });
     }
-    for (let i = 0; i < 17; i++) {
-      const way = rand() * Math.PI * 2;
-      let [x, y] = [rand() * PX, rand() * PX];
-      const line: [number, number][] = [[x, y]];
-      for (let j = 0, n = 4 + Math.floor(rand() * 6); j < n; j++) line.push([(x += Math.cos(way + (rand() - 0.5) * 1.5) * 13), (y += Math.sin(way + (rand() - 0.5) * 1.5) * 13)]);
-      around((ox, oy) => {
-        for (const [down, ink, wide] of [[1.4, 'rgba(255,255,255,0.2)', 1.4], [0, 'rgba(18,15,20,0.42)', 1.6]] as const) {
-          g.strokeStyle = ink;
-          g.lineWidth = wide;
-          g.beginPath();
-          line.forEach(([a, b]) => g.lineTo(a + ox + down * 0.5, b + oy + down));
-          g.stroke();
-        }
-      });
-    }
+    cracks(rand, (line) => {
+      for (const [down, ink, wide] of [[1.4, 'rgba(255,255,255,0.2)', 1.4], [0, 'rgba(18,15,20,0.42)', 1.6]] as const) {
+        g.strokeStyle = ink;
+        g.lineWidth = wide;
+        g.beginPath();
+        line.forEach(([a, b]) => g.lineTo(a + down * 0.5, b + down));
+        g.stroke();
+      }
+    });
   },
   // dressed blocks with thin joints, for what pierStones says
   pier(g, rand) {
@@ -597,7 +637,7 @@ const DRAW: Record<Covering, (g: Pen, rand: () => number, large?: number) => voi
   },
 };
 /** How much lighter to make a color, as the pictures darken it. Trees need it exact: those far off are drawn without a picture. */
-export const LIFT: Partial<Record<Covering, number>> = { plaster: 1.04, brick: 1.22, planks: 1.25, flags: 1.12, snow: 1.05, needles: 1.64, rock: 1.58, leaves: 1.43, bark: 1.67, timber: 1.94, gravel: 1.75 };
+export const LIFT: Partial<Record<Covering, number>> = { thatch: 1.52, plaster: 1.04, brick: 1.22, planks: 1.25, flags: 1.12, snow: 1.05, needles: 1.64, rock: 1.58, leaves: 1.43, bark: 1.67, timber: 1.94, gravel: 1.75, canvas: 1.2 };
 export const lit = ({ of, color }: Facing) => new THREE.Color(color).multiplyScalar(LIFT[of] ?? 1.28);
 
 const pictures = new Map<Covering, THREE.Texture>();

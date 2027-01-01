@@ -161,7 +161,7 @@ function tower(k: Kit, g: Kit, dusk: boolean) {
   for (const side of [l, r]) for (const [from, to] of [[f, z + 1.2], [z - 1.2, b]]) rail(k, V(side, high, from), V(side, high, to));
   for (const side of [l, r]) rail(k, V(side, low, f), V(side, low, b));
   // a striped canvas top with lights round it
-  k.add(CONE8, panels('#e8483f', true), { x, y: 15.8, z, sx: 8.4, sy: 3, sz: 8.4 });
+  k.cover('canvas', CONE8, panels('#e8483f', true), { x, y: 15.8, z, sx: 8.4, sy: 3, sz: 8.4 });
   k.add(cyl(8), '#e8483f', { x, y: 15.5, z, sx: 8.3, sy: 0.36, sz: 8.3 });
   k.add(CYL8, STEEL, { x, y: 18.6, z, sx: 0.14, sy: 2.2, sz: 0.14 });
   k.add(SLAB, '#f2b632', { x: x + 0.85, y: 20.3, z, sx: 1.6, sy: 0.9, sz: 0.05 });
@@ -287,7 +287,7 @@ export function buildWaterPark(stage: Stage, at: Placed) {
     const x = -15 + i * 4.1;
     const color = BRIGHT[i % BRIGHT.length];
     k.add(CYL8, '#f3ecdd', { x, y: TOP, z: 14, sx: 0.09, sy: 2.5, sz: 0.09 });
-    k.add(CONE8, panels(color, i % 2 === 0), { x, y: TOP + 2.1, z: 14, sx: 3.2, sy: 0.75, sz: 3.2 });
+    k.cover('canvas', CONE8, panels(color, i % 2 === 0), { x, y: TOP + 2.1, z: 14, sx: 3.2, sy: 0.75, sz: 3.2 });
     for (const e of [-1, 1]) {
       k.push(x + e * 1.05, TOP, 14.3, Math.PI);
       lounger(k, color);

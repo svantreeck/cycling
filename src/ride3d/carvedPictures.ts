@@ -1,7 +1,7 @@
 /** The pictures for carved.ts: each is painted twice at once, in its color and in how high it stands (black to white). */
 import * as THREE from 'three/webgpu';
 import { CARVED_PX, type Carving } from './carved';
-import { barrels, chips, dice, grey, outlined, pierStones, PX, tiles, wallStones, type Covering, type Pen } from './coverings';
+import { barrels, chips, courses, cracks, dice, grey, outlined, pierStones, PX, straws, tiles, wallStones, type Covering, type Pen } from './coverings';
 
 /** a stone: `inset` from its joints, rising over `round` to its top, which leans a little its own way */
 interface Stone {
@@ -67,7 +67,7 @@ function flat(g: Pen, { x, y, w, h }: Stone, color: string, inset: number, corne
 /** `g` is the pen for the color, `up` the one for how high it is */
 type Both = (g: Pen, up: Pen, rand: () => number) => void;
 
-/** Plaster and wooden shingles were tried as well: it hardly shows there, and each takes 1 MB more on the graphics card. */
+/** Plaster, wooden shingles and metal sheets were tried as well: it hardly shows there, and each takes 1 MB more on the graphics card. */
 const PAINT: Partial<Record<Covering, { how: Carving; soft: number; paint: Both }>> = {
   setts: {
     how: { depth: 0.034, shine: 0.2, gloss: 18 },
@@ -210,6 +210,86 @@ const PAINT: Partial<Record<Covering, { how: Carving; soft: number; paint: Both 
         outlined(up, corners, x, y);
         up.fillStyle = grey(high);
         outlined(up, corners, x, y, 0.6);
+      });
+    },
+  },
+  // combed straw, each layer thicker toward its lower edge
+  thatch: {
+    how: { depth: 0.09, shine: 0.04, gloss: 8 },
+    soft: 1,
+    paint(g, up, rand) {
+      fill(g, 0.66, 0.03);
+      fill(up, 0.5);
+      courses((x, low, high, wide) => {
+        const down = up.createLinearGradient(0, low - high, 0, low);
+        for (const [t, k] of [[0, 0.3], [0.85, 0.6], [1, 0.5]] as const) down.addColorStop(t, grey(k));
+        up.fillStyle = down;
+        up.fillRect(x, low - high, wide, high);
+      });
+      straws(rand, (x, y, long, lean, k) => {
+        for (const [pen, ink, wide] of [[g, grey(0.5 + k * 0.48, 0.04 - k * 0.02), 0.6 + (1 - k) * 0.4], [up, `rgba(${k > 0.5 ? '255,255,255' : '0,0,0'},${Math.abs(k - 0.5) * 0.45})`, 0.9]] as const) {
+          pen.strokeStyle = ink;
+          pen.lineWidth = wide;
+          pen.beginPath();
+          pen.moveTo(x, y);
+          pen.lineTo(x + lean, y + long);
+          pen.stroke();
+        }
+      });
+      courses((x, low, high, wide) => {
+        const dark = g.createLinearGradient(0, low - high * 0.15, 0, low);
+        dark.addColorStop(0, 'rgba(50,30,5,0)');
+        dark.addColorStop(1, 'rgba(50,30,5,0.22)');
+        g.fillStyle = dark;
+        g.fillRect(x, low - high * 0.15, wide, high * 0.15);
+      });
+    },
+  },
+  // split along many small planes, pitted and cracked
+  rock: {
+    how: { depth: 0.13, shine: 0.05, gloss: 9 },
+    soft: 2,
+    paint(g, up, rand) {
+      fill(g, 0.8, 0.01);
+      fill(up, 0.55);
+      blotches(g, rand, 90, [14, 54], 'rgba(255,250,240,0.07)', 'rgba(30,28,34,0.06)');
+      for (let i = 0; i < 420; i++) {
+        // large ones first, and smaller chips out of those
+        const [x, y, r, turn, n, lean] = [rand() * PX, rand() * PX, 7 + (1 - i / 420) * 34 + rand() * 8, rand() * 6.3, 4 + Math.floor(rand() * 3), rand() * 6.3];
+        const corners = Array.from({ length: n }, (_, k): [number, number] => {
+          const a = turn + ((k + rand() * 0.6) / n) * Math.PI * 2;
+          return [Math.cos(a) * r, Math.sin(a) * r * 0.7];
+        });
+        const [dx, dy] = [Math.cos(lean) * r, Math.sin(lean) * r];
+        // high on one side, and level with what's round it on the other
+        for (const ox of [-PX, 0, PX])
+          for (const oy of [-PX, 0, PX]) {
+            const [cx, cy] = [x + ox, y + oy];
+            if (cx < -r || cy < -r || cx > PX + r || cy > PX + r) continue;
+            const slope = up.createLinearGradient(cx - dx, cy - dy, cx + dx, cy + dy);
+            slope.addColorStop(0, 'rgba(255,255,255,0.42)');
+            slope.addColorStop(0.5, 'rgba(128,128,128,0.35)');
+            slope.addColorStop(1, 'rgba(0,0,0,0.42)');
+            up.fillStyle = slope;
+            outlined(up, corners.map(([a, b]) => [cx + a, cy + b]), cx, cy);
+          }
+      }
+      blotches(up, rand, 900, [0.8, 3.5], 'rgba(255,255,255,0.1)', 'rgba(0,0,0,0.13)');
+      for (let i = 0; i < 3800; i++) {
+        g.fillStyle = rand() < 0.5 ? 'rgba(255,255,255,0.15)' : 'rgba(20,18,24,0.15)';
+        const s = 0.6 + rand() * 1.5;
+        g.fillRect(rand() * PX, rand() * PX, s, s);
+      }
+      // lichen
+      blotches(g, rand, 130, [1.5, 7], 'rgba(232,232,210,0.16)', 'rgba(214,190,110,0.15)');
+      cracks(rand, (line) => {
+        for (const [pen, ink, wide] of [[g, 'rgba(18,15,20,0.3)', 0.8], [up, 'rgba(0,0,0,0.28)', 1]] as const) {
+          pen.strokeStyle = ink;
+          pen.lineWidth = wide;
+          pen.beginPath();
+          line.forEach(([a, b]) => pen.lineTo(a, b));
+          pen.stroke();
+        }
       });
     },
   },

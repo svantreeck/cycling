@@ -1,6 +1,6 @@
 /** Willow Valley's castle, and the Renaissance faire on the meadow under it, on the land land.ts lays out. */
 import * as THREE from 'three/webgpu';
-import { cladRound } from '../coverings';
+import { clad, cladRound } from '../coverings';
 import { Kit, rng } from '../kit';
 import { LOOK } from '../looks';
 import { Pumpkins } from '../pumpkin';
@@ -38,7 +38,9 @@ export interface FaireOpts extends StageBase {
 
 /** Canvas, seen from both sides: the light comes through it, by day from the sky and after dark from the lamps inside. */
 function canvas(dusk: boolean) {
-  const mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+  const mat = clad('canvas');
+  mat.flatShading = false;
+  mat.side = THREE.DoubleSide;
   return extend(mat, dusk ? 'canvas dusk' : 'canvas', { outgoing: (light) => light.add(diffuseColor.rgb.mul(dusk ? 0.24 : 0.14)) });
 }
 

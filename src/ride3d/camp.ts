@@ -1,5 +1,6 @@
 /** Outdoor furniture: tents, a camper van and picnic tables, café tables, and lamps. Each is drawn in the kit's current frame, on y = 0. */
 import * as THREE from 'three/webgpu';
+import { lit } from './coverings';
 import { BLOB, BOX, CYL12, CYL8, cyl, DOME, pick, shade, SLAB, type Col, type Kit } from './kit';
 import { LAMPPOST, LANTERN } from './lights';
 import { face, fitted } from './walls';
@@ -172,12 +173,12 @@ export function cafeTable(k: Kit, rand: () => number, [a, b]: readonly [Col, Col
   k.add(CYL12, iron, { y: 0.69, sx: 1.08, sy: 0.04, sz: 1.08 });
   // eight panels by turns, the hem hanging down from each
   const n = 8;
-  const panel = (i: number) => (i % 2 ? b : a);
-  k.add(new THREE.ConeGeometry(0.5, 1, n, 1, true).translate(0, 0.5, 0), (x, _y, z) => panel(Math.floor((Math.atan2(x, z) / (2 * Math.PI) + 1) * n + 0.001) % n), { y: 2.12, sx: 2.9, sy: 0.62, sz: 2.9 });
+  const panel = (i: number) => lit({ of: 'canvas', color: i % 2 ? b : a });
+  k.cover('canvas', new THREE.ConeGeometry(0.5, 1, n).translate(0, 0.5, 0), (x, _y, z) => panel(Math.floor((Math.atan2(x, z) / (2 * Math.PI) + 1) * n + 0.001) % n), { y: 2.12, sx: 2.9, sy: 0.62, sz: 2.9 });
   for (let i = 0; i < n; i++) {
     const turn = ((i + 0.5) / n) * Math.PI * 2;
     const out = 1.45 * Math.cos(Math.PI / n);
-    k.add(SLAB, panel(i), { x: Math.sin(turn) * out, y: 2.04, z: Math.cos(turn) * out, ry: turn, sx: 2 * 1.45 * Math.sin(Math.PI / n), sy: 0.18, sz: 0.03 });
+    k.cover('canvas', SLAB, panel(i), { x: Math.sin(turn) * out, y: 2.04, z: Math.cos(turn) * out, ry: turn, sx: 2 * 1.45 * Math.sin(Math.PI / n), sy: 0.18, sz: 0.03 });
   }
   k.add(BLOB, '#e8e2d4', { y: 2.78, sx: 0.12, sy: 0.14, sz: 0.12 });
   for (const s of [-1, 1]) {

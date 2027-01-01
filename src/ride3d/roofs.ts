@@ -18,10 +18,37 @@ function sheet(wide: number, thick: number, long: number, of?: Roof['of']) {
     const [a, b] = [uv.getX(i), uv.getY(i)];
     // along its sides, the first 8 corners, lies a row of round tiles, and along the eaves, on the side facing +z, you see their ends
     if (ends && i < 8) uv.setXY(i, ends[0] + b * (ends[1] - ends[0]), (a * long) / SPAN_M);
+    // straw runs down the ends of the roof as well, and is cut off short at the eaves
+    else if (of === 'thatch' && i < 8) uv.setXY(i, (b * thick) / SPAN_M, (a * long) / SPAN_M);
+    else if (of === 'thatch' && i >= 16) uv.setXY(i, (a * wide) / SPAN_M, (b * thick) / SPAN_M);
     else uv.setXY(i, (a * wide) / SPAN_M, ends && i >= 16 && i < 20 ? TILE_ENDS[b] : (b * long) / SPAN_M);
   }
   return g;
 }
+
+/** the straw over a thatched ridge: how far it comes down either side, how wide the scallops along its edge are, and how thick it is (m) */
+const SADDLE = { down: 0.95, scallop: 0.95, deep: 0.24, thick: 0.13 };
+/** One side of that, lying flat, its ridge along x at z 0 and its edge toward +z, and the hazel rods that hold it down. */
+function saddle(k: Kit, color: Col, wide: number) {
+  const { down, deep, thick } = SADDLE;
+  const n = Math.max(2, Math.round(wide / SADDLE.scallop));
+  const each = wide / n;
+  const at = (i: number) => -wide / 2 + i * each;
+  // from the shape's y, which goes up the roof
+  const edge = Array.from({ length: n }, (_, i) => [0, 0.2, 0.5, 0.8].map((t) => new THREE.Vector2(at(i + t), -(down - deep) - deep * Math.sin(t * Math.PI)))).flat();
+  const shape = new THREE.Shape([new THREE.Vector2(-wide / 2, 0), ...edge, new THREE.Vector2(wide / 2, -(down - deep)), new THREE.Vector2(wide / 2, 0)]);
+  const g = new THREE.ExtrudeGeometry(shape, { depth: thick, bevelEnabled: false }).rotateX(-Math.PI / 2);
+  k.cover('thatch', fitted(g), lit({ of: 'thatch', color: shade(color, 0.9) }));
+  const rod = (x0: number, z0: number, x1: number, z1: number) =>
+    k.add(ROD, '#6e5232', { x: (x0 + x1) / 2, y: thick + 0.015, z: (z0 + z1) / 2, ry: -Math.atan2(z1 - z0, x1 - x0), sx: Math.hypot(x1 - x0, z1 - z0), sz: 0.045 });
+  const [z0, z1] = [0.24, 0.62];
+  for (const z of [z0, z1]) rod(-wide / 2, z, wide / 2, z);
+  for (let i = 0; i < n; i++) {
+    rod(at(i), z0, at(i + 1), z1);
+    rod(at(i), z1, at(i + 1), z0);
+  }
+}
+const ROD = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
 
 /** a row of round tiles along a ridge, `long` and standing up, each over the end of the next */
 function ridgeTiles([left, right]: number[], wide: number, long: number) {
@@ -75,7 +102,7 @@ export function gable(k: Kit, roof: Roof, { w, d, h, y, z = 0, over = 0.35, eave
       if (trim) for (const e of [-1, 1]) k.add(SLAB, trim, { x: e * (w / 2 + over - 0.05), y: -0.1, sx: 0.12, sy: 0.3, sz: long });
       k.pop();
     }
-  const cap = roof.of === 'thatch' ? 0.85 : 0.4;
+  const cap = 0.4;
   const along = w + over * 2 + 0.08;
   const ridge = { x: -along / 2, y: y + h + thick * 0.75, z, rz: -Math.PI / 2 };
   if (isBarrel(roof.of)) {
@@ -83,7 +110,14 @@ export function gable(k: Kit, roof: Roof, { w, d, h, y, z = 0, over = 0.35, eave
     const steep = Math.atan2(h - line[1][1], line[1][0]);
     const rests = thick / Math.cos(steep) - (cap / 2) * Math.tan(steep) - 0.02;
     k.cover(roof.of, ridgeTiles(tileTop(roof.of), cap, along), color, { ...ridge, y: y + h + rests });
-  } else k.add(RIDGE, shade(roof.color, roof.of === 'thatch' ? 0.85 : 0.8), { ...ridge, sx: cap, sy: along, sz: cap });
+  } else if (roof.of === 'thatch') {
+    const tilt = Math.atan2(h - line[1][1], line[1][0]);
+    for (const side of [0, Math.PI]) {
+      k.push(0, y + h + thick / Math.cos(tilt), z, side, tilt);
+      saddle(k, roof.color, along);
+      k.pop();
+    }
+  } else k.add(RIDGE, shade(roof.color, 0.8), { ...ridge, sx: cap, sy: along, sz: cap });
   if (!wall) return;
   if (!bent) return face(k, wall, fitted(PRISM.clone().scale(w - 0.02, h, d - 0.02), y, typeof wall === 'object' && 'of' in wall ? { of: wall.of, w, d, front } : undefined), { y: y - 0.02, z });
   const end = new THREE.Shape([...line.map(([a, b]) => new THREE.Vector2(a, b)), ...[...line].reverse().map(([a, b]) => new THREE.Vector2(-a, b))]);

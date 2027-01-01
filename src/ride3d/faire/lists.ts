@@ -2,6 +2,7 @@
 import * as THREE from 'three/webgpu';
 import { BLOB, BOX, CONE4, cyl, shade, SLAB, type Col, type Kit } from '../kit';
 import { LANTERN } from '../lights';
+import { block, course } from '../walls';
 import { cask } from './market';
 import { MERRY_ARMS, PAINTS, showing, type Arms, type Paint } from './heraldry';
 import { LISTS } from './land';
@@ -34,7 +35,7 @@ function barrier(o: FaireKits, put: Put) {
     put(from + (i + 0.5) * PANEL.long, l, 0, () => {
       const [h, y] = [PANEL.high - PANEL.low, (PANEL.high + PANEL.low) / 2];
       // in halves of two colors, with a shield on every other one
-      for (const e of [-1, 1]) k.add(SLAB, PAINTS[e < 0 ? a : b], { x: (e * PANEL.long) / 4, y, sx: PANEL.long / 2, sy: h, sz: 0.09 });
+      for (const e of [-1, 1]) course(k, PAINTS[e < 0 ? a : b], [PANEL.long / 2, h, 0.09], (i + e / 4) * PANEL.long, { x: (e * PANEL.long) / 4, y }, 'planks');
       k.add(SLAB, GOLD, { y: PANEL.high + 0.03, sx: PANEL.long, sy: 0.11, sz: 0.2 });
       k.add(SLAB, GOLD, { y: PANEL.low, sx: PANEL.long, sy: 0.07, sz: 0.13 });
       if (i % 2) shield(k, signs, arms, 0, y + 0.02, 0.05, 0.78);
@@ -161,16 +162,16 @@ function bank(o: FaireKits, e: 1 | -1) {
   const mid = (from + to) / 2;
   for (let r = 0; r < ROWS.n; r++) {
     const [y, z] = [ROWS.y + r * ROWS.up, ROWS.z - r * ROWS.back];
-    k.add(SLAB, shade(PALE_OAK, 0.9), { x: mid, y: y - 0.05, z: z + 0.02, sx: BANK_W, sy: 0.1, sz: ROWS.back });
-    k.add(SLAB, shade(OAK, 0.72), { x: mid, y: y - 0.33, z: z + ROWS.back / 2, sx: BANK_W, sy: 0.56, sz: 0.06 });
+    block(k, shade(PALE_OAK, 0.9), BANK_W, 0.1, ROWS.back, { x: mid, y: y - 0.1, z: z + 0.02 }, 'planks');
+    block(k, shade(OAK, 0.72), BANK_W, 0.56, 0.06, { x: mid, y: y - 0.61, z: z + ROWS.back / 2 }, 'planks');
     // the benches, with a cushion for each
-    k.add(SLAB, PALE_OAK, { x: mid, y: y + ROWS.seat - 0.05, z: z - 0.24, sx: BANK_W - 0.5, sy: 0.08, sz: 0.42 });
+    block(k, PALE_OAK, BANK_W - 0.5, 0.08, 0.42, { x: mid, y: y + ROWS.seat - 0.09, z: z - 0.24 }, 'planks');
     for (let i = 0; i < 4; i++) k.add(BOX, OAK, { x: from + 0.6 + (i * (BANK_W - 1.2)) / 3, y: y - 0.02, z: z - 0.24, sx: 0.1, sy: ROWS.seat, sz: 0.36 });
   }
   // the sides, and the front with shields on it and cloth over its rail
-  for (const x of [from + 0.04, to - 0.04]) k.add(SLAB, OAK, { x, y: 1.35, z: -2.3, sx: 0.08, sy: 2.7, sz: 4.5 });
+  for (const x of [from + 0.04, to - 0.04]) block(k, OAK, 0.08, 2.7, 4.5, { x, z: -2.3 }, 'planks');
   const [low, high] = [-0.3, 1.32];
-  k.add(SLAB, OAK, { x: mid, y: (low + high) / 2, z: -0.06, sx: BANK_W, sy: high - low, sz: 0.1 });
+  block(k, OAK, BANK_W, high - low, 0.1, { x: mid, y: low, z: -0.06 }, 'planks');
   k.add(SLAB, GOLD, { x: mid, y: high + 0.05, z: -0.04, sx: BANK_W, sy: 0.12, sz: 0.26 });
   const n = 6;
   const wide = BANK_W / n;
@@ -198,10 +199,10 @@ function royalBox(o: FaireKits, dusk: boolean) {
   const { c, k, lit, signs, cloth } = o;
   const w = STAND.box;
   const { y } = THRONES;
-  k.add(BOX, OAK, { y: -0.3, z: -2.35, sx: w, sy: y + 0.3, sz: 4.7 });
+  block(k, OAK, w, y + 0.3, 4.7, { y: -0.3, z: -2.35 }, 'planks');
   k.add(SLAB, '#8a2f36', { y: y + 0.03, z: -2.2, sx: w - 0.3, sy: 0.05, sz: 4.2 });
   // the front, all in purple, with the castle's arms
-  k.add(SLAB, OAK, { y: y + 0.35, z: 0, sx: w, sy: 0.8, sz: 0.1 });
+  block(k, OAK, w, 0.8, 0.1, { y: y - 0.05 }, 'planks');
   k.add(SLAB, GOLD, { y: y + 0.8, z: 0, sx: w + 0.1, sy: 0.14, sz: 0.3 });
   const n = 5;
   c.add(sheets(...Array.from({ length: n }, (_, i): [number, number, number][] => {

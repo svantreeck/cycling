@@ -3,8 +3,10 @@
  * on a wall that faces +z. `g` takes the glass: a kit that glows, or the same as `k` when nobody's home.
  */
 import * as THREE from 'three/webgpu';
+import { lit } from './coverings';
 import { BOX, CONE4, CYL12, cyl, ROCK, shade, SLAB, type Col, type Kit, type Paint } from './kit';
 import { LANTERN } from './lights';
+import { fitted } from './walls';
 
 export const TRIM = '#f1eadb';
 export const BLOOMS = ['#d9486a', '#e8b23a', '#e86a4a', '#f3f0ea', '#b07ad0'];
@@ -116,11 +118,14 @@ export function door(k: Kit, w: number, h: number, color: Col, stone: Col, trim:
 export function awning(k: Kit, w: number, long: number, [a, b]: readonly [Col, Col], tilt = 0.35) {
   const n = Math.max(3, Math.round(w / 0.62) | 1);
   const [z, y] = [Math.cos(tilt) * long, -Math.sin(tilt) * long];
+  // each stripe has folds of its own
+  const stripe = (i: number, high: number, deep: number) => fitted(new THREE.BoxGeometry(w / n, high, deep).translate((i * w) / n, 0, 0)).translate((-i * w) / n, 0, 0);
+  const color = (i: number) => lit({ of: 'canvas', color: i % 2 ? b : a });
   k.push(0, 0, 0, 0, tilt);
-  for (let i = 0; i < n; i++) k.add(SLAB, i % 2 ? b : a, { x: (i - (n - 1) / 2) * (w / n), z: long / 2, sx: w / n, sy: 0.08, sz: long });
+  for (let i = 0; i < n; i++) k.cover('canvas', stripe(i, 0.08, long), color(i), { x: (i - (n - 1) / 2) * (w / n), z: long / 2 });
   k.pop();
   // the edge that hangs down in front, scalloped
-  for (let i = 0; i < n; i++) k.add(SLAB, i % 2 ? b : a, { x: (i - (n - 1) / 2) * (w / n), y: y - (i % 2 ? 0.12 : 0.15), z: z - 0.02, sx: w / n, sy: i % 2 ? 0.26 : 0.32, sz: 0.05 });
+  for (let i = 0; i < n; i++) k.cover('canvas', stripe(i, i % 2 ? 0.26 : 0.32, 0.05), color(i), { x: (i - (n - 1) / 2) * (w / n), y: y - (i % 2 ? 0.12 : 0.15), z: z - 0.02 });
 }
 
 /** A shop's window in a painted wooden front, `w` × `h` from the ground, with a board for its name over it. */

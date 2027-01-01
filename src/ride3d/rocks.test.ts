@@ -15,7 +15,7 @@ const built = (draw: (k: Kit) => void) => {
 
 describe('rocks', () => {
   it('have no gaps: every edge is shared by two faces', () => {
-    for (const draw of [(k: Kit) => boulder(k, '#888888', { x: 3, sx: 2 }), (k: Kit) => monolith(k, '#888888', [1, 4, 1], { x: 5 })]) {
+    for (const draw of [(k: Kit) => boulder(k, '#888888', { x: 3, sx: 2 }), (k: Kit) => boulder(k, '#888888', { x: 4, sx: 2 }, 0, true), (k: Kit) => monolith(k, '#888888', [1, 4, 1], { x: 5 })]) {
       const p = built(draw)[0].geometry.getAttribute('position');
       const at = (i: number) => [p.getX(i), p.getY(i), p.getZ(i)].map((c) => c.toFixed(3)).join();
       const edges = new Map<string, number>();
@@ -30,8 +30,11 @@ describe('rocks', () => {
 
   it('have moss only on top, and only where asked for', () => {
     expect(built((k) => boulder(k, '#888888', {}))).toHaveLength(1);
-    const [, moss] = built((k) => boulder(k, '#888888', { sx: 3, sy: 3, sz: 3 }, 0.3));
+    const [, moss] = built((k) => boulder(k, '#888888', { sx: 3, sy: 3, sz: 3 }, 0.3, true));
     const n = moss.geometry.getAttribute('normal');
-    for (let i = 0; i < n.count; i++) expect(n.getY(i)).toBeGreaterThanOrEqual(0.69);
+    const up = Array.from({ length: n.count }, (_, i) => n.getY(i));
+    // round at its edge, but never under the stone
+    expect(Math.min(...up)).toBeGreaterThan(0);
+    expect(up.reduce((a, b) => a + b) / up.length).toBeGreaterThan(0.7);
   });
 });

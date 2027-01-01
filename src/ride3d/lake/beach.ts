@@ -12,7 +12,7 @@ import { boat, HULLS, sailingBoat } from './boats';
 import type { Person } from '../folk';
 import { forBeach } from '../holidayClothes';
 import { awning, door, lantern, pane, quoins, rose, shopFront } from '../openings';
-import { block, drum } from '../walls';
+import { block, drum, fitted } from '../walls';
 import { AWNINGS, house, Houses } from './houses';
 import { BOARDWALK, HOTELS_HALF_M, PARK_GATE } from './land';
 import { planter } from './town';
@@ -169,7 +169,12 @@ function steps({ kit, paved, sand, lakeward }: Shore, along: number) {
 }
 
 /** a parasol's panels: one color, or white by turns */
-export const panels = (color: Col, striped: boolean) => (striped ? (x: number, _: number, z: number) => (Math.floor((Math.atan2(x, z) / TURN + 1) * 8) % 2 ? '#fff8ea' : color) : color);
+export function panels(color: Col, striped: boolean) {
+  const own = cloth(color);
+  return striped ? (x: number, _: number, z: number) => (Math.floor((Math.atan2(x, z) / TURN + 1) * 8) % 2 ? CANVAS_WHITE : own) : own;
+}
+const cloth = (color: Col) => lit({ of: 'canvas', color });
+const CANVAS_WHITE = cloth('#fff8ea');
 
 /** Parasols in loose rows, with towels, loungers and people under them. */
 function sunbathers({ stage, sand, rand, lakeward, list }: Shore) {
@@ -183,8 +188,8 @@ function sunbathers({ stage, sand, rand, lakeward, list }: Shore) {
       const { x, y, z } = sand(along, out);
       shades.add(CYL8, '#f3ecdd', { x, y, z, sx: 0.08, sy: 2.3, sz: 0.08, rz: 0.08 });
       const striped = n++ % 5 < 2;
-      shades.add(CONE8, panels(pick(rand, BRIGHT), striped), { x: x - 0.15, y: y + 1.95, z, rz: 0.08, sx: 2.9, sy: 0.7, sz: 2.9 });
-      if (!striped) shades.add(CONE8, '#fff8ea', { x: x - 0.16, y: y + 2.22, z, rz: 0.08, sx: 1.75, sy: 0.46, sz: 1.75 });
+      shades.cover('canvas', CONE8, panels(pick(rand, BRIGHT), striped), { x: x - 0.15, y: y + 1.95, z, rz: 0.08, sx: 2.9, sy: 0.7, sz: 2.9 });
+      if (!striped) shades.cover('canvas', CONE8, CANVAS_WHITE, { x: x - 0.16, y: y + 2.22, z, rz: 0.08, sx: 1.75, sy: 0.46, sz: 1.75 });
       for (const side of [-1.3, 1.3]) {
         if (rand() < 0.15) continue;
         const p = sand(along + side, out + 0.4);
@@ -559,7 +564,7 @@ function hotel(h: Houses, rand: () => number, dusk: boolean) {
       pane(fine, on ? lit : fine, 1.8, 2.2, { window: on ? '#ffd27a' : glass, trim: WHITE });
       h.pop();
       fine.add(BOX, WHITE, { x: x + 2.06, y, z: 0.8, sx: 0.12, sy: 2.6, sz: 1.6 });
-      if (rand() < 0.3) fine.add(BOX, pick(rand, AWNINGS), { x, y: y + 2.45, z: 0.8, rx: 0.3, sx: 2.4, sy: 0.08, sz: 1.5 });
+      if (rand() < 0.3) fine.cover('canvas', fitted(new THREE.BoxGeometry(2.4, 0.08, 1.5)), cloth(pick(rand, AWNINGS)), { x, y: y + 2.49, z: 0.8, rx: 0.3 });
     }
   }
   // a row of tall windows, but for the middle, where the way in is

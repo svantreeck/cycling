@@ -211,7 +211,7 @@ export class Kit {
   }
 
   /** a piece of roof or stone wall (roofs.ts and stonework.ts build them), which keeps its place on the picture */
-  cover(of: Covering, geo: THREE.BufferGeometry, color: Col, t: Xf = {}) {
+  cover(of: Covering, geo: THREE.BufferGeometry, color: Paint, t: Xf = {}) {
     if (this.tally.skip()) return;
     const had = this.covered.get(of) ?? [];
     this.covered.set(of, had);
