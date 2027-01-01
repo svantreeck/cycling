@@ -14,6 +14,7 @@ import { mountainside } from './snowline';
 import type { Steps } from './steps';
 import { FINE, gridHeightAt, smooth, splitAcross, type Terrain, type TerrainGrid } from './terrain';
 import { diffuseColor, positionWorld } from './tsl';
+import { uneven } from './uneven';
 import type { Clock } from './water';
 
 /** What a route's ground is covered with, which on an alpine one turns bare, then snowy, higher up. */
@@ -40,7 +41,11 @@ export class Cover {
   on<M extends THREE.Material>(mat: M, kind?: GroundKind): M {
     const { minY, maxY } = this.route;
     // a verge's triangles crowd together inside a bend
-    return asLand(withRock(groundCover(this.alpine ? mountainside(mat, minY, maxY, this.blend) : mat, this.look, minY, kind, this.blend), kind?.of === 'verge'));
+    const verge = kind?.of === 'verge';
+    // gravel, and a beach
+    const rough = verge || (kind?.of === 'own' && kind.lakeY !== undefined);
+    const own = this.alpine ? mountainside(mat, minY, maxY, this.blend) : mat;
+    return asLand(withRock(groundCover(rough ? uneven(own) : own, this.look, minY, kind, this.blend), verge));
   }
 
   /** the finer ground by water and on steep places */

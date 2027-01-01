@@ -11,6 +11,7 @@ import { cover, driftAt, sharesAt, type Blend } from './groundCover';
 import { extend } from './shaders';
 import { SNOW } from './snowCap';
 import { diffuseColor, dot, floor, Fn, fract, If, max, mix, paint, positionGeometry, positionView, positionWorld, smoothstep, varying, vec2, vec3, type Val } from './tsl';
+import { buryUneven } from './uneven';
 
 /** heath and scree, and crags */
 export const BARE = '#8b8680';
@@ -73,6 +74,7 @@ export function mountainside<M extends THREE.Material>(mat: M, minY: number, max
         const covered = lies.mul(crag.mul(0.8).mul(smoothstep(1.15, 1.75, up.add(wob.mul(1.6))).oneMinus()).oneMinus()).mul(0.97).toVar();
         lay(snow, covered);
         buryRock(covered);
+        buryUneven(covered);
       });
     },
   });

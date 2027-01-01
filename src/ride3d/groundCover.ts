@@ -4,11 +4,13 @@
  * runs on across everything it's on (the land, the verges, a railway's banks) without a seam.
  */
 import * as THREE from 'three/webgpu';
+import { carvingLive } from './carved';
 import { noRock, rockAt } from './cliffs';
 import type { SceneLook } from './looks';
 import { extend } from './shaders';
 import { Once, type Steps } from './steps';
-import { abs, attribute, cameraPosition, clamp, cross, dFdx, dFdy, diffuseColor, distance, dot, float, fromCorners, max, mix, normalize, positionWorld, property, smoothstep, texture, turned, varying, vec2, vec3, vec4, paint, type Val } from './tsl';
+import { abs, attribute, cameraPosition, clamp, cross, dFdx, dFdy, diffuseColor, distance, dot, float, fromCorners, fwidth, max, mix, normalize, positionWorld, property, sin, smoothstep, texture, turned, varying, vec2, vec3, vec4, paint, type Val } from './tsl';
+import { risesBy, steepIn } from './uneven';
 
 /** the picture's side in pixels */
 const PX = 512;
@@ -17,10 +19,12 @@ const PX = 512;
  * way, so that no two ever line up, and the last bends the one before it: from far off you'd see the same patch over and
  * over in rows.
  */
-const NEAR_M = 3.7;
+export const NEAR_M = 3.7;
 const WIDE_M = 17;
 const FAR_M = 173;
 const HILL_M = 787;
+/** how far the gravel beside a road stands out (m) */
+const GRAVEL_M = 0.015;
 /** the bend, as a share of the large patches' square */
 const BEND = 0.4;
 /** the wider square's patches are gone by the second of these distances from the camera, before its rows show (m) */
@@ -167,14 +171,38 @@ const SAND_EDGE_M = 8;
 /** What a corner says about sand, `inside` meters from its edge: a half there, more in the sand, and 0 where there's none about. */
 export const sandShare = (inside = -Infinity) => Math.min(1, Math.max(0, 0.5 + inside / (2 * SAND_EDGE_M)));
 
+/** feet leave dents this deep, and soft lumps this high between them, from a picture of so many meters */
+const FEET = { deep: 0.035, lumps: 0.18, square: 9.7 };
+/** those are larger than gravel, so they show from further off (m) */
+export const FEET_SEEN_M = [16, 50];
+/** How steep loose ground is where many have walked. */
+export function trampled(spot: Val): Val {
+  const high = (by: Val): Val => dot(cover(spot.xz.add(by).div(FEET.square)).ba, vec2(-FEET.deep, FEET.lumps));
+  return steepIn(high, high(vec2(0)).toVar(), 0.04);
+}
+
+/** where nobody went, the wind makes ripples in the sand: so far apart, and so high (m) */
+const RIPPLES = { apart: 0.21, high: 0.007 };
+
+/** How steep a beach's sand is at a place. */
+function sandRises(spot: Val, wide: Val): Val {
+  const across = vec2(0.96, 0.28);
+  const phase = dot(spot.xz, across).div(RIPPLES.apart).add(wide.a.mul(9)).mul(2 * Math.PI).toVar();
+  // a row that's finer than the pixels would shimmer
+  const clear = smoothstep(0.5, 1.6, fwidth(phase)).oneMinus();
+  const ripples = across.mul(sin(phase)).mul((RIPPLES.high * Math.PI) / RIPPLES.apart).mul(clear);
+  return mix(ripples, trampled(spot), smoothstep(0.4, 0.52, wide.a));
+}
+
 /** sand: ripples across the wind, trodden here and there, and dark where the lake has wetted it */
-function sandAt(spot: Val, lakeY: number, { near, wide, far }: Record<'near' | 'wide' | 'far', Val>) {
+function sandAt(spot: Val, lakeY: number, much: Val, { near, wide, far }: Record<'near' | 'wide' | 'far', Val>) {
   const across = turned(spot.xz, 0.96, 0.28, -0.28, 0.96).div(vec2(2.3, 5.5)).toVar();
   const ripple = cover(across).a.sub(cover(across.add(vec2(0.035, 0))).a).mul(smoothstep(25, 140, distance(spot, cameraPosition)).oneMinus());
   const trodden = smoothstep(0.42, 0.6, wide.a).toVar();
   const up = spot.y.sub(lakeY).add(wide.a.sub(0.5).mul(0.35)).add(near.a.sub(0.5).mul(0.1));
   const wet = smoothstep(0.35, 1.25, up.add(wide.b.sub(0.5).mul(0.5))).oneMinus().toVar();
   const light = ripple.mul(0.85).mul(trodden.mul(0.7).oneMinus()).mul(wet.mul(0.6).oneMinus()).add(1).add(trodden.mul(0.3).add(0.2).mul(near.b.sub(0.5))).add(near.g.sub(0.5).mul(0.13));
+  if (carvingLive.on) risesBy(sandRises(spot, wide).mul(wet.oneMinus()).mul(much), FEET_SEEN_M);
   const sand = paint(SAND).mul(mix(vec3(1.04, 1.03, 1.02), vec3(0.93, 0.9, 0.85), smoothstep(0.35, 0.65, far.mul(0.5).add(wide.a.mul(0.5)))));
   return sand.mul(light).mul(mix(vec3(1), vec3(0.6, 0.55, 0.5), wet));
 }
@@ -238,7 +266,14 @@ export function groundCover<M extends THREE.Material>(mat: M, look: SceneLook, l
         // gravel spilling out from the road, on to trodden earth
         const out = says.y.mul(kind.wide).add(wide.a.sub(0.5).mul(1.5)).add(near.a.sub(0.5).mul(0.7)).toVar();
         land.assign(mix(land, mix(earth, grass, 0.45).mul(grit), smoothstep(0.9, 1.6, out).oneMinus().mul(0.75)));
-        land.assign(mix(land, color('gravel').mul(near.g.mul(1.1).add(0.45)), smoothstep(0.7, 0.95, out).oneMinus()));
+        const stony = smoothstep(0.7, 0.95, out).oneMinus().toVar();
+        land.assign(mix(land, color('gravel').mul(near.g.mul(1.1).add(0.45)), stony));
+        if (carvingLive.on) {
+          // and the small stones on the earth beyond it
+          const much = vec2(stony, smoothstep(0.9, 1.6, out).oneMinus().mul(0.6)).toVar();
+          const high = (of: Val): Val => dot(of.gb, much);
+          risesBy(steepIn((by) => high(cover(spot.xz.add(by).div(NEAR_M))), high(near), 0.013).mul(GRAVEL_M));
+        }
       }
       const facing = varying(attribute('facing', 'vec4')).toVar();
       noRock(normalize(facing.xyz));
@@ -252,7 +287,8 @@ export function groundCover<M extends THREE.Material>(mat: M, look: SceneLook, l
         if (lakeY !== undefined) {
           // the grass comes out on to it in tongues and tufts
           const inside = says.y.sub(0.5).mul(2 * SAND_EDGE_M).add(wide.a.sub(0.5).mul(5)).add(near.a.sub(0.5).mul(1.6)).sub(tuft.mul(1.5)).toVar();
-          land.assign(mix(land, sandAt(spot, lakeY, { near, wide, far }), smoothstep(-0.15, 0.15, inside)));
+          const sandy = smoothstep(-0.15, 0.15, inside).toVar();
+          land.assign(mix(land, sandAt(spot, lakeY, sandy, { near, wide, far }), sandy));
           // but for the mud on the lake's bed
           onBeach.assign(inside.greaterThan(0).and(spot.y.greaterThan(lakeY - 0.3)));
         } else onBeach.assign(false);

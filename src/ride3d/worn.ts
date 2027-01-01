@@ -1,12 +1,14 @@
 /** Ground worn bare by feet, such as round a campfire: earth that lies on the land as it's drawn, ragged where the grass begins. */
 import * as THREE from 'three/webgpu';
+import { carvingLive } from './carved';
 import { lies } from './effects';
-import { cover } from './groundCover';
+import { cover, FEET_SEEN_M, NEAR_M, trampled } from './groundCover';
 import type { Point } from './pathPlan';
 import { onTop } from './roadSurface';
 import { extend } from './shaders';
 import type { Slope } from './slopes';
 import { attribute, diffuseColor, mix, paint, positionWorld, smoothstep, turned, varying, type Val } from './tsl';
+import { risesBy, steepIn, uneven } from './uneven';
 
 export interface Worn {
   /** trodden all over, this far round a spot (m) */
@@ -90,21 +92,27 @@ export function wornPatch(worn: Worn, earth: THREE.Material, heightAt: (x: numbe
   return mesh;
 }
 
+/** how far its stones and clods stand out (m) */
+const LUMPS_M = 0.02;
 const DUST = '#cbb58a';
 const SOOT = '#4a443e';
 /** Trodden earth in this color. */
 export function wornEarth(earth: string) {
-  return extend(lies(new THREE.MeshLambertMaterial({ color: earth, transparent: true, depthWrite: false, ...onTop(1) })), 'worn earth', {
+  return extend(uneven(lies(new THREE.MeshLambertMaterial({ color: earth, transparent: true, depthWrite: false, ...onTop(1) }))), 'worn earth', {
     colored() {
       const at = positionWorld;
       const lay = varying(attribute('worn', 'vec2')).toVar();
-      const near = cover(at.xz.div(3.7)).toVar();
+      const near = cover(at.xz.div(NEAR_M)).toVar();
       const wide = cover(turned(at.xz, 0.8, 0.6, -0.6, 0.8).div(11)).toVar();
       const tuft: Val = near.r.sub(0.5);
       const inside = lay.x.add(wide.a.sub(0.5).mul(1.5)).add(near.a.sub(0.5).mul(0.9)).sub(tuft.mul(0.7)).toVar();
       // small stones in it, and hollows that are darker, as they stay damp
       const grit = near.b.sub(0.5).mul(0.75).add(near.g.sub(0.5).mul(0.3)).add(wide.a.sub(0.5).mul(0.35)).add(1);
       const soot = smoothstep(0.45, 1, lay.y.add(near.a.sub(0.5).mul(0.7))).oneMinus();
+      if (carvingLive.on) {
+        const high = (of: Val): Val => of.b.mul(0.65).add(of.g.mul(0.35));
+        risesBy(steepIn((by) => high(cover(at.xz.add(by).div(NEAR_M))), high(near), 0.016).mul(LUMPS_M).add(trampled(at).mul(1.25)).mul(smoothstep(0.1, 0.6, inside)), FEET_SEEN_M);
+      }
       const dry = mix(diffuseColor.rgb, paint(DUST), 0.3);
       diffuseColor.rgb.assign(mix(dry.mul(grit), paint(SOOT).mul(near.b.sub(0.5).mul(0.9).add(1)), soot.mul(0.75)));
       diffuseColor.a.assign(smoothstep(-0.1, 0.55, inside).mul(0.96));
