@@ -567,10 +567,10 @@ export class Scenery {
         if (shows ? now >= this.need(t, v, away, away, sizes) && now <= this.need(t, v, away / FARTHER, away, sizes) : !now) continue;
         const next = shows ? this.need(t, v, away * NEARER, away, sizes) : 0;
         if (next === now) continue;
-        looks[v].much[t.n] = next;
+        this.draw(t, v, next);
         changed |= 1 << v;
         if (v === Look.Color && t.as[Look.Sharp]) {
-          looks[Look.Sharp].much[t.n] = next;
+          this.draw(t, Look.Sharp, next);
           changed |= 1 << Look.Sharp;
         }
       }
@@ -582,6 +582,13 @@ export class Scenery {
       if (cell.things.some((t) => much[t.n])) cells.set(cell, undefined);
       else cells.delete(cell);
     }
+  }
+
+  /** Draw this `much` of a thing from now on. */
+  private draw({ n, form }: Thing, v: Look, much: number) {
+    const all = this.looks[v].much;
+    if (!all[n] !== !much) form.uses += much ? 1 : -1;
+    all[n] = much;
   }
 
   /** How much of a thing `away` meters off there has to be in a picture, if it were `m` meters off. */
@@ -616,7 +623,7 @@ export class Scenery {
     return draws;
   }
   private drawOf(t: Thing, v: Look, much: number): Drawn {
-    const shape = this.heap!.shape(t.form);
+    const shape = this.heap!.shape(t.form, this.makeRoom);
     const level = t.levels?.[much - 1];
     return { of: t, slot: this.slots.of(t.as[v]!, shape), count: level?.count ?? much, times: t.times, first: shape.first + (level?.start ?? 0), base: shape.base, from: t.from };
   }
@@ -625,10 +632,24 @@ export class Scenery {
   private bring(cell: Cell) {
     const heap = this.heap!;
     const before = heap.given;
-    for (const t of cell.things) if (this.looks.some(({ much }) => much[t.n])) heap.shape(t.form);
+    for (const t of cell.things) if (this.looks.some(({ much }) => much[t.n])) heap.shape(t.form, this.makeRoom);
     cell.there = true;
     return heap.given - before;
   }
+
+  /** The lists are full: let go of so many bytes of shapes that nothing is drawn of from here, those that are the furthest off first. They're handed over again when you come back. Were there any? */
+  private makeRoom = (enough: number) => {
+    const heap = this.heap!;
+    let bytes = 0;
+    for (const [cell] of this.cells.map((c) => [c, awayFrom(c, this.from)] as const).sort(([, a], [, b]) => b - a)) {
+      const { things } = cell;
+      for (const { form } of things) if (!form.uses) bytes += heap.leave(form);
+      // it's as if it was never here
+      if (things.every((t) => !t.form.uses)) cell.there = false;
+      if (bytes >= enough) break;
+    }
+    return bytes > 0;
+  };
 
   /** what three.js hasn't been shown yet, for each kind of picture: one of each kind of thing, the nearest first, and all the rest, the nearest last */
   private kinds = forEachWho((): Batch[] => []);

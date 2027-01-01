@@ -1,7 +1,10 @@
 /** For tests: a graphics card that keeps what it's given, and the shaders three.js writes for a material with our changes. */
 import * as THREE from 'three/webgpu';
+import { Out, writeCorners, writeTriangles } from './packed';
 import { FLAGS, pretend } from './pretend';
 import { makeRenderer, start } from './renderer';
+import { measure } from './slim';
+import { unreadList, unreadShape } from './unread';
 
 /** A graphics card for the lists of the still scenery (heap.ts), that only keeps what it's given: what's in a buffer is in its `bytes`. */
 export function listCard() {
@@ -25,6 +28,17 @@ export function listCard() {
     },
   };
   return { card, made };
+}
+
+/** The same shape as it comes from the ready-made world (unread.ts): packed. */
+export function packedShape(g: THREE.BufferGeometry) {
+  const corners = new Out();
+  const { layout, n, of } = writeCorners(corners, g);
+  const index = of ?? g.index?.array ?? Uint32Array.from({ length: n }, (_, i) => i);
+  const triangles = new Out();
+  writeTriangles(triangles, index);
+  const { boundingBox, boundingSphere } = measure(g);
+  return unreadShape(layout, n, unreadList(n > 1 << 16, index.length, triangles.bytes), boundingBox!, boundingSphere!.radius, corners.bytes);
 }
 
 let renderer: THREE.WebGPURenderer | undefined;

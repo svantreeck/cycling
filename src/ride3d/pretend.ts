@@ -16,8 +16,23 @@ const like = (known: object = {}) => new Proxy(known as Any, { get: (o, k) => (k
 /** what any recent phone, tablet or computer can do */
 const FEATURES = ['core-features-and-limits', 'depth-clip-control', 'depth32float-stencil8', 'timestamp-query', 'indirect-first-instance', 'shader-f16', 'rg11b10ufloat-renderable', 'bgra8unorm-storage', 'float32-filterable', 'float32-blendable', 'clip-distances', 'dual-source-blending'];
 
-const device = () =>
-  like({
+/** how many bytes a pixel takes, of each kind of picture there is in the app */
+const PIXEL: Partial<Record<GPUTextureFormat, number>> = { r8unorm: 1, depth16unorm: 2, r16float: 2, rg8unorm: 2, rgba16float: 8 };
+
+/** what's on a card: how many bytes, and what it was made as */
+type There = Map<object, { bytes: number; how: GPUBufferDescriptor | GPUTextureDescriptor }>;
+const cards = new WeakMap<object, There>();
+/** All that has been made on a card, and not been let go of since. Real ones may also notice by themselves that nobody has something any more, but late. */
+export const thereOn = (device: GPUDevice) => cards.get(device)!;
+
+function device() {
+  const there: There = new Map();
+  const made = (o: Any, how: GPUBufferDescriptor | GPUTextureDescriptor, bytes: number) => {
+    there.set(o, { bytes, how });
+    o.destroy = () => void there.delete(o);
+    return o;
+  };
+  const it = like({
     features: new Set(FEATURES),
     limits: { maxUniformBufferBindingSize: 65536 },
     lost: new Promise(() => {}),
@@ -27,12 +42,20 @@ const device = () =>
     createPipelineLayout: () => like(),
     createRenderPipeline: () => like(),
     createRenderPipelineAsync: async () => like(),
-    createTexture: ({ size, ...how }: GPUTextureDescriptor) => {
+    createBuffer: (how: GPUBufferDescriptor) => made(like({ ...how }), how, how.size),
+    createTexture: (all: GPUTextureDescriptor) => {
+      const { size, ...how } = all;
       const [width, height = 1, depthOrArrayLayers = 1] = Symbol.iterator in Object(size) ? (size as number[]) : [(size as GPUExtent3DDict).width, (size as GPUExtent3DDict).height, (size as GPUExtent3DDict).depthOrArrayLayers];
-      return like({ dimension: '2d', mipLevelCount: 1, sampleCount: 1, ...how, width, height, depthOrArrayLayers });
+      const picture = { dimension: '2d', mipLevelCount: 1, sampleCount: 1, ...how, width, height, depthOrArrayLayers };
+      let pixels = 0;
+      for (let m = 0; m < picture.mipLevelCount; m++) pixels += Math.max(1, width >> m) * Math.max(1, height >> m) * Math.max(1, how.dimension === '3d' ? depthOrArrayLayers >> m : depthOrArrayLayers);
+      return made(like(picture), all, pixels * picture.sampleCount * (PIXEL[how.format] ?? 4));
     },
     popErrorScope: async () => null,
   });
+  cards.set(it, there);
+  return it;
+}
 
 /** as WebGPU has them */
 export const FLAGS = {

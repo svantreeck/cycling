@@ -4,14 +4,16 @@ import type { Draw } from './batches';
 import { lies } from './effects';
 import { nearOnly } from './far';
 import { sizeOf } from './farParts';
-import { Heap } from './heap';
+import { Heap, type Form } from './heap';
 import type { Glance } from './hidden';
-import { Kit } from './kit';
+import { Kit, rng } from './kit';
+import type { Lists } from './lists';
+import { In, readCorners, trianglesFrom } from './packed';
 import { ROWS } from './pulled';
 import { moves, Scenery } from './scenery';
 import { finish } from './steps';
 import type { Block } from './view';
-import { listCard } from './written';
+import { listCard, packedShape } from './written';
 
 const VERTICES = 36;
 const at = (x: number) => new THREE.Vector3(x, 0, 0);
@@ -36,10 +38,14 @@ function look(x: number, to: number) {
 }
 
 function taken(...things: THREE.Object3D[]) {
+  return takenBy(undefined, ...things);
+}
+/** `long`: how long the lists on the graphics card are */
+function takenBy(long: { corners: number; triangles: number } | undefined, ...things: THREE.Object3D[]) {
   const scene = new THREE.Scene().add(...things);
   const scenery = new Scenery();
   const { card, made } = listCard();
-  scenery.heap = new Heap(card);
+  scenery.heap = new Heap(card, long);
   const astray = watch(finish(scenery.take(scene, [], { first: true, mirrored: true })));
   const parts = (as: 'view' | 'mirror' | 'sharp' | 'mid' | 'wide') => {
     scenery.seenBy(camera, as);
@@ -55,6 +61,7 @@ function taken(...things: THREE.Object3D[]) {
   return {
     scene,
     scenery,
+    made,
     parts,
     count,
     places,
@@ -235,6 +242,101 @@ it('draws only what is large in the thick of the haze', () => {
     return count(parts('view')[1]) > 0;
   };
   expect([seen(4000), seen(1000)]).toEqual([true, false]);
+});
+
+describe('a long ride', () => {
+  /** a lumpy ball, unlike any other */
+  const ball = (seed: number, size: number) => {
+    const rand = rng(seed);
+    const g = new THREE.SphereGeometry(size, 12, 8).deleteAttribute('uv').deleteAttribute('normal');
+    const { array } = g.getAttribute('position');
+    for (let i = 0; i < array.length; i++) array[i] = Math.round((array[i] + rand()) * 64) / 64;
+    return g;
+  };
+  /** all there is to say about the corners of the triangles of what's drawn, as the graphics card finds it */
+  const found = ({ slot: { at }, first, base, count, of }: Draw & { of: { form: Form } }) => {
+    const { words } = of.form.layout;
+    const bytes = (l: { buffer: GPUBuffer }) => (l.buffer as unknown as { bytes: Uint8Array<ArrayBuffer> }).bytes.buffer;
+    const which = new (at.wide ? Uint32Array : Uint16Array)(bytes(at.triangles)).subarray(first, first + count);
+    const corners = new Uint32Array(bytes(at.corners));
+    return Array.from(which, (k) => corners.subarray((base + k) * words, (base + k + 1) * words).join(' '));
+  };
+  /** the same from what it came as */
+  const wanted = ({ packed, n, layout, faces }: Form, count: number) => {
+    const corners = new Uint32Array(n * layout.words);
+    readCorners(new In(packed!), layout, n, corners);
+    return Array.from(trianglesFrom(faces.packed!, faces.n, faces.wide).subarray(0, count), (k) => corners.subarray(k * layout.words, (k + 1) * layout.words).join(' '));
+  };
+
+  it('takes no more room than what can be seen from where it takes the most, and shows it all as it is', () => {
+    const mat = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide });
+    // the big ones show from far off, and some of them are alike
+    const alike = packedShape(ball(7, 6));
+    const things = Array.from({ length: 400 }, (_, i) => {
+      const o = new THREE.Mesh(i % 25 ? packedShape(ball(i, i % 5 ? 0.5 : 6)) : alike, mat);
+      o.position.set(i * 50, 0, 20);
+      o.userData.each = i % 5 ? 1 : 12;
+      return o;
+    });
+    const { scenery, made, parts, from, had } = takenBy({ corners: 1 << 14, triangles: 1 << 13 }, ...things);
+    const all = scenery['cells'].flatMap((c) => c.things);
+    let [most, shown] = [0, 0];
+    const ride = (x: number, to: number) => {
+      look(x, x + to);
+      from(x, 0.002);
+      for (const as of ['view', 'mirror'] as const) for (const d of parts(as)[1] as (Draw & { of: { form: Form } })[]) {
+        shown++;
+        const say = found(d);
+        // the whole of each takes long, and what's wrong is wrong all over
+        if (shown % 7 === 0) expect(say).toEqual(wanted(d.of.form, d.count));
+      }
+      const uses = new Map<Form, number>();
+      for (const { form, n } of all) uses.set(form, (uses.get(form) ?? 0) + scenery['looks'].filter((l) => l.much[n]).length);
+      expect([...uses].filter(([form, n]) => form.uses !== n)).toEqual([]);
+      most = Math.max(most, [...uses.values()].filter((n) => n).length);
+    };
+    for (let x = 0; x < 20_000; x += 40) ride(x, 100);
+    const lists = made.length;
+    expect(had().filter((x) => x).length).toBeLessThan(200);
+    // and back again, and then elsewhere, all of a sudden
+    for (let x = 20_000; x > 0; x -= 40) ride(x, -100);
+    for (let i = 0; i < 40; i++) ride((i * 7919) % 20_000, 100);
+    expect(shown).toBeGreaterThan(5000);
+    expect(made.length).toBe(lists);
+    // some of it is always wasted
+    const { corners } = scenery.heap as unknown as { corners: Lists };
+    const each = things[1].geometry.getAttribute('position').count * 12;
+    expect(corners.all.reduce((n, l) => n + l.size, 0)).toBeLessThan(most * each * 1.2 + 2 * (1 << 14));
+  });
+
+  it('lets go of what is the furthest behind you, a little at a time, and hands it over like anything new when you come back', () => {
+    const mat = new THREE.MeshLambertMaterial();
+    const things = Array.from({ length: 60 }, (_, i) => {
+      const o = new THREE.Mesh(packedShape(ball(i, 1)), mat);
+      o.position.set(i * 150, 0, 20);
+      o.userData.each = 1;
+      return o;
+    });
+    const { scenery, parts, from, had } = takenBy({ corners: 1 << 15, triangles: 1 << 20 }, ...things);
+    const cells = scenery['cells'];
+    let was = had();
+    let times = 0;
+    for (let x = 0; x < 8000; x += 50) {
+      look(x, x + 100);
+      from(x, 0.004);
+      parts('view');
+      const now = had();
+      const gone = was.flatMap((there, i) => (there && !now[i] ? [i] : []));
+      if (gone.length) {
+        times++;
+        expect(gone.length).toBeLessThan(was.filter((there) => there).length / 2);
+        expect(now.slice(0, gone.at(-1)! + 1)).not.toContain(true);
+      }
+      was = now;
+      expect(cells.filter((c) => c.there && c.things.every((t) => !t.form.at))).toEqual([]);
+    }
+    expect(times).toBeGreaterThan(3);
+  });
 });
 
 describe('what comes into view', () => {

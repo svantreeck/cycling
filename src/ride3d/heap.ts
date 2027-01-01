@@ -1,8 +1,9 @@
 /**
  * The shapes of the still scenery on the graphics card, and where everything stands: all in a few long lists, which the
- * shaders look things up in (pulled.ts). What's in there stays there.
+ * shaders look things up in (pulled.ts). A shape stays where it is, until it's let go of to make room for others.
  */
 import * as THREE from 'three/webgpu';
+import { Lists, type List } from './lists';
 import { In, readCorners, trianglesFrom } from './packed';
 import { kindOf, layoutOf, LISTS, ROWS, WORD, type Layout } from './pulled';
 import { unread, unreadFaces } from './unread';
@@ -11,13 +12,6 @@ import { unread, unreadFaces } from './unread';
 const CORNERS = 1 << 24;
 const TRIANGLES = 1 << 23;
 
-interface List {
-  readonly buffer: GPUBuffer;
-  readonly size: number;
-  used: number;
-  /** its place among those of its kind */
-  readonly n: number;
-}
 /** Where the triangles of a shape are: in which list, and from which of the corners in there on. */
 interface Triangles {
   triangles: List;
@@ -29,27 +23,33 @@ interface Triangles {
 export interface Shape extends Triangles {
   corners: List;
   base: number;
+  /** from here on that list is its own, up to the last of its corners (bytes) */
+  from: number;
 }
 
-/** Which corners the triangles of a shape have: `n` numbers, of 16 bits unless they're `wide`. They're let go of once they're in a list: packed, as the book has them, or as they are, and with neither each corner is there once. */
+/** Which corners the triangles of a shape have: `n` numbers, of 16 bits unless they're `wide`. Packed, as the book has them, or as they are, which is let go of once they're in a list, and with neither each corner is there once. */
 interface Faces {
   readonly n: number;
   readonly wide: boolean;
-  packed?: Uint8Array;
+  readonly packed?: Uint8Array;
   numbers?: Uint16Array | Uint32Array;
   at?: Triangles;
+  /** how many of the shapes that have them are in the lists */
+  shapes: number;
 }
-/** A shape as it's kept until it's in the lists, and after: three.js would have a dozen things for each. */
+/** A shape as it's kept: three.js would have a dozen things for each. */
 export interface Form {
   readonly layout: Layout;
   /** how many corners it has */
   readonly n: number;
   readonly faces: Faces;
-  /** what there is to say about them, until it's there: packed, or the shape itself */
-  packed?: Uint8Array;
+  /** what there is to say about them: packed, or the shape itself, which is let go of once it's in the lists. Then that's the only place it is */
+  readonly packed?: Uint8Array;
   own?: THREE.BufferGeometry;
-  /** where it is, once it's there */
+  /** where it is, if it's there */
   at?: Shape;
+  /** for how many things something of it is drawn, in all kinds of pictures (scenery.ts) */
+  uses: number;
 }
 
 /** Shapes as that: many things may have the same one, and many shapes the same triangles, as the squares of the land do. */
@@ -62,16 +62,16 @@ export class Forms {
     if (!form) {
       const n = g.getAttribute('position').count;
       const packed = unread(g);
-      this.all.set(g, (form = { layout: packed?.layout ?? layoutOf(g), n, faces: this.facesOf(g.index, n), packed: packed?.packed, own: packed ? undefined : g, at: undefined }));
+      this.all.set(g, (form = { layout: packed?.layout ?? layoutOf(g), n, faces: this.facesOf(g.index, n), packed: packed?.packed, own: packed ? undefined : g, at: undefined, uses: 0 }));
     }
     return form;
   }
   private facesOf(index: THREE.BufferAttribute | null, n: number): Faces {
-    if (!index) return { n, wide: true };
+    if (!index) return { n, wide: true, shapes: 0 };
     let faces = this.shared.get(index);
     if (!faces) {
       const packed = unreadFaces(index);
-      this.shared.set(index, (faces = { n: index.count, wide: kindOf(index) === Uint32Array, packed, numbers: packed ? undefined : (index.array as Uint16Array | Uint32Array), at: undefined }));
+      this.shared.set(index, (faces = { n: index.count, wide: kindOf(index) === Uint32Array, packed, numbers: packed ? undefined : (index.array as Uint16Array | Uint32Array), at: undefined, shapes: 0 }));
     }
     return faces;
   }
@@ -83,17 +83,18 @@ export interface Card {
   write(to: GPUBuffer, at: number, data: ArrayBufferView, from?: number, size?: number): void;
 }
 
+/** There's no room for a shape: let go of others (`leave`), so many bytes of them if there are. Were there any? If not, there has to be one more list. */
+type Clear = (bytes: number) => boolean;
+
 /** what bind groups three.js has made for the two lists, and which of them comes where in it */
 export interface Told {
   layout: GPUBindGroupLayout;
   order: readonly ('corners' | 'places')[];
 }
 
-const even = (n: number, of: number) => Math.ceil(n / of) * of;
-
 export class Heap {
-  private corners: List[] = [];
-  private triangles: List[] = [];
+  private corners: Lists;
+  private triangles: Lists;
   private places?: GPUBuffer;
   private groups = new Map<string, GPUBindGroup>();
   /** the layouts three.js has made for them have no names of their own */
@@ -103,56 +104,77 @@ export class Heap {
   bytes = 0;
   given = 0;
 
-  constructor(private card: Card) {}
-
-  private list(of: List[], label: string, room: number, need: number, usage: number) {
-    let l = of.at(-1);
-    if (!l || l.used + need > l.size) {
-      const size = Math.max(room, even(need, 256));
-      l = { buffer: this.card.device.createBuffer({ label, size, usage: usage | GPUBufferUsage.COPY_DST }), size, used: 0, n: of.length };
-      this.bytes += size;
-      of.push(l);
-    }
-    return l;
+  /** How long are its lists (bytes)? */
+  constructor(private card: Card, { corners = CORNERS, triangles = TRIANGLES } = {}) {
+    const lists = (label: string, long: number, usage: number) =>
+      new Lists(long, (size) => {
+        this.bytes += size;
+        return card.device.createBuffer({ label, size, usage: usage | GPUBufferUsage.COPY_DST });
+      });
+    this.corners = lists('corners', corners, GPUBufferUsage.STORAGE);
+    this.triangles = lists('triangles', triangles, GPUBufferUsage.INDEX);
   }
 
   /** Where a shape is: it's put there if it isn't yet. */
-  shape(form: Form): Shape {
-    return (form.at ??= this.put(form));
+  shape(form: Form, clear: Clear = () => false): Shape {
+    return (form.at ??= this.put(form, clear));
   }
 
-  private put(form: Form): Shape {
+  private room(of: Lists, bytes: number, each: number, clear: Clear) {
+    for (;;) {
+      const room = of.take(bytes, each);
+      if (room) return room;
+      // not all there is, as some of it may be wanted again soon, but enough for a while
+      if (!clear(of.size / 8)) of.add(bytes);
+    }
+  }
+
+  private put(form: Form, clear: Clear): Shape {
     const { layout, n, faces, packed, own } = form;
     const { words } = layout;
     const each = words * WORD;
     // corners are counted from the start of the list, as if all in it were of this kind
-    const corners = this.list(this.corners, 'corners', CORNERS, (n + 1) * each, GPUBufferUsage.STORAGE);
-    const base = Math.ceil(corners.used / each);
+    const { list: corners, from, at } = this.room(this.corners, n * each, each, clear);
     if (this.words.length < n * words) this.words = new Uint32Array(2 ** Math.ceil(Math.log2(n * words)));
     if (packed) readCorners(new In(packed), layout, n, this.words);
     else weave(own!, layout, this.words, n);
-    if (n) this.card.write(corners.buffer, base * each, this.words, 0, n * words);
-    corners.used = (base + n) * each;
+    if (n) this.card.write(corners.buffer, at, this.words, 0, n * words);
     this.given += n * each;
-    faces.at ??= this.trianglesOf(faces);
-    form.packed = form.own = faces.packed = faces.numbers = undefined;
+    faces.at ??= this.trianglesOf(faces, clear);
+    faces.shapes++;
+    form.own = faces.numbers = undefined;
     // who else may need its numbers says so (slim.ts)
     if (own) for (const a of [...Object.values(own.attributes), own.index] as (THREE.BufferAttribute | null)[]) (a as unknown as { onUploadCallback?(): void } | null)?.onUploadCallback?.();
-    return { corners, base, ...faces.at };
+    return { corners, base: at / each, from, ...faces.at };
   }
 
-  private trianglesOf({ n, wide, packed, numbers }: Faces): Triangles {
+  private trianglesOf({ n, wide, packed, numbers }: Faces, clear: Clear): Triangles {
     const of = packed ? trianglesFrom(packed, n, wide) : (numbers ?? Uint32Array.from({ length: n }, (_, i) => i));
-    const triangles = this.list(this.triangles, 'triangles', TRIANGLES, even(of.byteLength, 4), GPUBufferUsage.INDEX);
-    const at = triangles.used;
     // whole words only
-    const odd = of.byteLength % 4;
+    const odd = of.byteLength % WORD;
     const all = odd ? new Uint16Array(of.length + 1) : of;
     if (odd) all.set(of);
+    const { list: triangles, at } = this.room(this.triangles, all.byteLength, WORD, clear);
     if (all.length) this.card.write(triangles.buffer, at, all, 0, all.length);
-    triangles.used = at + all.byteLength;
     this.given += all.byteLength;
     return { triangles, first: at / of.BYTES_PER_ELEMENT, wide };
+  }
+
+  /** Let go of a shape nothing is drawn of, to have room for others, unless it couldn't be put there again. How many bytes is that? */
+  leave(form: Form) {
+    const { at, layout, n, packed, faces } = form;
+    if (!at || !packed) return 0;
+    const { corners, base, from } = at;
+    const to = (base + n) * layout.words * WORD;
+    this.corners.leave(corners, from, to);
+    form.at = undefined;
+    if (--faces.shapes || !faces.packed) return to - from;
+    const { triangles, first, wide } = faces.at!;
+    const each = wide ? 4 : 2;
+    const long = Math.ceil((faces.n * each) / WORD) * WORD;
+    this.triangles.leave(triangles, first * each, first * each + long);
+    faces.at = undefined;
+    return to - from + long;
   }
 
   /** Say where everything stands: four times four numbers each (pulled.ts). */
@@ -175,10 +197,9 @@ export class Heap {
   }
 
   dispose() {
-    for (const { buffer } of [...this.corners, ...this.triangles]) buffer.destroy();
+    this.corners.dispose();
+    this.triangles.dispose();
     this.places?.destroy();
-    this.corners = [];
-    this.triangles = [];
     this.groups.clear();
     this.bytes = 0;
   }

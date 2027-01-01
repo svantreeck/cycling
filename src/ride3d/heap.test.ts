@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu';
 import { Forms, Heap, type Shape, type Told } from './heap';
 import { layoutOf, ROWS } from './pulled';
 import { forgetful } from './slim';
-import { listCard } from './written';
+import { listCard, packedShape } from './written';
 
 /** a shape of `n` corners, all different: their places, which way they face as four small numbers, and maybe where they are on a picture */
 function shape(n: number, { uv = false, indexed = true, wide = false } = {}) {
@@ -80,6 +80,65 @@ it('begins another list once one is full, and has one of their own for what is l
   expect(heap.bytes).toBe(made.reduce((n, m) => n + m.size, 0));
   heap.dispose();
   expect([made.every((m) => m.gone), heap.bytes]).toEqual([true, 0]);
+});
+
+describe('a shape that is let go of', () => {
+  /** three that only fit in there one at a time */
+  const three = () => {
+    const { card, made } = listCard();
+    const heap = new Heap(card, { corners: 640, triangles: 160 });
+    const all = [20, 21, 22].map((n) => shape(n, { uv: true }));
+    const forms = all.map((g) => new Forms().of(packedShape(g)));
+    const is = (i: number) => {
+      const { layout, faces: { n: count } } = forms[i];
+      expect(found(forms[i].at!, { layout, count })).toEqual(wanted(all[i], count));
+    };
+    return { heap, made, all, forms, is };
+  };
+
+  it('makes room for another, and is put there again just as it was', () => {
+    const { heap, made, forms: [a, b, c], is } = three();
+    const { bytes } = (heap.shape(a), is(0), heap);
+    const { given } = heap;
+    let asked = 0;
+    const clear = () => (asked++, heap.leave(a) + heap.leave(b) > 0);
+    heap.shape(b, clear);
+    is(1);
+    expect([a.at, asked, heap.bytes, made.length]).toEqual([undefined, 1, bytes, 2]);
+    expect(heap.given).toBeGreaterThan(given);
+    heap.shape(a, clear);
+    is(0);
+    expect(b.at).toBeUndefined();
+    // there's nothing it can do without
+    heap.shape(c, () => false);
+    is(0);
+    is(2);
+    expect(made.length).toBe(4);
+  });
+
+  it('leaves its triangles to those that share them', () => {
+    const { card } = listCard();
+    const heap = new Heap(card);
+    const [a, b] = [packedShape(shape(6)), packedShape(shape(6))];
+    b.setIndex(a.index);
+    const forms = new Forms();
+    const [one, other] = [forms.of(a), forms.of(b)];
+    heap.shape(one);
+    const { triangles, first } = heap.shape(other);
+    expect(heap.leave(one)).toBe(6 * 16);
+    expect(other.faces.at).toMatchObject({ triangles, first });
+    expect(heap.leave(other)).toBe(6 * 16 + 18 * 2);
+    expect([other.faces.at, heap.leave(other)]).toEqual([undefined, 0]);
+    expect([triangles.left, heap.shape(one).first, triangles.left]).toEqual([triangles.size, 0, triangles.size - 18 * 2]);
+  });
+
+  it('stays if there is nothing to put it there from again', () => {
+    const { card } = listCard();
+    const heap = new Heap(card);
+    const form = new Forms().of(shape(5));
+    const at = heap.shape(form);
+    expect([heap.leave(form), form.at]).toEqual([0, at]);
+  });
 });
 
 it('hands a shader the lists in the order it wants them, and makes that anew once everything stands elsewhere', () => {
