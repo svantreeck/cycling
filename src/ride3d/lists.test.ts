@@ -48,7 +48,7 @@ it('gives nobody what someone else has, and knows what is free', () => {
   for (const { gaps, left } of lists.all) expect([gaps, left]).toEqual([[[0, LONG]], LONG]);
 });
 
-it('goes on in the same list while there is room, and then in the emptiest', () => {
+it('fills the fullest list that has room, so the others keep theirs for what is long', () => {
   const { lists, made } = make();
   const put = (bytes: number) => lists.take(bytes, 4)?.list.n;
   expect(put(4)).toBeUndefined();
@@ -59,8 +59,8 @@ it('goes on in the same list while there is room, and then in the emptiest', () 
   expect([put(800), put(200), put(400)]).toEqual([1, 1, 2]);
   lists.leave(a, 0, 2000);
   lists.leave(b, 0, 1000);
-  // it's in the third one now, until that's full
-  expect([put(100), put(200), put(200), put(100)]).toEqual([2, 0, 0, 0]);
+  // the third is the fullest until it has no room, then the second, and the first is the last to be filled
+  expect([put(100), put(200), put(800), put(200)]).toEqual([2, 1, 1, 0]);
   expect(c.left).toBe(LONG - 4000);
   lists.dispose();
   expect([lists.all, made]).toEqual([[], []]);

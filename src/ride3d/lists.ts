@@ -36,8 +36,6 @@ const LONG = 1 / 128;
 /** All lists of one kind. */
 export class Lists {
   readonly all: List[] = [];
-  /** the one that something was last put in: what's needed together had better lie together */
-  private last?: List;
 
   /** `size`: how long one is (bytes), unless something is longer yet */
   constructor(
@@ -47,17 +45,15 @@ export class Lists {
 
   /** Take so many bytes in a row, from a multiple of `each` on, if there are. */
   take(bytes: number, each: number): Room | undefined {
-    let l = this.last;
-    let k = l ? gapIn(l, bytes, each) : -1;
-    // or in the one with the most room
-    if (k < 0)
-      for (const other of this.all) {
-        if (k >= 0 && other.left <= l!.left) continue;
-        const i = gapIn(other, bytes, each);
-        if (i >= 0) [l, k] = [other, i];
-      }
-    if (!l || k < 0) return;
-    this.last = l;
+    let l: List | undefined;
+    let k = -1;
+    // in the fullest one that has room, so that the others keep theirs for what's long
+    for (const other of this.all) {
+      if (l && other.left >= l.left) continue;
+      const i = gapIn(other, bytes, each);
+      if (i >= 0) [l, k] = [other, i];
+    }
+    if (!l) return;
     const gap = l.gaps[k];
     const [from, end] = gap;
     if (bytes > l.size * LONG) {
@@ -102,6 +98,5 @@ export class Lists {
 
   dispose() {
     for (const { buffer } of this.all.splice(0)) buffer.destroy();
-    this.last = undefined;
   }
 }
