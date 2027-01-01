@@ -66,9 +66,9 @@ export class Sweep {
   face(a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, d: THREE.Vector3, color: Col | Facing) {
     if (!this.tally.skip()) this.put(a, b, c, d, color);
   }
-  /** a face with shade painted on it: how light it is at each of its corners, 1 being its own color */
-  shaded(a: Place, b: Place, c: Place, d: Place, color: Col | Facing, light: [number, number, number, number]) {
-    if (!this.tally.skip()) this.put(a, b, c, d, color, light);
+  /** A face with shade painted on it: how light it is at each of its corners, 1 being its own color. Where those are is only asked if the book doesn't have them. */
+  shaded(corners: () => [a: Place, b: Place, c: Place, d: Place], color: Col | Facing, light: [number, number, number, number]) {
+    if (!this.tally.skip()) this.put(...corners(), color, light);
   }
   private put(a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, d: THREE.Vector3, color: Col | Facing, light = [1, 1, 1, 1]) {
     const of = typeof color === 'object' && 'of' in color ? color.of : null;

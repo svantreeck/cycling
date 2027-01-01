@@ -35,13 +35,13 @@ export class Shape {
     return n;
   }
 
-  put([x, y, z]: number[], c: THREE.Color, facing: number[], uv: number[], more: number[] = []) {
-    const long = Math.hypot(...facing);
+  put([x, y, z]: number[], c: THREE.Color, [fx, fy, fz]: number[], [u, v]: number[], more?: number[]) {
+    const long = Math.hypot(fx, fy, fz);
     this.at.push(x, y, z);
     this.color.push(c.r, c.g, c.b);
-    this.facing.push(...facing.map((k) => Math.round((k / long) * 127)), 0);
-    this.uv.push(...uv);
-    this.more.push(...more);
+    this.facing.push(Math.round((fx / long) * 127), Math.round((fy / long) * 127), Math.round((fz / long) * 127), 0);
+    this.uv.push(u, v);
+    if (more) this.more.push(more[0], more[1], more[2], more[3]);
   }
 }
 

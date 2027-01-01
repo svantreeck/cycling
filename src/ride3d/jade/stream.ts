@@ -68,6 +68,9 @@ export class Stream {
   readonly points: StreamPoint[] = [];
   readonly lengthM: number;
   readonly box: { x0: number; x1: number; z0: number; z1: number };
+  /** how far it is from one point to the next at the most, and how far the water of a piece between two may be from the first of them (m), with a hair to spare */
+  private apart: number;
+  private reach: number;
 
   /** `bridge` is where the road goes over the river, and `level` the height of the pond */
   constructor(bridge: RoutePoint, level: number) {
@@ -104,6 +107,8 @@ export class Stream {
       const s = far[i];
       this.points.push({ x, z, y: height(s), even: even(s), half, s, dx: (b[0] - a[0]) / long, dz: (b[1] - a[1]) / long, steep: (height(Math.max(0, s - 2)) - height(Math.min(this.lengthM, s + 2))) / 4 });
     });
+    this.apart = Math.max(...far.map((s, i) => (i ? s - far[i - 1] : 0))) + 0.001;
+    this.reach = this.apart + Math.max(...laid.map(([, , half]) => half));
     const [xs, zs] = [laid.map((p) => p[0]), laid.map((p) => p[1])];
     this.box = { x0: Math.min(...xs) - FAR_M, x1: Math.max(...xs) + FAR_M, z0: Math.min(...zs) - FAR_M, z1: Math.max(...zs) + FAR_M };
   }
@@ -115,6 +120,12 @@ export class Stream {
     let [edge, level, even] = [FAR_M, 0, 0];
     for (let i = 1; i < this.points.length; i++) {
       const [a, b] = [this.points[i - 1], this.points[i]];
+      // so much too far off to be any nearer: nor are the next pieces, before they've covered that
+      const over = Math.hypot(x - a.x, z - a.z) - this.reach - edge;
+      if (over > 0) {
+        i += Math.floor(over / this.apart);
+        continue;
+      }
       const [ex, ez] = [b.x - a.x, b.z - a.z];
       const t = Math.min(1, Math.max(0, ((x - a.x) * ex + (z - a.z) * ez) / (ex * ex + ez * ez)));
       const off = Math.hypot(x - a.x - ex * t, z - a.z - ez * t) - a.half - (b.half - a.half) * t;

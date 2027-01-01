@@ -8,6 +8,7 @@ import { routeAt, type Route } from '../game/routes';
 import { ROAD_IDS, worldRoads } from '../game/world/roads';
 import { nearestAlong } from './pathPlan';
 import { EDGE_LINE, ROAD_HALF, turnsAt } from './roadSurface';
+import { Once } from './steps';
 
 /** the nose is part of a circle this wide, from its middle, that touches both roads (m) */
 export const NOSE_M = 1.5;
@@ -161,18 +162,24 @@ function forkOf(link: Route, main: Route, at: number, way: 1 | -1): Fork {
   return { arms, nose, longM: apart(halfway(tip), nose), ribs, stripes };
 }
 
-let made: Fork[] | undefined;
-/** All of them, but where a street leaves another round a corner (tee.ts). Cached: they never change. */
-export function forks(): Fork[] {
-  if (made) return made;
+/** All of them, but where a street leaves another round a corner (tee.ts): they never change. */
+export const allForks = new Once<Fork[]>(function* () {
   const { roads, exits } = worldRoads();
-  const parting = exits.filter((e) => !e.corner).map((e) => forkOf(roads[e.to].route, roads[e.from].route, e.d, 1));
-  const joining = ROAD_IDS.flatMap((id) => {
+  const all: Fork[] = [];
+  for (const e of exits) {
+    if (e.corner) continue;
+    all.push(forkOf(roads[e.to].route, roads[e.from].route, e.d, 1));
+    yield;
+  }
+  for (const id of ROAD_IDS) {
     const { route, into } = roads[id];
-    return into ? [forkOf(route, roads[into.road].route, into.d, -1)] : [];
-  });
-  return (made = [...parting, ...joining]);
-}
+    if (!into) continue;
+    all.push(forkOf(route, roads[into.road].route, into.d, -1));
+    yield;
+  }
+  return all;
+});
+export const forks = () => allForks.now;
 
 /** Those along a road, each with which of its arms that is. */
 export const forksOn = (route: Route) => (route.id === 'world' ? forks().flatMap((fork) => fork.arms.flatMap((arm, k) => (arm.route === route ? [{ fork, arm, k }] : []))) : []);

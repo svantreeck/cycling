@@ -38,19 +38,33 @@ export class FoamMap {
 
   /** A streak of it, so many meters long. */
   streak(s: number, y: number, long: number, wide: number, much: number) {
-    this.add(s, y, [0, long], wide * 2.5, (down, off) => much * Math.sin(Math.PI * Math.min(1, Math.max(0, down / long))) * Math.exp(-((off / wide) ** 2)));
+    const { i0, i1, j0, j1, downAt, offAt } = this.within(s, y, [0, long], wide * 2.5);
+    // it's as much as there is so far along it, times what there is so far across it: each of those is worked out once
+    const along = new Float64Array(Math.max(0, i1 - i0 + 1));
+    for (let i = i0; i <= i1; i++) along[i - i0] = much * Math.sin(Math.PI * Math.min(1, Math.max(0, downAt(i) / long)));
+    for (let j = j0; j <= j1; j++) {
+      const across = Math.exp(-((offAt(j) / wide) ** 2));
+      for (let i = i0; i <= i1; i++) this.most(j * LONG + i, along[i - i0] * across);
+    }
+    this.map.needsUpdate = true;
   }
 
   /** Have at least as much as `much` says from `up` meters above a spot to `down` below it, and `wide` to each side. */
-  private add(s: number, y: number, [up, down]: [number, number], wide: number, much: (down: number, off: number) => number) {
+  private add(s: number, y: number, along: [number, number], wide: number, much: (down: number, off: number) => number) {
+    const { i0, i1, j0, j1, downAt, offAt } = this.within(s, y, along, wide);
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) this.most(j * LONG + i, much(downAt(i), offAt(j)));
+    this.map.needsUpdate = true;
+  }
+
+  private most(k: number, much: number) {
+    this.much[k] = Math.max(this.much[k], Math.min(255, 255 * much));
+  }
+
+  /** The map's points round a spot, and how far down the river from it and right of it each is (m). */
+  private within(s: number, y: number, [up, down]: [number, number], wide: number) {
     const [longs, wides] = [LONG / this.lengthM, WIDE / this.half / 2];
     const [i0, i1] = [Math.max(0, Math.floor((s - up) * longs)), Math.min(LONG - 1, Math.ceil((s + down) * longs))];
     const [j0, j1] = [Math.max(0, Math.floor((y - wide + this.half) * wides)), Math.min(WIDE - 1, Math.ceil((y + wide + this.half) * wides))];
-    for (let j = j0; j <= j1; j++)
-      for (let i = i0; i <= i1; i++) {
-        const k = j * LONG + i;
-        this.much[k] = Math.max(this.much[k], Math.min(255, 255 * much((i + 0.5) / longs - s, (j + 0.5) / wides - this.half - y)));
-      }
-    this.map.needsUpdate = true;
+    return { i0, i1, j0, j1, downAt: (i: number) => (i + 0.5) / longs - s, offAt: (j: number) => (j + 0.5) / wides - this.half - y };
   }
 }

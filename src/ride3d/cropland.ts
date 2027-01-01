@@ -153,8 +153,8 @@ export function* buildCropland(stage: Stage<StageBase>, { plots, grid, land, fro
   const mat = asLand(stage.o.low ? new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }) : rowed(clad('leaves')));
   const laid = new Laid(land);
   const grow = growing(stage.o.route, grid, plots, (i, j, n) => laid.shape(i, j, n));
-  for (const [k, p] of plots.entries()) {
-    if (k % 8 === 0) yield;
+  for (const p of plots) {
+    yield;
     const near = from(p);
     // those rows may go all the way to its back
     if (near > p.near && p.far - near < LEAST_BEHIND_M) continue;
@@ -202,21 +202,24 @@ function growing(route: Route, grid: TerrainGrid, plots: Plot[], shapeFor: (i: n
     const ds = straight(p, p.from + w, p.to - w, BOW.off * n * Math.max(1, near / BOW.by));
     for (const { corners, own } of partsOf(p, near, ds, edge)) {
       const spots = corners.map(([d, l]) => at(p, d, l));
-      const ways = corners.map(([d]) => routeAt(route, d));
+      const [c0, c1, c2, c3] = corners;
+      const [w0, w1, w2, w3] = corners.map(([d]) => routeAt(route, d));
       const lines = sidesOf(spots);
       /** where in it that is, how high, and which way the road goes there */
       const within = (q: Cut) => {
         // how far it is from each side says where between them it is
-        const [f0, f1, f2, f3] = lines.map((s) => Math.max(0, inFrom(s, q.x, q.z)));
-        const [s, t] = [f3 / (f3 + f1 || 1), f0 / (f0 + f2 || 1)];
-        const of = (v: (k: number) => number) => (v(0) * (1 - s) + v(1) * s) * (1 - t) + (v(3) * (1 - s) + v(2) * s) * t;
-        const up = of((k) => corners[k][2]);
+        const off = (k: number) => Math.max(0, inFrom(lines[k], q.x, q.z));
+        const [f0, f1, f2, f3] = [off(0), off(1), off(2), off(3)];
+        const s = f3 / (f3 + f1 || 1);
+        const t = f0 / (f0 + f2 || 1);
+        const of = (a: number, b: number, c: number, d: number) => (a * (1 - s) + b * s) * (1 - t) + (d * (1 - s) + c * s) * t;
+        const up = of(c0[2], c1[2], c2[2], c3[2]);
         return {
-          d: of((k) => corners[k][0]),
-          l: of((k) => corners[k][1]),
+          d: of(c0[0], c1[0], c2[0], c3[0]),
+          l: of(c0[1], c1[1], c2[1], c3[1]),
           edge: up < 1,
           top: q.y + look.high * (up < 1 ? up * (0.86 + 0.28 * chance(q.x, q.z)) : 1) + (n - 1) * HIGHER_M,
-          way: [of((k) => ways[k].dx), of((k) => ways[k].dz)],
+          way: [of(w0.dx, w1.dx, w2.dx, w3.dx), of(w0.dz, w1.dz, w2.dz, w3.dz)],
         };
       };
       cutOut(grid, spots, n, (cuts, i, j) => {

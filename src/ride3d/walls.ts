@@ -1,7 +1,7 @@
 /** Walls faced with stone, brick, plaster or boards, with the pattern to the same scale on all of them. */
 import * as THREE from 'three/webgpu';
 import { lit, PIER_COURSES, SPAN_M, TURNS, type Covering, type Facing } from './coverings';
-import { SLAB, type Col, type Kit, type Xf } from './kit';
+import { SLAB, type Col, type Kit, type Shape, type Xf } from './kit';
 
 /** What lets a wall turn its corners neatly: what it's built of, how big it is (m), and whether its ends are another wall's front. */
 export interface Corners {
@@ -55,7 +55,7 @@ export interface Spot {
 }
 
 /** a fitted shape in a plain color, or with a picture over it */
-export function face(k: Kit, with_: Col | Facing, g: THREE.BufferGeometry, at: Spot = {}) {
+export function face(k: Kit, with_: Col | Facing, g: Shape, at: Spot = {}) {
   if (typeof with_ === 'object' && 'of' in with_) k.cover(with_.of, g, lit(with_), at);
   else k.add(g, with_, at);
 }
@@ -69,9 +69,9 @@ export function block(k: Kit, color: Col, w: number, h: number, d: number, { y =
   if (of === 'stone' && likePillar(w, h, d)) {
     // whole courses, about half as high as it's wide
     const course = h / Math.max(1, Math.round(h / Math.min(0.5, (w + d) / 4)));
-    return k.cover('pier', pier(w, [0, h], course, 0, d), lit({ of: 'pier', color }), { y, ...at });
+    return k.cover('pier', () => pier(w, [0, h], course, 0, d), lit({ of: 'pier', color }), { y, ...at });
   }
-  face(k, { of, color }, fitted(new THREE.BoxGeometry(w, h, d).translate(0, h / 2, 0), y, { of, w, d }), { y, ...at });
+  face(k, { of, color }, () => fitted(new THREE.BoxGeometry(w, h, d).translate(0, h / 2, 0), y, { of, w, d }), { y, ...at });
 }
 
 /**
@@ -79,7 +79,7 @@ export function block(k: Kit, color: Col, w: number, h: number, d: number, { y =
  * so that the stones run on from one length to the next.
  */
 export function course(k: Kit, color: Col, [w, h, d]: [number, number, number], along: number, at: Xf, of: Covering = 'stone') {
-  const g = fitted(new THREE.BoxGeometry(w, h, d).translate(along, h / 2, 0)).translate(-along, -h / 2, 0);
+  const g = () => fitted(new THREE.BoxGeometry(w, h, d).translate(along, h / 2, 0)).translate(-along, -h / 2, 0);
   k.cover(of, g, lit({ of, color }), at);
 }
 
@@ -103,7 +103,7 @@ export function fieldWall(k: Kit, a: THREE.Vector3, b: THREE.Vector3, along = 0)
 export function fieldPillar(k: Kit, { x, y, z }: THREE.Vector3, ry: number) {
   const { stone, h, deep, cap, capH, out, pillar } = FIELD_WALL;
   const top = h + capH;
-  k.cover('pier', pier(pillar, [-deep, top], top / 3, top), lit({ of: 'pier', color: stone }), { x, y, z, ry });
+  k.cover('pier', () => pier(pillar, [-deep, top], top / 3, top), lit({ of: 'pier', color: stone }), { x, y, z, ry });
   k.add(SLAB, cap, { x, y: y + h + capH * 1.5, z, ry, sx: pillar + out * 2, sy: capH, sz: pillar + out * 2 });
 }
 

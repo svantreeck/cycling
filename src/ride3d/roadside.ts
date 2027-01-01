@@ -107,12 +107,20 @@ export class Roadside {
 
   private run({ kind, side, from, to, seed }: Run) {
     const k = new Kit();
+    // its posts, rails and stones ask for the same few spots again and again
+    const known = new Map<string, ReturnType<Roadside['spot']>>();
+    const spot = (d: number, l: number) => {
+      const key = `${d} ${l}`;
+      let p = known.get(key);
+      if (!p) known.set(key, (p = this.spot(d, l)));
+      return p;
+    };
     // `l` is from the run's own line, away from the road
     const at = (d: number, l = 0, up = 0) => {
-      const p = this.spot(d, side * (RUN_L + l));
+      const p = spot(d, side * (RUN_L + l));
       return new THREE.Vector3(p.x, p.y + up, p.z);
     };
-    const line: Line = { from, to, at, rand: rng(seed), low: this.o.low, heading: (d) => this.heading(d), sweep: new Sweep({ at: (d) => this.spot(d, side * RUN_L) }), side, panels: [], plants: [] };
+    const line: Line = { from, to, at, rand: rng(seed), low: this.o.low, heading: (d) => this.heading(d), sweep: new Sweep({ at: (d) => spot(d, side * RUN_L) }), side, panels: [], plants: [] };
     RUNS[kind](k, line);
     const mid = at((from + to) / 2);
     const within = RUN_SEEN_M + (to - from) / 2;
@@ -388,7 +396,7 @@ const RUNS: Record<Run['kind'], (k: Kit, line: Line) => void> = {
           for (let j = 1; j < along.length; j++) {
             const [[d0, l0], [d1, l1]] = [along[j - 1], along[j]];
             const [[h0, m0], [h1, m1]] = [rows[r - 1], rows[r]];
-            sweep.shaded(part(d0, s * 0.16, h0), part(d1, s * 0.16, h0), part(d0, s * 0.16, h1), part(d1, s * 0.16, h1), { of: 'plaster', color: wall }, [Math.min(l0, m0), Math.min(l1, m0), Math.min(l0, m1), Math.min(l1, m1)]);
+            sweep.shaded(() => [part(d0, s * 0.16, h0), part(d1, s * 0.16, h0), part(d0, s * 0.16, h1), part(d1, s * 0.16, h1)], { of: 'plaster', color: wall }, [Math.min(l0, m0), Math.min(l1, m0), Math.min(l0, m1), Math.min(l1, m1)]);
           }
       for (const s of [-1, 1]) sweep.face(up(c, s * 0.23, 0.78), up(d, s * 0.23, 0.78), up(c, s * 0.23, 0.9), up(d, s * 0.23, 0.9), cap);
       sweep.face(up(c, -0.23, 0.9), up(d, -0.23, 0.9), up(c, 0.23, 0.9), up(d, 0.23, 0.9), cap);
@@ -672,8 +680,7 @@ const FINDS: Record<FindKind, (s: Scene) => void> = {
       const [a, r] = [rand() * Math.PI * 2, Math.sqrt(rand()) * 1.35];
       const [x, z] = [Math.cos(a) * r, Math.sin(a) * r * 0.8];
       const s = 0.55 + rand() * 0.35;
-      const ball = fitted(BLOB.clone().scale(s * 1.3, s * 0.7, s * 1.2));
-      k.cover('leaves', ball, lit({ of: 'leaves', color: pick(rand, reds) }), { x, y: ground(x, z) + (1.35 - r) * 0.42, z, ry: rand() * 6 });
+      k.cover('leaves', () => fitted(BLOB.clone().scale(s * 1.3, s * 0.7, s * 1.2)), lit({ of: 'leaves', color: pick(rand, reds) }), { x, y: ground(x, z) + (1.35 - r) * 0.42, z, ry: rand() * 6 });
     }
     k.tube(LOG, '#b98f5c', new THREE.Vector3(0.9, 0.35, 0.5), new THREE.Vector3(1.5, 1.9, 0.1), 0.055);
     k.add(SLAB, '#8f979d', { x: 0.88, y: 0.32, z: 0.52, ry: 0.4, sx: 0.62, sy: 0.06, sz: 0.06 });

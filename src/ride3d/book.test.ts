@@ -6,7 +6,7 @@ import { Kit } from './kit';
 import { Sheet } from './packed';
 import { pretend } from './pretend';
 import { finish, type Steps } from './steps';
-import { Sweep } from './sweep';
+import { Sweep, type Place } from './sweep';
 import { World } from './world';
 
 /** a book with one chapter: what's done in it is written down, and then it can be read */
@@ -149,6 +149,29 @@ it('is what kits and sweeps have built: when it is read, they put nothing togeth
     }),
   ).toThrow(Astray);
 });
+
+it('has nobody make a shape for a kit, or work out where the corners of a face are, when that is in there', () =>
+  pretend(async () => {
+    const mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+    const build = (asked: () => void) => {
+      const kit = new Kit();
+      const box = (w: number) => () => (asked(), new THREE.BoxGeometry(w, 1, 1));
+      kit.add(box(1), 'red');
+      kit.cover('stone', box(2), 'blue');
+      // it turns out that there's none of that: it counts all the same, as that isn't known when it's read
+      kit.cover('leaves', () => (asked(), null), 'green');
+      const sweep = new Sweep({ at: (s) => ({ x: s, y: 0, z: 0, dx: 1, dz: 0 }) });
+      const corners = () => (asked(), [[0, 0], [1, 0], [0, 1], [1, 1]].map(([s, l]) => sweep.point(s, l, 0)) as [Place, Place, Place, Place]);
+      sweep.shaded(corners, 'white', [1, 1, 0.5, 0.5]);
+      return [kit.build(mat)!, sweep.build(mat)!].map((m) => [m, ...m.children].map((o) => (o as THREE.Mesh).geometry.index!.count));
+    };
+    const { write, read } = oneChapter();
+    const asked = vi.fn();
+    const was = write(() => build(asked));
+    expect(asked).toHaveBeenCalledTimes(4);
+    expect(was).toEqual([[36, 36], [6]]);
+    expect(read(() => build(() => expect.fail('it was worked out again')))).toEqual(was);
+  }));
 
 it('is a whole road and all that stands along it, the same when read as when worked out', () =>
   pretend(async (canvas) => {

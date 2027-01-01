@@ -186,6 +186,12 @@ const LANTERN = { size: 1.2, every: 13, grand: 6.6 };
 /** a red gate over a path is this big beside one over the road */
 const TORII_SIZE = 0.62;
 
+/** What there is to say about each of a row of things, worked out when it's first asked for. */
+function onceEach<T>(of: (i: number) => T): (i: number) => T {
+  const had: T[] = [];
+  return (i) => (had[i] ??= of(i));
+}
+
 /**
  * How a path lies on the ground, which is as high as `over` says: along it, or `off` to its right, on the highest of what's
  * under it for `half` each way. It leans with the ground, and goes into it where it begins or ends in the open. Where it's
@@ -197,15 +203,20 @@ export function layOn({ line, stepM, inner, paving, open, up }: DoorPath, over: 
   const sunk = (s: number) => SUNK_M * (1 - Math.min(starts ? smooth(s / RISE_M) : 1, stops ? smooth((long - s) / RISE_M) : 1));
   return (half: number, off = 0): ((s: number) => Required<OnLine>) => {
     const across = [off - half, off, off + half];
-    const under = line.map(({ x, z, dx, dz }) => across.map((l) => over(x - dz * l, z + dx * l)));
-    const banks = under.map((ys, i) => (up ? up[i] - ys[1] : -Infinity));
-    const leans = under.map((_, i) => {
-      const near = under.slice(Math.max(0, i - LEAN_OVER), i + LEAN_OVER + 1);
-      const lean = near.reduce((sum, [a, , b]) => sum + b - a, 0) / near.length / (2 * half);
-      return Math.max(-LEAN_MOST, Math.min(LEAN_MOST, lean)) * (1 - smooth(banks[i] / INTO_BANK_M));
+    // for each point of it, once it's asked about: with the path itself in the book, that's a few of them
+    const under = onceEach((i) => {
+      const { x, z, dx, dz } = line[i];
+      return across.map((l) => over(x - dz * l, z + dx * l));
     });
-    const high = under.map((ys, i) => {
-      const y = Math.max(...ys.map((y, j) => y - across[j] * leans[i]));
+    const leans = onceEach((i) => {
+      const [from, to] = [Math.max(0, i - LEAN_OVER), Math.min(line.length, i + LEAN_OVER + 1)];
+      let sum = 0;
+      for (let k = from; k < to; k++) sum = sum + under(k)[2] - under(k)[0];
+      const lean = sum / (to - from) / (2 * half);
+      return Math.max(-LEAN_MOST, Math.min(LEAN_MOST, lean)) * (1 - smooth((up ? up[i] - under(i)[1] : -Infinity) / INTO_BANK_M));
+    });
+    const high = onceEach((i) => {
+      const y = Math.max(...under(i).map((y, j) => y - across[j] * leans(i)));
       const own = up ? up[i] : -Infinity;
       return (up ? (y + own + Math.hypot(y - own, INTO_BANK_M)) / 2 : y) - sunk(i * stepM);
     });
@@ -213,7 +224,7 @@ export function layOn({ line, stepM, inner, paving, open, up }: DoorPath, over: 
       const f = Math.min(line.length - 1.001, Math.max(0, s / stepM));
       const j = Math.floor(f);
       const [a, b, t] = [line[j], line[j + 1], f - j];
-      return { x: a.x + (b.x - a.x) * t, y: high[j] + (high[j + 1] - high[j]) * t, z: a.z + (b.z - a.z) * t, dx: a.dx, dz: a.dz, tilt: leans[j] + (leans[j + 1] - leans[j]) * t };
+      return { x: a.x + (b.x - a.x) * t, y: high(j) + (high(j + 1) - high(j)) * t, z: a.z + (b.z - a.z) * t, dx: a.dx, dz: a.dz, tilt: leans(j) + (leans(j + 1) - leans(j)) * t };
     };
   };
 }

@@ -2,6 +2,7 @@
 import * as THREE from 'three/webgpu';
 import { Kit, rng } from '../kit';
 import type { RoadBridges } from '../roadBridges';
+import type { Steps } from '../steps';
 import { deepBy, waterMaterial, waterSurface } from '../water';
 import type { JadeStage } from './stage';
 
@@ -9,7 +10,7 @@ import type { JadeStage } from './stage';
 const CELL_M = 6;
 const UNDER_BANK_M = 5;
 
-export function buildWater(stage: JadeStage, bridges: RoadBridges) {
+export function* buildWater(stage: JadeStage, bridges: RoadBridges): Steps {
   const { jade, terrain, dusk, low, reflections } = stage.o;
   const [pos, idx]: number[][] = [[], []];
   const corners = new Map<string, number>();
@@ -27,12 +28,15 @@ export function buildWater(stage: JadeStage, bridges: RoadBridges) {
   const wet = (i: number, j: number) => (jade.inValley((i + 0.5) * CELL_M, (j + 0.5) * CELL_M)?.edge ?? Infinity) < UNDER_BANK_M;
   const reach = Math.max(...jade.pools.map((p) => p.r)) + 40;
   const [xs, zs] = [jade.course.map((p) => p.x), jade.course.map((p) => p.z)];
-  for (let i = Math.floor((Math.min(...xs) - reach) / CELL_M); i * CELL_M < Math.max(...xs) + reach; i++)
+  for (let i = Math.floor((Math.min(...xs) - reach) / CELL_M); i * CELL_M < Math.max(...xs) + reach; i++) {
+    yield;
     for (let j = Math.floor((Math.min(...zs) - reach) / CELL_M); j * CELL_M < Math.max(...zs) + reach; j++) {
       if (!wet(i, j)) continue;
       const [a, b, c, d] = [corner(i, j), corner(i + 1, j), corner(i, j + 1), corner(i + 1, j + 1)];
       idx.push(a, c, b, b, c, d);
     }
+  }
+  yield;
   const mat = waterMaterial({ dusk, clock: stage.clock, color: dusk ? '#4f7480' : '#4a9d9c', reflections });
   stage.group.add(waterSurface({ pos, idx, deep: (x, z) => deepBy(jade.inValley(x, z)?.edge ?? 0) }, mat, !low));
 

@@ -28,3 +28,15 @@ it('lies in its bed, between banks that are higher than it', () => {
 it('keeps well clear of every road', () => {
   for (const p of points) expect(terrain.nearest(p.x, p.z).dist, `${p.s} m`).toBeGreaterThan(95);
 });
+
+it('is found at its nearest from anywhere, though most of it is passed over', () => {
+  const { x0, x1, z0, z1 } = jade.stream.box;
+  for (let i = 0; i < 40; i++)
+    for (let j = 0; j < 40; j++) {
+      const [x, z] = [x0 + ((x1 - x0) * (i + 0.5)) / 40, z0 + ((z1 - z0) * (j + 0.5)) / 40];
+      const nearest = Math.min(...points.map((p) => Math.hypot(x - p.x, z - p.z) - p.half));
+      const edge = jade.stream.water(x, z)?.edge ?? Infinity;
+      // it narrows between two points, so the nearest of its middle may be a hair further from the water
+      if (nearest < 60) expect(edge, `${Math.round(x)}, ${Math.round(z)}`).toBeLessThan(nearest + 0.1);
+    }
+});

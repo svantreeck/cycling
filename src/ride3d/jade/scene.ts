@@ -1,7 +1,7 @@
 /** Jadewater's own scenery, on the land land.ts lays out. */
 import { RoadBridges } from '../roadBridges';
 import { Stage } from '../stage';
-import type { Steps } from '../steps';
+import { partOf, type Steps } from '../steps';
 import { buildBoats } from './boats';
 import { buildCamp, buildWatchers } from './camp';
 import { buildPaddies, buildTeaHouse } from './fields';
@@ -27,10 +27,10 @@ export class JadeScene {
 
   /** Everything on the stage, a part at a time. */
   *build(): Steps {
-    const parts: ((s: JadeStage) => void | Move)[] = [(s) => buildWater(s, this.bridges), buildTorrent, buildStreet, buildParade, buildPandas, buildGates, buildTemple, buildCamp, buildWatchers, buildPaddies, buildBoats, buildPalace, buildTeaHouse, buildRiders, buildCarpGarden, buildStreamers, buildSpring, buildCranes, buildLanternRoad];
+    const parts: ((s: JadeStage) => void | Move | Steps<void | Move>)[] = [(s) => buildWater(s, this.bridges), buildTorrent, buildStreet, buildParade, buildPandas, buildGates, buildTemple, buildCamp, buildWatchers, buildPaddies, buildBoats, buildPalace, buildTeaHouse, buildRiders, buildCarpGarden, buildStreamers, buildSpring, buildCranes, buildLanternRoad];
     for (const part of parts) {
       yield;
-      const move = part(this.stage);
+      const move = yield* partOf<void | Move>(part(this.stage));
       if (move) this.moving.push(move);
     }
   }

@@ -76,7 +76,7 @@ function opened({ heights, cells, fine, ...rest }: ReturnType<typeof folded>): T
 function* one(route: Route): Steps<Omit<Lands, 'grid'>> {
   const terrain = new Terrain(route, [route], yield* Coarse.of([route]));
   yield;
-  const plan = yield* planInSteps(route, terrain);
+  const plan = yield* readyInSteps('plan', () => planInSteps(route, terrain));
   makeRoom(terrain, plan);
   return { terrain, along: [{ route, terrain, plan }] };
 }
@@ -95,7 +95,7 @@ function* world(): Steps<Omit<Lands, 'grid'>> {
     yield;
     const { route } = worldRoads().roads[id];
     const own = alongRoad(terrain, id);
-    const plan = yield* planInSteps(route, own, undefined, along.flatMap((a) => a.plan));
+    const plan = yield* readyInSteps('plan', () => planInSteps(route, own, undefined, along.flatMap((a) => a.plan)));
     makeRoom(own, plan);
     along.push({ id, route, terrain: own, plan });
   }

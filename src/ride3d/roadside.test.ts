@@ -123,6 +123,20 @@ describe('beside the road', () => {
     }
   });
 
+  it('asks how high the ground is at each spot of a wall or a fence once, however many of its parts are there', () => {
+    const route = getRoute('lake');
+    const terrain = new Terrain(route);
+    const asked = vi.spyOn(terrain, 'vergeAt');
+    const kinds: RunKind[] = ['parapet', 'rails', 'splitRail', 'drystone', 'snowFence'];
+    for (const kind of kinds) {
+      asked.mockClear();
+      for (const _ of new Roadside({ route, terrain, plan: { runs: [{ kind, side: 1, from: 300, to: 340, seed: 1 }], finds: [] }, dusk: false, low: false }).build());
+      const spots = asked.mock.calls.map(([d, l]) => `${d} ${l}`);
+      expect(spots.length, kind).toBeGreaterThan(8);
+      expect(spots.length - new Set(spots).size, `${kind}: spots asked about again`).toBe(0);
+    }
+  });
+
   it.each(ROUTE_IDS)('builds all there is on %s, with sound shapes that keep off the road', (id) => {
     const route = getRoute(id);
     const terrain = new Terrain(route);

@@ -122,10 +122,10 @@ export function awning(k: Kit, w: number, long: number, [a, b]: readonly [Col, C
   const stripe = (i: number, high: number, deep: number) => fitted(new THREE.BoxGeometry(w / n, high, deep).translate((i * w) / n, 0, 0)).translate((-i * w) / n, 0, 0);
   const color = (i: number) => lit({ of: 'canvas', color: i % 2 ? b : a });
   k.push(0, 0, 0, 0, tilt);
-  for (let i = 0; i < n; i++) k.cover('canvas', stripe(i, 0.08, long), color(i), { x: (i - (n - 1) / 2) * (w / n), z: long / 2 });
+  for (let i = 0; i < n; i++) k.cover('canvas', () => stripe(i, 0.08, long), color(i), { x: (i - (n - 1) / 2) * (w / n), z: long / 2 });
   k.pop();
   // the edge that hangs down in front, scalloped
-  for (let i = 0; i < n; i++) k.cover('canvas', stripe(i, i % 2 ? 0.26 : 0.32, 0.05), color(i), { x: (i - (n - 1) / 2) * (w / n), y: y - (i % 2 ? 0.12 : 0.15), z: z - 0.02 });
+  for (let i = 0; i < n; i++) k.cover('canvas', () => stripe(i, i % 2 ? 0.26 : 0.32, 0.05), color(i), { x: (i - (n - 1) / 2) * (w / n), y: y - (i % 2 ? 0.12 : 0.15), z: z - 0.02 });
 }
 
 /** A shop's window in a painted wooden front, `w` × `h` from the ground, with a board for its name over it. */

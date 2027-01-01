@@ -98,7 +98,7 @@ export function gable(k: Kit, roof: Roof, { w, d, h, y, z = 0, over = 0.35, eave
       const long = Math.hypot(z1 - z0, y1 - y0);
       const tilt = Math.atan2(y0 - y1, z1 - z0);
       k.push(0, y + (y0 + y1) / 2, z + (side * (z0 + z1)) / 2, side > 0 ? 0 : Math.PI, tilt);
-      k.cover(roof.of, sheet(w + over * 2, thick, long + 0.04, roof.of), color, { y: thick / 2 });
+      k.cover(roof.of, () => sheet(w + over * 2, thick, long + 0.04, roof.of), color, { y: thick / 2 });
       if (trim) for (const e of [-1, 1]) k.add(SLAB, trim, { x: e * (w / 2 + over - 0.05), y: -0.1, sx: 0.12, sy: 0.3, sz: long });
       k.pop();
     }
@@ -109,7 +109,8 @@ export function gable(k: Kit, roof: Roof, { w, d, h, y, z = 0, over = 0.35, eave
     // their edges rest on the slopes, sunk in a little
     const steep = Math.atan2(h - line[1][1], line[1][0]);
     const rests = thick / Math.cos(steep) - (cap / 2) * Math.tan(steep) - 0.02;
-    k.cover(roof.of, ridgeTiles(tileTop(roof.of), cap, along), color, { ...ridge, y: y + h + rests });
+    const ends = tileTop(roof.of);
+    k.cover(roof.of, () => ridgeTiles(ends, cap, along), color, { ...ridge, y: y + h + rests });
   } else if (roof.of === 'thatch') {
     const tilt = Math.atan2(h - line[1][1], line[1][0]);
     for (const side of [0, Math.PI]) {
@@ -119,7 +120,7 @@ export function gable(k: Kit, roof: Roof, { w, d, h, y, z = 0, over = 0.35, eave
     }
   } else k.add(RIDGE, shade(roof.color, 0.8), { ...ridge, sx: cap, sy: along, sz: cap });
   if (!wall) return;
-  if (!bent) return face(k, wall, fitted(PRISM.clone().scale(w - 0.02, h, d - 0.02), y, typeof wall === 'object' && 'of' in wall ? { of: wall.of, w, d, front } : undefined), { y: y - 0.02, z });
+  if (!bent) return face(k, wall, () => fitted(PRISM.clone().scale(w - 0.02, h, d - 0.02), y, typeof wall === 'object' && 'of' in wall ? { of: wall.of, w, d, front } : undefined), { y: y - 0.02, z });
   const end = new THREE.Shape([...line.map(([a, b]) => new THREE.Vector2(a, b)), ...[...line].reverse().map(([a, b]) => new THREE.Vector2(-a, b))]);
   face(k, wall, fitted(new THREE.ExtrudeGeometry(end, { depth: w - 0.02, bevelEnabled: false }).translate(0, 0, -(w - 0.02) / 2).rotateY(Math.PI / 2), y), { y: y - 0.02, z });
 }

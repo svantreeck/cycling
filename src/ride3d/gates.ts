@@ -5,7 +5,7 @@
 import * as THREE from 'three/webgpu';
 import { ofCloth } from './cloth';
 import { lit, type Covering } from './coverings';
-import { BOX, cyl, CYL8, CYL12, DOME, shade, SLAB, type Col, type Kit, type Xf } from './kit';
+import { BOX, cyl, CYL8, CYL12, DOME, made, shade, SLAB, type Col, type Kit, type Shape, type Xf } from './kit';
 import { fitted, pier } from './walls';
 
 export type GateKind = 'lap' | 'climb' | 'summit' | 'sprint' | 'finish';
@@ -66,7 +66,7 @@ function finer(g: THREE.BufferGeometry, by: number) {
   for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * by, uv.getY(i) * by);
   return g;
 }
-export const covered = (k: Kit, of: Covering, color: Col, g: THREE.BufferGeometry, at: Xf = {}, by = 3) => k.cover(of, finer(fitted(g, (at.y ?? 0) + (at.x ?? 0)), by), lit({ of, color }), at);
+export const covered = (k: Kit, of: Covering, color: Col, g: Shape, at: Xf = {}, by = 3) => k.cover(of, () => finer(fitted(made(g), (at.y ?? 0) + (at.x ?? 0)), by), lit({ of, color }), at);
 
 /** a square beam with its corners planed off, `w` thick, from `a` to `b` in the plane of the gate: the grain runs along it */
 export function beam(k: Kit, color: Col, a: [number, number], b: [number, number], w: number, z = 0) {
@@ -119,7 +119,7 @@ function drift(k: Kit, x: number, y: number, long: number, z: number, deep = 0.4
   const n = Math.max(1, Math.round(long / 1.1));
   for (let i = 0; i < n; i++) {
     const w = (long / n) * 1.35;
-    covered(k, 'snow', SNOW, DOME.clone().scale(Math.min(w, long), 0.46 + 0.14 * Math.sin(i * 2.3 + x), deep), { x: x + ((i + 0.5) / n - 0.5) * (long - (n > 1 ? w - long / n : 0)), y: y - 0.02, z }, 1);
+    covered(k, 'snow', SNOW, () => DOME.clone().scale(Math.min(w, long), 0.46 + 0.14 * Math.sin(i * 2.3 + x), deep), { x: x + ((i + 0.5) / n - 0.5) * (long - (n > 1 ? w - long / n : 0)), y: y - 0.02, z }, 1);
   }
 }
 
@@ -131,7 +131,7 @@ function pillar(k: Kit, x: number) {
   const other = x > 0 ? 2 : 0;
   const stone = (color: Col, wide: number, from: number, to: number, courses: number, joint = from) => {
     const course = (to - joint) / courses;
-    k.cover('pier', pier(wide, [from, to], course, joint - other * course), lit({ of: 'pier', color }), { x });
+    k.cover('pier', () => pier(wide, [from, to], course, joint - other * course), lit({ of: 'pier', color }), { x });
   };
   stone(STONE_DARK, 0.9, -1.4, 0.85, 2, 0);
   k.add(square(0.98, 0.98, 0.1), STONE_PALE, { x, y: 0.85 });
@@ -155,7 +155,7 @@ function pillar(k: Kit, x: number) {
 function post(k: Kit, kind: GateKind, s: number) {
   const st = STYLE[kind];
   const x = s * POST_M;
-  k.cover('pier', pier(0.8, [-1.4, 0.2], 0.4), lit({ of: 'pier', color: STONE }), { x });
+  k.cover('pier', () => pier(0.8, [-1.4, 0.2], 0.4), lit({ of: 'pier', color: STONE }), { x });
   k.add(square(0.8, 0.56, 0.12), STONE_PALE, { x, y: 0.2 });
   beam(k, TIMBER, [x, 0.25], [x, 6.75], 0.36);
   k.add(square(0.42, 0.42, 0.3), IRON, { x, y: 0.3 });

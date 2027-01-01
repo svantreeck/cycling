@@ -127,6 +127,10 @@ const numbersOf = (name: string) => lookUp(name).numbers;
 /** The color of that name: not to be changed. */
 export const colorOf = (name: string): THREE.Color => lookUp(name).color;
 
+/** a shape, or what makes it: that's only asked for if the book doesn't have what it goes into */
+export type Shape = THREE.BufferGeometry | (() => THREE.BufferGeometry);
+export const made = <T extends object | null>(x: T | (() => T)): T => (typeof x === 'function' ? (x as () => T)() : x);
+
 /** something put in a kit: the shape, where it goes, and its color, or one for each triangle */
 interface Part extends Corners {
   colors: Uint8Array;
@@ -182,8 +186,9 @@ export class Kit {
     return this.frames[this.frames.length - 1];
   }
 
-  add(geo: THREE.BufferGeometry, color: Paint, t: Xf = {}) {
+  add(shape: Shape, color: Paint, t: Xf = {}) {
     if (this.tally.skip()) return;
+    const geo = made(shape);
     this.part(this.instead?.(geo) ?? geo, color, this.at(t));
   }
 
@@ -213,9 +218,11 @@ export class Kit {
     this.plants.push({ kind, x: px, y: py, z: pz, h: h * this.frame.getMaxScaleOnAxis(), girth, rot: ry + Math.atan2(e[8], e[0]), color: new THREE.Color(color), second: asNumber(this.c.set(second)), snow });
   }
 
-  /** a piece of roof or stone wall (roofs.ts and stonework.ts build them), which keeps its place on the picture */
-  cover(of: Covering, geo: THREE.BufferGeometry, color: Paint, t: Xf = {}) {
+  /** a piece of roof or stone wall (roofs.ts and stonework.ts build them), which keeps its place on the picture. What makes it may find that there's nothing to make */
+  cover(of: Covering, shape: Shape | (() => THREE.BufferGeometry | null), color: Paint, t: Xf = {}) {
     if (this.tally.skip()) return;
+    const geo = made<THREE.BufferGeometry | null>(shape);
+    if (!geo) return;
     if (of === 'metal' && this.shines) of = 'tin';
     const had = this.covered.get(of) ?? [];
     this.covered.set(of, had);

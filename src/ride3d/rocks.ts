@@ -1,7 +1,7 @@
 /** Boulders, standing stones and fallen blocks: rough shapes with the grain of stone on them, and moss where they face the sky. */
 import * as THREE from 'three/webgpu';
 import { clad, lit } from './coverings';
-import { Kit, ROCK, rng, type Col, type Xf } from './kit';
+import { Kit, made, ROCK, rng, type Col, type Shape, type Xf } from './kit';
 import { fitted } from './walls';
 
 /** how many shapes of boulder there are: turned every way, no two look alike */
@@ -122,17 +122,17 @@ function mossOver(g: THREE.BufferGeometry, than: number) {
 }
 
 /** Any shape as rough stone. With `moss` (0…1), that grows on what faces up: the more of it, the steeper it still does. None does in the snow. */
-export function hewn(k: Kit, shape: THREE.BufferGeometry, color: Col, { x = 0, y = 0, z = 0, ...at }: Xf, moss = 0, mossy = facingUp) {
-  const g = turned(shape, at);
+export function hewn(k: Kit, shape: Shape, color: Col, { x = 0, y = 0, z = 0, ...at }: Xf, moss = 0, mossy = facingUp) {
+  let own: THREE.BufferGeometry | undefined;
+  const g = () => (own ??= turned(made(shape), at));
   k.cover('rock', g, lit({ of: 'rock', color }), { x, y, z });
-  const top = moss && !k.snowy?.(...k.point(x, y, z).toArray()) && mossy(g, 1 - moss);
-  if (top) k.cover('leaves', top, lit({ of: 'leaves', color: MOSS }), { x, y, z });
+  if (moss && !k.snowy?.(...k.point(x, y, z).toArray())) k.cover('leaves', () => mossy(g(), 1 - moss), lit({ of: 'leaves', color: MOSS }), { x, y, z });
 }
 
 /** A boulder, sx × sy × sz round its middle. Where it lies decides its shape. `fine`: it's a large one right by the road. */
 export function boulder(k: Kit, color: Col, at: Xf, moss = 0, fine = false) {
   const spot = Math.abs(Math.round((at.x ?? 0) * 13 + (at.z ?? 0) * 7));
-  hewn(k, boulders(fine ? CUTS.fine : undefined)[spot % SHAPES], color, at, moss, fine ? mossOver : facingUp);
+  hewn(k, () => boulders(fine ? CUTS.fine : undefined)[spot % SHAPES], color, at, moss, fine ? mossOver : facingUp);
 }
 
 /** A standing stone or a lintel, w × h × d on y = 0: split from the rock, narrower at the top by `taper`, its edges worn round. */

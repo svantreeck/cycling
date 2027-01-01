@@ -26,6 +26,7 @@ import { flocksBy, type Flock } from './flocks';
 import { Flames } from './fire';
 import { Flurries, snowClouds } from './flurries';
 import { Forest } from './forest';
+import { allForks } from './forks';
 import type { Placed } from './landmarkPlan';
 import { landsOf, Looks, whereOn, type Along } from './lands';
 import { hillsLive } from './hillside';
@@ -407,6 +408,7 @@ export class World {
     const land = yield* chapter(book, 'ground', buildLand({ terrain, grid, cover, shaded: !low, show }));
     yield* this.getReady();
     const roadColor = looks && roadColorsOf(looks, terrain);
+    if (roadColor) yield* allForks.inSteps();
     for (const a of along) {
       const look = looks ? LOOK[a.route.land][opts.theme] : t;
       const others = along.filter((o) => o !== a).flatMap((o) => o.plan);

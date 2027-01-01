@@ -754,16 +754,27 @@ export function gridHeightAt(g: TerrainGrid, x: number, z: number, cell?: number
   const j = cell === undefined ? Math.min(g.rows - 2, Math.max(0, Math.floor(fz))) : Math.floor(cell / g.cols);
   let u = fx - i;
   let w = fz - j;
-  let h = (ii: number, jj: number) => g.heights[(j + jj) * g.cols + i + ii];
-  const fine = g.fine.get(j * g.cols + i);
+  // the heights its corners are among, which of them its first is, and how many there are to a row. No lists here: this is asked of every spot there is, and Safari takes a third longer to take them apart
+  let of = g.heights;
+  let at = j * g.cols + i;
+  let wide = g.cols;
+  const fine = g.fine.get(at);
   if (fine) {
-    const [a, b] = [u, w].map((k) => Math.min(FINE - 1, Math.max(0, Math.floor(k * FINE))));
-    h = (ii, jj) => fine[(b + jj) * (FINE + 1) + a + ii];
-    [u, w] = [u * FINE - a, w * FINE - b];
-    if (splitAcross(h(0, 0), h(1, 0), h(0, 1), h(1, 1))) return h(0, 0) + (w > u ? (h(0, 1) - h(0, 0)) * w + (h(1, 1) - h(0, 1)) * u : (h(1, 0) - h(0, 0)) * u + (h(1, 1) - h(1, 0)) * w);
+    const a = Math.min(FINE - 1, Math.max(0, Math.floor(u * FINE)));
+    const b = Math.min(FINE - 1, Math.max(0, Math.floor(w * FINE)));
+    of = fine;
+    at = b * (FINE + 1) + a;
+    wide = FINE + 1;
+    u = u * FINE - a;
+    w = w * FINE - b;
   }
-  if (u + w <= 1) return h(0, 0) + (h(1, 0) - h(0, 0)) * u + (h(0, 1) - h(0, 0)) * w;
-  return h(1, 1) + (h(0, 1) - h(1, 1)) * (1 - u) + (h(1, 0) - h(1, 1)) * (1 - w);
+  const h00 = of[at];
+  const h10 = of[at + 1];
+  const h01 = of[at + wide];
+  const h11 = of[at + wide + 1];
+  if (fine && splitAcross(h00, h10, h01, h11)) return h00 + (w > u ? (h01 - h00) * w + (h11 - h01) * u : (h10 - h00) * u + (h11 - h10) * w);
+  if (u + w <= 1) return h00 + (h10 - h00) * u + (h01 - h00) * w;
+  return h11 + (h01 - h11) * (1 - u) + (h10 - h11) * (1 - w);
 }
 
 /** A background peak: a cone standing on the plain. */
