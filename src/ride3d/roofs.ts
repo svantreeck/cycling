@@ -31,12 +31,14 @@ export interface Gable {
   trim?: Col;
   /** what fills the ends, up to the roof */
   wall?: Col | Facing;
+  /** its ends go on from a wall that is its building's front */
+  front?: boolean;
   /** a barn's: steep, then flatter above */
   bent?: boolean;
 }
 
 /** A roof with its ridge along x. */
-export function gable(k: Kit, roof: Roof, { w, d, h, y, z = 0, over = 0.35, eaves = 0.4, trim, wall, bent }: Gable) {
+export function gable(k: Kit, roof: Roof, { w, d, h, y, z = 0, over = 0.35, eaves = 0.4, trim, wall, front, bent }: Gable) {
   const half = d / 2;
   const thick = roof.of === 'thatch' ? 0.42 : roof.of === 'metal' ? 0.1 : 0.18;
   // from the ridge down to the walls, on one side
@@ -60,7 +62,7 @@ export function gable(k: Kit, roof: Roof, { w, d, h, y, z = 0, over = 0.35, eave
   const cap = roof.of === 'thatch' ? 0.85 : 0.4;
   k.add(RIDGE, shade(roof.color, roof.of === 'thatch' ? 0.85 : 0.8), { x: -(w / 2 + over + 0.04), y: y + h + thick * 0.75, z, rz: -Math.PI / 2, sx: cap, sy: w + over * 2 + 0.08, sz: cap });
   if (!wall) return;
-  if (!bent) return face(k, wall, fitted(PRISM.clone().scale(w - 0.02, h, d - 0.02), y), { y: y - 0.02, z });
+  if (!bent) return face(k, wall, fitted(PRISM.clone().scale(w - 0.02, h, d - 0.02), y, typeof wall === 'object' && 'of' in wall ? { of: wall.of, w, d, front } : undefined), { y: y - 0.02, z });
   const end = new THREE.Shape([...line.map(([a, b]) => new THREE.Vector2(a, b)), ...[...line].reverse().map(([a, b]) => new THREE.Vector2(-a, b))]);
   face(k, wall, fitted(new THREE.ExtrudeGeometry(end, { depth: w - 0.02, bevelEnabled: false }).translate(0, 0, -(w - 0.02) / 2).rotateY(Math.PI / 2), y), { y: y - 0.02, z });
 }

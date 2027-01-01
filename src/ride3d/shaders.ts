@@ -3,6 +3,7 @@
  * material made of nodes, which it makes itself; ours do the same and then whatever `extend` said to change.
  */
 import * as THREE from 'three/webgpu';
+import { carvedColor, carvedFaces, carvedShine, type Carving } from './carved';
 import { landHaze, type LandKind } from './haze';
 import { pulledTint, pulledView, pulls } from './pulled';
 import {
@@ -43,6 +44,8 @@ export interface Change {
   shown?: (color: Val) => Val;
   /** the alpha it leaves, which tells the soft shade something (effects.ts) */
   alpha?: number;
+  /** its picture also says how high each spot of it stands (carved.ts) */
+  carved?: boolean;
   /** it's land, some of which can be seen however thick the haze (haze.ts) */
   land?: LandKind;
 }
@@ -116,7 +119,7 @@ function traitsOf(m: Lambert) {
   }
   return t!;
 }
-const told = [new THREE.Vector4(), new THREE.Vector4()];
+const told = [new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4()];
 /** is each of its faces flat, is it turned round to be lit from the back, do shadows fall on it (sunShadow.ts): 1 or 0; and the alpha it leaves */
 export const traits = about(({ material, object }) => {
   const { flat, turns, alpha } = traitsOf(material);
@@ -127,6 +130,11 @@ const givesOff = about(({ material }) => {
   const { r, g, b } = material.emissive;
   const much = material.emissiveIntensity;
   return told[1].set(r * much, g * much, b * much, material.emissiveMap ? 1 : 0);
+});
+/** what carved.ts wants to know of a material */
+const carving = about(({ material }) => {
+  const { depth, shine, gloss } = material.userData.carving as Carving;
+  return told[2].set(depth, shine, gloss, 0);
 });
 
 /** which way a corner faces, whichever way that's known */
@@ -154,7 +162,11 @@ function changing<K extends Kind>(Base: K) {
     }
 
     /** is there nothing about its pixels that `traits` doesn't tell? */
-    private plain = false;
+private plain = false;
+    /** and is it carved? */
+    private get carved() {
+      return this.plain && this.changes.some((c) => c.live.on && c.carved);
+    }
     private isPlain() {
       const own = this as unknown as Lambert & { isMeshLambertNodeMaterial?: boolean; colorNode: unknown };
       if (!own.isMeshLambertNodeMaterial || !own.fog || own.transparent || own.alphaTest || own.colorNode || own.envMap || own.userData.aside) return false;
@@ -192,7 +204,7 @@ function changing<K extends Kind>(Base: K) {
         return diffuseColor.assign(vec4(own, 1));
       }
       const here = varying(slides ? uv().add(slides) : uv());
-      const seen = materialReference('map', 'texture').context({ getUV: () => here }).toVar();
+      const seen = this.carved ? carvedColor(b, here, pixelFaces(), carving).toVar() : materialReference('map', 'texture').context({ getUV: () => here }).toVar();
       this.emissiveNode = givesOff.xyz.mul(mix(vec3(1), seen.rgb, givesOff.w));
       diffuseColor.assign(vec4(own.mul(seen.rgb), 1));
     }
@@ -219,7 +231,7 @@ function changing<K extends Kind>(Base: K) {
     }
 
     setupNormal(b: Builder) {
-      if (this.plain) return pixelFaces();
+      if (this.plain) return this.carved ? carvedFaces() : pixelFaces();
       let way: Val = super.setupNormal(b);
       this.each('evenly', () => (way = normalViewGeometry));
       this.each('facing', (f) => (way = normalize(varying(f))));
@@ -234,6 +246,7 @@ function changing<K extends Kind>(Base: K) {
 
     setupLighting(b: Builder) {
       let light: Val = super.setupLighting(b);
+      if (this.carved) light = carvedShine(vec3(light), carving);
       this.each('outgoing', (f) => (light = f(vec3(light).toVar())));
       return light;
     }

@@ -5,7 +5,7 @@
 import * as THREE from 'three/webgpu';
 import { lit, type Covering } from './coverings';
 import { BOX, cyl, CYL8, CYL12, DOME, shade, SLAB, type Col, type Kit, type Xf } from './kit';
-import { fitted } from './walls';
+import { fitted, pier } from './walls';
 
 export type GateKind = 'lap' | 'climb' | 'summit' | 'sprint' | 'finish';
 
@@ -126,11 +126,18 @@ const square = (wide: number, top: number, h: number) => new THREE.CylinderGeome
 
 /** A pillar of dressed stone: a plinth, a shaft with a band round it, a stepped capital and a gold roof. Gives the height of its top. */
 function pillar(k: Kit, x: number) {
-  const stone = (color: Col, g: THREE.BufferGeometry, y: number) => covered(k, 'stone', color, g, { x, y }, 1.3);
-  stone(STONE_DARK, new THREE.BoxGeometry(0.9, 2.25, 0.9).translate(0, 1.125, 0), -1.4);
+  // the left one's stones aren't the right one's
+  const other = x > 0 ? 2 : 0;
+  const stone = (color: Col, wide: number, from: number, to: number, courses: number, joint = from) => {
+    const course = (to - joint) / courses;
+    k.cover('pier', pier(wide, [from, to], course, joint - other * course), lit({ of: 'pier', color }), { x });
+  };
+  stone(STONE_DARK, 0.9, -1.4, 0.85, 2, 0);
   k.add(square(0.98, 0.98, 0.1), STONE_PALE, { x, y: 0.85 });
   k.add(square(0.98, 0.76, 0.14), STONE_PALE, { x, y: 0.95 });
-  stone(STONE, new THREE.BoxGeometry(0.7, 5.1, 0.7).translate(0, 2.55, 0), 1.05);
+  // whole courses, from the plinth to the band and from there to the capital
+  stone(STONE, 0.7, 1.09, 3.3, 6);
+  stone(STONE, 0.7, 3.43, 6.02, 7);
   k.add(square(0.8, 0.8, 0.13), STONE_PALE, { x, y: 3.3 });
   // each step of the capital reaches out over the one below
   k.add(square(0.72, 0.9, 0.16), STONE_PALE, { x, y: 6.02 });
@@ -147,7 +154,7 @@ function pillar(k: Kit, x: number) {
 function post(k: Kit, kind: GateKind, s: number) {
   const st = STYLE[kind];
   const x = s * POST_M;
-  covered(k, 'stone', STONE, new THREE.BoxGeometry(0.8, 1.6, 0.8).translate(0, 0.8, 0), { x, y: -1.4 }, 1.3);
+  k.cover('pier', pier(0.8, [-1.4, 0.2], 0.4), lit({ of: 'pier', color: STONE }), { x });
   k.add(square(0.8, 0.56, 0.12), STONE_PALE, { x, y: 0.2 });
   beam(k, TIMBER, [x, 0.25], [x, 6.75], 0.36);
   k.add(square(0.42, 0.42, 0.3), IRON, { x, y: 0.3 });

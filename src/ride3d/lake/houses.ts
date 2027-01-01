@@ -86,7 +86,7 @@ export function house(h: Houses, rand: () => number, dusk: boolean, { wide, deep
   const roofHigh = endOn ? wide * 0.55 : 2.6;
   if (endOn) {
     solid.push(0, 0, -deep / 2, Math.PI / 2);
-    gable(solid, roof, { w: deep, d: wide, h: roofHigh, y: high, over: 0.25, eaves: 0.12, trim: '#f3ecdd', wall: facing });
+    gable(solid, roof, { w: deep, d: wide, h: roofHigh, y: high, over: 0.25, eaves: 0.12, trim: '#f3ecdd', wall: facing, front: true });
     solid.pop();
     fine.add(SLAB, carved, { y: high - 0.05, z: 0.06, sx: wide, sy: 0.18, sz: 0.16 });
     // a window in the attic, or a round one

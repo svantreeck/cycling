@@ -5,11 +5,13 @@
  */
 import * as THREE from 'three/webgpu';
 import { keepers } from './card';
+import { carvingLive } from './carved';
+import { carvedPicture, carvingOf } from './carvedPictures';
 import { extend } from './shaders';
 import { Once } from './steps';
 import { length, materialReference, mix, positionView, smoothstep, texture, uv, vec3, vec4, type Val } from './tsl';
 
-export type Covering = 'clay' | 'slate' | 'asphalt' | 'shake' | 'thatch' | 'metal' | 'stone' | 'brick' | 'plaster' | 'planks' | 'setts' | 'flags' | 'snow' | 'needles' | 'leaves' | 'bark' | 'timber' | 'rock';
+export type Covering = 'clay' | 'slate' | 'asphalt' | 'shake' | 'thatch' | 'metal' | 'stone' | 'brick' | 'plaster' | 'planks' | 'setts' | 'flags' | 'snow' | 'needles' | 'leaves' | 'bark' | 'timber' | 'rock' | 'pier';
 /** a covering in a color */
 export interface Facing {
   of: Covering;
@@ -22,15 +24,15 @@ export interface Facing {
 
 /** the side of the square that a picture covers (m), and its size in pixels */
 export const SPAN_M = 4;
-const PX = 256;
+export const PX = 256;
 /** drawn twice as sharp, for what has the finest strokes */
 const FINE = new Set<Covering>(['needles', 'leaves']);
 
-type Pen = CanvasRenderingContext2D;
-const grey = (k: number, warm = 0) => `rgb(${[k + warm, k, k - warm].map((c) => Math.round(255 * Math.min(1, Math.max(0, c)))).join()})`;
+export type Pen = CanvasRenderingContext2D;
+export const grey = (k: number, warm = 0) => `rgb(${[k + warm, k, k - warm].map((c) => Math.round(255 * Math.min(1, Math.max(0, c)))).join()})`;
 
 /** Rows of tiles, each row half a tile along from the last. What crosses the right edge is drawn on the left too. */
-function tiles(cols: number, rows: number, rand: () => number, draw: (x: number, y: number, w: number, h: number) => void, uneven = 0) {
+export function tiles(cols: number, rows: number, rand: () => number, draw: (x: number, y: number, w: number, h: number) => void, uneven = 0) {
   const [w, h] = [PX / cols, PX / rows];
   for (let j = 0; j < rows; j++) {
     // no row begins left of the edge: the end of its first tile would be missing on the right
@@ -40,6 +42,40 @@ function tiles(cols: number, rows: number, rand: () => number, draw: (x: number,
       const wide = (cuts[i + 1] ?? cuts[0] + PX) - x;
       draw(x, j * h, wide, h);
     });
+  }
+}
+
+/**
+ * The stones of a wall, no two alike, in rows. Every other joint in every other row is always at the same place, and in the rows
+ * between there's the middle of a stone: that's where a wall can turn a corner (walls.ts) with no slivers of stone beside it.
+ */
+export function wallStones(rand: () => number, draw: (x: number, y: number, w: number, h: number) => void) {
+  const [cols, rows] = [6, 8];
+  const [w, h] = [PX / cols, PX / rows];
+  for (let j = 0; j < rows; j++) {
+    const cuts = Array.from({ length: cols }, (_, i) => {
+      const off = (rand() - 0.5) * 0.55;
+      return w * (j % 2 ? i + 0.5 + off : i % 2 ? i + off : i);
+    });
+    cuts.forEach((x, i) => draw(x, j * h, (cuts[i + 1] ?? cuts[0] + PX) - x, h));
+  }
+}
+/** Where a wall of this can turn a corner: so far apart (m), and the other way round in every other row, which are so high. */
+export const TURNS: Partial<Record<Covering, { every: number; row: number }>> = { brick: { every: SPAN_M / 8, row: SPAN_M / 16 }, stone: { every: SPAN_M / 3, row: SPAN_M / 8 } };
+
+/** how many courses of a pillar are in its picture, whose width goes once round it */
+export const PIER_COURSES = 8;
+/**
+ * The stones of a square pillar, as they're laid: two to a course, side by side, and the next two across them. So each side
+ * shows a whole one and two halves by turns, and every stone goes on round the corners.
+ */
+export function pierStones(rand: () => number, draw: (x: number, y: number, w: number, h: number) => void) {
+  const [side, h] = [PX / 4, PX / PIER_COURSES];
+  for (let j = 0; j < PIER_COURSES; j++) {
+    const joint = () => (rand() - 0.5) * 0.24 * side;
+    const [a, b] = [((j % 2) + 0.5) * side + joint(), ((j % 2) + 2.5) * side + joint()];
+    draw(a, j * h, b - a, h);
+    draw(b, j * h, a + PX - b, h);
   }
 }
 
@@ -174,29 +210,23 @@ const DRAW: Record<Covering, (g: Pen, rand: () => number, large?: number) => voi
   stone(g, rand) {
     g.fillStyle = grey(0.56);
     g.fillRect(0, 0, PX, PX);
-    tiles(
-      5,
-      8,
-      rand,
-      (x, y, w, h) => {
-        const k = 0.7 + rand() * 0.3;
-        const warm = (rand() - 0.4) * 0.07;
-        const marks = Array.from({ length: 5 }, () => [rand() * (w - 8), rand() * (h - 8), 2 + rand() * 5]);
-        for (const off of [0, -PX]) {
-          g.fillStyle = grey(k, warm);
-          g.beginPath();
-          g.roundRect(x + off + 1.5, y + 1.5, w - 3, h - 3, 4);
-          g.fill();
-          g.fillStyle = 'rgba(255,255,255,0.2)';
-          g.fillRect(x + off + 4, y + 2, w - 8, 2);
-          g.fillStyle = 'rgba(25,18,10,0.28)';
-          g.fillRect(x + off + 4, y + h - 5, w - 8, 3);
-          g.fillStyle = 'rgba(30,24,16,0.12)';
-          for (const [a, b, r] of marks) g.fillRect(x + off + 4 + a, y + 4 + b, r, r * 0.7);
-        }
-      },
-      0.55,
-    );
+    wallStones(rand, (x, y, w, h) => {
+      const k = 0.7 + rand() * 0.3;
+      const warm = (rand() - 0.4) * 0.07;
+      const marks = Array.from({ length: 5 }, () => [rand() * (w - 8), rand() * (h - 8), 2 + rand() * 5]);
+      for (const off of [0, -PX]) {
+        g.fillStyle = grey(k, warm);
+        g.beginPath();
+        g.roundRect(x + off + 1.5, y + 1.5, w - 3, h - 3, 4);
+        g.fill();
+        g.fillStyle = 'rgba(255,255,255,0.2)';
+        g.fillRect(x + off + 4, y + 2, w - 8, 2);
+        g.fillStyle = 'rgba(25,18,10,0.28)';
+        g.fillRect(x + off + 4, y + h - 5, w - 8, 3);
+        g.fillStyle = 'rgba(30,24,16,0.12)';
+        for (const [a, b, r] of marks) g.fillRect(x + off + 4 + a, y + 4 + b, r, r * 0.7);
+      }
+    });
   },
   brick(g, rand) {
     g.fillStyle = grey(0.82);
@@ -426,6 +456,22 @@ const DRAW: Record<Covering, (g: Pen, rand: () => number, large?: number) => voi
       });
     }
   },
+  // dressed blocks with thin joints, for what pierStones says
+  pier(g, rand) {
+    g.fillStyle = grey(0.52);
+    g.fillRect(0, 0, PX, PX);
+    pierStones(rand, (x, y, w, h) => {
+      const [k, warm] = [0.74 + rand() * 0.24, (rand() - 0.4) * 0.06];
+      for (const off of [0, -PX]) {
+        g.fillStyle = grey(k, warm);
+        g.fillRect(x + off + 0.8, y + 0.8, w - 1.6, h - 1.6);
+        g.fillStyle = 'rgba(255,255,255,0.2)';
+        g.fillRect(x + off + 1.5, y + 1, w - 3, 1.2);
+        g.fillStyle = 'rgba(25,18,10,0.28)';
+        g.fillRect(x + off + 1.5, y + h - 2.8, w - 3, 1.8);
+      }
+    });
+  },
   // a sawn beam: grain up and down it, a few knots, and cracks where it has dried
   timber(g, rand) {
     g.fillStyle = grey(0.84, 0.01);
@@ -475,6 +521,17 @@ export const LIFT: Partial<Record<Covering, number>> = { plaster: 1.04, brick: 1
 export const lit = ({ of, color }: Facing) => new THREE.Color(color).multiplyScalar(LIFT[of] ?? 1.28);
 
 const pictures = new Map<Covering, THREE.Texture>();
+/** the same for those with some depth to them (carved.ts) */
+const carved = new Map<Covering, THREE.Texture>();
+function carvedOf(of: Covering) {
+  let t = carved.get(of);
+  if (!t) {
+    const made = carvedPicture(of);
+    carved.set(of, (t = made.t));
+    means.set(t, made.mean);
+  }
+  return t;
+}
 /** drawn when first needed, and kept: every route has the same ones */
 function picture(of: Covering) {
   let t = pictures.get(of);
@@ -497,7 +554,7 @@ function repeating(c: HTMLCanvasElement) {
 }
 
 /** the same dice each time */
-function dice() {
+export function dice() {
   let s = 4711;
   return () => (s = (s * 16807) % 2147483647) / 2147483647;
 }
@@ -543,6 +600,12 @@ export const foliage = new Once(function* () {
 const LEAVES_FADE_M = [10, 100];
 /** a material with a covering's picture on it */
 function pictured(of: Covering, how: THREE.MeshLambertMaterialParameters) {
+  const carving = carvingLive.on && carvingOf(of);
+  if (carving) {
+    const mat = new THREE.MeshLambertMaterial({ map: carvedOf(of), flatShading: true, ...how });
+    Object.assign(mat.userData, { carving, glints: true });
+    return extend(mat, 'carved', { carved: true }, carvingLive);
+  }
   const mat = new THREE.MeshLambertMaterial({ map: picture(of), flatShading: true, ...how });
   if (of !== 'leaves') return mat;
   return Object.assign(extend(mat, 'leaves fade', {}), { colorNode: (leafy ??= fading(of)) });
@@ -567,6 +630,7 @@ export function cladRound(of: Covering) {
 // they'd be black on the walls and roofs of the next world
 keepers.add(() => {
   pictures.clear();
+  carved.clear();
   foliage.forget();
   leafy = undefined;
 });

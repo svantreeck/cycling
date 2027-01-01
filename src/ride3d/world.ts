@@ -13,6 +13,7 @@ import { isIOS } from '../device';
 import type { SkyTheme } from '../settings';
 import { Beacons } from './beacons';
 import { chapter, type Book } from './book';
+import { carvingLive, sunColor, sunFrom } from './carved';
 import { drop } from './card';
 import { between, shotFor, startShot, type Shot } from './chase';
 import { billows } from './clouds';
@@ -354,6 +355,7 @@ export class World {
     progress(0.3, 'Shaping the land');
     yield;
 
+    carvingLive.on = this.detail.quality === 'ultra';
     this.scene.background = new THREE.Color(t.horizon);
     // the mountain's own road, whichever roads there are besides
     const ground = looks ? worldRoads().roads.mountain.route : route;
@@ -373,6 +375,8 @@ export class World {
     // two shadow maps fitted to the view, a sharp one up close and a wide one beyond it, fading out at SHADOW_FAR_M
     this.sun = new Sun(t.sun, t.sunI);
     this.sun.position.copy(sunDir);
+    sunFrom.value.copy(sunDir).normalize();
+    sunColor.value.copy(this.sun.color).multiplyScalar(this.sun.intensity);
     this.sun.castShadow = !low;
     this.sun.shadow = this.shadow;
     this.shadow.mapSize.set(SHADOW_MAP_PX, SHADOW_MAP_PX);
@@ -650,6 +654,7 @@ export class World {
     if (this.effects) Object.assign(this.effects, { share: detail.share, smooth: !!detail.smooth && !this.smooth });
     if (detail.maxRatio !== was.maxRatio) this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, detail.maxRatio));
     if (q === was.quality) return;
+    if (q !== 'ultra') carvingLive.on = false;
     this.shadowTurns.reset();
     this.atOnce();
     if (this.shadow.sharp && q !== 'ultra') {
@@ -895,6 +900,7 @@ export class World {
     hemi.intensity = looks.number('hemiI', shares);
     looks.color('sun', shares, this.sun.color);
     this.sun.intensity = looks.number('sunI', shares);
+    sunColor.value.copy(this.sun.color).multiplyScalar(this.sun.intensity);
     const horizon = looks.color('horizon', shares, this.scene.background as THREE.Color);
     this.haze.set(horizon, this.sun.color, looks.number('fogNear', shares), looks.number('fogFar', shares));
   }

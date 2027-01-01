@@ -1,18 +1,47 @@
 /** Walls faced with stone, brick, plaster or boards, with the pattern to the same scale on all of them. */
 import * as THREE from 'three/webgpu';
-import { lit, SPAN_M, type Covering, type Facing } from './coverings';
+import { lit, PIER_COURSES, SPAN_M, TURNS, type Covering, type Facing } from './coverings';
 import { SLAB, type Col, type Kit, type Xf } from './kit';
 
-/** Lays the picture over a shape in meters, each face from the side it looks to most. `y0` is how high it will stand. */
-export function fitted(g: THREE.BufferGeometry, y0 = 0) {
+/** What lets a wall turn its corners neatly: what it's built of, how big it is (m), and whether its ends are another wall's front. */
+export interface Corners {
+  of: Covering;
+  w: number;
+  d: number;
+  front?: boolean;
+}
+/** anything narrower keeps its stones as large as they are, and has no neat corners (m) */
+const NARROW_M = 0.9;
+/**
+ * How to lay a picture along a side that's `long`, from its middle on: a little wider or narrower, so that both its ends are
+ * where the wall can turn. Around a corner it's a row further on, so that a whole stone on one side meets a half one on the other.
+ */
+function turning({ of, w, d, front = false }: Corners) {
+  const turns = TURNS[of];
+  if (!turns) return null;
+  const along = (long: number) => {
+    if (long < NARROW_M) return { by: 1, from: 0 };
+    const to = Math.max(1, Math.round(long / turns.every)) * turns.every;
+    return { by: to / long, from: to / 2 };
+  };
+  return { x: { ...along(d), up: front ? 0 : turns.row }, z: { ...along(w), up: front ? turns.row : 0 } };
+}
+
+/** Lays the picture over a shape in meters, each face from the side it looks to most. `y0` is how high it will stand. Given `corners`, it's a wall round the middle. */
+export function fitted(g: THREE.BufferGeometry, y0 = 0, corners?: Corners) {
   const flat = g.index ? g.toNonIndexed() : g;
   flat.computeVertexNormals();
   const [p, n] = [flat.getAttribute('position'), flat.getAttribute('normal')];
   const uv = new Float32Array(p.count * 2);
+  const turn = corners && turning(corners);
   for (let i = 0; i < p.count; i++) {
     const [x, y, z] = [p.getX(i), p.getY(i) + y0, p.getZ(i)];
     const [a, b, c] = [Math.abs(n.getX(i)), Math.abs(n.getY(i)), Math.abs(n.getZ(i))];
-    uv.set(b > a && b > c ? [x / SPAN_M, z / SPAN_M] : a > c ? [z / SPAN_M, y / SPAN_M] : [x / SPAN_M, y / SPAN_M], i * 2);
+    if (b > a && b > c) uv.set([x / SPAN_M, z / SPAN_M], i * 2);
+    else {
+      const [at, how] = a > c ? [z, turn?.x] : [x, turn?.z];
+      uv.set([(how ? at * how.by + how.from : at) / SPAN_M, (y + (how?.up ?? 0)) / SPAN_M], i * 2);
+    }
   }
   flat.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   return flat;
@@ -31,9 +60,18 @@ export function face(k: Kit, with_: Col | Facing, g: THREE.BufferGeometry, at: S
   else k.add(g, with_, at);
 }
 
+/** stone no wider than this, and about as deep and a good deal higher, is built like a pillar: chimneys, buttresses (m) */
+const PILLAR_M = 1.35;
+const likePillar = (w: number, h: number, d: number) => Math.max(w, d) <= PILLAR_M && Math.min(w, d) > 0.75 * Math.max(w, d) && h > 1.2 * Math.max(w, d);
+
 /** a block of wall on y, w × h × d */
 export function block(k: Kit, color: Col, w: number, h: number, d: number, { y = 0, ...at }: Spot = {}, of: Covering = 'stone') {
-  face(k, { of, color }, fitted(new THREE.BoxGeometry(w, h, d).translate(0, h / 2, 0), y), { y, ...at });
+  if (of === 'stone' && likePillar(w, h, d)) {
+    // whole courses, about half as high as it's wide
+    const course = h / Math.max(1, Math.round(h / Math.min(0.5, (w + d) / 4)));
+    return k.cover('pier', pier(w, [0, h], course, 0, d), lit({ of: 'pier', color }), { y, ...at });
+  }
+  face(k, { of, color }, fitted(new THREE.BoxGeometry(w, h, d).translate(0, h / 2, 0), y, { of, w, d }), { y, ...at });
 }
 
 /**
@@ -64,8 +102,24 @@ export function fieldWall(k: Kit, a: THREE.Vector3, b: THREE.Vector3, along = 0)
 /** the pillar it ends at, a little higher than the wall */
 export function fieldPillar(k: Kit, { x, y, z }: THREE.Vector3, ry: number) {
   const { stone, h, deep, cap, capH, out, pillar } = FIELD_WALL;
-  block(k, stone, pillar, h + capH + deep, pillar, { x, y: y - deep, z, ry });
+  const top = h + capH;
+  k.cover('pier', pier(pillar, [-deep, top], top / 3, top), lit({ of: 'pier', color: stone }), { x, y, z, ry });
   k.add(SLAB, cap, { x, y: y + h + capH * 1.5, z, ry, sx: pillar + out * 2, sy: capH, sz: pillar + out * 2 });
+}
+
+/** A pillar of dressed stone from the height `from` to `to`, `wide` across (and `deep`, if it isn't square), with its stones going on round its corners. A joint is at `joint`, and the next ones a `course` apart (m). */
+export function pier(wide: number, [from, to]: [number, number], course: number, joint = from, deep = wide) {
+  const g = new THREE.BoxGeometry(wide, to - from, deep).translate(0, (from + to) / 2, 0).toNonIndexed();
+  const [p, n] = [g.getAttribute('position'), g.getAttribute('normal')];
+  const uv = new Float32Array(p.count * 2);
+  for (let i = 0; i < p.count; i++) {
+    const [x, y, z] = [p.getX(i) / wide, p.getY(i), p.getZ(i) / deep];
+    const [nx, nz] = [Math.round(n.getX(i)), Math.round(n.getZ(i))];
+    // the sides one after the other: front, right, back, left
+    const round = nz > 0 ? x : nx > 0 ? 1 - z : nz < 0 ? 2 - x : 3 + z;
+    uv.set([(round + 0.5) / 4, (y - joint) / (course * PIER_COURSES)], i * 2);
+  }
+  return g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
 }
 
 /** a round wall, `foot` across at the bottom */

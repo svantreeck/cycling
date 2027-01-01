@@ -1,0 +1,231 @@
+/** The pictures for carved.ts: each is painted twice at once, in its color and in how high it stands (black to white). */
+import * as THREE from 'three/webgpu';
+import { CARVED_PX, type Carving } from './carved';
+import { dice, grey, pierStones, PX, tiles, wallStones, type Covering, type Pen } from './coverings';
+
+/** a stone: `inset` from its joints, rising over `round` to its top, which leans a little its own way */
+interface Stone {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+/** Say how high a stone stands: from `low` at its edges to about `high`, over `round` pixels, and with a lean of its own. */
+function raise(g: Pen, { x, y, w, h }: Stone, rand: () => number, { low = 0.3, high = 0.85, round = 4, lean = 0.12, corner = 4 }) {
+  const turn = rand() * Math.PI * 2;
+  const own = high + (rand() - 0.5) * lean;
+  const draw = (x0: number) => {
+    const N = 5;
+    for (let i = 0; i < N; i++) {
+      const t = i / (N - 1);
+      const k = low + (own - low) * Math.sin((t * Math.PI) / 2);
+      const by = round * t;
+      if (i < N - 1) g.fillStyle = grey(k);
+      else {
+        const [cx, cy, r] = [x0 + w / 2, y + h / 2, Math.max(w, h) / 2];
+        const slope = g.createLinearGradient(cx - Math.cos(turn) * r, cy - Math.sin(turn) * r, cx + Math.cos(turn) * r, cy + Math.sin(turn) * r);
+        slope.addColorStop(0, grey(k - lean));
+        slope.addColorStop(1, grey(k + lean * 0.6));
+        g.fillStyle = slope;
+      }
+      g.beginPath();
+      g.roundRect(x0 + by, y + by, Math.max(1, w - 2 * by), Math.max(1, h - 2 * by), corner);
+      g.fill();
+    }
+  };
+  for (const off of [0, -PX]) draw(x + off);
+}
+
+/** blotches over all of it: in the color, or as dents and bumps */
+function blotches(g: Pen, rand: () => number, n: number, [small, large]: [number, number], light: string, dark: string) {
+  for (let i = 0; i < n; i++) {
+    const [x, y, r, turn] = [rand() * PX, rand() * PX, small + rand() * (large - small), rand() * 3];
+    g.fillStyle = rand() < 0.5 ? light : dark;
+    for (const ox of [-PX, 0, PX])
+      for (const oy of [-PX, 0, PX]) {
+        g.beginPath();
+        g.ellipse(x + ox, y + oy, r, r * 0.6, turn, 0, Math.PI * 2);
+        g.fill();
+      }
+  }
+}
+
+const fill = (g: Pen, k: number, warm = 0) => {
+  g.fillStyle = grey(k, warm);
+  g.fillRect(0, 0, PX, PX);
+};
+/** a stone's own color, in both places if it crosses the edge */
+function flat(g: Pen, { x, y, w, h }: Stone, color: string, inset: number, corner: number) {
+  g.fillStyle = color;
+  for (const off of [0, -PX]) {
+    g.beginPath();
+    g.roundRect(x + off + inset, y + inset, w - 2 * inset, h - 2 * inset, corner);
+    g.fill();
+  }
+}
+
+/** `g` is the pen for the color, `up` the one for how high it is */
+type Both = (g: Pen, up: Pen, rand: () => number) => void;
+
+/** Plaster and clay tiles were tried as well: it hardly shows on those, and each takes 1 MB more on the graphics card. */
+const PAINT: Partial<Record<Covering, { how: Carving; soft: number; paint: Both }>> = {
+  setts: {
+    how: { depth: 0.034, shine: 0.2, gloss: 18 },
+    soft: 2,
+    paint(g, up, rand) {
+      fill(g, 0.52, 0.02);
+      fill(up, 0.16);
+      tiles(12, 16, rand, (x, y, w, h) => {
+        const s = { x, y, w, h };
+        flat(g, s, grey(0.7 + rand() * 0.28, (rand() - 0.5) * 0.05), 0.9, 4);
+        raise(up, { x: x + 0.4, y: y + 0.4, w: w - 0.8, h: h - 0.8 }, rand, { low: 0.42, high: 0.86, round: 3.6, lean: 0.09, corner: 4 });
+      }, 0.3);
+      blotches(g, rand, 500, [0.6, 2.2], 'rgba(255,255,255,0.1)', 'rgba(40,30,20,0.09)');
+    },
+  },
+  // smaller than on the other levels, and no two of one color: broad pale slabs look like poured concrete from the road
+  flags: {
+    how: { depth: 0.045, shine: 0.2, gloss: 20 },
+    soft: 2,
+    paint(g, up, rand) {
+      fill(g, 0.4, 0.02);
+      fill(up, 0.08);
+      tiles(4, 6, rand, (x, y, w, h) => {
+        const s = { x, y, w, h };
+        flat(g, s, grey(0.66 + rand() * 0.34, (rand() - 0.45) * 0.09), 1.3, 3);
+        raise(up, { x: x + 0.9, y: y + 0.9, w: w - 1.8, h: h - 1.8 }, rand, { low: 0.35, high: 0.84, round: 3, lean: 0.13, corner: 3 });
+      }, 0.4);
+      blotches(g, rand, 220, [2, 9], 'rgba(255,255,255,0.08)', 'rgba(40,32,20,0.07)');
+      // worn hollow by all those feet
+      blotches(up, rand, 420, [1.5, 5], 'rgba(255,255,255,0.035)', 'rgba(0,0,0,0.035)');
+    },
+  },
+  stone: {
+    how: { depth: 0.06, shine: 0.08, gloss: 10 },
+    soft: 2,
+    paint(g, up, rand) {
+      fill(g, 0.5);
+      fill(up, 0.1);
+      wallStones(rand, (x, y, w, h) => {
+        const s = { x, y, w, h };
+        flat(g, s, grey(0.72 + rand() * 0.28, (rand() - 0.4) * 0.07), 1.5, 4);
+        raise(up, { x: x + 1, y: y + 1, w: w - 2, h: h - 2 }, rand, { low: 0.3, high: 0.8, round: 4, lean: 0.13, corner: 4 });
+      });
+      blotches(g, rand, 260, [1, 5], 'rgba(255,255,255,0.08)', 'rgba(30,24,16,0.08)');
+      // hewn, not sawn
+      blotches(up, rand, 420, [2, 7], 'rgba(255,255,255,0.1)', 'rgba(0,0,0,0.1)');
+    },
+  },
+  pier: {
+    how: { depth: 0.045, shine: 0.06, gloss: 10 },
+    soft: 1,
+    paint(g, up, rand) {
+      fill(g, 0.5);
+      fill(up, 0.1);
+      pierStones(rand, (x, y, w, h) => {
+        const s = { x, y, w, h };
+        flat(g, s, grey(0.74 + rand() * 0.24, (rand() - 0.4) * 0.07), 1, 2);
+        raise(up, { x: x + 0.6, y: y + 0.6, w: w - 1.2, h: h - 1.2 }, rand, { low: 0.3, high: 0.82, round: 3, lean: 0.09, corner: 2 });
+      });
+      blotches(g, rand, 260, [0.8, 4], 'rgba(255,255,255,0.08)', 'rgba(30,24,16,0.08)');
+      blotches(up, rand, 420, [1.5, 5], 'rgba(255,255,255,0.08)', 'rgba(0,0,0,0.08)');
+    },
+  },
+  brick: {
+    how: { depth: 0.022, shine: 0.05, gloss: 10 },
+    soft: 1,
+    paint(g, up, rand) {
+      fill(g, 0.8);
+      fill(up, 0.15);
+      tiles(8, 16, rand, (x, y, w, h) => {
+        const s = { x, y, w, h };
+        flat(g, s, grey(0.6 + rand() * 0.34, (rand() - 0.5) * 0.06), 1, 1);
+        raise(up, { x: x + 0.6, y: y + 0.6, w: w - 1.2, h: h - 1.2 }, rand, { low: 0.4, high: 0.85, round: 1.6, lean: 0.1, corner: 1 });
+      });
+      blotches(g, rand, 500, [0.6, 2], 'rgba(255,255,255,0.08)', 'rgba(20,10,5,0.1)');
+    },
+  },
+  slate: {
+    how: { depth: 0.035, shine: 0.14, gloss: 24 },
+    soft: 1,
+    paint(g, up, rand) {
+      fill(up, 0.1);
+      tiles(7, 8, rand, (x, y, w, h) => {
+        const k = 0.7 + rand() * 0.3;
+        const lean = (rand() - 0.5) * 0.14;
+        const warm = -0.02 + rand() * 0.02;
+        for (const off of [0, -PX]) {
+          g.fillStyle = grey(k, warm);
+          g.fillRect(x + off, y, w, h);
+          g.fillStyle = 'rgba(10,12,20,0.5)';
+          g.fillRect(x + off, y + h - 1.6, w, 1.6);
+          g.fillRect(x + off, y, 1.3, h);
+          const down = up.createLinearGradient(x + off, y, x + off + w * 0.3, y + h);
+          down.addColorStop(0, grey(0.3 - lean));
+          down.addColorStop(1, grey(0.84 + lean));
+          up.fillStyle = down;
+          up.fillRect(x + off + 1, y, w - 1.4, h - 1.2);
+        }
+      });
+      blotches(up, rand, 200, [2, 8], 'rgba(255,255,255,0.06)', 'rgba(0,0,0,0.06)');
+    },
+  },
+};
+
+export const carvingOf = (of: Covering) => PAINT[of]?.how;
+
+/** Blur how high it is, a few pixels each way, going on at the other side where it ends. */
+function softened(from: Float32Array, by: number) {
+  const S = CARVED_PX;
+  let now = from;
+  for (const [step, line] of [[1, S], [S, 1]]) {
+    const to = new Float32Array(S * S);
+    for (let l = 0; l < S; l++) {
+      const at = (i: number) => l * line + ((i + S) % S) * step;
+      let sum = 0;
+      for (let i = -by; i <= by; i++) sum += now[at(i)];
+      for (let i = 0; i < S; i++) {
+        to[at(i)] = sum / (2 * by + 1);
+        sum += now[at(i + by + 1)] - now[at(i - by)];
+      }
+    }
+    now = to;
+  }
+  return now;
+}
+
+/** The picture, and its color as a whole, as light. */
+export function carvedPicture(of: Covering) {
+  const S = CARVED_PX;
+  const { paint, soft } = PAINT[of]!;
+  const [g, up] = [0, 1].map(() => {
+    const c = document.createElement('canvas');
+    c.width = c.height = S;
+    const pen = c.getContext('2d', { willReadFrequently: true })!;
+    pen.scale(S / PX, S / PX);
+    return pen;
+  });
+  paint(g, up, dice());
+  const [color, high] = [g, up].map((pen) => pen.getImageData(0, 0, S, S).data);
+  const heights = softened(softened(Float32Array.from({ length: S * S }, (_, i) => high[i * 4]), soft), soft);
+  const data = new Uint8Array(S * S * 4);
+  const [one, mean] = [new THREE.Color(), new THREE.Color(0, 0, 0)];
+  // from the bottom up, as other pictures lie on the card
+  for (let y = 0; y < S; y++)
+    for (let x = 0; x < S; x++) {
+      const [from, to] = [(S - 1 - y) * S + x, (y * S + x) * 4];
+      for (let c = 0; c < 3; c++) data[to + c] = color[from * 4 + c];
+      data[to + 3] = heights[from];
+      if (!(x % 8) && !(y % 8)) mean.add(one.setRGB(data[to] / 255, data[to + 1] / 255, data[to + 2] / 255, THREE.SRGBColorSpace));
+    }
+  mean.multiplyScalar(64 / (S * S));
+  const t = new THREE.DataTexture(data, S, S);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.magFilter = THREE.LinearFilter;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.generateMipmaps = true;
+  t.anisotropy = 4;
+  t.needsUpdate = true;
+  return { t, mean };
+}

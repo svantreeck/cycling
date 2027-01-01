@@ -27,7 +27,7 @@ export interface Dimmer {
   live?: { on: boolean };
 }
 
-/** How much of the sun gets to this pixel, 0…1. Only worked out for water, which wants to know where not to glint. */
+/** How much of the sun gets to this pixel, 0…1. Only worked out for water and carved stone, which want to know where not to glint. */
 export const sunReaches = property('float', 'sunReaches');
 
 /** The sun, with what's in its way. */
@@ -177,7 +177,7 @@ class SunNode extends SunLightNode {
     const by = light.dimmers.filter((d) => d.by.live?.on !== false && !(d.aside && material.userData.aside)).map((d) => d.by.letsBy(positionWorld));
     const dim: Val = by.length ? by.reduce((a, x) => a.mul(x)).toVar() : null;
     if (dim) how.lightColor = colorNode.mul(dim);
-    if (material.userData.water) {
+    if (material.userData.water || material.userData.glints) {
       const shadow = baseColorNode ? colorNode.g.div(max(baseColorNode.g, 0.0001)) : float(1);
       sunReaches.assign(dim ? shadow.mul(dim) : shadow);
     }
