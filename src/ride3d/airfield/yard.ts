@@ -1,6 +1,7 @@
 /** What stands about on the airfield and in front of it: a fence to look over, what planes need on the ground, a board by the road, and lamps. */
 import * as THREE from 'three/webgpu';
 import { cafeTable, picnicTable, streetLamp } from '../camp';
+import { lit } from '../coverings';
 import { BLOB, BOX, cyl, CYL12, CYL8, rng, SLAB, type Col, type Kit } from '../kit';
 import { LANTERN } from '../lights';
 import { parkedBike } from '../parkedBike';
@@ -163,7 +164,11 @@ export function windsock(k: Kit) {
   for (let i = 0; i < n; i++) {
     const [a, b] = [i / n, (i + 1) / n].map((t) => r0 + (r1 - r0) * t);
     const [z0, z1] = [(i / n) * long, ((i + 1) / n) * long];
-    k.add(new THREE.CylinderGeometry(b, a, z1 - z0, 14, 1, true).rotateX(Math.PI / 2), i % 2 ? '#f6f1e4' : '#ee7a2b', { z: (z0 + z1) / 2 });
+    const out = new THREE.CylinderGeometry(b, a, z1 - z0, 14, 1, true).rotateX(Math.PI / 2);
+    const within = out.clone().setIndex([...out.index!.array].reverse());
+    within.computeVertexNormals();
+    for (const side of [out, within]) k.cover('canvas', side, lit({ of: 'canvas', color: i % 2 ? '#f6f1e4' : '#ee7a2b' }), { z: (z0 + z1) / 2 });
   }
-  k.add(new THREE.TorusGeometry(r0, 0.03, 5, 14), STEEL);
+  // with the cloth's picture too, so that it's all drawn at once
+  k.cover('canvas', new THREE.TorusGeometry(r0, 0.03, 5, 14), lit({ of: 'canvas', color: STEEL }));
 }

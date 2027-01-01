@@ -1,6 +1,7 @@
 /** Boats: sails out on the lake, those moored in the harbor (harbor.ts) and at the beach, and the steamer. */
 import * as THREE from 'three/webgpu';
 import { FALLS, lakeD, SQUARE } from '../../game/lakeLoop';
+import { bothSides, ofCloth } from '../cloth';
 import { BLOB, BOX, CYL12, CYL8, Kit, pick, rng, shade, SLAB, WHEEL, type Col, type Xf } from '../kit';
 import type { Stage } from '../stage';
 
@@ -50,15 +51,9 @@ export const LINE = new THREE.CylinderGeometry(0.5, 0.5, 1, 3).translate(0, 0.5,
 /** the wind: which way the boats under sail are heading, give or take */
 const HEADING = 0.6;
 
-function sailShape(...corners: [number, number, number][]) {
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(corners.flat(), 3));
-  g.setAttribute('normal', new THREE.Float32BufferAttribute([1, 0, 0, 1, 0, 0, 1, 0, 0], 3));
-  return g;
-}
 /** the mainsail and the jib of a boat 1 m long */
-const MAIN = sailShape([0, 1.32, 0.06], [0, 0.2, 0.05], [0.12, 0.2, -0.5]);
-const JIB = sailShape([0, 1.135, 0.1], [0, 0.18, 0.12], [0.08, 0.18, 0.6]);
+const MAIN: [number, number, number][] = [[0, 1.32, 0.06], [0, 0.2, 0.05], [0.12, 0.2, -0.5]];
+const JIB: [number, number, number][] = [[0, 1.135, 0.1], [0, 0.18, 0.12], [0.08, 0.18, 0.6]];
 
 export interface BoatSpec {
   x: number;
@@ -88,8 +83,7 @@ export function boat(k: Kit, { x, y, z, ry, long, hull, sail, near }: BoatSpec) 
   k.add(BOX, '#f3ecdc', { y: long * 0.075, z: long * 0.02, sx: long * 0.2, sy: roof - long * 0.075, sz: long * 0.36 });
   k.add(CYL8, '#d8cdb8', { y: long * 0.08, z: long * 0.08, sx: 0.14, sy: long * 1.29, sz: 0.14 });
   if (sail) {
-    k.add(MAIN, sail, { sx: long, sy: long, sz: long });
-    k.add(JIB, sail === '#ffffff' ? '#f4ead4' : '#ffffff', { sx: long, sy: long, sz: long });
+    for (const [corners, color] of [[MAIN, sail], [JIB, sail === '#ffffff' ? '#f4ead4' : '#ffffff']] as const) ofCloth(k, color, bothSides(corners).scale(long, long, long));
   }
   if (near) {
     const wood = '#8a5f3c';

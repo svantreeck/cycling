@@ -2,6 +2,11 @@ import * as THREE from 'three/webgpu';
 import { Kit } from './kit';
 import { blades, sails, TURNS } from './rotors';
 
+// a pen that takes any stroke: the cloth's picture itself doesn't matter here
+const pen: object = new Proxy({}, { get: (_t, k) => (k === 'createLinearGradient' ? () => ({ addColorStop() {} }) : () => {}), set: () => true });
+beforeAll(() => void vi.stubGlobal('document', { createElement: () => ({ getContext: () => pen }) }));
+afterAll(() => void vi.unstubAllGlobals());
+
 /** Of the arm that points up: how far it reaches to the side that goes first, and to the side that comes after (m), and how much nearer the wind the first is. */
 function edges(draw: (k: Kit) => void, turns: 1 | -1, from: number, to: number) {
   const k = new Kit();

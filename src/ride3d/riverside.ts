@@ -3,7 +3,7 @@
  * people fishing from little stages. riverScene.ts draws the river itself.
  */
 import * as THREE from 'three/webgpu';
-import { LINE } from './camp';
+import { LINE, parasol } from './camp';
 import { Folk, type Person } from './folk';
 import { BLOB, BOX, CYL12, CYL8, cyl, Kit, pick, rng, skip, SLAB, WHEEL, type Col } from './kit';
 import { BLOOMS, door, onWall, pane, posy, TRIM } from './openings';
@@ -330,7 +330,9 @@ function stage(k: Kit, rand: () => number, { land, someone }: Spot): Person[] {
   const [ux, uz] = [-0.9, -1];
   k.push(ux, Math.max(deck, land(ux, uz)), uz, 0.35, -0.22);
   k.add(CYL8, '#c9ced3', { y: -0.3, sx: 0.05, sy: 2.6, sz: 0.05 });
-  k.add(new THREE.ConeGeometry(0.5, 1, 10, 1, true).translate(0, 0.5, 0), (x, _y, z) => (Math.floor((Math.atan2(x, z) / Math.PI + 1) * 5) % 2 ? '#3f7a4a' : '#4c8c57'), { y: 1.7, sx: 2.6, sy: 0.75, sz: 2.6 });
+  k.push(0, 1.78, 0);
+  parasol(k, ['#3f7a4a', '#4c8c57'], 2.6);
+  k.pop();
   k.pop();
   return [someone(0.1, deck, 0.55, 0.15, { pose: 'sit', shirt: pick(rand, ['#6a7f4a', '#c8743a', '#4f6f9a']) })];
 }

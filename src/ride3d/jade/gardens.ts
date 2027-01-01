@@ -7,6 +7,7 @@ import * as THREE from 'three/webgpu';
 import { routeAt } from '../../game/routes';
 import { worldRoads } from '../../game/world/roads';
 import { horse } from '../animals';
+import { drape } from '../cloth';
 import type { Person } from '../folk';
 import { BLOB, BOX, CONE4, CONE8, cyl, CYL12, CYL8, Kit, pick, rng, SLAB, type Col } from '../kit';
 import { boulder } from '../rocks';
@@ -49,7 +50,7 @@ export function buildRiders(stage: JadeStage): Move {
       k.pop();
     }
     // the tent of whoever's in charge: cloth walls in broad stripes
-    for (let i = 0; i < 9; i++) k.add(SLAB, i % 2 ? '#2b3f66' : '#f3ecdc', { x: -5 + i * 1.25, y: 1, z: -14, sx: 1.25, sy: 2, sz: 0.06 });
+    for (let i = 0; i < 9; i++) drape(k, i % 2 ? '#2b3f66' : '#f3ecdc', 1.25, 2, 0.06, { x: -5 + i * 1.25, y: 1, z: -14 });
     for (const x of [-5.6, 5.6]) k.add(POLE, DARK_WOOD, { x, y: -0.4, z: -14, sx: 0.14, sy: 2.6, sz: 0.14 });
     k.add(BOX, RED, { y: -0.2, z: -12.6, sx: 5, sy: 0.6, sz: 0.9 });
     k.push(half - 5, 0, 8.5, -2.2);
@@ -210,7 +211,7 @@ export function buildStreamers(stage: JadeStage): Move {
     }
     // something to sit on, and something to eat
     for (const [x, z] of [[-11, 10], [0, 12], [12, 11]]) {
-      k.add(BOX, pick(rand, ['#b8382c', '#2f6f7f', '#d9a24a']), { x, y: -0.3, z, sx: 4, sy: 0.36, sz: 3 });
+      drape(k, pick(rand, ['#b8382c', '#2f6f7f', '#d9a24a']), 4, 0.36, 3, { x, y: -0.12, z });
       k.add(BOX, '#26221f', { x, y: 0.06, z, sx: 1, sy: 0.24, sz: 0.8 });
       for (let i = 0; i < 4; i++) k.add(BLOB, pick(rand, ['#f6f1e4', '#d98ab0', '#7fb554']), { x: x - 0.3 + i * 0.2, y: 0.36, z, sx: 0.2, sy: 0.18, sz: 0.2 });
     }
@@ -296,7 +297,7 @@ export function buildSpring(stage: JadeStage) {
     for (const [x, z, ry, s] of [[1, 6.5, 0.2, 1], [2.4, 6, -0.5, 0.65], [6, 8, 0, 1.05], [11, 4, -0.6, 0.95], [12.4, 5.4, -0.9, 0.6], [16.4, -8, 0.6, 1]]) monkey(k, x, 0, z, ry, s);
     monkey(k, 17.6, 1.05, 7.6, -0.7, 0.9);
     // cloths over the way in, lanterns, a screen of bamboo behind
-    for (let i = 0; i < 6; i++) k.add(SLAB, '#2f4f7f', { x: -17 + i * 0.8, y: 3.2, z: -2.2, sx: 0.74, sy: 1.2, sz: 0.05 });
+    for (let i = 0; i < 6; i++) drape(k, '#2f4f7f', 0.74, 1.2, 0.05, { x: -17 + i * 0.8, y: 3.2, z: -2.2 });
     for (const x of [-21.5, -9]) paperLantern(k, g, dusk, x, 3.7, -2.2, 1.1);
     for (let x = -4; x < 28; x += 0.3) k.add(POLE, pick(rand, ['#c9b566', '#b8aa58', '#a9a653']), { x, y: -0.4, z: -17, sx: 0.27, sy: 3 + rand() * 0.2, sz: 0.27 });
     for (const y of [0.8, 2]) k.add(SLAB, '#8f7a45', { x: 12, y, z: -16.8, sx: 32, sy: 0.12, sz: 0.12 });

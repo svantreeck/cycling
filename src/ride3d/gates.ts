@@ -3,6 +3,7 @@
  * for climbs and sprints. What's written on them is in signs.ts.
  */
 import * as THREE from 'three/webgpu';
+import { ofCloth } from './cloth';
 import { lit, type Covering } from './coverings';
 import { BOX, cyl, CYL8, CYL12, DOME, shade, SLAB, type Col, type Kit, type Xf } from './kit';
 import { fitted, pier } from './walls';
@@ -110,7 +111,7 @@ const BALL = new THREE.IcosahedronGeometry(0.5, 1);
 function flag(k: Kit, x: number, top: number, color: Col) {
   k.add(CYL8, TIMBER_DARK, { x, y: top, sx: 0.07, sy: 1.95, sz: 0.07 });
   k.add(BALL, GOLD, { x, y: top + 1.98, sx: 0.15, sy: 0.15, sz: 0.15 });
-  k.add(PENNANT, color, { x: x + 0.03, y: top + 1.26, ry: 0.25 });
+  ofCloth(k, color, PENNANT, { x: x + 0.03, y: top + 1.26, ry: 0.25 });
 }
 
 /** snow lying along the top of something `long` across, heaped a little unevenly */

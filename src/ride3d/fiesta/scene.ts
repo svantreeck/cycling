@@ -1,4 +1,5 @@
 /** Willow Valley's balloon festival, on the land land.ts lays out. */
+import { canvas } from '../cloth';
 import { Kit } from '../kit';
 import { LOOK } from '../looks';
 import { slopeOn } from '../slopes';
@@ -44,7 +45,7 @@ export class FiestaScene {
     grounds(kits, fiesta, ground, put, dusk);
     const middle = { ...fiesta.at(75, 25), m: FINE_M };
     stage.put(k.build(stage.closed));
-    stage.put(c.build(stage.solid));
+    stage.put(c.build(canvas(dusk)));
     stage.put(fine.build(stage.closed), { casts: false, within: middle });
     if (dusk) stage.putLights(lit.build(stage.glow));
     const { map, mat } = signSheet();

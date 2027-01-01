@@ -1,5 +1,6 @@
 /** Jadewater's street: wooden shops under tiled roofs, cherries, and lanterns strung over the road from end to end. */
 import * as THREE from 'three/webgpu';
+import { drape } from '../cloth';
 import type { Person } from '../folk';
 import { BLOB, BOX, cyl, CYL8, pick, rng, shade, SLAB, type Col, type Kit } from '../kit';
 import { gable, lean } from '../roofs';
@@ -49,7 +50,7 @@ export function shop(k: Kit, g: Kit, rand: () => number, w: number, two: boolean
     const x = -w / 2 + 0.12 + bay * (i + 0.5);
     if (i === door) {
       g.add(SLAB, dusk ? windowLight('#e8a65a') : '#4a3427', { x, y: 1.5, z: -0.38, sx: bay - 0.2, sy: 2.3, sz: 0.06 });
-      for (let j = 0; j < 4; j++) k.add(SLAB, cloth, { x: x + (j - 1.5) * (bay - 0.3) * 0.25, y: 2.06, z: -0.1, sx: (bay - 0.3) * 0.235, sy: 1.05, sz: 0.04 });
+      for (let j = 0; j < 4; j++) drape(k, cloth, (bay - 0.3) * 0.235, 1.05, 0.04, { x: x + (j - 1.5) * (bay - 0.3) * 0.25, y: 2.06, z: -0.1 });
       k.add(cyl(10), '#f6efdf', { x, y: 2.1, z: -0.075, rx: Math.PI / 2, sx: 0.5, sy: 0.02, sz: 0.5 });
       continue;
     }

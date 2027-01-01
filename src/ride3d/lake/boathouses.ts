@@ -2,6 +2,7 @@
 import * as THREE from 'three/webgpu';
 import { routeAt, type Route } from '../../game/routes';
 import { streetLamp } from '../camp';
+import { drape } from '../cloth';
 import type { Person } from '../folk';
 import { BOX, CYL8, cyl, Kit, pick, rng, SLAB, type Col } from '../kit';
 import type { Placed } from '../landmarkPlan';
@@ -139,7 +140,7 @@ export const buildBoathouses = (stage: Stage, houses: Boathouse[]) =>
     const pole = -e * (w / 2 + 0.7);
     const foot = local(pole, -1.4);
     k.add(cyl(6, 0.3), '#f4f1e8', { x: pole, y: foot - 0.3, z: -1.4, sx: 0.14, sy: 7.2, sz: 0.14 });
-    for (let j = 0; j < 3; j++) k.add(SLAB, ['#3d7fb5', '#f6f1e4', '#e8b23a'][j], { x: pole + 0.72, y: foot + 6.5 - j * 0.28, z: -1.4, sx: 1.35, sy: 0.28, sz: 0.03 });
+    for (let j = 0; j < 3; j++) drape(k, ['#3d7fb5', '#f6f1e4', '#e8b23a'][j], 1.35, 0.28, 0.03, { x: pole + 0.72, y: foot + 6.5 - j * 0.28, z: -1.4 });
 
     stage.put(k.build(stage.solid));
     if (g !== k) stage.putLights(g.build(stage.glow));

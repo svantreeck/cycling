@@ -1,16 +1,15 @@
 /** Willow Valley's castle, and the Renaissance faire on the meadow under it, on the land land.ts lays out. */
 import * as THREE from 'three/webgpu';
-import { clad, cladRound } from '../coverings';
+import { canvas } from '../cloth';
+import { cladRound } from '../coverings';
 import { Kit, rng } from '../kit';
 import { LOOK } from '../looks';
 import { Pumpkins } from '../pumpkin';
 import { moves } from '../scenery';
-import { extend } from '../shaders';
 import { slopeOn } from '../slopes';
 import { Stage, type StageBase } from '../stage';
 import type { Steps } from '../steps';
 import type { TerrainGrid } from '../terrain';
-import { diffuseColor } from '../tsl';
 import { wornEarth, wornPatch } from '../worn';
 import { castle } from './castle';
 import { Cloth } from './cloth';
@@ -34,14 +33,6 @@ export interface FaireOpts extends StageBase {
   /** where the jousters camp */
   paddock?: { x: number; z: number };
   grid: TerrainGrid;
-}
-
-/** Canvas, seen from both sides: the light comes through it, by day from the sky and after dark from the lamps inside. */
-function canvas(dusk: boolean) {
-  const mat = clad('canvas');
-  mat.flatShading = false;
-  mat.side = THREE.DoubleSide;
-  return extend(mat, dusk ? 'canvas dusk' : 'canvas', { outgoing: (light) => light.add(diffuseColor.rgb.mul(dusk ? 0.24 : 0.14)) });
 }
 
 /** flags are drawn from this near, and the small things on the counters; what's going on there from this near (m) */

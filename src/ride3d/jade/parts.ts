@@ -1,5 +1,6 @@
 /** What Jadewater is built from: roofs with upturned corners, halls, pagodas, lanterns, gates, garden walls and trees. */
 import * as THREE from 'three/webgpu';
+import { drape } from '../cloth';
 import { lit, SPAN_M, TILE_ENDS, type Facing } from '../coverings';
 import { BLOB, BOX, CONE4, cyl, CYL12, CYL8, pick, shade, skip, SLAB, type Col, type Kit } from '../kit';
 import { dimmed, type Light } from '../lights';
@@ -300,7 +301,7 @@ export function bambooClump(k: Kit, rand: () => number, x: number, y: number, z:
 export function banner(k: Kit, h: number, color: Col, ink: Col = '#f6efdf') {
   k.add(BAR, DARK_WOOD, { sx: 0.1, sy: h, sz: 0.1 });
   k.add(SLAB, DARK_WOOD, { x: 0.4, y: h - 0.12, sx: 0.9, sy: 0.07, sz: 0.07 });
-  k.add(SLAB, color, { x: 0.46, y: h - 0.15 - h * 0.3, sx: 0.72, sy: h * 0.6, sz: 0.03 });
+  drape(k, color, 0.72, h * 0.6, 0.03, { x: 0.46, y: h - 0.15 - h * 0.3 });
   k.add(CYL12, ink, { x: 0.46, y: h - 0.7, z: -0.03, rx: Math.PI / 2, sx: 0.42, sy: 0.06, sz: 0.42 });
   for (let i = 0; i < 3; i++) k.add(SLAB, ink, { x: 0.46, y: h * (0.62 - i * 0.12), rz: i % 2 ? 0.3 : -0.2, sx: 0.34 - i * 0.05, sy: 0.09, sz: 0.05 });
 }

@@ -3,7 +3,7 @@ import { BOARD, BOARD_Z, buildGate, HEADROOM_M, MIDDLE, outline, POST_M, type Ga
 import { Kit } from './kit';
 
 // a pen that takes any stroke
-const pen: object = new Proxy({}, { get: () => () => {}, set: () => true });
+const pen: object = new Proxy({}, { get: (_t, k) => (k === 'createLinearGradient' ? () => ({ addColorStop() {} }) : () => {}), set: () => true });
 beforeAll(() => void vi.stubGlobal('document', { createElement: () => ({ getContext: () => pen }) }));
 afterAll(() => void vi.unstubAllGlobals());
 

@@ -3,6 +3,7 @@
  * outside, and a trail beside it where a few are out for a spin, over a jump and round again.
  */
 import * as THREE from 'three/webgpu';
+import { ofCloth } from '../cloth';
 import { BOX, CYL12, CYL8, cyl, DOME, Kit, ROCK, shade, SLAB, type Col } from '../kit';
 import { door, pane, TRIM } from '../openings';
 import { gable, lean, type Roof } from '../roofs';
@@ -281,7 +282,7 @@ function featherFlag(k: Kit, color: Col, trim: Col) {
     const spots = Array.from({ length: 6 }, (_, i) => from + ((to - from) * i) / 5);
     const g = new THREE.ExtrudeGeometry(new THREE.Shape([...spots.map(pole), ...[...spots].reverse().map((t) => (t === 1 ? pole(1).add(new THREE.Vector2(0.02, -0.02)) : edge(t)))]), { depth: 0.03, bevelEnabled: false });
     g.clearGroups();
-    k.add(g, c, { z: -0.015 });
+    ofCloth(k, c, g, { z: -0.015 });
   }
 }
 

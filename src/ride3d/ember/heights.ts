@@ -2,6 +2,7 @@
 import * as THREE from 'three/webgpu';
 import { fromSwitchbacks, UPPER } from '../../game/emberLoop';
 import { ibex, type Beast } from '../animals';
+import { drape } from '../cloth';
 import { BOX, CYL8, Kit, pick, rng } from '../kit';
 import { boulder } from '../rocks';
 import { Houses } from '../lake/houses';
@@ -74,7 +75,7 @@ export function buildHeights(stage: EmberStage) {
     k.pop();
     stand(6.2, 2.5);
     k.add(CYL8, '#e9e2d2', { y: -0.5, sx: 0.11, sy: 6, sz: 0.11 });
-    k.add(BOX, '#c8452e', { x: 0.7, y: 4.5, sx: 1.3, sy: 0.8, sz: 0.04 });
+    drape(k, '#c8452e', 1.3, 0.8, 0.04, { x: 0.7, y: 4.9 });
     k.pop();
   });
 

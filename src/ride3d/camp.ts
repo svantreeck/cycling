@@ -1,8 +1,10 @@
 /** Outdoor furniture: tents, a camper van and picnic tables, café tables, and lamps. Each is drawn in the kit's current frame, on y = 0. */
 import * as THREE from 'three/webgpu';
+import { bothSides, drape, ofCloth } from './cloth';
 import { lit } from './coverings';
 import { BLOB, BOX, CYL12, CYL8, cyl, DOME, pick, shade, SLAB, type Col, type Kit } from './kit';
 import { LAMPPOST, LANTERN } from './lights';
+import { awning } from './openings';
 import { face, fitted } from './walls';
 
 const DARK = '#23262d';
@@ -12,15 +14,7 @@ const IRON = '#2b2e36';
 /** a rope or a wire: three-sided */
 export const LINE = new THREE.CylinderGeometry(0.5, 0.5, 1, 3).translate(0, 0.5, 0);
 
-/** flat faces from corner to corner, seen from both sides: each is there twice, as what's drawn with it may show one side only */
-function cloth(k: Kit, color: Col, ...faces: [number, number, number][][]) {
-  const pos: number[] = [];
-  for (const f of faces) for (let i = 1; i + 1 < f.length; i++) pos.push(...f[0], ...f[i], ...f[i + 1], ...f[0], ...f[i + 1], ...f[i]);
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.computeVertexNormals();
-  k.add(g, color);
-}
+const cloth = (k: Kit, color: Col, ...faces: Parameters<typeof bothSides>) => ofCloth(k, color, bothSides(...faces));
 
 /** a rope from the tent to its peg */
 function guy(k: Kit, from: [number, number, number], to: [number, number, number]) {
@@ -56,7 +50,8 @@ const DOORWAY = new THREE.CircleGeometry(0.5, 10, 0, Math.PI);
 /** A dome tent 3.2 m across: panels in two shades, poles over it, a porch to +x. */
 export function domeTent(k: Kit, color: Col) {
   const pale = shade(color, 1.25);
-  k.add(DOME, (x, y, z) => (Math.floor((Math.atan2(z, x) / Math.PI) * 4 + 8.5) % 2 ? color : y > 0.4 ? pale : shade(color, 0.86)), { sx: 3.2, sy: 3, sz: 3.2 });
+  const [plain, light, dark] = [color, pale, shade(color, 0.86)].map((c) => lit({ of: 'canvas', color: c }));
+  k.cover('canvas', DOME, (x, y, z) => (Math.floor((Math.atan2(z, x) / Math.PI) * 4 + 8.5) % 2 ? plain : y > 0.4 ? light : dark), { sx: 3.2, sy: 3, sz: 3.2 });
   for (const a of [Math.PI / 4, -Math.PI / 4]) k.add(ARCH, POLE, { ry: a, sx: 3.26, sy: 3.06, sz: 3.26 });
   // the porch over its door, and the mat in front
   k.push(1.05, 0, 0);
@@ -98,18 +93,19 @@ export function camperVan(k: Kit, g: Kit, paint: Col, window: Col) {
   g.add(SLAB, window, { x: 2.1, y: 1.84, rz: 0.43, sx: 0.05, sy: 0.6, sz: 1.6 });
   g.add(SLAB, window, { x: -2.27, y: 1.86, sx: 0.05, sy: 0.45, sz: 1.3 });
   // the roof, up on striped canvas, with a surfboard on the rack
-  for (let i = 0; i < 9; i++) k.add(BOX, i % 2 ? paint : cream, { x: -1.35 + i * 0.27, y: 2.42, z: 0, sx: 0.27, sy: 0.42, sz: 1.4 });
+  for (let i = 0; i < 9; i++) drape(k, i % 2 ? paint : cream, 0.27, 0.42, 1.4, { x: -1.35 + i * 0.27, y: 2.63 });
   k.add(SLAB, cream, { x: -0.27, y: 2.94, rz: -0.02, sx: 2.7, sy: 0.14, sz: 1.72 });
   k.add(BLOB, '#f0c243', { x: -0.3, y: 3.1, z: -0.35, sx: 2.5, sy: 0.1, sz: 0.56 });
   k.add(BLOB, '#e0563c', { x: -0.3, y: 3.12, z: -0.35, sx: 2.3, sy: 0.1, sz: 0.1 });
   // the awning on two poles, with chairs and a cool box under it
-  const n = 7;
-  for (let i = 0; i < n; i++) k.add(SLAB, i % 2 ? cream : paint, { x: -0.6 + (i - (n - 1) / 2) * 0.42, y: 2.12, z: 1.95, rx: 0.16, sx: 0.42, sy: 0.04, sz: 1.95 });
+  k.push(-0.6, 2.28, 1);
+  awning(k, 2.94, 1.95, [paint, cream], 0.16);
+  k.pop();
   for (const x of [-2, 0.8]) k.add(CYL8, POLE, { x, z: 2.88, y: -0.2, sx: 0.06, sy: 2.16, sz: 0.06 });
   for (const [x, turn, color] of [[-1.5, 0.3, '#3d7fb5'], [-0.4, -0.35, '#4f9a63']] as const) {
     k.push(x, 0, 2.1, turn);
-    k.add(SLAB, color, { y: 0.42, sx: 0.58, sy: 0.05, sz: 0.5 });
-    k.add(SLAB, color, { y: 0.74, z: -0.3, rx: -0.25, sx: 0.58, sy: 0.6, sz: 0.05 });
+    drape(k, color, 0.58, 0.05, 0.5, { y: 0.42 });
+    drape(k, color, 0.58, 0.6, 0.05, { y: 0.74, z: -0.3, rx: -0.25 });
     for (const e of [-1, 1]) for (const lean of [-0.5, 0.5]) k.add(SLAB, POLE, { x: e * 0.29, y: 0.3, rx: lean, sx: 0.04, sy: 0.75, sz: 0.04 });
     k.pop();
   }

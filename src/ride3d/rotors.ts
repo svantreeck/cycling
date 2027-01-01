@@ -3,7 +3,8 @@
  * turns, its strong, narrow edge goes first: a windmill's beams with the boards nailed along them, and the cloth behind.
  */
 import * as THREE from 'three/webgpu';
-import { CYL8, type Kit } from './kit';
+import { ofCloth } from './cloth';
+import type { Kit } from './kit';
 
 /** Which way each turns, seen from the front: old windmills counterclockwise (1), wind turbines clockwise (-1). */
 export const TURNS = { windmill: 1, turbine: -1 } as const;
@@ -19,15 +20,15 @@ const CLOTH = piece(0.99, 1.6, 1.7, 8, 0.08);
 const BARS = [0, 1, 2, 3].map((i) => piece(1.04, 2 + i * 2, 1.8, 0.1, 0.13));
 const LATH = piece(1.85, 1.6, 0.1, 8, 0.1);
 
-/** A windmill's four sails, on an axle from its cap. */
+/** A windmill's four sails, on an axle from its cap. Its wood has the cloth's picture too, whose folds run along the beams like grain: so it's all drawn at once. */
 export function sails(k: Kit) {
-  k.add(CYL8, '#3d3340', { z: -1.2, rx: Math.PI / 2, sx: 0.9, sy: 2, sz: 0.9 });
+  ofCloth(k, '#3d3340', new THREE.CylinderGeometry(0.45, 0.45, 2, 8), { z: -0.2, rx: Math.PI / 2 });
   k.push(0, 0, 0.5);
   for (let i = 0; i < 4; i++) {
     const at = { rz: (i * Math.PI) / 2 };
     // the boards are the beam's color, so that the two are plainly one front edge with the cloth behind it
-    for (const g of [BEAM, BOARDS, LATH, ...BARS]) k.add(g, '#5a4636', at);
-    k.add(CLOTH, '#efe6cf', at);
+    for (const g of [BEAM, BOARDS, LATH, ...BARS]) ofCloth(k, '#5a4636', g, at);
+    ofCloth(k, '#efe6cf', CLOTH, at);
   }
   k.pop();
 }

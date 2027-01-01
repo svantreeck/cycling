@@ -1,6 +1,7 @@
 /** Walls, hedges and fences along the road, and the things to come across beside it (roadsidePlan.ts says what goes where). */
 import * as THREE from 'three/webgpu';
 import { routeAt, type Route } from '../game/routes';
+import { drape } from './cloth';
 import { lit, type Facing } from './coverings';
 import { nearOnly } from './far';
 import { BLOB, BOX, colorOf, CONE4, CONE8, cyl, CYL12, CYL8, DOME, Kit, LEAFY, pick, PRISM, rng, shade, SLAB, type Col } from './kit';
@@ -464,7 +465,7 @@ const FINDS: Record<FindKind, (s: Scene) => void> = {
   teaTable({ k, g, dusk, rand }) {
     // a low bench in red cloth under a big paper umbrella, with the tea on a tray
     k.add(BOX, DARK_WOOD, { y: -0.3, sx: 2.1, sy: 0.72, sz: 0.9 });
-    k.add(BOX, '#c8382c', { y: 0.42, sx: 2.3, sy: 0.06, sz: 1.05 });
+    drape(k, '#c8382c', 2.3, 0.26, 1.05, { y: 0.35 });
     k.add(BOX, '#26221f', { x: 0.3, y: 0.48, sx: 0.7, sy: 0.04, sz: 0.5 });
     k.add(BLOB, '#3f7f6d', { x: 0.42, y: 0.62, sx: 0.28, sy: 0.24, sz: 0.24 });
     for (const x of [0.12, 0.22]) k.add(cyl(8, 0.6), '#f1ead8', { x, y: 0.52, z: x - 0.1, sx: 0.12, sy: 0.1, sz: 0.12 });

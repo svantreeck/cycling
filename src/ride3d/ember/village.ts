@@ -2,6 +2,7 @@
 import * as THREE from 'three/webgpu';
 import { EMBER_AT } from '../../game/emberLoop';
 import { routeAt } from '../../game/routes';
+import { parasol } from '../camp';
 import { hemOf } from '../crowns';
 import { FIR } from '../garden';
 import { Houses } from '../lake/houses';
@@ -193,7 +194,10 @@ export function buildVillage(stage: EmberStage) {
       if ((i + (z > 10 ? 1 : 0)) % 2) {
         // a parasol, against the glare off the snow
         k.add(CYL8, '#e9e2d2', { x, y: 0.2, z, sx: 0.1, sy: 2.9, sz: 0.1 });
-        k.add(CONE8, pick(rand, ['#d9483b', '#f2b632', '#2f7fb0']), { x, y: 2.7, z, sx: 3.4, sy: 0.75, sz: 3.4 });
+        const color = pick(rand, ['#d9483b', '#f2b632', '#2f7fb0']);
+        k.push(x, 2.7, z);
+        parasol(k, [color, color], 3.4);
+        k.pop();
       }
       for (const s of [-1, 1])
         for (const e of [-0.55, 0.55]) {

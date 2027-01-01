@@ -13,6 +13,10 @@ import { FEATHERS, grounds, lineOf, STAKES_M, type FiestaKits, type Put } from '
 import { ALOFT, ARCH, BLANKETS, BOARD, FILLING, GROUNDS, LAUNCH, LINE, PICKUPS, STALLS, STANDING, TETHERED, VAN } from './land';
 import { peopleAt } from './people';
 
+// the cloth has its folds painted on a canvas: one that takes any call will do here
+const pen: unknown = new Proxy(() => pen, { get: (_, k) => (k === Symbol.toPrimitive ? () => 0 : pen), set: () => true });
+vi.stubGlobal('document', { createElement: () => ({ getContext: () => pen }) });
+
 const { route } = worldRoads().roads.valley;
 const world = new WorldTerrain();
 const terrain = alongRoad(world, 'valley');

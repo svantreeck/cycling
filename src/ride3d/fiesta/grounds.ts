@@ -1,10 +1,12 @@
 /** What stands on the ground of the balloon festival: the way in, what's for sale, flags, blankets, and what the crews brought. */
 import * as THREE from 'three/webgpu';
 import { camperVan, LINE as ROPE } from '../camp';
+import { drape } from '../cloth';
 import { pickup } from '../elevator';
 import { canopy } from '../faire/tents';
 import { BLOB, BOX, CONE8, CYL12, CYL8, shade, SLAB, type Col, type Kit } from '../kit';
 import { dimmed, LANTERN } from '../lights';
+import { fitted } from '../walls';
 import { basket } from './envelope';
 import { ARCH, BLANKETS, BOARD, FILLING, LINE, PICKUPS, STALLS, TETHERED, VAN, type Fiesta } from './land';
 import { flatSign, type Sign } from './signs';
@@ -90,8 +92,7 @@ export const stakes = (a: number, l: number) => [0.5, 2.6, 4.7].map((turn) => ({
 function flag3(at: THREE.Vector3[]) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(at.flatMap((p) => p.toArray()), 3));
-  g.computeVertexNormals();
-  return g;
+  return fitted(g);
 }
 
 /** What it's called, for who comes along the road. */
@@ -127,7 +128,7 @@ function feather({ k, c }: FiestaKits, color: Col, trim: Col) {
   k.add(CYL8, DARK, { y: -0.3, sx: 0.07, sy: 3.4, sz: 0.07 });
   k.tube(CYL8, DARK, V(0, 3.05, 0), V(0.22, 4.2, 0), 0.06);
   k.tube(CYL8, DARK, V(0.22, 4.18, 0), V(0.75, 4.75, 0), 0.05);
-  const sail = (points: [number, number][]) => new THREE.ShapeGeometry(new THREE.Shape(points.map(([x, y]) => new THREE.Vector2(x, y))));
+  const sail = (points: [number, number][]) => fitted(new THREE.ShapeGeometry(new THREE.Shape(points.map(([x, y]) => new THREE.Vector2(x, y)))));
   c.add(sail([[0.03, 0.9], [0.3, 0.75], [0.3, 4.28], [0.22, 4.2], [0.04, 3.1]]), trim);
   c.add(sail([[0.3, 0.75], [0.95, 0.95], [1.12, 3.6], [1.02, 4.4], [0.75, 4.75], [0.3, 4.28]]), color);
 }
@@ -139,7 +140,7 @@ function stall({ k, c, fine, lit, signs }: FiestaKits, what: keyof typeof LOOKS 
   const { w, d, h, counter } = STALL;
   const stripes = LOOKS[what];
   canopy({ c, k }, { w, d, h, rise: 0.95, stripes });
-  k.add(SLAB, shade(stripes[0], 0.8), { y: h / 2, z: -d / 2, sx: w, sy: h, sz: 0.06 });
+  drape(k, shade(stripes[0], 0.8), w, h, 0.06, { y: h / 2, z: -d / 2 });
   const front = d / 2 - 0.35;
   k.add(BOX, stripes[0], { z: front, sx: w - 0.3, sy: counter - 0.08, sz: 0.6 });
   for (let i = 0; i < 4; i++) k.add(SLAB, stripes[1], { x: ((i + 0.5) / 4 - 0.5) * (w - 0.3), y: counter / 2 - 0.05, z: front + 0.31, sx: 0.42, sy: counter - 0.1, sz: 0.03 });
@@ -183,10 +184,10 @@ function stall({ k, c, fine, lit, signs }: FiestaKits, what: keyof typeof LOOKS 
 
 /** A blanket with a stripe round it, and what they brought to eat. */
 function blanket(k: Kit, fine: Kit, color: Col, i: number) {
-  k.add(SLAB, color, { y: -0.055, sx: 2.6, sy: 0.2, sz: 2 });
+  drape(k, color, 2.6, 0.2, 2, { y: -0.055 });
   for (const e of [-1, 1]) {
-    k.add(SLAB, CREAM, { x: e * 1.05, y: -0.05, sx: 0.14, sy: 0.2, sz: 2.01 });
-    k.add(SLAB, CREAM, { y: -0.05, z: e * 0.76, sx: 2.61, sy: 0.2, sz: 0.14 });
+    drape(k, CREAM, 0.14, 0.2, 2.01, { x: e * 1.05, y: -0.05 });
+    drape(k, CREAM, 2.61, 0.2, 0.14, { y: -0.05, z: e * 0.76 });
   }
   k.add(BOX, '#a9763f', { x: 0.85, y: 0.03, z: -0.55, ry: 0.4 + i, sx: 0.55, sy: 0.32, sz: 0.38 });
   k.add(BOX, '#bd8a50', { x: 0.85, y: 0.35, z: -0.55, ry: 0.4 + i, sx: 0.59, sy: 0.05, sz: 0.42 });

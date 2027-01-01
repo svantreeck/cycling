@@ -4,6 +4,7 @@
  */
 import * as THREE from 'three/webgpu';
 import { routeAt } from '../../game/routes';
+import { drape } from '../cloth';
 import { lit, type Facing } from '../coverings';
 import { BLOB, BOX, CONE8, CYL8, Kit, LEAFY, pick, rng, skip, SLAB, type Col } from '../kit';
 import { gable, skirt, spire } from '../roofs';
@@ -215,13 +216,13 @@ function sunbathers({ stage, sand, rand, lakeward, list }: Shore) {
 export function lounger(k: Kit, color: Col) {
   for (const x of [-0.36, 0.36]) for (const z of [-0.8, 0.8]) k.add(BOX, BEAM, { x, y: -0.15, z, sx: 0.09, sy: 0.34, sz: 0.09 });
   block(k, '#d9b98a', 0.85, 0.12, 2, { y: 0.18 }, 'planks');
-  k.add(BOX, color, { y: 0.2, z: -0.72, sx: 0.88, sy: 0.12, sz: 0.5 });
+  drape(k, color, 0.88, 0.12, 0.5, { y: 0.26, z: -0.72 });
 }
 
 /** with a white stripe near either end */
 function towel(k: Kit, color: Col) {
-  k.add(BOX, color, { y: -0.03, sx: 0.85, sy: 0.08, sz: 2 });
-  for (const z of [-0.78, -0.62, 0.62, 0.78]) k.add(BOX, '#fff8ea', { y: -0.03, z, sx: 0.86, sy: 0.088, sz: 0.08 });
+  drape(k, color, 0.85, 0.08, 2, { y: 0.01 });
+  for (const z of [-0.78, -0.62, 0.62, 0.78]) drape(k, '#fff8ea', 0.86, 0.088, 0.08, { y: 0.014, z });
 }
 
 function volleyball({ kit, sand, rand, lakeward, list }: Shore) {
@@ -429,7 +430,7 @@ function pavilion(k: Kit, g: Kit, dusk: boolean) {
   spire(k, { of: 'shake', color: BRIGHT[1] }, { wide: 6.7, h: 1.9, sides: 8, y: 0.08 });
   k.pop();
   k.add(CYL8, WHITE, { y: high + 1.8, sx: 0.08, sy: 1.7, sz: 0.08 });
-  k.add(BOX, BRIGHT[0], { x: 0.42, y: high + 2.9, sx: 0.8, sy: 0.5, sz: 0.03 });
+  drape(k, BRIGHT[0], 0.8, 0.5, 0.03, { x: 0.42, y: high + 3.15 });
 }
 
 /** Pedalos and paddle boards close in, and a crowd of sails beyond. */

@@ -1,6 +1,7 @@
 /** Where the rice and the tea grow: flooded paddies with their farmers and a water buffalo, and a tea house among clipped rows. */
 import * as THREE from 'three/webgpu';
 import { cow } from '../animals';
+import { drape } from '../cloth';
 import type { Person } from '../folk';
 import { BLOB, BOX, CONE4, CYL12, cyl, Kit, pick, rng, skip, SLAB } from '../kit';
 import { gable } from '../roofs';
@@ -91,7 +92,7 @@ export function buildTeaHouse(stage: JadeStage) {
     // benches in red cloth under paper umbrellas
     for (const [x, z, color] of [[-21, 9, '#c8382c'], [-13, 11, '#3f6b8a'], [-5, 9, '#c8382c']] as const) {
       k.add(BOX, DARK_WOOD, { x, y: -0.2, z, sx: 2.6, sy: 0.62, sz: 1 });
-      k.add(BOX, '#c8382c', { x, y: 0.42, z, sx: 2.8, sy: 0.06, sz: 1.15 });
+      drape(k, '#c8382c', 2.8, 0.26, 1.15, { x, y: 0.35, z });
       k.add(cyl(6), DARK_WOOD, { x: x + 1.7, y: -0.3, z: z - 0.5, sx: 0.1, sy: 3.2, sz: 0.1 });
       k.add(UMBRELLA, color, { x: x + 1.7, y: 2.6, z: z - 0.5, sx: 3.7, sy: 0.75, sz: 3.7 });
       k.add(CYL12, '#f3ecdc', { x: x + 1.7, y: 2.72, z: z - 0.5, sx: 3.02, sy: 0.05, sz: 3.02 });
