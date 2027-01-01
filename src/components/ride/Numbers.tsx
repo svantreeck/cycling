@@ -15,13 +15,13 @@ export function Watts() {
 /** your heart rate, if you wear a monitor */
 const useBpm = () => useGame((s) => (s.hrm ? (s.heartRate ?? '–') : null));
 
-/** Beside the watts in a workout, where the step's clock has the numbers' place: heart and legs, as far as they're measured. */
+/** Beside the watts in a workout, where the step's clock has the numbers' place: speed, and heart and legs as far as they're measured. */
 export function Body() {
   const bpm = useBpm();
   const rpm = useGame((s) => (!s.sample || s.sample.noCadence ? null : Math.round(s.sample.cadence)));
-  if (bpm == null && rpm == null) return null;
   return (
     <div className="body">
+      <Speed />
       {bpm != null && <Reading value={bpm} unit="bpm" />}
       {rpm != null && <Reading value={rpm} unit="rpm" />}
     </div>
@@ -41,7 +41,7 @@ export function Numbers() {
   );
 }
 
-export function Speed() {
+function Speed() {
   const speed = useGame((s) => convertSpeed(s.virtualKph ?? 0, s.profile.settings.speedUnit).toFixed(1));
   const unit = useGame((s) => speedLabel(s.profile.settings.speedUnit));
   return <Reading value={speed} unit={unit} />;

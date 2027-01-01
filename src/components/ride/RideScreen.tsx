@@ -32,7 +32,7 @@ function roomIn(blocks: HTMLElement): Room {
   const stopped = blocks.querySelector<HTMLElement>('.paused');
   const under = stopped && stopped.offsetLeft < w * (0.5 + BIKE) ? stopped.offsetTop : h;
   const inWay = (right: number) => right >= w * (0.5 - RIDER);
-  // heart and legs, beside the watts or above them, only count where they reach as far as the rider
+  // speed, heart and legs, beside the watts or above them, only count where they reach as far as the rider
   const body = watts.querySelector<HTMLElement>('.body');
   const beside = body && inWay(watts.offsetLeft + body.offsetLeft + body.offsetWidth) ? watts.offsetTop + body.offsetTop : h;
   const numbers = Math.min(watts.offsetTop, under, beside) / h;

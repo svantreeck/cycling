@@ -189,10 +189,10 @@
 .ride-screen .low { position: absolute; left: max(calc(44 * var(--u)), env(safe-area-inset-left)); bottom: max(calc(34 * var(--u)), var(--bottom)); min-width: calc(370 * var(--u)); }
 .ride-screen .watts { display: flex; align-items: baseline; gap: calc(10 * var(--u)); font-size: calc(44 * var(--u)); font-weight: 800; letter-spacing: 0; text-shadow: 0 calc(3 * var(--u)) calc(22 * var(--u)) rgba(12, 12, 15, 0.65), 0 0 calc(4 * var(--u)) rgba(12, 12, 15, 0.6); }
 .ride-screen .watts b { font-size: calc(190 * var(--u)); line-height: calc(150 * var(--u)); letter-spacing: -0.053em; }
-/* in a workout your heart and legs stand beside them, in two short rows */
-.ride-screen .body { position: absolute; left: calc(100% + 6 * var(--u)); bottom: 0; display: grid; grid-template-columns: minmax(calc(82 * var(--u)), auto) auto; align-items: baseline; gap: 0 calc(6 * var(--u)); text-shadow: 0 calc(2 * var(--u)) calc(14 * var(--u)) rgba(12, 12, 15, 0.7), 0 0 calc(3 * var(--u)) rgba(12, 12, 15, 0.7); }
+/* in a workout your speed, heart and legs stand beside them, and all three are as high as their digits. The speed is the widest, and on top it has the room over the W */
+.ride-screen .body { position: absolute; left: calc(100% + 8 * var(--u)); bottom: calc(2.5 * var(--u)); display: grid; grid-template-columns: minmax(calc(98 * var(--u)), auto) auto; align-items: baseline; gap: 0 calc(6 * var(--u)); text-shadow: 0 calc(2 * var(--u)) calc(14 * var(--u)) rgba(12, 12, 15, 0.7), 0 0 calc(3 * var(--u)) rgba(12, 12, 15, 0.7); }
 .ride-screen .body > span { display: contents; }
-.ride-screen .body b { justify-self: end; font-size: calc(46 * var(--u)); line-height: calc(48 * var(--u)); font-weight: 800; letter-spacing: -0.02em; }
+.ride-screen .body b { justify-self: end; font-size: calc(46 * var(--u)); line-height: calc(51 * var(--u)); font-weight: 800; letter-spacing: -0.02em; }
 .ride-screen .body small { font-size: calc(20 * var(--u)); font-weight: 800; }
 /* the map needs the place */
 .ride-screen[data-menu='map'] .body { visibility: hidden; }
@@ -233,8 +233,6 @@
 .ride-screen .menu h2 { margin: 0 calc(60 * var(--u)) calc(14 * var(--u)) 0; font-size: calc(40 * var(--u)); line-height: 1; font-weight: 800; letter-spacing: -0.025em; }
 .ride-screen .menu h2 small { font-size: calc(21 * var(--u)); font-weight: 700; letter-spacing: 0; color: var(--soft); }
 .ride-screen .menu > p { display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: calc(16 * var(--u)); margin: calc(8 * var(--u)) 0 0; }
-.ride-screen .menu .numbers { position: static; margin-top: calc(12 * var(--u)); text-shadow: none; }
-.ride-screen .menu .numbers b { display: inline; font-size: calc(26 * var(--u)); }
 .ride-screen .menu h3 { margin: calc(18 * var(--u)) 0 0; font-size: inherit; font-weight: 700; color: var(--soft); }
 .ride-screen .quests { margin: 0; padding: 0; list-style: none; font-size: calc(18 * var(--u)); line-height: calc(23 * var(--u)); font-weight: 600; }
 .ride-screen .quests li { display: flex; align-items: center; gap: calc(14 * var(--u)); min-height: calc(64 * var(--u)); padding: calc(5 * var(--u)) 0; border-bottom: 2px solid var(--rule); }
@@ -324,7 +322,7 @@
   .ride-screen .modes[data-way='pacer'] .modes-hold { display: none; }
   .ride-screen .watts b[data-long] { font-size: calc(140 * var(--u)); }
   .ride-screen .step-clock b[data-long] { font-size: calc(96 * var(--u)); }
-  /* the clock is beside the watts, so heart and legs are in one row above them */
+  /* the clock is beside the watts, so these are in one row above them */
   .ride-screen .body { left: 0; bottom: calc(100% + 10 * var(--u)); display: flex; gap: calc(22 * var(--u)); white-space: nowrap; }
   .ride-screen .body > span { display: inline; }
   /* as far as the watts */
@@ -366,6 +364,9 @@
   .ride-screen .pop.words b { font-size: calc(30 * var(--u)); }
 
   .ride-screen .low { left: var(--left); min-width: 0; }
+  /* the row reaches over the clock, which is higher than the watts */
+  .ride-screen .body { bottom: calc(100% + 32 * var(--u)); }
+  .ride-screen .low:has(.body) ~ .frames { bottom: calc(284 * var(--u) + var(--bottom)); }
   .ride-screen .watts { font-size: calc(34 * var(--u)); }
   /* they stay in their half of the narrowest screens too */
   .ride-screen .watts b { font-size: min(132 * var(--u), 20.8vw); line-height: calc(104 * var(--u)); }
