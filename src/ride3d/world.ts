@@ -28,6 +28,7 @@ import { Flurries, snowClouds } from './flurries';
 import { Forest } from './forest';
 import type { Placed } from './landmarkPlan';
 import { landsOf, Looks, whereOn, type Along } from './lands';
+import { hillsLive } from './hillside';
 import { buildHorizon, FAR_M } from './horizon';
 import { CHARACTER, LOOK, type SceneLook } from './looks';
 import { ghostCadence, type GhostState } from './ghost';
@@ -356,6 +357,7 @@ export class World {
     yield;
 
     carvingLive.on = this.detail.quality === 'ultra';
+    hillsLive.on = this.detail.quality !== 'low';
     this.scene.background = new THREE.Color(t.horizon);
     // the mountain's own road, whichever roads there are besides
     const ground = looks ? worldRoads().roads.mountain.route : route;
@@ -655,6 +657,7 @@ export class World {
     if (detail.maxRatio !== was.maxRatio) this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, detail.maxRatio));
     if (q === was.quality) return;
     if (q !== 'ultra') carvingLive.on = false;
+    if (q === 'low') hillsLive.on = false;
     this.shadowTurns.reset();
     this.atOnce();
     if (this.shadow.sharp && q !== 'ultra') {

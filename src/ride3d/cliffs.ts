@@ -5,12 +5,15 @@
  */
 import type * as THREE from 'three/webgpu';
 import { extend } from './shaders';
-import { abs, cameraViewMatrix, clamp, cross, dFdx, dFdy, dot, floor, fract, fwidth, length, max, mix, normalize, positionView, property, smoothstep, vec2, vec4, type Val } from './tsl';
+import { abs, cameraViewMatrix, clamp, cross, dFdx, dFdy, dot, floor, fract, fwidth, length, max, mix, normalize, positionView, property, smoothstep, vec2, vec3, vec4, type Val } from './tsl';
 
 /** how much of this pixel is rock, which way the ground faces here, in the world, and how far the rock stands out from that (m) */
 const [rocky, faces, high] = [property('float', 'rocky'), property('vec3', 'rockFaces'), property('float', 'rockHigh')];
 /** the layer it's in, counting up, and how far that leans out for each layer up (m) */
 const [layer, leans] = [property('float', 'rockLayer'), property('float', 'rockLeans')];
+
+/** how much further the ground leans there than its shape does, in the world: what's too fine or too far off to have one (hillside.ts) */
+const leaning = property('vec3', 'leaning');
 
 /** a layer is about this thick, and stands out by up to this much, as do what lies between the cracks and its grain (m) */
 const LAYER_M = 3;
@@ -25,8 +28,13 @@ const LEAN = 1.1;
 /** Before there's any rock on a pixel: which `way` the ground faces there. */
 export function noRock(way: Val) {
   for (const none of [rocky, high, layer, leans]) none.assign(0);
+  leaning.assign(vec3(0));
   faces.assign(way);
 }
+/** which way the ground faces there, in the world */
+export const groundFaces = (): Val => faces;
+/** Have the ground lean further, by so much along x and z. */
+export const leanBy = (much: Val) => leaning.xz.addAssign(much);
 /** How steep the ground is there: meters up per meter along. */
 export const steepness = () => length(faces.xz).div(max(faces.y, 0.05));
 /** Something lies on the rock and hides it, by `much`. */
@@ -65,7 +73,7 @@ export function withRock<M extends THREE.Material>(mat: M, even = false): M {
       const smooth = normalize(cameraViewMatrix.mul(vec4(faces, 0)).xyz).toVar();
       // grass runs smoothly on over a gentle bend, but not over a sharp edge
       const around = even ? smooth : mix(flat, smooth, max(rocky, smoothstep(0.86, 0.97, dot(flat, smooth))));
-      return normalize(around.sub(up.div(max(1, length(up).div(LEAN))).mul(rocky)));
+      return normalize(around.sub(up.div(max(1, length(up).div(LEAN))).mul(rocky)).add(cameraViewMatrix.mul(vec4(leaning, 0)).xyz));
     },
   });
 }
