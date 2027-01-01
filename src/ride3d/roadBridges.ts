@@ -16,7 +16,10 @@ const stone = (color: string): Facing => ({ of: 'stone', color });
 const STONE = stone('#b7ab92');
 const STONE_PIER = stone('#aca087');
 const STONE_DARK = stone('#7f7664');
-const COPING = '#d6ccb4';
+/** flat stones, worn by the weather */
+const COPING: Facing = { of: 'flags', color: '#cabfa5' };
+/** the long ones round an arch, by turns */
+const RING: Facing[] = ['#cabfa5', '#b9ad92'].map((color) => ({ of: 'flags', color }));
 const PLAIN = ['#7a5a40', '#86654a', '#6e5039'];
 const PLAIN_DARK = '#4d3828';
 const LACQUER = ['#b8382c', '#c4402f', '#a83127'];
@@ -132,7 +135,7 @@ export class RoadBridges {
           t.face(spot(s0, g * W, y0), spot(s1, g * W, y1), spot(s0, g * W, this.roadY(slid(s0, g * W))), spot(s1, g * W, this.roadY(slid(s1, g * W))), STONE);
           // the ring of long stones round the arch
           const [[m0, v0], [m1, v1]] = [curve(k, 0.5), curve(k + 1, 0.5)];
-          t.face(spot(s0, g * (W + 0.08), y0), spot(s1, g * (W + 0.08), y1), spot(m0, g * (W + 0.08), v0), spot(m1, g * (W + 0.08), v1), k % 2 ? COPING : '#c4b99f');
+          t.face(spot(s0, g * (W + 0.08), y0), spot(s1, g * (W + 0.08), y1), spot(m0, g * (W + 0.08), v0), spot(m1, g * (W + 0.08), v1), RING[k % 2]);
         }
         t.face(spot(s0, -W, y0), spot(s1, -W, y1), spot(s0, W, y0), spot(s1, W, y1), STONE_DARK);
       }
