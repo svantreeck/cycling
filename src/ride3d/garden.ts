@@ -4,6 +4,7 @@
  */
 import { draw, evergreen, leafy, leaves, stem, type Habit, type Leafy, type Level, type Look, type Pine, type Shade, type Wood } from './crowns';
 import { apart, BARK, blots, bough, dot, fromTip, Goes, hearts, length, noise, Of, patch, plus, rosette, round, SINK, sprigs, TURN, unit, UP, type Leafage, type Mass, type Sprig, type Trunk, type V3 } from './leafage';
+import { IN_BLOOM, LEAFY, UPRIGHT } from './upClose';
 
 /** `n` masses in a ring, none quite like the next: how high up and how far out, and how far each reaches, sideways and up */
 const ring = (n: number, y: number, out: number, [a, b]: [number, number], seed: number): Mass[] =>
@@ -24,10 +25,10 @@ const APPLE: Trunk = { top: 0.5, thick: 0.042, flare: 0.5, color: [0.13, 0.07, 0
 const SPREADING = [mass(0.02, 0.87, 0, 0.21, 0.1), ...ring(5, 0.73, 0.29, [0.2, 0.11], 2), ...ring(5, 0.57, 0.42, [0.15, 0.085], 7)];
 const CHERRY: Trunk = { top: 0.42, thick: 0.045, flare: 0.8, color: [0.075, 0.035, 0.032] };
 
-/** a slim column of leaves, nearly from the ground up to a point */
+/** a slim column of leaves, nearly from the ground up to a point: each part of it goes well into the next, or it would look like balls on top of each other */
 const COLUMN = [0.046, 0.068, 0.08, 0.085, 0.085, 0.082, 0.076, 0.067, 0.055, 0.04, 0.022].map((r, i): Mass => {
   const a = i * 2.4;
-  return mass(Math.cos(a) * r * 0.24, 0.13 + i * 0.081, Math.sin(a) * r * 0.24, r * 0.94, 0.075);
+  return mass(Math.cos(a) * r * 0.17, 0.13 + i * 0.081, Math.sin(a) * r * 0.17, r * 0.94, i ? 0.105 : 0.075);
 });
 const POPLAR: Trunk = { top: 0.55, thick: 0.02, flare: 0.5, color: BARK };
 
@@ -299,35 +300,39 @@ const reeds = draw((g, level, next) => {
   }
 });
 
-export const TREES: Habit = { steps: [0, 1, 2, 3, 4, 6], ends: [3.6, 7.8, 15.6, 27, 95, 800], byHeight: true, shaded: 2 };
+export const TREES: Habit = { steps: [0, 1, 2, 3, 4, 6], ends: [4.5, 11, 19, 29, 95, 800], byHeight: true, shaded: 2 };
+/** Poplars stand close to the road, many in a row, and for how tall they are their leaves are small. */
+export const ROWS: Habit = { ...TREES, ends: [2.5, 6.8, 16, 27, 95, 800] };
+/** These are only in orchards and gardens that lie off the road: you never see them from so near that they'd need the first of the shapes. */
+export const AWAY: Habit = { steps: [1, 2, 3, 4, 6], ends: [11, 19, 29, 95, 800], byHeight: true, shaded: 2 };
 /** There are only a few willows in view at a time, and their strands show from far off, so they keep their clumps for much longer. */
 export const WILLOWS: Habit = { steps: [0, 1, 2, 3, 4, 6], ends: [5, 25, 45, 75, 120, 800], byHeight: true, shaded: 1 };
 /** Small things are never seen from so near that they'd need the first of the shapes. They stand along the road, a few dozen at a time, where you'd see them change: so they do so further off than trees, for how tall they are. */
 export const SMALL: Habit = { steps: [1, 2, 3, 4, 6], ends: [26, 52, 95, 190, 800], byHeight: true, shaded: 3 };
 
 const fruit = (masses: Mass[], trunk: Trunk, more: Partial<Leafy>): Look =>
-  leafy({ masses, seed: 13, tufts: 170, twigs: 110, wood: stem(trunk, masses), last: { 6: [[mass(0, 0.8, 0, 0.24, 0.15), mass(0.2, 0.62, 0.08, 0.22, 0.17), mass(-0.19, 0.62, -0.09, 0.22, 0.17)], 1.5] }, shade: 1.6, ...more });
+  leafy({ masses, seed: 13, tufts: 170, grows: LEAFY, wood: stem(trunk, masses), last: { 6: [[mass(0, 0.8, 0, 0.24, 0.15), mass(0.2, 0.62, 0.08, 0.22, 0.17), mass(-0.19, 0.62, -0.09, 0.22, 0.17)], 1.5] }, shade: 1.6, ...more });
 
 export const PLANTED = {
   /** apples and oranges, or a round tree in a town */
-  fruit: { as: TREES, looks: [fruit(ORCHARD, APPLE, { blooms: { n: 64, size: 0.24 } })] },
+  fruit: { as: AWAY, looks: [fruit(ORCHARD, APPLE, { blooms: { n: 64, size: 0.24 } })] },
   /** and the same with none on it */
   round: { as: TREES, looks: [fruit(ORCHARD, APPLE, {})] },
-  blossom: { as: TREES, looks: [fruit(ORCHARD, APPLE, { seed: 14, mixed: 0.4 })] },
+  blossom: { as: AWAY, looks: [fruit(ORCHARD, APPLE, { seed: 14, mixed: 0.4, grows: IN_BLOOM })] },
   cherry: {
     as: TREES,
     looks: [
       fruit(SPREADING, CHERRY, {
         seed: 17,
         tufts: 200,
-        twigs: 120,
-        weeps: true,
         mixed: 0.4,
+        grows: IN_BLOOM,
         last: { 6: [[mass(0, 0.82, 0, 0.27, 0.12), mass(0.3, 0.63, 0.1, 0.24, 0.13), mass(-0.28, 0.64, -0.12, 0.24, 0.13)], 1.5] },
       }),
     ],
   },
-  poplar: { as: TREES, looks: [leafy({ masses: COLUMN, seed: 19, tufts: 210, tall: 1.35, twigs: 90, loose: { wander: 0.4 }, wood: stem(POPLAR), last: { 6: [[mass(0, 0.34, 0, 0.08, 0.26), mass(0, 0.72, 0, 0.056, 0.28)], 1.3] }, shade: 1.5 })] },
+  // its tufts are small, and many. From further off there are about as many as on any tree
+  poplar: { as: ROWS, looks: [leafy({ masses: COLUMN, seed: 19, tufts: 400, share: [1, 1, 0.525, 0.2625, 0.08], tall: 1.35, grows: UPRIGHT, loose: { wander: 0.4, steep: 0.5 }, wood: stem(POPLAR), last: { 6: [[mass(0, 0.34, 0, 0.08, 0.26), mass(0, 0.72, 0, 0.056, 0.28)], 1.3] }, shade: 1.5 })] },
   willow: { as: WILLOWS, looks: [willow] },
   palm: { as: TREES, looks: [palm] },
   cloudPine: { as: TREES, looks: [leafy({ masses: CLOUDS.map(({ cloud }) => cloud), seed: 23, of: Of.Needles, tufts: 180, size: 0.8, share: [1, 1, 1, 0.75, 0.4], loose: { wander: 0.4, deep: 0.35 }, wood: pineWood, last: { 6: [[mass(0.08, 0.85, 0, 0.17, 0.09), mass(-0.14, 0.64, 0.05, 0.2, 0.09), mass(0.14, 0.58, -0.04, 0.2, 0.09), mass(0, 0.42, 0, 0.16, 0.1)], 1.3] }, shade: 1.3 })] },

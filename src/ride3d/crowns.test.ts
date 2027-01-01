@@ -2,35 +2,54 @@ import * as THREE from 'three/webgpu';
 import { LOOKS, WILD, type Habit, type Level, type Look } from './crowns';
 import { ballOf } from './forest';
 import { PLANTED } from './garden';
-import { DEEP, Goes, Of, REACH, ROLLS, SINK, STIFF } from './leafage';
+import { DEEP, FULL, Goes, Of, RAISED, REACH, ROLLS, SINK, STIFF, TONES } from './leafage';
 import { canopy, TREE_KINDS, type TreeSpec } from './trees';
 
-/** the corners of a shape: what each is part of, where it is now (0) or once the next shape takes over (1), how far from there it's drawn, as you see it: across, up, and toward you; and how easily snow lies there */
+/** the corners of a shape: what each is part of, where it is now (0) or once the next shape takes over (1), how far from there it's drawn, as you see it: across, up, and toward you; how easily snow lies there, and its color */
 function corners(g: THREE.BufferGeometry, t: 0 | 1) {
   const [at, off, facing, axis] = ['position', 'off', 'facing', 'axis'].map((name) => {
     const { array, count } = g.getAttribute(name);
     const most = array instanceof Int16Array ? 32_767 : 127;
     return Array.from({ length: count }, (_, i) => Array.from(array.slice(i * 4, i * 4 + 4), (v) => v / most));
   });
+  const shade = g.getAttribute('shade').array;
   return at.map((p, i) => {
     const code = Math.round(facing[i][3] * 127) % STIFF;
     const [of, goes] = [code % 4, Math.floor(code / 4)];
-    const [stays, sheet] = [goes === Goes.Nowhere, goes === Goes.Sheet];
+    const [stays, sheet, raised] = [STAY.includes(goes), goes === Goes.Sheet, RAISE.includes(goes)];
+    // a dome keeps still
+    const moved = goes === Goes.Dome ? 0 : t;
     const sinks = stays || sheet ? 0 : Math.floor(Math.round(axis[i][3] * 127 + 127) / ROLLS) * SINK;
-    const spot = [0, 1, 2].map((k) => p[k] * REACH + t * (stays ? axis[i][k] * off[i][2] : -facing[i][k] * sinks));
+    const spot = [0, 1, 2].map((k) => p[k] * REACH + moved * (stays ? axis[i][k] * off[i][2] : -facing[i][k] * sinks));
     const [a, b, c, d] = off[i];
-    const o = stays ? [0, 0, 0] : sheet ? [a + d * t, b, c] : [...(t ? [c, d] : [a, b]), 0];
-    return { of, goes, spot, o, facing: facing[i], axis: axis[i], snow: stays ? axis[i][3] + d * t : sheet ? axis[i][3] * DEEP : null };
+    const stands = Math.round(p[3] * 32_767);
+    const up = Math.floor(stands / TONES);
+    const o = stays ? [0, 0, 0] : sheet ? [a + d * t, b, c] : [...(moved ? [c, d] : [a, b]), moved ? 0 : up * RAISED];
+    const light = raised && !moved ? (stands - up * TONES) / FULL : 1;
+    const color = [0, 1, 2].map((k) => (shade[i * 4 + k] / shade[i * 4 + 3]) ** 2 * light);
+    return { of, goes, spot, o, facing: facing[i], axis: axis[i], snow: stays ? axis[i][3] + d * t : sheet ? axis[i][3] * DEEP : null, color };
   });
 }
+/** those that stay where they are, and those that stand out of a tuft */
+const STAY: Goes[] = [Goes.Nowhere, Goes.Leaf, Goes.Inside];
+const RAISE: Goes[] = [Goes.Dome, Goes.Flattens, Goes.Folds];
 type Corner = ReturnType<typeof corners>[0];
-const isTuft = ({ goes }: Corner) => goes !== Goes.Nowhere && goes !== Goes.Sheet;
+const isTuft = ({ goes }: Corner) => !STAY.includes(goes) && goes !== Goes.Sheet;
+
+/** where a corner is in the plant: what stands out of a tuft is so far aside, up and out from the middle of it */
+function inPlant({ goes, spot, o, facing, axis }: Corner) {
+  if (!RAISE.includes(goes)) return V(spot);
+  const n = V(facing).normalize();
+  const aside = V(axis).cross(n).normalize();
+  return V(spot).addScaledVector(aside, o[0]).addScaledVector(n.clone().cross(aside), o[1]).addScaledVector(n, o[2]);
+}
 
 /** its tufts: where each is, what it's part of, and how far it reaches to either side, up and down */
 function tufts(g: THREE.BufferGeometry, t: 0 | 1) {
   const all = new Map<string, { spot: number[]; of: Of; box: number[] }>();
   corners(g, t).forEach((c, i) => {
-    if (!isTuft(c)) return;
+    // the leaves that fold down into it have their own places there
+    if (!isTuft(c) || c.goes === Goes.Folds) return;
     const { spot, of, o: [x, y] } = c;
     const at = g.getAttribute('position').array;
     const key = [0, 1, 2].map((k) => at[i * 4 + k]).join() + g.getAttribute('axis').array[i * 4] + of;
@@ -51,14 +70,14 @@ function triangles(g: THREE.BufferGeometry, t: 0 | 1, from = new THREE.Vector3(0
   return Array.from({ length: array.length / 3 }, (_, i) => {
     const three = [0, 1, 2].map((k) => all[array[i * 3 + k]]);
     const [a, b, c] = three.map(({ goes, spot, o, axis }) => {
-      if (goes !== Goes.Sheet) return goes === Goes.Nowhere ? V(spot) : V(o);
+      if (goes !== Goes.Sheet) return STAY.includes(goes) ? V(spot) : V(o);
       const up = V(axis).normalize();
       const right = up.clone().cross(from).normalize();
       return V(spot).addScaledVector(right, o[0]).addScaledVector(up, o[1]).addScaledVector(right.clone().cross(up), o[2]);
     });
     const area = b.sub(a).cross(c.sub(a));
     const [{ goes, of }] = three;
-    const toward = goes === Goes.Nowhere ? three.reduce((n, { facing }) => n.add(V(facing)), new THREE.Vector3()).normalize() : goes === Goes.Sheet ? from : new THREE.Vector3(0, 0, 1);
+    const toward = STAY.includes(goes) ? three.reduce((n, { facing }) => n.add(V(facing)), new THREE.Vector3()).normalize() : goes === Goes.Sheet ? from : new THREE.Vector3(0, 0, 1);
     return { goes, of, area: area.length(), front: area.dot(toward) };
   });
 }
@@ -74,7 +93,8 @@ describe.each(looks)('%s', (_, kind, look, { steps, ends }) => {
   const wild = kind in LOOKS;
 
   it('has fewer triangles the further off it is: there are thousands of the last trees, and dozens of what is planted', () => {
-    const most: Record<Level, number> = wild ? { 0: 10_000, 1: 4600, 2: 1500, 3: 640, 4: 210, 5: 90, 6: 20, 7: 4 } : { 0: 8000, 1: 3700, 2: 2000, 3: 700, 4: 340, 5: 0, 6: 36, 7: 0 };
+    // only a few are ever so near that they have leaves of their own, and one in flower has the most of all
+    const most: Record<Level, number> = wild ? { 0: 29_500, 1: 11_500, 2: 1500, 3: 640, 4: 210, 5: 90, 6: 20, 7: 4 } : { 0: kind === 'cherry' ? 39_000 : 26_500, 1: 10_800, 2: 2000, 3: 700, 4: 340, 5: 0, 6: 36, 7: 0 };
     const tris = shapes.map((g) => g.index!.count / 3);
     tris.forEach((n, i) => {
       expect(n, `shape ${steps[i]}`).toBeLessThanOrEqual(most[steps[i]]);
@@ -121,10 +141,12 @@ describe.each(looks)('%s', (_, kind, look, { steps, ends }) => {
     for (const [i, g] of shapes.entries())
       for (const t of [0, 1] as const) {
         const all = triangles(g, t);
-        const sum = all.reduce((n, { area }) => n + area, 0);
+        // leaves of their own grow this way and that: you see some of them from below
+        const own = all.filter(({ goes }) => goes === Goes.Leaf || (goes === Goes.Folds && !t));
+        const wrong = (some: typeof all) => some.reduce((n, { area, front }) => n + (front < -area * 0.05 ? area : 0), 0) / Math.max(1e-9, some.reduce((n, { area }) => n + area, 0));
         // the hem of a pine's bough may curl under, and a palm's leaflets hang either way
-        const wrong = all.reduce((n, { area, front }) => n + (front < -area * 0.05 ? area : 0), 0);
-        expect(wrong / sum, `shape ${steps[i]}, ${t}`).toBeLessThan(0.02);
+        expect(wrong(all.filter((x) => !own.includes(x))), `shape ${steps[i]}, ${t}`).toBeLessThan(0.02);
+        expect(wrong(own), `leaves of shape ${steps[i]}, ${t}`).toBeLessThan(0.2);
       }
   });
 
@@ -135,7 +157,7 @@ describe.each(looks)('%s', (_, kind, look, { steps, ends }) => {
       if (kind === 'roseHedge' && steps[i] === 4) continue;
       const left = new Set(mine);
       for (const t of next) {
-        const same = mine.find((m) => left.has(m) && m.of === t.of && t.spot.every((v, k) => Math.abs(v - m.spot[k]) < 0.03) && t.box.every((v, k) => Math.abs(v - m.box[k]) < 0.006 + Math.abs(v) * 0.1));
+        const same = mine.find((m) => left.has(m) && m.of === t.of && t.spot.every((v, k) => Math.abs(v - m.spot[k]) < 0.01) && t.box.every((v, k) => Math.abs(v - m.box[k]) < 0.006 + Math.abs(v) * 0.1));
         if (same) left.delete(same);
       }
       expect(left.size / Math.max(1, mine.length), `shape ${steps[i]}`).toBeLessThan(0.1);
@@ -143,6 +165,52 @@ describe.each(looks)('%s', (_, kind, look, { steps, ends }) => {
       expect(next.length - mine.length, `shape ${steps[i + 1]}`).toBeLessThanOrEqual(next.length * 0.15);
     }
   });
+
+  const grown = shapes.findIndex((g) => corners(g, 0).some(({ goes }) => goes === Goes.Folds));
+  if (grown === 1)
+    it('has leaves that have all found their place in the next shape by the time it takes over, in the same color, or have gone', () => {
+      const [mine, then] = [corners(shapes[0], 1), corners(shapes[1], 0).filter(({ goes }) => goes === Goes.Folds)];
+      const places = then.map((c) => ({ at: inPlant(c), color: c.color }));
+      const { array } = shapes[0].index!;
+      const same = (a: number[], b: number[]) => a.every((v, k) => Math.abs(v - b[k]) < 0.02 + b[k] * 0.06);
+      let [gone, found] = [0, 0];
+      for (let i = 0; i < array.length; i += 3) {
+        const three = [0, 1, 2].map((k) => mine[array[i + k]]);
+        if (three[0].goes !== Goes.Leaf) continue;
+        const at = three.map(({ spot }) => V(spot));
+        if (at[0].distanceTo(at[1]) < 1e-3 && at[0].distanceTo(at[2]) < 1e-3) gone++;
+        // two of its corners may have met
+        else if (i % 7 === 0) {
+          for (const [k, p] of at.entries()) expect(places.some((to) => to.at.distanceTo(p) < 2e-3 && same(three[k].color, to.color)), `corner ${k} of triangle ${i / 3}`).toBe(true);
+          found++;
+        }
+      }
+      expect(gone).toBeGreaterThan(found);
+      expect(found).toBeGreaterThan(200);
+    });
+  if (grown >= 0)
+    it('has leaves that fold down into the tufts of the shape after that, side by side, and fill them', () => {
+      const all = corners(shapes[grown], 1);
+      const { array } = shapes[grown].index!;
+      const size = new Map<string, [dome: number, leaves: number]>();
+      for (let i = 0; i < array.length; i += 3) {
+        const three = [0, 1, 2].map((k) => all[array[i + k]]);
+        const { goes, spot, axis } = three[0];
+        if (!RAISE.includes(goes)) continue;
+        const [a, b, c] = three.map(({ o }) => V(o));
+        expect(Math.abs(a.z) + Math.abs(b.z) + Math.abs(c.z)).toBe(0);
+        const key = [...spot, axis[0]].map((v) => v.toFixed(4)).join();
+        const has = size.get(key) ?? [0, 0];
+        size.set(key, has);
+        has[goes === Goes.Folds ? 1 : 0] += b.sub(a).cross(c.sub(a)).z;
+      }
+      expect(size.size).toBeGreaterThan(100);
+      for (const [dome, leaves] of size.values()) {
+        // those that aren't in there have gone by then, with their leaves
+        if (dome < 1e-9) expect(leaves).toBeCloseTo(0, 6);
+        else expect(leaves / dome).toBeCloseTo(1, 1);
+      }
+    });
 
   if (wild)
     it('has wood in the shapes that are seen from near enough', () => {
