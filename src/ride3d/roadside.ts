@@ -493,13 +493,6 @@ const FINDS: Record<FindKind, (s: Scene) => void> = {
       for (const e of [-0.36, 0, 0.36]) k.add(CYL12, '#a8854a', { x, y, z: z + e - 0.03, rx: Math.PI / 2, sx: 0.71, sy: 0.05, sz: 0.71 });
     }
   },
-  gong({ k }) {
-    for (const s of [-1, 1]) k.add(BOX, '#b8382c', { x: s * 0.95, y: -0.4, sx: 0.16, sy: 2.7, sz: 0.16 });
-    k.add(SLAB, '#b8382c', { y: 2.25, sx: 2.5, sy: 0.18, sz: 0.2 });
-    for (const s of [-1, 1]) k.add(SLAB, '#3a2a24', { x: s * 0.42, y: 1.92, sx: 0.04, sy: 0.6, sz: 0.04 });
-    k.add(CYL12, '#c99a3c', { y: 1.12, z: -0.05, rx: Math.PI / 2, sx: 1.3, sy: 0.1, sz: 1.3 });
-    k.add(CYL12, '#e2b955', { y: 1.12, z: 0.03, rx: Math.PI / 2, sx: 0.42, sy: 0.08, sz: 0.42 });
-  },
 
   // ------------------------------ Willow Valley
   churns({ k }) {
