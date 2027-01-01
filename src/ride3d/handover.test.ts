@@ -79,7 +79,7 @@ function three(way: Way) {
     device,
     beginRender(name: string) {
       const encoder = this.device.createCommandEncoder() as any;
-      pictures.set(name, { encoder, pass: encoder.beginRenderPass({ label: name }) });
+      pictures.set(name, { encoder, pass: encoder.beginRenderPass({ label: name, colorAttachments: [] }) });
     },
     createUniformBuffer(b: { size: number; made?: Fake }) {
       b.made = this.device.createBuffer({ size: b.size, usage: UNIFORM });

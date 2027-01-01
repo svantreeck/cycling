@@ -6,6 +6,7 @@
 import * as THREE from 'three/webgpu';
 import type { Heap, Shape, Told } from './heap';
 import { layoutOf, placesOnly, type Layout, type Pull } from './pulled';
+import type { Views } from './views';
 
 /** All that's drawn the same way. */
 export interface Batch {
@@ -266,7 +267,7 @@ export class Tape {
 }
 
 /** Draw all that, now. `tapes`: by batch. */
-export function play(on: GPURenderPassEncoder, { slots, ends, numbers: n }: Runs, tapes: readonly (Tape | undefined)[], heap: Heap) {
+export function play(on: GPURenderPassEncoder, { slots, ends, numbers: n }: Runs, tapes: readonly (Tape | undefined)[], heap: Heap, views: Pick<Views, 'group'>) {
   let pipeline: GPURenderPipeline | undefined;
   let triangles: object | undefined;
   let wide = false;
@@ -279,7 +280,7 @@ export function play(on: GPURenderPassEncoder, { slots, ends, numbers: n }: Runs
       if (x.pipeline !== pipeline) on.setPipeline((pipeline = x.pipeline));
       for (let i = 0; i < x.groups.length; i++) {
         const g = i === x.lists ? heap.group(x.told, at.corners) : x.groups[i];
-        if (set[i] !== g) on.setBindGroup(i, (set[i] = g));
+        if (set[i] !== g) on.setBindGroup(i, views.group((set[i] = g)));
       }
       if (triangles !== at.triangles || wide !== at.wide) {
         [triangles, wide] = [at.triangles, at.wide];

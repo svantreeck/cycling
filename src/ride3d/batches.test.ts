@@ -75,7 +75,7 @@ describe('drawing it', () => {
     heap.stand(new Float32Array(16));
     const out: string[] = [];
     const on = new Proxy({}, { get: (_, call: string) => (...x: unknown[]) => void out.push([call.replace('set', '').replace('drawIndexed', 'draw'), ...x].join(' ')) });
-    play(on as GPURenderPassEncoder, runs, tapes, heap);
+    play(on as GPURenderPassEncoder, runs, tapes, heap, { group: (g) => g });
     return out;
   };
 

@@ -8,6 +8,7 @@
 import { play, type Runs, type Tape } from './batches';
 import { Piece, type Blocks } from './blocks';
 import type { Card, Heap } from './heap';
+import { Views } from './views';
 
 /** what three.js asks of a picture while it draws it */
 const enum Call {
@@ -136,10 +137,10 @@ export class Picture {
     this.n += 4;
   }
 
-  /** Draw it, now that all it needs is there, and note what it's drawn `with` that may change again. */
-  draws(to: GPUCommandEncoder, uses: Uses) {
+  /** Draw it, now that all it needs is there, and note what it's drawn with that may change again. */
+  draws(to: GPUCommandEncoder, uses: Uses, views: Views) {
     const { calls, things, numbers: n, c } = this;
-    const on = to.beginRenderPass(this.into);
+    const on = to.beginRenderPass(views.into(this.into));
     let [t, i] = [0, 0];
     for (let k = 0; k < c; k++) {
       switch (calls[k]) {
@@ -148,7 +149,7 @@ export class Picture {
           break;
         case Call.Group:
           uses.group(things[t] as GPUBindGroup);
-          on.setBindGroup(n[i++], things[t++] as GPUBindGroup);
+          on.setBindGroup(n[i++], views.group(things[t++] as GPUBindGroup));
           break;
         case Call.Vertices:
           uses.buffer(things[t] as GPUBuffer);
@@ -172,7 +173,7 @@ export class Picture {
           break;
         }
         case Call.Still:
-          play(on, things[t++] as Runs, things[t++] as Tape[], things[t++] as Heap);
+          play(on, things[t++] as Runs, things[t++] as Tape[], things[t++] as Heap, views);
           for (const b of things[t++] as GPUBuffer[]) uses.buffer(b);
           break;
         case Call.Viewport:
@@ -286,6 +287,7 @@ export class Handover {
   private first = new Changes();
   private next = new Changes();
   private uses = new Uses();
+  private views: Views;
   /** nothing that's been gathered is drawn with these, as they're only just made */
   private fresh = new Set<GPUBuffer | Piece>();
   /** have the card do as it did before */
@@ -295,6 +297,7 @@ export class Handover {
   constructor(backend: Backend, private blocks?: Blocks) {
     const { device } = backend;
     this.device = device;
+    this.views = new Views(device);
     const { queue, createCommandEncoder, createBuffer, createBindGroup } = device;
     const { submit, writeBuffer } = queue;
     this.leave = () => {
@@ -372,7 +375,7 @@ export class Handover {
 
   add(p: Picture) {
     const to = this.settled();
-    p.draws(to, this.uses);
+    p.draws(to, this.uses, this.views);
     this.spare.push(p);
     if (!this.open) this.send();
   }
@@ -415,6 +418,7 @@ export class Handover {
   /** Nothing more is to be drawn: from here on the card is for whoever comes next. */
   dispose() {
     this.leave();
+    this.views.leave();
     this.there?.destroy();
     this.blocks?.dispose();
   }
@@ -434,5 +438,6 @@ export class Handover {
     this.commands = undefined;
     this.used = 0;
     this.uses.clear();
+    this.views.next();
   }
 }
