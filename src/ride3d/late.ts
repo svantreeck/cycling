@@ -5,7 +5,7 @@
  */
 import * as THREE from 'three/webgpu';
 
-/** `count` of them, `size` numbers each, 0 until `fill` has set them. With `once`, nobody here needs them after the graphics card has them. */
+/** `count` of them, `size` numbers each, 0 until `fill` has set them: again, once they've been let go of (`dispose`). With `once`, nobody here needs them after the graphics card has them. */
 export function late(count: number, size: number, { fill, once = false }: { fill?: (to: Float32Array) => void; once?: boolean } = {}) {
   const a = new THREE.InstancedBufferAttribute(new Float32Array(0), size);
   let numbers: Float32Array | undefined;
@@ -24,6 +24,7 @@ export function late(count: number, size: number, { fill, once = false }: { fill
   });
   Object.defineProperty(a, 'count', { value: count, writable: true });
   if (once) a.onUpload(() => (numbers = new Float32Array(0)));
+  if (fill) a.addEventListener('dispose', () => (numbers = undefined));
   return a;
 }
 

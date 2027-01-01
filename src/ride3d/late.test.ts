@@ -21,6 +21,21 @@ it('lets go of them once the graphics card has them, if nobody needs them again'
   expect(kept.array).toHaveLength(12);
 });
 
+it('works them out anew if the graphics card was to let go of them, but not those that somebody has set', () => {
+  const fill = vi.fn((to: Float32Array) => to.fill(4));
+  const a = late(2, 3, { fill, once: true });
+  for (const times of [1, 2]) {
+    expect([...a.array]).toEqual([4, 4, 4, 4, 4, 4]);
+    expect(fill).toHaveBeenCalledTimes(times);
+    a.onUploadCallback();
+    a.dispose();
+  }
+  const set = late(2, 3);
+  set.setX(1, 7);
+  set.dispose();
+  expect(set.getX(1)).toBe(7);
+});
+
 it('makes a mesh that can be placed and colored like any other', () => {
   const mesh = manyLater(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial(), 3, true);
   mesh.setMatrixAt(2, new THREE.Matrix4().setPosition(1, 2, 3));

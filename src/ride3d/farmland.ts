@@ -135,6 +135,8 @@ const SEEN_M = 1500;
 const COMES_UP_M = [230, 115] as const;
 /** how much of that way each plant takes, one after the other all over the field */
 const ONE_TAKES = 0.35;
+/** where those stand that are this far off is let go of (m), and worked out anew when you come back: for all of the world it's 50 MB */
+const FORGET_M = 400;
 /** how much of the color of what grows on them the rows have then */
 const RIPE = 0.8;
 /** how large they are, out of 1 */
@@ -182,7 +184,8 @@ export class Farmland {
   /** lit from above, like the grass (meadow.ts) */
   private stalks = growing(eitherSide(new THREE.MeshLambertMaterial({ vertexColors: true })));
   private round = growing(new THREE.MeshLambertMaterial({ vertexColors: true }));
-  private plants: { mesh: THREE.InstancedMesh; all: number }[] = [];
+  /** `shown`: have they been, since they were last let go of? */
+  private plants: { mesh: THREE.InstancedMesh; all: number; shown: boolean }[] = [];
 
   constructor(private o: FarmlandOpts) {}
 
@@ -195,12 +198,18 @@ export class Farmland {
 
   /** `x`, `z` is where you see it from. The fewer of a field's plants have come up, the fewer are drawn. */
   see(x: number, z: number) {
-    for (const { mesh, all } of this.plants) {
+    for (const p of this.plants) {
+      const { mesh, all } = p;
       const { center, radius } = mesh.boundingSphere!;
       // none of them is nearer than that
-      const up = comeUp(Math.hypot(center.x - x, center.z - z) - radius);
-      mesh.count = Math.min(all, Math.ceil(all * up * (1 + ONE_TAKES)));
+      const away = Math.hypot(center.x - x, center.z - z) - radius;
+      mesh.count = Math.min(all, Math.ceil(all * comeUp(away) * (1 + ONE_TAKES)));
       mesh.visible = mesh.count > 0;
+      if (mesh.visible) p.shown = true;
+      else if (p.shown && away > FORGET_M) {
+        for (const a of [mesh.instanceMatrix, mesh.instanceColor!]) a.dispose();
+        p.shown = false;
+      }
     }
   }
 
@@ -232,7 +241,7 @@ export class Farmland {
       const mesh = this.details(f, plants.slice(i, i + some), f.seed + i * 5);
       if (!mesh) continue;
       this.group.add(moves(mesh));
-      this.plants.push({ mesh, all: mesh.count });
+      this.plants.push({ mesh, all: mesh.count, shown: false });
     }
   }
 

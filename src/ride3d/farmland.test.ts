@@ -68,6 +68,28 @@ describe('fields of crops', () => {
     expect(way.at(-1)).toBe(0);
   });
 
+  it('has where its plants stand let go of when you are far away, once, and worked out the same when you come back', () => {
+    const land = new Farmland({ route: getRoute('valley'), fields: [{ crop: 'pumpkins', side: 1, from: 1000, to: 1060, near: 14.5, far: 40, seed: 3 }], low: false, ground: () => 0 });
+    for (const _ of land.build());
+    const [, plants] = land.group.children as THREE.InstancedMesh[];
+    const { x, z } = plants.boundingSphere!.center;
+    const all = [plants.instanceMatrix, plants.instanceColor!];
+    const gone = vi.fn();
+    for (const a of all) a.addEventListener('dispose', gone);
+    const was = all.map((a) => [...a.array]);
+    // never drawn yet
+    land.see(x + 900, z);
+    expect(gone).not.toHaveBeenCalled();
+    land.see(x, z);
+    for (const a of all) a.onUploadCallback();
+    // they don't show from there, but you may turn round
+    land.see(x + 330, z);
+    expect(gone).not.toHaveBeenCalled();
+    for (const away of [900, 901]) land.see(x + away, z);
+    expect(gone).toHaveBeenCalledTimes(2);
+    expect(all.map((a) => [...a.array])).toEqual(was);
+  });
+
   it.each(ROUTE_IDS)('grows every crop of %s on the ground, clear of the road', (id) => {
     const route = getRoute(id);
     const terrain = new Terrain(route);
