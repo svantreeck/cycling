@@ -304,6 +304,8 @@ const reeds = draw((g, level, next) => {
 const both = (...all: number[]) => [...all.map((v) => -v).reverse(), ...all.filter((v) => v)];
 /** rows from side to side over a hedge, closer together where it's rounded */
 const hedge = { skin: clippedTo(LENGTH), net: [along(LENGTH, both(0.2, 0.6, 0.88, 0.97), both(0, 0.32, 0.66, 0.8, 0.95, 1.35, 1.85, 2.3)), along(LENGTH, both(0, 0.95), both(0.62, 0.79, 1, 2.3)), along(LENGTH, both(0.95), both(0.78, 2.3))], seed: 31, leaves: { n: 420, long: 0.09, wide: 0.6, stands: 0.6, up: 0.45 } } satisfies Shrub;
+/** how many roses there are on each of its looks, and in how many bunches */
+export const ROSES = [{ n: 50, bunches: 5 }, { n: 34, bunches: 3 }, { n: 20, bunches: 2 }, { n: 8, bunches: 1 }];
 /** and over a row of tea */
 const ROW: Shrub['net'] = [along(TEA, both(0, 0.7, 0.86, 0.95), both(0, 0.5, 0.8, 1.1, 1.45, 1.85, 2.25, 2.6)), along(TEA, both(0.75, 0.95), both(0.5, 0.95, 1.6, 2.5)), along(TEA, both(0.85), both(0.6, 1.2, 2.5))];
 /** rows round what's clipped round */
@@ -353,8 +355,8 @@ export const PLANTED = {
   cloudPine: { as: TREES, looks: [leafy({ masses: CLOUDS.map(({ cloud }) => cloud), seed: 23, of: Of.Needles, tufts: 180, size: 0.8, share: [1, 1, 1, 0.75, 0.4], loose: { wander: 0.4, deep: 0.35 }, wood: pineWood, last: { 6: [[mass(0.08, 0.85, 0, 0.17, 0.09), mass(-0.14, 0.64, 0.05, 0.2, 0.09), mass(0.14, 0.58, -0.04, 0.2, 0.09), mass(0, 0.42, 0, 0.16, 0.1)], 1.3] }, shade: 1.3 })] },
   fir: { as: TREES, looks: [evergreen(FIR, 0.034, true)] },
   hedge: { as: LOW, looks: [shrub(hedge)] },
-  /** with dog roses in it */
-  roseHedge: { as: LOW, looks: [shrub({ ...hedge, blooms: { n: 32, make: rose, size: 0.042, varies: 0.3, up: 0.3, out: 0.55, low: 0.12, along: 0.72, together: 2 } })] },
+  /** with dog roses in it: full of them, and then fewer and fewer (`ROSES`) */
+  roseHedge: { as: LOW, looks: ROSES.map(({ n, bunches }, i) => shrub({ ...hedge, seed: 31 + i * 6, blooms: { n, bunches, make: rose, size: 0.042, varies: 0.42, up: 0.3, out: 0.55, low: 0.12, along: 0.72 } })) },
   /** its young shoots are its second color */
   tea: { as: FIELDS, looks: [shrub({ skin: clippedTo(TEA), net: ROW, seed: 37, leaves: { n: 260, long: 0.16, wide: 0.5, stands: 0.7, up: 0.4 }, shoots: { n: 300, long: 0.17 } })] },
   bush: { as: LOW, looks: [shrub({ ...mounded(MOUND, 27), leaves: { n: 460, long: 0.17, wide: 0.62, stands: 0.6, up: 0.15 }, blooms: { n: 48, make: fivePetals, size: 0.07, varies: 0.25, up: 0.5, out: 0.5, low: 0.14, together: 3 } })] },

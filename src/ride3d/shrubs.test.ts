@@ -182,3 +182,22 @@ it('grows the young shoots of tea on top, and is of their color there from near 
     if (level < 4) expect(corners.filter(({ goes, of }) => goes === Goes.Leaf && of === Of.Second).length).toBeGreaterThan(400);
   }
 });
+
+describe('roses in a hedge', () => {
+  /** where each rose is, on each of the looks */
+  const roses = PLANTED.roseHedge.looks.map((look) => pieces(read(look(1, 2).shape(), 0)).filter(([{ of }]) => of === Of.Second).map(middle));
+
+  it('are fewer and fewer from one look to the next, so that they can come and go along it', () => {
+    roses.slice(1).forEach((some, i) => expect(some.length).toBeLessThan(roses[i].length * 0.75));
+    expect(roses.at(-1)!.length).toBeGreaterThan(3);
+  });
+
+  it('grow in bunches, with bare stretches in between, instead of evenly all over it', () => {
+    for (const some of roses.slice(0, 3)) {
+      const parts = Array<number>(8).fill(0);
+      for (const { x, z } of some) parts[(x > 0 ? 4 : 0) + Math.min(3, Math.max(0, Math.floor((z / 0.72 + 1) * 2)))]++;
+      expect(Math.max(...parts) / (some.length / 8)).toBeGreaterThan(1.8);
+      expect(Math.min(...parts) / (some.length / 8)).toBeLessThan(0.5);
+    }
+  });
+});

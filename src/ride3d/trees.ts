@@ -144,6 +144,8 @@ export interface TreeSpec {
   snow?: number;
   /** the color of its flowers or fruit, or of bamboo's stems, as one number (`asNumber`) */
   second?: number;
+  /** which of the looks its kind has, if it matters */
+  look?: number;
 }
 
 /** a color as one number, 0…2²⁴ */

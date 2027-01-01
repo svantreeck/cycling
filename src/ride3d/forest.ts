@@ -589,7 +589,7 @@ export class Forest {
     told[i + 10] = s.color.b;
     told[i + 11] = s.second ?? 0;
     ball[t] = ballOf(s);
-    shape[t] = sort.first + (sort.met++ % sort.looks);
+    shape[t] = sort.first + (s.look ?? sort.met++ % sort.looks);
   }
 
   /** How big a lot is, trunk to top, and as far as the branches reach. */

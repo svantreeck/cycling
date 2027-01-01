@@ -400,6 +400,8 @@ export interface Shrub {
     along?: number;
     /** up to so many grow close together */
     together?: number;
+    /** They grow in so many loose bunches, with a few in between, instead of all over it. */
+    bunches?: number;
     /** each has leaves round it, which go in between it and the next ones, so far at most */
     leaves?: { most: number; wide: number };
   };
@@ -427,6 +429,31 @@ function rooms(all: Spot[], most: number) {
       })
       .filter(({ gap }) => gap > 0.55);
   });
+}
+
+/** how far a bunch of flowers reaches, how many there are between two for each in the middle of one, and how much more often they grow on top than at the foot */
+const BUNCH = { wide: 0.14, between: 0.03, higher: 1.5 };
+/** how near two flowers can be to each other, for how big they are */
+const NEAR = 1.7;
+/** where flowers grow in bunches: as luck has it, but not in each other */
+function bunched(skin: Skin, { n, low, along, size }: NonNullable<Shrub['blooms']>, seed: number, bunches: number): Spot[] {
+  const all = spots(skin, 420, seed, low, { along });
+  // each in a part of its own, on its sides, where you see them best, and not at its foot
+  const mids = all.filter(({ p, n: [, up] }) => up < 0.7 && p[1] > 0.4).slice(0, bunches).map(({ p }, i) => ({ p, much: 0.35 + noise(seed * 3 + i * 4.1) }));
+  const some: Spot[] = [];
+  all
+    .map(({ p, n: looks }, i) => {
+      const s = seed * 5 + i * 3.7;
+      const often = (BUNCH.between + mids.reduce((sum, mid) => sum + mid.much * Math.exp(-(length(plus(p, mid.p, -1)) ** 2) / (2 * BUNCH.wide ** 2)), 0)) * (1 + (BUNCH.higher - 1) * clamp01(p[1]));
+      // off the even places they'd have
+      const off = outward(across(looks), noise(s + 1) * TURN);
+      return { p: plus(p, off, noise(s + 2) * 0.03), n: looks, last: -Math.log(Math.max(1e-6, noise(s))) / often };
+    })
+    .sort((a, b) => a.last - b.last)
+    .forEach(({ p, n: looks }) => {
+      if (some.length < n && some.every((o) => length(plus(o.p, p, -1)) > size * NEAR)) some.push({ p, n: looks });
+    });
+  return some;
 }
 
 /** where flowers grow: the first of each group is as far as can be from those of the others */
@@ -465,7 +492,7 @@ type Grown = Bloom & { foot: Spot };
 function flowersOf({ skin, seed, blooms }: Shrub): Grown[] {
   if (!blooms) return [];
   const { size, varies, up, out } = blooms;
-  return grouped(skin, blooms, seed).map(({ p, n }, i) => {
+  return (blooms.bunches ? bunched(skin, blooms, seed, blooms.bunches) : grouped(skin, blooms, seed)).map(({ p, n }, i) => {
     const s = seed * 31 + i * 7.3;
     const r = size * (1 + (noise(s + 1) - 0.5) * 2 * varies);
     const looks = unit(plus(n, [noise(s + 3) - 0.5, up, noise(s + 4) - 0.5]));
