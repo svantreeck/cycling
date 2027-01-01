@@ -2,7 +2,7 @@
  * Leaves and flowers of their own, for the trees you ride right past. They grow out of the tufts a crown is made of (leafage.ts), which
  * are painted with more of them. They don't turn to face you as those do from further off: there are enough of them to hide what's behind.
  */
-import { cross, dot, Goes, LEAVES, LEFT_TO_SOFTEN, noise, Of, onRim, plus, RAISED, rim, skinBy, smooth, soften, SOFTLY_ROUND, tint, TURN, unit, type Leafage, type Tuft, type V2, type V3 } from './leafage';
+import { cross, dot, Goes, LEAVES, LEFT_TO_SOFTEN, noise, Of, onRim, plus, RAISED, rim, skinBy, smooth, soften, SOFTLY_ROUND, times, tint, TURN, unit, type Leafage, type Tuft, type V2, type V3 } from './leafage';
 
 /** how long a leaf is for how big its tuft is, how wide for how long it is, and how far from the middle of the tuft it begins */
 type Leaf = [long: number, wide: number, from: number];
@@ -63,12 +63,20 @@ const [BLOOM, OVER, LEANS] = [0.26, 0.05, 0.5];
 /** nothing can stand out of a tuft further than this */
 const FURTHEST = 127 * RAISED;
 const held = (z: number) => Math.max(-FURTHEST, Math.min(FURTHEST, z));
+const NONE: V3 = [0, 0, 0];
 /** which way a spot in a tuft is lit from: a little rounder than the tuft */
-const softly = ([x, y]: V3): V3 => {
-  const k = SOFTLY_ROUND[0] / Math.max(Math.hypot(x, y), SOFTLY_ROUND[1]);
-  return [x * k, y * k, 1];
+const softly = (v: V3): V3 => {
+  const k = SOFTLY_ROUND[0] / Math.max(Math.sqrt(v[0] * v[0] + v[1] * v[1]), SOFTLY_ROUND[1]);
+  return [v[0] * k, v[1] * k, 1];
 };
-const rounded = (v: V3) => v.map((x) => Math.round(x * 127) / 127) as V3;
+const rounded = (v: V3): V3 => [Math.round(v[0] * 127) / 127, Math.round(v[1] * 127) / 127, Math.round(v[2] * 127) / 127];
+
+/** where a corner is by the time the next shape takes over, how far from its stalk, and which way it faces until then, if that's the same for all that end up there */
+interface Goal {
+  at: V3;
+  out: number;
+  faces?: V3;
+}
 
 /**
  * A tuft from near by: a dome, and leaves all over it that grow out of it. Each of the six at its edge has its own part of the tuft in
@@ -83,7 +91,7 @@ export function bunch(g: Leafage, { at, n: faces, axis: grows, size, next, shade
   const aside = unit(cross(axis, n));
   const up = cross(n, aside);
   const inTuft = (v: V3): V3 => [dot(v, aside), dot(v, up), dot(v, n)];
-  const inCrown = ([x, y, z]: V3, from: V3 = [0, 0, 0]): V3 => [from[0] + aside[0] * x + up[0] * y + n[0] * z, from[1] + aside[1] * x + up[1] * y + n[1] * z, from[2] + aside[2] * x + up[2] * y + n[2] * z];
+  const inCrown = (v: V3, from: V3 = NONE): V3 => [from[0] + aside[0] * v[0] + up[0] * v[1] + n[0] * v[2], from[1] + aside[1] * v[0] + up[1] * v[1] + n[1] * v[2], from[2] + aside[2] * v[0] + up[2] * v[1] + n[2] * v[2]];
   const UPWARD = inTuft([0, 1, 0]);
   const falls = inTuft(unit([n[0], -0.35, n[2]]));
   const hung = hangs * (1 - top);
@@ -98,14 +106,19 @@ export function bunch(g: Leafage, { at, n: faces, axis: grows, size, next, shade
   };
   const waves = GO.map((way) => [dot(way, at), ...inTuft(way)]);
   /** how far out the dome is there */
-  const high = (x: number, y: number, r = Math.hypot(x, y / tall) / (size * wide)) => {
+  const high = (x: number, y: number, r = Math.sqrt(x * x + (y / tall) ** 2) / (size * wide)) => {
     const z = skin.far(x, y);
-    const wave = waves.reduce((sum, [from, a, b, c], i) => sum + Math.sin(from + a * x + b * y + c * z + i * 2), 0) / GO.length;
-    return held(z + WAVES * usual * wave - deep - under * size * (pointed ? (r * (r + 1)) / 2 : r ** 4));
+    let wave = 0;
+    for (let i = 0; i < waves.length; i++) {
+      const w = waves[i];
+      wave += Math.sin(w[0] + w[1] * x + w[2] * y + w[3] * z + i * 2);
+    }
+    return held(z + WAVES * usual * (wave / GO.length) - deep - under * size * (pointed ? (r * (r + 1)) / 2 : r ** 4));
   };
   /** and which way it faces */
-  const slopes = (x: number, y: number) => {
-    const [d, z] = [size * 0.1, high(x, y)];
+  const slopes = (at: V2) => {
+    const [x, y, d] = [at[0], at[1], size * 0.1];
+    const z = high(x, y);
     return unit([(z - high(x + d, y)) / d, (z - high(x, y + d)) / d, 1]);
   };
 
@@ -116,8 +129,8 @@ export function bunch(g: Leafage, { at, n: faces, axis: grows, size, next, shade
   const dome = g.raised(at, facing, axis, seed, of, near ? Goes.Dome : Goes.Flattens, sinks);
   const round = (out: number) =>
     ring.map(({ x, y, k }) => {
-      const [a, b] = spot(x * wide * out * size, y * wide * out * size * tall);
-      return dome(a, b, high(a, b, out), UNDER * light, flat(y * out, k), x * out * next, y * out * next * tall);
+      const at = spot(x * wide * out * size, y * wide * out * size * tall);
+      return dome(at[0], at[1], high(at[0], at[1], out), UNDER * light, flat(y * out, k), x * out * next, y * out * next * tall);
     });
   const [mid, edge] = [dome(0, 0, high(0, 0), UNDER * light, flat(0), 0, 0), round(1)];
   if (pointed) g.fan(mid, edge);
@@ -133,8 +146,10 @@ export function bunch(g: Leafage, { at, n: faces, axis: grows, size, next, shade
 
   const folds = g.raised(at, facing, axis, seed, of, Goes.Folds, sinks);
   const snow = smooth(0.05, 0.75, n[1]);
-  /** a corner that stays where it is, and where it is by the time the next shape takes over. It's lit as if the tuft were round */
-  const still = (p: V3, out: number, color: V3, to: V3, outTo: number, lies = to) => g.leaf(inCrown(p, at), unit(inCrown(softly(lies))), out, color, of, snow, inCrown(to, at), outTo);
+  /** which way a corner faces there: it's lit as if the tuft were round */
+  const lit = (p: V3) => unit(inCrown(softly(p)));
+  /** a corner that stays where it is */
+  const still = (p: V3, out: number, color: V3, { at: to, out: outTo, faces = lit(p) }: Goal) => g.leaf(inCrown(p, at), faces, out, color, of, snow, to, outTo);
 
   for (let i = 0; i < LEAVES + more; i++) {
     const luck = (k: number) => noise(seed + i * 1.7 + k * 3.1) - 0.5;
@@ -152,45 +167,56 @@ export function bunch(g: Leafage, { at, n: faces, axis: grows, size, next, shade
     const [c, s] = [Math.cos(a), Math.sin(a)];
     const rise = STEEP - FLATTER * u + SHOOT * top * u + luck(2) * 0.35;
     // out of the dome, as that faces where it begins
-    const upright = slopes(...spot(c * from * size, s * from * size * tall));
+    const upright = slopes(spot(c * from * size, s * from * size * tall));
     const away = unit(plus([c, s, 0], falls, 0.3 * hung));
     const lying = unit(plus(away, upright, -dot(away, upright)));
-    const goes = unit(plus(plus(lying.map((v) => v * Math.cos(rise)) as V3, upright, Math.sin(rise)), UPWARD, -0.25 * hung * u));
-    const way = unit(plus(UPWARD.map((v) => v * sweep) as V3, goes, 1 - sweep));
+    const goes = unit(plus(plus(times(lying, Math.cos(rise)), upright, Math.sin(rise)), UPWARD, -0.25 * hung * u));
+    const way = unit(plus(times(UPWARD, sweep), goes, 1 - sweep));
     // it may be turned a little about its middle
     const turn = luck(3) * 0.6;
     const level = unit([-way[1], way[0], 0]);
     const over = plus([level[0] * Math.sin(turn), level[1] * Math.sin(turn), 0], cross(way, level), Math.cos(turn));
     const side = cross(over, way);
+    const [further, longer, wider] = [1 + luck(8) * 0.5, 1 + luck(4) * 0.5, 0.5 + luck(5) * 0.14];
     /** a spot on it, so far along it and out to a side */
-    const leaf = ([long, wide]: Leaf, from: number) => {
-      const r = from * (1 + luck(8) * 0.5);
-      const l = size * long * (1 + luck(4) * 0.5);
-      const w = l * wide * (0.5 + luck(5) * 0.14);
-      const [x, y] = spot(c * r * size, s * r * size * tall);
-      const stalk: V3 = [x, y, high(x, y) - SUNK * size];
-      return (along: number, across: number): V3 => plus(plus(plus(stalk, way, along * l), side, across * w), over, FOLD * Math.abs(across) * w - bends * l * along * along);
+    const leaf = (long: number, wide: number, from: number) => {
+      const r = from * further;
+      const l = size * long * longer;
+      const w = l * wide * wider;
+      const foot = spot(c * r * size, s * r * size * tall);
+      const stalk: V3 = [foot[0], foot[1], high(foot[0], foot[1]) - SUNK * size];
+      return (along: number, across: number): V3 => {
+        const [goes, aside, folds] = [along * l, across * w, FOLD * Math.abs(across) * w - bends * l * along * along];
+        const at = (k: number) => stalk[k] + way[k] * goes + side[k] * aside + over[k] * folds;
+        return [at(0), at(1), at(2)];
+      };
     };
     const own = LIGHT * light * (1 + luck(6) * 0.32);
     // those in between don't get as large as the ones at the edge
-    const later = leaf(isEdge ? large : [(large[0] + small[0]) / 2, large[1], 0], fromThen);
-    const here = near ? leaf(small, from) : later;
-    /** how light it is there, where that is on the plain one, and in the tuft */
-    const corner = (along: number, across: number, k: number, [x, y]: V2, [along2, across2]: V2 = [along, across]) => {
+    const plain = stays ? leaf(isEdge ? large[0] : (large[0] + small[0]) / 2, large[1], fromThen) : undefined;
+    const here = near ? leaf(small[0], small[1], from) : plain!;
+    /** the others shrink into their stalk */
+    const gone = plain ? undefined : { at: inCrown(here(0, 0), at), out: 0 };
+    /** what ends up there on the plain one, and there in the tuft */
+    const goal = (along: number, across: number, inRing: V2): Goal => {
+      if (gone) return gone;
+      const p = plain!(along, across);
+      p[2] = held(p[2]);
+      return { at: inCrown(p, at), out: isEdge ? next * Math.hypot(inRing[0], inRing[1] * tall) : 0, faces: lit(p) };
+    };
+    /** how light it is there, and where that is in the tuft */
+    const corner = (along: number, across: number, k: number, inRing: V2, to?: Goal) => {
       const p = here(along, across);
-      const color = flat(y);
-      if (!near) return folds(...p, own * k, color, x * next, y * next * tall);
-      const then = stays ? later(along2, across2) : here(0, 0);
-      const to: V3 = stays ? [then[0], then[1], held(then[2])] : then;
-      const outTo = isEdge ? next * Math.hypot(x, y * tall) : 0;
-      return still(p, along * size * small[0], [color[0] * own * k, color[1] * own * k, color[2] * own * k], to, outTo, stays ? to : p);
+      const color = flat(inRing[1]);
+      if (!near) return folds(p[0], p[1], p[2], own * k, color, inRing[0] * next, inRing[1] * next * tall);
+      return still(p, along * size * small[0], [color[0] * own * k, color[1] * own * k, color[2] * own * k], to ?? goal(along, across, inRing));
     };
     const stalk = corner(0, 0, STALK, [0, 0]);
     const end = corner(1, 0, TIP, tip);
     for (const s of [1, -1]) {
       const cut: V2 = isEdge ? onRim(ring, i + (s > 0 ? 1 : 0)) : [0, 0];
-      const spot: V2 = [PLAIN[0], s * PLAIN[1]];
-      const row = near ? SIDE.map(([along, across]) => corner(along, s * across, 1 + s * HALF, cut, spot)) : [corner(...spot, 1 + s * HALF, cut)];
+      const to = near ? goal(PLAIN[0], s * PLAIN[1], cut) : undefined;
+      const row = (near ? SIDE : [PLAIN]).map(([along, across]) => corner(along, s * across, 1 + s * HALF, cut, to));
       const all = [stalk, ...row, end];
       for (let j = 2; j < all.length; j++) g.tri(all[0], all[s > 0 ? j : j - 1], all[s > 0 ? j - 1 : j]);
     }
@@ -202,10 +228,11 @@ export function bunch(g: Leafage, { at, n: faces, axis: grows, size, next, shade
     const r = Math.sqrt((i + 0.4) / flowers) * wide;
     const a = seed * 1.3 + i * 2.39996 + luck(1) * 0.7;
     const foot = spot(Math.cos(a) * r * size, Math.sin(a) * r * size * tall);
-    const mid: V3 = [...foot, high(...foot) + OVER * size];
-    const over = slopes(...foot);
+    const mid: V3 = [...foot, high(foot[0], foot[1]) + OVER * size];
+    const over = slopes(foot);
+    const to = { at: inCrown(times(mid, 0.9), at), out: 0, faces: lit(mid) };
     const own = LIGHT * light * (1 + luck(5) * 0.24);
-    flower(unit([over[0] + luck(4) * LEANS, over[1] + luck(3) * LEANS, over[2]]), BLOOM * size * (1 + luck(6) * 0.4), luck(7) * 6, (p, out, tone) => still(plus(mid, p), out, [color[0] * own * tone[0], color[1] * own * tone[1], color[2] * own * tone[2]], [mid[0] * 0.9, mid[1] * 0.9, mid[2] * 0.9], 0, mid)).forEach((ring) => g.fan(ring[0], ring.slice(1), false));
+    flower(unit([over[0] + luck(4) * LEANS, over[1] + luck(3) * LEANS, over[2]]), BLOOM * size * (1 + luck(6) * 0.4), luck(7) * 6, (p, out, tone) => still(plus(mid, p), out, [color[0] * own * tone[0], color[1] * own * tone[1], color[2] * own * tone[2]], to)).forEach((ring) => g.fan(ring[0], ring.slice(1), false));
   }
 }
 

@@ -4,6 +4,7 @@
  * further off it is. Up to where a tree is some 20 pixels tall each turns into the next on the way (leafage.ts), so you don't see them swap.
  */
 import { apart, BARK, blades, blots, bough, clamp01, Goes, hearts, Leafage, noise, Of, plus, reachOf, rosette, round, spray, sprigs, trunk, tufted, TURN, unit, UP, type Mass, type Sprig, type Trunk, type Tufts, type Turned, type V3 } from './leafage';
+import { finish, partOf, type Steps } from './steps';
 import { bunch, LEAFY, type Growth } from './upClose';
 
 /** the first of the shapes has everything, and the last is a dot */
@@ -26,12 +27,18 @@ export interface Habit {
 /** the trees of the woods */
 export const WILD: Habit = { steps: [0, 1, 2, 3, 4, 5, 6, 7], ends: [40, 92, 170, 260, 600, 1300, 2200, Infinity], shaded: 1 };
 
-/** one plant, drawn at every distance: in the shape `level`, which has turned into `next` by the time that takes over */
-export type Look = (level: Level | Shade, next?: Level) => Leafage;
-export const draw = (fill: (g: Leafage, level: Level | Shade, next: Level) => void): Look => (level, next = typeof level === 'number' ? (Math.min(7, level + 1) as Level) : 7) => {
-  const g = new Leafage();
-  fill(g, level, next);
-  return g;
+/** one plant, drawn at every distance: in the shape `level`, which has turned into `next` by the time that takes over. The first of them take a phone long, so it's also there `inSteps` */
+export interface Look {
+  (level: Level | Shade, next?: Level): Leafage;
+  inSteps(level: Level | Shade, next?: Level): Steps<Leafage>;
+}
+export const draw = (fill: (g: Leafage, level: Level | Shade, next: Level) => void | Steps): Look => {
+  function* inSteps(level: Level | Shade, next = typeof level === 'number' ? (Math.min(7, level + 1) as Level) : 7): Steps<Leafage> {
+    const g = new Leafage();
+    yield* partOf(fill(g, level, next));
+    return g;
+  }
+  return Object.assign((level: Level | Shade, next?: Level) => finish(inSteps(level, next)), { inSteps });
 };
 
 // ------------------------------------------------------------------ leafy trees
@@ -101,7 +108,7 @@ const LAST_BLOOMS = 14;
 /** how light the last shapes are, to be as light as those before */
 const PALE = { 5: 0.88, 6: 0.86, 7: 0.8 };
 
-export function leaves(g: Leafage, level: Level | Shade, next: Level, { masses, seed, of = Of.Leaves, tufts, size = 0.8, tall, coarse, share = (coarse ? COARSE : FINE).share, loose, grows, twigs = 0, weeps, blooms, mixed = 0, wood, last, shade }: Leafy) {
+export function* leaves(g: Leafage, level: Level | Shade, next: Level, { masses, seed, of = Of.Leaves, tufts, size = 0.8, tall, coarse, share = (coarse ? COARSE : FINE).share, loose, grows, twigs = 0, weeps, blooms, mixed = 0, wood, last, shade }: Leafy): Steps {
   const n = (share: number, all: number) => Math.round(share * all);
   const even = !!grows;
   if (level === 'shade' || level === 'far shade') {
@@ -114,19 +121,19 @@ export function leaves(g: Leafage, level: Level | Shade, next: Level, { masses, 
     const then = later ? level : (next as 0 | 1 | 2 | 3 | 4);
     const { points } = coarse ? COARSE : FINE;
     const left = (of: readonly number[], all: number) => (later ? 0 : n(of[then], all));
-    tufted(g, masses, seed, { ...loose, of: tufts, n: n(share[level], tufts), next: left(share, tufts), size, tone: TONE[level], even, filled: grows && [share[level] === 1, share[then] === 1], make: (to, t) => {
+    yield* tufted(g, masses, seed, { ...loose, of: tufts, n: n(share[level], tufts), next: left(share, tufts), size, tone: TONE[level], even, filled: grows && [share[level] === 1, share[then] === 1], make: (to, t) => {
       const one = { ...t, tall, of: noise(t.seed + 8) < mixed ? Of.Second : of };
       if (grows && level < 2) bunch(to, one, points[2], level === 0, grows);
       else rosette(to, grows ? { ...one, goes: Goes.Even } : one, points[level], points[then]);
     } });
-    if (TWIGS[level] * twigs) tufted(g, masses, seed + 70, { of: twigs, n: n(TWIGS[level], twigs), next: left(TWIGS, twigs), size: 0.5, deep: -0.9, tone: 1.05, hang: weeps, make: (to, t) => spray(to, { ...t, of }, 3) });
+    if (TWIGS[level] * twigs) yield* tufted(g, masses, seed + 70, { of: twigs, n: n(TWIGS[level], twigs), next: left(TWIGS, twigs), size: 0.5, deep: -0.9, tone: 1.05, hang: weeps, make: (to, t) => spray(to, { ...t, of }, 3) });
   }
   if (blooms) {
     const [here, there] = [level, next].map((l) => ({ n: l < 5 ? blooms.n : Math.min(LAST_BLOOMS, blooms.n), corners: CORNERS[l], open: OPEN[l] }));
     const leaf = size * reachOf(masses, tufts, seed);
     const each = blooms.size * size * Math.sqrt(blooms.n / tufts);
     const make: Tufts['make'] = (to, t) => round(to, { ...t, size: t.size * here.open, next: t.next * there.open, of: Of.Second }, here.corners, there.corners);
-    tufted(g, masses, seed + 140, { of: blooms.n, n: here.n, next: there.n, size: each, wander: 0.2, deep: 0.4 / blooms.size, out: leaf * 0.38, make });
+    yield* tufted(g, masses, seed + 140, { of: blooms.n, n: here.n, next: there.n, size: each, wander: 0.2, deep: 0.4 / blooms.size, out: leaf * 0.38, make });
   }
   if (level > 4) {
     const [some, plump] = last[level as 5]!;

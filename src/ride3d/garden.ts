@@ -246,8 +246,8 @@ const BUNCHES = apart(
     return { p: [side * (0.1 + noise(i) * 0.05), 0.55 + noise(i + 4) * 0.07, z], n: unit([side, 0.1, 0]), axis: [0, -1, 0], size: 0.05 * (0.85 + noise(i + 8) * 0.3), shade: 0.9 + noise(i + 2) * 0.2 };
   }),
 );
-const vine = draw((g, level, next) => {
-  leaves(g, level, next, {
+const vine = draw(function* (g, level, next) {
+  yield* leaves(g, level, next, {
     masses: TRAINED,
     seed: 41,
     tufts: 110,

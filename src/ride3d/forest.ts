@@ -519,10 +519,10 @@ export class Forest {
         const level = steps[k];
         const near = !!this.ground && level <= shaded;
         const mat = level <= shaded ? greens.near : level < PICTURED ? greens.mid : greens.far;
-        crowns[k] = all.length && level >= alike ? all[0].crowns[k] : stand(look(level, steps[k + 1] ?? level).shape(), mat, ends[k], this.crowns, near);
+        crowns[k] = all.length && level >= alike ? all[0].crowns[k] : stand((yield* look.inSteps(level, steps[k + 1] ?? level)).shape(), mat, ends[k], this.crowns, near);
         yield;
       }
-      if (this.ground) for (const [k, s] of (['shade', 'far shade'] as const).entries()) shades.push(stand(look(s).shape(), greens.far, NEVER_M, this.shades[k]));
+      if (this.ground) for (const [k, s] of (['shade', 'far shade'] as const).entries()) shades.push(stand((yield* look.inSteps(s)).shape(), greens.far, NEVER_M, this.shades[k]));
       yield;
       all.push({ crowns, shades });
     }

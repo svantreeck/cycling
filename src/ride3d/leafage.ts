@@ -6,6 +6,7 @@
  */
 import * as THREE from 'three/webgpu';
 import { packed } from './slim';
+import type { Steps } from './steps';
 
 export type V3 = [number, number, number];
 export type V2 = [number, number];
@@ -17,12 +18,14 @@ export const noise = (n: number) => {
 };
 export const TURN = Math.PI * 2;
 export const UP: V3 = [0, 1, 0];
-export const length = ([x, y, z]: V3) => Math.sqrt(x * x + y * y + z * z);
+/** (A function that takes a list apart, as in `([x, y, z])`, is several times as slow in Safari: those that are asked for every corner don't.) */
+export const length = (v: V3) => Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
 export const unit = (v: V3): V3 => {
   const l = length(v) || 1;
   return [v[0] / l, v[1] / l, v[2] / l];
 };
 export const plus = (a: V3, b: V3, k = 1): V3 => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
+export const times = (v: V3, k: number): V3 => [v[0] * k, v[1] * k, v[2] * k];
 export const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 export const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 export const between = (a: V3, b: V3, t: number): V3 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
@@ -101,56 +104,89 @@ interface Stays {
   goes: Goes.Nowhere | Goes.Inside;
 }
 
-/** Puts a shape together, corner by corner and triangle by triangle. */
+/** a number from -1 to 1, in so many steps each way */
+const inSteps = (v: number, most: number) => Math.round(Math.max(-1, Math.min(1, v)) * most);
+const [BY_16, BY_8] = [32_767, 127];
+/** there's room for so many corners at first: most shapes have fewer */
+const ROOM = 512;
+
+/** Puts a shape together, corner by corner and triangle by triangle. There are some 550,000 corners in all, so each goes straight into the lists for the graphics card. */
 export class Leafage {
-  private at: number[] = [];
-  private off: number[] = [];
-  private facing: number[] = [];
-  private axes: number[] = [];
-  private colors: number[] = [];
+  /** how many corners there are, and what's known of each: four numbers in each list, and three for its color */
+  private n = 0;
+  private at = new Int16Array(ROOM * 4);
+  private off = new Int16Array(ROOM * 4);
+  private facing = new Int8Array(ROOM * 4);
+  private axes = new Int8Array(ROOM * 4);
+  private colors = new Float64Array(ROOM * 3);
   private index: number[] = [];
   /** it stands still in the wind */
   stiff = false;
 
-  private corner(p: V3, n: V3, code: number, axis: V3, more: number, off: [number, number, number, number], color: number | V3, raised = 0) {
-    this.at.push(p[0] / REACH, p[1] / REACH, p[2] / REACH, raised / 32_767);
-    this.off.push(...off);
-    this.facing.push(...n, (code + (this.stiff ? STIFF : 0)) / 127);
-    this.axes.push(...axis, more);
-    this.colors.push(...(typeof color === 'number' ? tint(color) : color));
-    return this.at.length / 4 - 1;
+  private corner(p: V3, n: V3, code: number, axis: V3, more: number, a: number, b: number, c: number, d: number, color: number | V3, raised = 0) {
+    const i = this.n * 4;
+    if (i === this.at.length) this.widen();
+    const { at, off, facing, axes, colors } = this;
+    for (let k = 0; k < 3; k++) {
+      at[i + k] = inSteps(p[k] / REACH, BY_16);
+      facing[i + k] = inSteps(n[k], BY_8);
+      axes[i + k] = inSteps(axis[k], BY_8);
+    }
+    at[i + 3] = raised;
+    facing[i + 3] = code + (this.stiff ? STIFF : 0);
+    axes[i + 3] = inSteps(more, BY_8);
+    off[i] = inSteps(a, BY_16);
+    off[i + 1] = inSteps(b, BY_16);
+    off[i + 2] = inSteps(c, BY_16);
+    off[i + 3] = inSteps(d, BY_16);
+    const c3 = this.n * 3;
+    const own = typeof color === 'number' ? tint(color) : color;
+    for (let k = 0; k < 3; k++) colors[c3 + k] = own[k];
+    return this.n++;
+  }
+  private widen() {
+    const wider = <T extends Int8Array | Int16Array | Float64Array>(list: T) => {
+      const all = new (list.constructor as new (n: number) => T)(list.length * 2);
+      all.set(list);
+      return all;
+    };
+    this.at = wider(this.at);
+    this.off = wider(this.off);
+    this.facing = wider(this.facing);
+    this.axes = wider(this.axes);
+    this.colors = wider(this.colors);
   }
 
   /** a corner that stays where it is */
   put(p: V3, n: V3, color: number | V3, { uv = [0, 0], of = Of.Leaves, snow = 0, to = p, snowTo = snow, goes = Goes.Nowhere }: Partial<Stays> = {}) {
     const way = plus(to, p, -1);
     const far = length(way);
-    return this.corner(p, n, of + 4 * goes, far > 1e-5 ? unit(way) : UP, snow, [uv[0] / PICTURES, uv[1] / PICTURES, far, snowTo - snow], color);
+    return this.corner(p, n, of + 4 * goes, far > 1e-5 ? unit(way) : UP, snow, uv[0] / PICTURES, uv[1] / PICTURES, far, snowTo - snow, color);
   }
 
   /** A corner of a leaf of its own, so far from its stalk: the further, the more it flutters. `to` and `outTo` say the same for once the next shape takes over. */
   leaf(p: V3, n: V3, out: number, color: V3, of: Of, snow: number, to: V3, outTo: number) {
     const way = plus(to, p, -1);
     const far = length(way);
-    return this.corner(p, n, of + 4 * Goes.Leaf, far > 1e-5 ? unit(way) : UP, snow, [out, outTo, far, 0], color);
+    return this.corner(p, n, of + 4 * Goes.Leaf, far > 1e-5 ? unit(way) : UP, snow, out, outTo, far, 0, color);
   }
 
   /** The corners of a tuft, as you see them: x across, y the way it grows. The other two are where it is once the next shape takes over: nowhere, if the tuft isn't in there. By then it has sunk in by so many steps. */
   tuft(at: V3, n: V3, axis: V3, seed: number, of = Of.Leaves, sinks = 0, goes = Goes.Tuft) {
     const more = Math.floor(noise(seed) * ROLLS) + ROLLS * sinks;
-    return (x: number, y: number, color: number | V3, x2 = x, y2 = y) => this.corner(at, n, of + 4 * goes, axis, more / 127 - 1, [x, y, x2, y2], color);
+    return (x: number, y: number, color: number | V3, x2 = x, y2 = y) => this.corner(at, n, of + 4 * goes, axis, more / 127 - 1, x, y, x2, y2, color);
   }
 
   /** The same for what stands out of a tuft by `z` and is `k` times as light, until it lies flat in there, at `x2` and `y2`. */
   raised(at: V3, n: V3, axis: V3, seed: number, of: Of, goes: Goes, sinks: number) {
     const more = Math.floor(noise(seed) * ROLLS) + ROLLS * sinks;
     return (x: number, y: number, z: number, k: number, color: V3, x2: number, y2: number) =>
-      this.corner(at, n, of + 4 * goes, axis, more / 127 - 1, [x, y, x2, y2], color, Math.max(-127, Math.min(127, Math.round(z / RAISED))) * TONES + Math.max(0, Math.min(TONES - 1, Math.round(k * FULL))));
+      this.corner(at, n, of + 4 * goes, axis, more / 127 - 1, x, y, x2, y2, color, Math.max(-127, Math.min(127, Math.round(z / RAISED))) * TONES + Math.max(0, Math.min(TONES - 1, Math.round(k * FULL))));
   }
 
   /** The same for a sheet, which turns about its axis: across, along the axis, and `z` toward you. By the time the next shape takes over it's `x2` across. Its snow can go up to `DEEP`: more than there ever is, at a corner that's out of sight. */
   sheet(axis: V3, of: Of) {
-    return (p: V3, x: number, y: number, color: number | V3, { snow = 0, z = 0, x2 = x }: { snow?: number; z?: number; x2?: number } = {}) => this.corner(p, axis, of + 4 * Goes.Sheet, axis, snow / DEEP, [x, y, z, x2 - x], color);
+    return (p: V3, x: number, y: number, color: number | V3, { snow = 0, z = 0, x2 = x }: { snow?: number; z?: number; x2?: number } = {}) => this.corner(p, axis, of + 4 * Goes.Sheet, axis, snow / DEEP, x, y, z, x2 - x, color);
   }
 
   tri(a: number, b: number, c: number) {
@@ -167,16 +203,9 @@ export class Leafage {
 
   shape() {
     const g = new THREE.BufferGeometry();
-    const put = (name: string, to: Int8Array | Int16Array, from: number[], most: number) => {
-      for (let i = 0; i < from.length; i++) to[i] = Math.round(Math.max(-1, Math.min(1, from[i])) * most);
-      g.setAttribute(name, new THREE.BufferAttribute(to, 4, true));
-    };
-    const n = this.at.length;
-    put('position', new Int16Array(n), this.at, 32_767);
-    put('off', new Int16Array(n), this.off, 32_767);
-    put('facing', new Int8Array(n), this.facing, 127);
-    put('axis', new Int8Array(n), this.axes, 127);
-    g.setAttribute('shade', new THREE.BufferAttribute(packed(this.colors), 4, true));
+    const { n, at, off, facing, axes } = this;
+    for (const [name, list] of Object.entries({ position: at, off, facing, axis: axes })) g.setAttribute(name, new THREE.BufferAttribute(list.slice(0, n * 4), 4, true));
+    g.setAttribute('shade', new THREE.BufferAttribute(packed(this.colors.subarray(0, n * 3)), 4, true));
     g.setIndex(this.index);
     // what's in view is looked at elsewhere
     g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.5, 0), REACH);
@@ -206,9 +235,10 @@ const ROUND_IT = 0.8;
 /** The skin of a round mass that reaches `more` further each way, as seen from a spot near it: so far aside from there and up it's `far` out along `n`, and this much of that way is still `within` it. */
 export function skinBy({ at, r }: Mass, p: V3, [aside, up, n]: [V3, V3, V3], more = 0) {
   // as if it were a ball that reaches 1 m
-  const [from, a, b, d] = [plus(p, at, -1), aside, up, n].map((v) => v.map((x, i) => x / (r[i] + more)) as V3);
+  const inBall = (v: V3): V3 => [v[0] / (r[0] + more), v[1] / (r[1] + more), v[2] / (r[2] + more)];
+  const [from, a, b, d] = [inBall(plus(p, at, -1)), inBall(aside), inBall(up), inBall(n)];
   const k = dot(d, d);
-  const [fd, ad, bd] = [from, a, b].map((v) => dot(v, d));
+  const [fd, ad, bd] = [dot(from, d), dot(a, d), dot(b, d)];
   const [ff, fa, fb, aa, ab, bb] = [dot(from, from), dot(from, a), dot(from, b), dot(a, a), dot(a, b), dot(b, b)];
   // the same without what goes along `n`
   const [ff2, fa2, fb2, aa2, ab2, bb2] = [ff - (fd * fd) / k, fa - (fd * ad) / k, fb - (fd * bd) / k, aa - (ad * ad) / k, ab - (ad * bd) / k, bb - (bd * bd) / k];
@@ -235,19 +265,80 @@ interface Spot {
   open: number;
 }
 
+/** So many spots that come one after the other: the box they're in, and which of them is the furthest off */
+interface Block {
+  from: number;
+  to: number;
+  low: V3;
+  high: V3;
+  most: number;
+}
+const BLOCK = 32;
+/** Some spots, and how far each is from the nearest of some others (squared). For all plants that's some 30 million pairs, so they're in plain lists, and blocks of them in which nothing changes are passed over. */
+class Away {
+  private at: Float64Array;
+  private far: Float64Array;
+  private blocks: Block[] = [];
+
+  constructor(spots: { p: V3 }[]) {
+    this.at = new Float64Array(spots.length * 3);
+    this.far = new Float64Array(spots.length).fill(Infinity);
+    spots.forEach(({ p }, i) => {
+      if (i % BLOCK === 0) this.blocks.push({ from: i, to: Math.min(i + BLOCK, spots.length), low: [...p], high: [...p], most: i });
+      const { low, high } = this.blocks[this.blocks.length - 1];
+      for (let k = 0; k < 3; k++) {
+        this.at[i * 3 + k] = p[k];
+        low[k] = Math.min(low[k], p[k]);
+        high[k] = Math.max(high[k], p[k]);
+      }
+    });
+  }
+
+  /** the spot that's the furthest from all of them, the first if there are several, and how far that is */
+  get most() {
+    const { far, blocks } = this;
+    let most = 0;
+    for (const b of blocks) if (far[b.most] > far[most]) most = b.most;
+    return { spot: most, far: far[most] };
+  }
+
+  /** One more of the others is here, and so large: what's further from it than that is more than 1 away. */
+  add(p: V3, size = 1) {
+    const by = size ** 2;
+    for (const b of this.blocks) {
+      let gap = 0;
+      for (let k = 0; k < 3; k++) gap += Math.max(0, b.low[k] - p[k], p[k] - b.high[k]) ** 2;
+      if (gap / by < this.far[b.most]) b.most = this.nearer(b, p[0], p[1], p[2], by);
+    }
+  }
+  /** (Here `const [a, b, c] = …` would take Safari three times as long.) */
+  private nearer({ from, to }: Block, x: number, y: number, z: number, by: number) {
+    const { at, far } = this;
+    let most = from;
+    let best = -1;
+    for (let i = from; i < to; i++) {
+      const a = at[i * 3] - x;
+      const b = at[i * 3 + 1] - y;
+      const c = at[i * 3 + 2] - z;
+      const d = Math.min(far[i], (a * a + b * b + c * c) / by);
+      far[i] = d;
+      if (d > best) {
+        best = d;
+        most = i;
+      }
+    }
+    return most;
+  }
+}
+
 /** The first `n` of these, each as far as can be from those before it: so however few of them are used, they're all over the place. */
 export function apart<T extends { p: V3 }>(all: T[], n = all.length): T[] {
   const some: T[] = [];
-  const far = all.map(() => Infinity);
-  for (let next = 0; some.length < Math.min(n, all.length); ) {
-    const here = all[next];
-    some.push(here);
-    let best = -1;
-    for (let j = 0; j < all.length; j++) {
-      const { p } = all[j];
-      far[j] = Math.min(far[j], (p[0] - here.p[0]) ** 2 + (p[1] - here.p[1]) ** 2 + (p[2] - here.p[2]) ** 2);
-      if (far[j] > best) [best, next] = [far[j], j];
-    }
+  const away = new Away(all);
+  while (some.length < Math.min(n, all.length)) {
+    const next = all[away.most.spot];
+    some.push(next);
+    away.add(next.p);
   }
   return some;
 }
@@ -467,13 +558,15 @@ export interface Tufts {
 
 /** Puts one more tuft in each of these spots that lies further from every one of them than that one is large, the barest first: you'd see in there. */
 function fill(tufts: Tuft[], spots: Spot[], tuft: (spot: Spot, i: number) => Tuft) {
-  const bare = ({ at, size }: Tuft, [x, y, z]: V3) => ((x - at[0]) ** 2 + (y - at[1]) ** 2 + (z - at[2]) ** 2) / size ** 2;
-  let left = spots.filter(({ p }) => tufts.every((t) => bare(t, p) > 1)).map((spot) => ({ spot, least: Math.min(...tufts.map((t) => bare(t, spot.p))) }));
-  while (left.length) {
-    const most = left.reduce((a, b) => (b.least > a.least ? b : a));
-    const t = tuft(most.spot, tufts.length);
+  const away = new Away(spots);
+  for (const { at, size } of tufts) away.add(at, size);
+  for (let most = away.most; most.far > 1; most = away.most) {
+    const spot = spots[most.spot];
+    const t = tuft(spot, tufts.length);
     tufts.push(t);
-    left = left.filter((l) => l !== most && (l.least = Math.min(l.least, bare(t, l.spot.p))) > 1);
+    away.add(t.at, t.size);
+    // it may have sunk in so far that the spot is still bare: one is enough there
+    away.add(spot.p, 1e-9);
   }
 }
 
@@ -497,10 +590,14 @@ const GIVES = 0.3;
 /** the least of that at the very tip, squared */
 const TIP = 0.15;
 
+/** so many tufts are made at a time: up close there are hundreds, each with leaves of its own */
+const TOGETHER = 24;
+
 /** Tufts all over some masses. Every shape of a crown has the same ones in the same places, but fewer from further off, larger, and further in. */
-export function tufted(g: Leafage, masses: Mass[], seed: number, { of, n, next, size, wander = 0.5, deep = 0.55, out = 0, tone = 1, hang, steep = 1, even, filled, within = Infinity, make }: Tufts) {
+export function* tufted(g: Leafage, masses: Mass[], seed: number, { of, n, next, size, wander = 0.5, deep = 0.55, out = 0, tone = 1, hang, steep = 1, even, filled, within = Infinity, make }: Tufts): Steps {
   const light = lightIn(masses);
   const { spots, all, reach } = spotsFor(masses, of, seed);
+  yield;
   const mid: V3 = [0, light.low + (light.high - light.low) * 0.42, 0];
   const depth = size * reach(of) * deep;
   /** how wide one may be at a spot: the crown gets slimmer toward its ends */
@@ -542,7 +639,10 @@ export function tufted(g: Leafage, masses: Mass[], seed: number, { of, n, next, 
   };
   const tufts = spots.flatMap((spot, i) => (among(n, i, spot) ? [tuft(spot, i)] : []));
   if (filled?.[0]) fill(tufts, all, (spot, i) => tuft(spot, i, filled[1]));
-  for (const t of tufts) make(g, t);
+  for (const [i, t] of tufts.entries()) {
+    if (i % TOGETHER === 0) yield;
+    make(g, t);
+  }
 }
 
 /** a tuft in a place of its own, such as along a stem */

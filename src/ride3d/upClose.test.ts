@@ -1,4 +1,5 @@
 import { cross, Goes, Leafage, length, plus, spread, tufted, unit, type Mass, type Tuft, type V3 } from './leafage';
+import { finish } from './steps';
 import { bunch, IN_BLOOM, LEAFY, UPRIGHT, type Growth } from './upClose';
 
 /** notes where the corners of a dome are in the plant: its middle, its rim, and the ring in between */
@@ -55,7 +56,7 @@ describe('a crown up close', () => {
   const masses: Mass[] = [{ at: [0, 0.6, 0], r: [0.16, 0.12, 0.16] }, { at: [0.2, 0.55, 0.05], r: [0.14, 0.11, 0.14] }, { at: [0.08, 0.72, -0.1], r: [0.12, 0.1, 0.12] }];
   const tufts = (...filled: [boolean, boolean]) => {
     const all: Tuft[] = [];
-    tufted(new Leafage(), masses, 3, { of: 60, n: 60, next: 60, size: 0.74, filled, make: (_, t) => void all.push(t) });
+    finish(tufted(new Leafage(), masses, 3, { of: 60, n: 60, next: 60, size: 0.74, filled, make: (_, t) => void all.push(t) }));
     return all;
   };
   /** the spots on its boughs that lie further from every tuft than that is large */

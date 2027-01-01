@@ -337,3 +337,35 @@ it('has a place of its own in the lists for every tree, however many come and go
   expect(most).toBeGreaterThan(8192);
   expect(most).toBeLessThan(wood.length * 4);
 });
+
+describe('making the shapes', () => {
+  /** What each step of it takes, in sines and square roots: unlike the time, that's the same on every machine. 7 million of them take Safari on a Mac some 270 ms, and a phone far longer. */
+  const steps: { kind: string; work: number }[] = [];
+  beforeAll(() => {
+    const { sin, sqrt } = Math;
+    let work = 0;
+    Math.sin = (x) => (work++, sin(x));
+    Math.sqrt = (x) => (work++, sqrt(x));
+    const f = forest(false, []);
+    for (const kind of [...TREE_KINDS, ...(Object.keys(PLANTED) as (keyof typeof PLANTED)[])]) {
+      const making = f.prepare([kind]);
+      for (let done = false; !done; steps.push({ kind, work })) {
+        work = 0;
+        done = !!making.next().done;
+      }
+    }
+    Object.assign(Math, { sin, sqrt });
+  });
+
+  it('takes no more work than a phone has time for while it loads', () => {
+    const by = new Map<string, number>();
+    for (const { kind, work } of steps) by.set(kind, (by.get(kind) ?? 0) + work);
+    const all = [...by.values()].reduce((a, b) => a + b);
+    const most = [...by].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([kind, work]) => `${kind} ${work}`);
+    expect(all, `all shapes take ${all} sines and square roots, most of them for ${most.join(', ')}`).toBeLessThan(7.5e6);
+  });
+
+  it('goes in small steps, so that the page can answer in between', () => {
+    expect(steps.filter(({ work }) => work > 260_000)).toEqual([]);
+  });
+});

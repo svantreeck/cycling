@@ -4,7 +4,8 @@
  * and a direction of its own, and keeps them in every shape: from further off it only gets plainer.
  */
 import { draw, type Level, type Look } from './crowns';
-import { apart, clamp01, cross, dot, Goes, length, noise, Of, plus, smooth, soften, tint, TURN, unit, UP, type Leafage, type Mass, type V2, type V3 } from './leafage';
+import { apart, clamp01, cross, dot, Goes, length, noise, Of, plus, smooth, soften, times, tint, TURN, unit, UP, type Leafage, type Mass, type V2, type V3 } from './leafage';
+import type { Steps } from './steps';
 
 // ------------------------------------------------------------------ what it all grows on
 
@@ -14,13 +15,17 @@ type Skin = (way: V3) => V3;
 /** none is quite even: it goes in and out by this much, in waves that go these ways, so close together */
 const WAVES = 0.014;
 const GO: V3[] = [[17, 6, -11], [-9, 21, 7], [6, -10, 19]];
-const waves = (p: V3) => GO.reduce((sum, way, i) => sum + Math.sin(dot(way, p) + i * 2), 0) * (WAVES / GO.length);
+function waves(p: V3) {
+  let sum = 0;
+  for (let i = 0; i < GO.length; i++) sum += Math.sin(dot(GO[i], p) + i * 2);
+  return sum * (WAVES / GO.length);
+}
 
 /** two masses go on into each other softly: the less this is, the softer */
 const MEETS = 9;
 /** round masses that all lie round one spot, as one mound */
 export function moundOf(masses: Mass[], mid: V3): Skin {
-  const each = masses.map(({ at, r }) => ({ r, from: [0, 1, 2].map((k) => (mid[k] - at[k]) / r[k]) as V3 }));
+  const each = masses.map(({ at, r }) => ({ r, from: [(mid[0] - at[0]) / r[0], (mid[1] - at[1]) / r[1], (mid[2] - at[2]) / r[2]] as V3 }));
   return (way) => {
     const d = unit(way);
     let sum = 0;
@@ -46,7 +51,10 @@ export interface Clipped extends Mass {
 /** how far out this is in a square that reaches 1 each way, if its corners are so round */
 const inBox = (x: number, y: number, box: number) => (Math.abs(x) ** box + Math.abs(y) ** box) ** (1 / box);
 export const clippedTo = ({ at, r, box = 2, ends = box, slim = 0 }: Clipped): Skin => (way) => {
-  const [x, y, z] = times(way, 1 / inBox(inBox(way[0], way[1], box), way[2], ends));
+  const k = 1 / inBox(inBox(way[0], way[1], box), way[2], ends);
+  const x = way[0] * k;
+  const y = way[1] * k;
+  const z = way[2] * k;
   const w = 1 - (slim * (y + 1)) / 2;
   const off: V3 = [x * r[0] * w, y * r[1], z * r[2] * w];
   const p = plus(at, off);
@@ -55,8 +63,9 @@ export const clippedTo = ({ at, r, box = 2, ends = box, slim = 0 }: Clipped): Sk
 /** which way it faces there */
 function faces(skin: Skin, way: V3): V3 {
   const d = unit(way);
-  const [one, two] = across(d).map((v) => plus(skin(plus(d, v, 0.06)), skin(plus(d, v, -0.06)), -1));
-  return unit(cross(one, two));
+  const ways = across(d);
+  const along = (v: V3) => plus(skin(plus(d, v, 0.06)), skin(plus(d, v, -0.06)), -1);
+  return unit(cross(along(ways[0]), along(ways[1])));
 }
 
 /** two ways across something that faces `n`, the second a quarter turn on from the first */
@@ -65,10 +74,9 @@ function across(n: V3): [V3, V3] {
   return [one, cross(n, one)];
 }
 /** out from something that faces `n`, so far round it */
-const outward = ([one, two]: [V3, V3], turn: number): V3 => plus([one[0] * Math.cos(turn), one[1] * Math.cos(turn), one[2] * Math.cos(turn)], two, Math.sin(turn));
+const outward = (ways: [V3, V3], turn: number): V3 => plus(times(ways[0], Math.cos(turn)), ways[1], Math.sin(turn));
 /** from facing `n` turned by `a` toward `out` */
-const turned = (n: V3, out: V3, a: number): V3 => plus([n[0] * Math.cos(a), n[1] * Math.cos(a), n[2] * Math.cos(a)], out, Math.sin(a));
-const times = (c: V3, k: number): V3 => [c[0] * k, c[1] * k, c[2] * k];
+const turned = (n: V3, out: V3, a: number): V3 => plus(times(n, Math.cos(a)), out, Math.sin(a));
 
 /** Directions all over a shrub, in rows, and where its picture is there. */
 interface Net {
@@ -138,15 +146,22 @@ export const along = ({ r, box = 2, ends = box }: Clipped, rows: number[], over:
 const lightAt = (p: V3, n: V3) => soften((0.62 + 0.34 * clamp01(p[1]) ** 0.8) * (0.86 + 0.16 * n[1]));
 const snowOn = (n: V3) => smooth(0.05, 0.75, n[1]);
 
+/** Where the corners of a shrub are, which way it faces there, and where its picture is. They're worked out once for all the shapes that have them, which are made one after the other: of a hedge with roses in it there are ten. */
+const lately = { on: null as Skin | null, nets: new Map<Net, { p: V3; n: V3; uv: V2 }[][]>() };
+function cornersOf(skin: Skin, net: Net) {
+  if (lately.on !== skin) Object.assign(lately, { on: skin, nets: new Map() });
+  const { rows, fan = 1, fine = 1 } = net;
+  const corners = lately.nets.get(net) ?? rows.map((row) => row.map(({ way, uv }, i) => ({ p: skin(way), n: faces(skin, way), uv: uv ?? (laid(skin, way, fan, i / Math.max(1, row.length - 1)).map((v) => v * fine) as V2) })));
+  lately.nets.set(net, corners);
+  return corners;
+}
+
 /** The mound itself, `more` larger than it is. Where it faces up by more than `young` it's of its second color. */
-function body(g: Leafage, skin: Skin, { rows, closed, fan = 1, fine = 1 }: Net, light: number, more = 0, young = 2) {
+function body(g: Leafage, skin: Skin, net: Net, light: number, more = 0, young = 2) {
+  const { closed } = net;
   let last: number[] = [];
-  for (const row of rows) {
-    const here = row.map(({ way, uv: own }, i) => {
-      const [p, n] = [skin(way), faces(skin, way)];
-      const uv = own ?? (laid(skin, way, fan, i / Math.max(1, row.length - 1)).map((v) => v * fine) as V2);
-      return g.put(more ? plus(p, n, more) : p, n, light * lightAt(p, n), { uv, snow: snowOn(n), of: n[1] > young ? Of.Second : Of.Leaves, goes: Goes.Inside });
-    });
+  for (const row of cornersOf(skin, net)) {
+    const here = row.map(({ p, n, uv }) => g.put(more ? plus(p, n, more) : p, n, light * lightAt(p, n), { uv, snow: snowOn(n), of: n[1] > young ? Of.Second : Of.Leaves, goes: Goes.Inside }));
     const most = Math.max(last.length, here.length);
     for (let i = 0; last.length && here.length && i < most - (closed ? 0 : 1); i++) {
       const j = (i + 1) % most;
@@ -560,9 +575,17 @@ function shootsOf({ skin, seed, shoots }: Shrub): Leaf[][] {
 }
 
 /** where everything is on a shrub */
-function plan(of: Shrub) {
+interface Plan {
+  flowers: Grown[];
+  leaves: Leaf[];
+  shoots: Leaf[][];
+}
+function* plan(of: Shrub): Steps<Plan> {
   const flowers = flowersOf(of);
-  return { flowers, leaves: [...collarsOf(of, flowers), ...leavesOf(of, flowers)], shoots: shootsOf(of) };
+  yield;
+  const leaves = [...collarsOf(of, flowers), ...leavesOf(of, flowers)];
+  yield;
+  return { flowers, leaves, shoots: shootsOf(of) };
 }
 
 /** how light it is between its leaves */
@@ -570,12 +593,13 @@ const DARK = 0.8;
 export function shrub(spec: Shrub): Look {
   const { skin, net: [fine, plain, last], light = DARK, blooms } = spec;
   /** All its shapes have everything in the same place. They're made one after the other, and once they're there nobody needs this any more. */
-  let planned: ReturnType<typeof plan> | undefined;
-  return draw((g, level, next) => {
+  let planned: Plan | undefined;
+  return draw(function* (g, level, next) {
     if (typeof level !== 'number') return body(g, skin, level === 'shade' ? plain : last, 1, 0.04);
-    const { flowers, leaves, shoots } = (planned ??= plan(spec));
+    const { flowers, leaves, shoots } = (planned ??= yield* plan(spec));
     if (next === level) planned = undefined;
     body(g, skin, level < 3 ? fine : level < 6 ? plain : last, light, level < 4 ? 0 : 0.02, spec.shoots && YOUNG);
+    yield;
     /** the first of these, as many as there are in this shape, and whether each is in the next one too */
     const some = <T>(all: T[], make: (one: T, stays: boolean) => void) => {
       const [here, then] = [level, next].map((l) => Math.round((LEFT[l] ?? 0) * all.length));
