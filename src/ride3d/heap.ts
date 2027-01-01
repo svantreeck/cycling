@@ -6,11 +6,14 @@ import * as THREE from 'three/webgpu';
 import { Lists, type List } from './lists';
 import { In, readCorners, trianglesFrom } from './packed';
 import { kindOf, layoutOf, LISTS, ROWS, WORD, type Layout } from './pulled';
+import type { Quality } from './quality';
 import { unread, unreadFaces } from './unread';
 
 /** the lists of corners and of triangles are this long (bytes), but for a shape that's longer yet. A shader may be shown 128 MB at the most */
 const CORNERS = 1 << 24;
 const TRIANGLES = 1 << 23;
+/** and there are so many of each before the short ones (lists.ts): nearly what the busiest places need, as one that's mostly empty is a waste */
+export const LONG_LISTS: Record<Quality, readonly [corners: number, triangles: number]> = { ultra: [4, 3], medium: [4, 3], low: [2, 2] };
 
 /** Where the triangles of a shape are: in which list, and from which of the corners in there on. */
 interface Triangles {
@@ -104,15 +107,17 @@ export class Heap {
   bytes = 0;
   given = 0;
 
-  /** How long are its lists (bytes)? */
-  constructor(private card: Card, { corners = CORNERS, triangles = TRIANGLES } = {}) {
-    const lists = (label: string, long: number, usage: number) =>
-      new Lists(long, (size) => {
+  /** How long are its lists (bytes), and how many of them are? */
+  constructor(private card: Card, { corners = CORNERS, triangles = TRIANGLES, long = LONG_LISTS.ultra } = {}) {
+    const lists = (label: string, each: number, many: number, usage: number) => {
+      const make = (size: number) => {
         this.bytes += size;
         return card.device.createBuffer({ label, size, usage: usage | GPUBufferUsage.COPY_DST });
-      });
-    this.corners = lists('corners', corners, GPUBufferUsage.STORAGE);
-    this.triangles = lists('triangles', triangles, GPUBufferUsage.INDEX);
+      };
+      return new Lists(each, make, many);
+    };
+    this.corners = lists('corners', corners, long[0], GPUBufferUsage.STORAGE);
+    this.triangles = lists('triangles', triangles, long[1], GPUBufferUsage.INDEX);
   }
 
   /** Where a shape is: it's put there if it isn't yet. */

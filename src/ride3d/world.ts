@@ -60,7 +60,7 @@ import { ChangingSky, Sky, skyDir } from './sky';
 import type { Handover } from './handover';
 import { Haze } from './haze';
 import { Hidden } from './hidden';
-import { Heap } from './heap';
+import { Heap, LONG_LISTS } from './heap';
 import { moves, Scenery } from './scenery';
 import { standAside } from './shaders';
 import { breathe, finish, inSlices, waitFor, type Steps } from './steps';
@@ -317,7 +317,7 @@ export class World {
     if (this.gone) return letGo(renderer);
     this.later = new Later(renderer);
     this.handover = gather(renderer);
-    this.scenery.heap = new Heap(this.handover.card);
+    this.scenery.heap = new Heap(this.handover.card, { long: LONG_LISTS[this.opts.quality] });
     // If a browser can't do one of the shaders, only what it's on should be missing. three.js leaves that out once it
     // knows, but by then it's part of the picture, and one bad thing in there leaves all of it black
     let tries = 20;

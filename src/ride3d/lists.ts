@@ -33,14 +33,21 @@ function gapIn({ gaps }: List, bytes: number, each: number) {
 /** What takes more than this share of a list goes at the far end of a gap, and the rest at the near end: so what's free stays in long pieces, and there's room for the next long one. */
 const LONG = 1 / 128;
 
+/**
+ * The last of a few long lists may be nearly empty, so those after the first few are only this much of one. If all were short,
+ * what's drawn in a frame would be in many more of them, and it takes a moment to go on to another.
+ */
+const SHORT = 1 / 8;
+
 /** All lists of one kind. */
 export class Lists {
   readonly all: List[] = [];
 
-  /** `size`: how long one is (bytes), unless something is longer yet */
+  /** `size`: how long one is (bytes), unless something is longer yet, and `long`: how many are. Those after them are short */
   constructor(
     readonly size: number,
     private make: (size: number) => GPUBuffer,
+    private long = Infinity,
   ) {}
 
   /** Take so many bytes in a row, from a multiple of `each` on, if there are. */
@@ -92,7 +99,8 @@ export class Lists {
 
   /** One more, with room for at least this many bytes in a row. */
   add(bytes: number) {
-    const size = bytes > this.size ? Math.ceil(bytes / 256) * 256 : this.size;
+    const usual = this.all.length < this.long ? this.size : this.size * SHORT;
+    const size = bytes > usual ? Math.ceil(bytes / 256) * 256 : usual;
     this.all.push({ buffer: this.make(size), size, n: this.all.length, gaps: [[0, size]], left: size });
   }
 

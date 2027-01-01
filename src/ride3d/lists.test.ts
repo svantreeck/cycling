@@ -2,9 +2,9 @@ import { rng } from './kit';
 import { Lists, type List } from './lists';
 
 const LONG = 4096;
-const make = () => {
+const make = (long?: number) => {
   const made: number[] = [];
-  return { made, lists: new Lists(LONG, (size) => ({ size, destroy: () => made.splice(made.indexOf(size), 1) }) as unknown as GPUBuffer) };
+  return { made, lists: new Lists(LONG, (size) => ({ size, destroy: () => made.splice(made.indexOf(size), 1) }) as unknown as GPUBuffer, long) };
 };
 
 it('gives nobody what someone else has, and knows what is free', () => {
@@ -72,6 +72,12 @@ it('has a longer one for what is longer', () => {
   expect(lists.all[0].size).toBe(LONG + 256);
   // at the far end of it, as what's long goes there
   expect(lists.take(LONG + 4, 4)).toMatchObject({ from: 252, at: 252 });
+});
+
+it('has a few long ones, and after them short ones, but for what is longer', () => {
+  const { lists } = make(2);
+  for (const bytes of [4, 4, 4, LONG / 2, 4]) lists.add(bytes);
+  expect(lists.all.map((l) => l.size)).toEqual([LONG, LONG, LONG / 8, LONG / 2, LONG / 8]);
 });
 
 it('keeps what is free in one long piece, whatever comes between long ones', () => {
