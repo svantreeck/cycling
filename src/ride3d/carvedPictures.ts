@@ -1,7 +1,8 @@
 /** The pictures for carved.ts: each is painted twice at once, in its color and in how high it stands (black to white). */
 import * as THREE from 'three/webgpu';
 import { CARVED_PX, type Carving } from './carved';
-import { barrels, chips, courses, cracks, dice, grey, outlined, pierStones, PX, straws, tiles, wallStones, type Covering, type Pen } from './coverings';
+import { barrels, chips, courses, cracks, dice, grey, outlined, over, pierStones, PX, straws, tiles, wallStones, type Covering, type Pen } from './coverings';
+import { partOf, type Steps } from './steps';
 
 /** a stone: `inset` from its joints, rising over `round` to its top, which leans a little its own way */
 interface Stone {
@@ -10,6 +11,9 @@ interface Stone {
   w: number;
   h: number;
 }
+/** What's so wide, from x on, is drawn here, and again across the edge if it crosses that, so that the picture repeats. */
+const places = (x: number, wide: number) => (x + wide > PX ? [x, x - PX] : [x]);
+
 /** Say how high a stone stands: from `low` at its edges to about `high`, over `round` pixels, and with a lean of its own. */
 function raise(g: Pen, { x, y, w, h }: Stone, rand: () => number, { low = 0.3, high = 0.85, round = 4, lean = 0.12, corner = 4 }) {
   const turn = rand() * Math.PI * 2;
@@ -33,7 +37,7 @@ function raise(g: Pen, { x, y, w, h }: Stone, rand: () => number, { low = 0.3, h
       g.fill();
     }
   };
-  for (const off of [0, -PX]) draw(x + off);
+  places(x, w).forEach(draw);
 }
 
 /** blotches over all of it: in the color, or as dents and bumps */
@@ -41,8 +45,8 @@ function blotches(g: Pen, rand: () => number, n: number, [small, large]: [number
   for (let i = 0; i < n; i++) {
     const [x, y, r, turn] = [rand() * PX, rand() * PX, small + rand() * (large - small), rand() * 3];
     g.fillStyle = rand() < 0.5 ? light : dark;
-    for (const ox of [-PX, 0, PX])
-      for (const oy of [-PX, 0, PX]) {
+    for (const ox of over(x, r))
+      for (const oy of over(y, r)) {
         g.beginPath();
         g.ellipse(x + ox, y + oy, r, r * 0.6, turn, 0, Math.PI * 2);
         g.fill();
@@ -57,18 +61,24 @@ const fill = (g: Pen, k: number, warm = 0) => {
 /** a stone's own color, in both places if it crosses the edge */
 function flat(g: Pen, { x, y, w, h }: Stone, color: string, inset: number, corner: number) {
   g.fillStyle = color;
-  for (const off of [0, -PX]) {
+  for (const x0 of places(x, w)) {
     g.beginPath();
-    g.roundRect(x + off + inset, y + inset, w - 2 * inset, h - 2 * inset, corner);
+    g.roundRect(x0 + inset, y + inset, w - 2 * inset, h - 2 * inset, corner);
     g.fill();
   }
 }
 
 /** `g` is the pen for the color, `up` the one for how high it is */
-type Both = (g: Pen, up: Pen, rand: () => number) => void;
+type Both = (g: Pen, up: Pen, rand: () => number) => void | Steps;
 
+interface Carved {
+  how: Carving;
+  /** blurred by so many pixels each way, twice */
+  soft: number;
+  paint: Both;
+}
 /** Plaster, wooden shingles and metal sheets were tried as well: it hardly shows there, and each takes 1 MB more on the graphics card. */
-const PAINT: Partial<Record<Covering, { how: Carving; soft: number; paint: Both }>> = {
+const PAINT: Partial<Record<Covering, Carved>> = {
   setts: {
     how: { depth: 0.034, shine: 0.2, gloss: 18 },
     soft: 2,
@@ -148,8 +158,8 @@ const PAINT: Partial<Record<Covering, { how: Carving; soft: number; paint: Both 
   clay: {
     how: { depth: 0.16, shine: 0.1, gloss: 12 },
     soft: 1,
-    paint(g, up, rand) {
-      barrels('clay', g, rand, (bulge) => (bulge > 0 ? 0.78 + 0.22 * Math.sqrt(bulge) : 0.58), up);
+    *paint(g, up, rand) {
+      yield* barrels('clay', g, rand, (bulge) => (bulge > 0 ? 0.78 + 0.22 * Math.sqrt(bulge) : 0.58), up);
       blotches(g, rand, 420, [0.8, 4], 'rgba(255,240,220,0.08)', 'rgba(40,20,10,0.1)');
     },
   },
@@ -157,8 +167,8 @@ const PAINT: Partial<Record<Covering, { how: Carving; soft: number; paint: Both 
   kawara: {
     how: { depth: 0.18, shine: 0.3, gloss: 26 },
     soft: 1,
-    paint(g, up, rand) {
-      barrels('kawara', g, rand, (bulge) => (bulge > 0 ? 0.84 + 0.16 * Math.sqrt(bulge) : 0.56), up);
+    *paint(g, up, rand) {
+      yield* barrels('kawara', g, rand, (bulge) => (bulge > 0 ? 0.84 + 0.16 * Math.sqrt(bulge) : 0.56), up);
       blotches(g, rand, 200, [0.8, 4], 'rgba(255,255,255,0.05)', 'rgba(20,20,30,0.06)');
     },
   },
@@ -177,11 +187,11 @@ const PAINT: Partial<Record<Covering, { how: Carving; soft: number; paint: Both 
         // the grain runs along it
         for (let i = 0; i < 26; i++) {
           const [x, y, long, k] = [rand() * PX, s.y + 1.5 + rand() * (h - 3.5), 24 + rand() * 110, rand()];
-          for (const off of [0, -PX]) {
+          for (const x0 of places(x, long)) {
             g.fillStyle = k < 0.25 ? 'rgba(255,245,230,0.1)' : `rgba(30,14,2,${0.06 + k * 0.14})`;
-            g.fillRect(x + off, y, long, 0.6);
+            g.fillRect(x0, y, long, 0.6);
             up.fillStyle = `rgba(0,0,0,${0.05 + k * 0.13})`;
-            up.fillRect(x + off, y, long, 0.7);
+            up.fillRect(x0, y, long, 0.7);
           }
         }
         // and there are two nails at each end
@@ -197,10 +207,10 @@ const PAINT: Partial<Record<Covering, { how: Carving; soft: number; paint: Both 
   gravel: {
     how: { depth: 0.045, shine: 0.03, gloss: 8 },
     soft: 1,
-    paint(g, up, rand) {
+    *paint(g, up, rand) {
       fill(g, 0.45);
       fill(up, 0.1);
-      chips(rand, (corners, x, y) => {
+      yield* chips(rand, (corners, x, y) => {
         const [k, high] = [0.58 + rand() * 0.4, 0.45 + rand() * 0.45];
         g.fillStyle = 'rgba(25,20,15,0.3)';
         outlined(g, corners, x, y, 1.2);
@@ -217,7 +227,7 @@ const PAINT: Partial<Record<Covering, { how: Carving; soft: number; paint: Both 
   thatch: {
     how: { depth: 0.09, shine: 0.04, gloss: 8 },
     soft: 1,
-    paint(g, up, rand) {
+    *paint(g, up, rand) {
       fill(g, 0.66, 0.03);
       fill(up, 0.5);
       courses((x, low, high, wide) => {
@@ -226,7 +236,7 @@ const PAINT: Partial<Record<Covering, { how: Carving; soft: number; paint: Both 
         up.fillStyle = down;
         up.fillRect(x, low - high, wide, high);
       });
-      straws(rand, (x, y, long, lean, k) => {
+      yield* straws(rand, (x, y, long, lean, k) => {
         for (const [pen, ink, wide] of [[g, grey(0.5 + k * 0.48, 0.04 - k * 0.02), 0.6 + (1 - k) * 0.4], [up, `rgba(${k > 0.5 ? '255,255,255' : '0,0,0'},${Math.abs(k - 0.5) * 0.45})`, 0.9]] as const) {
           pen.strokeStyle = ink;
           pen.lineWidth = wide;
@@ -249,7 +259,7 @@ const PAINT: Partial<Record<Covering, { how: Carving; soft: number; paint: Both 
   rock: {
     how: { depth: 0.13, shine: 0.05, gloss: 9 },
     soft: 2,
-    paint(g, up, rand) {
+    *paint(g, up, rand) {
       fill(g, 0.8, 0.01);
       fill(up, 0.55);
       blotches(g, rand, 90, [14, 54], 'rgba(255,250,240,0.07)', 'rgba(30,28,34,0.06)');
@@ -274,6 +284,7 @@ const PAINT: Partial<Record<Covering, { how: Carving; soft: number; paint: Both 
             outlined(up, corners.map(([a, b]) => [cx + a, cy + b]), cx, cy);
           }
       }
+      yield;
       blotches(up, rand, 900, [0.8, 3.5], 'rgba(255,255,255,0.1)', 'rgba(0,0,0,0.13)');
       for (let i = 0; i < 3800; i++) {
         g.fillStyle = rand() < 0.5 ? 'rgba(255,255,255,0.15)' : 'rgba(20,18,24,0.15)';
@@ -321,50 +332,87 @@ const PAINT: Partial<Record<Covering, { how: Carving; soft: number; paint: Both 
 };
 
 export const carvingOf = (of: Covering) => PAINT[of]?.how;
+/** all there are */
+export const CARVED = Object.keys(PAINT) as Covering[];
 
-/** Blur how high it is, a few pixels each way, going on at the other side where it ends. */
-function softened(from: Float32Array, by: number) {
+/** Blur how high it is twice, each time so many pixels both ways, going on at the other side where it ends. */
+function soften(k: Float32Array, by: number) {
   const S = CARVED_PX;
-  let now = from;
-  for (const [step, line] of [[1, S], [S, 1]]) {
-    const to = new Float32Array(S * S);
-    for (let l = 0; l < S; l++) {
-      const at = (i: number) => l * line + ((i + S) % S) * step;
+  const n = 2 * by + 1;
+  // a row of it as it was, with what comes before it and after it
+  const was = new Float32Array(S + n);
+  const alongRows = () => {
+    for (let row = 0; row < S * S; row += S) {
+      was.set(k.subarray(row, row + S), by);
+      was.copyWithin(0, S, S + by);
+      was.copyWithin(S + by, by, n);
       let sum = 0;
-      for (let i = -by; i <= by; i++) sum += now[at(i)];
+      for (let i = 0; i < n; i++) sum += was[i];
       for (let i = 0; i < S; i++) {
-        to[at(i)] = sum / (2 * by + 1);
-        sum += now[at(i + by + 1)] - now[at(i - by)];
+        k[row + i] = sum / n;
+        sum += was[i + n] - was[i];
       }
     }
-    now = to;
+  };
+  // columns are done as rows, with all of it turned over: going down them takes twice as long
+  for (let way = 0; way < 2; way++) {
+    alongRows();
+    alongRows();
+    for (let y = 0; y < S; y++)
+      for (let x = 0; x < y; x++) {
+        const [a, b] = [y * S + x, x * S + y];
+        const other = k[a];
+        k[a] = k[b];
+        k[b] = other;
+      }
   }
-  return now;
+}
+
+/** What has been painted with a pen, which is done with then: Safari would let go of its canvas late. */
+function read(pen: Pen) {
+  const { data } = pen.getImageData(0, 0, CARVED_PX, CARVED_PX);
+  pen.canvas.width = 0;
+  return data;
 }
 
 /** The picture, and its color as a whole, as light. */
-export function carvedPicture(of: Covering) {
+export function* carvedPicture(of: Covering): Steps<{ t: THREE.DataTexture; mean: THREE.Color }> {
   const S = CARVED_PX;
   const { paint, soft } = PAINT[of]!;
   const [g, up] = [0, 1].map(() => {
     const c = document.createElement('canvas');
     c.width = c.height = S;
-    const pen = c.getContext('2d', { willReadFrequently: true })!;
+    // told that it'll be read, the browser would paint all of it with the processor, which takes half as long again
+    const pen = c.getContext('2d')!;
     pen.scale(S / PX, S / PX);
     return pen;
   });
-  paint(g, up, dice());
-  const [color, high] = [g, up].map((pen) => pen.getImageData(0, 0, S, S).data);
-  const heights = softened(softened(Float32Array.from({ length: S * S }, (_, i) => high[i * 4]), soft), soft);
-  const data = new Uint8Array(S * S * 4);
-  const [one, mean] = [new THREE.Color(), new THREE.Color(0, 0, 0)];
+  yield* partOf(paint(g, up, dice()));
+  yield;
+  const color = read(g);
+  yield;
+  const high = read(up);
+  yield;
+  // worked out in the memory they came in: a megabyte each, and twelve pictures are painted in a row
+  const heights = new Float32Array(high.buffer);
+  for (let i = 0; i < S * S; i++) heights[i] = high[i * 4];
+  soften(heights, soft);
+  yield;
+  const data = new Uint8Array(color.buffer);
+  const wide = S * 4;
   // from the bottom up, as other pictures lie on the card
-  for (let y = 0; y < S; y++)
-    for (let x = 0; x < S; x++) {
-      const [from, to] = [(S - 1 - y) * S + x, (y * S + x) * 4];
-      for (let c = 0; c < 3; c++) data[to + c] = color[from * 4 + c];
-      data[to + 3] = heights[from];
-      if (!(x % 8) && !(y % 8)) mean.add(one.setRGB(data[to] / 255, data[to + 1] / 255, data[to + 2] / 255, THREE.SRGBColorSpace));
+  for (let y = 0; y < S / 2; y++) {
+    const [a, b] = [y * wide, (S - 1 - y) * wide];
+    const row = data.slice(a, a + wide);
+    data.copyWithin(a, b, b + wide);
+    data.set(row, b);
+  }
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) data[y * wide + x * 4 + 3] = heights[(S - 1 - y) * S + x];
+  const [one, mean] = [new THREE.Color(), new THREE.Color(0, 0, 0)];
+  for (let y = 0; y < S; y += 8)
+    for (let x = 0; x < S; x += 8) {
+      const at = y * wide + x * 4;
+      mean.add(one.setRGB(data[at] / 255, data[at + 1] / 255, data[at + 2] / 255, THREE.SRGBColorSpace));
     }
   mean.multiplyScalar(64 / (S * S));
   const t = new THREE.DataTexture(data, S, S);

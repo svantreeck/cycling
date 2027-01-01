@@ -65,8 +65,22 @@ export const FLAGS = {
   GPUMapMode: { READ: 1, WRITE: 2 },
 };
 
+/** How much has been painted on canvases so far: calls that draw, or make a gradient to draw with, and pixels that were read back. */
+export const brushwork = { strokes: 0, read: 0 };
+const STROKES = new Set<string | symbol>(['fill', 'fillRect', 'fillText', 'stroke', 'strokeRect', 'strokeText', 'drawImage', 'putImageData', 'createLinearGradient', 'createRadialGradient', 'createConicGradient']);
+const readBack = (_x: number, _y: number, w: number, h: number) => {
+  brushwork.read += w * h;
+  return { data: new Uint8ClampedArray(w * h * 4) };
+};
 /** pictures are painted on a canvas: one that takes any call will do here */
-export const pen = new Proxy({}, { get: (_, k) => (k === 'getImageData' ? (_x: number, _y: number, w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) }) : () => anything), set: () => true });
+export const pen = new Proxy({}, {
+  get(_, k) {
+    if (k === 'getImageData') return readBack;
+    if (STROKES.has(k)) brushwork.strokes++;
+    return () => anything;
+  },
+  set: () => true,
+});
 
 const canvas = () => ({ style: {}, width: 8, height: 8, addEventListener() {}, removeEventListener() {}, setAttribute() {}, getContext: (kind: string) => (kind === '2d' ? pen : anything) });
 

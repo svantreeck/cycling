@@ -18,10 +18,10 @@ import { MOST_LAMPS, type Lamps } from './lampLight';
 import { besideRoad } from './lands';
 import { ACROSS_M, MIDDLE_M, overRoads, spotsAlong, type Spot } from './onTheRoad';
 import { nearestAlong } from './pathPlan';
-import { pretend } from './pretend';
+import { brushwork, pretend } from './pretend';
 import { detailFor } from './quality';
 import { PAINT_M, ROAD_HALF, ROAD_UP_M } from './roadSurface';
-import { breathe, finish } from './steps';
+import { breathe } from './steps';
 import { onTee, tees } from './tee';
 import { wayAhead } from './way';
 import type { Weebles } from './weeble';
@@ -176,6 +176,24 @@ function misplaced(world: World) {
   return found;
 }
 
+/** in one step of building a world there are at most so many strokes of a pen, and so many pixels read back: more of them hold up the page */
+const MOST_STROKES = 14_000;
+const MOST_READ = 300_000;
+
+/** Build it, and say which steps paint too much in one go. */
+function buildAll(world: World) {
+  const heavy: string[] = [];
+  let doing = '';
+  const steps = world.build((_, now) => (doing = now));
+  for (let i = 1; ; i++) {
+    const before = { ...brushwork };
+    const { done } = steps.next();
+    const [strokes, read] = [brushwork.strokes - before.strokes, brushwork.read - before.read];
+    if (strokes > MOST_STROKES || read > MOST_READ) heavy.push(`step ${i}, '${doing}': ${strokes} strokes of a pen and ${read} pixels read back, of ${MOST_STROKES} and ${MOST_READ} at the most`);
+    if (done) return heavy;
+  }
+}
+
 it.each<RouteId>([...ROUTE_IDS, 'world'])('draws %s, with nothing recorded that moves', async (id) => {
   // three.js only says so when a shader goes wrong
   const said = [vi.spyOn(console, 'error'), vi.spyOn(console, 'warn')].map((s) => s.mockImplementation(() => {}));
@@ -183,7 +201,10 @@ it.each<RouteId>([...ROUTE_IDS, 'world'])('draws %s, with nothing recorded that 
     const world = new World(canvas, routeOf({ routeId: id }), { theme: 'dusk', look: lookOf(defaultCosmetics(), 14), quality: 'ultra' });
     await world.start();
     const pictures = picturesOn((await openCard()).device);
-    const found = takenBy(() => finish(world.build()));
+    let heavy: string[] = [];
+    const found = takenBy(() => (heavy = buildAll(world)));
+    // whatever takes long to paint goes in steps (steps.ts)
+    expect(heavy).toEqual([]);
     const astray = watch(found);
     const still = found.map((f) => f.own);
     // only one of these is heeded for each thing (scenery.ts)

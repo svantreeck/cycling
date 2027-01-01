@@ -6,10 +6,10 @@
 import * as THREE from 'three/webgpu';
 import { keepers } from './card';
 import { carvingLive } from './carved';
-import { carvedPicture, carvingOf } from './carvedPictures';
+import { carvedPicture, carvingOf, CARVED } from './carvedPictures';
 import { shines } from './metal';
 import { extend } from './shaders';
-import { Once } from './steps';
+import { finish, Once, type Steps } from './steps';
 import { length, materialReference, mix, positionView, smoothstep, texture, uv, vec3, vec4, type Val } from './tsl';
 
 export type Covering = 'clay' | 'kawara' | 'slate' | 'asphalt' | 'shake' | 'thatch' | 'metal' | 'stone' | 'brick' | 'plaster' | 'planks' | 'setts' | 'flags' | 'snow' | 'needles' | 'leaves' | 'bark' | 'timber' | 'rock' | 'pier' | 'gravel' | 'canvas' | 'tin';
@@ -33,6 +33,9 @@ const FINE = new Set<Covering>(['needles', 'leaves']);
 
 export type Pen = CanvasRenderingContext2D;
 export const grey = (k: number, warm = 0) => `rgb(${[k + warm, k, k - warm].map((c) => Math.round(255 * Math.min(1, Math.max(0, c)))).join()})`;
+
+/** What takes long to draw rests after so many pixels across, chips or straws. */
+const REST = { across: 64, chips: 650, straws: 1700 };
 
 /** Rows of tiles, each row half a tile along from the last. What crosses the right edge is drawn on the left too. */
 export function tiles(cols: number, rows: number, rand: () => number, draw: (x: number, y: number, w: number, h: number) => void, uneven = 0) {
@@ -77,7 +80,7 @@ export const tileTop = (of: Barrel) => [0.2, 0.8].map((at) => (at * LAID[of].rou
  * stands. `shade` says how light it is at a place: how far it bulges there (0 to 1, below 0 in the channel), and how far it is
  * across the tile (-1 to 1).
  */
-export function barrels(of: Barrel, g: Pen, rand: () => number, shade: (bulge: number, across: number) => number, high?: Pen) {
+export function* barrels(of: Barrel, g: Pen, rand: () => number, shade: (bulge: number, across: number) => number, high?: Pen): Steps {
   const { cols, rows, round, own }: Laid = LAID[of];
   const [w, h] = [PX / cols, PX / rows];
   const owns = Array.from({ length: cols * rows }, () => own(rand));
@@ -108,21 +111,25 @@ export function barrels(of: Barrel, g: Pen, rand: () => number, shade: (bulge: n
       high.fillStyle = rise;
       high.fillRect(x, from, step, to - from);
     }
+    if (x % REST.across === REST.across - step) yield;
   }
 }
 /** how round they look without any relief: light from the left */
 const rounded = (bulge: number, across: number) => (bulge > 0 ? 0.66 + 0.34 * Math.sqrt(1 - ((across + 0.15) / 1.15) ** 2) : 0.56);
 
+/** Where to draw what reaches `r` from a spot, along or down, so that the picture repeats: there, and a picture further on if it crosses an edge. */
+export const over = (at: number, r: number) => [0, ...(at < r ? [PX] : []), ...(at > PX - r ? [-PX] : [])];
+
 /** Crushed stone, lying any way: the corners of each one, and its middle. What crosses an edge is drawn at the other side too. */
-export function chips(rand: () => number, draw: (corners: [number, number][], x: number, y: number) => void) {
+export function* chips(rand: () => number, draw: (corners: [number, number][], x: number, y: number) => void): Steps {
   for (let i = 0; i < 2600; i++) {
     const [x, y, r, turn, n] = [rand() * PX, rand() * PX, 2.6 + rand() * 2.6, rand() * 6, 5 + Math.floor(rand() * 2)];
     const out = Array.from({ length: n }, (_, k): [number, number] => {
       const [a, far] = [turn + ((k + rand() * 0.5) / n) * Math.PI * 2, r * (0.75 + rand() * 0.4)];
       return [Math.cos(a) * far, Math.sin(a) * far];
     });
-    const over = (at: number) => (at < 6 ? [0, PX] : at > PX - 6 ? [0, -PX] : [0]);
-    for (const ox of over(x)) for (const oy of over(y)) draw(out.map(([a, b]) => [x + ox + a, y + oy + b]), x + ox, y + oy);
+    for (const ox of over(x, 6)) for (const oy of over(y, 6)) draw(out.map(([a, b]) => [x + ox + a, y + oy + b]), x + ox, y + oy);
+    if (i % REST.chips === REST.chips - 1) yield;
   }
 }
 /** fill the shape with these corners, drawn smaller or larger round its middle */
@@ -134,10 +141,11 @@ export function outlined(g: Pen, corners: [number, number][], x: number, y: numb
 }
 
 /** The straws of a thatched roof, which run down it: where each begins, how long it is, how far it strays, and how light it is (0…1). */
-export function straws(rand: () => number, draw: (x: number, y: number, long: number, lean: number, light: number) => void) {
+export function* straws(rand: () => number, draw: (x: number, y: number, long: number, lean: number, light: number) => void): Steps {
   for (let i = 0; i < 6500; i++) {
     const [x, y, long, lean, light] = [rand() * PX, rand() * PX, 9 + rand() * 22, (rand() - 0.5) * 3, rand()];
     for (const up of y + long > PX ? [0, -PX] : [0]) draw(x, y + up, long, lean, light);
+    if (i % REST.straws === REST.straws - 1) yield;
   }
 }
 /** The layers it's laid in, a strip of each at a time: how far down its lower edge is there, which wanders, and how high it is. */
@@ -202,8 +210,8 @@ const around = (draw: (ox: number, oy: number) => void) => [0, -PX].forEach((ox)
 /** `large`: so many times as large as usual */
 const DRAW: Record<Painted, (g: Pen, rand: () => number, large?: number) => void> = {
   // rounded tiles in columns, each with a lit back and a dark gap beside it
-  clay: (g, rand) => barrels('clay', g, rand, rounded),
-  kawara: (g, rand) => barrels('kawara', g, rand, rounded),
+  clay: (g, rand) => finish(barrels('clay', g, rand, rounded)),
+  kawara: (g, rand) => finish(barrels('kawara', g, rand, rounded)),
   slate(g, rand) {
     tiles(7, 8, rand, (x, y, w, h) => {
       const k = 0.68 + rand() * 0.32;
@@ -266,14 +274,16 @@ const DRAW: Record<Painted, (g: Pen, rand: () => number, large?: number) => void
   thatch(g, rand) {
     g.fillStyle = grey(0.66, 0.03);
     g.fillRect(0, 0, PX, PX);
-    straws(rand, (x, y, long, lean, k) => {
-      g.strokeStyle = grey(0.52 + k * 0.46, 0.04 - k * 0.02);
-      g.lineWidth = 0.7 + (1 - k) * 0.5;
-      g.beginPath();
-      g.moveTo(x, y);
-      g.lineTo(x + lean, y + long);
-      g.stroke();
-    });
+    finish(
+      straws(rand, (x, y, long, lean, k) => {
+        g.strokeStyle = grey(0.52 + k * 0.46, 0.04 - k * 0.02);
+        g.lineWidth = 0.7 + (1 - k) * 0.5;
+        g.beginPath();
+        g.moveTo(x, y);
+        g.lineTo(x + lean, y + long);
+        g.stroke();
+      }),
+    );
     courses((x, low, high, wide) => {
       const dark = g.createLinearGradient(0, low - high * 0.2, 0, low);
       dark.addColorStop(0, 'rgba(50,30,5,0)');
@@ -389,13 +399,16 @@ const DRAW: Record<Painted, (g: Pen, rand: () => number, large?: number) => void
     for (let i = 0; i < 34; i++) {
       const [x, wide, bend, phase, k] = [rand() * PX, 7 + rand() * 17, 2 + rand() * 6, rand() * 6.3, 0.05 + rand() * 0.09];
       // dark on one side of a fold, and light on the other
+      const across = g.createLinearGradient(-wide, 0, wide, 0);
+      for (const [t, ink] of [[0, 'rgba(20,14,30,0)'], [0.35, `rgba(20,14,30,${k})`], [0.55, `rgba(255,255,255,${k})`], [1, 'rgba(255,255,255,0)']] as const) across.addColorStop(t, ink);
+      g.fillStyle = across;
       for (let y = 0; y < PX; y += 2) {
         const at = x + Math.sin((y / PX) * Math.PI * 2 + phase) * bend;
-        for (const off of [0, -PX, PX]) {
-          const across = g.createLinearGradient(at + off - wide, 0, at + off + wide, 0);
-          for (const [t, ink] of [[0, 'rgba(20,14,30,0)'], [0.35, `rgba(20,14,30,${k})`], [0.55, `rgba(255,255,255,${k})`], [1, 'rgba(255,255,255,0)']] as const) across.addColorStop(t, ink);
-          g.fillStyle = across;
-          g.fillRect(at + off - wide, y, wide * 2, 2);
+        for (const off of over(at, wide)) {
+          g.save();
+          g.translate(at + off, 0);
+          g.fillRect(-wide, y, wide * 2, 2);
+          g.restore();
         }
       }
     }
@@ -409,14 +422,16 @@ const DRAW: Record<Painted, (g: Pen, rand: () => number, large?: number) => void
   gravel(g, rand) {
     g.fillStyle = grey(0.5);
     g.fillRect(0, 0, PX, PX);
-    chips(rand, (corners, x, y) => {
-      const k = 0.55 + rand() * 0.42;
-      g.fillStyle = 'rgba(25,20,15,0.4)';
-      // a little larger and lower down: its shade
-      outlined(g, corners, x - 3, y - 5, 1.15);
-      g.fillStyle = grey(k, (rand() - 0.4) * 0.07);
-      outlined(g, corners, x, y);
-    });
+    finish(
+      chips(rand, (corners, x, y) => {
+        const k = 0.55 + rand() * 0.42;
+        g.fillStyle = 'rgba(25,20,15,0.4)';
+        // a little larger and lower down: its shade
+        outlined(g, corners, x - 3, y - 5, 1.15);
+        g.fillStyle = grey(k, (rand() - 0.4) * 0.07);
+        outlined(g, corners, x, y);
+      }),
+    );
   },
   // small worn blocks, rounded at the edges, in sand
   setts(g, rand) {
@@ -645,15 +660,22 @@ export const lit = ({ of, color }: Facing) => new THREE.Color(color).multiplySca
 
 const pictures = new Map<Covering, THREE.Texture>();
 /** the same for those with some depth to them (carved.ts) */
-const carved = new Map<Covering, THREE.Texture>();
+const carved = new Map<Covering, Once<THREE.Texture>>();
 function carvedOf(of: Covering) {
-  let t = carved.get(of);
-  if (!t) {
-    const made = carvedPicture(of);
-    carved.set(of, (t = made.t));
-    means.set(t, made.mean);
+  let one = carved.get(of);
+  if (!one) {
+    one = new Once(function* () {
+      const { t, mean } = yield* carvedPicture(of);
+      means.set(t, mean);
+      return t;
+    });
+    carved.set(of, one);
   }
-  return t;
+  return one;
+}
+/** Paint all of those ahead of time, for a world that has them. */
+export function* carvedInSteps(): Steps {
+  for (const of of CARVED) yield* carvedOf(of).inSteps();
 }
 /** drawn when first needed, and kept: every route has the same ones */
 function picture(of: Covering) {
@@ -726,7 +748,7 @@ function pictured(of: Covering, how: THREE.MeshLambertMaterialParameters) {
   if (of === 'tin') return shines(new THREE.MeshLambertMaterial({ map: picture('metal'), ...how }));
   const carving = carvingLive.on && carvingOf(of);
   if (carving) {
-    const mat = new THREE.MeshLambertMaterial({ map: carvedOf(of), flatShading: true, ...how });
+    const mat = new THREE.MeshLambertMaterial({ map: carvedOf(of).now, flatShading: true, ...how });
     Object.assign(mat.userData, { carving, glints: true });
     return extend(mat, 'carved', { carved: true }, carvingLive);
   }

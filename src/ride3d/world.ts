@@ -18,7 +18,7 @@ import { drop } from './card';
 import { between, shotFor, startShot, type Shot } from './chase';
 import { billows } from './clouds';
 import { LANDS } from './coarse';
-import { foliage } from './coverings';
+import { carvedInSteps, foliage } from './coverings';
 import { Effects, small, tagSmall } from './effects';
 import { Birds } from './birds';
 import { Crowd, type Seer } from './crowd';
@@ -347,6 +347,7 @@ export class World {
     const t = this.look;
     progress(0, 'Shaping the land');
     for (const p of PAINTED) yield* p.inSteps();
+    if (this.detail.quality === 'ultra') yield* carvedInSteps();
     const { terrain, along, grid } = yield* landsOf(route, low ? GRID_LOW_M : GRID_HIGH_M, book);
     this.terrain = terrain;
     this.plan = along.flatMap((a) => a.plan);

@@ -1,7 +1,10 @@
 import * as THREE from 'three/webgpu';
+import { keepers } from './card';
 import { carvingLive } from './carved';
-import { barrels, clad, LAID, pierStones, PX, SPAN_M, TILE_ENDS, TURNS, wallStones, type Covering } from './coverings';
-import { pen } from './pretend';
+import { CARVED } from './carvedPictures';
+import { barrels, carvedInSteps, clad, LAID, pierStones, PX, SPAN_M, TILE_ENDS, TURNS, wallStones, type Covering } from './coverings';
+import { brushwork, pen } from './pretend';
+import { finish } from './steps';
 import { fitted, pier } from './walls';
 import { written } from './written';
 
@@ -29,6 +32,24 @@ it('works out which way stone faces from its picture, without another picture, a
   expect((await written(plaster)).fragment).not.toContain('carvedFaces');
   carvingLive.on = false;
   expect((await written(mat)).fragment).not.toContain('carvedFaces');
+});
+
+it('has each picture painted once: ahead of time, or at once for whoever asks before that', () => {
+  carvingLive.on = true;
+  const map = () => clad('clay').map;
+  const ahead = carvedInSteps();
+  // it has only begun
+  ahead.next();
+  const early = map();
+  finish(ahead);
+  expect(map()).toBe(early);
+  const { strokes } = brushwork;
+  for (const of of CARVED) clad(of);
+  finish(carvedInSteps());
+  expect(brushwork.strokes).toBe(strokes);
+  // a lost graphics card takes them all
+  for (const forget of keepers) forget();
+  expect(map()).not.toBe(early);
 });
 
 /** where the joints are in each row of a picture, 0…1 */
@@ -81,7 +102,7 @@ it.each(['clay', 'kawara'] as const)('lays half-round tiles (%s), whose ends sho
   // what's seen in the end, at a spot of the picture: the last one painted there
   const painted: [number, number, number, number, string][] = [];
   const g = { fillStyle: '', fillRect: (x: number, y: number, w: number, h: number) => void painted.push([x, y, w, h, g.fillStyle]) };
-  barrels(of, g as never, () => 0.5, (bulge) => (bulge > 0 ? 1 : 0.5));
+  finish(barrels(of, g as never, () => 0.5, (bulge) => (bulge > 0 ? 1 : 0.5)));
   const at = (x: number, y: number) => painted.filter(([x0, y0, w, h]) => x >= x0 && x < x0 + w && y >= y0 && y < y0 + h).at(-1)![4];
   const { cols, round } = LAID[of];
   const wide = PX / cols;
