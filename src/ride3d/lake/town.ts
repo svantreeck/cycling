@@ -289,7 +289,7 @@ function church(h: Houses, y: number, dusk: boolean) {
   rose(k, glass, 1.5, stone);
   h.pop();
   for (const s of [-1, 1]) {
-    block(k, stone, 1.1, 11.5, 1.2, { x: s * 5.2, y: -3, z: 5.9 });
+    block(k, stone, 1.1, 11.5, 1.2, { x: s * 5.2, y: -3, z: 5.87 });
     k.add(SLAB, carved, { x: s * 5.2, y: 8.6, z: 6, rx: 0.5, sx: 1.3, sy: 0.18, sz: 1.5 });
   }
 

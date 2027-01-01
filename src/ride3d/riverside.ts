@@ -235,7 +235,7 @@ export class RiversideScene {
     for (const [x, z, lean] of [[end + 0.55, back + 1.7, 0.1], [end + 1.15, back + 1.9, -0.15], [end + 0.6, back + 2.4, 0]]) sack(x, yard(x, z), z, lean);
     for (const e of [0, 1]) k.add(cyl(16), e ? '#6f695e' : '#a8a08f', { x: end + 0.32 + e * 0.16, y: yard(end + 0.4, back - 2) + 0.75, z: back - 2, rz: Math.PI / 2 - 0.16, sx: e ? 0.3 : 1.6, sy: e ? 0.2 : 0.3, sz: e ? 0.3 : 1.6 });
     // steps up to the door
-    for (let i = 0; i < 3; i++) block(k, '#b8ab8e', 2.6 - i * 0.8, 1.6, 2, { x: end + (2.6 - i * 0.8) / 2, y: y0 - 1.6 - (2 - i) * 0.24, z: back });
+    for (let i = 0; i < 3; i++) block(k, '#b8ab8e', 2.6 - i * 0.8, 1.6, 1.94 + i * 0.03, { x: end + (2.6 - i * 0.8) / 2, y: y0 - 1.6 - (2 - i) * 0.24, z: back });
 
     // the wheel's stone piers, its axle, and the sluice that lets the water at it
     const hub = 1.75;

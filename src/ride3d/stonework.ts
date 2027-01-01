@@ -100,7 +100,7 @@ export function abbey({ k, ground, base, rand }: Site) {
       // a buttress outside, stepping in as it rises
       if (h > 3.4) {
         block(k, STONE, 1, 3 + h * 0.5, 1.7, { y: -3, z: side * 1.2 });
-        block(k, STONE, 0.85, 3 + h * 0.82, 0.9, { y: -3, z: side * 0.95 });
+        block(k, STONE, 0.85, 3 + h * 0.82, 0.9, { y: -3, z: side * 0.93 });
         k.add(SLAB, shade(STONE, 1.02), { y: h * 0.5 + 0.02, z: side * 1.62, rx: side * 0.75, sx: 1.04, sy: 0.12, sz: 0.95 });
       }
       k.pop();
