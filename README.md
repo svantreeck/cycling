@@ -171,7 +171,8 @@ next to nothing. A few things follow from that:
   through a list. The world is five lands big.
 - **Every new shader** costs a phone up to half a second when the app is new to it, most of that for the kinds of texture
   it reads. Plain materials share one whatever their color, sides, corner colors, glow or shadows, and one more with a
-  picture. Have others differ by a number they're told (`uniform`, `shared`, `tinted`) rather than by their text.
+  picture. Have others differ by a number they're told (`uniform`, `shared`, `tinted`, or an attribute that says it at each
+  corner) rather than by their text: `everyRoute.test.ts` names any two that differ only in a number.
 - **Changes to three.js itself** belong in `renderer.ts`, and in `texts.ts` for how it writes shaders, so there's one
   place to look when it's updated.
 
@@ -185,7 +186,8 @@ For that to go well:
 
 - **Something that takes long to work out** goes through `ready(said, make)`. `said` is a little about how it came to be,
   such as how many parts it has, so that it shows if the book is about something else. `make` can give plain values,
-  lists, colors, points and shapes. A `Kit` or a `Sweep` does this by itself.
+  lists, colors, points and shapes. A `Kit` or a `Sweep` does this by itself. Give it what makes a shape,
+  `k.cover('stone', () => ...)`, rather than the shape: with the book there, none of that is made.
 - **It has to come out the same on every device and each time:** no `Math.random()`, no clock, and nothing left behind by
   the world before it; what's made once and kept for the next goes in `aside(...)`. Browsers also differ in the last digit
   of a sine, so round a number before anything is decided by it.
@@ -194,15 +196,16 @@ For that to go well:
 An iPad has no memory of its own for graphics: what's on the card is taken from all there is, and when that's short, Safari
 loses its graphics in the middle of a ride. The world is then built again, which takes a few seconds (`card.ts`). So that
 it doesn't come to that, `npm run build` also rides every road on a pretend iPad that counts what's on its card, and fails if
-it's ever more than a level of graphics may take. Whatever there's much of has to be let go of again
-once you're far away, and come back when you do: the shapes of all that stands still (`heap.ts`), the pictures of signs
-(`signs.ts`) and the plants in the fields (`farmland.ts`) are. Safari also takes more and more by itself for every view of
-a picture that stays in use, so there's a new one now and then (`views.ts`).
+it's ever more than a level of graphics may take. Whatever there's much of has to be let go of again once you're far away,
+and come back when you do: the shapes of all that stands still (`heap.ts`), the pictures of signs (`signs.ts`) and the plants
+in the fields (`farmland.ts`) are. Safari also takes more and more by itself for every view of a picture that stays in use, so
+there's a new one now and then (`views.ts`).
 
 **What a ride may cost** is in `budget.ts`: that memory, the triangles and draws of a frame, how much there is to the shaders,
 and what's downloaded. Each build prints what it has counted next to that, with where there's most of it, such as `lake@5583`
 (5583 m along the lake's road), and fails if anything is over. `budget.ts` says what to do then. The last column says how long
-a scene takes to build from the book, as a share of without it: that's by the clock, so it's only there to look at.
+a scene takes to build from the book, as a share of without it: that's by the clock, so it's only there to look at. After a
+few new looks, hold the table against the one from before them: each may cost next to nothing, and all of them together not.
 
 The world is there before there's a ride, too: once Home shows, with the rider on it, it's built behind it, out of sight, and
 drawn there until nothing is missing (`src/worldAhead.ts`, `RideScene.tsx`). So Start takes you right into it. It's put away
@@ -211,7 +214,10 @@ has its JavaScript compiler turned off, or where the page once broke down over i
 meanwhile, so:
 
 - **Building goes in steps:** whatever takes longer than about 10 ms is a generator with a `yield` here and there
-  (`steps.ts`). What isn't in a hurry waits until the rider has stopped tapping (`quiet.ts`).
+  (`steps.ts`). What isn't in a hurry waits until the rider has stopped tapping (`quiet.ts`). `everyRoute.test.ts` fails if
+  a picture is painted in too few of them.
+- **What's worked out for every corner, leaf or spot of ground** makes no lists or objects there, not even to take them
+  apart right away (`const [a, b] = ...`): with them, Safari takes up to four times as long.
 - **What's made once for all worlds,** such as a painted picture, is a `Once`, so that it can be made in steps as well.
 
 `everyRoute.test.ts` builds and draws every route on a pretend graphics card, and fails if a shader can't be written,
