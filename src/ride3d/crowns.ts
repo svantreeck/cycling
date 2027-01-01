@@ -49,7 +49,7 @@ export interface Leafy {
   coarse?: boolean;
   /** the share of them there is in each of the first shapes, if it's another than most have */
   share?: readonly number[];
-  loose?: Pick<Tufts, 'wander' | 'deep' | 'hang' | 'steep'>;
+  loose?: Pick<Tufts, 'wander' | 'deep' | 'hang' | 'steep' | 'within'>;
   /** leaves of its own, or flowers, for a tree you ride right past */
   grows?: Growth;
   /** twigs that stick out, and whether they hang */

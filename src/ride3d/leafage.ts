@@ -458,6 +458,8 @@ export interface Tufts {
   steep?: number;
   /** it has leaves of its own up close, and is as evenly painted from further off */
   even?: boolean;
+  /** how wide one may be for how slim the crown is there: wider ones would swing out of it as they turn to you */
+  within?: number;
   /** is there one more wherever you'd see in between them, in this shape and in the next? */
   filled?: [boolean, boolean];
   make(g: Leafage, t: Tuft): void;
@@ -490,30 +492,46 @@ const CALM = [0.1, 0.9];
 const EVEN = 0.7;
 /** how far they sink as they grow, or the whole crown would */
 const SINKS = 0.95;
+/** and how much wider than its slim crown one may be from further off, where there are too few of them to fill it */
+const GIVES = 0.3;
+/** the least of that at the very tip, squared */
+const TIP = 0.15;
 
 /** Tufts all over some masses. Every shape of a crown has the same ones in the same places, but fewer from further off, larger, and further in. */
-export function tufted(g: Leafage, masses: Mass[], seed: number, { of, n, next, size, wander = 0.5, deep = 0.55, out = 0, tone = 1, hang, steep = 1, even, filled, make }: Tufts) {
+export function tufted(g: Leafage, masses: Mass[], seed: number, { of, n, next, size, wander = 0.5, deep = 0.55, out = 0, tone = 1, hang, steep = 1, even, filled, within = Infinity, make }: Tufts) {
   const light = lightIn(masses);
   const { spots, all, reach } = spotsFor(masses, of, seed);
   const mid: V3 = [0, light.low + (light.high - light.low) * 0.42, 0];
   const depth = size * reach(of) * deep;
-  const sunk = (k: number) => Math.round((SINKS * size * (reach(k) - reach(of))) / SINK);
+  /** how wide one may be at a spot: the crown gets slimmer toward its ends */
+  const slim = ({ p, m }: Spot) => {
+    const { at, r: [a, b, c] } = masses[m];
+    return within * Math.min(a, c) * Math.sqrt(Math.max(TIP, 1 - ((p[1] - at[1]) / b) ** 2));
+  };
+  // nor so far in that it comes out on the other side
+  const sunk = (k: number, spot: Spot) => Math.round(Math.min(SINKS * size * (reach(k) - reach(of)), slim(spot) * 0.6) / SINK);
   // the fewer there are, the larger each is, and the more it would stand out if it were darker than the next
   const calm = 1 - smooth(CALM[0], CALM[1], n / of);
-  const [here, then] = [sunk(n), sunk(Math.max(1, next || n))];
-  const tuft = ({ p, n: way, m, open }: Spot, i: number, stays = i < next): Tuft => {
+  /** how big they may be there if there are so many; those near by are cut to fit as they are (upClose.ts) */
+  const most = (k: number, spot: Spot) => (k < of ? slim(spot) + GIVES * size * (reach(k) - reach(of)) : Infinity);
+  /** is it one of so many? Where they're kept small there are more of them */
+  const among = (k: number, i: number, spot: Spot) => k > 0 && i < k * Math.max(1, (size * reach(k)) / most(k, spot)) ** 2;
+  const tuft = (spot: Spot, i: number, stays = among(next, i, spot)): Tuft => {
+    const { p, n: way, m, open } = spot;
+    const [here, then] = [sunk(n, spot), sunk(Math.max(1, next || n), spot)];
     const s = seed * 31 + i * 7.13;
     const away = unit([p[0] - mid[0], (p[1] - mid[1]) * 0.8, p[2] - mid[2]]);
     const w = (k: number) => (noise(s + k) - 0.5) * wander;
     const big = size * (0.72 + noise(s + 5) * 0.56);
     const faces = unit([way[0] * 0.6 + away[0] * 0.4 + w(1), (way[1] * 0.6 + away[1] * 0.4 + w(2) + 0.12) * steep, way[2] * 0.6 + away[2] * 0.4 + w(3)]);
+    const sized = (k: number) => Math.min(reach(k) * big, most(k, spot));
     return {
       at: plus(plus(p, way, (0.35 - noise(s + 4)) * depth + out), faces, -here * SINK),
       n: faces,
       // it grows up and away from the middle
       axis: unit(hang ? [way[0] * 0.7 + w(7), -0.75, way[2] * 0.7 + w(8)] : [way[0] * 0.75 + w(7), 0.62 + Math.min(0, way[1]) * 0.5, way[2] * 0.75 + w(8)]),
-      size: reach(n) * big,
-      next: stays ? reach(next) * big : 0,
+      size: sized(n),
+      next: stays ? sized(next) : 0,
       shade: tone * soften(light.at(p, way[1], open + (EVEN - open) * calm) * (1.01 + (noise(s + 6) - 0.5) * 0.22 * (1 - calm)), even ? FAR_SOFTLY : 0),
       seed: s + m,
       sinks: Math.min(15, then - here),
@@ -522,7 +540,7 @@ export function tufted(g: Leafage, masses: Mass[], seed: number, { of, n, next, 
       top: smooth(0.6, 0.95, faces[1]) * clamp01(1.6 - Math.min(masses[m].r[0], masses[m].r[2]) / (2 * reach(n) * size)),
     };
   };
-  const tufts = spots.slice(0, n).map((spot, i) => tuft(spot, i));
+  const tufts = spots.flatMap((spot, i) => (among(n, i, spot) ? [tuft(spot, i)] : []));
   if (filled?.[0]) fill(tufts, all, (spot, i) => tuft(spot, i, filled[1]));
   for (const t of tufts) make(g, t);
 }

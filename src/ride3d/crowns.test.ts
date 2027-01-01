@@ -282,3 +282,14 @@ describe.each([['broadleaf', LOOKS.broadleaf[0]], ['birch', LOOKS.birch[0]], ['r
     for (const [level, next] of [[2, 3], [3, 4], [4, kind in LOOKS ? 5 : 6]] as [Level, Level][]) expect(spreadOf(look(level, next).shape())).toBeLessThan(0.5);
   });
 });
+
+describe('the slim top of a poplar', () => {
+  it('has no tufts much wider than it is, which would swing out of it as they turn to you', () => {
+    for (const level of [1, 2, 3] as Level[]) {
+      const top = tufts(PLANTED.poplar.looks[0](level).shape(), level === 1 ? 1 : 0).filter(({ spot }) => spot[1] > 0.93);
+      const widest = Math.max(...top.map(({ box: [x0, x1] }) => x1 - x0));
+      expect(top.length, `shape ${level}`).toBeGreaterThan(6);
+      expect(widest, `shape ${level}`).toBeLessThan(0.075);
+    }
+  });
+});

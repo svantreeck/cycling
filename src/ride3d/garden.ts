@@ -350,7 +350,7 @@ export const PLANTED = {
     ],
   },
   // its tufts are small, and many. From further off there are about as many as on any tree
-  poplar: { as: ROWS, looks: [leafy({ masses: COLUMN, seed: 19, tufts: 400, share: [1, 1, 0.525, 0.2625, 0.08], tall: 1.35, grows: UPRIGHT, loose: { wander: 0.4, steep: 0.5 }, wood: stem(POPLAR), last: { 6: [[mass(0, 0.34, 0, 0.08, 0.26), mass(0, 0.72, 0, 0.056, 0.28)], 1.3] }, shade: 1.5 })] },
+  poplar: { as: ROWS, looks: [leafy({ masses: COLUMN, seed: 19, tufts: 400, share: [1, 1, 0.525, 0.2625, 0.08], tall: 1.35, grows: UPRIGHT, loose: { wander: 0.4, steep: 0.5, within: 1.1 }, wood: stem(POPLAR), last: { 6: [[mass(0, 0.34, 0, 0.08, 0.26), mass(0, 0.72, 0, 0.056, 0.28)], 1.3] }, shade: 1.5 })] },
   willow: { as: WILLOWS, looks: [willow] },
   palm: { as: TREES, looks: [palm] },
   cloudPine: { as: TREES, looks: [leafy({ masses: CLOUDS.map(({ cloud }) => cloud), seed: 23, of: Of.Needles, tufts: 180, size: 0.8, share: [1, 1, 1, 0.75, 0.4], loose: { wander: 0.4, deep: 0.35 }, wood: pineWood, last: { 6: [[mass(0.08, 0.85, 0, 0.17, 0.09), mass(-0.14, 0.64, 0.05, 0.2, 0.09), mass(0.14, 0.58, -0.04, 0.2, 0.09), mass(0, 0.42, 0, 0.16, 0.1)], 1.3] }, shade: 1.3 })] },
