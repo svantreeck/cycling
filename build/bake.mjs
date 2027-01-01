@@ -31,13 +31,17 @@ async function all() {
   });
   const kinds = ['ultra', 'medium', 'low'].flatMap((quality) => ['day', 'dusk'].map((sky) => ({ sky, quality })));
   const books = {};
+  const rooms = [];
   // each takes a processor and two gigabytes, but for the pictures
   const next = [...kinds, 'pictures'].values();
   const some = async () => {
     for (const what of next) {
       await new Promise((done, failed) => {
         const worker = new Worker(new URL(import.meta.url), { workerData: what });
-        worker.on('message', (chapters) => (books[`${what.sky} ${what.quality}`] = chapters));
+        worker.on('message', ({ chapters, room }) => {
+          books[`${what.sky} ${what.quality}`] = chapters;
+          rooms.push(room);
+        });
         worker.on('error', failed);
         worker.on('exit', (code) => (code ? failed(new Error(`${JSON.stringify(what)} stopped with ${code}`)) : done()));
       });
@@ -46,17 +50,19 @@ async function all() {
   await Promise.all(Array.from({ length: Math.min(4, availableParallelism()) }, some));
   await writeFile(new URL('books.json', to), JSON.stringify(books));
   const largest = Math.max(...Object.values(books).map((chapters) => chapters.reduce((sum, [, , bytes]) => sum + bytes, 0)));
-  console.log(`worked out ${kinds.length} scenes in ${((performance.now() - started) / 1000).toFixed(1)} s: up to ${(largest / 1e6).toFixed(1)} MB each`);
+  console.log(`worked out ${kinds.length} scenes in ${((performance.now() - started) / 1000).toFixed(1)} s: up to ${(largest / 1e6).toFixed(1)} MB each, and up to ${Math.max(...rooms).toFixed()} MB on a graphics card`);
 }
 
 const writeWays = async (name, ways) => writeFile(new URL(`ways-${name}.bin`, to), await zipped(JSON.stringify(ways)));
 
 /** in a thread of its own, as there's one page and one graphics card to a thread */
 async function one(kind) {
-  const { bookOf, waysOf, waysOfPictures } = await import(new URL('bake.mjs', bundled));
+  const { bookOf, roomFor, waysOf, waysOfPictures } = await import(new URL('bake.mjs', bundled));
   if (kind === 'pictures') return writeWays(kind, await waysOfPictures());
   const book = await bookOf(kind);
   for (const [device, userAgent] of Object.entries(DEVICES)) await writeWays(`${device}-${kind.sky}-${kind.quality}`, await waysOf(kind, book, userAgent));
+  // by day it's less, as no lamps are lit
+  const room = kind.sky === 'dusk' ? await roomFor(kind, book) : 0;
   const chapters = book.map(async ({ name, bytes, ms }) => {
     // those that are the same in several books are one file
     const file = `chapter-${createHash('sha256').update(bytes).digest('hex').slice(0, 12)}.bin`;
@@ -64,7 +70,7 @@ async function one(kind) {
     await writeFile(new URL(file, to), zip);
     return [name, file, zip.length, Math.round(ms)];
   });
-  parentPort.postMessage(await Promise.all(chapters));
+  parentPort.postMessage({ chapters: await Promise.all(chapters), room });
 }
 
 await (isMainThread ? all() : one(workerData));

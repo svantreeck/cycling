@@ -76,9 +76,9 @@ export function refresh() {
   for (const then of refreshed.splice(0)) then(performance.now());
 }
 
-/** Run something with a page and a graphics card that only seem to be there, on a device that says it's a `userAgent`; it gets a canvas to draw to. */
-export async function pretend<T>(run: (canvas: HTMLCanvasElement) => Promise<T>, userAgent = ''): Promise<T> {
-  const page = { document: { createElement: canvas, createElementNS: canvas }, window: { devicePixelRatio: 1 } };
+/** Run something with a page and a graphics card that only seem to be there, on a device that says it's a `userAgent`, with so many pixels to one of CSS's, each way; it gets a canvas to draw to. */
+export async function pretend<T>(run: (canvas: HTMLCanvasElement) => Promise<T>, userAgent = '', devicePixelRatio = 1): Promise<T> {
+  const page = { document: { createElement: canvas, createElementNS: canvas }, window: { devicePixelRatio } };
   Object.assign(globalThis, page, FLAGS, { self: globalThis, requestAnimationFrame: (then: FrameRequestCallback) => refreshed.push(then), cancelAnimationFrame: () => {}, GPURenderBundleEncoder: class {} });
   Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { userAgent, gpu: { getPreferredCanvasFormat: () => 'bgra8unorm', requestAdapter: async () => ({ features: new Set(FEATURES), limits: {}, requestDevice: async () => device() }) } } });
   try {

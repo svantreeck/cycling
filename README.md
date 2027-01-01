@@ -191,6 +191,13 @@ For that to go well:
   of a sine, so round a number before anything is decided by it.
 - **If it doesn't,** the ride throws away what it has built (`Astray`), and builds the world without the book.
 
+An iPad has no memory of its own for graphics: what's on the card is taken from all there is, and when that's short, Safari
+loses its graphics in the middle of a ride. The world is then built again, which takes a few seconds (`card.ts`). So that
+it doesn't come to that, `npm run build` also rides every road on a pretend iPad that counts what's on its card, and fails if
+it's ever more than a level of graphics may take (`ROOM_MB` in `bake.ts`). Whatever there's much of has to be let go of again
+once you're far away, and come back when you do: the shapes of all that stands still (`heap.ts`), the pictures of signs
+(`signs.ts`) and the plants in the fields (`farmland.ts`) are.
+
 The world is there before there's a ride, too: once Home shows, with the rider on it, it's built behind it, out of sight, and
 drawn there until nothing is missing (`src/worldAhead.ts`, `RideScene.tsx`). So Start takes you right into it. It's put away
 when the app has been in the background for a while, and only built once you press Start on a device that saves data, that
