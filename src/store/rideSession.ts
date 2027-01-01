@@ -159,19 +159,20 @@ export interface Advance {
   worthSaving: boolean;
 }
 
+/** The bike and kit the rider is on. In the pacer's draft there's less air to push. */
+export const bikeNow = (profile: Profile, ride: LiveRide | null) => inDraft(bikeSetupFor(profile.levels.level), ride?.pacer ? draftSaving(wheelGap(ride.pacer, ride.routeD)) : 0);
+
 const gapMs = (t: number, lastT: number | null) => (lastT == null ? 0 : Math.min(Math.max(0, t - lastT), MAX_DT_MS));
 
 /**
  * Road speed after a reading. It comes from power, the rider's size (mass and drag) and their bike and kit, not the
  * trainer's flywheel, so it's the same in ERG and in any gear, and builds and fades with momentum. On a route, hills
- * slow you and descents carry you (in ERG too: ERG holds the watts, the hill sets the speed). In the pacer's draft
- * there's less air to push.
+ * slow you and descents carry you (in ERG too: ERG holds the watts, the hill sets the speed).
  */
 export function roll(rolling: Rolling, sample: TrainerSample, profile: Profile, ride: LiveRide | null): Rolling {
   const grade = ride ? routeAt(routeOf(ride), ride.routeD).grade : 0;
   const dtSec = gapMs(sample.t, rolling.lastT) / 1000;
-  const bike = inDraft(bikeSetupFor(profile.levels.level), ride?.pacer ? draftSaving(wheelGap(ride.pacer, ride.routeD)) : 0);
-  const mps = ride?.paused ? 0 : stepSpeed(rolling.mps, sample.power, dtSec, profile, bike, grade);
+  const mps = ride?.paused ? 0 : stepSpeed(rolling.mps, sample.power, dtSec, profile, bikeNow(profile, ride), grade);
   return { mps, lastT: sample.t };
 }
 

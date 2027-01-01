@@ -9,8 +9,10 @@
  */
 import { stepWatts } from '../game/challengeEngine';
 import { stepColor, type Step } from '../game/challenges';
+import type { BikeSetup } from '../game/equipment';
 import { DRAFT_FULL_M } from '../game/pacer';
-import { linesOf, type Route } from '../game/routes';
+import { stepSpeed, type Rider } from '../game/physics';
+import { linesOf, routeAt, type Route } from '../game/routes';
 import type { SegmentKind } from '../game/segments';
 import { restOf, type RunStep } from '../game/stepList';
 import { leftAside, type Turn } from '../game/world/trip';
@@ -41,8 +43,10 @@ const PAST_M = 130;
 const DASHES_M = [-6, 110] as const;
 /** a gap this much wider than the draft likes means you're slipping back, all the way at the second (m) */
 const SLIP_M = [0.5, 2.5] as const;
-/** below this speed (m/s) the steps are laid out as if you went at it, so that a slow start still shows what's coming */
-const MIN_LAYOUT_MPS = 5;
+/** what you've been riding lately: over about so long (s) */
+const LATELY_SEC = 15;
+/** the road ahead is ridden in steps of so long (s), to see where a workout's begin */
+const LOOK_SEC = 1;
 
 export interface Lane {
   /** tells the workout's steps apart, so that each one's end can glide to where it's worked out to be next */
@@ -73,7 +77,7 @@ export const slipColor = SLIPPING;
 /** What there is to know about a ride to say where its way goes, as of the trainer's last reading. */
 export interface Riding {
   route: Route;
-  /** how far along it (m), and at what speed: a steady one, or the steps ahead wobble with every pedal stroke (m/s) */
+  /** how far along it (m), and at what speed (m/s) */
   d: number;
   v: number;
   /** the junction to choose at, or just chosen at */
@@ -92,12 +96,35 @@ export interface WorkoutPos {
   ftp: number;
   /** the rider's own adjustment to every target (W) */
   offsetW: number;
+  /** the watts they hold in the step they're on */
+  holds: number;
+  /** who rides it, and on what */
+  rider: Rider;
+  bike: BikeSetup;
 }
 
 /** What to ride a step at, as a share of FTP: all-out efforts at half as much again. */
 export function stepShare(s: Step, ftp: number, offsetW = 0): number {
   if (s.kind === 'effort' && s.targetPctFtp == null) return 1.5;
   return (stepWatts(s, ftp, s.mode === 'erg' ? offsetW : 0) ?? 0.6 * ftp) / ftp;
+}
+
+/** The watts a rider holds in a step: what it asks for at first, and then more and more what they've been riding. */
+export class Holding {
+  private step = -1;
+  private asks = 0;
+  watts = 0;
+
+  /** They've put out `rides` watts in step `s` for so long (s). */
+  add(dt: number, s: RunStep, { ftp, offsetW }: Pick<WorkoutPos, 'ftp' | 'offsetW'>, rides: number) {
+    const asks = stepShare(s, ftp, offsetW) * ftp;
+    if (s.id !== this.step || asks !== this.asks) {
+      [this.step, this.asks] = [s.id, asks];
+      this.watts = asks;
+    }
+    // without any the workout's clock stands still, and they'll go on as before
+    if (rides > 0) this.watts += (rides - this.watts) * (1 - Math.exp(-dt / LATELY_SEC));
+  }
 }
 
 /** The color of a step at the watts it's ridden at, which can be in another zone than it was meant to be. */
@@ -118,16 +145,29 @@ export function wideFor(share: number): number {
   return p[1] + (q[1] - p[1]) * ramp(share, [p[0], q[0]]);
 }
 
-/** A workout's steps, one after the other from where the rider is, at the speed they're going. */
-function stepsAhead({ d, v }: Riding, { steps, stepIndex, stepElapsedSec, ftp, offsetW }: WorkoutPos): Lane[] {
+/**
+ * A workout's steps, one after the other from where the rider is. Each ends where they'd get to in the time that's left of
+ * it: the road ahead is ridden as the ride itself is (rideSession.ts), up and down its hills at the watts they hold, so what
+ * lies ahead keeps its place on the road as they come nearer.
+ */
+function stepsAhead({ route, d, v }: Riding, { steps, stepIndex, stepElapsedSec, ftp, offsetW, holds, rider, bike }: WorkoutPos): Lane[] {
   const lanes: Lane[] = [];
-  const speed = Math.max(MIN_LAYOUT_MPS, v);
-  let from = d;
-  for (let i = stepIndex; i < steps.length && lanes.length < LANES && from < d + FAR_M; i++) {
+  let [at, mps] = [d, v];
+  for (let i = stepIndex; i < steps.length && lanes.length < LANES && at < d + FAR_M; i++) {
     const s = steps[i];
-    const left = i === stepIndex ? Math.max(0, s.durationSec - stepElapsedSec) : restOf(s);
-    lanes.push({ id: s.id, fromM: from, toM: from + left * speed, wide: wideFor(stepShare(s, ftp, offsetW)), color: stepColorAt(s, ftp, offsetW), starts: stepSays(s, ftp, offsetW) });
-    from += left * speed;
+    const share = stepShare(s, ftp, offsetW);
+    const watts = i === stepIndex ? holds : share * ftp;
+    const fromM = at;
+    let left = i === stepIndex ? Math.max(0, s.durationSec - stepElapsedSec) : restOf(s);
+    while (left > 0 && at < d + FAR_M) {
+      const dt = Math.min(left, LOOK_SEC);
+      mps = stepSpeed(mps, watts, dt, rider, bike, routeAt(route, at).grade);
+      at += mps * dt;
+      left -= dt;
+    }
+    // where it ends out of sight doesn't matter
+    at += left * mps;
+    lanes.push({ id: s.id, fromM, toM: at, wide: wideFor(share), color: stepColorAt(s, ftp, offsetW), starts: stepSays(s, ftp, offsetW) });
   }
   return lanes;
 }

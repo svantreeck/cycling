@@ -6,6 +6,7 @@
 import * as THREE from 'three/webgpu';
 import { WORKOUTS } from '../game/challenges';
 import { defaultCosmetics, lookOf } from '../game/look';
+import { REFERENCE_SETUP } from '../game/physics';
 import { routeAt, ROUTE_IDS, type Route, type RouteId } from '../game/routes';
 import { listOf } from '../game/stepList';
 import { isTrip, routeOf } from '../game/world/trip';
@@ -201,7 +202,7 @@ it.each<RouteId>([...ROUTE_IDS, 'world'])('draws %s, with nothing recorded that 
     const steps = listOf(WORKOUTS[0].steps.map((s) => ({ ...s, durationSec: 12 })));
     const riding = (i: number) => {
       const d = (i / FRAMES) * world.route.lengthM;
-      const way = wayAhead({ route: world.route, d, v: 8, turn: isTrip(world.route) ? world.route.turns[0] : null, attempt: null, workout: { steps, stepIndex: 0, stepElapsedSec: 2, ftp: 200, offsetW: 0 }, gap: null });
+      const way = wayAhead({ route: world.route, d, v: 8, turn: isTrip(world.route) ? world.route.turns[0] : null, attempt: null, workout: { steps, stepIndex: 0, stepElapsedSec: 2, ftp: 200, offsetW: 0, holds: 110, rider: { heightCm: 178, weightKg: 82 }, bike: REFERENCE_SETUP }, gap: null });
       return { d, v: 8, cadence: 88, way };
     };
     const ride = (i: number) => world.frame(0.7, riding(i));

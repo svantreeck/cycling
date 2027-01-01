@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { REFERENCE_SETUP } from '../game/physics';
 import { getRoute, ROUTE_IDS, routeAt } from '../game/routes';
 import { listOf } from '../game/stepList';
 import { switchTurn, tripRoute, type Trip } from '../game/world/trip';
@@ -14,6 +15,10 @@ const steps = listOf([
   { label: 'Interval', kind: 'work', durationSec: 60, mode: 'erg', targetPctFtp: 100 },
   { label: 'Cool down', kind: 'cooldown', durationSec: 600, mode: 'erg', targetPctFtp: 50 },
 ]);
+/** in one of its steps, for so long (s) */
+const at = (stepIndex: number, stepElapsedSec: number, offsetW = 0) => ({
+  workout: { steps, stepIndex, stepElapsedSec, ftp: 200, offsetW, holds: 110, rider: { heightCm: 178, weightKg: 82 }, bike: REFERENCE_SETUP },
+});
 /** what's inside: its strips, and the numbers their shaders go by */
 interface Inside {
   mine: Strip;
@@ -44,7 +49,7 @@ describe.each(ROUTE_IDS)('on %s', (id) => {
   it('lies on the road, just over it, as far as can be seen and a little behind the rider, start line and all', () =>
     painted(route, (way, _, { mine }, frame) => {
       for (const d of [0, 5, route.lengthM * 0.37, route.lengthM - 60, route.lengthM * 2 + 3]) {
-        frame(d, way(d, { workout: { steps, stepIndex: 0, stepElapsedSec: 0, ftp: 200, offsetW: 0 } }));
+        frame(d, way(d, at(0, 0)));
         const { geometry: g } = mine.mesh;
         const [pos, lay] = ['position', 'lay'].map((a) => g.getAttribute(a));
         const rows = g.drawRange.count / 12 + 1;
@@ -65,7 +70,7 @@ describe.each(ROUTE_IDS)('on %s', (id) => {
 it('is only laid again once you have ridden a good part of it, or the road changes', () =>
   painted(lake, (way, paint, { mine }, frame) => {
     const put = vi.spyOn(mine, 'put');
-    const w = way(100, { workout: { steps, stepIndex: 0, stepElapsedSec: 0, ftp: 200, offsetW: 0 } });
+    const w = way(100, at(0, 0));
     for (let d = 100; d < 700; d += 0.16) frame(d, w);
     expect(put.mock.calls.length).toBeGreaterThan(3);
     expect(put.mock.calls.length).toBeLessThan(8);
@@ -96,34 +101,37 @@ it('is drawn once, fully clear, before there is anything to paint, and comes and
   }));
 
 describe("a workout's steps", () => {
-  const at = (stepIndex: number, stepElapsedSec: number, offsetW = 0) => ({ workout: { steps, stepIndex, stepElapsedSec, ftp: 200, offsetW } });
   /** where the step after the one you're on is painted (m along the road) */
   const next = ({ mine }: Inside) => mine.from + mine.lanes[1].x;
 
   it('glide to where they are worked out to be next, but follow a skip at once', () =>
     painted(lake, (way, _, inside, frame) => {
-      frame(1000, way(1000, at(0, 100)));
-      expect(next(inside)).toBeCloseTo(1200, 1);
-      // a quicker second moves the estimate by 20 m: one frame later it has barely moved
-      frame(1000, way(1000, { ...at(0, 100), v: 11 }));
-      expect(next(inside)).toBeGreaterThan(1200);
-      expect(next(inside)).toBeLessThan(1201);
-      frame(1000, way(1000, at(1, 45)));
-      expect(next(inside)).toBeCloseTo(1150, 1);
+      const [now, sooner, skipped] = [way(1000, at(0, 100)), way(1000, { ...at(0, 100), v: 12 }), way(1000, at(1, 45))];
+      const [end, moved, other] = [now, sooner, skipped].map((w) => w.lanes[0].toM);
+      frame(1000, now);
+      expect(next(inside)).toBeCloseTo(end, 1);
+      // a quicker second moves the estimate by some meters: one frame later it has barely moved
+      expect(moved - end).toBeGreaterThan(10);
+      frame(1000, sooner);
+      expect(next(inside)).toBeGreaterThan(end);
+      expect(next(inside)).toBeLessThan(end + 1);
+      frame(1000, skipped);
+      expect(next(inside)).toBeCloseTo(other, 1);
     }));
 
   it('have a line across where the next begins, which stays there as you ride over it, and its watts before it', () =>
     painted(lake, (way, _, inside, frame) => {
       const { mine, letters } = inside;
-      frame(1000, way(1000, at(0, 115)));
+      const soon = way(1000, at(0, 115));
+      frame(1000, soon);
       const line = next(inside);
-      expect(line).toBeCloseTo(1050, 1);
+      expect(line).toBeCloseTo(soon.lanes[0].toM, 1);
       expect([mine.lanes[0].w, mine.lanes[1].w]).toEqual([0, 1]);
       expect(letters.says).toBe('200 W');
       expect(mine.from + mine.text.value.x).toBeCloseTo(line - 7.3, 1);
       // into the next step: the drawn rider is a little behind the reading that said so
-      for (let d = 1048; d < 1060; d += 0.16) {
-        frame(d, way(1052, at(1, 0.2)));
+      for (let d = line - 2; d < line + 10; d += 0.16) {
+        frame(d, way(line + 2, at(1, 0.2)));
         expect(mine.from + mine.lanes[0].x).toBeCloseTo(line, 1);
         expect(mine.lanes[0].w).toBe(1);
         expect(letters.says).toBe('200 W');
@@ -137,8 +145,9 @@ describe("a workout's steps", () => {
 
   it('have nothing else written on the road, however far off it is', () =>
     painted(lake, (way, _, { mine, letters }, frame) => {
-      const line = 1060;
-      for (let i = 0; i < 60; i++) frame(1000, way(1000, at(0, 114)));
+      const soon = way(1000, at(0, 114));
+      const line = soon.lanes[0].toM;
+      for (let i = 0; i < 60; i++) frame(1000, soon);
       /** how white the road is, so far to the side and along it, where a pixel takes in `long` meters of it */
       const white = (l: number, d: number, long: number) => {
         pixel.says.lay = { v: [l, d - mine.from], more: [0.05, long] };

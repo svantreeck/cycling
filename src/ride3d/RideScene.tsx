@@ -16,6 +16,7 @@ import { browserName, saveCrash, startAgainWith, whatWent } from '../crashes';
 import { isIOS } from '../device';
 import { type GraphicsQuality, type Settings } from '../settings';
 import { useGame, type GameState } from '../store/gameStore';
+import { bikeNow } from '../store/rideSession';
 import { PREDICT_MAX_S, turnNow } from '../store/rideSlice';
 import { buildingAhead, builtAhead, giveUpAhead } from '../worldAhead';
 import { shadersNow } from './ahead';
@@ -31,7 +32,7 @@ import { screen } from './screen';
 import { bookFor, doWithout } from './shelf';
 import { breathe, inSlices } from './steps';
 import { World } from './world';
-import { NO_WAY, wayAhead, type Riding } from './way';
+import { Holding, NO_WAY, wayAhead, type Riding } from './way';
 
 /** where the rider was last drawn, so the finish panel shows the scene where the ride ended */
 let lastDrawn = -RUN_UP_M;
@@ -71,8 +72,6 @@ const TIME_GPU_MS = 250;
 const MINUTE_MS = 60_000;
 /** with no ride on, or paused, draw about 30 times a second: less heat and battery (just under 1/30 s, as frames never land exactly) */
 const IDLE_FRAME_MS = 30;
-/** smoothing of the speed used to lay out the workout ahead (s) */
-const LAYOUT_SPEED_SEC = 4;
 /** the rider moves to where the blocks leave room for them over about this long (s) */
 const ROOM_SEC = 0.25;
 
@@ -120,8 +119,8 @@ async function drawUnseen(world: World, stopped: () => boolean) {
 }
 
 /** What the way ahead goes by. A workout is laid out from the last reading, as that's when its clock was read, not from the rider as drawn. */
-function ridingNow(s: GameState, route: Route, v: number): Riding {
-  const { ride, run, runSnap: snap } = s;
+function ridingNow(s: GameState, route: Route, v: number, holds: number): Riding {
+  const { ride, run, runSnap: snap, profile } = s;
   const { routeD, pacer, quests } = ride!;
   return {
     route,
@@ -129,7 +128,7 @@ function ridingNow(s: GameState, route: Route, v: number): Riding {
     v,
     turn: turnNow(s)?.turn ?? null,
     attempt: quests.attempt?.id ?? null,
-    workout: run && snap && snap.status !== 'done' ? { steps: run.steps, stepIndex: snap.stepIndex, stepElapsedSec: snap.stepElapsedSec, ftp: run.ftp, offsetW: snap.offsetW } : null,
+    workout: run && snap && snap.status !== 'done' ? { steps: run.steps, stepIndex: snap.stepIndex, stepElapsedSec: snap.stepElapsedSec, ftp: run.ftp, offsetW: snap.offsetW, holds, rider: profile, bike: bikeNow(profile, ride) } : null,
     gap: pacer && s.pace.on ? wheelGap(pacer, routeD) : null,
   };
 }
@@ -344,8 +343,7 @@ export default function RideScene({ active, onFail }: Props) {
     const ghost = new Ghost();
     const pacer = new PacerView();
     let rideId = start?.startedAt ?? null;
-    // a steady speed for laying out the workout ahead: a second's wobble shouldn't move a step change 150 s away
-    let layoutV = (useGame.getState().virtualKph ?? 0) / 3.6;
+    const holding = new Holding();
     let round = false;
     let way = NO_WAY;
     /** what `way` was worked out from */
@@ -431,11 +429,12 @@ export default function RideScene({ active, onFail }: Props) {
       room.numbers += (screen.room.numbers - room.numbers) * move;
       room.between += (screen.room.between - room.between) * move;
 
-      layoutV += (v - layoutV) * (1 - Math.exp(-dt / LAYOUT_SPEED_SEC));
+      const { run, runSnap: snap } = s;
+      if (run && snap) holding.add(idle ? 0 : dt, snap.step, { ftp: run.ftp, offsetW: snap.offsetW }, s.sample?.power ?? 0);
       // it only changes with something else: a reading from the trainer, a press of a button
       if (s !== wayOf || route !== wayRoute) {
         [wayOf, wayRoute] = [s, route];
-        way = ride ? wayAhead(ridingNow(s, route, layoutV)) : NO_WAY;
+        way = ride ? wayAhead(ridingNow(s, route, v, holding.watts)) : NO_WAY;
       }
 
       draw(world, dt, {
