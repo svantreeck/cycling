@@ -426,6 +426,18 @@ describe('what comes into view', () => {
     expect(seen.mirror).toEqual([a, b, like]);
   });
 
+  it('is shown to it as what stands in the way, too, long before it does', () => {
+    const open = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide });
+    const { scenery } = taken(...[100, 5000].flatMap((x) => [house(x, [30]), house(x, [30], open)]));
+    look(0, 1);
+    scenery.startRehearsing(at(0));
+    const by = new THREE.PerspectiveCamera();
+    const shown = () => (scenery.standing(camera, by), scenery.blocks.for(by).coming.splice(0));
+    // all that matters of them is which of their sides there are
+    expect(shown().map((b) => (b.mesh.material as THREE.Material).side)).toEqual([THREE.FrontSide, THREE.DoubleSide]);
+    expect(shown()).toEqual([]);
+  });
+
   it('is shown to it all together before you set off, with what else there is', () => {
     const { scene, scenery } = taken(house(100, [1], new THREE.MeshLambertMaterial()), house(5000, [1], new THREE.MeshBasicMaterial()));
     const flock = new THREE.InstancedMesh(new THREE.BoxGeometry(), new THREE.MeshLambertMaterial({ transparent: true }), 5000);

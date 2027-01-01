@@ -658,6 +658,8 @@ export class Scenery {
   /** what three.js hasn't been shown yet, for each kind of picture: one of each kind of thing, the nearest first, and all the rest, the nearest last */
   private kinds = forEachWho((): Batch[] => []);
   private rest = forEachWho((): Batch[] => []);
+  /** and what anything is drawn as that may stand in the way (hidden.ts): that's only a few */
+  private blocking: Batch[] = [];
   /** what's its turn in this frame */
   private now = forEachWho((): Batch[] => []);
   /** the kinds it has been or will be */
@@ -700,6 +702,7 @@ export class Scenery {
     for (const { things } of this.cells) for (const t of things) nearest.set(t.as, Math.min(nearest.get(t.as) ?? Infinity, awayOf(t, from)));
     const those = [...nearest].sort(([, a], [, b]) => a - b).map(([as]) => as);
     for (const as of those) this.introduce(as);
+    this.blocking = [...new Set(those.flatMap((as) => as[Look.Blocks] ?? []))];
     for (const who of WHO) {
       const all = new Set(those.flatMap((as) => SHOWS[who].flatMap((v) => as[v] ?? [])));
       for (const b of this.kinds[who]) all.delete(b);
@@ -896,6 +899,7 @@ export class Scenery {
   standing(camera: THREE.Camera, by: THREE.Camera) {
     this.view.look(camera);
     const runs = this.blocks.for(by);
+    runs.coming.push(...this.blocking.splice(0));
     const [, all] = runs.parts;
     all.length = 0;
     for (const cell of this.looks[Look.Blocks].cells.keys()) {

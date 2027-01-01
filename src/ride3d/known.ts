@@ -23,6 +23,30 @@ export interface Ways {
   always?: number;
 }
 
+/** All there is to say about each of them. */
+const inFull = ({ texts, groups, ways }: Ways) =>
+  ways.map(({ vertex, fragment, told, rest }) => JSON.stringify([texts[vertex], fragment !== undefined && texts[fragment], told === 'auto' ? told : told.map((i) => groups[i]), rest]));
+
+/**
+ * What was asked of a graphics card that isn't in the list it was given ahead, so that whoever rides waits for it: a line for
+ * each, with where it first differs from the shader in the list that's most like it.
+ */
+export function unlisted(asked: Ways, list: Ways): string[] {
+  const listed = new Set(inFull(list));
+  const all = inFull(asked);
+  return asked.ways.flatMap(({ vertex, fragment = vertex }, i) => {
+    if (listed.has(all[i])) return [];
+    const text = [fragment, vertex].map((n) => asked.texts[n]).find((t) => !list.texts.includes(t));
+    if (!text) return ['its shaders are in there, but not to draw with them like that'];
+    const lines = text.split('\n');
+    const some = new Set(lines);
+    const likeness = (other: string[]) => other.filter((l) => some.has(l)).length / Math.max(other.length, lines.length);
+    const near = list.texts.map((t) => t.split('\n')).reduce((a, b) => (likeness(b) > likeness(a) ? b : a));
+    const at = lines.findIndex((l, k) => l !== near[k]);
+    return [`line ${at + 1} of its shader is "${lines[at]?.trim()}", where it's "${near[at]?.trim()}" in there`];
+  });
+}
+
 /** so many are worked out at a time, ahead, by a card that does them on the side: there's to be room for what's asked for meanwhile */
 const AT_ONCE = 4;
 /** one that doesn't gets this long (ms) before it's everyone else's turn: it's done with several by then, if the browser has kept them */

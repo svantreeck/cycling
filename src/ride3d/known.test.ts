@@ -1,4 +1,4 @@
-import { Known, type Ways } from './known';
+import { Known, unlisted, type Ways } from './known';
 
 /** a graphics card that notes what it has to work out, and can't do anything with `bad` in it */
 function card() {
@@ -196,4 +196,18 @@ it('goes one by one where all else has to wait meanwhile, whenever there is time
 it('waits for nothing while someone is waiting for them', async () => {
   const list = await listOf(...'abcdefghij');
   for (const aside of [true, false]) expect(await slowCard(aside)(list, 8)).toEqual({ made: 10, most: 8, quiet: 0 });
+});
+
+it('says what was asked for that isn’t in the list, and where it’s different', async () => {
+  const asked = async (...all: [code: string, how?: Parameters<typeof wanted>[2]][]) => {
+    const { device, known } = card();
+    for (const [code, how] of all) await device.createRenderPipelineAsync(wanted(device, code, how));
+    return known.all;
+  };
+  const list = await asked(['house\nclock\nsky'], ['tree']);
+  // the numbers they go by needn't be the same
+  expect(unlisted(await asked(['tree'], ['house\nclock\nsky']), list)).toEqual([]);
+  // what two shaders are told can be the same, but in another order
+  expect(unlisted(await asked(['tree'], ['house\nsky\nclock']), list)).toEqual(['line 2 of its shader is "sky", where it\'s "clock" in there']);
+  expect(unlisted(await asked(['tree', { blend: true }]), list)).toEqual(['its shaders are in there, but not to draw with them like that']);
 });

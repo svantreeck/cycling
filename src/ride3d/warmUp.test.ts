@@ -7,10 +7,15 @@ const box = () => new THREE.BoxGeometry(2, 2, 2);
 const mesh = (mat: THREE.Material = clear()) => new THREE.Mesh(box(), mat);
 const clear = () => new THREE.MeshLambertMaterial({ transparent: true });
 
-/** the still scenery, which has stand-ins of its own */
-function warming() {
+/** the still scenery, which has stand-ins of its own. The first picture was taken, unless it's only `beginning` */
+function warming(beginning = false) {
   const scenery = { told: [] as THREE.Mesh[], now: 0, expect: (own: THREE.Mesh) => void scenery.told.push(own), get expected() { return scenery.told.length - scenery.now; }, introduceNext: (n: number) => void (scenery.now = Math.min(scenery.told.length, scenery.now + n)) };
-  return { scenery, warm: new WarmUp(scenery) };
+  const warm = new WarmUp(scenery);
+  if (!beginning) {
+    warm.add(mesh(new THREE.MeshToonMaterial({ transparent: true })));
+    warm.next(1, true);
+  }
+  return { scenery, warm };
 }
 
 describe('stand-ins that get shaders started', () => {
@@ -28,6 +33,18 @@ describe('stand-ins that get shaders started', () => {
     warm.add(mesh());
     expect(warm.next(2, false)).toBeUndefined();
     expect(warm.next(2, true)).toHaveLength(1);
+  });
+
+  it('the first picture is the same, however many are shown at a time after that', () => {
+    const firstOf = (some: number) => {
+      const { warm, scenery } = warming(true);
+      const mats = [THREE.MeshLambertMaterial, THREE.MeshBasicMaterial, THREE.MeshPhongMaterial, THREE.MeshToonMaterial, THREE.MeshStandardMaterial].map((Kind) => [new Kind(), new Kind({ transparent: true })]);
+      for (const [still, other] of mats) warm.add(new THREE.Group().add(mesh(still), mesh(other)));
+      expect(warm.next(some, false)!.map((o) => o.material)).toEqual([mats[0][1]]);
+      expect(scenery.now).toBe(1);
+      return warm.next(some, true)!.length;
+    };
+    expect([1, 16].map(firstOf)).toEqual([1, 4]);
   });
 
   it('what keeps still has its own, which come along with the next', () => {

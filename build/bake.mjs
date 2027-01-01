@@ -35,16 +35,18 @@ async function all() {
   const books = {};
   const counted = { ultra: [], medium: [], low: [] };
   const again = {};
+  const waitedFor = [];
   // each takes a processor and two gigabytes, but for the pictures
   const next = [...kinds, 'pictures'].values();
   const some = async () => {
     for (const what of next) {
       await new Promise((done, failed) => {
         const worker = new Worker(new URL(import.meta.url), { workerData: what });
-        worker.on('message', ({ chapters, costs, still }) => {
+        worker.on('message', ({ chapters, costs, still, late = [] }) => {
           books[`${what.sky} ${what.quality}`] = chapters;
           counted[what.quality].push(...costs);
           if (still) again[what.quality] = still;
+          waitedFor.push(...late.map((line) => `${what.quality}: ${line}`));
         });
         worker.on('error', failed);
         worker.on('exit', (code) => (code ? failed(new Error(`${JSON.stringify(what)} stopped with ${code}`)) : done()));
@@ -57,10 +59,15 @@ async function all() {
 
   const costs = Object.fromEntries(Object.entries(counted).map(([quality, all]) => [quality, worst(all)]));
   console.log(`\nwhat a ride costs at the most, and what it may (src/ride3d/budget.ts), and where that is:\n${table(costs, 'built with the book, against without', again)}\n`);
-  const over = tooMuch(costs);
-  if (!over.length) return;
-  console.error(`A ride costs more than it may. See src/ride3d/budget.ts for what to do.\n${over.map((line) => `  ${line}\n`).join('')}`);
-  process.exitCode = 1;
+  const wrong = {
+    'A ride costs more than it may. See src/ride3d/budget.ts for what to do.': tooMuch(costs),
+    "A ride asks the graphics card for what isn't on the list that it goes through on Home, so a rider waits for it. Have that drawn in `waysOf` as well (src/ride3d/bake.ts). If it's told the same in another order, that goes by what was drawn first (src/ride3d/texts.ts).": waitedFor,
+  };
+  for (const [what, lines] of Object.entries(wrong)) {
+    if (!lines.length) continue;
+    console.error(`${what}\n${lines.map((line) => `  ${line}\n`).join('')}`);
+    process.exitCode = 1;
+  }
 }
 
 const writeWays = async (name, ways) => writeFile(new URL(`ways-${name}.bin`, to), await zipped(JSON.stringify(ways)));
@@ -71,13 +78,14 @@ async function one(kind) {
   if (kind === 'pictures') return writeWays(kind, await waysOfPictures());
   const { chapters: book, ms } = await bookOf(kind);
   const costs = [];
+  const lists = {};
   for (const [device, userAgent] of Object.entries(DEVICES)) {
-    const ways = await waysOf(kind, book, userAgent);
+    const ways = (lists[device] = await waysOf(kind, book, userAgent));
     costs.push(shadersOf(ways, `${device} ${kind.sky}`));
     await writeWays(`${device}-${kind.sky}-${kind.quality}`, ways);
   }
   // by day there's less on the card, as no lamps are lit, and as much to draw, give or take 3%
-  const ride = kind.sky === 'dusk' ? await rideAll(kind, book) : undefined;
+  const ride = kind.sky === 'dusk' ? await rideAll(kind, book, lists.ios) : undefined;
   if (ride) costs.push(ride.costs);
   const chapters = await Promise.all(
     book.map(async ({ name, bytes, ms }) => {
@@ -90,7 +98,7 @@ async function one(kind) {
   );
   const sizes = chapters.map(([name, , bytes]) => [name, bytes / 1e6]);
   costs.push({ download: { n: sizes.reduce((sum, [, mb]) => sum + mb, 0), at: kind.sky, of: Object.fromEntries(sizes) } });
-  parentPort.postMessage({ chapters, costs, still: ride && stillTakes(ride, ms) });
+  parentPort.postMessage({ chapters, costs, still: ride && stillTakes(ride, ms), late: ride?.late });
 }
 
 /** What a device works out itself though it has the book, as a share of working out all of it. It's by the clock, so it's never the same twice. */

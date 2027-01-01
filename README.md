@@ -162,7 +162,7 @@ next to nothing. A few things follow from that:
   (`Later` in `renderer.ts`). Full-screen steps (`passes.ts`) are waited for. Neither shows if the shader is on the list
   that `npm run build` makes (`build/bake.mjs`): the graphics card goes through that while the rider is still on another
   page (`ahead.ts`). The list is made by building the world and drawing it in Node (`bake.ts`), and what's not always there,
-  such as a ghost, has to be brought up in it.
+  such as a ghost, has to be brought up in it. The build then rides every road, and fails if that asks for anything else.
 - **Things there are many of** (`InstancedMesh`) can have eight attributes in all, with where each stands and its color:
   with more, three.js writes another shader for every number of them. Four numbers fit in one (`crowd.ts`).
 - **Something along a whole road** is cut into `stretches(...)` (`stretches.ts`), so only what's in view is drawn.

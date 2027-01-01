@@ -10,7 +10,7 @@ import { HIGH_SHARE, type Settings } from '../settings';
 import { Reading, Writing, type Book } from './book';
 import type { Cost, Costs } from './budget';
 import { drop, openCard } from './card';
-import type { Ways } from './known';
+import { unlisted, type Ways } from './known';
 import { Portrait } from './portrait';
 import { drawnOn, pretend, refresh, thereOn, type Drawn } from './pretend';
 import { picturedAs, type Quality } from './quality';
@@ -48,10 +48,16 @@ function busyMs() {
   return (user + system) / 1000;
 }
 
-/** Build a scene with that book, and do something with it, on a device like that (pretend.ts). Another one has another graphics card. `ms`: how long it took to build. */
-const withScene = <T>({ sky, quality }: Kind, look: Look, book: Book, then: (world: World, ms: number) => Promise<T>, ...device: [userAgent?: string, ratio?: number]) =>
+/** On what (pretend.ts), and is nobody waiting for it? */
+interface How {
+  userAgent?: string;
+  ratio?: number;
+  gently?: boolean;
+}
+/** Build a scene with that book, and do something with it. Another one has another graphics card. `ms`: how long it took to build. */
+const withScene = <T>({ sky, quality }: Kind, look: Look, book: Book, then: (world: World, ms: number) => Promise<T>, { userAgent, ratio, gently = false }: How = {}) =>
   pretend(async (canvas) => {
-    const world = new World(canvas, routeOf({ routeId: 'world' }), { theme: sky, look, quality, book });
+    const world = new World(canvas, routeOf({ routeId: 'world' }), { theme: sky, look, quality, book, gently: () => gently });
     await world.start();
     const from = busyMs();
     finish(world.build());
@@ -59,7 +65,7 @@ const withScene = <T>({ sky, quality }: Kind, look: Look, book: Book, then: (wor
     world.dispose();
     drop((await openCard()).device);
     return out;
-  }, ...device);
+  }, userAgent, ratio);
 
 /** Everything that takes long to work out of a scene, as it's written down (book.ts), and how long it took to build all of it. */
 export async function bookOf(kind: Kind): Promise<{ chapters: Chapter[]; ms: number }> {
@@ -130,7 +136,7 @@ export function waysOf(kind: Kind, chapters: Chapter[], userAgent: string): Prom
     }
     return { ...known.all, always };
   };
-  return withScene(kind, look, read(chapters), draw, userAgent);
+  return withScene(kind, look, read(chapters), draw, { userAgent });
 }
 
 /** How often something is in any of these texts: each match, by what it begins with. */
@@ -230,12 +236,18 @@ interface Ridden {
   /** how long it took to build, though there's a book: in all, and for each chapter */
   ms: number;
   parts: [name: string, ms: number][];
+  /** what it asked of the card that isn't in the list of ways to draw (known.ts) */
+  late: string[];
 }
-/** Ride all of the world on an iPad, with the book of it: how much is on its graphics card at the most, and how much is drawn in one frame? */
-export function rideAll(kind: Kind, chapters: Chapter[]): Promise<Ridden> {
+/**
+ * Ride all of the world on an iPad, with the book of it and the list of ways to draw: how much is on its graphics card at the
+ * most, how much is drawn in one frame, and is all it asks for in that list? It's built the way it is behind Home, while
+ * nobody waits for it: the list was made the other way, and it's to do for both.
+ */
+export function rideAll(kind: Kind, chapters: Chapter[], list: Ways): Promise<Ridden> {
   const parts: Ridden['parts'] = [];
   const ride = async (world: World, ms: number) => {
-    const { device } = await openCard();
+    const { device, known } = await openCard();
     const there = thereOn(device);
     world.setDetail(picturedAs(world.detail, 1, { graphics: kind.quality, smooth: true }));
     world.resize(...LARGEST);
@@ -249,10 +261,10 @@ export function rideAll(kind: Kind, chapters: Chapter[]): Promise<Ridden> {
     });
     const costs = { memory: { ...memory }, triangles: { ...triangles }, draws: { ...draws } };
     parts.push(['between chapters', parts.reduce((left, [, part]) => left - part, ms)]);
-    return { costs, ms, parts };
+    return { costs, ms, parts, late: unlisted(known.all, list) };
   };
   const book = read(chapters, (name, ms) => parts.push([name, ms]));
-  return withScene(kind, everyLook()[0], book, (world, ms) => timeless(() => ride(world, ms)), 'iPad', 2);
+  return withScene(kind, everyLook()[0], book, (world, ms) => timeless(() => ride(world, ms)), { userAgent: 'iPad', ratio: 2, gently: true });
 }
 
 /** The same for pictures of riders and their parts, which are on most other pages: first what any of them asks for, beginning with the one on Home. */

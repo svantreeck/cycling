@@ -41,6 +41,8 @@ export class WarmUp {
   private had = new Set<string>();
   private alike = new Set<string>();
   private waiting: THREE.Mesh[] = [];
+  /** has there been a picture of any? */
+  private begun = false;
 
   constructor(private scenery: Pick<Scenery, 'expect' | 'expected' | 'introduceNext'>) {}
 
@@ -63,12 +65,18 @@ export class WarmUp {
     this.waiting.push(own);
   }
 
-  /** Stand-ins for the next few that are waiting, once there are enough to be worth a picture, or for the `last`. The scenery has its own in the next one too. */
+  /**
+   * Stand-ins for the next few that are waiting, once there are enough to be worth a picture, or for the `last`. The scenery
+   * has its own in the next one too. The first picture always has the same in it, however many there are in the others: most
+   * shaders are told what those are, and it's in them in the order it first came up (texts.ts).
+   */
   next(some: number, last: boolean): THREE.Mesh[] | undefined {
     const { scenery, waiting } = this;
     const n = waiting.length + scenery.expected;
-    if (!n || (n < some && !last)) return;
-    scenery.introduceNext(some);
-    return waiting.splice(0, some).map(standIn);
+    const now = this.begun ? some : 1;
+    if (!n || (n < now && !last)) return;
+    this.begun = true;
+    scenery.introduceNext(now);
+    return waiting.splice(0, now).map(standIn);
   }
 }
