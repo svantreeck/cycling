@@ -339,19 +339,21 @@ function* cutBanks(tr: Terrain, g: TerrainGrid, shore: boolean): Steps<{ g: THRE
       const facing = new Int8Array(4);
       facingInto(facing, 0, up, 2 * ((tr.ember?.isGorge(x, z, 6) ? STEEP_IN_GORGE : STEEP) - up.level));
       // lush grass, and sand
-      return { at: [x, hs[i], z], water: water?.level, facing, own: [255 * lushAt(tr, x, z, water), 255 * sandShare(lake?.sand(x, z)), 0, 0] };
+      return { at: [x, hs[i], z], water: water?.level, steep: !!water?.steep, edge: water?.edge ?? 0, facing, own: [255 * lushAt(tr, x, z, water), 255 * sandShare(lake?.sand(x, z)), 0, 0] };
     });
     for (let b = 0; b < FINE; b++)
       for (let a = 0; a < FINE; a++) {
         const four = QUARTER.map(([i, j]) => corners[(b + j) * (FINE + 1) + a + i]);
         const levels = four.map((c) => c.water ?? Infinity);
-        const one = Math.max(...levels) - Math.min(...levels) > APART_M ? tr.water(...spot(a + 0.5, b + 0.5)) : undefined;
+        const one = Math.max(...levels) - Math.min(...levels) > APART_M && !four.every((c) => c.steep) ? tr.water(...spot(a + 0.5, b + 0.5)) : undefined;
         for (const c of four) {
           const level = one === undefined ? c.water : one?.level;
+          const { steep, edge } = one ?? c;
           lot.pos.set(c.at, k * 3);
           lot.facing.set(c.facing, k * 4);
           lot.own.set(c.own, k * 4);
-          lot.above[k++] = level === undefined ? 9 : c.at[1] - level;
+          // beside water that runs down a slope some of the land is lower than that, and still dry
+          lot.above[k++] = level === undefined ? 9 : Math.max(c.at[1] - level, steep ? edge * 0.25 : -Infinity);
         }
       }
   }

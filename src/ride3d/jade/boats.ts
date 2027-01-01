@@ -56,7 +56,7 @@ function sampan(dusk: boolean) {
 
 export function buildBoats(stage: JadeStage): Move {
   const { jade, dusk, low } = stage.o;
-  const pond = jade.pools[1];
+  const pond = jade.pools[0];
   const v = (p: { x: number; z: number }) => new THREE.Vector2(p.x, p.z);
   /** the moat's two ends, clear of its corners */
   const [a, b] = [v(jade.beside(MOAT.from + 104, MOAT.out)), v(jade.beside(MOAT.to - 34, MOAT.out))];

@@ -1,7 +1,7 @@
 /**
  * The land Jadewater's road goes through (game/jadeLoop.ts): level ground for the lantern street, the pandas, the temple,
- * the ninjas' camp, the rice paddies and the palace, and the river, which goes under the road, widens into a pond and
- * runs on along the palace as its moat.
+ * the ninjas' camp, the rice paddies and the palace, and the river, which comes down the mountain (stream.ts), goes under
+ * the road, widens into a pond, runs on along the palace as its moat and ends in another pond behind that.
  *
  * No three.js here, so the ground can be tested.
  */
@@ -9,6 +9,7 @@ import { smooth } from '../../game/ease';
 import { JADE_AT } from '../../game/jadeLoop';
 import { lapPos, perRoute, routeAt, type Route, type RoutePoint } from '../../game/routes';
 import { offLake, softMin, type Water } from '../river';
+import { Stream } from './stream';
 
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 
@@ -77,9 +78,8 @@ const ROAD_DIP_M = 1.2;
 const VIEW_M = 130;
 /** the moat's middle runs this far right of the road, and it's this wide each way (m) */
 export const MOAT = { out: 33, half: 10.5, from: palace - 320, to: palace + 188 };
-/** the river from end to end: along the road, how far right of it, and half its width there (m) */
+/** the river from where it gets to the valley: along the road, how far right of it, and half its width there (m) */
 const COURSE: [d: number, out: number, half: number][] = [
-  [bridge - 75, -190, 12],
   [bridge - 45, -110, 11],
   [bridge - 10, -48, 10.5],
   [bridge, 0, 10.5],
@@ -90,10 +90,11 @@ const COURSE: [d: number, out: number, half: number][] = [
   [MOAT.from + 90, MOAT.out, MOAT.half],
   [MOAT.to - 14, MOAT.out, MOAT.half],
   [MOAT.to + 8, 56, 11],
-  [MOAT.to + 12, 150, 11],
+  [MOAT.to + 12, 120, 12],
+  [MOAT.to + 34, 158, 16],
 ];
 /** the ponds along it: at which point of it, and their size (m) */
-const POOLS: [number, number][] = [[0, 34], [5, 74], [11, 24]];
+const POOLS: [number, number][] = [[4, 74], [11, 44]];
 /** nor does any site matter further from its middle than this (m) */
 const SITE_M = 330;
 /** there's no water further from its middle than this (m) */
@@ -117,8 +118,13 @@ export class JadeLand {
   readonly sites: Record<SiteId, Site & { y: number }>;
   /** where the road goes over the river (m along it) */
   readonly bridgeD = bridge;
-  /** the river's middle, point by point, with half its width there */
+  /** and at which point of its course that is */
+  readonly bridgeAt = COURSE.findIndex(([d, out]) => d === bridge && !out);
+  /** the river on the mountain */
+  readonly stream: Stream;
+  /** and its middle from there on, point by point, with half its width there */
   readonly course: { x: number; z: number; half: number }[];
+  /** the pond before the palace, and the one behind it */
   readonly pools: { x: number; z: number; r: number }[];
   readonly watchers: { x: number; z: number }[];
   readonly dashes: [Spot, Spot][];
@@ -133,6 +139,7 @@ export class JadeLand {
   constructor(readonly route: Route) {
     this.bridge = routeAt(route, bridge);
     this.level = this.bridge.y - WATER_BELOW_M;
+    this.stream = new Stream(this.bridge, this.level);
     this.sites = Object.fromEntries(
       (Object.entries(SITES) as [SiteId, SiteDef][]).map(([id, s]) => {
         const p = routeAt(route, s.d);
@@ -148,7 +155,13 @@ export class JadeLand {
     const [xs, zs] = [this.course.map((p) => p.x), this.course.map((p) => p.z)];
     this.box = { x0: Math.min(...xs) - FAR_M, x1: Math.max(...xs) + FAR_M, z0: Math.min(...zs) - FAR_M, z1: Math.max(...zs) + FAR_M };
     const spots = this.all.map(([, s]) => s);
-    this.bounds = { x0: Math.min(this.box.x0, ...spots.map((s) => s.x - SITE_M)), x1: Math.max(this.box.x1, ...spots.map((s) => s.x + SITE_M)), z0: Math.min(this.box.z0, ...spots.map((s) => s.z - SITE_M)), z1: Math.max(this.box.z1, ...spots.map((s) => s.z + SITE_M)) };
+    const { box, stream } = this;
+    this.bounds = {
+      x0: Math.min(box.x0, stream.box.x0, ...spots.map((s) => s.x - SITE_M)),
+      x1: Math.max(box.x1, stream.box.x1, ...spots.map((s) => s.x + SITE_M)),
+      z0: Math.min(box.z0, stream.box.z0, ...spots.map((s) => s.z - SITE_M)),
+      z1: Math.max(box.z1, stream.box.z1, ...spots.map((s) => s.z + SITE_M)),
+    };
   }
 
   private isBeyond(x: number, z: number) {
@@ -190,6 +203,12 @@ export class JadeLand {
 
   /** The nearest water: null far from any. */
   water(x: number, z: number): Water | null {
+    const [a, b] = [this.stream.water(x, z), this.inValley(x, z)];
+    return a && (!b || a.edge < b.edge) ? a : b;
+  }
+
+  /** the nearest in the valley, all of which is at one height */
+  inValley(x: number, z: number): Water | null {
     const { x0, x1, z0, z1 } = this.box;
     if (x < x0 || x > x1 || z < z0 || z > z1) return null;
     let edge = Infinity;
@@ -204,8 +223,7 @@ export class JadeLand {
 
   /** which way the river goes under it, as a whole: it bends a little there */
   get bridgeFlow() {
-    const at = COURSE.findIndex(([d, out]) => d === bridge && !out);
-    const [a, b] = [this.course[at - 1], this.course[at + 1]];
+    const [a, b] = [this.course[this.bridgeAt - 1], this.course[this.bridgeAt + 1]];
     const long = Math.hypot(b.x - a.x, b.z - a.z);
     return { dx: (b.x - a.x) / long, dz: (b.z - a.z) / long };
   }
@@ -217,13 +235,15 @@ export class JadeLand {
   /** the share of the hills' height there is here: little round the pond, so the palace shows from across it, and where the evening sun shines in */
   hills(x: number, z: number) {
     const from = (p: { x: number; z: number }) => Math.hypot(x - p.x, z - p.z);
-    const off = Math.min(this.off('palace', x, z), from(this.pools[1]), from(this.evening) - 60);
+    const off = Math.min(this.off('palace', x, z), from(this.pools[0]), from(this.evening) - 60);
     return mix(0.12, 1, smooth((off - 90) / OPEN_M));
   }
 
   /** Should the ground here be drawn finer than the rest? */
   isFine(x: number, z: number, margin: number) {
-    const w = this.water(x, z);
+    const [down, w] = [this.stream.water(x, z), this.inValley(x, z)];
+    // the one on the mountain is far from the road, and it does if all it runs through is
+    if (down && down.edge < margin - 3) return true;
     return !!w && ((w.edge < 13 + margin && w.edge > -9 - margin) || this.bridgeDist(x, z) < 42 + margin);
   }
 
@@ -239,8 +259,12 @@ export class JadeLand {
       // nor does it stand above the road where that has gone down by the site's far end
       h = mix(h, id === 'street' || s.up > 0 ? s.y : Math.min(s.y, road.roadY - 0.5 + Math.max(0, road.dist - 17) * 0.3), w);
     }
-    const w = this.water(x, z);
-    return w ? this.banks(x, z, h, road, w.edge) : h;
+    const [down, w] = [this.stream.water(x, z), this.inValley(x, z)];
+    if (down) h = this.stream.ground(down, h);
+    if (!w) return h;
+    const banks = this.banks(x, z, h, road, w.edge);
+    // where it comes in, it keeps its own
+    return down && w.edge > 0 ? mix(h, banks, smooth((down.edge - 3) / 12)) : banks;
   }
 
   /** the river's bed and its banks, and the bank the road stands on beside it (as terrain.ts has it for the valley's) */

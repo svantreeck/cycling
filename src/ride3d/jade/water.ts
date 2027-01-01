@@ -1,4 +1,4 @@
-/** Jadewater's river, pond and moat, the red bridge that takes the road over, and the lotus on it. */
+/** Jadewater's river from where it gets to the valley (before that, see torrent.ts), its ponds and moat, the red bridge that takes the road over, and the lotus on it. */
 import * as THREE from 'three/webgpu';
 import { Kit, rng } from '../kit';
 import type { RoadBridges } from '../roadBridges';
@@ -24,7 +24,7 @@ export function buildWater(stage: JadeStage, bridges: RoadBridges) {
     }
     return n;
   };
-  const wet = (i: number, j: number) => (jade.water((i + 0.5) * CELL_M, (j + 0.5) * CELL_M)?.edge ?? Infinity) < UNDER_BANK_M;
+  const wet = (i: number, j: number) => (jade.inValley((i + 0.5) * CELL_M, (j + 0.5) * CELL_M)?.edge ?? Infinity) < UNDER_BANK_M;
   const reach = Math.max(...jade.pools.map((p) => p.r)) + 40;
   const [xs, zs] = [jade.course.map((p) => p.x), jade.course.map((p) => p.z)];
   for (let i = Math.floor((Math.min(...xs) - reach) / CELL_M); i * CELL_M < Math.max(...xs) + reach; i++)
@@ -34,7 +34,7 @@ export function buildWater(stage: JadeStage, bridges: RoadBridges) {
       idx.push(a, c, b, b, c, d);
     }
   const mat = waterMaterial({ dusk, clock: stage.clock, color: dusk ? '#4f7480' : '#4a9d9c', reflections });
-  stage.group.add(waterSurface({ pos, idx, deep: (x, z) => deepBy(jade.water(x, z)?.edge ?? 0) }, mat, !low));
+  stage.group.add(waterSurface({ pos, idx, deep: (x, z) => deepBy(jade.inValley(x, z)?.edge ?? 0) }, mat, !low));
 
   const p = jade.beside(jade.bridgeD, 0);
   const span = terrain.bridges.find(([a, b]) => a < jade.bridgeD && b > jade.bridgeD) ?? [jade.bridgeD - 20, jade.bridgeD + 20];
@@ -44,8 +44,8 @@ export function buildWater(stage: JadeStage, bridges: RoadBridges) {
   const rand = rng(911);
   const [pads, flowers]: THREE.Matrix4[][] = [[], []];
   const [q, up] = [new THREE.Quaternion(), new THREE.Vector3(0, 1, 0)];
-  const pond = jade.pools[1];
-  for (let bed = 0; bed < (low ? 14 : 30); bed++) {
+  const beds = jade.pools.flatMap((pond) => Array.from({ length: Math.round(pond.r * (low ? 0.19 : 0.4)) }, () => pond));
+  for (const pond of beds) {
     const [a, r] = [rand() * Math.PI * 2, pond.r * (0.45 + rand() * 0.5)];
     for (let n = 0; n < 16; n++) {
       const [x, z] = [pond.x + Math.cos(a) * r + (rand() - 0.5) * 15, pond.z + Math.sin(a) * r + (rand() - 0.5) * 15];

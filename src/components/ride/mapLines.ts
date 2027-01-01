@@ -24,8 +24,8 @@ const BESIDE_M = 24;
 /** which it is over about this much either way, for it to go across at a slant (m) */
 const ACROSS_M = 150;
 
-/** no lakes smaller than this are on the map (m), and the least size of one, as a share of how far things are drawn from a road */
-const POOL_M = 50;
+/** no lakes smaller than this are on the map (half as wide, m), and the least size of one, as a share of how far things are drawn from a road */
+const POOL_M = 40;
 const LAKE_LEAST = 0.62;
 
 /** How far right of the road something is drawn that's `l` meters right of it: at least `gap` meters off. */
@@ -75,10 +75,12 @@ export function mapLines(gap: number) {
   const lake = lakeFor(roads.lake.route)!;
   const ups = Array.from({ length: Math.ceil(lake.riverM / STEP_M) + 1 }, (_, i) => Math.min(lake.riverM, i * STEP_M));
   const moved = <P extends Spot>(p: P): P => ({ ...p, ...drawnBy(jade.route, p, jade.bridgeD, gap) });
+  // down the mountain and straight to its bridge, and only then beside the road
+  const jadeRiver = [...jade.stream.points.filter((_, i) => !(i % 5)), ...jade.course.map((p, i) => (i < jade.bridgeAt ? p : moved(p)))];
   return {
     rail: along(rail, gap),
     stations: rail.stations.map((o) => drawnAt(rail, o.s, gap)),
-    rivers: [along(river, gap), ups.map((up) => lake.upstreamAt(up)), jade.course.map(moved)],
+    rivers: [along(river, gap), ups.map((up) => lake.upstreamAt(up)), jadeRiver],
     lakes: [lake.shoreline.map(([x, z]) => ({ x, z })), ...[river.lakes[0], lake.tarn!, ...jade.pools.filter((p) => p.r > POOL_M).map(moved)].map((l) => shore(l, gap * LAKE_LEAST))],
   };
 }

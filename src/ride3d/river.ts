@@ -93,6 +93,8 @@ export interface Water {
   edge: number;
   /** the height of the water there */
   level: number;
+  /** does it run down a slope, so that it's higher a few steps on? */
+  steep?: boolean;
 }
 
 /** How far from a lake's shore, which has bays in it: negative in the water (m). */
