@@ -20,8 +20,15 @@ export interface Room {
 }
 
 const startIn = ([from]: Gap, each: number) => Math.ceil(from / each) * each;
-/** which gap is long enough: the first there is, or -1 */
-const gapIn = ({ gaps }: List, bytes: number, each: number) => gaps.findIndex((g) => startIn(g, each) + bytes <= g[1]);
+/** Which gap is long enough: the shortest of those, so that long ones are left for what's long, or -1. */
+function gapIn({ gaps }: List, bytes: number, each: number) {
+  let [best, least] = [-1, Infinity];
+  for (let i = 0; i < gaps.length; i++) {
+    const long = gaps[i][1] - gaps[i][0];
+    if (long < least && startIn(gaps[i], each) + bytes <= gaps[i][1]) [best, least] = [i, long];
+  }
+  return best;
+}
 
 /** All lists of one kind. */
 export class Lists {
