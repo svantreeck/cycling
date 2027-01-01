@@ -355,17 +355,22 @@ const RUNS: Record<Run['kind'], (k: Kit, line: Line) => void> = {
     }
   },
 
-  /** a low white wall with a coping, and a pot of geraniums on every other pier */
+  /**
+   * A low white wall with a coping between piers of cut stone, and a pot of geraniums on every other one. With the sun behind it
+   * every side of it has the same light, so the shade where the wall meets its piers and its coping is painted on.
+   */
   parapet(k, line) {
-    const { sweep, at, rand, heading, plants } = line;
+    const { sweep, at, rand, heading, plants, low } = line;
     const wall = pick(rand, ['#efe6d2', '#e9dcc0', '#f3ede0']);
-    const cap = '#d8cdb8';
+    const [stone, cap] = ['#cdb791', '#dccdaf'];
+    /** how light it is in that shade, and how far that goes (m) */
+    const [dim, reach] = [0.5, 0.55];
     const up = (d: number, l: number, h: number) => sweep.point(d, l, at(d).y + h);
     const ds = every(line, 4);
     ds.forEach((d, i) => {
       const p = at(d);
       const ry = heading(d);
-      block(k, wall, 0.5, 1.7, 0.5, { x: p.x, y: p.y - 0.6, z: p.z, ry }, 'plaster');
+      block(k, stone, 0.5, 1.7, 0.5, { x: p.x, y: p.y - 0.6, z: p.z, ry }, low ? 'plaster' : 'stone');
       k.add(BOX, cap, { x: p.x, y: p.y + 1.1, z: p.z, ry, sx: 0.64, sy: 0.12, sz: 0.64 });
       if (i % 2) {
         k.add(cyl(8, 0.62), '#b8653f', { x: p.x, y: p.y + 1.22, z: p.z, sx: 0.32, sy: 0.32, sz: 0.32 });
@@ -373,7 +378,17 @@ const RUNS: Record<Run['kind'], (k: Kit, line: Line) => void> = {
       }
       if (!i) return;
       const c = ds[i - 1];
-      for (const s of [-1, 1]) sweep.face(up(c, s * 0.16, -0.5), up(d, s * 0.16, -0.5), up(c, s * 0.16, 0.8), up(d, s * 0.16, 0.8), { of: 'plaster', color: wall });
+      // straight from pier to pier, as its coping is
+      const part = (e: number, l: number, h: number) => sweep.point(e, l, at(c).y + ((at(d).y - at(c).y) * (e - c)) / (d - c) + h);
+      const along: [number, number][] = low ? [[c, 1], [d, 1]] : [[c + 0.25, dim], [c + 0.25 + reach, 1], [d - 0.25 - reach, 1], [d - 0.25, dim]];
+      const rows: [number, number][] = low ? [[-0.5, 1], [0.8, 1]] : [[-0.5, 1], [0.5, 1], [0.8, dim]];
+      for (const s of [-1, 1])
+        for (let r = 1; r < rows.length; r++)
+          for (let j = 1; j < along.length; j++) {
+            const [[d0, l0], [d1, l1]] = [along[j - 1], along[j]];
+            const [[h0, m0], [h1, m1]] = [rows[r - 1], rows[r]];
+            sweep.shaded(part(d0, s * 0.16, h0), part(d1, s * 0.16, h0), part(d0, s * 0.16, h1), part(d1, s * 0.16, h1), { of: 'plaster', color: wall }, [Math.min(l0, m0), Math.min(l1, m0), Math.min(l0, m1), Math.min(l1, m1)]);
+          }
       for (const s of [-1, 1]) sweep.face(up(c, s * 0.23, 0.78), up(d, s * 0.23, 0.78), up(c, s * 0.23, 0.9), up(d, s * 0.23, 0.9), cap);
       sweep.face(up(c, -0.23, 0.9), up(d, -0.23, 0.9), up(c, 0.23, 0.9), up(d, 0.23, 0.9), cap);
     });

@@ -66,7 +66,11 @@ export class Sweep {
   face(a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, d: THREE.Vector3, color: Col | Facing) {
     if (!this.tally.skip()) this.put(a, b, c, d, color);
   }
-  private put(a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, d: THREE.Vector3, color: Col | Facing) {
+  /** a face with shade painted on it: how light it is at each of its corners, 1 being its own color */
+  shaded(a: Place, b: Place, c: Place, d: Place, color: Col | Facing, light: [number, number, number, number]) {
+    if (!this.tally.skip()) this.put(a, b, c, d, color, light);
+  }
+  private put(a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, d: THREE.Vector3, color: Col | Facing, light = [1, 1, 1, 1]) {
     const of = typeof color === 'object' && 'of' in color ? color.of : null;
     let to = this.plain;
     if (of) {
@@ -77,9 +81,9 @@ export class Sweep {
     const flat = of && layOut([a, b, c, d] as Place[], color as Facing);
     const n = to.pos.length / 3;
     to.of.push(n, n + 1, n + 2, n + 1, n + 3, n + 2);
-    for (const v of [a, b, c, d]) {
+    for (const [i, v] of [a, b, c, d].entries()) {
       to.pos.push(v.x, v.y, v.z);
-      to.col.push(this.c.r, this.c.g, this.c.b);
+      to.col.push(this.c.r * light[i], this.c.g * light[i], this.c.b * light[i]);
       if (flat) to.uv.push(...flat(v as Place));
     }
   }
