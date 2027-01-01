@@ -145,9 +145,11 @@ class Strip {
     color.mulAssign(shown);
     much.mulAssign(shown);
 
-    // the letters, white on black
-    const spot = vec2(at.x.div(TEXT.wide).add(0.5), along.sub(this.text.x).div(TEXT.long));
-    const written = pow(texture(letters, spot).r, 0.45).mul(this.text.y);
+    // the letters, white on black, and nothing beside them: in the small sizes of their picture, which are read far ahead, its edge is gray
+    const { x: begins, y: there } = this.text;
+    const spot = vec2(at.x.div(TEXT.wide).add(0.5), along.sub(begins).div(TEXT.long));
+    const theirs = between(begins, begins.add(TEXT.long)).mul(within(float(TEXT.wide / 2)));
+    const written = pow(texture(letters, spot).r, 0.45).mul(theirs).mul(there);
     const white = clamp(max(lines.mul(within(float(HALF_M))), written), 0, 1).mul(0.95).mul(far).toVar();
     color.assign(mix(color, vec3(1), white));
     much.assign(mix(much, 1, white));

@@ -3,8 +3,11 @@ import { getRoute, ROUTE_IDS, routeAt } from '../game/routes';
 import { listOf } from '../game/stepList';
 import { switchTurn, tripRoute, type Trip } from '../game/world/trip';
 import { pretend } from './pretend';
+import { diffuseColor, pixel } from './sums';
 import { FAR_M, NO_WAY, wayAhead, type Riding, type Way } from './way';
 import { WayPaint } from './wayPaint';
+
+vi.mock('./tsl', async (real) => ({ ...(await real<object>()), ...(await import('./sums')) }));
 
 const steps = listOf([
   { label: 'Warm up', kind: 'warmup', durationSec: 120, mode: 'erg', targetPctFtp: 55 },
@@ -25,6 +28,7 @@ interface Strip {
   rider: { value: THREE.Vector4 };
   text: { value: THREE.Vector2 };
   put(...a: unknown[]): void;
+  paint(letters: THREE.Texture): void;
 }
 /** Paint while someone rides from `from` on, for so many seconds at 60 frames each, with a reading four times a second. */
 function painted(route: Riding['route'], ride: (way: (d: number, r: Partial<Riding>) => Way, paint: WayPaint, inside: Inside, frame: (d: number, way: Way, still?: boolean) => void) => void) {
@@ -129,6 +133,31 @@ describe("a workout's steps", () => {
       expect(mine.text.value.y).toBe(0);
       frame(1070, way(1070, at(1, 45)));
       expect([mine.text.value.y, letters.says]).toEqual([1, '100 W']);
+    }));
+
+  it('have nothing else written on the road, however far off it is', () =>
+    painted(lake, (way, _, { mine, letters }, frame) => {
+      const line = 1060;
+      for (let i = 0; i < 60; i++) frame(1000, way(1000, at(0, 114)));
+      /** how white the road is, so far to the side and along it, where a pixel takes in `long` meters of it */
+      const white = (l: number, d: number, long: number) => {
+        pixel.says.lay = { v: [l, d - mine.from], more: [0.05, long] };
+        mine.paint(letters as never);
+        return diffuseColor.v[0] * diffuseColor.v[3];
+      };
+      // far ahead the card reads a small size of the picture, in which the letters have run together with the black around them
+      pixel.picture = [0.3, 0.3, 0.3, 1];
+      // beside the steps themselves, which are painted down the middle
+      for (const l of [-2.9, -2.4, 1.5, 2.9]) {
+        for (let d = 1005; d < 1260; d++) {
+          const long = (d - 1000) ** 2 / 2500;
+          const off = Math.max(line - 7.3 - d, d - line - 0.35);
+          if (off > long / 2) expect(white(l, d, long)).toBe(0);
+        }
+        expect(white(l, line, 0.1)).toBeGreaterThan(0.9);
+      }
+      expect(white(2, line - 4, 1)).toBeGreaterThan(0.5);
+      expect(white(2.9, line - 4, 1)).toBe(0);
     }));
 
   it('show the watts you ride at, whatever you change them to', () =>
