@@ -362,8 +362,12 @@ export class Crowd {
     for (const d of [near, far, tiny, close, shade]) d?.done();
     for (const { fine, rough } of outfits)
       for (const o of [fine, rough]) {
+        if (!o.draw.n) continue;
+        const end = endFor(o.ends, o.nearest * pixel);
+        // even the nearest are so far off that nothing of it would show
+        if (end === 0) o.inView = o.draw.n = 0;
+        else o.draw.mesh.geometry.setDrawRange(0, end ?? Infinity);
         o.draw.done();
-        if (o.draw.n) o.draw.mesh.geometry.setDrawRange(0, endFor(o.ends, o.nearest * pixel) ?? Infinity);
       }
   }
 }

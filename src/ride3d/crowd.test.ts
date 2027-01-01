@@ -119,6 +119,19 @@ describe('drawing them all', () => {
     for (const by of [other, sharp, mid]) expect([fine, rough].map((c) => drawn(c, by, two))).toEqual([0, 2]);
   });
 
+  it('does not draw clothes at all once they are too far off for any of it to show', () => {
+    const one = new Weebles(['#f00'], 1, ['priest']);
+    one.place(0, 0, -1, -300, { ry: 0, tall: 1 });
+    const { crowd: far, meshes: [, , , , , , robe] } = crowdOf(one.group);
+    const range = robe.geometry.drawRange;
+    expect([drawn(robe, camera, far), drawn(robe, other, far)]).toEqual([1, 1]);
+    expect(range.count).toBeGreaterThan(0);
+    far.update(0.01, reach);
+    expect([drawn(robe, camera, far), drawn(robe, other, far)]).toEqual([0, 0]);
+    far.update(0.0002, reach);
+    expect([drawn(robe, camera, far), drawn(robe, other, far)]).toEqual([1, 1]);
+  });
+
   it('leaves out who has gone, and groups out of sight', () => {
     w.leave(0);
     crowd.update(0.001);
