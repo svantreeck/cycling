@@ -30,6 +30,9 @@ function gapIn({ gaps }: List, bytes: number, each: number) {
   return best;
 }
 
+/** What takes more than this share of a list goes at the far end of a gap, and the rest at the near end: so what's free stays in long pieces, and there's room for the next long one. */
+const LONG = 1 / 128;
+
 /** All lists of one kind. */
 export class Lists {
   readonly all: List[] = [];
@@ -57,6 +60,15 @@ export class Lists {
     this.last = l;
     const gap = l.gaps[k];
     const [from, end] = gap;
+    if (bytes > l.size * LONG) {
+      const at = Math.floor((end - bytes) / each) * each;
+      l.left -= end - at;
+      if (at === from) l.gaps.splice(k, 1);
+      else gap[1] = at;
+      // there may be a little left behind it
+      this.leave(l, at + bytes, end);
+      return { list: l, from: at, at };
+    }
     const at = startIn(gap, each);
     l.left -= at + bytes - from;
     if (at + bytes === end) l.gaps.splice(k, 1);

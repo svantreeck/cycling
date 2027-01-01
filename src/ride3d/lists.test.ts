@@ -70,5 +70,18 @@ it('has a longer one for what is longer', () => {
   const { lists } = make();
   lists.add(LONG + 1);
   expect(lists.all[0].size).toBe(LONG + 256);
-  expect(lists.take(LONG + 4, 4)).toMatchObject({ from: 0, at: 0 });
+  // at the far end of it, as what's long goes there
+  expect(lists.take(LONG + 4, 4)).toMatchObject({ from: 252, at: 252 });
+});
+
+it('keeps what is free in one long piece, whatever comes between long ones', () => {
+  const { lists } = make();
+  lists.add(LONG);
+  const long = lists.take(1000, 4)!;
+  for (let i = 0; i < 5; i++) lists.take(20, 4);
+  const other = lists.take(1000, 4)!;
+  lists.take(20, 4);
+  lists.leave(long.list, long.from, long.at + 1000);
+  lists.leave(other.list, other.from, other.at + 1000);
+  expect(lists.all[0].gaps).toEqual([[120, LONG]]);
 });
