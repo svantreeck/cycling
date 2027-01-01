@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { carvingLive } from './carved';
-import { clad, pierStones, PX, SPAN_M, TURNS, wallStones, type Covering } from './coverings';
+import { barrels, clad, LAID, pierStones, PX, SPAN_M, TILE_ENDS, TURNS, wallStones, type Covering } from './coverings';
 import { pen } from './pretend';
 import { fitted, pier } from './walls';
 import { written } from './written';
@@ -75,4 +75,21 @@ it.each([['brick', 7.3, 5.9], ['stone', 8.11, 6.02], ['brick', 0.85, 0.95], ['st
       if ((end ? d : w) >= 0.9) expect(Math.abs(along / every - Math.round(along / every))).toBeLessThan(1e-4);
       if ((end ? d : w) >= 0.9) expect(up).toBeCloseTo(end === front ? 0 : row);
     }
+});
+
+it.each(['clay', 'kawara'] as const)('lays half-round tiles (%s), whose ends show along the eaves: dark under the round ones, light in the channels', (of) => {
+  // what's seen in the end, at a spot of the picture: the last one painted there
+  const painted: [number, number, number, number, string][] = [];
+  const g = { fillStyle: '', fillRect: (x: number, y: number, w: number, h: number) => void painted.push([x, y, w, h, g.fillStyle]) };
+  barrels(of, g as never, () => 0.5, (bulge) => (bulge > 0 ? 1 : 0.5));
+  const at = (x: number, y: number) => painted.filter(([x0, y0, w, h]) => x >= x0 && x < x0 + w && y >= y0 && y < y0 + h).at(-1)![4];
+  const { cols, round } = LAID[of];
+  const wide = PX / cols;
+  const y = PX * (1 - (TILE_ENDS[0] + TILE_ENDS[1]) / 2);
+  for (const i of [0, 4, 7]) {
+    expect(at((i + round / 2) * wide, y)).toMatch(/^rgba\(25/);
+    expect(at((i + (1 + round) / 2) * wide, y)).toMatch(/^rgb\(|^rgba\(255/);
+  }
+  // no spot is left without a tile
+  for (let x = 0; x < PX; x += 3) for (let up = 0; up < PX; up += 3) expect(at(x + 0.5, up + 0.5)).toBeTruthy();
 });

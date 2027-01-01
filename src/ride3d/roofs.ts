@@ -1,17 +1,33 @@
 /** Roofs for the buildings along the road: gables, a barn's bent roof, spires and lean-tos, in any covering. */
 import * as THREE from 'three/webgpu';
-import { lit, SPAN_M, type Facing } from './coverings';
+import { isBarrel, lit, SPAN_M, TILE_ENDS, tileTop, type Facing } from './coverings';
 import { cyl, PRISM, shade, SLAB, type Col, type Kit } from './kit';
 import { face, fitted } from './walls';
 
 export type Roof = Facing;
 const RIDGE = cyl(6);
+/** the upper half of it, lying down as below: the rest is inside the roof */
+const RIDGE_TOP = new THREE.CylinderGeometry(0.5, 0.5, 1, 3, 1, false, Math.PI, Math.PI).translate(0, 0.5, 0);
 
 /** a flat piece of roof round its own middle, `long` down its slope (+z), with its pattern to scale */
-function sheet(wide: number, thick: number, long: number) {
+function sheet(wide: number, thick: number, long: number, of?: Roof['of']) {
   const g = new THREE.BoxGeometry(wide, thick, long);
   const uv = g.getAttribute('uv');
-  for (let i = 0; i < uv.count; i++) uv.setXY(i, (uv.getX(i) * wide) / SPAN_M, (uv.getY(i) * long) / SPAN_M);
+  const ends = of && isBarrel(of) && tileTop(of);
+  for (let i = 0; i < uv.count; i++) {
+    const [a, b] = [uv.getX(i), uv.getY(i)];
+    // along its sides, the first 8 corners, lies a row of round tiles, and along the eaves, on the side facing +z, you see their ends
+    if (ends && i < 8) uv.setXY(i, ends[0] + b * (ends[1] - ends[0]), (a * long) / SPAN_M);
+    else uv.setXY(i, (a * wide) / SPAN_M, ends && i >= 16 && i < 20 ? TILE_ENDS[b] : (b * long) / SPAN_M);
+  }
+  return g;
+}
+
+/** a row of round tiles along a ridge, `long` and standing up, each over the end of the next */
+function ridgeTiles([left, right]: number[], wide: number, long: number) {
+  const g = RIDGE_TOP.clone().scale(wide, long, wide);
+  const uv = g.getAttribute('uv');
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, left + uv.getX(i) * (right - left), (uv.getY(i) * long) / SPAN_M);
   return g;
 }
 
@@ -55,12 +71,19 @@ export function gable(k: Kit, roof: Roof, { w, d, h, y, z = 0, over = 0.35, eave
       const long = Math.hypot(z1 - z0, y1 - y0);
       const tilt = Math.atan2(y0 - y1, z1 - z0);
       k.push(0, y + (y0 + y1) / 2, z + (side * (z0 + z1)) / 2, side > 0 ? 0 : Math.PI, tilt);
-      k.cover(roof.of, sheet(w + over * 2, thick, long + 0.04), color, { y: thick / 2 });
+      k.cover(roof.of, sheet(w + over * 2, thick, long + 0.04, roof.of), color, { y: thick / 2 });
       if (trim) for (const e of [-1, 1]) k.add(SLAB, trim, { x: e * (w / 2 + over - 0.05), y: -0.1, sx: 0.12, sy: 0.3, sz: long });
       k.pop();
     }
   const cap = roof.of === 'thatch' ? 0.85 : 0.4;
-  k.add(RIDGE, shade(roof.color, roof.of === 'thatch' ? 0.85 : 0.8), { x: -(w / 2 + over + 0.04), y: y + h + thick * 0.75, z, rz: -Math.PI / 2, sx: cap, sy: w + over * 2 + 0.08, sz: cap });
+  const along = w + over * 2 + 0.08;
+  const ridge = { x: -along / 2, y: y + h + thick * 0.75, z, rz: -Math.PI / 2 };
+  if (isBarrel(roof.of)) {
+    // their edges rest on the slopes, sunk in a little
+    const steep = Math.atan2(h - line[1][1], line[1][0]);
+    const rests = thick / Math.cos(steep) - (cap / 2) * Math.tan(steep) - 0.02;
+    k.cover(roof.of, ridgeTiles(tileTop(roof.of), cap, along), color, { ...ridge, y: y + h + rests });
+  } else k.add(RIDGE, shade(roof.color, roof.of === 'thatch' ? 0.85 : 0.8), { ...ridge, sx: cap, sy: along, sz: cap });
   if (!wall) return;
   if (!bent) return face(k, wall, fitted(PRISM.clone().scale(w - 0.02, h, d - 0.02), y, typeof wall === 'object' && 'of' in wall ? { of: wall.of, w, d, front } : undefined), { y: y - 0.02, z });
   const end = new THREE.Shape([...line.map(([a, b]) => new THREE.Vector2(a, b)), ...[...line].reverse().map(([a, b]) => new THREE.Vector2(-a, b))]);
@@ -81,7 +104,7 @@ export function spire(k: Kit, roof: Roof, { wide, h, sides, x = 0, y, z = 0 }: {
 /** One flat slope, from `y` at its top edge (z) down toward +z, tipped by `tilt`. */
 export function lean(k: Kit, roof: Roof, { w, long, y, z, tilt }: { w: number; long: number; y: number; z: number; tilt: number }) {
   k.push(0, y, z, 0, tilt);
-  k.cover(roof.of, sheet(w, 0.14, long), lit(roof), { z: long / 2 });
+  k.cover(roof.of, sheet(w, 0.14, long, roof.of), lit(roof), { z: long / 2 });
   k.pop();
 }
 

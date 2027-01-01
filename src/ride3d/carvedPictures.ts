@@ -1,7 +1,7 @@
 /** The pictures for carved.ts: each is painted twice at once, in its color and in how high it stands (black to white). */
 import * as THREE from 'three/webgpu';
 import { CARVED_PX, type Carving } from './carved';
-import { dice, grey, pierStones, PX, tiles, wallStones, type Covering, type Pen } from './coverings';
+import { barrels, dice, grey, pierStones, PX, tiles, wallStones, type Covering, type Pen } from './coverings';
 
 /** a stone: `inset` from its joints, rising over `round` to its top, which leans a little its own way */
 interface Stone {
@@ -67,7 +67,7 @@ function flat(g: Pen, { x, y, w, h }: Stone, color: string, inset: number, corne
 /** `g` is the pen for the color, `up` the one for how high it is */
 type Both = (g: Pen, up: Pen, rand: () => number) => void;
 
-/** Plaster and clay tiles were tried as well: it hardly shows on those, and each takes 1 MB more on the graphics card. */
+/** Plaster was tried as well: it hardly shows there, and takes 1 MB more on the graphics card. */
 const PAINT: Partial<Record<Covering, { how: Carving; soft: number; paint: Both }>> = {
   setts: {
     how: { depth: 0.034, shine: 0.2, gloss: 18 },
@@ -143,6 +143,23 @@ const PAINT: Partial<Record<Covering, { how: Carving; soft: number; paint: Both 
         raise(up, { x: x + 0.6, y: y + 0.6, w: w - 1.2, h: h - 1.2 }, rand, { low: 0.4, high: 0.85, round: 1.6, lean: 0.1, corner: 1 });
       });
       blotches(g, rand, 500, [0.6, 2], 'rgba(255,255,255,0.08)', 'rgba(20,10,5,0.1)');
+    },
+  },
+  clay: {
+    how: { depth: 0.16, shine: 0.1, gloss: 12 },
+    soft: 1,
+    paint(g, up, rand) {
+      barrels('clay', g, rand, (bulge) => (bulge > 0 ? 0.78 + 0.22 * Math.sqrt(bulge) : 0.58), up);
+      blotches(g, rand, 420, [0.8, 4], 'rgba(255,240,220,0.08)', 'rgba(40,20,10,0.1)');
+    },
+  },
+  // smoked or glazed, so they shine more
+  kawara: {
+    how: { depth: 0.18, shine: 0.3, gloss: 26 },
+    soft: 1,
+    paint(g, up, rand) {
+      barrels('kawara', g, rand, (bulge) => (bulge > 0 ? 0.84 + 0.16 * Math.sqrt(bulge) : 0.56), up);
+      blotches(g, rand, 200, [0.8, 4], 'rgba(255,255,255,0.05)', 'rgba(20,20,30,0.06)');
     },
   },
   slate: {

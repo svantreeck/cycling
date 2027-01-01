@@ -1,15 +1,15 @@
 /** What Jadewater is built from: roofs with upturned corners, halls, pagodas, lanterns, gates, garden walls and trees. */
 import * as THREE from 'three/webgpu';
-import { lit, SPAN_M, type Facing } from '../coverings';
+import { lit, SPAN_M, TILE_ENDS, type Facing } from '../coverings';
 import { BLOB, BOX, CONE4, cyl, CYL12, CYL8, pick, shade, skip, SLAB, type Col, type Kit } from '../kit';
 import { dimmed, type Light } from '../lights';
 import { gable } from '../roofs';
 import { BAMBOO, STEMS } from '../trees';
 import { block, face, fitted } from '../walls';
 
-export const TILES: Facing = { of: 'clay', color: '#4d5b69' };
-export const JADE_TILES: Facing = { of: 'clay', color: '#3f7f6d' };
-export const GOLD_TILES: Facing = { of: 'clay', color: '#d79a35' };
+export const TILES: Facing = { of: 'kawara', color: '#4d5b69' };
+export const JADE_TILES: Facing = { of: 'kawara', color: '#3f7f6d' };
+export const GOLD_TILES: Facing = { of: 'kawara', color: '#d79a35' };
 export const RED = '#b8382c';
 export const DARK_WOOD = '#54382a';
 export const GOLD = '#d9ae4a';
@@ -41,6 +41,8 @@ export interface Eaves {
   under?: Col;
 }
 const COLUMNS = 8;
+/** how high the ends of the tiles are (m) */
+const ENDS_M = 0.16;
 const ROWS = 4;
 
 /** A tiled roof that sweeps down in a curve on all four sides and turns up at its corners. */
@@ -68,11 +70,12 @@ export function eaves(k: Kit, roof: Facing, { w, d, top = [0, 0], h, lift = h * 
         quad(pos, at(side, e0, u0), at(side, e1, u0), at(side, e1, u1), at(side, e0, u1));
         for (const [e, u] of [[e0, u0], [e1, u0], [e1, u1], [e0, u0], [e1, u1], [e0, u1]]) uv.push((e * wide) / 2 / SPAN_M, (u * long) / SPAN_M);
       }
-      // the edge of the eaves, and what you see of them from below
+      // the ends of the tiles along the eaves, and what you see of them from below
       const [a, b] = [at(side, e0, 0), at(side, e1, 0)];
-      const down = ([px, py, pz]: P3): P3 => [px, py - 0.16, pz];
+      const down = ([px, py, pz]: P3): P3 => [px, py - ENDS_M, pz];
+      quad(pos, down(a), down(b), b, a);
+      for (const [e, up] of [[e0, 0], [e1, 0], [e1, 1], [e0, 0], [e1, 1], [e0, 1]]) uv.push((e * wide) / 2 / SPAN_M, TILE_ENDS[up]);
       const inner = ([px, , pz]: P3): P3 => [px * 0.6, 0, pz * 0.6];
-      quad(low, down(a), down(b), b, a);
       quad(low, inner(a), inner(b), down(b), down(a));
     }
   }

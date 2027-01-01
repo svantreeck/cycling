@@ -11,7 +11,7 @@ import { DASHES, WATCHERS } from './land';
 import { banner, DARK_WOOD, eaves, gardenPine, hall, paperLantern } from './parts';
 import { kits, yard, type JadeStage, type Move } from './stage';
 
-const BLACK_TILES = { of: 'clay', color: '#343a44' } as const;
+const BLACK_TILES = { of: 'kawara', color: '#343a44' } as const;
 const LOG = cyl(7);
 const LOGS = ['#6b4c38', '#7a5842', '#5f4332'];
 const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);

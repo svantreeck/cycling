@@ -11,7 +11,7 @@ import { extend } from './shaders';
 import { Once } from './steps';
 import { length, materialReference, mix, positionView, smoothstep, texture, uv, vec3, vec4, type Val } from './tsl';
 
-export type Covering = 'clay' | 'slate' | 'asphalt' | 'shake' | 'thatch' | 'metal' | 'stone' | 'brick' | 'plaster' | 'planks' | 'setts' | 'flags' | 'snow' | 'needles' | 'leaves' | 'bark' | 'timber' | 'rock' | 'pier';
+export type Covering = 'clay' | 'kawara' | 'slate' | 'asphalt' | 'shake' | 'thatch' | 'metal' | 'stone' | 'brick' | 'plaster' | 'planks' | 'setts' | 'flags' | 'snow' | 'needles' | 'leaves' | 'bark' | 'timber' | 'rock' | 'pier';
 /** a covering in a color */
 export interface Facing {
   of: Covering;
@@ -44,6 +44,71 @@ export function tiles(cols: number, rows: number, rand: () => number, draw: (x: 
     });
   }
 }
+
+/** How round tiles are laid: so many side by side in a picture, and so many down the slope. */
+interface Laid {
+  cols: number;
+  rows: number;
+  /** how much of the width is under the round tiles; the rest is the channel between them */
+  round: number;
+  /** a tile's own shade of gray, and how warm it is */
+  own: (rand: () => number) => [number, number];
+}
+export const LAID = {
+  // as round the Mediterranean: round ones side by side. Most are alike, one in eight is dark
+  clay: { cols: 10, rows: 8, round: 0.68, own: (rand) => [rand() < 0.13 ? 0.64 + rand() * 0.1 : 0.85 + rand() * 0.15, (rand() - 0.25) * 0.08] },
+  // as in Japan: narrow ribs over wide channels, all of one color
+  kawara: { cols: 8, rows: 9, round: 0.46, own: (rand) => [0.92 + rand() * 0.08, 0] },
+} satisfies Record<string, Laid>;
+type Barrel = keyof typeof LAID;
+export const isBarrel = (of: Covering): of is Barrel => of in LAID;
+
+/** the ends of the tiles stand so far up from the roof that from below, where we ride, they look like arches (pixels) */
+const ARCH = 7;
+/** Where in those pictures, 0 to 1 from the bottom up, the ends of a row are: dark under the round ones and light between them. */
+export const TILE_ENDS = [2 / PX, 7 / PX];
+/** and the top of a round one, 0 to 1 across */
+export const tileTop = (of: Barrel) => [0.2, 0.8].map((at) => (at * LAID[of].round) / LAID[of].cols);
+/**
+ * Half-round tiles over the channels between them, each over the end of the one below. `high` gets the same in how high it
+ * stands. `shade` says how light it is at a place: how far it bulges there (0 to 1, below 0 in the channel), and how far it is
+ * across the tile (-1 to 1).
+ */
+export function barrels(of: Barrel, g: Pen, rand: () => number, shade: (bulge: number, across: number) => number, high?: Pen) {
+  const { cols, rows, round, own }: Laid = LAID[of];
+  const [w, h] = [PX / cols, PX / rows];
+  const owns = Array.from({ length: cols * rows }, () => own(rand));
+  const step = high ? 0.5 : 1;
+  for (let x = 0; x < PX; x += step) {
+    const i = Math.floor((x + step / 2) / w);
+    const at = ((x + step / 2) / w - i) / round;
+    const across = at < 1 ? at * 2 - 1 : ((at - 1) * round * 2) / (1 - round) - 1;
+    const bulge = (at < 1 ? 1 : -0.35) * Math.sqrt(1 - across ** 2);
+    const light = shade(bulge, across);
+    // from the lowest up: each lies over the one below it
+    for (let j = rows; j >= 0; j--) {
+      const [from, to] = [j * h - ARCH, (j + 1) * h - bulge * ARCH];
+      const [k, warm] = owns[(j % rows) * cols + i];
+      // the shade under its end, on the one below
+      g.fillStyle = 'rgba(25,10,4,0.3)';
+      g.fillRect(x, to, step, 4.5);
+      g.fillStyle = 'rgba(25,10,4,0.5)';
+      g.fillRect(x, to, step, 2);
+      g.fillStyle = grey(k * light, warm);
+      g.fillRect(x, from, step, to - from);
+      // and the light on its rim
+      g.fillStyle = 'rgba(255,235,215,0.22)';
+      g.fillRect(x, to - 1.4, step, 1.4);
+      if (!high) continue;
+      const rise = high.createLinearGradient(0, from, 0, to);
+      for (const e of [0, 1]) rise.addColorStop(e, grey(0.24 + bulge * 0.52 + e * 0.22));
+      high.fillStyle = rise;
+      high.fillRect(x, from, step, to - from);
+    }
+  }
+}
+/** how round they look without any relief: light from the left */
+const rounded = (bulge: number, across: number) => (bulge > 0 ? 0.66 + 0.34 * Math.sqrt(1 - ((across + 0.15) / 1.15) ** 2) : 0.56);
 
 /**
  * The stones of a wall, no two alike, in rows. Every other joint in every other row is always at the same place, and in the rows
@@ -85,26 +150,8 @@ const around = (draw: (ox: number, oy: number) => void) => [0, -PX].forEach((ox)
 /** `large`: so many times as large as usual */
 const DRAW: Record<Covering, (g: Pen, rand: () => number, large?: number) => void> = {
   // rounded tiles in columns, each with a lit back and a dark gap beside it
-  clay(g, rand) {
-    const [w, h] = [PX / 8, PX / 6];
-    for (let j = 0; j < 6; j++)
-      for (let i = 0; i < 8; i++) {
-        const k = 0.82 + rand() * 0.18;
-        const warm = (rand() - 0.4) * 0.05;
-        const round = g.createLinearGradient(i * w, 0, (i + 1) * w, 0);
-        for (const [at, by] of [[0, 0.5], [0.2, 0.86], [0.45, 1], [0.75, 0.84], [1, 0.46]]) round.addColorStop(at, grey(k * by, warm));
-        g.fillStyle = round;
-        g.fillRect(i * w, j * h, w + 1, h + 1);
-        // the lip at the bottom of each, and its shadow on the next
-        g.strokeStyle = 'rgba(255,255,255,0.35)';
-        g.lineWidth = 2.5;
-        g.beginPath();
-        g.arc((i + 0.5) * w, (j + 1) * h - 11, w * 0.42, 0.35, Math.PI - 0.35);
-        g.stroke();
-        g.fillStyle = 'rgba(20,10,5,0.5)';
-        g.fillRect(i * w, (j + 1) * h - 4, w, 4);
-      }
-  },
+  clay: (g, rand) => barrels('clay', g, rand, rounded),
+  kawara: (g, rand) => barrels('kawara', g, rand, rounded),
   slate(g, rand) {
     tiles(7, 8, rand, (x, y, w, h) => {
       const k = 0.68 + rand() * 0.32;
