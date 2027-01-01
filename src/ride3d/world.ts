@@ -51,6 +51,7 @@ import { ROAD_UP_M } from './roadSurface';
 import type { Frame, Room } from './screen';
 import { PAINT_AHEAD_M } from './signs';
 import { ShadowTurns, Sun, SunShadow, tellSharp } from './sunShadow';
+import { shinesUnder } from './metal';
 import { Moments } from './moments';
 import { slim } from './slim';
 import { Swerve } from './swerve';
@@ -379,6 +380,7 @@ export class World {
     this.sun.position.copy(sunDir);
     sunFrom.value.copy(sunDir).normalize();
     sunColor.value.copy(this.sun.color).multiplyScalar(this.sun.intensity);
+    shinesUnder(this.sky.paints, t.plain, t.sunEl < 25 ? 0.3 : 0.6);
     this.sun.castShadow = !low;
     this.sun.shadow = this.shadow;
     this.shadow.mapSize.set(SHADOW_MAP_PX, SHADOW_MAP_PX);

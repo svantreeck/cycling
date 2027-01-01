@@ -55,6 +55,7 @@ import { trodden } from './ember/snow';
 import { block, drum, face, fieldPillar, fieldWall, fitted } from './walls';
 import { Folk, type Person } from './folk';
 import { forBeach, forSnow } from './holidayClothes';
+import { enamel } from './metal';
 import { parkedBike } from './parkedBike';
 import { outlineOf, waterOf } from './pondShape';
 import { Pumpkins } from './pumpkin';
@@ -201,6 +202,7 @@ export class Landmarks {
   private solid = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
   /** for thin things on the move: flags in hands, sails, rotors */
   private moving = lively(this.solid.clone());
+  private dome = enamel(0.3);
   private glowMat = asLight(new THREE.MeshBasicMaterial({ vertexColors: true }));
   private window: string;
   private look: Look;
@@ -272,6 +274,7 @@ export class Landmarks {
       grp.scale.setScalar(SCALE[p.kind]);
       grp.updateMatrixWorld();
       const solid = new Kit();
+      solid.shines = this.shines;
       if (o.snowy?.(p.y)) solid.snowy = () => true;
       const glow = new Kit();
       builders[p.kind](solid, glow, p, rng(p.seed), grp);
@@ -285,6 +288,11 @@ export class Landmarks {
     this.buildRoadside();
     yield;
     this.buildBalloons();
+  }
+
+  /** metal does in Hollowbrook. In the mountains there's snow on it, or it's too little to see */
+  private get shines() {
+    return this.o.route.land === 'rolling' && !this.o.low;
   }
 
   private turns: Record<string, number> = {};
@@ -950,7 +958,7 @@ export class Landmarks {
   /** a grain elevator with its office, on a yard where trucks turn */
   private elevator(k: Kit, g: Kit, p: Placed, rand: () => number, grp: THREE.Group) {
     const { concrete, steel, art } = elevator(this.site(k, g, p, rand), this.o.dusk);
-    for (const m of [concrete.build(this.smooth('plaster'))!, steel.build(this.smooth('metal'))!]) {
+    for (const m of [concrete.build(this.smooth('plaster'))!, steel.build(this.smooth(this.shines ? 'tin' : 'metal'))!]) {
       m.castShadow = !this.o.low;
       grp.add(m);
     }
@@ -1104,7 +1112,7 @@ export class Landmarks {
     this.house(k, g, p, 6.5, -2.5, { w: 5, d: 4, h: 3, ry: -0.4, kind: 'shed', wall: white, roof: { of: 'asphalt', color: '#5b5f6e' }, roofH: 2 });
     const dome = new Kit();
     // panels, with a seam between each and the next
-    dome.add(new THREE.SphereGeometry(0.5, 24, 8, 0, Math.PI * 2, 0, Math.PI / 2), (x, _y, z) => (Math.floor((Math.atan2(z, x) / Math.PI) * 6 + 12) % 2 ? '#dfe3e7' : '#cfd5da'), { sx: 8.4, sy: 8.4, sz: 8.4 });
+    dome.add(new THREE.SphereGeometry(0.5, 36, 12, 0, Math.PI * 2, 0, Math.PI / 2), (x, _y, z) => (Math.floor((Math.atan2(z, x) / Math.PI) * 6 + 12) % 2 ? '#dfe3e7' : '#cfd5da'), { sx: 8.4, sy: 8.4, sz: 8.4 });
     dome.add(cyl(24), '#8f979e', { y: -0.05, sx: 8.56, sy: 0.34, sz: 8.56 });
     // the slit, over the top and down one side, between the rails its shutters run on
     for (let i = 0; i < 9; i++) {
@@ -1118,11 +1126,11 @@ export class Landmarks {
     }
     // the telescope: its tube, the ring round its mouth, and its glass
     dome.push(0, 1.6, 0.9, 0, 0.72);
-    dome.add(CYL12, '#f0efe9', { sx: 1, sy: 3.7, sz: 1 });
-    for (const [h, c, w] of [[1.7, '#34567f', 1.08], [3.45, '#3a3d44', 1.16]] as const) dome.add(CYL12, c, { y: h, sx: w, sy: 0.3, sz: w });
-    dome.add(CYL12, '#8fc0dc', { y: 3.72, sx: 0.86, sy: 0.05, sz: 0.86 });
+    dome.add(cyl(20), '#f0efe9', { sx: 1, sy: 3.7, sz: 1 });
+    for (const [h, c, w] of [[1.7, '#34567f', 1.08], [3.45, '#3a3d44', 1.16]] as const) dome.add(cyl(20), c, { y: h, sx: w, sy: 0.3, sz: w });
+    dome.add(cyl(20), '#8fc0dc', { y: 3.72, sx: 0.86, sy: 0.05, sz: 0.86 });
     dome.pop();
-    const m = dome.build(this.solid)!;
+    const m = dome.build(this.shines ? this.dome : this.solid)!;
     m.castShadow = !this.o.low;
     m.position.set(0, y + 5, 0);
     m.rotation.y = rand() * 6;

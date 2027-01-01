@@ -7,11 +7,14 @@ import * as THREE from 'three/webgpu';
 import { keepers } from './card';
 import { carvingLive } from './carved';
 import { carvedPicture, carvingOf } from './carvedPictures';
+import { shines } from './metal';
 import { extend } from './shaders';
 import { Once } from './steps';
 import { length, materialReference, mix, positionView, smoothstep, texture, uv, vec3, vec4, type Val } from './tsl';
 
-export type Covering = 'clay' | 'kawara' | 'slate' | 'asphalt' | 'shake' | 'thatch' | 'metal' | 'stone' | 'brick' | 'plaster' | 'planks' | 'setts' | 'flags' | 'snow' | 'needles' | 'leaves' | 'bark' | 'timber' | 'rock' | 'pier' | 'gravel' | 'canvas';
+export type Covering = 'clay' | 'kawara' | 'slate' | 'asphalt' | 'shake' | 'thatch' | 'metal' | 'stone' | 'brick' | 'plaster' | 'planks' | 'setts' | 'flags' | 'snow' | 'needles' | 'leaves' | 'bark' | 'timber' | 'rock' | 'pier' | 'gravel' | 'canvas' | 'tin';
+/** those with a picture of their own: metal that shines (metal.ts) has the plain one's */
+type Painted = Exclude<Covering, 'tin'>;
 /** a covering in a color */
 export interface Facing {
   of: Covering;
@@ -197,7 +200,7 @@ export function pierStones(rand: () => number, draw: (x: number, y: number, w: n
 const around = (draw: (ox: number, oy: number) => void) => [0, -PX].forEach((ox) => [0, -PX].forEach((oy) => draw(ox, oy)));
 
 /** `large`: so many times as large as usual */
-const DRAW: Record<Covering, (g: Pen, rand: () => number, large?: number) => void> = {
+const DRAW: Record<Painted, (g: Pen, rand: () => number, large?: number) => void> = {
   // rounded tiles in columns, each with a lit back and a dark gap beside it
   clay: (g, rand) => barrels('clay', g, rand, rounded),
   kawara: (g, rand) => barrels('kawara', g, rand, rounded),
@@ -659,7 +662,7 @@ function picture(of: Covering) {
     const sharp = FINE.has(of) ? 2 : 1;
     const { c, g } = page(PX * sharp);
     g.scale(sharp, sharp);
-    DRAW[of](g, dice());
+    DRAW[of as Painted](g, dice());
     pictures.set(of, (t = repeating(c)));
   }
   return t;
@@ -703,7 +706,7 @@ export const foliage = new Once(function* () {
       for (const [of, only] of [['leaves', '#f00'], ['needles', '#0f0'], ['bark', '#00f']] as const) {
         const one = page(side);
         one.g.scale(side / PX, side / PX);
-        DRAW[of](one.g, dice(), large);
+        DRAW[of as Painted](one.g, dice(), large);
         one.g.globalCompositeOperation = 'multiply';
         one.g.fillStyle = only;
         one.g.fillRect(0, 0, PX, PX);
@@ -720,6 +723,7 @@ export const foliage = new Once(function* () {
 const LEAVES_FADE_M = [10, 100];
 /** a material with a covering's picture on it */
 function pictured(of: Covering, how: THREE.MeshLambertMaterialParameters) {
+  if (of === 'tin') return shines(new THREE.MeshLambertMaterial({ map: picture('metal'), ...how }));
   const carving = carvingLive.on && carvingOf(of);
   if (carving) {
     const mat = new THREE.MeshLambertMaterial({ map: carvedOf(of), flatShading: true, ...how });

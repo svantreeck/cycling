@@ -87,7 +87,7 @@ export class Sky {
   private cloudsFrom = shared(new THREE.Matrix4());
 
   /** `lowestY` is the height of the lowest point of the road; the clouds may `gather` somewhere */
-  constructor(look: SceneLook, lowestY: number, quality: Quality, paints: SkyPaints = skyPaints(look), gather?: Gathering) {
+  constructor(look: SceneLook, lowestY: number, quality: Quality, readonly paints: SkyPaints = skyPaints(look), gather?: Gathering) {
     const sunDir = skyDir(look.sunAz, look.sunEl);
     this.clouds = new Clouds(look.cloudCover, sunDir, lowestY, quality, gather);
     if (quality !== 'low') this.shadow = new CloudShadow(this.clouds.source, sunDir);

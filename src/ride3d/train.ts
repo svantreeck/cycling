@@ -3,6 +3,7 @@ import * as THREE from 'three/webgpu';
 import { NECK, reach, slice } from './egg';
 import { BOX, CONE4, CYL12, CYL8, cyl, Kit, pick, rng, shade, SLAB, type Col } from './kit';
 import { asLight, WINDOW } from './lights';
+import { enamel } from './metal';
 import { FLAT, glint, onWall, RELIEF } from './openings';
 import type { Rail } from './rail';
 import { TRAIN_M, type TrainAt } from './trainRun';
@@ -34,12 +35,13 @@ const SKINS = ['#e0b08a', '#c48a62', '#8a5a3c', '#f0c8a4'];
 const HAIR = ['#3a2a20', '#6b4a2c', '#c9a055', '#8d8a86', '#1f1c1c'];
 
 /** a disc on its side: 1 across and 1 thick, turning about x */
-const DISC = new THREE.CylinderGeometry(0.5, 0.5, 1, 14).rotateZ(Math.PI / 2);
+const DISC = new THREE.CylinderGeometry(0.5, 0.5, 1, 28).rotateZ(Math.PI / 2);
 /** a barrel along z: 1 across and 1 long, about its middle */
-const BARREL = new THREE.CylinderGeometry(0.5, 0.5, 1, 14).rotateX(Math.PI / 2);
+const BARREL = new THREE.CylinderGeometry(0.5, 0.5, 1, 28).rotateX(Math.PI / 2);
 /** a rounded roof: 2 across, 1 high and 1 long along z, on y = 0 */
 const VAULT = new THREE.CylinderGeometry(1, 1, 1, 10, 1, false, -Math.PI / 2, Math.PI).rotateX(-Math.PI / 2);
 const ROD = cyl(5);
+const ROUND = cyl(24);
 /** those in the windows, from the chest up, one unit tall as they'd stand */
 const CHEST = 0.3;
 const [SITTER, FACE, HAIRDO] = ([[CHEST, NECK], [NECK, 0.83], [0.83, 1]] as const).map(([from, to]) => {
@@ -64,6 +66,8 @@ interface Car {
 export class Train {
   readonly group = new THREE.Group();
   private solid = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+  /** the engine's boiler, its cab and its tender */
+  private gloss: THREE.MeshLambertMaterial;
   private glow = asLight(new THREE.MeshBasicMaterial({ vertexColors: true }));
   private windows = asLight(new THREE.MeshBasicMaterial({ vertexColors: true }), WINDOW);
   private cars: Car[] = [];
@@ -78,6 +82,7 @@ export class Train {
     private low: boolean,
     private smoke?: Smoke,
   ) {
+    this.gloss = low ? this.solid : enamel();
     let at = 0;
     const couple = (obj: THREE.Group, length: number) => {
       this.cars.push({ obj, mid: at + length / 2, reach: length * 0.32 });
@@ -91,8 +96,8 @@ export class Train {
   }
 
   /** `glow` has its lamps, and `panes` its windows, unless they're in `k` */
-  private finish(obj: THREE.Group, k: Kit, glow?: Kit, panes?: Kit) {
-    const m = k.build(this.solid);
+  private finish(obj: THREE.Group, k: Kit, glow?: Kit, panes?: Kit, mat = this.solid) {
+    const m = k.build(mat);
     if (m) {
       m.castShadow = m.receiveShadow = !this.low;
       obj.add(m);
@@ -115,6 +120,7 @@ export class Train {
   private engine() {
     const obj = new THREE.Group();
     const k = new Kit();
+    const body = new Kit();
     const glow = new Kit();
     const panes = this.dusk ? new Kit() : k;
     // frames and running boards
@@ -137,8 +143,8 @@ export class Train {
       k.add(BARREL, BRASS, { x, y: 0.95, z: 4.45, sx: 0.5, sy: 0.5, sz: 0.1 });
     }
     // boiler, with brass bands, and the black smokebox in front of it
-    k.add(BARREL, GREEN, { y: 2.45, z: 0.7, sx: 1.95, sy: 1.95, sz: 5.2 });
-    for (const z of [-1.2, 0.4, 2, 3.25]) k.add(BARREL, BRASS, { y: 2.45, z, sx: 2.01, sy: 2.01, sz: 0.1 });
+    body.add(BARREL, GREEN, { y: 2.45, z: 0.7, sx: 1.95, sy: 1.95, sz: 5.2 });
+    for (const z of [-1.2, 0.4, 2, 3.25]) body.add(BARREL, BRASS, { y: 2.45, z, sx: 2.01, sy: 2.01, sz: 0.1 });
     k.add(BARREL, BLACK, { y: 2.45, z: 4, sx: 2.03, sy: 2.03, sz: 1.5 });
     k.add(BARREL, '#3a3b42', { y: 2.45, z: 4.78, sx: 1.5, sy: 1.5, sz: 0.12 });
     k.add(BARREL, BRASS, { y: 2.45, z: 4.88, sx: 0.28, sy: 0.28, sz: 0.12 });
@@ -149,21 +155,21 @@ export class Train {
     for (const z of [3.4, 4.6]) k.add(BARREL, '#3a3b42', { y: 2.45, z, sx: 2.07, sy: 2.07, sz: 0.07 });
     k.add(BOX, BLACK, { y: 1.2, z: 3.9, sx: 1.5, sy: 0.6, sz: 1.5 });
     // chimney with a flared top, dome, safety valve and whistle
-    k.add(CYL12, BLACK, { y: 3.35, z: 4.05, sx: 0.55, sy: 0.95, sz: 0.55 });
-    k.add(CYL12, '#c98a3a', { y: 4.25, z: 4.05, sx: 0.78, sy: 0.16, sz: 0.78 });
-    k.add(CYL12, BRASS, { y: 3.3, z: 1.6, sx: 0.8, sy: 0.4, sz: 0.8 });
-    k.add(new THREE.SphereGeometry(0.4, 10, 6), BRASS, { y: 3.7, z: 1.6 });
-    k.add(CYL8, BRASS, { y: 3.35, z: -0.6, sx: 0.34, sy: 0.55, sz: 0.34 });
+    k.add(ROUND, BLACK, { y: 3.35, z: 4.05, sx: 0.55, sy: 0.95, sz: 0.55 });
+    k.add(ROUND, '#c98a3a', { y: 4.25, z: 4.05, sx: 0.78, sy: 0.16, sz: 0.78 });
+    body.add(ROUND, BRASS, { y: 3.3, z: 1.6, sx: 0.8, sy: 0.4, sz: 0.8 });
+    body.add(new THREE.SphereGeometry(0.4, 20, 12), BRASS, { y: 3.7, z: 1.6 });
+    body.add(ROUND, BRASS, { y: 3.35, z: -0.6, sx: 0.34, sy: 0.55, sz: 0.34 });
     // cab
-    k.add(BOX, GREEN, { y: 1.35, z: -3.15, sx: 2.6, sy: 1.35, sz: 2.4 });
-    for (const x of [-1.25, 1.25]) for (const z of [-4.25, -2.05]) k.add(BOX, GREEN, { x, y: 2.7, z, sx: 0.12, sy: 1.15, sz: 0.22 });
-    k.add(BOX, GREEN, { y: 2.7, z: -2.02, sx: 2.6, sy: 1.15, sz: 0.1 });
+    body.add(BOX, GREEN, { y: 1.35, z: -3.15, sx: 2.6, sy: 1.35, sz: 2.4 });
+    for (const x of [-1.25, 1.25]) for (const z of [-4.25, -2.05]) body.add(BOX, GREEN, { x, y: 2.7, z, sx: 0.12, sy: 1.15, sz: 0.22 });
+    body.add(BOX, GREEN, { y: 2.7, z: -2.02, sx: 2.6, sy: 1.15, sz: 0.1 });
     for (const x of [-0.95, 0.95]) panes.add(BOX, this.dusk ? '#ffcf6b' : '#9fc3cf', { x, y: 3.05, z: -1.95, sx: 0.5, sy: 0.55, sz: 0.06 });
     k.add(BOX, BLACK, { y: 3.85, z: -3.15, sx: 2.9, sy: 0.12, sz: 2.9 });
     k.add(BOX, BLACK, { y: 3.97, z: -3.15, sx: 2.1, sy: 0.12, sz: 2.9 });
     for (const g of [-1, 1]) {
-      k.push(g * 1.3, 0, -3.15, (g * Math.PI) / 2);
-      this.panel(k, 0, 2.03, 2.1, 1.1, GREEN_DARK);
+      for (const one of [k, body]) one.push(g * 1.3, 0, -3.15, (g * Math.PI) / 2);
+      this.panel(body, 0, 2.03, 2.1, 1.1, GREEN_DARK);
       // the number plate
       this.panel(k, 0, 2.03, 1.1, 0.42, RED, 0.03);
       for (const x of [-0.3, 0, 0.3]) k.add(RELIEF, GOLD, { x, y: 2.03, z: 0.1, sx: 0.14, sy: 0.22, sz: 0.03 });
@@ -171,7 +177,7 @@ export class Train {
       for (const x of [-1.13, 1.13]) k.add(ROD, BRASS, { x, y: 1.6, z: 0.09, sx: 0.05, sy: 1.5, sz: 0.05 });
       for (const y of [0.45, 0.85]) k.add(BOX, BLACK, { y, z: -0.02, sx: 0.7, sy: 0.06, sz: 0.34 });
       for (const x of [-0.36, 0.36]) k.add(BOX, BLACK, { x, y: 0.45, z: -0.1, sx: 0.05, sy: 0.95, sz: 0.2 });
-      k.pop();
+      for (const one of [k, body]) one.pop();
     }
     // the driver, leaning out
     k.add(BOX, '#2f4a78', { x: 0.9, y: 2.6, z: -3.2, sx: 0.5, sy: 0.6, sz: 0.4 });
@@ -179,9 +185,10 @@ export class Train {
     // buffer beam, buffers, lamps, and the small wheels in front
     k.add(BOX, RED, { y: 0.85, z: 4.75, sx: 2.5, sy: 0.55, sz: 0.2 });
     for (const x of [-0.85, 0.85]) k.add(BARREL, '#8d9096', { x, y: 1.12, z: 5.05, sx: 0.42, sy: 0.42, sz: 0.45 });
-    for (const [x, y] of [[0, 3.55], [-0.85, 1.55], [0.85, 1.55]]) (this.dusk ? glow : k).add(BOX, '#fff1c4', { x, y, z: 4.86, sx: 0.26, sy: 0.3, sz: 0.2 });
+    for (const [x, y] of [[0, 3.44], [-0.85, 1.4], [0.85, 1.4]]) (this.dusk ? glow : k).add(BOX, '#fff1c4', { x, y, z: y > 3 ? 4.62 : 4.75, sx: 0.26, sy: 0.3, sz: 0.2 });
     for (const x of [-0.8, 0.8]) for (const z of [3.5, 4.4]) k.add(DISC, '#3a3b42', { x, y: 0.42, z, sx: 0.14, sy: 0.84, sz: 0.84 });
     this.finish(obj, k, glow, panes);
+    this.finish(obj, body, undefined, undefined, this.gloss);
 
     // driving wheels: each pair turns together
     for (const z of DRIVERS_Z) {
@@ -209,24 +216,25 @@ export class Train {
 
   private tender() {
     const k = new Kit();
+    const body = new Kit();
     k.add(BOX, BLACK, { y: 0.7, sx: 2, sy: 0.55, sz: 6.2 });
-    k.add(BOX, GREEN, { y: 1.25, sx: 2.6, sy: 1.6, sz: 6 });
-    k.add(BOX, GREEN_DARK, { y: 2.8, sx: 2.75, sy: 0.12, sz: 6.15 });
+    body.add(BOX, GREEN, { y: 1.25, sx: 2.6, sy: 1.6, sz: 6 });
+    body.add(BOX, GREEN_DARK, { y: 2.8, sx: 2.75, sy: 0.12, sz: 6.15 });
     for (const g of [-1, 1]) {
-      k.push(g * 1.3, 0, 0, (g * Math.PI) / 2);
-      this.panel(k, 0, 2.05, 5.5, 1.15, GREEN_DARK);
-      this.panel(k, 0, 2.05, 5.2, 0.85, GREEN, 0.02);
+      for (const one of [k, body]) one.push(g * 1.3, 0, 0, (g * Math.PI) / 2);
+      this.panel(body, 0, 2.05, 5.5, 1.15, GREEN_DARK);
+      this.panel(body, 0, 2.05, 5.2, 0.85, GREEN, 0.02);
       // bolts along the bottom, a rail over the coal, and a rail to hold on to at each end
       for (let i = 0; i < 14; i++) k.add(FLAT, '#2f8259', { x: (i - 6.5) * 0.42, y: 1.35, z: 0.02, sx: 0.07, sy: 0.07 });
       for (const y of [3.08, 3.26]) k.add(SLAB, BLACK, { y, z: -0.02, sx: 5.9, sy: 0.05, sz: 0.05 });
       for (let i = 0; i < 6; i++) k.add(BOX, BLACK, { x: (i - 2.5) * 1.17, y: 2.9, z: -0.02, sx: 0.06, sy: 0.4, sz: 0.06 });
       for (const x of [-2.87, 2.87]) k.add(ROD, BRASS, { x, y: 1.45, z: 0.09, sx: 0.05, sy: 1.2, sz: 0.05 });
-      k.pop();
+      for (const one of [k, body]) one.pop();
     }
     // coal
     for (const [x, z, s] of [[0, 1.4, 1.5], [0.4, 0.2, 1.3], [-0.45, 0.4, 1.2], [0.1, -1, 1.2]]) k.add(new THREE.IcosahedronGeometry(0.5, 0), '#1b1b1f', { x, y: 2.95, z, sx: s * 1.2, sy: s * 0.8, sz: s * 1.3 });
     this.wheels(k, [-2, 0, 2]);
-    return this.finish(new THREE.Group(), k);
+    return this.finish(this.finish(new THREE.Group(), body, undefined, undefined, this.gloss), k);
   }
 
   /** `nth` has people of its own in its windows */

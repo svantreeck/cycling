@@ -164,6 +164,9 @@ export class Kit {
   /** Does snow lie at a spot, in the kit's own coordinates? Said before anything goes in, it'll be on all that's built (snowCap.ts). */
   snowy?: (x: number, y: number, z: number) => boolean;
 
+  /** Does metal shine here (metal.ts)? Said before anything goes in. */
+  shines = false;
+
   /** `instead` says which shape to use for each that's added (rougher.ts) */
   constructor(private instead?: (geo: THREE.BufferGeometry) => THREE.BufferGeometry) {}
 
@@ -213,6 +216,7 @@ export class Kit {
   /** a piece of roof or stone wall (roofs.ts and stonework.ts build them), which keeps its place on the picture */
   cover(of: Covering, geo: THREE.BufferGeometry, color: Paint, t: Xf = {}) {
     if (this.tally.skip()) return;
+    if (of === 'metal' && this.shines) of = 'tin';
     const had = this.covered.get(of) ?? [];
     this.covered.set(of, had);
     had.push(placed(geo, this.colorsOf(geo, color), new THREE.Matrix4().multiplyMatrices(this.frame, this.at(t)), true));
