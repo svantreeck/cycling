@@ -44,7 +44,7 @@ const BRICK_PIER = brick('#ae674e');
 const BRICK_DARK = brick('#8d5442');
 const STONE = '#cdbf9f';
 const IRON = '#3f6f66';
-const BALLAST = '#948b7e';
+const BALLAST: Facing = { of: 'gravel', color: '#948b7e' };
 const SLEEPER = '#5a4738';
 const STEEL = '#c3c7cd';
 const IRON_DARK = '#3a3d42';
@@ -102,7 +102,11 @@ export class Railway {
     }),
   });
 
+  /** what the tracks lie in. On Low it's only a color: a picture along all of the line takes 17 MB more there */
+  private ballast: Col | Facing;
+
   constructor(private o: RailwayOpts) {
+    this.ballast = o.low ? BALLAST.color : BALLAST;
     this.run = new TrainRun(o.route, o.rail);
     this.train = new Train(o.rail, o.dusk, o.low, o.smoke);
   }
@@ -150,7 +154,7 @@ export class Railway {
       for (const [v0, v1] of [...terrain.viaducts, [Infinity, Infinity]]) {
         const end = Math.min(last, Math.max(first, v0));
         if (end > s) {
-          t.carry(s, end, [[-EDGE[0], EDGE[1]], [-TOP[0], TOP[1]], TOP, EDGE], [BALLAST]);
+          t.carry(s, end, [[-EDGE[0], EDGE[1]], [-TOP[0], TOP[1]], TOP, EDGE], [this.ballast]);
           for (const g of [-1, 1]) turf.carry(s, end, [[g * FOOT[0], FOOT[1]], [g * EDGE[0], EDGE[1]]], [TURF]);
         }
         s = Math.max(s, Math.min(last, v1));
@@ -177,8 +181,8 @@ export class Railway {
       return t.point(s + dir * Math.cos(a) * out, Math.sin(a) * out, y + up);
     };
     for (let k = 0; k < N; k++) {
-      t.face(t.point(s, 0, y + TOP[1]), t.point(s, 0, y + TOP[1]), on(TOP, k), on(TOP, k + 1), BALLAST);
-      t.face(on(TOP, k), on(TOP, k + 1), on(EDGE, k), on(EDGE, k + 1), BALLAST);
+      t.face(t.point(s, 0, y + TOP[1]), t.point(s, 0, y + TOP[1]), on(TOP, k), on(TOP, k + 1), this.ballast);
+      t.face(on(TOP, k), on(TOP, k + 1), on(EDGE, k), on(EDGE, k + 1), this.ballast);
       turf.face(on(EDGE, k), on(EDGE, k + 1), on(FOOT, k), on(FOOT, k + 1), TURF);
     }
   }
@@ -194,7 +198,7 @@ export class Railway {
       for (let i = 0; i < n; i++) this.arch(t, from + i * len, from + (i + 1) * len);
       for (let i = 0; i <= n; i++) this.pier(t, from + i * len, i === (from > over ? 0 : n));
       // the deck, and its parapets with a stone coping
-      t.carry(from, to, [[-DECK, -0.25], [DECK, -0.25]], [BALLAST]);
+      t.carry(from, to, [[-DECK, -0.25], [DECK, -0.25]], [this.ballast]);
       for (const g of [-1, 1]) {
         t.carry(from, to, [[g * DECK, -1.5], [g * (DECK + 0.25), -1.35], [g * (DECK + 0.25), -1], [g * DECK, -1]], [STONE]);
         t.carry(from, to, [[g * DECK, -1], [g * DECK, 0.75]], [BRICK]);
@@ -277,7 +281,7 @@ export class Railway {
     const { rail } = this.o;
     const t = new Sweep(rail);
     const [a, b] = [over - SPAN_M, over + SPAN_M];
-    t.carry(a, b, [[-DECK, -0.25], [DECK, -0.25], [DECK, -0.95], [-DECK, -0.95], [-DECK, -0.25]], [BALLAST, IRON, '#2f5650', IRON], 3);
+    t.carry(a, b, [[-DECK, -0.25], [DECK, -0.25], [DECK, -0.95], [-DECK, -0.95], [-DECK, -0.25]], [this.ballast, IRON, '#2f5650', IRON], 3);
     const N = 12;
     const L = DECK + 0.3;
     const at = (k: number, l: number, up: number) => {

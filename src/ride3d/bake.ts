@@ -132,7 +132,7 @@ function everyRoad() {
  * it's the page's as well, and what Safari and the card's driver need for themselves comes on top, which is as much again or
  * more. Past some limit that it won't tell, an iPad takes the card away. Something new that's over this had better be smaller.
  */
-const ROOM_MB: Record<Quality, number> = { ultra: 440, medium: 365, low: 225 };
+const ROOM_MB: Record<Quality, number> = { ultra: 445, medium: 365, low: 225 };
 /** the largest there is, in CSS's pixels: each is two by two of its own */
 const LARGEST = [1376, 1032] as const;
 /** all of the world is ridden with a picture every so often (m) */

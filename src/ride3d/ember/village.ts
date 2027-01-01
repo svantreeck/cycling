@@ -5,7 +5,7 @@ import { routeAt } from '../../game/routes';
 import { hemOf } from '../crowns';
 import { FIR } from '../garden';
 import { Houses } from '../lake/houses';
-import { BLOB, BOX, CONE8, CYL12, CYL8, Kit, pick, PRISM, rng, ROCK, WHEEL, type Xf } from '../kit';
+import { BLOB, BOX, CONE8, CYL12, CYL8, Kit, pick, PRISM, rng, ROCK, WHEEL, type Col, type Xf } from '../kit';
 import { LOG_FIRE } from '../fire';
 import { LAMPPOST, LANTERN } from '../lights';
 import { door, pane } from '../openings';
@@ -57,10 +57,12 @@ export function chalet(h: Houses, rand: () => number, dusk: boolean, { wide, dee
   if (floors > 1) block(solid, wood, wide + 0.3, high - FLOOR_M, deep + 0.3, { y: FLOOR_M, z: -deep / 2 }, 'planks');
   const roof = wide * 0.36;
   solid.add(PRISM, wood, { y: high, z: -deep / 2, ry: Math.PI / 2, sx: deep + 0.2, sy: roof, sz: wide + 0.3 });
-  solid.add(PRISM, EAVES, { y: high + 0.12, z: -deep / 2 + 0.3, ry: Math.PI / 2, sx: deep + 2.4, sy: roof * 1.16, sz: wide + 3 });
+  const gable = (color: Col, up: number, z: number, [long, tall, across]: [number, number, number]) =>
+    face(solid, { of: 'planks', color }, fitted(PRISM.clone().scale(long, tall, across).rotateY(Math.PI / 2), high + up), { y: high + up, z });
+  gable(EAVES, 0.12, -deep / 2 + 0.3, [deep + 2.4, roof * 1.16, wide + 3]);
   snowRoof(solid, [deep + 2.2, roof * 1.16, wide + 2.7], { y: high + 0.62, z: -deep / 2 + 0.3, ry: Math.PI / 2 });
   // a hollow in the front of the roof shows the gable: boards over the eaves instead of a solid end
-  solid.add(PRISM, wood, { y: high + 0.1, z: 0.32, ry: Math.PI / 2, sx: 2.55, sy: roof * 1.02, sz: wide + 1.2 });
+  gable(wood, 0.1, 0.32, [2.55, roof * 1.02, wide + 1.2]);
   const [cx, cz] = [wide * 0.24, -deep * 0.68];
   block(solid, pick(rand, STONE), 1.1, roof + 1.6, 1.1, { x: cx, y: high + 0.6, z: cz });
   solid.add(BOX, FRESH, { x: cx, y: high + roof + 2.2, z: cz, sx: 1.3, sy: 0.3, sz: 1.3 });

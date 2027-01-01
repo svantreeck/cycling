@@ -11,7 +11,7 @@ import { extend } from './shaders';
 import { Once } from './steps';
 import { length, materialReference, mix, positionView, smoothstep, texture, uv, vec3, vec4, type Val } from './tsl';
 
-export type Covering = 'clay' | 'kawara' | 'slate' | 'asphalt' | 'shake' | 'thatch' | 'metal' | 'stone' | 'brick' | 'plaster' | 'planks' | 'setts' | 'flags' | 'snow' | 'needles' | 'leaves' | 'bark' | 'timber' | 'rock' | 'pier';
+export type Covering = 'clay' | 'kawara' | 'slate' | 'asphalt' | 'shake' | 'thatch' | 'metal' | 'stone' | 'brick' | 'plaster' | 'planks' | 'setts' | 'flags' | 'snow' | 'needles' | 'leaves' | 'bark' | 'timber' | 'rock' | 'pier' | 'gravel';
 /** a covering in a color */
 export interface Facing {
   of: Covering;
@@ -109,6 +109,26 @@ export function barrels(of: Barrel, g: Pen, rand: () => number, shade: (bulge: n
 }
 /** how round they look without any relief: light from the left */
 const rounded = (bulge: number, across: number) => (bulge > 0 ? 0.66 + 0.34 * Math.sqrt(1 - ((across + 0.15) / 1.15) ** 2) : 0.56);
+
+/** Crushed stone, lying any way: the corners of each one, and its middle. What crosses an edge is drawn at the other side too. */
+export function chips(rand: () => number, draw: (corners: [number, number][], x: number, y: number) => void) {
+  for (let i = 0; i < 2600; i++) {
+    const [x, y, r, turn, n] = [rand() * PX, rand() * PX, 2.6 + rand() * 2.6, rand() * 6, 5 + Math.floor(rand() * 2)];
+    const out = Array.from({ length: n }, (_, k): [number, number] => {
+      const [a, far] = [turn + ((k + rand() * 0.5) / n) * Math.PI * 2, r * (0.75 + rand() * 0.4)];
+      return [Math.cos(a) * far, Math.sin(a) * far];
+    });
+    const over = (at: number) => (at < 6 ? [0, PX] : at > PX - 6 ? [0, -PX] : [0]);
+    for (const ox of over(x)) for (const oy of over(y)) draw(out.map(([a, b]) => [x + ox + a, y + oy + b]), x + ox, y + oy);
+  }
+}
+/** fill the shape with these corners, drawn smaller or larger round its middle */
+export function outlined(g: Pen, corners: [number, number][], x: number, y: number, size = 1) {
+  g.beginPath();
+  corners.forEach(([a, b], i) => (i ? g.lineTo(x + (a - x) * size, y + (b - y) * size) : g.moveTo(x + (a - x) * size, y + (b - y) * size)));
+  g.closePath();
+  g.fill();
+}
 
 /**
  * The stones of a wall, no two alike, in rows. Every other joint in every other row is always at the same place, and in the rows
@@ -335,6 +355,19 @@ const DRAW: Record<Covering, (g: Pen, rand: () => number, large?: number) => voi
       g.fillStyle = 'rgba(255,255,255,0.16)';
       g.fillRect(0, j * h, PX, 1.6);
     }
+  },
+  // crushed stone, as under a railway
+  gravel(g, rand) {
+    g.fillStyle = grey(0.5);
+    g.fillRect(0, 0, PX, PX);
+    chips(rand, (corners, x, y) => {
+      const k = 0.55 + rand() * 0.42;
+      g.fillStyle = 'rgba(25,20,15,0.4)';
+      // a little larger and lower down: its shade
+      outlined(g, corners, x - 3, y - 5, 1.15);
+      g.fillStyle = grey(k, (rand() - 0.4) * 0.07);
+      outlined(g, corners, x, y);
+    });
   },
   // small worn blocks, rounded at the edges, in sand
   setts(g, rand) {
@@ -564,7 +597,7 @@ const DRAW: Record<Covering, (g: Pen, rand: () => number, large?: number) => voi
   },
 };
 /** How much lighter to make a color, as the pictures darken it. Trees need it exact: those far off are drawn without a picture. */
-export const LIFT: Partial<Record<Covering, number>> = { plaster: 1.04, brick: 1.22, planks: 1.25, flags: 1.12, snow: 1.05, needles: 1.64, rock: 1.58, leaves: 1.43, bark: 1.67, timber: 1.94 };
+export const LIFT: Partial<Record<Covering, number>> = { plaster: 1.04, brick: 1.22, planks: 1.25, flags: 1.12, snow: 1.05, needles: 1.64, rock: 1.58, leaves: 1.43, bark: 1.67, timber: 1.94, gravel: 1.75 };
 export const lit = ({ of, color }: Facing) => new THREE.Color(color).multiplyScalar(LIFT[of] ?? 1.28);
 
 const pictures = new Map<Covering, THREE.Texture>();

@@ -1,5 +1,6 @@
 /** The palace behind its moat: walls with towers at their corners, a gatehouse, courts with samurai in rows, and the great hall under golden roofs. */
 import * as THREE from 'three/webgpu';
+import { lit, SPAN_M } from '../coverings';
 import type { Person } from '../folk';
 import { BLOB, BOX, cyl, CYL12, CYL8, rng, SLAB, type Kit } from '../kit';
 import { block, face, fitted } from '../walls';
@@ -123,12 +124,19 @@ export function buildPalace(stage: JadeStage) {
       const u = i / N;
       return v(0, 0.02 + (ROAD_Y - 0.02) * u + Math.sin(u * Math.PI) * rise, z0 + (z1 - z0) * u);
     };
+    /** how far along it the boards have got (m) */
+    let laid = 0;
     for (let i = 0; i < N; i++) {
       const [a, b] = [deck(i), deck(i + 1)];
       const mid = a.clone().add(b).multiplyScalar(0.5);
       const tilt = -Math.atan2(b.y - a.y, b.z - a.z);
       const long = a.distanceTo(b) + 0.03;
-      k.add(SLAB, i % 2 ? '#c9a57c' : '#bd9870', { y: mid.y - 0.12, z: mid.z, rx: tilt, sx: half * 2, sy: 0.24, sz: long });
+      // boards across it, which go on from one piece to the next
+      const boards = fitted(new THREE.BoxGeometry(half * 2, 0.24, long));
+      const uv = boards.getAttribute('uv');
+      for (let c = 0; c < uv.count; c++) uv.setY(c, uv.getY(c) + (laid + long / 2) / SPAN_M);
+      laid += a.distanceTo(b);
+      k.cover('planks', boards, lit({ of: 'planks', color: '#c4a077' }), { y: mid.y - 0.12, z: mid.z, rx: tilt });
       for (const s of [-1, 1]) {
         k.add(SLAB, RED, { x: s * half, y: mid.y - 0.32, z: mid.z, rx: tilt, sx: 0.34, sy: 0.72, sz: long });
         for (const up of [0.55, 1.05]) k.add(SLAB, RED, { x: s * half, y: mid.y + up, z: mid.z, rx: tilt, sx: 0.14, sy: 0.16, sz: long });

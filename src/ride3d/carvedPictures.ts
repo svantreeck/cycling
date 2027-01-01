@@ -1,7 +1,7 @@
 /** The pictures for carved.ts: each is painted twice at once, in its color and in how high it stands (black to white). */
 import * as THREE from 'three/webgpu';
 import { CARVED_PX, type Carving } from './carved';
-import { barrels, dice, grey, pierStones, PX, tiles, wallStones, type Covering, type Pen } from './coverings';
+import { barrels, chips, dice, grey, outlined, pierStones, PX, tiles, wallStones, type Covering, type Pen } from './coverings';
 
 /** a stone: `inset` from its joints, rising over `round` to its top, which leans a little its own way */
 interface Stone {
@@ -67,7 +67,7 @@ function flat(g: Pen, { x, y, w, h }: Stone, color: string, inset: number, corne
 /** `g` is the pen for the color, `up` the one for how high it is */
 type Both = (g: Pen, up: Pen, rand: () => number) => void;
 
-/** Plaster was tried as well: it hardly shows there, and takes 1 MB more on the graphics card. */
+/** Plaster and wooden shingles were tried as well: it hardly shows there, and each takes 1 MB more on the graphics card. */
 const PAINT: Partial<Record<Covering, { how: Carving; soft: number; paint: Both }>> = {
   setts: {
     how: { depth: 0.034, shine: 0.2, gloss: 18 },
@@ -160,6 +160,25 @@ const PAINT: Partial<Record<Covering, { how: Carving; soft: number; paint: Both 
     paint(g, up, rand) {
       barrels('kawara', g, rand, (bulge) => (bulge > 0 ? 0.84 + 0.16 * Math.sqrt(bulge) : 0.56), up);
       blotches(g, rand, 200, [0.8, 4], 'rgba(255,255,255,0.05)', 'rgba(20,20,30,0.06)');
+    },
+  },
+  gravel: {
+    how: { depth: 0.045, shine: 0.03, gloss: 8 },
+    soft: 1,
+    paint(g, up, rand) {
+      fill(g, 0.45);
+      fill(up, 0.1);
+      chips(rand, (corners, x, y) => {
+        const [k, high] = [0.58 + rand() * 0.4, 0.45 + rand() * 0.45];
+        g.fillStyle = 'rgba(25,20,15,0.3)';
+        outlined(g, corners, x, y, 1.2);
+        g.fillStyle = grey(k, (rand() - 0.4) * 0.07);
+        outlined(g, corners, x, y);
+        up.fillStyle = grey(high * 0.6);
+        outlined(up, corners, x, y);
+        up.fillStyle = grey(high);
+        outlined(up, corners, x, y, 0.6);
+      });
     },
   },
   slate: {
