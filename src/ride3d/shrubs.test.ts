@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { PLANTED } from './garden';
+import { PLANTED, ROSES, ROSES_VARY } from './garden';
 import { Goes, Of, PICTURES, REACH } from './leafage';
 
 type Point = THREE.Vector3;
@@ -187,17 +187,21 @@ describe('roses in a hedge', () => {
   /** where each rose is, on each of the looks */
   const roses = PLANTED.roseHedge.looks.map((look) => pieces(read(look(1, 2).shape(), 0)).filter(([{ of }]) => of === Of.Second).map(middle));
 
-  it('are fewer and fewer from one look to the next, so that they can come and go along it', () => {
-    roses.slice(1).forEach((some, i) => expect(some.length).toBeLessThan(roses[i].length * 0.75));
-    expect(roses.at(-1)!.length).toBeGreaterThan(3);
+  it('are as many as they should be, and never in the same places on two lengths of it', () => {
+    expect(roses.map((some) => some.length)).toEqual(ROSES.flatMap((n) => Array<number>(ROSES_VARY).fill(n)));
+    const places = roses.map((some) => some.map(({ x, y, z }) => `${x.toFixed(2)} ${y.toFixed(2)} ${z.toFixed(2)}`));
+    places.forEach((some, i) => places.slice(0, i).forEach((others) => expect(some.filter((at) => others.includes(at)).length).toBeLessThan(3)));
   });
 
-  it('grow in bunches, with bare stretches in between, instead of evenly all over it', () => {
-    for (const some of roses.slice(0, 3)) {
-      const parts = Array<number>(8).fill(0);
-      for (const { x, z } of some) parts[(x > 0 ? 4 : 0) + Math.min(3, Math.max(0, Math.floor((z / 0.72 + 1) * 2)))]++;
-      expect(Math.max(...parts) / (some.length / 8)).toBeGreaterThan(1.8);
-      expect(Math.min(...parts) / (some.length / 8)).toBeLessThan(0.5);
+  it('lie as luck has it, some close together and others alone, instead of evenly all over it', () => {
+    for (const some of roses.filter((all) => all.length > 20)) {
+      const nearest = some.map((a) => Math.min(...some.filter((b) => b !== a).map((b) => a.distanceTo(b)))).sort((a, b) => a - b);
+      expect(nearest[Math.floor(some.length * 0.9)] / nearest[Math.floor(some.length * 0.1)]).toBeGreaterThan(1.5);
     }
+  });
+
+  it('grow on its sides more than on top, where they would lie in one stripe', () => {
+    const all = roses.flat();
+    expect(all.filter(({ y }) => y > 0.93).length / all.length).toBeLessThan(0.3);
   });
 });

@@ -1,11 +1,13 @@
 import * as THREE from 'three/webgpu';
 import { describe, expect, it, vi } from 'vitest';
 import { getRoute, routeAt, ROUTE_IDS, type Route } from '../game/routes';
+import { ROSES, ROSES_VARY } from './garden';
 import { onPath, planPaths } from './pathPlan';
 import { Roadside } from './roadside';
 import { BY_PATHS, FIND_R, planByPaths, planRoadside, RUN_L, THEMES, ZONES, type FindKind, type RunKind } from './roadsidePlan';
 import { SPAN_M } from './coverings';
 import { Terrain } from './terrain';
+import type { TreeSpec } from './trees';
 import { FIELD_WALL } from './walls';
 
 const pen: unknown = new Proxy(() => pen, { get: (_, k) => (k === Symbol.toPrimitive ? () => 0 : pen), set: () => true });
@@ -106,6 +108,19 @@ describe('beside the road', () => {
     const rows = Array.from(stones.geometry.getAttribute('uv').array).filter((_, i) => i % 2);
     const { deep, h, capH } = FIELD_WALL;
     expect(new Set(rows.map((v) => Math.round(v * SPAN_M * 100) / 100))).toEqual(new Set([-deep, h, h + capH]));
+  });
+
+  it('has roses that come and go slowly along a hedge, and never the same length of it twice in a row', () => {
+    const route = getRoute('valley');
+    const along = new Roadside({ route, terrain: new Terrain(route), plan: { runs: [{ kind: 'hedge', side: 1, from: 300, to: 800, seed: 1 }], finds: [] }, dusk: false, low: false });
+    for (const _ of along.build());
+    const looks = (along.group.userData.plants as TreeSpec[]).map(({ look, rot }, i) => ({ few: look === undefined ? ROSES.length : Math.floor(look / ROSES_VARY), look, rot, i }));
+    expect(new Set(looks.map(({ few }) => few)).size).toBe(ROSES.length + 1);
+    for (const { few, look, rot, i } of looks.slice(1)) {
+      const last = looks[i - 1];
+      expect(Math.abs(few - last.few)).toBeLessThan(3);
+      if (look !== undefined && look === last.look) expect(Math.abs(Math.cos(rot - last.rot) + 1)).toBeLessThan(0.1);
+    }
   });
 
   it.each(ROUTE_IDS)('builds all there is on %s, with sound shapes that keep off the road', (id) => {

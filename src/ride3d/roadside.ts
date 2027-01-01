@@ -5,7 +5,7 @@ import { lit, type Facing } from './coverings';
 import { nearOnly } from './far';
 import { BLOB, BOX, colorOf, CONE4, CONE8, cyl, CYL12, CYL8, DOME, Kit, LEAFY, pick, PRISM, rng, shade, SLAB, type Col } from './kit';
 import { Folk } from './folk';
-import { ROSES } from './garden';
+import { ROSES, ROSES_VARY } from './garden';
 import { DARK_WOOD, gardenPine, paperLantern, stoneLantern } from './jade/parts';
 import { rowingBoat, netPile } from './lake/boats';
 import { asLight, LAMPPOST, LANTERN } from './lights';
@@ -240,8 +240,8 @@ function fencePanels(low: boolean) {
   return { near, far };
 }
 
-/** how bare of roses a hedge is so far along a road, 0…0.7: in waves that never come back the same */
-const rosesAt = (d: number) => 0.35 + 0.35 * Math.sin(d * 0.37 + 2.1 * Math.sin(d * 0.113)) * (0.75 + 0.25 * Math.sin(d * 0.9));
+/** how bare of roses a hedge is so far along a road, 0…0.84: in long waves that never come back the same */
+const bareAt = (d: number) => 0.42 + 0.42 * Math.sin(d * 0.085 + 1.9 * Math.sin(d * 0.031));
 
 const RUNS: Record<Run['kind'], (k: Kit, line: Line) => void> = {
   /** split bamboo tied to rails with black cord */
@@ -257,12 +257,16 @@ const RUNS: Record<Run['kind'], (k: Kit, line: Line) => void> = {
     const { at, rand, heading, plants } = line;
     const [green, bloom] = [pick(rand, ['#4f8a3c', '#5a9643', '#478036']), pick(rand, ['#f7d3df', '#ffffff', '#f2a7c0'])];
     // a length is 2.2 m long, and grows on into the next
+    /** which of its looks, and which end first: never the same twice in a row */
+    let way = 0;
     for (const d of every(line, 1.8)) {
       const { x, y, z } = at(d);
-      // roses come and go along it: from full of them to none at all, and back
-      const look = Math.floor((rosesAt(d) + rand() * 0.3) * (ROSES.length + 1));
-      const roses = look < ROSES.length;
-      plants.push({ kind: roses ? 'roseHedge' : 'hedge', look: roses ? look : undefined, x, y: y - 0.08, z, h: 1.42 + rand() * 0.1, girth: 1, rot: heading(d) + (rand() < 0.5 ? Math.PI : 0), color: new THREE.Color(shade(green, 0.94 + rand() * 0.12)), second: asNumber(colorOf(bloom)) });
+      // roses come and go along it, slowly: from full of them to none at all, and back
+      const few = Math.max(0, Math.floor((bareAt(d) + (rand() - 0.5) * 0.2) * (ROSES.length + 1)));
+      const roses = few < ROSES.length;
+      const ways = ROSES_VARY * 2;
+      way = (way + 1 + Math.floor(rand() * (ways - 1))) % ways;
+      plants.push({ kind: roses ? 'roseHedge' : 'hedge', look: roses ? few * ROSES_VARY + (way >> 1) : undefined, x, y: y - 0.08, z, h: 1.42 + rand() * 0.1, girth: 1, rot: heading(d) + (way % 2) * Math.PI, color: new THREE.Color(shade(green, 0.94 + rand() * 0.12)), second: asNumber(colorOf(bloom)) });
     }
   },
 
