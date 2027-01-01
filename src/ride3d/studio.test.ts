@@ -214,10 +214,11 @@ it('goes on when the page gives a canvas that is drawn on another size', () =>
   fresh(async () => {
     const { device } = await openCard();
     const { createTexture } = device;
-    const depths: string[] = [];
+    // what it's drawn on, before that's put on the canvas
+    let sheets = new Set<string>();
     device.createTexture = (d) => {
       const { width, height } = d.size as GPUExtent3DDict;
-      if (d.label === 'Depth') depths.push(`${width} x ${height}`);
+      if (d.format === 'rgba16float') sheets.add(`${width} x ${height}`);
       return createTexture.call(device, d);
     };
     const canvas = sheet();
@@ -229,10 +230,11 @@ it('goes on when the page gives a canvas that is drawn on another size', () =>
     };
     await draw();
     await draw();
-    expect(depths).toEqual(['224 x 156']);
+    expect([...sheets]).toEqual(['224 x 156']);
+    sheets = new Set();
     Object.assign(canvas, { width: 180, height: 126 });
     await draw();
     await draw();
-    expect(depths).toEqual(['224 x 156', '180 x 126']);
+    expect([...sheets]).toEqual(['180 x 126']);
     leave(picture);
   }));

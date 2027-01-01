@@ -21,20 +21,24 @@ export function makeRenderer(how: ConstructorParameters<typeof THREE.WebGPURende
   for (const [type, kind] of Object.entries(KINDS)) library.materialNodes.set(type, kind);
   // or it would go over to WebGL 2 where there's no WebGPU, which can't do most of this
   (renderer as unknown as Inside)._getFallback = null;
-  dropSamples(renderer);
+  saveRoom(renderer);
   return renderer;
 }
 
 /**
- * Where edges are smoothed as they're drawn, there are four samples for each pixel. three.js has the graphics card write
- * them all to memory, for when more is to be drawn on top later. It never is, so a card that can needn't.
+ * A scene is drawn into a picture first, and that's put on the canvas. Only the first has to know how far off everything is,
+ * but three.js has the canvas keep that too, for nothing. And where edges are smoothed as they're drawn, there are four
+ * samples for each pixel. It has the graphics card write them all to memory, for when more is to be drawn on top later. It
+ * never is, so a card that can needn't.
  */
-function dropSamples(renderer: THREE.WebGPURenderer) {
+function saveRoom(renderer: THREE.WebGPURenderer) {
   const inside = renderer as unknown as Inside;
   const { _getFrameBufferTarget: get } = inside;
+  const { depth } = renderer;
+  renderer.depth = false;
   inside._getFrameBufferTarget = function () {
     const picture = get.call(this);
-    return picture && Object.assign(picture, { storeMultisampledColorBuffer: false, storeMultisampledDepthBuffer: false });
+    return picture && Object.assign(picture, { depthBuffer: depth, storeMultisampledColorBuffer: false, storeMultisampledDepthBuffer: false });
   };
 }
 

@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { Heap } from './heap';
-import { pretend } from './pretend';
+import { pretend, thereOn } from './pretend';
 import { openCard } from './card';
 import { PART, type Several } from './handover';
 import { forgetDrawn, gather, makeRenderer, start } from './renderer';
@@ -12,6 +12,16 @@ it('has the graphics card let go of the samples of each pixel once they are mixe
   pretend(async (canvas) => {
     const renderer = makeRenderer({ canvas, antialias: true }) as unknown as { _getFrameBufferTarget(): THREE.RenderTarget };
     expect(renderer._getFrameBufferTarget()).toMatchObject({ samples: 4, storeMultisampledColorBuffer: false, storeMultisampledDepthBuffer: false });
+  }));
+
+it('keeps how far off everything is once, and not for the canvas as well', () =>
+  pretend(async (canvas) => {
+    const renderer = makeRenderer({ canvas });
+    await start(renderer);
+    const scene = new THREE.Scene().add(new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial()));
+    renderer.render(scene, new THREE.PerspectiveCamera());
+    const pictures = [...thereOn((await openCard()).device).values()].flatMap(({ how }) => ('format' in how ? [how.format] : []));
+    expect(pictures.filter((f) => f.startsWith('depth'))).toHaveLength(1);
   }));
 
 /** what's kept for each kind of picture the still scenery is in: see `Common` */
