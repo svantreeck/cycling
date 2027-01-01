@@ -186,7 +186,7 @@ export class Greens {
       const beat = dot(p, vec3(0.9, 0.5, 1.1)).toVar();
       const rocks = sin(time.mul(1.3).add(beat)).mul(distance(p.xz, spot.xz)).mul(ROCK);
       const flutters = sin(time.mul(4.6).add(beat.mul(3.1))).add(sin(time.mul(7.9).add(beat.mul(5.3))).mul(0.5)).mul(select(leaf, mix(off.x, off.y, t), select(folds, length(off.zw), 0))).mul(spot.w).mul(FLUTTER);
-      p.addAssign(select(raised.or(leaf), vec3(gust.x, length(gust), gust.y).mul(rocks).add(normalize(way).mul(flutters.mul(length(gust)))).mul(select(raised, flat.oneMinus(), 1)), vec3(0)));
+      p.addAssign(select(raised.or(leaf).or(inside.and(of.greaterThan(2.5))), vec3(gust.x, length(gust), gust.y).mul(rocks).add(normalize(way).mul(flutters.mul(length(gust)))).mul(select(raised, flat.oneMinus(), 1)), vec3(0)));
       lit.assign(p.add(select(raised, normalize(mix(bulges, faces, flat)), faces).mul(spot.w.mul(select(hard, 0, OUT)))));
       const shadeTo = fract(turn.z).mul(MOST / 0.999).toVar();
       soft.assign(vec3(smoothstep(shadeTo.sub(SOFT), shadeTo.max(1e-4), p0.y), smoothstep(this.sharp.mul(SHADE_M[0]), this.sharp.mul(SHADE_M[1]), far), closely.mul(LET_BY)));
@@ -199,7 +199,7 @@ export class Greens {
       const color = select(wood, vec3(1), select(of.greaterThan(2.5), fromNumber(tint.w), tint.rgb)).toVar();
       own.assign(vec4(kept.mul(light).mul(byColor(color, THROUGH).mul(through).add(1)).mul(color), floor(turn.z).div(64).mul(eases)));
       const pic = select(wood, vec2(sign(off.x).mul(0.25), p0.y.mul(2.4)), select(raised.and(goner.not()), off.zw, off.xy).mul(pow(spot.w, 1 - LEAVES_GROW).mul(LEAVES_A_M).mul(select(of.greaterThan(2.5), PETALS, 1))).add(fract(vec2(roll.mul(37.3), roll.mul(91.7)))));
-      on.assign(vec4(select(stays, off.xy.mul(PICTURES), pic), select(tuft, of.mod(3), of), select(leaf, 0, select(folds, t, 1))));
+      on.assign(vec4(select(stays, off.xy.mul(PICTURES), pic), select(tuft.or(inside), of.mod(3), of), select(leaf, 0, select(folds, t, 1))));
       return p;
     })();
   }

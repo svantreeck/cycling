@@ -63,15 +63,12 @@ export interface Leafy {
   last: Partial<Record<5 | 6 | 7, [Mass[], number]>>;
   /** how big a mass is with its leaves in the shadows */
   shade: number;
-  /** clipped to an even shape, which is all there is of it from far off (`last` isn't used) */
-  clipped?: boolean;
 }
+/** round fruit */
 export interface Blooms {
   n: number;
   /** for a tuft of leaves as big as 1 */
   size: number;
-  /** how many corners a petal has up close, if they aren't fruit, which are round */
-  petals?: 4 | 2;
 }
 /** the shapes that have some wood */
 type Wooden = 0 | 1 | 2 | 3 | 4 | 5 | Shade;
@@ -95,24 +92,19 @@ const AS_LIGHT = 0.92;
 /** how light the tufts are, for each shape to be as light as the one before: with fewer of them, fewer lie in the shade of others */
 const TONE = [1, 1, 1, 0.93, 0.95];
 const TWIGS = [1, 0.5, 0, 0, 0];
-/** All of its flowers and fruit are there from near and from afar, or it would seem to bloom as you come near: they only get plainer. How many corners a petal has, or something round. */
-const PETALS = [4, 4, 1, 1, 0.5, 0.5, 0.5, 0.5];
+/** All of its fruit is there from near and from afar, or it would seem to ripen as you come near: it only gets plainer, with so many corners. */
 const CORNERS = [12, 12, 6, 6, 3, 3, 3, 3];
 /** how big each is: from further off fewer leaves lie over them */
 const OPEN = [1, 1, 0.97, 0.88, 0.86, 0.78, 0.78, 0.78];
-/** only the last few shapes have no more than this many, as many times as large, and further out if what's clipped is itself */
+/** only the last few shapes have no more than this many, as many times as large */
 const LAST_BLOOMS = 14;
-const FURTHER_OUT = 0.1;
 /** how light the last shapes are, to be as light as those before */
 const PALE = { 5: 0.88, 6: 0.86, 7: 0.8 };
-/** how big it is inside if it's clipped, and how light: in the last three shapes that's all there is */
-const CLIPPED = [[0.86, 0.5], [0.86, 0.5], [0.86, 0.5], [0.86, 0.62], [0.94, 0.94], [1.16, 0.98], [1.16, 0.98], [1.16, 0.98]] as const;
 
-export function leaves(g: Leafage, level: Level | Shade, next: Level, { masses, seed, of = Of.Leaves, tufts, size = 0.8, tall, coarse, share = (coarse ? COARSE : FINE).share, loose, grows, twigs = 0, weeps, blooms, mixed = 0, wood, last, shade, clipped }: Leafy) {
+export function leaves(g: Leafage, level: Level | Shade, next: Level, { masses, seed, of = Of.Leaves, tufts, size = 0.8, tall, coarse, share = (coarse ? COARSE : FINE).share, loose, grows, twigs = 0, weeps, blooms, mixed = 0, wood, last, shade }: Leafy) {
   const n = (share: number, all: number) => Math.round(share * all);
   if (level === 'shade' || level === 'far shade') {
-    if (clipped) hearts(g, masses, 0, 1);
-    else blots(g, masses, seed, level === 'shade' ? 2 : 1, shade);
+    blots(g, masses, seed, level === 'shade' ? 2 : 1, shade);
     return wood?.(g, level, next);
   }
   /** the last ones aren't made of tufts: on the way there, these get smaller and smaller, while what comes then grows out from inside */
@@ -121,7 +113,7 @@ export function leaves(g: Leafage, level: Level | Shade, next: Level, { masses, 
     const then = later ? level : (next as 0 | 1 | 2 | 3 | 4);
     const { points } = coarse ? COARSE : FINE;
     const left = (of: readonly number[], all: number) => (later ? 0 : n(of[then], all));
-    tufted(g, masses, seed, { ...loose, of: tufts, n: n(share[level], tufts), next: left(share, tufts), size, tone: clipped ? 1 : TONE[level], filled: grows && [share[level] === 1, share[then] === 1], make: (to, t) => {
+    tufted(g, masses, seed, { ...loose, of: tufts, n: n(share[level], tufts), next: left(share, tufts), size, tone: TONE[level], filled: grows && [share[level] === 1, share[then] === 1], make: (to, t) => {
       const one = { ...t, tall, of: noise(t.seed + 8) < mixed ? Of.Second : of };
       if (grows && level < 2) bunch(to, one, points[2], level === 0, grows);
       else rosette(to, one, points[level], points[then]);
@@ -129,24 +121,16 @@ export function leaves(g: Leafage, level: Level | Shade, next: Level, { masses, 
     if (TWIGS[level] * twigs) tufted(g, masses, seed + 70, { of: twigs, n: n(TWIGS[level], twigs), next: left(TWIGS, twigs), size: 0.5, deep: -0.9, tone: 1.05, hang: weeps, make: (to, t) => spray(to, { ...t, of }, 3) });
   }
   if (blooms) {
-    const { petals } = blooms;
-    const [here, there] = [level, next].map((l) => ({ n: l < 5 ? blooms.n : Math.min(LAST_BLOOMS, blooms.n), points: Math.min(petals ?? 1, PETALS[l]), corners: CORNERS[l], open: OPEN[l] }));
+    const [here, there] = [level, next].map((l) => ({ n: l < 5 ? blooms.n : Math.min(LAST_BLOOMS, blooms.n), corners: CORNERS[l], open: OPEN[l] }));
     const leaf = size * reachOf(masses, tufts, seed);
     const each = blooms.size * size * Math.sqrt(blooms.n / tufts);
-    const make: Tufts['make'] = (to, t) => {
-      const one = { ...t, size: t.size * here.open, next: t.next * there.open, of: Of.Second };
-      if (petals) rosette(to, one, here.points, there.points);
-      else round(to, one, here.corners, there.corners);
-    };
-    tufted(g, masses, seed + 140, { of: blooms.n, n: here.n, next: there.n, size: each, wander: 0.2, deep: 0.4 / blooms.size, out: leaf * 0.38 + (clipped && level > 4 ? FURTHER_OUT : 0), make });
+    const make: Tufts['make'] = (to, t) => round(to, { ...t, size: t.size * here.open, next: t.next * there.open, of: Of.Second }, here.corners, there.corners);
+    tufted(g, masses, seed + 140, { of: blooms.n, n: here.n, next: there.n, size: each, wander: 0.2, deep: 0.4 / blooms.size, out: leaf * 0.38, make });
   }
-  if (clipped) {
-    const [here, dark] = CLIPPED[level];
-    hearts(g, masses, level ? 0 : 1, here, CLIPPED[next][0], dark, of, level > 3 ? mixed : 0);
-  } else if (level > 4) {
+  if (level > 4) {
     const [some, plump] = last[level as 5]!;
     blots(g, some, seed, 1, plump, PALE[level as 5], of);
-  } else if (level < 3 && grows) hearts(g, masses, level < 2 ? 1 : 0, ...FULLER[level], AMONG, of, 0, true);
+  } else if (level < 3 && grows) hearts(g, masses, level < 2 ? 1 : 0, ...FULLER[level], AMONG, of, true);
   else if (level < 3) hearts(g, masses, level ? 0 : 1, ...HEARTS[level], grows ? LEFT : BARE, of);
   else if (!later) blots(g, masses, seed, 1, INSIDE, AS_LIGHT, of);
   else {

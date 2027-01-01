@@ -44,7 +44,7 @@ export const enum Of {
  * turns about its axis; in a strand, a long tuft that turns the same way and is only round across; or in a ball, which always faces
  * you. Near by, leaves of their own grow out of a tuft (upClose.ts). Then it's a dome that keeps still, and so do the leaves. A
  * little further off it flattens on the way to the next shape, and the leaves fold down into it, until it's a tuft like any other.
- * And what's inside such a crown stays where it is, in the same light as the leaves.
+ * And what's inside such a crown stays where it is, in the same light as the leaves. So does a whole hedge or bush (shrubs.ts).
  */
 export const enum Goes {
   Nowhere,
@@ -186,34 +186,16 @@ export class Leafage {
 export interface Mass {
   at: V3;
   r: V3;
-  /** 2, as it is without, is round, and the more the squarer: clipped */
-  box?: number;
-  /** how much narrower it is at the top, 0…1 */
-  slim?: number;
 }
-
-/** how far from the middle something is that's this far each way, for how boxy it is */
-const far = ([x, y, z]: V3, box: number) => (box === 2 ? length([x, y, z]) : (Math.abs(x) ** box + Math.abs(y) ** box + Math.abs(z) ** box) ** (1 / box));
-const width = (slim: number, y: number) => 1 - (slim * (y + 1)) / 2;
 
 /** how far out of a mass a spot is, 1 on its skin */
-function outOf({ at, r, box = 2, slim = 0 }: Mass, p: V3) {
-  const y = (p[1] - at[1]) / r[1];
-  const w = slim ? Math.max(0.05, width(slim, Math.max(-1, Math.min(1, y)))) : 1;
-  return far([(p[0] - at[0]) / (r[0] * w), y, (p[2] - at[2]) / (r[2] * w)], box);
-}
+const outOf = ({ at, r }: Mass, p: V3) => length([(p[0] - at[0]) / r[0], (p[1] - at[1]) / r[1], (p[2] - at[2]) / r[2]]);
 
 /** The spot on a mass's skin this way from its middle, or `size` times as far, and which way it faces there. */
-function skin({ at, r, box = 2, slim = 0 }: Mass, d: V3, size = 1): { p: V3; n: V3 } {
-  const k = box === 2 ? 1 : 1 / far(d, box);
-  const [x, y, z] = [d[0] * k, d[1] * k, d[2] * k];
-  const w = width(slim, y);
-  const steep = (v: number) => (box === 2 ? v : Math.sign(v) * Math.abs(v) ** (box - 1));
-  return {
-    p: [at[0] + x * r[0] * w * size, at[1] + y * r[1] * size, at[2] + z * r[2] * w * size],
-    n: unit([steep(x) / (r[0] * w), steep(y) / r[1] + ((x * x + z * z) * slim) / (2 * w * r[1]), steep(z) / (r[2] * w)]),
-  };
-}
+const skin = ({ at, r }: Mass, d: V3, size = 1): { p: V3; n: V3 } => ({
+  p: [at[0] + d[0] * r[0] * size, at[1] + d[1] * r[1] * size, at[2] + d[2] * r[2] * size],
+  n: unit([d[0] / r[0], d[1] / r[1], d[2] / r[2]]),
+});
 
 /** how far round a mass something may lie that goes along with its skin: a little short of where that faces aside */
 const ROUND_IT = 0.8;
@@ -566,8 +548,8 @@ const SOFTLY = 0.6;
 const EVENLY = 0.84;
 export const soften = (k: number) => k + (EVENLY - k) * SOFTLY;
 
-/** What's dark inside, so that you don't see through between the tufts: each mass again, `size` times as big, and `then` in the next shape, where the tufts are further in. The share `mixed` of it is in the plant's second color. Among leaves of their own it shows, and is as light as they are. */
-export function hearts(g: Leafage, masses: Mass[], detail: 0 | 1, size: number, then = size, dark = 0.5, of = Of.Leaves, mixed = 0, among = false) {
+/** What's dark inside, so that you don't see through between the tufts: each mass again, `size` times as big, and `then` in the next shape, where the tufts are further in. Among leaves of their own it shows, and is as light as they are. */
+export function hearts(g: Leafage, masses: Mass[], detail: 0 | 1, size: number, then = size, dark = 0.5, of = Of.Leaves, among = false) {
   const light = lightIn(masses);
   const ball = BALLS[detail];
   masses.forEach((mass, m) => {
@@ -581,7 +563,7 @@ export function hearts(g: Leafage, masses: Mass[], detail: 0 | 1, size: number, 
       const v = cross(n, u);
       const [a, b, c] = here.map(({ p, n }, j) => {
         const k = light.at(p, three[j][1], 0.6);
-        return g.put(p, n, (among ? soften(k) : k) * dark, { uv: [dot(p, u) * 3, dot(p, v) * 3], to: to[j].p, of: noise(i + m) < mixed ? Of.Second : of, goes: among ? Goes.Inside : Goes.Nowhere });
+        return g.put(p, n, (among ? soften(k) : k) * dark, { uv: [dot(p, u) * 3, dot(p, v) * 3], to: to[j].p, of, goes: among ? Goes.Inside : Goes.Nowhere });
       });
       g.tri(a, b, c);
     }

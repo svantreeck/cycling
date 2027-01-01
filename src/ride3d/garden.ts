@@ -4,6 +4,7 @@
  */
 import { draw, evergreen, leafy, leaves, stem, type Habit, type Leafy, type Level, type Look, type Pine, type Shade, type Wood } from './crowns';
 import { apart, BARK, blots, bough, dot, fromTip, Goes, hearts, length, noise, Of, patch, plus, rosette, round, SINK, sprigs, TURN, unit, UP, type Leafage, type Mass, type Sprig, type Trunk, type V3 } from './leafage';
+import { along, clippedTo, domed, fivePetals, head, moundOf, rose, shrub, type Clipped, type Shrub } from './shrubs';
 import { IN_BLOOM, LEAFY, UPRIGHT } from './upClose';
 
 /** `n` masses in a ring, none quite like the next: how high up and how far out, and how far each reaches, sideways and up */
@@ -14,7 +15,7 @@ const ring = (n: number, y: number, out: number, [a, b]: [number, number], seed:
     const [far, size] = [out * (0.85 + noise(k + 1) * 0.3), 0.85 + noise(k + 2) * 0.3];
     return { at: [Math.cos(turn) * far, y + (noise(k + 3) - 0.5) * 0.08, Math.sin(turn) * far], r: [a * size, b * size, a * size] };
   });
-const mass = (x: number, y: number, z: number, a: number, b: number, c = a, more: Partial<Mass> = {}): Mass => ({ at: [x, y, z], r: [a, b, c], ...more });
+const mass = (x: number, y: number, z: number, a: number, b: number, c = a): Mass => ({ at: [x, y, z], r: [a, b, c] });
 
 // ------------------------------------------------------------------ trees
 
@@ -226,13 +227,12 @@ export const FIR: Pine = { seed: 6, r: 0.27, h: 0.95, base: 0.08, tiers: 8, boug
 // ------------------------------------------------------------------ hedges and bushes
 
 /** a length of hedge along z, 1.6 m long and 0.9 wide: they go on into each other */
-const LENGTH = [mass(0, 0.49, 0, 0.44, 0.51, 0.8, { box: 7, slim: 0.12 })];
-const HEDGE: Leafy = { masses: LENGTH, seed: 31, tufts: 190, size: 0.86, loose: { wander: 0.55, deep: 0.3 }, clipped: true, last: {}, shade: 1 };
+const LENGTH: Clipped = { ...mass(0, 0.45, 0, 0.44, 0.55, 0.8), box: 7, ends: 16, slim: 0.12 };
 
-/** a length of tea along z, clipped low and round, 3 m long and 2.4 wide */
-const TEA = [mass(0, 0.42, 0, 1.18, 0.56, 1.6, { box: 3.4 })];
+/** a length of tea along z, clipped low and round, 3.6 m long and 2.4 wide */
+const TEA: Clipped = { ...mass(0, 0.42, 0, 1.18, 0.56, 1.8), box: 3.4, ends: 8 };
 
-const MOUND = [mass(0, 0.64, 0, 0.33, 0.34), ...ring(5, 0.4, 0.33, [0.3, 0.36], 5)];
+const MOUND = [mass(0, 0.64, 0, 0.33, 0.34), ...ring(5, 0.36, 0.33, [0.3, 0.41], 5)];
 const LOW_MOUND = [mass(0, 0.6, 0, 0.42, 0.36), ...ring(6, 0.38, 0.42, [0.33, 0.35], 9)];
 
 /** leaves on a wall that faces +z: thick at its foot, with arms further up */
@@ -300,6 +300,16 @@ const reeds = draw((g, level, next) => {
   }
 });
 
+/** the same to the left as to the right, or to one end as to the other */
+const both = (...all: number[]) => [...all.map((v) => -v).reverse(), ...all.filter((v) => v)];
+/** rows from side to side over a hedge, closer together where it's rounded */
+const hedge = { skin: clippedTo(LENGTH), net: [along(LENGTH, both(0.2, 0.6, 0.88, 0.97), both(0, 0.32, 0.66, 0.8, 0.95, 1.35, 1.85, 2.3)), along(LENGTH, both(0, 0.95), both(0.62, 0.79, 1, 2.3)), along(LENGTH, both(0.95), both(0.78, 2.3))], seed: 31, leaves: { n: 420, long: 0.09, wide: 0.6, stands: 0.6, up: 0.45 } } satisfies Shrub;
+/** and over a row of tea */
+const ROW: Shrub['net'] = [along(TEA, both(0, 0.7, 0.86, 0.95), both(0, 0.5, 0.8, 1.1, 1.45, 1.85, 2.25, 2.6)), along(TEA, both(0.75, 0.95), both(0.5, 0.95, 1.6, 2.5)), along(TEA, both(0.85), both(0.6, 1.2, 2.5))];
+/** rows round what's clipped round */
+const rounded = (...paint: [fan?: number, fine?: number]): Shrub['net'] => [domed([0, 0.3, 0.6, 0.9, 1.2, 1.5, 1.85, 2.25, 2.65, 3.05], 18, ...paint), domed([0, 0.55, 1.1, 1.7, 2.35, 3], 10, ...paint), domed([0, 0.9, 1.8, 2.8], 6, ...paint)];
+const mounded = (masses: Mass[], seed: number): Pick<Shrub, 'skin' | 'net' | 'seed'> => ({ skin: moundOf(masses, [0, 0.3, 0]), net: [domed([0, 0.35, 0.7, 1.05, 1.4, 1.75, 2.15], 16), domed([0, 0.6, 1.2, 2], 9), domed([0, 0.8, 1.9], 6)], seed });
+
 export const TREES: Habit = { steps: [0, 1, 2, 3, 4, 6], ends: [4.5, 11, 19, 29, 95, 800], byHeight: true, shaded: 2 };
 /** Poplars stand close to the road, many in a row, and for how tall they are their leaves are small. */
 export const ROWS: Habit = { ...TREES, ends: [2.5, 6.8, 16, 27, 95, 800] };
@@ -309,6 +319,11 @@ export const AWAY: Habit = { steps: [1, 2, 3, 4, 6], ends: [11, 19, 29, 95, 800]
 export const WILLOWS: Habit = { steps: [0, 1, 2, 3, 4, 6], ends: [5, 25, 45, 75, 120, 800], byHeight: true, shaded: 1 };
 /** Small things are never seen from so near that they'd need the first of the shapes. They stand along the road, a few dozen at a time, where you'd see them change: so they do so further off than trees, for how tall they are. */
 export const SMALL: Habit = { steps: [1, 2, 3, 4, 6], ends: [26, 52, 95, 190, 800], byHeight: true, shaded: 3 };
+
+/** Hedges, bushes and what's clipped, of which nothing turns (shrubs.ts). You ride right past them, so they have leaves and flowers of their own up close. */
+export const LOW: Habit = { steps: [0, 1, 2, 3, 4, 6], ends: [16, 30, 52, 95, 190, 800], byHeight: true, shaded: 3 };
+/** Fields of it lie off the road, and a length of it is three times as long as it's tall. */
+const FIELDS: Habit = { ...LOW, steps: [1, 2, 3, 4, 6], ends: [58, 88, 130, 210, 800] };
 
 const fruit = (masses: Mass[], trunk: Trunk, more: Partial<Leafy>): Look =>
   leafy({ masses, seed: 13, tufts: 170, grows: LEAFY, wood: stem(trunk, masses), last: { 6: [[mass(0, 0.8, 0, 0.24, 0.15), mass(0.2, 0.62, 0.08, 0.22, 0.17), mass(-0.19, 0.62, -0.09, 0.22, 0.17)], 1.5] }, shade: 1.6, ...more });
@@ -337,16 +352,16 @@ export const PLANTED = {
   palm: { as: TREES, looks: [palm] },
   cloudPine: { as: TREES, looks: [leafy({ masses: CLOUDS.map(({ cloud }) => cloud), seed: 23, of: Of.Needles, tufts: 180, size: 0.8, share: [1, 1, 1, 0.75, 0.4], loose: { wander: 0.4, deep: 0.35 }, wood: pineWood, last: { 6: [[mass(0.08, 0.85, 0, 0.17, 0.09), mass(-0.14, 0.64, 0.05, 0.2, 0.09), mass(0.14, 0.58, -0.04, 0.2, 0.09), mass(0, 0.42, 0, 0.16, 0.1)], 1.3] }, shade: 1.3 })] },
   fir: { as: TREES, looks: [evergreen(FIR, 0.034, true)] },
-  hedge: { as: SMALL, looks: [leafy(HEDGE)] },
+  hedge: { as: LOW, looks: [shrub(hedge)] },
   /** with dog roses in it */
-  roseHedge: { as: SMALL, looks: [leafy({ ...HEDGE, blooms: { n: 44, size: 0.44, petals: 2 } })] },
-  /** its young leaves are its second color */
-  tea: { as: SMALL, looks: [leafy({ masses: TEA, seed: 37, tufts: 300, size: 0.86, loose: { wander: 0.5, deep: 0.25 }, mixed: 0.3, clipped: true, last: {}, shade: 1 })] },
-  bush: { as: SMALL, looks: [leafy({ masses: MOUND, seed: 27, tufts: 110, coarse: true, twigs: 34, blooms: { n: 36, size: 0.42, petals: 2 }, last: { 6: [[mass(0, 0.46, 0, 0.5, 0.42)], 1.4] }, shade: 1.4 })] },
+  roseHedge: { as: LOW, looks: [shrub({ ...hedge, blooms: { n: 32, make: rose, size: 0.042, varies: 0.3, up: 0.3, out: 0.55, low: 0.12, along: 0.72, together: 2 } })] },
+  /** its young shoots are its second color */
+  tea: { as: FIELDS, looks: [shrub({ skin: clippedTo(TEA), net: ROW, seed: 37, leaves: { n: 260, long: 0.16, wide: 0.5, stands: 0.7, up: 0.4 }, shoots: { n: 300, long: 0.17 } })] },
+  bush: { as: LOW, looks: [shrub({ ...mounded(MOUND, 27), leaves: { n: 460, long: 0.17, wide: 0.62, stands: 0.6, up: 0.15 }, blooms: { n: 48, make: fivePetals, size: 0.07, varies: 0.25, up: 0.5, out: 0.5, low: 0.14, together: 3 } })] },
   /** big round heads of flowers all over it */
-  hydrangea: { as: SMALL, looks: [leafy({ masses: LOW_MOUND, seed: 29, tufts: 110, coarse: true, blooms: { n: 70, size: 0.6 }, last: { 6: [[mass(0, 0.45, 0, 0.58, 0.4)], 1.4] }, shade: 1.4 })] },
-  ball: { as: SMALL, looks: [leafy({ masses: [mass(0, 0.5, 0, 0.47, 0.47)], seed: 33, tufts: 110, loose: { wander: 0.4, deep: 0.25 }, clipped: true, last: {}, shade: 1 })] },
-  cone: { as: SMALL, looks: [leafy({ masses: [mass(0, 0.5, 0, 0.29, 0.49, 0.29, { box: 2.4, slim: 0.84 })], seed: 35, tufts: 130, loose: { wander: 0.4, deep: 0.25 }, clipped: true, last: {}, shade: 1 })] },
+  hydrangea: { as: LOW, looks: [shrub({ ...mounded(LOW_MOUND, 29), blooms: { n: 58, make: head, size: 0.115, varies: 0.24, up: 0.25, out: 0.5, low: 0.14, leaves: { most: 0.21, wide: 0.66 } } })] },
+  ball: { as: LOW, looks: [shrub({ skin: clippedTo(mass(0, 0.5, 0, 0.47, 0.47)), net: rounded(), seed: 33, leaves: { n: 300, long: 0.1, wide: 0.6, stands: 0.6, up: 0.35 } })] },
+  cone: { as: LOW, looks: [shrub({ skin: clippedTo({ ...mass(0, 0.45, 0, 0.3, 0.57), box: 2.2, slim: 0.9 }), net: rounded(0.3, 2), seed: 35, light: 0.9, leaves: { n: 420, long: 0.055, wide: 0.8, stands: 0.34, up: 0.5, top: 0.97 } })] },
   vine: { as: SMALL, looks: [vine] },
   ivy: { as: SMALL, looks: [leafy({ masses: ON_WALL, seed: 43, tufts: 150, coarse: true, twigs: 40, loose: { deep: 0.2 }, last: { 6: [[mass(0, 0.25, 0, 0.42, 0.26, 0.1), mass(-0.02, 0.62, 0, 0.26, 0.28, 0.08)], 1.2] }, shade: 1.2 })] },
   reeds: { as: SMALL, looks: [reeds] },

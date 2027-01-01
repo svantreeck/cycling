@@ -94,7 +94,7 @@ describe.each(looks)('%s', (_, kind, look, { steps, ends }) => {
 
   it('has fewer triangles the further off it is: there are thousands of the last trees, and dozens of what is planted', () => {
     // only a few are ever so near that they have leaves of their own, and one in flower has the most of all
-    const most: Record<Level, number> = wild ? { 0: 29_500, 1: 11_500, 2: 1500, 3: 640, 4: 210, 5: 90, 6: 20, 7: 4 } : { 0: kind === 'cherry' ? 39_000 : 26_500, 1: 10_800, 2: 2000, 3: 700, 4: 340, 5: 0, 6: 36, 7: 0 };
+    const most: Record<Level, number> = wild ? { 0: 29_500, 1: 11_500, 2: 1500, 3: 640, 4: 210, 5: 90, 6: 20, 7: 4 } : { 0: kind === 'cherry' ? 39_000 : 26_500, 1: 10_800, 2: 2000, 3: 950, 4: 340, 5: 0, 6: 70, 7: 0 };
     const tris = shapes.map((g) => g.index!.count / 3);
     tris.forEach((n, i) => {
       expect(n, `shape ${steps[i]}`).toBeLessThanOrEqual(most[steps[i]]);
@@ -143,7 +143,8 @@ describe.each(looks)('%s', (_, kind, look, { steps, ends }) => {
         const all = triangles(g, t);
         // leaves of their own grow this way and that: you see some of them from below
         const own = all.filter(({ goes }) => goes === Goes.Leaf || (goes === Goes.Folds && !t));
-        const wrong = (some: typeof all) => some.reduce((n, { area, front }) => n + (front < -area * 0.05 ? area : 0), 0) / Math.max(1e-9, some.reduce((n, { area }) => n + area, 0));
+        // leaves that have gone are only a few square millimeters, and lie any way
+        const wrong = (some: typeof all) => some.reduce((n, { area, front }) => n + (front < -area * 0.05 ? area : 0), 0) / Math.max(1e-2, some.reduce((n, { area }) => n + area, 0));
         // the hem of a pine's bough may curl under, and a palm's leaflets hang either way
         expect(wrong(all.filter((x) => !own.includes(x))), `shape ${steps[i]}, ${t}`).toBeLessThan(0.02);
         expect(wrong(own), `leaves of shape ${steps[i]}, ${t}`).toBeLessThan(0.2);
@@ -153,8 +154,6 @@ describe.each(looks)('%s', (_, kind, look, { steps, ends }) => {
   it('turns into the next shape on the way there: each tuft of that is one of its own, and the others have gone', () => {
     for (let i = 0; steps[i + 1] < (wild ? 6 : 7); i++) {
       const [mine, next] = [tufts(shapes[i], 1), tufts(shapes[i + 1], 0)].map((all) => all.filter((x) => wide(x) > 0.004));
-      // a hedge's last few roses have to stand out from it
-      if (kind === 'roseHedge' && steps[i] === 4) continue;
       const left = new Set(mine);
       for (const t of next) {
         const same = mine.find((m) => left.has(m) && m.of === t.of && t.spot.every((v, k) => Math.abs(v - m.spot[k]) < 0.01) && t.box.every((v, k) => Math.abs(v - m.box[k]) < 0.006 + Math.abs(v) * 0.1));
@@ -239,8 +238,8 @@ describe.each(looks)('%s', (_, kind, look, { steps, ends }) => {
       });
     });
 
-  if (['fruit', 'roseHedge', 'bush', 'hydrangea'].includes(kind))
-    it('has all its flowers or fruit from near and far, or it would seem to bloom as you come near', () => {
+  if (kind === 'fruit')
+    it('has all its fruit from near and far, or it would seem to ripen as you come near', () => {
       const n = shapes.map((g) => tufts(g, 0).filter(({ of }) => of === Of.Second).length);
       expect(new Set(n.slice(0, -1)).size).toBe(1);
       expect(n.at(-1)).toBeGreaterThan(9);
