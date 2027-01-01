@@ -83,7 +83,7 @@ export class Railway {
   /** its faces are seen from both sides, so their shadows are cast from a little further back, or they'd speckle themselves */
   private run: TrainRun;
   private train: Train;
-  private stations!: Station[];
+  private stations: Station[] = [];
   private lineside!: Lineside;
   private time = 0;
   /** the two words on its signs, one on each of the crossed boards */
