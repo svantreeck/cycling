@@ -21,7 +21,6 @@ import { buildZigzag } from './zigzag';
 export class LakeScene {
   private stage: Stage;
   private bridges: RoadBridges;
-  private fall?: (time: number) => void;
 
   constructor(o: StageOpts) {
     this.stage = new Stage(o);
@@ -31,7 +30,7 @@ export class LakeScene {
   /** Everything on the stage, a part at a time. */
   *build(): Steps {
     yield* buildWater(this.stage, this.bridges);
-    this.fall = buildFalls(this.stage);
+    buildFalls(this.stage);
     for (const part of [buildCliffs, buildZigzag, buildTown, buildSquare, buildStreetLife, buildBeach, buildCrossings, buildFootbridge, buildHarbor, buildBoats, (s: Stage) => buildBoathouses(s, s.o.boathouses), (s: Stage) => s.o.waterPark && buildWaterPark(s, s.o.waterPark)]) {
       yield;
       yield* partOf(part(this.stage));
@@ -45,7 +44,6 @@ export class LakeScene {
   /** `x`, `z` is where the rider is */
   update(time: number, x: number, z: number) {
     this.stage.update(time, x, z);
-    this.fall?.(time);
   }
 
   /** drop to cheaper rendering, mid-ride */

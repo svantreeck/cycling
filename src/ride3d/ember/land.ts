@@ -22,7 +22,7 @@ const GORGE_SIDE = 1.25;
 export const FALL_UP_M = 62;
 export const FALL_HIGH_M = 22;
 /** the stream drops this much for each meter along it */
-const STREAM_SLOPE = 0.16;
+export const STREAM_SLOPE = 0.16;
 /** the gorge ends this far up from the road and down from it (m) */
 const GORGE_UP_M = 330;
 const GORGE_DOWN_M = 300;

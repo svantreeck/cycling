@@ -1,14 +1,12 @@
 /** The lake's water, the river above it, and the falls between the two with the road's bridge over the top. */
 import * as THREE from 'three/webgpu';
 import { routeAt } from '../../game/routes';
-import { BLOB, Kit, pick, rng } from '../kit';
+import { Kit, pick, rng } from '../kit';
 import { boulder } from '../rocks';
 import type { RoadBridges } from '../roadBridges';
-import { sliding } from '../shaders';
 import type { Steps } from '../steps';
-import { Sweep } from '../sweep';
-import { shared } from '../tsl';
 import { deepBy, lakeSurface, waterMaterial, waterSurface } from '../water';
+import { waterfall } from '../waterfall';
 import { FALLS_HALF_M } from './land';
 import type { Stage } from '../stage';
 
@@ -23,13 +21,9 @@ export const FRONT = [
   [14.9, 0.5],
   [15.8, 0.8],
   [16.4, 1.01],
-];
-/** a strip of it stands out from its neighbors by up to this (m) */
-const RAGGED_M = 1.2;
+] as const;
 /** cliffs go on down under the water, this much deeper than other shores (m) */
 const SHEER_M = 2.5;
-/** how fast the streaks run down it (of their picture's height, a second) */
-const FALLING = 0.42;
 const ROCKS = ['#8b8377', '#7b746a', '#9a9184', '#6d675f'];
 
 export function* buildWater(stage: Stage, bridges: RoadBridges): Steps {
@@ -106,73 +100,25 @@ export function* buildWater(stage: Stage, bridges: RoadBridges): Steps {
   stage.group.add(bridges.build({ span: terrain.bridges[0], over: lake.fallsD, kind: 'stone', waterY: lake.riverY }));
 }
 
-/** The falling water, with foam at its foot. Returns what keeps it moving. */
-export function buildFalls(stage: Stage): (time: number) => void {
-  const { lake, route, dusk } = stage.o;
-  const rand = rng(311);
+/** The falling water, with foam and mist at its foot. */
+export function buildFalls(stage: Stage) {
+  const { lake, route, dusk, low } = stage.o;
   const p = routeAt(route, lake.fallsD);
-  /** `along` the road from the middle of the falls, `out` right of it, over the lake */
-  const at = (along: number, out: number, y: number) => new THREE.Vector3(p.x + p.dx * along - p.dz * out, y, p.z + p.dz * along + p.dx * out);
-  const top = lake.riverY;
-  const drop = top - lake.level;
-  const colors = dusk ? ['#e8cfe0', '#c9a9cf', '#f3dfe6', '#a98fc4'] : ['#ffffff', '#d8eef6', '#eef9fc', '#a9d6e8', '#c4e6f0'];
-
-  const sweep = new Sweep({ at: (d) => routeAt(route, d) });
-  const STRIPS = 52;
-  const fronts = Array.from({ length: STRIPS }, () => {
-    const out = rand() * RAGGED_M;
-    return FRONT.map(([l, down], k) => [l + (k ? out * Math.min(1, k / 2) : 0), top - down * drop]);
+  const fall = waterfall({
+    // out is right of the road, over the lake
+    at: (along, out, y) => new THREE.Vector3(p.x + p.dx * along - p.dz * out, y, p.z + p.dz * along + p.dx * out),
+    // both ends are behind the rock
+    half: FALLS_HALF_M + 2,
+    top: lake.riverY,
+    foot: lake.level,
+    front: FRONT,
+    foam: [30, 13],
+    mist: { size: 7, n: low ? 20 : 44 },
+    clock: stage.clock,
+    dusk,
+    low,
   });
-  // both ends turn back to the rock
-  const end = FRONT.map(([, down]) => [FRONT[0][0] - 2.5, top - down * drop]);
-  const uAt = (i: number) => (i / STRIPS - 0.5) * 2 * FALLS_HALF_M;
-  for (let i = 0; i <= STRIPS; i++) {
-    const [before, front] = [fronts[i - 1] ?? end, fronts[i] ?? end];
-    for (let k = 0; k + 1 < FRONT.length; k++) {
-      const [[l0, y0], [l1, y1]] = [front[k], front[k + 1]];
-      if (i < STRIPS) sweep.face(at(uAt(i), l0, y0), at(uAt(i + 1), l0, y0), at(uAt(i), l1, y1), at(uAt(i + 1), l1, y1), pick(rand, colors));
-      // the side of the one that stands out further, so there's no gap between them
-      sweep.face(at(uAt(i), before[k][0], y0), at(uAt(i), l0, y0), at(uAt(i), before[k + 1][0], y1), at(uAt(i), l1, y1), colors[3]);
-    }
-  }
-  const streaks = stage.picture(64, 128, (g) => {
-    g.fillStyle = '#fff';
-    g.fillRect(0, 0, 64, 128);
-    for (let i = 0; i < 90; i++) {
-      g.fillStyle = pick(rand, ['#9cc9de', '#c3e0ec', '#ffffff', '#ffffff', '#7fb4cf']);
-      const [x, y, h] = [Math.floor(rand() * 32) * 2, Math.floor(rand() * 128), 10 + Math.floor(rand() * 40)];
-      // over the edge at the bottom, and on from the top
-      for (const wrap of [0, 128]) g.fillRect(x, y - wrap, 2, h);
-    }
-  });
-  streaks.wrapS = streaks.wrapT = THREE.RepeatWrapping;
-  const fallen = shared(new THREE.Vector2());
-  const curtain = sweep.build(sliding(new THREE.MeshLambertMaterial({ vertexColors: true, map: streaks, flatShading: true, side: THREE.DoubleSide, emissive: dusk ? '#40304a' : '#3a5460' }), fallen))!;
-  const v = curtain.geometry.getAttribute('position');
-  const uv = Array.from({ length: v.count }, (_, i) => [((v.getX(i) - p.x) * p.dx + (v.getZ(i) - p.z) * p.dz) / 16, (v.getY(i) - top) / 34]);
-  curtain.geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv.flat(), 2));
-  stage.put(curtain, { casts: false });
-
-  const foam = new Kit();
-  for (let i = 0; i < 70; i++) {
-    const { x, y, z } = at((rand() - 0.5) * 48, 16 + rand() * 9, lake.level - 0.2);
-    const s = 2 + rand() * 4.5;
-    foam.add(BLOB, pick(rand, colors), { x, y, z, sx: s, sy: s * 0.7, sz: s });
-  }
-  stage.put(foam.build(stage.closed));
-  // and spray hanging in the air
-  const mist = new THREE.MeshBasicMaterial({ color: dusk ? '#e9d3e6' : '#ffffff', transparent: true, opacity: 0.1, depthWrite: false });
-  const puffs = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 2), mist, 40);
-  for (let i = 0; i < puffs.count; i++) {
-    const size = 4 + rand() * 6;
-    puffs.setMatrixAt(i, new THREE.Matrix4().makeScale(size, size, size).setPosition(at((rand() - 0.5) * 44, 19 + rand() * 9, lake.level + 1 + rand() * 15)));
-  }
-  puffs.computeBoundingSphere();
-  stage.group.add(puffs);
-
-  return (time) => {
-    fallen.value.y = (time * FALLING) % 1;
-  };
+  stage.group.add(...fall);
 }
 
 /** Boulders at the foot of the cliffs and along their rim. */
