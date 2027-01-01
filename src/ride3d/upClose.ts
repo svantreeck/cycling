@@ -2,7 +2,7 @@
  * Leaves and flowers of their own, for the trees you ride right past. They grow out of the tufts a crown is made of (leafage.ts), which
  * are painted with more of them. They don't turn to face you as those do from further off: there are enough of them to hide what's behind.
  */
-import { cross, dot, Goes, LEAVES, noise, Of, onRim, plus, RAISED, rim, skinBy, smooth, soften, SOFTLY_ROUND, tint, TURN, unit, type Leafage, type Tuft, type V2, type V3 } from './leafage';
+import { cross, dot, Goes, LEAVES, LEFT_TO_SOFTEN, noise, Of, onRim, plus, RAISED, rim, skinBy, smooth, soften, SOFTLY_ROUND, tint, TURN, unit, type Leafage, type Tuft, type V2, type V3 } from './leafage';
 
 /** how long a leaf is for how big its tuft is, how wide for how long it is, and how far from the middle of the tuft it begins */
 type Leaf = [long: number, wide: number, from: number];
@@ -109,7 +109,7 @@ export function bunch(g: Leafage, { at, n: faces, axis: grows, size, next, shade
     return unit([(z - high(x + d, y)) / d, (z - high(x, y + d)) / d, 1]);
   };
 
-  const light = soften(shade) / shade;
+  const light = soften(shade, LEFT_TO_SOFTEN) / shade;
   /** what's in the tuft once it's flat: its color so far up, and as light as the rim is there */
   const flat = (y: number, k = 1.05) => tint(shade * k * (1 + 0.16 * y));
   const ring = rim(seed, points);

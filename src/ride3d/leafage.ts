@@ -45,6 +45,7 @@ export const enum Of {
  * you. Near by, leaves of their own grow out of a tuft (upClose.ts). Then it's a dome that keeps still, and so do the leaves. A
  * little further off it flattens on the way to the next shape, and the leaves fold down into it, until it's a tuft like any other.
  * And what's inside such a crown stays where it is, in the same light as the leaves. So does a whole hedge or bush (shrubs.ts).
+ * From further off the tufts of a tree like that are lit more evenly than others, or it would grow calmer as you come near.
  */
 export const enum Goes {
   Nowhere,
@@ -57,6 +58,7 @@ export const enum Goes {
   Flattens,
   Folds,
   Inside,
+  Even,
 }
 
 /** a number for a corner says both of these, and this much more if the wind doesn't bend the plant */
@@ -77,7 +79,9 @@ export const TONES = 256;
 /** how round a tuft is lit, and how far from its middle it's as round as that */
 export const ROUND = 1.1;
 export const ROUND_FROM = 0.02;
-/** the same up close, where its leaves are what you see, and the bough they're all on */
+/** the same for a tuft that had leaves of its own up close */
+export const EVENLY_ROUND = 0.7;
+/** and up there, where those are what you see, and the bough they're all on */
 export const SOFTLY_ROUND = [0.5, 0.06] as const;
 
 /** a shade as a color: what's in the light turns warmer, what's in the shade cooler */
@@ -452,6 +456,8 @@ export interface Tufts {
   hang?: boolean;
   /** how much they face up or down, 1 as the crown does there: with less they wrap round a slim one */
   steep?: number;
+  /** it has leaves of its own up close, and is as evenly painted from further off */
+  even?: boolean;
   /** is there one more wherever you'd see in between them, in this shape and in the next? */
   filled?: [boolean, boolean];
   make(g: Leafage, t: Tuft): void;
@@ -486,7 +492,7 @@ const EVEN = 0.7;
 const SINKS = 0.95;
 
 /** Tufts all over some masses. Every shape of a crown has the same ones in the same places, but fewer from further off, larger, and further in. */
-export function tufted(g: Leafage, masses: Mass[], seed: number, { of, n, next, size, wander = 0.5, deep = 0.55, out = 0, tone = 1, hang, steep = 1, filled, make }: Tufts) {
+export function tufted(g: Leafage, masses: Mass[], seed: number, { of, n, next, size, wander = 0.5, deep = 0.55, out = 0, tone = 1, hang, steep = 1, even, filled, make }: Tufts) {
   const light = lightIn(masses);
   const { spots, all, reach } = spotsFor(masses, of, seed);
   const mid: V3 = [0, light.low + (light.high - light.low) * 0.42, 0];
@@ -508,7 +514,7 @@ export function tufted(g: Leafage, masses: Mass[], seed: number, { of, n, next, 
       axis: unit(hang ? [way[0] * 0.7 + w(7), -0.75, way[2] * 0.7 + w(8)] : [way[0] * 0.75 + w(7), 0.62 + Math.min(0, way[1]) * 0.5, way[2] * 0.75 + w(8)]),
       size: reach(n) * big,
       next: stays ? reach(next) * big : 0,
-      shade: tone * light.at(p, way[1], open + (EVEN - open) * calm) * (1.01 + (noise(s + 6) - 0.5) * 0.22 * (1 - calm)),
+      shade: tone * soften(light.at(p, way[1], open + (EVEN - open) * calm) * (1.01 + (noise(s + 6) - 0.5) * 0.22 * (1 - calm)), even ? FAR_SOFTLY : 0),
       seed: s + m,
       sinks: Math.min(15, then - here),
       mass: masses[m],
@@ -546,10 +552,13 @@ const BALLS = [0, 1].map((detail) => {
 /** Up close it's the light itself that makes a crown dark in places, and far less what it's painted with: by this much it's as light everywhere. */
 const SOFTLY = 0.6;
 const EVENLY = 0.84;
-export const soften = (k: number) => k + (EVENLY - k) * SOFTLY;
+export const soften = (k: number, by = SOFTLY) => k + (EVENLY - k) * by;
+/** From further off nearly as much so, or a tree's dark and light parts would stand out more the further off it is. And what's left to do up close to what's painted like that. */
+export const FAR_SOFTLY = 0.55;
+export const LEFT_TO_SOFTEN = (SOFTLY - FAR_SOFTLY) / (1 - FAR_SOFTLY);
 
 /** What's dark inside, so that you don't see through between the tufts: each mass again, `size` times as big, and `then` in the next shape, where the tufts are further in. Among leaves of their own it shows, and is as light as they are. */
-export function hearts(g: Leafage, masses: Mass[], detail: 0 | 1, size: number, then = size, dark = 0.5, of = Of.Leaves, among = false) {
+export function hearts(g: Leafage, masses: Mass[], detail: 0 | 1, size: number, then = size, dark = 0.5, of = Of.Leaves, among = false, even = among) {
   const light = lightIn(masses);
   const ball = BALLS[detail];
   masses.forEach((mass, m) => {
@@ -563,7 +572,7 @@ export function hearts(g: Leafage, masses: Mass[], detail: 0 | 1, size: number, 
       const v = cross(n, u);
       const [a, b, c] = here.map(({ p, n }, j) => {
         const k = light.at(p, three[j][1], 0.6);
-        return g.put(p, n, (among ? soften(k) : k) * dark, { uv: [dot(p, u) * 3, dot(p, v) * 3], to: to[j].p, of, goes: among ? Goes.Inside : Goes.Nowhere });
+        return g.put(p, n, (among ? soften(k) : soften(k, even ? FAR_SOFTLY : 0)) * dark, { uv: [dot(p, u) * 3, dot(p, v) * 3], to: to[j].p, of, goes: among ? Goes.Inside : Goes.Nowhere });
       });
       g.tri(a, b, c);
     }
@@ -580,14 +589,14 @@ function pointed(seed: number) {
 }
 
 /** From far off each mass is one tuft, `size` times as big as it is, and `then` in the next shape. `points`: how many corners each of its leaves has. */
-export function blots(g: Leafage, masses: Mass[], seed: number, points: number, size: number, tone = 1, of = Of.Leaves, then = size) {
+export function blots(g: Leafage, masses: Mass[], seed: number, points: number, size: number, tone = 1, of = Of.Leaves, then = size, even = false) {
   const light = lightIn(masses);
   masses.forEach((mass, m) => {
     const { at, r } = mass;
     const s = pointed(seed * 17 + m * 3.7);
     const wide = (r[0] + r[2]) / 2;
     const up = clamp01((at[1] - light.low) / (light.high - light.low));
-    rosette(g, { at, n: unit([at[0] * 1.6, 0.35 + up * 0.5, at[2] * 1.6]), axis: UP, size: size * wide, next: then * wide, tall: r[1] / wide, shade: tone * light.at([at[0], at[1] + r[1] * 0.4, at[2]], 0.35, 0.72), seed: s, of, goes: Goes.Ball }, points, points, 0.3);
+    rosette(g, { at, n: unit([at[0] * 1.6, 0.35 + up * 0.5, at[2] * 1.6]), axis: UP, size: size * wide, next: then * wide, tall: r[1] / wide, shade: tone * soften(light.at([at[0], at[1] + r[1] * 0.4, at[2]], 0.35, 0.72), even ? FAR_SOFTLY : 0), seed: s, of, goes: Goes.Ball }, points, points, 0.3);
   });
 }
 

@@ -266,3 +266,19 @@ describe.each(looks)('%s', (_, kind, look, { steps, ends }) => {
       for (let i = 0; steps[i + 1] < 5; i++) expect(Math.abs(snowy(shapes[i], 1) - snowy(shapes[i + 1], 0)), `shape ${steps[i]}`).toBeLessThan(0.06);
     });
 });
+
+/** how far apart the darkest and the lightest tenth of a shape's tufts are painted, for how light it is on the whole */
+function spreadOf(g: THREE.BufferGeometry) {
+  const [shade, facing] = [g.getAttribute('shade'), g.getAttribute('facing')];
+  const all = Array.from({ length: shade.count }, (_, i) => i)
+    .filter((i) => [Goes.Dome, Goes.Even].includes(Math.floor((Math.round(facing.getW(i) * 127) % STIFF) / 4)))
+    .map((i) => ((shade.getX(i) + shade.getY(i) + shade.getZ(i)) / 3 / shade.getW(i)) ** 2)
+    .sort((a, b) => a - b);
+  return (all[Math.floor(all.length * 0.9)] - all[Math.floor(all.length * 0.1)]) / all[Math.floor(all.length / 2)];
+}
+
+describe.each([['broadleaf', LOOKS.broadleaf[0]], ['birch', LOOKS.birch[0]], ['round', PLANTED.round.looks[0]], ['cherry', PLANTED.cherry.looks[0]]] as [string, Look][])('a %s', (kind, look) => {
+  it('is hardly more uneven from afar than up close: its dark and light parts would fade as you ride toward it', () => {
+    for (const [level, next] of [[2, 3], [3, 4], [4, kind in LOOKS ? 5 : 6]] as [Level, Level][]) expect(spreadOf(look(level, next).shape())).toBeLessThan(0.5);
+  });
+});

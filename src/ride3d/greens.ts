@@ -6,7 +6,7 @@
 import * as THREE from 'three/webgpu';
 import { foliage, LIFT } from './coverings';
 import { MOST, SOFT } from './inShade';
-import { DEEP, FULL, Goes, Of, PICTURES, RAISED, REACH, ROLLS, ROUND, ROUND_FROM, SINK, SOFTLY_ROUND, STIFF, TONES } from './leafage';
+import { DEEP, EVENLY_ROUND, FULL, Goes, Of, PICTURES, RAISED, REACH, ROLLS, ROUND, ROUND_FROM, SINK, SOFTLY_ROUND, STIFF, TONES } from './leafage';
 import { extend, type Change } from './shaders';
 import { SNOW } from './snowCap';
 import { abs, attribute, cameraPosition, cameraViewMatrix, clamp, cross, diffuseColor, distance, dot, float, floor, Fn, fract, frontFacing, length, max, min, mix, normalize, paint, positionView, pow, select, shared, sign, sin, smoothstep, step, texture, varyingProperty, vec2, vec3, vec4, type Val } from './tsl';
@@ -52,6 +52,8 @@ const LIT_FROM = 0.7;
 const THROUGH = { leaf: [0.75, 0.6, 0.25], petal: [0.8, 0.6, 0.7] } as const;
 /** They're lit as if the whole crown were one round thing, by this much, which has its middle so high up and is so tall: with each bough lit for itself there'd be a line wherever two of them meet. */
 const AS_ONE = 0.6;
+/** and by so much from further off, where they've become tufts */
+const FAR_AS_ONE = 0.4;
 const MIDDLE = 0.6;
 const TALL = 0.6;
 /** and how light they are from below, in which color */
@@ -125,7 +127,8 @@ export class Greens {
       const stays = is(Goes.Nowhere).or(leaf).or(inside).toVar();
       const folds = is(Goes.Folds).toVar();
       const raised = is(Goes.Dome).or(is(Goes.Flattens)).or(folds).toVar();
-      const leafy = is(Goes.Tuft).or(raised).toVar();
+      const even = is(Goes.Even).or(raised).toVar();
+      const leafy = is(Goes.Tuft).or(even).toVar();
       /** it's part of a crown with leaves of its own */
       const grown = raised.or(leaf).or(inside).toVar();
       const tuft = stays.or(sheet).not().toVar();
@@ -175,13 +178,13 @@ export class Greens {
       // each is round, a little, and so is a strip of wood
       const out = select(strand, right.mul(o.x), d).toVar();
       const lightly = select(leafy, max(float(LIT_FROM).sub(dot(faces, to)), 0).mul(afar), 0);
-      const bulges = normalize(faces.add(to.mul(lightly))).add(mix(lies.mul(float(SOFTLY_ROUND[0]).div(max(length(lies), SOFTLY_ROUND[1]))), out.mul(float(ROUND).div(max(length(out), ROUND_FROM))), flat)).toVar();
+      const bulges = normalize(faces.add(to.mul(lightly))).add(mix(lies.mul(float(SOFTLY_ROUND[0]).div(max(length(lies), SOFTLY_ROUND[1]))), out.mul(select(even, EVENLY_ROUND, ROUND).div(max(length(out), ROUND_FROM))), flat)).toVar();
       const needles = abs(of.sub(Of.Needles)).lessThan(0.5);
       const round = level.div(max(length(level), 0.002)).add(front.mul(select(needles, 0.15, 0.7))).add(grows.mul(select(needles, 1, 0)));
       way.assign(select(stays, faces, select(sheet, round, bulges)));
       p.addAssign(select(stays, vec3(0), d.mul(spot.w)));
       const asOne = normalize(p.sub(spot.xyz).sub(vec3(0, spot.w.mul(MIDDLE), 0)).mul(vec3(1, TALL, 1)));
-      way.addAssign(asOne.mul(length(way)).mul(closely.mul(AS_ONE)));
+      way.addAssign(asOne.mul(length(way)).mul(mix(closely.mul(AS_ONE), FAR_AS_ONE, select(even, flat, 0))));
       // where it is says when it moves, so all that's in one place does so together, in this shape and the next
       const beat = dot(p, vec3(0.9, 0.5, 1.1)).toVar();
       const rocks = sin(time.mul(1.3).add(beat)).mul(distance(p.xz, spot.xz)).mul(ROCK);

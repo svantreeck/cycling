@@ -3,7 +3,7 @@
  * covered in tufts; a pine is five or six skirts of boughs, one above another. There's a shape for each distance, with fewer triangles the
  * further off it is. Up to where a tree is some 20 pixels tall each turns into the next on the way (leafage.ts), so you don't see them swap.
  */
-import { apart, BARK, blades, blots, bough, clamp01, hearts, Leafage, noise, Of, plus, reachOf, rosette, round, spray, sprigs, trunk, tufted, TURN, unit, UP, type Mass, type Sprig, type Trunk, type Tufts, type Turned, type V3 } from './leafage';
+import { apart, BARK, blades, blots, bough, clamp01, Goes, hearts, Leafage, noise, Of, plus, reachOf, rosette, round, spray, sprigs, trunk, tufted, TURN, unit, UP, type Mass, type Sprig, type Trunk, type Tufts, type Turned, type V3 } from './leafage';
 import { bunch, LEAFY, type Growth } from './upClose';
 
 /** the first of the shapes has everything, and the last is a dot */
@@ -103,6 +103,7 @@ const PALE = { 5: 0.88, 6: 0.86, 7: 0.8 };
 
 export function leaves(g: Leafage, level: Level | Shade, next: Level, { masses, seed, of = Of.Leaves, tufts, size = 0.8, tall, coarse, share = (coarse ? COARSE : FINE).share, loose, grows, twigs = 0, weeps, blooms, mixed = 0, wood, last, shade }: Leafy) {
   const n = (share: number, all: number) => Math.round(share * all);
+  const even = !!grows;
   if (level === 'shade' || level === 'far shade') {
     blots(g, masses, seed, level === 'shade' ? 2 : 1, shade);
     return wood?.(g, level, next);
@@ -113,10 +114,10 @@ export function leaves(g: Leafage, level: Level | Shade, next: Level, { masses, 
     const then = later ? level : (next as 0 | 1 | 2 | 3 | 4);
     const { points } = coarse ? COARSE : FINE;
     const left = (of: readonly number[], all: number) => (later ? 0 : n(of[then], all));
-    tufted(g, masses, seed, { ...loose, of: tufts, n: n(share[level], tufts), next: left(share, tufts), size, tone: TONE[level], filled: grows && [share[level] === 1, share[then] === 1], make: (to, t) => {
+    tufted(g, masses, seed, { ...loose, of: tufts, n: n(share[level], tufts), next: left(share, tufts), size, tone: TONE[level], even, filled: grows && [share[level] === 1, share[then] === 1], make: (to, t) => {
       const one = { ...t, tall, of: noise(t.seed + 8) < mixed ? Of.Second : of };
       if (grows && level < 2) bunch(to, one, points[2], level === 0, grows);
-      else rosette(to, one, points[level], points[then]);
+      else rosette(to, grows ? { ...one, goes: Goes.Even } : one, points[level], points[then]);
     } });
     if (TWIGS[level] * twigs) tufted(g, masses, seed + 70, { of: twigs, n: n(TWIGS[level], twigs), next: left(TWIGS, twigs), size: 0.5, deep: -0.9, tone: 1.05, hang: weeps, make: (to, t) => spray(to, { ...t, of }, 3) });
   }
@@ -129,16 +130,16 @@ export function leaves(g: Leafage, level: Level | Shade, next: Level, { masses, 
   }
   if (level > 4) {
     const [some, plump] = last[level as 5]!;
-    blots(g, some, seed, 1, plump, PALE[level as 5], of);
+    blots(g, some, seed, 1, plump, PALE[level as 5], of, plump, even);
   } else if (level < 3 && grows) hearts(g, masses, level < 2 ? 1 : 0, ...FULLER[level], AMONG, of, true);
-  else if (level < 3) hearts(g, masses, level ? 0 : 1, ...HEARTS[level], grows ? LEFT : BARE, of);
-  else if (!later) blots(g, masses, seed, 1, INSIDE, AS_LIGHT, of);
+  else if (level < 3) hearts(g, masses, level ? 0 : 1, ...HEARTS[level], grows ? LEFT : BARE, of, false, even);
+  else if (!later) blots(g, masses, seed, 1, INSIDE, AS_LIGHT, of, INSIDE, even);
   else {
     const [some, plump] = last[next as 5]!;
-    if (some === masses) blots(g, masses, seed, 1, INSIDE, PALE[next as 5], of, plump);
+    if (some === masses) blots(g, masses, seed, 1, INSIDE, PALE[next as 5], of, plump, even);
     else {
-      blots(g, masses, seed, 1, INSIDE, AS_LIGHT, of, 0);
-      blots(g, some, seed, 1, 0, PALE[next as 5], of, plump);
+      blots(g, masses, seed, 1, INSIDE, AS_LIGHT, of, 0, even);
+      blots(g, some, seed, 1, 0, PALE[next as 5], of, plump, even);
     }
   }
   if (level < 6) wood?.(g, level as Wooden, next);
