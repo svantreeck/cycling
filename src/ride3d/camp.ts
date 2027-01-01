@@ -164,6 +164,19 @@ export function lampLine(k: Kit, g: Kit, from: THREE.Vector3, to: THREE.Vector3,
   if (dusk) for (const u of [0.25, 0.75]) g.lamp(at(u).x, at(u).y, at(u).z, LANTERN);
 }
 
+/** The cloth of a parasol `wide` across, its edge at y = 0: eight panels by turns, the hem hanging down from each. */
+export function parasol(k: Kit, [a, b]: readonly [Col, Col], wide: number) {
+  const n = 8;
+  const panel = (i: number) => lit({ of: 'canvas', color: i % 2 ? b : a });
+  k.cover('canvas', new THREE.ConeGeometry(0.5, 1, n).translate(0, 0.5, 0), (x, _y, z) => panel(Math.floor((Math.atan2(x, z) / (2 * Math.PI) + 1) * n + 0.001) % n), { sx: wide, sy: wide * 0.214, sz: wide });
+  for (let i = 0; i < n; i++) {
+    const turn = ((i + 0.5) / n) * Math.PI * 2;
+    const out = (wide / 2) * Math.cos(Math.PI / n);
+    k.cover('canvas', SLAB, panel(i), { x: Math.sin(turn) * out, y: -0.08, z: Math.cos(turn) * out, ry: turn, sx: wide * Math.sin(Math.PI / n), sy: 0.18, sz: 0.03 });
+  }
+  k.add(BLOB, '#e8e2d4', { y: wide * 0.228, sx: 0.12, sy: 0.14, sz: 0.12 });
+}
+
 /** A round café table with two chairs under a striped parasol, a coffee and a slice of cake on it. */
 export function cafeTable(k: Kit, rand: () => number, [a, b]: readonly [Col, Col]) {
   const iron = '#2b2e36';
@@ -171,16 +184,9 @@ export function cafeTable(k: Kit, rand: () => number, [a, b]: readonly [Col, Col
   k.add(CYL8, '#e8e2d4', { y: 0, sx: 0.07, sy: 2.75, sz: 0.07 });
   k.add(CYL12, '#efe9dc', { y: 0.72, sx: 1.05, sy: 0.05, sz: 1.05 });
   k.add(CYL12, iron, { y: 0.69, sx: 1.08, sy: 0.04, sz: 1.08 });
-  // eight panels by turns, the hem hanging down from each
-  const n = 8;
-  const panel = (i: number) => lit({ of: 'canvas', color: i % 2 ? b : a });
-  k.cover('canvas', new THREE.ConeGeometry(0.5, 1, n).translate(0, 0.5, 0), (x, _y, z) => panel(Math.floor((Math.atan2(x, z) / (2 * Math.PI) + 1) * n + 0.001) % n), { y: 2.12, sx: 2.9, sy: 0.62, sz: 2.9 });
-  for (let i = 0; i < n; i++) {
-    const turn = ((i + 0.5) / n) * Math.PI * 2;
-    const out = 1.45 * Math.cos(Math.PI / n);
-    k.cover('canvas', SLAB, panel(i), { x: Math.sin(turn) * out, y: 2.04, z: Math.cos(turn) * out, ry: turn, sx: 2 * 1.45 * Math.sin(Math.PI / n), sy: 0.18, sz: 0.03 });
-  }
-  k.add(BLOB, '#e8e2d4', { y: 2.78, sx: 0.12, sy: 0.14, sz: 0.12 });
+  k.push(0, 2.12, 0);
+  parasol(k, [a, b], 2.9);
+  k.pop();
   for (const s of [-1, 1]) {
     k.push(s * 0.92, 0, (rand() - 0.5) * 0.3, s * -1.57 + (rand() - 0.5) * 0.5);
     k.add(CYL12, '#b98f5c', { y: 0.45, sx: 0.46, sy: 0.05, sz: 0.46 });

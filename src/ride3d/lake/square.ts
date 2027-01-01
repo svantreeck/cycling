@@ -1,10 +1,13 @@
 /** The town square the road goes round: a fountain in the middle, a market, café tables, and people everywhere. */
 import * as THREE from 'three/webgpu';
 import { SQUARE } from '../../game/lakeLoop';
-import { BLOB, BOX, CONE8, cyl, CYL12, CYL8, Kit, pick, rng, type Paint } from '../kit';
+import { BLOB, BOX, CYL8, Kit, pick, rng, type Paint } from '../kit';
 import type { Person } from '../folk';
+import { parasol } from '../camp';
+import { awning } from '../openings';
 import { block, drum, face, fitted } from '../walls';
 import { AWNINGS } from './houses';
+import { fountainWater } from './fountainWater';
 import type { Stage } from '../stage';
 import { curb, pave, slab, streetTree } from './town';
 
@@ -17,7 +20,6 @@ const BAND = '#a59a86';
 const BAND_M = 0.7;
 
 const STONE = ['#e6dcc8', '#d3c7af', '#c2b59b'];
-const CYL16 = cyl(16);
 /** a bowl: narrow at the foot */
 const BOWL = new THREE.CylinderGeometry(0.5, 0.21, 1, 16).translate(0, 0.5, 0);
 /** a rounded stone rim, 1 m across */
@@ -58,7 +60,11 @@ export function buildSquare(stage: Stage) {
   // everything else is placed from the middle of the floor
   const [solid, lit, small] = [new Kit(), new Kit(), new Kit()];
   for (const k of [solid, lit, small]) k.push(MID.x, lake.townY + FLOOR_UP_M, MID.z);
-  fountain(solid, rand, dusk);
+  fountain(solid);
+  for (const water of Object.values(fountainWater(stage.clock, dusk, stage.o.low))) {
+    water.position.set(MID.x, y, MID.z);
+    stage.put(water, { casts: false, within: { ...MID, m: 1100 } });
+  }
   for (const sx of [-1, 1])
     for (const sz of [-1, 1]) {
       for (const [x, z] of [[36, 36], [36, 24], [24, 36]]) {
@@ -87,10 +93,8 @@ type Add = (x: number, z: number, p?: Partial<Omit<Person, 'x' | 'y' | 'z' | 'to
 /** facing one spot from another, give or take a little */
 const facing = (rand: () => number, x: number, z: number, tx: number, tz: number) => Math.atan2(tx - x, tz - z) + (rand() - 0.5) * 0.5;
 
-/** Two steps, a basin 19 m across, two bowls, and a jet 12 m high. */
-function fountain(k: Kit, rand: () => number, dusk: boolean) {
-  const wet = dusk ? '#8d9cc0' : '#5bb8d6';
-  const foam = dusk ? ['#f0dce8', '#c9b3d6'] : ['#ffffff', '#dff3fa', '#bfe5f2'];
+/** Two steps, a basin 19 m across, and two bowls. Its water is in fountainWater.ts. */
+function fountain(k: Kit) {
   drum(k, STONE[2], 24, 0.22, {}, 24, 16);
   drum(k, STONE[1], 21.6, 0.22, { y: 0.22 }, 21.6, 16);
   // the basin, with pilasters round it and a smooth rim to sit on
@@ -101,52 +105,25 @@ function fountain(k: Kit, rand: () => number, dusk: boolean) {
     const a = (i / 16) * TURN;
     block(k, STONE[0], 0.8, 0.86, 0.4, { x: Math.sin(a) * 9.16, y: 0.5, z: Math.cos(a) * 9.16, ry: a });
   }
-  k.add(CYL16, wet, { y: 1.3, sx: 17, sy: 0.12, sz: 17 });
   drum(k, STONE[1], 3.2, 2.2, { y: 1.3 }, 4, 16);
   k.add(BOWL, FLUTED, { y: 3.3, sx: 9.4, sy: 1.3, sz: 9.4 });
-  k.add(CYL16, wet, { y: 4.52, sx: 8.6, sy: 0.12, sz: 8.6 });
   k.add(RIM, STONE[0], { y: 4.56, sx: 9.6, sy: 0.9, sz: 9.6 });
   drum(k, STONE[1], 1.5, 2.1, { y: 4.5 }, 2.1, 12);
   k.add(BOWL, FLUTED, { y: 6.4, sx: 4.6, sy: 0.9, sz: 4.6 });
-  k.add(CYL12, wet, { y: 7.22, sx: 4.1, sy: 0.1, sz: 4.1 });
   k.add(RIM, STONE[0], { y: 7.24, sx: 4.75, sy: 0.7, sz: 4.75 });
-  // the jet
-  k.add(CONE8, foam[0], { y: 7.2, sx: 0.9, sy: 5.2, sz: 0.9 });
-  for (let i = 0; i < 10; i++) {
-    const [a, r] = [rand() * TURN, rand() * 0.9];
-    k.add(BLOB, pick(rand, foam), { x: Math.cos(a) * r, y: 9 + rand() * 3.4, z: Math.sin(a) * r, sx: 0.5, sy: 0.6, sz: 0.5 });
-  }
-  // water falling off the rim of each bowl
-  const curtain = (r: number, top: number, bottom: number, n: number) => {
-    for (let i = 0; i < n; i++) {
-      const a = (i / n) * TURN;
-      const [x, z] = [Math.cos(a) * r, Math.sin(a) * r];
-      k.add(BOX, pick(rand, foam), { x, y: bottom, z, ry: -a, sx: 0.12, sy: top - bottom, sz: ((TURN * r) / n) * (0.45 + rand() * 0.4) });
-      if (i % 2) k.add(BLOB, foam[0], { x, y: bottom + 0.05, z, sx: 0.8, sy: 0.4, sz: 0.8 });
-    }
-  };
-  curtain(2.32, 7.2, 4.6, 14);
-  curtain(4.75, 4.5, 1.4, 26);
-  // arcs in from the edge of the basin
-  const ARCS = 12;
-  const BITS = 7;
-  for (let i = 0; i < ARCS; i++) {
-    const a = (i / ARCS) * TURN;
-    const at = (u: number) => new THREE.Vector3(Math.cos(a) * (8.3 - u * 2.9), 1.5 + 9 * u * (1 - u), Math.sin(a) * (8.3 - u * 2.9));
-    for (let j = 0; j < BITS; j++) k.tube(CYL8, pick(rand, foam), at(j / BITS), at((j + 1) / BITS), 0.16);
-  }
 }
 
 /** Stalls under striped awnings, a stallholder behind each and customers in front. */
 function market(k: Kit, rand: () => number, add: Add) {
   for (let i = 0; i < 5; i++) {
     const [x, z] = [-20 + i * 10, 37];
-    for (const dx of [-1.6, 1.6]) for (const dz of [-1.2, 1.2]) k.add(BOX, '#6b4a33', { x: x + dx, z: z + dz, sx: 0.12, sy: 2.4, sz: 0.12 });
+    for (const dx of [-1.6, 1.6]) for (const dz of [-1.2, 1.2]) k.add(BOX, '#6b4a33', { x: x + dx, z: z + dz, sx: 0.12, sy: 2.64 + dz * 0.16, sz: 0.12 });
     k.add(BOX, '#8a6a4c', { x, z, sx: 3.4, sy: 0.95, sz: 1.8 });
-    for (let s = 0; s < 6; s++) {
-      k.add(BOX, s % 2 ? '#f6f0e2' : AWNINGS[i], { x: x - 1.75 + s * 0.7, y: 2.45, z, rx: 0.16, sx: 0.7, sy: 0.1, sz: 3.6 });
-      k.add(BLOB, pick(rand, ['#d9483b', '#e8b23a', '#5f9f4c', '#e07a4a']), { x: x - 1.3 + s * 0.52, y: 1.1, z, sx: 0.5, sy: 0.4, sz: 0.9 });
-    }
+    // it slopes down toward the square
+    k.push(x, 2.98, z + 1.8, Math.PI);
+    awning(k, 4.2, 3.6, [AWNINGS[i], '#f6f0e2'], 0.16);
+    k.pop();
+    for (let s = 0; s < 6; s++) k.add(BLOB, pick(rand, ['#d9483b', '#e8b23a', '#5f9f4c', '#e07a4a']), { x: x - 1.3 + s * 0.52, y: 1.1, z, sx: 0.5, sy: 0.4, sz: 0.9 });
     add(x, 38.6, { ry: Math.PI });
     for (let j = 0, n = 2 + Math.floor(rand() * 3); j < n; j++) add(x - 1.5 + j * 1.1, 34.6 - rand() * 1.6, { ry: (rand() - 0.5) * 0.9 });
   }
@@ -158,7 +135,9 @@ function cafe(k: Kit, rand: () => number, add: Add) {
     const [x, z] = [-19 + i * 7.6, -34 + (i % 2) * 4.5];
     k.add(CYL8, '#f3ecdd', { x, y: 0.72, z, sx: 1.3, sy: 0.08, sz: 1.3 });
     k.add(CYL8, '#8a8276', { x, z, sx: 0.12, sy: 2.6, sz: 0.12 });
-    k.add(CONE8, i % 2 ? '#d9483b' : '#f2efe6', { x, y: 2.3, z, sx: 3.4, sy: 0.8, sz: 3.4 });
+    k.push(x, 2.2, z, 0.2 * i);
+    parasol(k, [i % 2 ? '#d9483b' : '#3f8a5a', '#f2efe6'], 3.4);
+    k.pop();
     for (let j = 0, n = 2 + Math.floor(rand() * 3); j < n; j++) {
       const a = (j / n) * TURN + i;
       const [cx, cz] = [Math.cos(a) * 1.25, Math.sin(a) * 1.25];
