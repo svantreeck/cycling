@@ -9,7 +9,7 @@ import * as THREE from 'three/webgpu';
 import { drawPass, passMaterial, pictureUV } from './passes';
 import { REACH_M } from './riderShadow';
 import {
-  abs, acos, array, clamp, cos, cross, distance, dot, float, floor, Fn, fract, getViewPosition, If, int, ivec2, length, Loop, max, mix, normalize, outputStruct, perspectiveDepthToViewZ, pow, screenCoordinate, select,
+  abs, acos, array, clamp, cos, cross, distance, dot, float, floor, Fn, fract, getViewPosition, If, int, ivec2, length, Loop, max, min, mix, normalize, outputStruct, perspectiveDepthToViewZ, pow, screenCoordinate, select,
   sign, sin, smoothstep, sqrt, texture, textureSize, uniform, vec2, vec3, vec4, type Val,
 } from './tsl';
 
@@ -22,6 +22,8 @@ const SHADE_M = 6;
 const BESIDE_M = SHADE_M * 1.5;
 /** the shade on each spot is an average over about this long (s) */
 const STEADY_S = 0.3;
+/** it's counted up to here how many frames are in that: more than there ever are in that time */
+const MOST_FRAMES = 200;
 /** the shade fades out between these distances from the camera (m): it's fine detail, and fog lies over it further off */
 const FADE_M = [70, 200];
 /**
@@ -29,6 +31,13 @@ const FADE_M = [70, 200];
  * all round, so they only cast any on what's within the second of these distances, fading out from the first (m).
  */
 const SMALL_M = [0.35, 1];
+/**
+ * What kind of thing a spot is goes by its alpha in the scene (effects.ts): below the first of these it's lively, over the
+ * second neither that nor small. A pixel at an edge is a mix of four samples, and how far off it is comes from one of them.
+ * So one that's only a quarter something lively or small counts as that: else its shade, all wrong there, would be taken for
+ * that of the ground behind, and stay on it as a dark trail.
+ */
+const KINDS = [-0.4, 0.9];
 /** The far end of the sky, as the first step has it (m): as big as a half float goes. */
 const SKY_M = 60000;
 
@@ -144,13 +153,13 @@ export class Shade {
         const normal = normalize(cross(dx, dy)).toVar();
         // the third part of it follows from the others, but for its sign, which goes with the distance
         const away = perspectiveDepthToViewZ(c, reach.x, reach.y).negate();
-        seen.assign(vec4(normal.xy, this.look.sample(pictureUV).level(0).a, away.mul(select(normal.z.lessThan(0), -1, 1))));
+        seen.assign(vec4(normal.xy, this.look.load(p).a, away.mul(select(normal.z.lessThan(0), -1, 1))));
       });
       return seen;
     })();
     const [kind, away] = [seen.b, abs(seen.w)];
     // both at the end, not from within the function: only there three.js takes more than one
-    return outputStruct(seen, vec4(select(kind.lessThan(-0.4), SKY_M, select(kind.greaterThan(0.6), away, away.negate())), 0, 0, 1));
+    return outputStruct(seen, vec4(select(kind.lessThan(KINDS[0]), SKY_M, select(kind.greaterThan(KINDS[1]), away, away.negate())), 0, 0, 1));
   }
 
   /** where a spot of the screen would be if it were 1 m from the camera */
@@ -168,7 +177,7 @@ export class Shade {
       const ownKind = seen.b;
       const result = float(1).toVar();
       // lively things take none, and it has faded out far off
-      If(ownKind.greaterThanEqual(-0.4).and(abs(seen.w).lessThanEqual(FADE_M[1])), () => {
+      If(ownKind.greaterThanEqual(KINDS[0]).and(abs(seen.w).lessThanEqual(FADE_M[1])), () => {
         const here = this.placeAt(pictureUV, this.depth.load(pixelOf(this.depth).p).r).toVar();
         const toEye = normalize(here.negate()).toVar();
         const facing = facingOf(seen).toVar();
@@ -187,7 +196,7 @@ export class Shade {
           If(abs(to.z).lessThan(BESIDE_M).and(up.greaterThan(high)), () => {
             // what's small does nothing beyond its reach, and what's lively never does. The rider shades nothing but
             // themselves: on the road it would trail behind them, and they have a shadow (riderShadow.ts)
-            const own = distance(found, rider).lessThan(REACH_M).and(ownKind.greaterThan(0.6));
+            const own = distance(found, rider).lessThan(REACH_M).and(ownKind.greaterThan(KINDS[1]));
             const counts = select(own, 0, select(other.greaterThan(0), 1, smoothstep(SMALL_M[0], SMALL_M[1], length(to)).oneMinus()));
             high.addAssign(max(0, mix(-1, up, counts).sub(high).mul(share)));
           });
@@ -223,7 +232,7 @@ export class Shade {
         result.assign(mix(left, 1, smoothstep(FADE_M[0], FADE_M[1], here.z.negate())));
       });
       // the light on lively things has nothing to do with that on what's next to them
-      return vec4(result, select(ownKind.lessThan(-0.4), SKY_M, abs(seen.w)), 0, 1);
+      return vec4(result, select(ownKind.lessThan(KINDS[0]), SKY_M, abs(seen.w)), 0, 1);
     })();
   }
 
@@ -255,8 +264,10 @@ export class Shade {
    * Each frame's shade is a rough guess that depends on where things fall on the screen: on its own it shimmers as you
    * ride. So this keeps an average for every spot, found again by where it was on the screen a frame ago. It holds the
    * shade, how far off the spot is and what kind of thing it is (1 the rider, 2 something lively), to tell when something
-   * else was there. The rider takes theirs along. All it needs to know is in the small pictures: a look at those of the full
-   * size takes far longer here, as each one is at another part of them.
+   * else was there. The rider takes theirs along. It also holds how many frames are in it, as all of those count alike until
+   * there are enough: a spot that has just come into view would otherwise keep its first rough guess for a while, and the
+   * ground would be smeared all round whoever hops or is ridden past. All it needs to know is in the small pictures: a look
+   * at those of the full size takes far longer here, as each one is at another part of them.
    */
   private steadies(before: THREE.Texture) {
     const { projection, rider, riderWas, was: allWas, share } = this.told;
@@ -266,8 +277,8 @@ export class Shade {
       const away = abs(seen.w).toVar();
       const fresh = this.evened(seen, away).toVar();
       const view = this.towards(pictureUV).mul(away).toVar();
-      const isRider = distance(view, rider).lessThan(REACH_M).and(seen.b.lessThan(0.6)).toVar();
-      const kind = select(seen.b.lessThan(-0.4), 2, select(isRider, 1, 0)).toVar();
+      const isRider = distance(view, rider).lessThan(REACH_M).and(seen.b.lessThan(KINDS[1])).toVar();
+      const kind = select(seen.b.lessThan(KINDS[0]), 2, select(isRider, 1, 0)).toVar();
       const clip = projection.mul(vec4(view, 1)).toVar();
       clip.divAssign(clip.w);
       const was = select(isRider, riderWas.mul(clip), allWas.mul(clip)).toVar();
@@ -275,18 +286,21 @@ export class Shade {
       const size = ivec2(textureSize(past, 0)).toVar();
       const at = was.xy.div(was.w).mul(vec2(0.5, -0.5)).add(0.5).mul(vec2(size)).sub(0.5).toVar();
       const part = fract(at).toVar();
-      const [sum, weight] = [float(0).toVar(), float(0).toVar()];
+      const [sum, count, weight] = [float(0).toVar(), float(0).toVar(), float(0).toVar()];
       for (const [x, y] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
         const p = ivec2(floor(at)).add(ivec2(x, y)).toVar();
-        const old = past.load(clamp(p, ivec2(0), size.sub(1))).rgb.toVar();
+        const old = past.load(clamp(p, ivec2(0), size.sub(1))).toVar();
         const inside = p.x.greaterThanEqual(0).and(p.y.greaterThanEqual(0)).and(p.x.lessThan(size.x)).and(p.y.lessThan(size.y));
         const same = abs(old.g.sub(wasAway)).lessThanEqual(wasAway.mul(0.08)).and(abs(old.b.sub(kind)).lessThanEqual(0.5));
         const near = (x ? part.x : part.x.oneMinus()).mul(y ? part.y : part.y.oneMinus());
         const w = select(inside.and(same), near, 0).toVar();
         sum.addAssign(w.mul(old.r));
+        count.addAssign(w.mul(old.a));
         weight.addAssign(w);
       }
-      return vec4(select(weight.greaterThan(0.01), mix(sum.div(max(weight, 0.01)), fresh, share), fresh), away, kind, 1);
+      const known = weight.greaterThan(0.01).toVar();
+      const frames = select(known, count.div(max(weight, 0.01)), 0).add(1).toVar();
+      return vec4(select(known, mix(sum.div(max(weight, 0.01)), fresh, max(share, float(1).div(frames))), fresh), away, kind, min(frames, MOST_FRAMES));
     })();
   }
 
