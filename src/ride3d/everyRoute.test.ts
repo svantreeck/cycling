@@ -23,6 +23,7 @@ import { detailFor } from './quality';
 import { PAINT_M, ROAD_HALF, ROAD_UP_M } from './roadSurface';
 import { breathe } from './steps';
 import { onTee, tees } from './tee';
+import { twins } from './twins';
 import { wayAhead } from './way';
 import type { Weebles } from './weeble';
 import { World } from './world';
@@ -132,6 +133,14 @@ function surfaces(still: THREE.Mesh[]) {
   return { missing, twice: [...on].filter(([, { n, spot }]) => n > 1 && !byEdge(spot)).map(([at]) => at), uneven: [...uneven] };
 }
 
+/** The clocks that what's in a world goes by. */
+function clocksOf(world: World) {
+  type Part = { clock?: object; o?: { clock?: object }; stage?: { clock?: object } } | undefined;
+  const { clock, places } = world as unknown as { clock: object; places: { place: { lotScenes: Part[] } }[] };
+  const parts = places.flatMap(({ place }) => [...(Object.values(place) as Part[]), ...place.lotScenes]);
+  return new Set([clock, ...parts.flatMap((p) => [p?.clock, p?.o?.clock, p?.stage?.clock].filter((c) => !!c))]);
+}
+
 /** the most lamps that are near anywhere on the roads */
 function mostLamps(world: World) {
   const { lamps } = world as unknown as { lamps: Lamps };
@@ -155,6 +164,17 @@ function picturesOn(device: GPUDevice) {
     return Object.assign(picture, { destroy: () => there.delete(name) });
   };
   return there;
+}
+
+/** the shaders that are asked for from now on: the card itself still knows those of the worlds before */
+function shadersOf(device: GPUDevice) {
+  const texts: string[] = [];
+  const { createShaderModule } = device;
+  device.createShaderModule = (how) => {
+    texts.push(how.code);
+    return createShaderModule.call(device, how);
+  };
+  return texts;
 }
 
 /** Whatever is drawn anywhere but where it is: that's only worked out for what shows, before the first picture of a frame (whereabouts.ts). */
@@ -197,10 +217,13 @@ function buildAll(world: World) {
 it.each<RouteId>([...ROUTE_IDS, 'world'])('draws %s, with nothing recorded that moves', async (id) => {
   // three.js only says so when a shader goes wrong
   const said = [vi.spyOn(console, 'error'), vi.spyOn(console, 'warn')].map((s) => s.mockImplementation(() => {}));
+  let shaders: string[] = [];
   await pretend(async (canvas) => {
     const world = new World(canvas, routeOf({ routeId: id }), { theme: 'dusk', look: lookOf(defaultCosmetics(), 14), quality: 'ultra' });
     await world.start();
-    const pictures = picturesOn((await openCard()).device);
+    const { device } = await openCard();
+    const pictures = picturesOn(device);
+    shaders = shadersOf(device);
     let heavy: string[] = [];
     const found = takenBy(() => (heavy = buildAll(world)));
     // whatever takes long to paint goes in steps (steps.ts)
@@ -212,6 +235,8 @@ it.each<RouteId>([...ROUTE_IDS, 'world'])('draws %s, with nothing recorded that 
     // now, as shapes are gone from here once the graphics card has them (slim.ts)
     expect(inTheWay(world, still)).toEqual([]);
     expect(peopleInTheWay(world)).toEqual([]);
+    // or some water would stand still: see clockNode (water.ts)
+    expect(clocksOf(world).size).toBe(1);
     if (id === 'world') {
       expect(surfaces(still)).toEqual({ missing: [], twice: [], uneven: [] });
       // there's room for all of them
@@ -263,5 +288,8 @@ it.each<RouteId>([...ROUTE_IDS, 'world'])('draws %s, with nothing recorded that 
   expect(texts.filter((code) => code.includes('@vertex') && /value : array< array<vec4<f32>, 4>/.test(code) && !/\bjoint : vec4/.test(code))).toEqual([]);
   // and all but the one with which three.js makes pictures smaller are quick to work out (texts.ts)
   expect(texts.filter((code) => /mat\dx\d/.test(code)).length).toBeLessThanOrEqual(1);
+  // each would take a device half a second that's new to it
+  expect(shaders.length).toBeGreaterThan(50);
+  expect(twins(shaders)).toEqual([]);
   // the world takes 10 s on a Mac, and GitHub's computers, which have to pass this before anything goes live, are about 3 times slower
 }, 120_000);

@@ -414,7 +414,7 @@ export class World {
       const others = along.filter((o) => o !== a).flatMap((o) => o.plan);
       // the world's mountain road belongs to the mountain, whose snow is by its own height
       const heights = CHARACTER[a.route.land].alpine ? ground : a.route;
-      this.places.push({ along: a, place: new Place({ ...a, others, grid, land, cover, look, roadColor, heights, dusk: opts.theme === 'dusk', low, lamplit: !!this.effects, wind: this.wind, smoke: this.smoke, reflections, show }) });
+      this.places.push({ along: a, place: new Place({ ...a, others, grid, land, cover, look, roadColor, heights, clock: this.clock, dusk: opts.theme === 'dusk', low, lamplit: !!this.effects, wind: this.wind, smoke: this.smoke, reflections, show }) });
       yield;
     }
     const each = (build: (place: Place) => Steps) => eachOf(this.places.map(({ place }) => build(place)));

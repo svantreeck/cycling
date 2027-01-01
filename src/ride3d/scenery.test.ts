@@ -152,6 +152,13 @@ it('has what is only there while you are near it be there just then, with all th
   expect(seen(300)).toBe(3);
 });
 
+it('has what is see-through come and go as well, though it stays in the scene', () => {
+  const mist = nearOnly(house(0, [1], new THREE.MeshBasicMaterial({ transparent: true })), { x: 0, z: 0, within: 200 });
+  const { scene, from } = taken(mist);
+  expect(scene.children).toContain(mist);
+  expect([100, 300, 100].map((x) => (from(x), mist.visible))).toEqual([true, false, true]);
+});
+
 it('holds on to nothing that things were made as, once the graphics card has their shapes', () => {
   const mat = new THREE.MeshLambertMaterial();
   const things = [house(20, undefined, mat), house(30, undefined, mat), Object.assign(posts(1), { material: mat })];

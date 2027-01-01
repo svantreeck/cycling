@@ -333,6 +333,8 @@ export class Scenery {
   heap?: Heap;
   private slots = new Slots();
   private cells: Cell[] = [];
+  /** what three.js goes on drawing, as it lets things show through, but that's only there while you're near it */
+  private comes: THREE.Object3D[] = [];
   private looks = LOOKS.map(() => new Picture());
   private behind = { view: new Behind(), mirror: new Behind() };
   private from = new THREE.Vector3(Infinity, 0, 0);
@@ -385,6 +387,7 @@ export class Scenery {
       own.removeFromParent();
     }
     for (const c of [...scene.children]) this.clear(c);
+    scene.traverse((o) => o.userData.near && this.comes.push(o));
     scene.add(this.group);
     return found;
   }
@@ -532,6 +535,7 @@ export class Scenery {
     const jumped = from.distanceTo(this.from) > ELSEWHERE_M;
     this.from.copy(from);
     this.frame++;
+    for (const o of this.comes) o.visible = isNear(o.userData.near as Near, from);
     this.changeSquares(from, jumped);
     // they're as good as constant, but only known once they've been drawn
     const { mid = 0, wide = 0 } = sizes;

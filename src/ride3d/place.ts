@@ -55,6 +55,7 @@ import type { Slope } from './slopes';
 import { teeOn, type Tee } from './tee';
 import { DIP_FULL_M, gridHeightAt, VERGE_TUCK_M, VERGE_UP_M, type Terrain, type TerrainGrid } from './terrain';
 import { asNumber, BAMBOO, canopy, inGroves, isEvergreen, JADE_WOODS, pickWood, STEMS, Thicket, thinOut, topOf, WOODS, type TreeSpec, type Wood } from './trees';
+import type { Clock } from './water';
 import type { Wind } from './wind';
 import type { Smoke } from './smoke';
 
@@ -109,6 +110,8 @@ export interface PlaceOpts {
   roadColor?: (of: 'road' | 'line', x: number, z: number) => THREE.Color;
   /** the lowest and the highest the road goes: an alpine land's woods and snow are by how far up it is between them */
   heights: { minY: number; maxY: number };
+  /** the world's own (water.ts) */
+  clock: Clock;
   dusk: boolean;
   low: boolean;
   /** does the light of lamps fall on what's round them (lampLight.ts)? */
@@ -243,10 +246,10 @@ export class Place {
 
   /** What stands along the road, once there's the road itself and its trees. */
   *buildSights(): Steps {
-    const { route, terrain, plan, grid, land, cover, dusk, low, reflections, show } = this.o;
+    const { route, terrain, plan, grid, land, cover, clock, dusk, low, reflections, show } = this.o;
     yield* this.buildMarkers();
     yield;
-    this.landmarks = new Landmarks({ route, terrain, grid, plan, paths: this.paths, dusk, low, reflections, snowy: this.snowy });
+    this.landmarks = new Landmarks({ route, terrain, grid, plan, paths: this.paths, clock, dusk, low, reflections, snowy: this.snowy });
     yield* this.landmarks.build();
     show(this.landmarks.group);
     yield;
@@ -258,7 +261,7 @@ export class Place {
     yield* this.farmland.build();
     show(this.farmland.group);
     yield;
-    this.pathStage = new Stage({ route, terrain, dusk, low, ground: (x, z) => gridHeightAt(grid, x, z) });
+    this.pathStage = new Stage({ route, terrain, clock, dusk, low, ground: (x, z) => gridHeightAt(grid, x, z) });
     const { rail } = terrain;
     const turf = rail ? { mat: cover.laid(), dress: (g: THREE.BufferGeometry) => cover.dress(g, grid) } : undefined;
     yield* buildPaths(this.pathStage, this.paths, turf);
@@ -278,30 +281,30 @@ export class Place {
     const { river, lake, ember, jade, airfield, faire, henge, fiesta } = terrain;
     const ground = (x: number, z: number) => gridHeightAt(grid, x, z);
     if (river) {
-      this.riverScene = new RiverScene({ route, terrain, river, plan, riverside: this.riverside, dusk, low, reflections, ground });
+      this.riverScene = new RiverScene({ route, terrain, river, plan, riverside: this.riverside, clock, dusk, low, reflections, ground });
       yield* this.riverScene.build();
       show(this.riverScene.group);
       yield;
     }
     if (lake) {
-      this.lakeScene = new LakeScene({ route, terrain, lake, boathouses: this.boathouses, waterPark: plan.find((p) => p.kind === 'waterpark'), dusk, low, reflections, ground });
+      this.lakeScene = new LakeScene({ route, terrain, lake, boathouses: this.boathouses, waterPark: plan.find((p) => p.kind === 'waterpark'), clock, dusk, low, reflections, ground });
       yield* this.lakeScene.build();
       show(this.lakeScene.group);
       yield;
     }
     if (ember) {
-      this.emberScene = new EmberScene({ route, terrain, ember, paths: this.paths, snowy: this.snowy, dusk, low, reflections, ground });
+      this.emberScene = new EmberScene({ route, terrain, ember, paths: this.paths, snowy: this.snowy, clock, dusk, low, reflections, ground });
       yield* this.emberScene.build();
       show(this.emberScene.group);
       yield;
     }
     if (jade) {
-      this.jadeScene = new JadeScene({ route, terrain, jade, dusk, low, lamplit: this.o.lamplit, reflections, ground });
+      this.jadeScene = new JadeScene({ route, terrain, jade, clock, dusk, low, lamplit: this.o.lamplit, reflections, ground });
       yield* this.jadeScene.build();
       show(this.jadeScene.group);
       yield;
     }
-    const lot = { route, terrain, grid, dusk, low, lamplit: this.o.lamplit, reflections, ground };
+    const lot = { route, terrain, grid, clock, dusk, low, lamplit: this.o.lamplit, reflections, ground };
     if (airfield) this.lotScenes.push(new AirfieldScene({ ...lot, airfield, land, cover }));
     if (faire) this.lotScenes.push(new FaireScene({ ...lot, faire, paddock: plan.find((p) => p.kind === 'paddock') }));
     if (henge) this.lotScenes.push(new HengeScene({ ...lot, henge }));

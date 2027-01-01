@@ -145,7 +145,10 @@ export function waterMaterial({ speed, dusk, clock, color = dusk ? '#5c7690' : '
 }
 
 const clocks = new WeakMap<Clock, Val>();
-/** the time, for shaders: one for each clock, so that all the water that goes by it can share a shader */
+/**
+ * The time, for shaders. Materials with the same key share one, and it goes by the clock of whichever was made first: so there's
+ * only one clock in a world, or water would stand still while someone else's does.
+ */
 export function clockNode(clock: Clock) {
   const node = clocks.get(clock) ?? shared(0).onRenderUpdate(() => clock.value);
   clocks.set(clock, node);

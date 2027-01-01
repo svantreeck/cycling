@@ -29,7 +29,7 @@ const PLOTS: Plot[] = [
 ];
 
 const built = (plots: Plot[], from = (p: Plot) => p.near) => {
-  const stage = new Stage<StageBase>({ route, terrain, dusk: false, low: false, ground: (x, z) => gridHeightAt(grid, x, z) });
+  const stage = new Stage<StageBase>({ route, terrain, clock: { value: 0 }, dusk: false, low: false, ground: (x, z) => gridHeightAt(grid, x, z) });
   finish(buildCropland(stage, { plots, grid, land, from }));
   const crops = stage.group.children.filter((o) => o.userData.levels) as THREE.Mesh[];
   return { crops, bales: stage.group.children.filter((o) => (o as THREE.InstancedMesh).isInstancedMesh) as THREE.InstancedMesh[] };

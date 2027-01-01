@@ -17,6 +17,8 @@ import type { LakeLand } from './lake/land';
 export interface StageBase {
   route: Route;
   terrain: Terrain;
+  /** the world's own (water.ts) */
+  clock: Clock;
   dusk: boolean;
   low: boolean;
   /** does the light of lamps fall on what's round them (lampLight.ts)? */
@@ -37,7 +39,6 @@ const FINE_LOW_M = 170;
 
 export class Stage<O extends StageBase = StageOpts> {
   readonly group = new THREE.Group();
-  readonly clock: Clock = { value: 0 };
   /** both sides of its faces are drawn, for sails, awnings and railings */
   readonly solid = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide });
   /** for closed shapes */
@@ -51,6 +52,10 @@ export class Stage<O extends StageBase = StageOpts> {
   private textures: THREE.Texture[] = [];
 
   constructor(readonly o: O) {}
+
+  get clock() {
+    return this.o.clock;
+  }
 
   /** the spot `l` meters right of the road at distance d, `up` above it */
   side(d: number, l: number, up = 0) {
@@ -122,7 +127,6 @@ export class Stage<O extends StageBase = StageOpts> {
 
   /** `x`, `z` is where the rider is */
   update(time: number, x: number, z: number) {
-    this.clock.value = time;
     for (const f of this.folk) f.update(time, x, z);
   }
 

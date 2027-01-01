@@ -44,7 +44,7 @@ import { asLight } from './lights';
 import { gridHeightAt, smooth, type Terrain, type TerrainGrid } from './terrain';
 import type { Reflections } from './reflections';
 import { boulder, hewn } from './rocks';
-import { lakeSurface, waterMaterial } from './water';
+import { lakeSurface, waterMaterial, type Clock } from './water';
 import { awning, belfry, BLOOMS, clock, door, onWall, pane, portal, posy, rose } from './openings';
 import { RUN_L } from './roadsidePlan';
 import { gable, spire, type Roof } from './roofs';
@@ -188,6 +188,8 @@ export interface LandmarkOpts {
   terrain: Terrain;
   grid: TerrainGrid;
   plan: Placed[];
+  /** for the ponds: the world's own (water.ts) */
+  clock: Clock;
   dusk: boolean;
   low: boolean;
   reflections?: Reflections;
@@ -197,8 +199,6 @@ export interface LandmarkOpts {
 
 export class Landmarks {
   readonly group = new THREE.Group();
-  /** for the ponds */
-  private clock = { value: 0 };
   private solid = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
   /** for thin things on the move: flags in hands, sails, rotors */
   private moving = lively(this.solid.clone());
@@ -684,7 +684,7 @@ export class Landmarks {
     /** on the road's side of a long one, where what's tall would stand in front of the water */
     const before = (x: number, z: number) => long && this.offRoad(p, x, z) < this.offRoad(p, 0, 0) - rounds[0].r * 0.3;
     // the water reaches just under the bank all round, so the shoreline is wherever the ground meets it
-    const water = waterMaterial({ dusk: this.o.dusk, clock: this.clock, color: this.o.dusk ? '#4b4f8c' : '#4f8fc4', reflections: this.o.reflections });
+    const water = waterMaterial({ dusk: this.o.dusk, clock: this.o.clock, color: this.o.dusk ? '#4b4f8c' : '#4f8fc4', reflections: this.o.reflections });
     grp.add(lakeSurface({ x: 0, z: 0, r: rounds[0].r, level }, (x, z) => level - this.ground(p, x, z), water, !this.o.low, outlineOf(rounds, p.rot).rim, 1 + (shore * 0.4) / rounds[0].r));
     // beds of reeds at the water's edge, with bulrushes among them
     for (let i = 0; i < many(11); i++) {
@@ -1639,7 +1639,6 @@ export class Landmarks {
   // ------------------------------------------------------------ per frame
 
   update(dt: number, time: number, riderD: number) {
-    this.clock.value = time;
     for (const s of this.spinners) s.obj.rotation[s.y ? 'y' : 'z'] += dt * s.speed;
     for (const b of this.balloons) {
       const t = time * 0.05 + b.phase;

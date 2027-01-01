@@ -19,7 +19,7 @@ import type { Steps } from './steps';
 import type { Terrain } from './terrain';
 import { asNumber, type TreeSpec } from './trees';
 import { face, fitted } from './walls';
-import { deepBy, lakeSurface, waterMaterial, waterSurface } from './water';
+import { deepBy, lakeSurface, waterMaterial, waterSurface, type Clock } from './water';
 
 /** things along the banks are drawn in lengths of about this (m), so the graphics card can skip those out of view */
 const PIECE_M = 480;
@@ -46,6 +46,8 @@ export interface RiverSceneOpts {
   plan: Placed[];
   /** the boats, the mill and so on */
   riverside: Riverside[];
+  /** the world's own (water.ts) */
+  clock: Clock;
   dusk: boolean;
   low: boolean;
   reflections?: Reflections;
@@ -57,7 +59,6 @@ export class RiverScene {
   readonly group = new THREE.Group();
   /** what grows along it: the forest draws that (forest.ts) */
   private plants: TreeSpec[] = (this.group.userData.plants = []);
-  private clock = { value: 0 };
   private foam!: FoamMap;
   private solid = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
   private bridges!: RoadBridges;
@@ -91,9 +92,9 @@ export class RiverScene {
   // ------------------------------------------------------------ water
 
   private buildWater() {
-    const { river, low, dusk, reflections } = this.o;
+    const { river, clock, low, dusk, reflections } = this.o;
     const deep = (x: number, z: number) => deepBy(river.water(x, z)?.edge ?? 0);
-    const stream = waterMaterial({ speed: 1.5, dusk, clock: this.clock, reflections, foam: this.foam });
+    const stream = waterMaterial({ speed: 1.5, dusk, clock, reflections, foam: this.foam });
     const STEP = 6;
     // from a little way into one lake to a little way into the other, if that's its own
     const [from, to] = [river.lakes[0].r * 0.8, river.lengthM - (river.lakes[1]?.r ?? 0) * 0.8];
@@ -119,7 +120,7 @@ export class RiverScene {
       }
       this.group.add(waterSurface({ pos, flow, idx, deep }, stream, !low));
     }
-    const still = waterMaterial({ dusk, clock: this.clock, reflections });
+    const still = waterMaterial({ dusk, clock, reflections });
     for (const l of river.lakes) this.group.add(lakeSurface(l, deep, still, !low));
   }
 
@@ -334,7 +335,6 @@ export class RiverScene {
 
   /** `x`, `z` is where the rider is */
   update(time: number, x: number, z: number) {
-    this.clock.value = time;
     this.life.update(time, x, z);
     this.moveDucks(time);
   }
