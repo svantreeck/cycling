@@ -4,6 +4,9 @@ import { Blocks, type Backend as BlocksBackend } from './blocks';
 import { Handover, type Backend } from './handover';
 import type { Heap, Shape } from './heap';
 
+/** has memory cleaned up right away (vite.config.ts) */
+declare const gc: () => void;
+
 interface Fake {
   size: number;
   bytes: Uint8Array;
@@ -275,6 +278,20 @@ it('hands over what there was of a frame that broke off, and pictures drawn outs
   expect([count.handed, b.bytes[0]]).toEqual([2, 1]);
   handover.end();
   expect(count.handed).toBe(2);
+});
+
+it('holds on to nothing that only an earlier picture was drawn with', async () => {
+  const { picture } = three('gathered');
+  const camera = { entries: [] };
+  let sign: object | undefined = { entries: [] };
+  const there = new WeakRef(sign);
+  picture('town', (pass) => { pass.setBindGroup(0, camera); pass.setBindGroup(1, sign); });
+  sign = undefined;
+  picture('fields', (pass) => pass.setBindGroup(0, camera));
+  // what has just been looked at stays until the end of that
+  await new Promise((then) => setTimeout(then));
+  gc();
+  expect(there.deref()).toBeUndefined();
 });
 
 it('draws the still scenery in its place among all else, and nothing of it that was there before', () => {

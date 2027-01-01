@@ -24,6 +24,6 @@ export default defineConfig({
   // graphics-test.html is a page of its own, which nothing links to (src/ride3d/graphicsTest.ts)
   build: { chunkSizeWarningLimit: 1100, rolldownOptions: { input: ['index.html', 'graphics-test.html'] } },
   // the set-up is the first thing the app does too (main.tsx); whole worlds are built in some tests, which takes a slow machine a while
-  // styles are empty in tests, but for the one that reads them (src/components/styles.test.ts)
-  test: { globals: true, environment: 'node', setupFiles: ['src/fastArrays.ts'], testTimeout: 30_000, hookTimeout: 30_000, css: { include: /\.css\?raw/ } },
+  // styles are empty in tests, but for the one that reads them (src/components/styles.test.ts); others have memory cleaned up, to see what's still there (src/ride3d/handover.test.ts)
+  test: { globals: true, environment: 'node', execArgv: ['--expose-gc'], setupFiles: ['src/fastArrays.ts'], testTimeout: 30_000, hookTimeout: 30_000, css: { include: /\.css\?raw/ } },
 });

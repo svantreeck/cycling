@@ -48,6 +48,8 @@ export class Picture {
   private c = 0;
   private t = 0;
   private n = 0;
+  /** how many things the picture before was drawn with */
+  private had = 0;
 
   // three.js takes it for what makes the calls, for the picture itself, and for the finished calls
 
@@ -191,6 +193,9 @@ export class Picture {
       }
     }
     on.end();
+    // what only the picture before had may be gone by now, but it takes up its room for as long as it's mentioned here
+    things.fill(undefined, t, this.had);
+    this.had = t;
   }
 }
 
